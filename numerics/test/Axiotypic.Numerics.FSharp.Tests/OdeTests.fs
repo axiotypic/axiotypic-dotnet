@@ -33,3 +33,20 @@ let ``a system can stop at the first downward crossing`` () =
     Assert.Equal(Math.PI / 2.0, result.FinalTime, 1e-8)
     Assert.Equal(-1.0, result.FinalState[1], 1e-8)
     Assert.Equal(0, result.Events[0].EventIndex)
+
+[<Fact>]
+let ``cancel either equation without changing the callback signatures`` () =
+    let token = Threading.CancellationToken(true)
+    let decay = Func<float, float, float>(fun _ y -> -y)
+    let rates = OdeFunction(fun _ y dy -> dy[0] <- -y[0])
+
+    let scalar =
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Ode.Solve(decay, 0.0, 1.0, 1.0, options = null, cancellationToken = token) |> ignore)
+
+    let vector =
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Ode.Solve(rates, 0.0, ReadOnlySpan<float>([| 1.0 |]), 1.0, OdeOptions(), token) |> ignore)
+
+    Assert.Equal(token, scalar.CancellationToken)
+    Assert.Equal(token, vector.CancellationToken)

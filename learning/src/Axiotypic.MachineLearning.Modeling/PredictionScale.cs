@@ -76,13 +76,28 @@ internal sealed class PredictionScale
     }
 
     // PredictMean gives a probability for one trial, regardless of the training denominators.
-    internal double[] ApplyTrials(double[] scores, int query)
+    internal double[] ApplyTrials(double[] scores, int query, DesignMatrix design, CoefficientVector coefficients, Offset? offset)
     {
-        if (_trials is not null)
+        if (_trials is null)
         {
-            for (var i = 0; i < scores.Length; i++)
+            return scores;
+        }
+
+        var trials = _trials[query];
+        for (var i = 0; i < scores.Length; i++)
+        {
+            if (trials > 1 && !double.IsNormal(scores[i]))
             {
-                scores[i] *= _trials[query];
+                // The logistic denominator rounds to one in the far negative tail. Recover the
+                // log odds only here and apply the trial count before the exponential underflows.
+                var product = Axiotypic.Statistics.Modeling.NumericInput.Dot(design.RowSpan(i), coefficients.AsReadOnlySpan());
+                var logOdds = product + (offset?.Values[i] ?? 0);
+                var half = Math.Exp(logOdds / 2);
+                scores[i] = (trials * half) * half;
+            }
+            else
+            {
+                scores[i] *= trials;
             }
         }
 

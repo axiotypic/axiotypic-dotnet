@@ -24,7 +24,7 @@ probability of 46.87% and a mean prediction of 69.24%. Rounding can change the d
 | Age | +18.25 | 3.28 to 31.03 | 99.2% |
 | Group | +4.13 | -11.50 to 18.13 | 71.8% |
 
-Each interval contains the middle 95% of the draws for that contribution. The group contribution can have
+Each interval runs from the 2.5th to the 97.5th percentile of the draws. The group contribution can have
 either sign. The mean contributions add to the difference between the mean prediction and the starting
 probability, up to rounding. The interval endpoints need not come from the same draw, so do not add them.
 

@@ -75,6 +75,7 @@ public sealed class PosteriorShapResult
     public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([Chains, Draws, QueryCount, _names.Length]);
 
     /// <summary>Summarizes the starting value for one query with a central weighted empirical interval.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The zero-based query index is invalid or the level is outside (0, 1).</exception>
     public PosteriorShapSummary SummarizeBaseValue(int row, double level = 0.95)
     {
         CheckRow(row);
@@ -82,6 +83,7 @@ public sealed class PosteriorShapResult
     }
 
     /// <summary>Summarizes one prediction with a central weighted empirical interval.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The zero-based query index is invalid or the level is outside (0, 1).</exception>
     public PosteriorShapSummary SummarizePrediction(int row, double level = 0.95)
     {
         CheckRow(row);
@@ -89,6 +91,7 @@ public sealed class PosteriorShapResult
     }
 
     /// <summary>Summarizes one input's contribution with a central weighted empirical interval.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A zero-based query or input index is invalid or the level is outside (0, 1).</exception>
     public PosteriorShapSummary SummarizeContribution(int row, int input, double level = 0.95)
     {
         CheckRow(row);

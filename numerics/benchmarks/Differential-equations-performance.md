@@ -91,10 +91,10 @@ accepted step in the retry case. When the caller requested a stop in the first r
 started 23 more derivative calls. Checking after the attempt cut that to five. Checking before every evaluation
 prevented all later calls.
 
-For a future synchronous overload, also check before calling a derivative or event function when the caller's
-work can be costly. This includes the initial derivative and the event calls that locate a crossing within
-a step. Only the caller can interrupt a function that is already running. It can capture the same token and
-check it while it works. The probe changes no public API.
+The [public overloads](../Differential-equations.md#cancel-a-solve) check before calling a derivative or event
+function, including the initial derivative and the event calls that locate a crossing within a step. The
+[comparison with the original solver](#public-token-overloads) measures the actual overloads. The earlier
+study below used temporary probes to compare three choices of where to check.
 
 ### Observed stops
 
@@ -236,6 +236,74 @@ echo "$tmp/results"
 CSV times use microseconds. `original.csv` and `probe.csv` give times, allocated bytes, counts and statuses.
 `gaps.csv` gives attempt, derivative, event and root search times and the longest gap under each policy.
 `stops.csv` gives the request number, detection point, time to detection, time to catch and later calls.
+
+### Public token overloads
+
+I repeated the [same cases](#inputs-and-checks) against the solver at `953f2f42`, which includes the changes
+to event searches and step arithmetic. Neither build used the temporary patch. In both runs, every interrupted
+solve threw with the supplied token and **no later callback started**. The request inside a costly derivative
+or event still had to wait for that call to finish.
+
+Times are microseconds. Each row gives the medians of nine complete calls per build and mode, followed by the
+median and longest wait from request to catch for nine interrupted calls. Original uses the earlier code. Default
+calls the original signature on the new build. Live passes a token without requesting cancellation. The last
+column compares median bytes on the calling thread for Original and Live. Default and Live allocated the same
+median bytes in all five cases.
+
+| Case | Original | Default | Live | Wait | Longest wait | Bytes before / after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed | 133.0 | 136.4 | 134.7 | 3.5 | 4.9 | 37,232 / 37,240 |
+| large | 2,443.3 | 6,427.7 | 2,113.0 | 53.6 | 118.2 | 3,277,928 / 3,277,936 |
+| retry | 40.1 | 39.0 | 39.0 | 2.9 | 3.7 | 8,440 / 8,448 |
+| slow | 108,638.7 | 120,353.0 | 90,041.8 | 62.6 | 28,302.4 | 8,440 / 8,448 |
+| crossing | 60,511.0 | 88,269.7 | 77,833.3 | 59.7 | 64.4 | 38,360 / 38,376 |
+
+The solver stores the token once and the event tracker stores a second copy only when events are present.
+The extra eight or 16 bytes per solve did not depend on the number of evaluations. The driver excluded setup,
+token source creation and result comparisons. It called the new overload through a delegate once per solve.
+
+Jobs shared the machine. Repeating the run with the builds in reverse order gave 2,288.2 µs for Default in
+the large case and 203,435.0 µs for Live in the slow case. That variation prevents a precise estimate of the
+time spent checking. A pause anywhere between the request and the catch counts toward the longest wait.
+
+Each run verified 72 original and 144 new calls against the original binary results, including both limits
+and the non-finite derivative. The results matched byte for byte. Both builds used the same oscillator and
+retained dense output. The driver used the earlier study's request points on the new build. Each run measured
+45 stops on the new build, including nine during the first rejected retry and nine inside the first event search.
+
+### Repeat the public comparison
+
+Use the Release JIT with its defaults. I used the same machine and runtime as in the earlier trial. The driver
+discards three warmup rounds and alternates which of Default and Live runs first. From the repository root run
+the following commands.
+
+```sh
+set -e
+study=numerics/benchmarks/Axiotypic.Numerics.Benchmarks
+tmp=$(mktemp -d)
+for version in original solver; do
+    mkdir "$tmp/$version"
+    ref=953f2f42
+    if [ "$version" = solver ]; then ref=HEAD; fi
+    git archive "$ref" | tar -xf - -C "$tmp/$version"
+    cp "$study/OdeBenchmarks.cs" "$tmp/$version/$study/"
+    head -n 3 "$study/Program.cs" > "$tmp/$version/$study/Program.cs"
+done
+echo 'Axiotypic.Numerics.Benchmarks.OdeTrial.Run(args);' >> "$tmp/original/$study/Program.cs"
+echo 'Axiotypic.Numerics.Benchmarks.OdeTrial.Run(args, Axiotypic.Numerics.DifferentialEquations.Ode.Solve);' \
+    >> "$tmp/solver/$study/Program.cs"
+for version in original solver; do
+    dotnet build "$tmp/$version/$study" -c Release -m:1
+done
+for version in original solver; do
+    dotnet run --no-build --project "$tmp/$version/$study" -c Release -- "$version" "$tmp/results"
+done
+echo "$tmp/results"
+```
+
+In `solver.csv`, Off denotes Default. In `solver-stops.csv`, only the caller observes the stop. The columns for
+the location and time of the internal check stay empty. To repeat with the order reversed, keep the reference
+files and run the last loop with `solver` first.
 
 ### Temporary patch for the instrumented build
 

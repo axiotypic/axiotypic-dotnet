@@ -32,7 +32,7 @@ public static partial class Distances
 
     // For an angle, the rows are ready for their products and the squares are their squared lengths.
     private static void ComputeInLanes<T>(in MatrixLanes<T> a, in MatrixLanes<T> b, Span<double> destination,
-        DistanceMetric metric, bool triangular, ReadOnlySpan<double> squaresA = default,
+        DistanceMetric metric, bool triangular, ClusteringCancellation cancellation, ReadOnlySpan<double> squaresA = default,
         ReadOnlySpan<double> squaresB = default)
         where T : struct, INumberBase<T>
     {
@@ -46,10 +46,16 @@ public static partial class Distances
         var left = scratch.Values[(panels.Length + mostRows)..];
         for (var start = 0; start < b.Count; start += mostRows)
         {
+            cancellation.Start(ClusteringStep.DistanceBlock);
             var count = Math.Min(mostRows, b.Count - start);
             CopyPanels(b, start, count, width, panels);
             for (var i = 0; i < (triangular ? start + count - 1 : a.Count); i++)
             {
+                if (i > 0 && i % 128 == 0)
+                {
+                    cancellation.Start(ClusteringStep.LeftRows);
+                }
+
                 var row = a.Get(i);
                 for (var k = 0; k < left.Length; k++)
                 {

@@ -107,17 +107,18 @@ internal sealed class ClusteringTrial
         using var stops = args[0] == "original" ? null : new StreamWriter(Path.Combine(directory, "stops.csv"));
         stops?.WriteLine("case,path,trial,policy,request,observed,check,catch," +
             "distanceGroupsLeft,validationGroupsLeft,scansLeft,mergesLeft");
-        (string Name, int Rows, int Features)[] cases =
-        [
-            ("small", 64, 8), ("ties", 256, 8), ("large", 2048, 8), ("wide", 2048, 64), ("chain", 2048, 1),
-        ];
-        foreach (var (name, rows, features) in cases)
+        foreach (var (name, rows, features) in Cases)
         {
             trial.Study(name, rows, features, directory, output, stops);
         }
     }
 
-    private void Study(string name, int rows, int features, string directory, TextWriter output, TextWriter? stops)
+    internal static (string Name, int Rows, int Features)[] Cases =>
+    [
+        ("small", 64, 8), ("ties", 256, 8), ("large", 2048, 8), ("wide", 2048, 64), ("chain", 2048, 1),
+    ];
+
+    internal static double[] Observations(string name, int rows, int features)
     {
         // Allow for the input, its comparison copy and the working distances, plus 8 MiB for other arrays.
         var pairs = (long)rows * (rows - 1) / 2;
@@ -142,6 +143,12 @@ internal sealed class ClusteringTrial
             }
         }
 
+        return data;
+    }
+
+    private void Study(string name, int rows, int features, string directory, TextWriter output, TextWriter? stops)
+    {
+        var data = Observations(name, rows, features);
         var distances = Distances.Pairwise(new ReadOnlyTensorSpan<double>(data, [rows, features]));
         var saved = distances.ToArray();
         var file = Path.Combine(directory, name + ".bin");
@@ -241,7 +248,7 @@ internal sealed class ClusteringTrial
         }
     }
 
-    private static byte[] Snapshot(Dendrogram tree)
+    internal static byte[] Snapshot(Dendrogram tree)
     {
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer);

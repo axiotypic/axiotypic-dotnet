@@ -149,9 +149,10 @@ trial. Preserve the chain, draw index and any posterior weight. Compute the star
 each draw. With a fixed reference, the mean of the exact contributions equals the contribution to the posterior
 mean prediction. Interval endpoints need not add up.
 
-A trial used the nine rows above with the default group coding, age centered at 10 and independent normal priors
-with mean 0 and standard deviation 2 on all six coefficients. Four chains with seed 42, 500 warmup steps and 1,000
-retained draws each gave these results. The intervals run from the 2.5th to the 97.5th percentile of the draws.
+The [posterior sample](../learning/samples/PosteriorShap/README.md) uses the nine rows above, treatment coding with
+group A as the reference and age centered at 10. All six coefficients have independent normal priors with mean 0 and
+standard deviation 2. Four chains with seed 42, 500 warmup steps and 1,000 retained draws each gave these results.
+The intervals run from the 2.5th to the 97.5th percentile of the draws.
 
 | Input | Mean contribution in percentage points | Middle 95% of posterior draws |
 | --- | ---: | ---: |
@@ -159,7 +160,7 @@ retained draws each gave these results. The intervals run from the 2.5th to the 
 | Group | +4.13 | −11.50 to +18.13 |
 
 The group contribution could have either sign. These intervals describe uncertainty about the fitted parameters
-under the stated model and priors. They exclude future observation noise. The trial used both orders for every draw,
+under the stated model and priors. They exclude future observation noise. The sample uses both orders for every draw,
 so there was no error from sampling orders. Use fixed draws with independently calculated answers to test the
 implementation. A run of the sampler cannot serve as its own reference.
 

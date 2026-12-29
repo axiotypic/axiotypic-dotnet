@@ -9,6 +9,8 @@ namespace Axiotypic.Statistics;
 
 public sealed class HierarchicalClusteringTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void EqualHeightsAreDeterministicAndCountCutsKeepTiesTogether()
     {
@@ -37,7 +39,7 @@ public sealed class HierarchicalClusteringTests
         {
             var distances = new double[Distances.CondensedLength(5)];
             Array.Fill(distances, 3);
-            var tree = HierarchicalClustering.FromDistances(distances, method);
+            var tree = HierarchicalClustering.FromDistances(distances, method, Token);
             Assert.Equal([new(0, 1, 3, 2), new(2, 5, 3, 3), new(3, 6, 3, 4), new(4, 7, 3, 5)], tree.Merges.ToArray());
         }
     }
@@ -173,7 +175,7 @@ public sealed class HierarchicalClusteringTests
     {
         // The first chain joins 0 and 1. The closer, disjoint pair must appear first.
         double[] distances = [4, 20, 21, 16, 17, 1];
-        var tree = HierarchicalClustering.FromDistances(distances, LinkageMethod.Complete);
+        var tree = HierarchicalClustering.FromDistances(distances, LinkageMethod.Complete, Token);
         Array.Clear(distances);
         Assert.Equal(new ClusterMerge(2, 3, 1, 2), tree.Merges[0]);
         Assert.Equal(new ClusterMerge(0, 1, 4, 2), tree.Merges[1]);
@@ -243,7 +245,7 @@ public sealed class HierarchicalClusteringTests
     public void SubnormalDistancesDoNotCreateATieAtTheCut(LinkageMethod method)
     {
         const double e = double.Epsilon;
-        var tree = HierarchicalClustering.FromDistances([e, e, 2 * e], method);
+        var tree = HierarchicalClustering.FromDistances([e, e, 2 * e], method, Token);
 
         // The exact second height is 1.5 times epsilon, which rounds to the even multiple.
         Assert.Equal(e, tree.Merges[0].Distance);
@@ -257,7 +259,7 @@ public sealed class HierarchicalClusteringTests
     {
         foreach (var method in new[] { LinkageMethod.Average, LinkageMethod.Weighted })
         {
-            var tree = HierarchicalClustering.FromDistances([1, double.MaxValue, double.MaxValue], method);
+            var tree = HierarchicalClustering.FromDistances([1, double.MaxValue, double.MaxValue], method, Token);
             Assert.Equal(double.MaxValue, tree.Merges[1].Distance);
         }
     }
@@ -267,10 +269,14 @@ public sealed class HierarchicalClusteringTests
     {
         Assert.Throws<NumericsArgumentException>(() => HierarchicalClustering.Fit(
             new ReadOnlyTensorSpan<int>([0, 1], [2, 1]), LinkageMethod.Ward, DistanceMetric.SquaredEuclidean));
-        Assert.Throws<NumericsArgumentException>(() => HierarchicalClustering.FromDistances([1], LinkageMethod.Ward));
-        Assert.Throws<ArgumentOutOfRangeException>(() => HierarchicalClustering.FromDistances([1], (LinkageMethod)99));
-        Assert.Throws<NumericsArgumentException>("distances", () => HierarchicalClustering.FromDistances([]));
-        Assert.Throws<NumericsArgumentException>("distances", () => HierarchicalClustering.FromDistances([1, 2]));
+        Assert.Throws<NumericsArgumentException>(() =>
+            HierarchicalClustering.FromDistances([1], LinkageMethod.Ward, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HierarchicalClustering.FromDistances([1], (LinkageMethod)99, Token));
+        Assert.Throws<NumericsArgumentException>("distances", () =>
+            HierarchicalClustering.FromDistances([], LinkageMethod.Single, Token));
+        Assert.Throws<NumericsArgumentException>("distances", () =>
+            HierarchicalClustering.FromDistances([1, 2], LinkageMethod.Single, Token));
         Assert.Throws<NumericsArgumentException>("observations", () =>
             HierarchicalClustering.Fit(new ReadOnlyTensorSpan<int>([1], [1, 1])));
         Assert.Throws<NumericsArgumentException>("observations", () => HierarchicalClustering.Fit(
@@ -280,10 +286,10 @@ public sealed class HierarchicalClusteringTests
         foreach (var distance in new[] { -1.0, double.NegativeInfinity, double.PositiveInfinity, double.NaN })
         {
             Assert.Throws<NumericsArgumentException>("distances", () =>
-                HierarchicalClustering.FromDistances([1, 2, distance]));
+                HierarchicalClustering.FromDistances([1, 2, distance], LinkageMethod.Single, Token));
         }
 
-        var tree = HierarchicalClustering.FromDistances([0]);
+        var tree = HierarchicalClustering.FromDistances([0], LinkageMethod.Single, Token);
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.CutByDistance(double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => tree.CutByCount(0));
     }

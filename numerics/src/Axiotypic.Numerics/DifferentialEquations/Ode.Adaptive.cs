@@ -10,9 +10,9 @@ public static partial class Ode
 {
     // Use a short Euler probe to estimate the scale of the first two derivatives.
     // The probe is bounded by the requested interval even when starting backwards.
-    private static OdeStatus InitialStep(OdeFunction function, double t, double target, ReadOnlySpan<double> y,
+    private static OdeStatus InitialStep(Solver solver, double t, double target, ReadOnlySpan<double> y,
         ReadOnlySpan<double> derivative, Span<double> scratch, Span<double> probe, OdeOptions options,
-        ref int evaluations, out double step)
+        out double step)
     {
         var limit = Math.Min(Math.Abs(target - t), options.MaxStep);
         var minimum = TimeSpacing(t, target);
@@ -55,7 +55,7 @@ public static partial class Ode
 
         // A probe outside the domain says nothing about the second derivative.
         var changeNorm = 0.0;
-        var length = EvaluateDerivative(function, time, scratch, probe, ref evaluations) ? n : 0;
+        var length = solver.EvaluateDerivative(time, scratch, probe) ? n : 0;
         for (var i = 0; i < length; i++)
         {
             var change = (probe[i] - derivative[i]) / ProbeScale(options, i, y[i]);
@@ -86,14 +86,14 @@ public static partial class Ode
 
     // Keep the slopes unscaled for interpolation. Both embedded pairs use the
     // endpoint slope as the first slope of the next accepted step (FSAL).
-    private static OdeStatus AdaptiveStep(OdeMethod method, OdeFunction function, double t, double end,
+    private static OdeStatus AdaptiveStep(OdeMethod method, Solver solver, double t, double end,
         ReadOnlySpan<double> y, Span<double> next, Span<double> stages, Span<double> scratch,
-        OdeOptions options, ref int evaluations, out double errorNorm)
+        OdeOptions options, out double errorNorm)
     {
         errorNorm = double.PositiveInfinity;
         var completed = method == OdeMethod.RK23
-            ? BogackiShampine(function, t, end, y, next, stages, scratch[..y.Length], ref evaluations)
-            : DormandPrince(function, t, end, y, next, stages, scratch[..y.Length], ref evaluations);
+            ? BogackiShampine(solver, t, end, y, next, stages, scratch[..y.Length])
+            : DormandPrince(solver, t, end, y, next, stages, scratch[..y.Length]);
         if (!completed)
         {
             return OdeStatus.NonFiniteDerivative;
@@ -201,8 +201,8 @@ public static partial class Ode
     // Express rows in differences from k1 to preserve constant derivatives
     // exactly, including a zero error estimate, even at very large scales.
     // Bogacki and Shampine, https://doi.org/10.1016/0893-9659(89)90079-7
-    private static bool BogackiShampine(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
-        Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
+    private static bool BogackiShampine(Solver solver, double t, double end, ReadOnlySpan<double> y,
+        Span<double> next, Span<double> stages, Span<double> scratch)
     {
         var n = y.Length;
         var h = end - t;
@@ -217,7 +217,7 @@ public static partial class Ode
             scratch[i] = Math.FusedMultiplyAdd(h * down, 0.5 * first, y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.5, h, t), scratch, k2, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(0.5, h, t), scratch, k2))
         {
             return false;
         }
@@ -228,7 +228,7 @@ public static partial class Ode
             scratch[i] = Math.FusedMultiplyAdd(h * down, 0.75 * (k2[i] * up), y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.75, h, t), scratch, k3, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(0.75, h, t), scratch, k3))
         {
             return false;
         }
@@ -242,7 +242,7 @@ public static partial class Ode
             next[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
         }
 
-        if (!EvaluateDerivative(function, end, next, k4, ref evaluations))
+        if (!solver.EvaluateDerivative(end, next, k4))
         {
             return false;
         }
@@ -266,8 +266,8 @@ public static partial class Ode
     }
 
     // Dormand and Prince, https://doi.org/10.1016/0771-050X(80)90013-3
-    private static bool DormandPrince(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
-        Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
+    private static bool DormandPrince(Solver solver, double t, double end, ReadOnlySpan<double> y,
+        Span<double> next, Span<double> stages, Span<double> scratch)
     {
         var n = y.Length;
         var h = end - t;
@@ -285,7 +285,7 @@ public static partial class Ode
             scratch[i] = Math.FusedMultiplyAdd(h * down, 0.2 * first, y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.2, h, t), scratch, k2, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(0.2, h, t), scratch, k2))
         {
             return false;
         }
@@ -299,7 +299,7 @@ public static partial class Ode
             scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.3, h, t), scratch, k3, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(0.3, h, t), scratch, k3))
         {
             return false;
         }
@@ -312,7 +312,7 @@ public static partial class Ode
             scratch[i] = AdvanceStage(h * down, 0.8 * first, correction, y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.8, h, t), scratch, k4, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(0.8, h, t), scratch, k4))
         {
             return false;
         }
@@ -326,7 +326,7 @@ public static partial class Ode
             scratch[i] = AdvanceStage(h * down, (8.0 / 9) * first, correction, y[i]);
         }
 
-        if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(8.0 / 9, h, t), scratch, k5, ref evaluations))
+        if (!solver.EvaluateDerivative(Math.FusedMultiplyAdd(8.0 / 9, h, t), scratch, k5))
         {
             return false;
         }
@@ -340,7 +340,7 @@ public static partial class Ode
             scratch[i] = AdvanceStage(h * down, first, correction, y[i]);
         }
 
-        if (!EvaluateDerivative(function, end, scratch, k6, ref evaluations))
+        if (!solver.EvaluateDerivative(end, scratch, k6))
         {
             return false;
         }
@@ -354,7 +354,7 @@ public static partial class Ode
             next[i] = AdvanceStage(h * down, first, correction, y[i]);
         }
 
-        if (!EvaluateDerivative(function, end, next, k7, ref evaluations))
+        if (!solver.EvaluateDerivative(end, next, k7))
         {
             return false;
         }

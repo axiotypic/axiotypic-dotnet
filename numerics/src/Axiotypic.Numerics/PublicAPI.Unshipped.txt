@@ -2365,6 +2365,8 @@ override Axiotypic.Numerics.RandomNumbers.Philox.NextUInt64() -> ulong
 override Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange.Equals(object? obj) -> bool
 override Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange.GetHashCode() -> int
 override Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange.ToString() -> string!
+static Axiotypic.Numerics.DifferentialEquations.Ode.Solve(Axiotypic.Numerics.DifferentialEquations.OdeFunction! function, double initialTime, System.ReadOnlySpan<double> initialState, double finalTime, Axiotypic.Numerics.DifferentialEquations.OdeOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.DifferentialEquations.OdeSolution!
+static Axiotypic.Numerics.DifferentialEquations.Ode.Solve(System.Func<double, double, double>! function, double initialTime, double initialValue, double finalTime, Axiotypic.Numerics.DifferentialEquations.OdeOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.DifferentialEquations.OdeSolution!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix) -> Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.LinearAlgebra.Triangle triangle) -> Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.CreatePivoted<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, double relativeTolerance) -> (Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization! Factor, int[]! Permutation)

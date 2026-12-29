@@ -73,17 +73,18 @@ public sealed class PosteriorPredictionTests
         var spec = Poisson(y).On(Intercept + x, offset: Offset.LogExposure([1d, 2, 3]));
         var beta = Coefficients();
         double[] exposure = [2, 7];
-        PosteriorShapResult Explain(FormulaShapOutput output) =>
+        PosteriorShapResult Explain(FormulaShapOutput output, long limit = 12) =>
             PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0, 2), Rows(3, 3), output,
-                exposure: exposure, cancellationToken: Token);
+                exposure: exposure, limits: new ShapLimits { MaxEvaluations = limit }, cancellationToken: Token);
 
-        var rate = Explain(FormulaShapOutput.Rate);
+        // At unit exposure both queries use the same two reference scores in each draw.
+        var rate = Explain(FormulaShapOutput.Rate, 8);
         var counts = Explain(FormulaShapOutput.ExpectedCount);
         var predictor = Explain(FormulaShapOutput.LinearPredictor);
-        // Each draw scores two queries and the two reference rows once for rates, twice for counts.
         Assert.Equal(8, rate.EvaluationCount);
         Assert.Equal(12, counts.EvaluationCount);
         Assert.Equal(12, predictor.EvaluationCount);
+        Assert.Throws<NotSupportedException>(() => Explain(FormulaShapOutput.Rate, 7));
         for (var d = 0; d < 2; d++)
         {
             double Mean(double value) => Math.Exp(beta[0, d, 0] + value * beta[0, d, 1]);
@@ -126,6 +127,22 @@ public sealed class PosteriorPredictionTests
 
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, Coefficients(),
             Rows(0), Rows(2), FormulaShapOutput.ExpectedSuccesses, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void ExpectedSuccessesCanBeRepresentableWhenTheProbabilityRoundsToZero()
+    {
+        var x = Series.Create([0d, 1, 2], name: "x");
+        var hits = Series.Create([1, 2, 3], name: "hits");
+        var spec = Binomial(hits, 10).On(Intercept + x, offset: Offset.Fixed([1d, 0, 3]));
+        var beta = Tensor.Create<double>([-740, 1], [1, 1, 2]);
+        var result = PosteriorShap.ExactFromCoefficients(spec, beta, Rows(-1), Rows(0),
+            FormulaShapOutput.ExpectedSuccesses, offsets: [-10], trials: [1 << 30], cancellationToken: Token);
+
+        // The denominator rounds to one. Combine the trial count and the odds on the log scale.
+        var expected = Math.Exp(-750 + 30 * Math.Log(2));
+        Assert.Equal(expected, result.Predictions[0, 0, 0], double.Epsilon);
+        Assert.Equal(1, result.SummarizeContribution(0, 0).ProbabilityPositive);
     }
 
     [Fact]

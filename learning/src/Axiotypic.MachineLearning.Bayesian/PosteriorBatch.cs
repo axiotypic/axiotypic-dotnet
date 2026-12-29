@@ -17,9 +17,11 @@ internal sealed class PosteriorBatch
     private readonly int _rows;
     private readonly int _subsets;
     private readonly double[] _means;
+    private readonly double[] _remainders;
     private readonly CompensatedTotal[] _totals;
 
-    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec, int rows, int draws, int subsets)
+    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec,
+        int rows, int draws, int subsets, bool keepRemainders)
     {
         _data = data;
         _spec = spec;
@@ -27,12 +29,15 @@ internal sealed class PosteriorBatch
         _rows = rows;
         _subsets = subsets;
         _means = new double[draws * subsets];
+        _remainders = keepRemainders ? new double[_means.Length] : [];
         _totals = new CompensatedTotal[draws];
     }
 
     internal int DrawCount => _totals.Length;
     internal long Evaluations { get; private set; }
     internal ReadOnlySpan<double> Means(int draw) => _means.AsSpan(draw * _subsets, _subsets);
+    internal ReadOnlySpan<double> Remainders(int draw) =>
+        _remainders.Length == 0 ? default : _remainders.AsSpan(draw * _subsets, _subsets);
 
     internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
         RegressionSpec spec, ShapLimits limits)
@@ -63,7 +68,9 @@ internal sealed class PosteriorBatch
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
         var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (long)schema.ColumnCount +
             ExactContributions.Bytes(inputs) + 3L * IntPtr.Size * inputs;
-        var drawBytes = sizeof(double) * (subsets + (long)schema.ColumnCount) + Unsafe.SizeOf<CompensatedTotal>() + IntPtr.Size;
+        var keepRemainders = b > 1 && subsets > 1;
+        var meanCells = keepRemainders ? 2L * subsets : subsets;
+        var drawBytes = sizeof(double) * (meanCells + schema.ColumnCount) + Unsafe.SizeOf<CompensatedTotal>() + IntPtr.Size;
         var required = result + Int128.Max(fixedBytes + drawBytes, 2L * sizeof(double) * count);
         if (required > limits.MaxBytes)
         {
@@ -72,7 +79,7 @@ internal sealed class PosteriorBatch
 
         var capacity = (long)((limits.MaxBytes - result - fixedBytes) / drawBytes);
         var draws = Math.Min(Math.Min(count, capacity), Math.Min(limits.MaxBatchRows, Array.MaxLength / subsets));
-        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets);
+        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets, keepRemainders);
     }
 
     internal void Calculate(int query, ReadOnlySpan<CoefficientVector?> vectors, CancellationToken token)
@@ -81,7 +88,7 @@ internal sealed class PosteriorBatch
         for (var mask = firstMask; mask < _subsets; mask++)
         {
             var count = mask == _subsets - 1 ? 1 : _data.ReferenceCount;
-            Array.Clear(_totals);
+            _totals.AsSpan(0, vectors.Length).Clear();
             var first = 0;
             while (first < count)
             {
@@ -96,7 +103,8 @@ internal sealed class PosteriorBatch
                     {
                         var scores = _scale.Output == FormulaShapOutput.LinearPredictor
                             ? _spec.LinearPredictor(design, coefficients, offset)
-                            : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query);
+                            : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query,
+                                design, coefficients, offset);
                         foreach (var score in scores)
                         {
                             if (!double.IsFinite(score))
@@ -116,7 +124,13 @@ internal sealed class PosteriorBatch
 
             for (var i = 0; i < vectors.Length; i++)
             {
-                _means[i * _subsets + mask] = _totals[i].DivideBy(count);
+                var index = i * _subsets + mask;
+                var (center, remainder) = _totals[i].Mean(count);
+                _means[index] = center;
+                if (_remainders.Length != 0)
+                {
+                    _remainders[index] = remainder;
+                }
             }
         }
     }

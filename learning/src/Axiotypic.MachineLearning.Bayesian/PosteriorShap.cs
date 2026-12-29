@@ -12,16 +12,17 @@ namespace Axiotypic.MachineLearning.Bayesian;
 
 /// <summary>Explains fixed-effect regression predictions separately for each joint parameter draw.</summary>
 /// <remarks>
-/// Each comparison changes original inputs before applying the fitted schema. The method enumerates all
-/// subsets, holding one draw and the query's measurements fixed. It neither simulates observations nor
-/// adds outcomes to a model. Supply the specification and coefficient block for the entire linear predictor.
+/// Each subset takes its inputs from the query and the remaining inputs together from a reference row.
+/// The fitted schema rebuilds interactions. The draw and the query's measurements stay fixed throughout.
+/// Supply the entire fixed-effect predictor. The methods borrow frames, arrays and tensors for the duration
+/// of the call. Keep them unchanged. The result owns its data and excludes future observation noise.
 /// </remarks>
 public static class PosteriorShap
 {
     /// <summary>Explains one named coefficient block, preserving the source's draw order and normalized weights.</summary>
     /// <param name="spec">The fixed-effect regression specification used to declare the coefficients.</param>
     /// <param name="source">Joint parameter draws, possibly reweighted.</param>
-    /// <param name="coefficients">Name of the coefficient block declared with the specification's design schema.</param>
+    /// <param name="coefficients">Name of the block declared with the same design schema instance as the specification.</param>
     /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
     /// <param name="rows">Nonempty frame of original rows to explain.</param>
     /// <param name="output">Scale on which predictions and contributions are averaged within each draw.</param>
@@ -32,7 +33,9 @@ public static class PosteriorShap
     /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
     /// <exception cref="KeyNotFoundException">The source lacks the named coefficient block.</exception>
     /// <exception cref="ArgumentException">The schema, rows, output, measurements or limits are invalid.</exception>
-    /// <exception cref="NotSupportedException">The model has varying effects or the calculation exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
+    /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source, string coefficients,
         IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, FormulaShapOutput output, double[]? offsets = null,
         double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
@@ -45,18 +48,21 @@ public static class PosteriorShap
 
     /// <summary>Explains supplied joint coefficient draws in the column order of the regression design.</summary>
     /// <param name="spec">A fixed-effect specification that defines the column order, transformations and link.</param>
-    /// <param name="coefficients">A tensor indexed by chain, draw and design column. Each vector is a joint draw.</param>
+    /// <param name="coefficients">Joint draws by chain, draw and design column. Only zero-weight draws may contain nonfinite values.</param>
     /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
     /// <param name="rows">Nonempty frame of original rows to explain.</param>
     /// <param name="output">Scale on which predictions and contributions are averaged within each draw.</param>
-    /// <param name="weights">Nonnegative finite weights by chain and draw, normalized together. Null gives equal weights.</param>
+    /// <param name="weights">Finite nonnegative weights by chain and draw, with at least one positive entry.
+    /// Weights are normalized across chains. Null gives equal weights.</param>
     /// <param name="offsets">One fixed offset per query if the model used fixed offsets.</param>
     /// <param name="exposure">One positive exposure per query if the model used log exposure. Rates use unit exposure.</param>
     /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
     /// <param name="limits">Batch, evaluation and storage limits for the entire explanation.</param>
     /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
     /// <exception cref="ArgumentException">A tensor, weight, input, output, measurement or limit is invalid.</exception>
-    /// <exception cref="NotSupportedException">The model has varying effects or the calculation exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
+    /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult ExactFromCoefficients(RegressionSpec spec, Tensor<double> coefficients,
         IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, FormulaShapOutput output, Tensor<double>? weights = null,
         double[]? offsets = null, double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
@@ -86,7 +92,7 @@ public static class PosteriorShap
             throw new NotSupportedException("Exact enumeration supports at most 30 original inputs.");
         }
 
-        var data = new FormulaRows(schema, reference, rows);
+        var data = new FormulaRows(schema, reference, rows, token);
         var scale = new PredictionScale(spec.Response.Family, output, data.QueryCount, offsets, exposure, trials);
         if ((spec.Offset?.IsLogExposure == false) != (offsets is not null))
         {
@@ -134,7 +140,7 @@ public static class PosteriorShap
                     var means = batch.Means(i);
                     bases[row] = means[0];
                     predictions[row] = means[^1];
-                    effects.Calculate(means, contributions, query, token);
+                    effects.Calculate(means, contributions, query, token, batch.Remainders(i));
                 }
             }
 
