@@ -55,16 +55,22 @@ The sample tests whether we should publish a package that reads SPSS files. It u
 [Curiosity.SPSS](https://www.nuget.org/packages/Curiosity.SPSS/1.3.2) 1.3.2. We checked the facts below on 29 December
 2026.
 
-**Do not build a package now. Keep this sample as a guide.** There are three reasons:
+**Write our own package that reads SPSS files, and do not base it on this library.** Someone needs to read these files,
+and our packages must work with Native AOT. Nobody needs to write them. The library falls short in four ways:
 
-- No issue names anyone who needs to read these files.
-- The library loses or moves answers in some valid files and reports no error.
-- A program that uses the library fails when it is trimmed or published with Native AOT, unless it keeps the whole
-  library.
+- It loses or moves answers in some valid files and reports no error.
+- A small damaged or hostile file can make it use far more memory than the caller allows.
+- It gives the codes of text answers as numbers that make no sense.
+- It works with Native AOT only if the program keeps the whole library. Two warnings remain even then.
 
-If someone does need SPSS files, start with examples of what they have. A package would need its own code for the
-answers, as this sample has. To read files from people we do not trust, it would also need its own code for the
-descriptions of the columns.
+We looked at two other ways to avoid these faults:
+
+- **Fix the library or keep our own copy.** The license allows it. We would then maintain all of it, about 4,100 lines
+  when decompiled, including code to write files that we do not need.
+- **Call ReadStat, the C library that R and Python use.** We would have to build and ship it for each platform.
+
+This sample already reads the cells with its own code. A package must also read the descriptions of the columns and turn
+the cells into numbers, text and dates. Until we have one, use this sample as a guide.
 
 ### Compare ways to keep a reason
 
@@ -144,7 +150,7 @@ The sample also stops at a date with a time of day, at a `.zsav` file, and at an
 damaged in text of more than 255 bytes.
 
 Two problems give no error. The library can add stray letters to the end of a question, which we saw in the file from
-SPSS 6.1. A column that holds only a time gives a number of seconds.
+SPSS 6.1. A column that shows a time, a month, a quarter or a week gives a number of seconds.
 
 ### Truncated files and size limits
 
