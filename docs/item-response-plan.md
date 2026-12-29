@@ -1,0 +1,423 @@
+# A plan for item response models
+
+**Proposed on 29 December 2026.** Add what someone needs to turn answers into scores, and to check that the questions
+work. It should serve a test, a questionnaire or a checklist, in a classical and in a Bayesian analysis.
+
+An **item** is one question, task or word. An **item response model** gives each person a value, called **ability**, and
+each item a **difficulty** on the same scale. A person whose ability equals the difficulty has an even chance of a yes.
+Two people can then be compared even if they answered different items, and an error comes with each score.
+
+This plan adds to the [workplan](workplan.md). It overlaps with the [categorical models](categorical-models-plan.md),
+which plan ordered and single-choice outcomes without an ability. [Decisions](#decisions) says how the two could share
+that work.
+
+## Questions to answer
+
+| Question | What answers it |
+| --- | --- |
+| How able is this person, and how sure are we? | A score with a standard error, from items whose values are known |
+| How hard is each item, and how well does it tell people apart? | A fit to the answers of many people |
+| Can we compare people who were asked different items? | The same fit. Items that both groups answered link the two |
+| Does an item belong in the test? | Checks of each item, and of pairs of items that are too alike |
+| Is an item harder for one group of equally able people? | A test of the item between groups |
+| Where on the scale does the test measure well? | Its information at each ability. More information means a smaller standard error |
+| Can we ask fewer items? | An adaptive test, which picks each item from the answers so far |
+| Do age, school or the length of a word explain the answers? | One model with those predictors, not a second analysis of the scores |
+
+## The models
+
+Here θ is the ability of the person, and *b* is the difficulty of the item. The formulas give the log odds of a yes.
+
+| Model | Log odds of a yes | What it adds |
+| --- | --- | --- |
+| Rasch | θ − *b* | Every item tells people apart equally well |
+| Two-parameter (2PL) | *a*(θ − *b*) | Each item has its own **discrimination** *a*. A larger value separates people near its difficulty more sharply |
+| Three-parameter (3PL) | No simple form | A chance of a yes by guessing, however low the ability |
+| Graded, and partial credit | One formula for each step | Ordered answers, such as never, sometimes and often |
+
+## What works today
+
+No guide or API in the repository names these models. Several can be fitted all the same.
+
+| Task | Classical | Bayesian |
+| --- | --- | --- |
+| Rasch | Yes. It is a logistic mixed model with one coefficient for each item and a varying intercept for each person | Yes |
+| Rasch with predictors for people, items and groups | Yes, with the Laplace approximation | Yes, not tried |
+| 2PL and 3PL | No. The product *a*θ is not a mixed model | Yes, written by hand |
+| Graded answers | No | Yes, with a `CustomCountDistribution` of about 15 lines |
+| Score for a new person from known items | No | By hand |
+| Checks of items, information and adaptive tests | No | By hand |
+
+## What the sources say
+
+| Source | What it shows | What follows here |
+| --- | --- | --- |
+| [Fischer and Molenaar (1995)][fischer] | In the Rasch model, the number of yes answers holds all the information about ability. That stops being true once discrimination is estimated (p. 217). Chapters 5 and 6 test the fit of items and people. Items never asked are easy to allow for, but items that a person chose to skip are not (p. 39) | Offer Rasch beside the 2PL. Treat a missing row as "not asked", and say so |
+| [Fox (2010)][fox] | A second analysis that takes estimated abilities as data gives standard errors that are too small (p. 150). Mixed models cover only the Rasch family (p. 145). Checks can compare item pairs, total scores and people with simulated answers (pp. 122-128) | Always return a standard error with a score. Recommend one model where there are predictors. Give Bayesian checks the rows and columns they need |
+| [Makransky and others (2016)][makransky] | A 2PL for 680 words, from 1,461 children. A test of 50 chosen words correlated .952 with all 680. It never used 386 of the words | A fit must handle hundreds of items. Report which items an adaptive test ignores |
+| [Kachergis and others (2022)][kachergis] | A 2PL for the same checklist from 7,633 children, some of whom had a shorter form. In simulation, an adaptive test correlated .99 with the full form. When 204 families answered both, it was .92 | Accept different items for different people. Do not present a replay of old answers as proof |
+
+The sources disagree on two points.
+
+- **Whether items should fit the model, or the model the items.** Chapter 1 of Fischer and Molenaar recommends items
+  that satisfy the Rasch model wherever possible (p. 5). Both papers used the 2PL. Kachergis and others first compared
+  four models, and the 2PL did best on every dataset by the stricter of their two criteria. Code cannot settle this.
+  Offer both, name the model in every call and let a guide explain the choice.
+- **Which score to use.** Makransky and others use an estimate corrected for bias, by weighted likelihood. Kachergis and
+  others use the most likely value under a normal prior, which pulls scores toward the average, because it may be
+  steadier and less extreme. The trial below shows what each one gives up.
+
+## Results of a trial
+
+Throwaway programs tested the library and a prototype with simulated answers and fixed seeds. They are not part of the
+test suite. The first task in each step is to reproduce its results from committed code.
+
+### What the library does now
+
+| Check | Result |
+| --- | --- |
+| Rasch as a mixed model, 1,000 people, with 25 nodes | It finds the true values. It takes 2.7 seconds for 20 items, 11 for 50 and 46 for 100 |
+| 400 children in 20 schools and 24 words, with age, word length and three varying intercepts | Age is 0.78 (true value 0.8) and length −0.55 (true value −0.5). It takes 1.4 seconds |
+| Bayesian 2PL with 2,000 draws, no divergences | 10 seconds for 500 people and 20 items. 50 seconds for 1,000 people and 60 items |
+| The same model, where discrimination may be negative | The chains disagree, with an R-hat of 2.42. Turning the whole scale around gives the same answers, so each chain can choose a direction |
+| Leave one person out with `ByGroup(person).Loo()`, 500 people and 20 items | 353 people have a warning. The score is too high by 162 on the log scale |
+| The same, after averaging over the ability of each person | No warnings. The [guide to held-out data](../bayesian/Held-out-data.md#score-an-entire-new-group) gives the method, but the caller writes the integral |
+| Graded answers as a custom count, 400 people and 10 items | It finds the true values and can simulate. It takes 20 seconds. The answers are then called counts |
+
+### What a dedicated fit can do
+
+| Check | Result |
+| --- | --- |
+| Rasch, 1,000 people and 100 items | 0.2 seconds, with the same log likelihood as the mixed model, −48857.79. The mixed model uses one thread and gives standard errors. The prototype used four and gave none here |
+| 2PL with 2,000 people and 12 items, against two other programs | A separate likelihood in SciPy gives the same log likelihood to four decimals, −12732.4374, and the same items within 0.0002. The Python package girth agrees within 0.002 |
+| 2PL with 7,633 people and 680 items, half of the people asked about one item in seven | 2.4 seconds |
+| 95% intervals in 1,000 sets of 500 people and 10 items | They hold the true discrimination in 95.4% of cases and the true difficulty in 95.0% |
+| An item with 1 yes among 1,461 people | Its values never settle. The answers cannot place it |
+| 2PL with 1,461 people and 679 items, on several grids | With 241, 481 and 961 nodes the log likelihood is the same to one decimal, and so are the items. With 61 nodes the fit settles on a wrong answer, where discrimination is 6% too small on average |
+
+A fit has to assume something about how ability is spread. The usual assumption is a normal curve. The trial also drew
+abilities from an exponential distribution, which is far from normal, for 100 sets of 1,000 people and 10 items. The
+table gives the largest average error of any item.
+
+| True ability | Model | Assume a normal curve | Estimate the shape |
+| --- | --- | --- | --- |
+| Normal | 2PL, difficulty | 0.04 | 0.02 |
+| Normal | 2PL, discrimination | 0.04 | 0.09 |
+| Exponential | 2PL, difficulty | 0.73 | 0.13 |
+| Exponential | 2PL, discrimination | 0.61 | 0.06 |
+| Exponential | Rasch, difference in difficulty | 0.08 | 0.02 |
+
+The Rasch model also has a **conditional** fit, which needs no assumption because it compares only people with the same
+number of yes answers. Its typical error for the last row was 0.057. Estimating the shape also gave 0.057, and the
+normal curve gave 0.075.
+
+### Scores and adaptive tests
+
+A 15-item 2PL test was simulated 20,000 times at an ability of 2. The mean ability is 0, with a standard deviation of 1.
+
+| Score | Average error | Typical error | No finite score |
+| --- | --- | --- | --- |
+| Mean of the posterior | −0.43 | 0.58 | 0 |
+| Most likely value under the prior | −0.46 | 0.60 | 0 |
+| Weighted likelihood | −0.02 | 0.59 | 0 |
+| Maximum likelihood | −0.01 | 0.53 | 1,627 |
+
+The last row leaves out people who answered every item with a yes, so its errors look better than they are. At an
+ability of 0 the first two have the smallest typical error, at 0.39 and 0.38, against 0.46 and 0.47 for the others.
+
+An adaptive test then chose from 680 items for 2,000 new people. Its item values came from a separate simulated sample
+of 1,461. After 25 items its scores correlated .990 with the true ability, against .959 for 25 random items. After 50
+items, 361 of the 680 had never been used. Choosing and recording one item took about 17 millionths of a second.
+
+The trial has limits. All answers were simulated, mostly from the model that was fitted, so real answers are likely to
+do worse. Each person had one ability. The times are single runs on four cores.
+
+## Design choices
+
+- **The caller names the model.** `Fit` has no default between Rasch and 2PL.
+- **One stored form.** An item bank keeps *a*(θ − *b*) in log odds, for a population with a mean of 0 and a standard
+  deviation of 1. Published lists also use *a*θ + *d*, or multiply *a* by 1.702. A named method converts each one as it
+  is read. A caller who mixes them up would get scores that look plausible and are wrong.
+- **A missing row means that the item was not asked.** Two answers from one person to one item are an error. The guide
+  must warn that a skipped item is different. If people skip what they find hard, leaving out the row makes them look
+  more able.
+- **A fit names the items that it could not place.** `Unresolved` lists items with fewer than five yes answers or fewer
+  than five no answers. The fit still returns the others.
+- **The shape of ability is a choice.** A normal curve is the default. `AbilityShape.Estimated` gives each node its own
+  weight. The guide should tell callers to run both and to look closer if the items move.
+- **The nodes must suit the length of the test.** With the 680 items of the trial, the standard error of an average
+  person is about 0.045. Nodes 0.2 apart are then more than four standard errors apart, and the fit went wrong without a
+  warning. The fit should compare the spacing with the smallest standard error, add nodes if they are too far apart and
+  record how many it used.
+- **A score has an error, a method and a count of answers.** The default is the mean of the posterior, because it always
+  exists and has a small typical error. It pulls extreme people toward the average, so the guide should not recommend it
+  for comparing groups.
+- **A bank can come from any fit.** The caller can build one from a published list, a classical fit or the draws of a
+  Bayesian model. Scoring and adaptive tests then work the same way.
+- **An adaptive test holds one person's state.** It gives the next item and takes the answer. It has no clock, screen or
+  storage. The caller can exclude items, such as those asked at the last visit.
+- **A replay is not a validation.** `Replay` runs a test on answers that already exist, so the adaptive test and the
+  full form share the same answers. The report says this. It also lists the items never used.
+- **No published test is included.** Items and their values can belong to a publisher. Samples use invented ones.
+
+### What a caller might write
+
+The names are proposals. The trial compiled and ran these calls against a prototype. The comments give its results.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.ItemResponse;
+
+// Eight words from a list. Discrimination and difficulty are on the log odds scale.
+string[] words = ["ball", "dog", "milk", "car", "jump", "tree", "think", "because"];
+double[] discrimination = [1.2, 1.5, 1.8, 2.0, 1.6, 1.4, 1.9, 1.3];
+double[] difficulty = [-1.6, -1.2, -0.7, -0.3, 0.2, 0.6, 1.1, 1.7];
+var listed = ItemBank.FromDifficulty(words, discrimination, difficulty);
+
+// Simulate answers from 1,000 children, then check that a fit finds the values again.
+var answers = listed.Simulate(people: 1_000, seed: 42);
+var fit = ItemResponseModel.Fit(answers, ItemModel.TwoParameter).GetFitOrThrow();
+var milk = fit.Items[2];                    // 1.76 with an error of 0.17, and −0.61 with an error of 0.06
+
+// Score two children. Zoe was asked only three of the words.
+string[] child = [.. Enumerable.Repeat("Adam", 8), .. Enumerable.Repeat("Zoe", 3)];
+string[] word = [.. words, "milk", "jump", "think"];
+int[] says = [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0];
+var visit = ItemResponses.Create(Series.Create(child), Series.Create(word), Series.Create(says));
+var scores = fit.Bank.Score(visit);         // Adam 0.00 with an error of 0.45, and Zoe 0.44 with an error of 0.63
+```
+
+```csharp
+using Axiotypic.Statistics.ItemResponse;
+
+var range = Enumerable.Range(0, 200);
+var bank = ItemBank.FromDifficulty(
+    range.Select(i => $"word {i}"), range.Select(i => 1.5 + (0.1 * (i % 10))), range.Select(i => -2.5 + (0.025 * i)));
+
+// Stop when the standard error reaches 0.25, but ask at least 10 words and at most 40.
+var options = new AdaptiveTestOptions { MinimumItems = 10, MaximumItems = 40, StandardError = 0.25 };
+var test = new AdaptiveTest(bank, options);
+while (test.Next is { } next)
+    test.Record(next, Says(next));
+
+var score = test.Score;                     // 0.52 with an error of 0.25, after 14 words
+
+// Try the same rules on answers that already exist.
+var report = AdaptiveTest.Replay(bank, bank.Simulate(people: 2_000, seed: 7), options);
+double length = report.MeanLength;          // 14.8 words
+double agreement = report.Correlation;      // 0.968 with the true ability
+int unused = report.NeverUsed;              // 71 of the 200 words
+
+static bool Says(string word) => int.Parse(word.AsSpan(5)) < 120;   // Stands in for the child's answer.
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.ItemResponse
+
+let words = [| "ball"; "dog"; "milk"; "car"; "jump"; "tree"; "think"; "because" |]
+let discrimination = [| 1.2; 1.5; 1.8; 2.0; 1.6; 1.4; 1.9; 1.3 |]
+let difficulty = [| -1.6; -1.2; -0.7; -0.3; 0.2; 0.6; 1.1; 1.7 |]
+let listed = ItemBank.FromDifficulty(words, discrimination, difficulty)
+
+let answers = listed.Simulate(people = 1_000, seed = 42UL)
+let fit = ItemResponseModel.Fit(answers, ItemModel.TwoParameter).GetFitOrThrow()
+
+let child = Series.Create [| "Zoe"; "Zoe"; "Zoe" |]
+let word = Series.Create [| "milk"; "jump"; "think" |]
+let scores = fit.Bank.Score(ItemResponses.Create(child, word, Series.Create [| 1; 1; 0 |]))
+
+let options = AdaptiveTestOptions(MinimumItems = 3, MaximumItems = 6, StandardError = 0.5)
+
+let rec run (test: AdaptiveTest) says =
+    match test.Next with
+    | null -> test.Score
+    | next ->
+        test.Record(next, says next)
+        run test says
+
+let score = run (AdaptiveTest(listed, options)) (fun word -> word <> "because")
+```
+
+The Bayesian 2PL needs no new type. This code runs today, where `child`, `word` and `says` hold one row for each answer.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+
+var children = GroupIndex.Create(Series.Create(child, name: "child"), levels: [.. child.Distinct()]);
+var items = GroupIndex.Create(Series.Create(word, name: "word"), levels: words);
+
+var model = new Model();
+var ability = model.ParameterBy("ability", new Normal(0, 1), children);     // Sets the zero and the unit of the scale.
+var slope = model.ParameterBy("slope", new LogNormal(0, 0.5), items);       // Positive, so the scale cannot flip.
+var location = model.ParameterBy("difficulty", new Normal(0, 2), items);
+var chance = Functions.Logistic(slope[items] * (ability[children] - location[items]));
+model.Observe("says", new Binomial(chance), Response.Bernoulli(says));
+var posterior = model.Sample(new NutsOptions(Seed: 1));
+```
+
+With the 8,000 simulated answers of the first example, "milk" has a discrimination of 1.71 and a difficulty of −0.63.
+
+## Where each part goes
+
+| Project | Additions |
+| --- | --- |
+| `Axiotypic.Statistics.ItemResponse`, new | `ItemResponses`, `ItemResponseModel`, `ItemBank`, `AdaptiveTest` and their results |
+| `Axiotypic.Statistics.Bayesian` | Ordered and single-choice outcomes, ordered thresholds, the normal distribution function, and scores that average over a group effect |
+| `Axiotypic.Statistics.Regression` | A standard error for each group deviation of a count mixed model |
+| `numerics/samples` and `bayesian/samples` | The guides in step 1, and later a sample that builds a bank from Bayesian draws |
+
+The new package depends on Numerics, Statistics, DataFrames and Content. It does not refer to Regression, Bayesian or
+Plot. Keep it unpublished until step 4 is done.
+
+## Work in priority order
+
+**S** is one pull request. **M** is two to four. Steps 1 and 2 help people who never use the new package. Step 3 does
+not depend on them. Steps 4 and 5 need step 3.
+
+### 1. Guides for what works today (S)
+
+Write one sample for the Rasch model as a mixed model, and one for the Bayesian 2PL. Show both in C# and F#. Use
+invented words and simulated answers.
+
+**Explain** what sets the zero and the unit of the scale, and why discrimination needs a positive prior. Show how to
+leave out a whole person. Give the times from the trial, so that nobody starts a mixed model with 680 items. Show the
+model with age, school and word length, because scores followed by a regression would give errors that are too small.
+
+**Tests.** The sample tests compare the output with a file, as for the other samples. Check that each interval from a
+fixed seed holds the true value of the parameter it describes.
+
+### 2. Shared pieces (M)
+
+Each of these is a separate pull request.
+
+- **Average over a group effect when scoring.** The caller names the effect, and the library integrates it at each draw.
+  Accept one normal effect for each group at first. `ByGroup` stays, and its documentation points here.
+- **Ordered outcomes in Bayesian,** with thresholds that keep their order. Use the same signs and names as the
+  [cumulative logits](https://github.com/axiotypic/axiotypic-dotnet/issues/1068) in the categorical plan. A
+  single-choice outcome can follow, with the names of the [nominal
+  likelihood](https://github.com/axiotypic/axiotypic-dotnet/issues/1064).
+- **A normal distribution function in model expressions,** with a logarithm that stays accurate in the tails. Many
+  published items use this curve instead of the logistic one. The [probit
+  link](https://github.com/axiotypic/axiotypic-dotnet/issues/1054) needs the same accuracy.
+- **Rows and columns for predictive checks.** A statistic now receives one list of numbers. A check of item pairs also
+  needs to know which person and item each number belongs to.
+- **Errors for group deviations.** `Modes` in a mixed model gives a value for each person with no error.
+
+**Tests.** The average over an effect must match the 500-person example of the trial, with no warnings. Compare it with
+adaptive integration for one person. The ordered outcome must match a binary one when there are two answers, and the
+custom count of the trial when there are four. Check the logarithm of the normal distribution function against 40-digit
+values from −40 to 10.
+
+### 3. Items and scores (M)
+
+Add the data type, the fit for Rasch and 2PL, the bank and the scores.
+
+**Method.** For each person, weigh a grid of abilities by the answers. From those weights, count the expected yes
+answers for each item at each node, then update each item alone. Repeat. This is called marginal maximum likelihood, and
+Makransky and others used it. The trial found two things that a plain version gets wrong. The scale of ability moves
+very slowly with many items. After each round, set the ability to a mean of 0 and a standard deviation of 1 and adjust
+the items to match. With 679 items the 2PL then took 6 rounds and 0.8 seconds. The plain version took 341 rounds and 40
+seconds, and still stopped too early. The likelihood also becomes flat before the items stop moving. Finish with Newton
+steps on all parameters, and stop on the gradient. The prototype stopped on the likelihood and missed one value below by
+0.0015.
+
+Take standard errors from the second derivatives of the likelihood. Give no interval for an unresolved item. Save a bank
+and a fit under the [rules for saved files](saved-files.md).
+
+**Tests.** Match the [reference values](#reference-values). Match a Rasch fit with the mixed model, for the likelihood
+and the items. Give half the people a short form, and compare with a fit to complete answers. Convert a bank to each
+published form and back. Check that intervals hold the true value in 95% of simulated sets, within four standard errors.
+Repeat the trial with exponential ability, where an estimated shape must reduce the error. Require `Unresolved` to name
+an item with one yes. Fit 680 items with too few nodes and require the fit to add more. Run on one thread and on four
+with the same result.
+
+### 4. Checks of the items (M)
+
+Poor items give misleading scores, so finish this before a release.
+
+| Check | What it finds | Basis |
+| --- | --- | --- |
+| Answers to one item, by level of ability | An item whose curve has the wrong shape | Chapter 5 of Fischer and Molenaar |
+| Pairs of items | Two items that are more alike than ability explains, such as two questions about one picture | Fox, pp. 122-128 |
+| Total scores | A wrong shape of ability | Fox, pp. 122-128 |
+| One person's answers | A person who fails easy items and passes hard ones | Chapter 6 of Fischer and Molenaar |
+| One item in two groups | An item that is harder for equally able people in one group | Chapter 7 of Fox, and chapter 5 of Fischer and Molenaar |
+
+Report the size of each problem beside its p-value. With thousands of people, a difference that does not matter can
+still be significant. Makransky and others removed items by the size of the effect. Do not remove items automatically.
+Kachergis and others removed a word only if it failed two checks.
+
+**Tests.** Simulate answers from the model and count false alarms at a level of 5%. Then add one fault at a time, such
+as a copied item or one with a group difference, and require the right check to find it. Compare with an independent
+program where one exists.
+
+### 5. Adaptive tests (M)
+
+Add `AdaptiveTest` and `Replay`. Start with the choice of the most informative item, a start value, the three stopping
+rules and excluded items. Content limits, such as a number of verbs, can follow.
+
+**Tests.** With known items, compare each choice with a search over the whole bank. Check that 95% intervals hold the
+true ability at several abilities, not only on average. Repeat the comparison with random items from the trial. Resume a
+test from saved answers and require the same next item.
+
+**Guide.** Say when not to use one. A study that teaches certain words needs those words asked, and an adaptive test may
+leave them out. Advise a trial in which people answer both forms, as Kachergis and others did.
+
+## Reference values
+
+Use at least two independent sources for each calculation, as the [validation
+rules](numerical-validation.md#rules-for-every-reference) ask. This table counts the answers of 1,000 simulated people
+to four items. The first digit is the answer to item 1.
+
+| Answers | People | Answers | People | Answers | People | Answers | People |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0000 | 138 | 0100 | 52 | 1000 | 141 | 1100 | 149 |
+| 0001 | 19 | 0101 | 15 | 1001 | 28 | 1101 | 58 |
+| 0010 | 16 | 0110 | 28 | 1010 | 47 | 1110 | 127 |
+| 0011 | 7 | 0111 | 16 | 1011 | 29 | 1111 | 130 |
+
+With normal ability, a fit in SciPy gives the values below. They are the same with 101 Gauss-Hermite nodes and with
+1,201 evenly spaced ones. Adaptive integration confirms both likelihoods to six decimals. The score is the mean of the
+posterior for the answers 1100, with these item values taken as known.
+
+| Quantity | 2PL | Rasch |
+| --- | --- | --- |
+| Discrimination of items 1 to 4 | 1.12724, 1.43811, 1.80262, 1.12008 | 1.34456 for all |
+| Difficulty of items 1 to 4 | −0.98524, −0.29006, 0.35012, 0.93255 | −0.88329, −0.30180, 0.40589, 0.83257 |
+| Log likelihood | −2434.163414 | −2437.846583 |
+| Score and standard error | −0.03999 and 0.63488 | 0.00969 and 0.64999 |
+| Information at an ability of 0 | 1.71010 | 1.51293 |
+
+The R package mirt, which Kachergis and others used, can check the graded model, the estimated shape and the item
+checks. The trial did not run it. Real answers must come with a license that allows their use here.
+
+## Later or elsewhere
+
+| Topic | Where it belongs |
+| --- | --- |
+| Guessing, and graded answers in the new package | After step 4. The Bayesian library covers both until then |
+| Conditional fit of the Rasch model | When someone needs it. An estimated shape gave the same accuracy in the trial. Some tests in chapter 5 of Fischer and Molenaar need it |
+| Several abilities, groups of items that share a text, and hidden classes of people | A later design. Try them in the Bayesian library first |
+| Response times | The Bayesian library, with the model in chapter 8 of Fox |
+| Placing two separate banks on one scale | After step 4. A single fit to linked answers avoids the need |
+| Choosing a fixed test from a bank by linear programming | Outside this plan. Chapter 7 of Fischer and Molenaar describes it |
+| Curves, information and a map of people and items | Plot, once step 3 has settled the result types |
+
+## Decisions
+
+| Decision | Proposal | Reason and alternative |
+| --- | --- | --- |
+| Whether to build the package | Do steps 1 and 2 now. Start step 3 when a real user has data and can say what the scores are for | Steps 3 to 5 add a package that someone must maintain. The alternative is to stop after step 2 and leave the rest to samples |
+| Where it goes | A new package | Its data, results and users differ from those of a regression. The alternative is Regression, which already fits the Rasch model |
+| Rasch or 2PL | Both, with no default | The sources disagree. The alternative is a default of 2PL, which both papers used |
+| Shape of ability | Normal by default, with a choice to estimate it | The estimate removed most of the error with exponential ability, but doubled the small error in discrimination with normal ability. The alternative is to run both each time and report the difference |
+| Default score | The mean of the posterior | It always exists. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
+| Ordered outcomes | One definition of thresholds, shared with the categorical plan | Whichever comes first sets the names. The alternative is two definitions, which users would have to convert |
+
+[fischer]: https://doi.org/10.1007/978-1-4612-4230-7
+[fox]: https://doi.org/10.1007/978-1-4419-0742-4
+[kachergis]: https://doi.org/10.1044/2022_JSLHR-21-00372
+[makransky]: https://doi.org/10.1044/2015_JSLHR-L-15-0202
