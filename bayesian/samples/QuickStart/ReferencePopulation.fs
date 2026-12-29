@@ -38,7 +38,7 @@ let ratePerTrial (fittedRates: Expr) (newGroupRate: Expr option) (population: (i
         | Some rate -> Functions.Concat(fittedRates, rate)
         | None -> fittedRates
 
-    Functions.Sum(Expr.Constant(ReadOnlySpan<float> share) * Functions.Gather(rates, ReadOnlySpan<int> index))
+    Functions.Sum(share * rates[index])
 
 // An example to check by hand. Two groups have rates (0.2, 0.8) in the first draw and (0.8, 0.2) in the second.
 // The first draw has three times the weight of the second.
@@ -53,6 +53,6 @@ let twoDraws population =
     let second = (next.Fitted "x" - x[0]) / (x[1] - x[0])
 
     // The log odds of 0.8 are log 4, and those of 0.2 are -log 4. Average the rates, not the log odds.
-    let logOdds = (1. - 2. * second) * Expr.Constant(ReadOnlySpan<float> [| -log 4.; log 4. |])
+    let logOdds = (1. - 2. * second) * [| -log 4.; log 4. |]
     next.Deterministic("average", ratePerTrial (Functions.Logistic logOdds) None population) |> ignore
     next.Update()

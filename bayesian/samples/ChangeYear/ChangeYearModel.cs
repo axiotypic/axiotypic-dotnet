@@ -30,9 +30,9 @@ internal static class ChangeYearModel
         var late = new Poisson(after).LogProbabilities(counts);
 
         // Start with every row at the late rate. Each step moves one observed row to the early rate.
-        // Gather repeats the same split when the preceding year has no count.
+        // The lookup repeats the same split when the preceding year has no count.
         var changes = CumulativeSum(Concat(0, early - late));
-        var joint = Sum(late) + Gather(changes, earlier) - Math.Log(earlier.Length);
+        var joint = Sum(late) + changes[earlier] - Math.Log(earlier.Length);
         var total = LogSumExp(joint);
         model.AddLogDensity(total);
         model.Deterministic("year", Exp(joint - total));

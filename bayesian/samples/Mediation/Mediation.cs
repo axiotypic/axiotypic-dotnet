@@ -20,9 +20,8 @@ var b = model.Parameter("b", new Normal(0, 2));
 var c = model.Parameter("c", new Normal(0, 2));
 var d = model.Parameter("d", new Normal(0, 2));
 var e = model.Parameter("e", new Normal(0, 2));
-var x = Expr.Constant(input);
-model.Observe("M", new Normal(a + (b * x), Scenario.SigmaM), mediator);
-model.Observe("D", new Normal(c + (d * x) + (e * Expr.Constant(mediator)), Scenario.SigmaD), outcome);
+model.Observe("M", new Normal(a + (b * input), Scenario.SigmaM), mediator);
+model.Observe("D", new Normal(c + (d * input) + (e * mediator), Scenario.SigmaD), outcome);
 
 var fit = model.Sample(new NutsOptions(1) { Chains = 4, Warmup = 500, Draws = 1000 });
 using var page = new ConsoleContentWriter(Console.Out);

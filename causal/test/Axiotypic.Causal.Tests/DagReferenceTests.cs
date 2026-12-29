@@ -92,6 +92,41 @@ public sealed class DagReferenceTests
     }
 
     [Fact]
+    public void SimplePathsFollowTheOracleOrderOnEveryGraphOfFiveOrderedNodes()
+    {
+        // Here parents precede children by index and each list is declared in index order.
+        // The independent oracle visits neighbors by index, so even the first path must match.
+        foreach (var (number, graph) in GraphRecord.FiveNodeGraphs())
+        {
+            var dag = Build(graph);
+            var oracle = new PathOracle(graph);
+            foreach (var (first, second) in graph.Pairs)
+            {
+                Check(first, second);
+                Check(second, first);
+            }
+
+            void Check(int start, int end)
+            {
+                var expected = oracle.Paths(start, end);
+                var paths = dag.SimplePaths(dag.Variables[start], dag.Variables[end], expected.Count + 1);
+                var count = 0;
+                foreach (var path in paths)
+                {
+                    if (count >= expected.Count || !path.Select(v => v.Index).SequenceEqual(expected[count]))
+                    {
+                        Assert.Fail($"Graph {number}, {start} to {end}, unexpected path {count}: {string.Join(", ", path)}.");
+                    }
+
+                    count++;
+                }
+
+                Assert.Equal(expected.Count, count);
+            }
+        }
+    }
+
+    [Fact]
     public void EverySeparationAndTrailMatchesTheOracleOnAllGraphsOfFiveOrderedNodes()
     {
         var checks = 0;

@@ -1,11 +1,38 @@
 #nullable enable
+Axiotypic.MachineLearning.OutcomeExchange
+Axiotypic.MachineLearning.OutcomeExchange.HasBlocks.get -> bool
+Axiotypic.MachineLearning.OutcomeExchange.KeepsGroups.get -> bool
+Axiotypic.MachineLearning.OutcomeExchange.Within<T>(System.Collections.Generic.IReadOnlyList<T>! blocks) -> Axiotypic.MachineLearning.OutcomeExchange!
+Axiotypic.MachineLearning.OutcomePermutationTest
+Axiotypic.MachineLearning.OutcomePermutationTest.AsFavorable.get -> int
+Axiotypic.MachineLearning.OutcomePermutationTest.Exchange.get -> Axiotypic.MachineLearning.OutcomeExchange!
+Axiotypic.MachineLearning.OutcomePermutationTest.Failures.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.PermutationFailure!>!
+Axiotypic.MachineLearning.OutcomePermutationTest.IsExact.get -> bool
+Axiotypic.MachineLearning.OutcomePermutationTest.LowerBound.get -> double
+Axiotypic.MachineLearning.OutcomePermutationTest.ObservedScore.get -> double
+Axiotypic.MachineLearning.OutcomePermutationTest.PValue.get -> double
+Axiotypic.MachineLearning.OutcomePermutationTest.Permutations.get -> int
+Axiotypic.MachineLearning.OutcomePermutationTest.PermutedScores.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.MachineLearning.OutcomePermutationTest.Score.get -> Axiotypic.MachineLearning.ValidationScore!
+Axiotypic.MachineLearning.OutcomePermutationTest.Seed.get -> ulong
+Axiotypic.MachineLearning.OutcomePermutationTest.SourceRows(int permutation) -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.OutcomePermutationTest.UpperBound.get -> double
+Axiotypic.MachineLearning.OutcomeProcedure
+Axiotypic.MachineLearning.PermutationFailure
+Axiotypic.MachineLearning.PermutationFailure.Error.get -> System.Exception?
+Axiotypic.MachineLearning.PermutationFailure.Index.get -> int
 Axiotypic.MachineLearning.PlanSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.RepeatedNestedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.RepeatedPlanSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.ThresholdSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.MachineLearning.OutcomeExchange.ToString() -> string!
 override Axiotypic.MachineLearning.PlanSelection<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.RepeatedNestedValidationResult<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.RepeatedPlanSelection<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.ThresholdSelection<TModel>.ToString() -> string!
+static Axiotypic.MachineLearning.OutcomeExchange.BetweenGroups<T>(System.Collections.Generic.IReadOnlyList<T>! groups) -> Axiotypic.MachineLearning.OutcomeExchange!
+static Axiotypic.MachineLearning.OutcomeExchange.BetweenRows.get -> Axiotypic.MachineLearning.OutcomeExchange!
+static Axiotypic.MachineLearning.Validation.TestPermutedOutcomes(Axiotypic.MachineLearning.ValidationScore! score, double[]! outcomes, Axiotypic.MachineLearning.OutcomeExchange! exchange, Axiotypic.MachineLearning.OutcomeProcedure! procedure, int permutations, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.OutcomePermutationTest!
+virtual Axiotypic.MachineLearning.OutcomeProcedure.Invoke(double[]! outcomes, Axiotypic.MachineLearning.FitOptions! options, System.Threading.CancellationToken cancellationToken) -> double
