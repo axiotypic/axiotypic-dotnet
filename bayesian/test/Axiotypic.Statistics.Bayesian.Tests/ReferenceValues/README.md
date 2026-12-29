@@ -15,6 +15,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
+| `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
@@ -124,6 +125,7 @@ uv run --locked --group arviz precision.py
 uv run --locked log_sum_exp.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
+uv run --locked probability_priors.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -471,6 +473,37 @@ Rscript chain_diagnostics.R --check
 
 The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
 others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+
+## Priors set through probabilities
+
+`probability_priors.py` writes `probability_priors.json` with mpmath at 50 digits. The stated quantiles, the counts and
+the six-profile design are invented. The two priors at 55 and 75 °F are those in the
+[plan for categorical models](../../../../docs/categorical-models-checks.md#c40c45-bayesian-reference-calculations).
+
+- **Beta shapes for two quantiles** solve the two equations for the distribution function.
+- **Beta shapes for three quantiles** are where both derivatives of the sum of squares are zero, for each of the two losses.
+  The script stops if SciPy finds a smaller loss from any of 25 starting points.
+- **Prior densities** of the coefficients come from the determinant of the profiles and the beta functions. The points
+  include log odds in the hundreds.
+- **The posterior mode** comes from Newton's method for a logistic regression that has the shapes of each prior as an extra
+  row of fractional counts. The information is the negative Hessian there. The C# test finds the mode without that extra
+  row. It maximizes the model's log density and takes differences of its gradient.
+- **Posterior integrals** for the two temperatures are over the two probabilities, so they need no density for the
+  coefficients. An error in the change of variables would make the C# integral over the coefficients differ. The script
+  compares two step sizes and stops if they differ by more than 1e-12.
+
+We set these tolerances before the first comparison:
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Shapes from two quantiles | 1e-10, relative |
+| Shapes from three quantiles | 1e-6, relative |
+| Loss at the minimum | 1e-9, relative, plus 1e-18 |
+| Log density and gradient of the prior | 1e-10, plus 1e-8 times the size of the reference |
+| Posterior mode | 1e-6 posterior standard deviations |
+| Hessian entry (i, j) | 1e-6 times the square root of the product of diagonal entries i and j |
+| Posterior integrals | 1e-7, relative |
+| Averages of random draws | 5 standard errors, with a fixed seed |
 
 ## Workflow batches
 
