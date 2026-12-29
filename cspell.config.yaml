@@ -145,6 +145,7 @@ words:
   - configfile
   - corrcoef
   - Correia
+  - Correll
   - counterfactuals
   - covariates
   - Cramér
@@ -290,6 +291,7 @@ words:
   - Hauck
   - hazen
   - hbopen
+  - Heisey
   - hermeval
   - hermitenorm
   - Hernán
@@ -301,6 +303,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hoenig
   - Hotelling
   - hybr
   - hypergeometric
@@ -363,6 +366,8 @@ words:
   - krmodcomp
   - kron
   - kronrod
+  - Kruschke
+  - Kunzmann
   - Kurowicka
   - Kuznetsova
   - lakefile
@@ -382,6 +387,7 @@ words:
   - liang
   - libjpeg
   - licence
+  - Liddell
   - liga
   - linalg
   - linearization
@@ -755,6 +761,7 @@ words:
   - upem
   - uplo
   - vander
+  - Vankelecom
   - vanzee
   - varepsilon
   - vectorizer
