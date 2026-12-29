@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
@@ -50,7 +51,7 @@ public sealed class ModelCheck
     /// <summary>Gets the source matches, including unresolved names and each varying block.</summary>
     public IReadOnlyList<ModelSource> Mapping { get; }
 
-    /// <summary>Gets the distinct matched inputs in graph order, excluding the response.</summary>
+    /// <summary>Gets distinct matched dependencies in graph order. The response and unit trial counts are excluded.</summary>
     public IReadOnlyList<DagVariable> Inputs { get; }
 
     /// <summary>Gets the result. A failure takes precedence over an unverified finding.</summary>
@@ -75,7 +76,7 @@ public sealed class ModelCheck
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
         var diagnostic = new ModelDiagnostic(ModelCode.UnverifiedInput,
-            $"The sources of '{sourceName}' are unknown. Include its inputs in the formula and check it again.",
+            $"The sources of '{MessageText.Describe(sourceName)}' are unknown. Include them in the formula and check again.",
             [], ModelSeverity.Unverified, sourceName);
         return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
             [.. Diagnostics, diagnostic], null);
