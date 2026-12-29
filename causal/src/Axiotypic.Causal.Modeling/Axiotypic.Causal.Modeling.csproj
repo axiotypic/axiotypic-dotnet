@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
   </ItemGroup>
 </Project>

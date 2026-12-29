@@ -17,6 +17,7 @@
     "Axiotypic.Causal": ["Axiotypic.Content"],
     "Axiotypic.Causal.Modeling": [
       "Axiotypic.Causal",
+      "Axiotypic.Content",
       "Axiotypic.Statistics.Modeling",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",

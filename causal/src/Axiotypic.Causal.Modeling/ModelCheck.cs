@@ -1,13 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
 
 /// <summary>A pre-fit check of one bound specification against an adjustment question or a local mechanism.</summary>
 /// <remarks>The report retains the immutable specification and graph. All returned lists are read-only.</remarks>
-public sealed class ModelCheck
+public sealed class ModelCheck : IContentSource
 {
     internal ModelCheck(Dag graph, DagVariable response, RegressionSpec specification,
         TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<DagVariable>? declaredAdjustment,
@@ -80,4 +81,18 @@ public sealed class ModelCheck
         return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
             [.. Diagnostics, diagnostic], null);
     }
+
+    /// <summary>
+    /// Gives the result, then explains each finding with its variables, path, source and row. An advisory is a note. A failure or
+    /// an unverified finding is a warning, and the unverified one says so.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ModelText.Describe(Diagnostics, options);
+    }
+
+    /// <summary>Writes the result and the findings as plain text, with the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

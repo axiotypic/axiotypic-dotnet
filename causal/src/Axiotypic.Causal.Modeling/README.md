@@ -195,6 +195,56 @@ they stay in the original units. With the identity link, `MeanDifferenceContrast
 the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response this property
 is null because the probability difference depends on the coefficients.
 
+## Show a report
+
+`ModelCheck` and `BindingReport` describe themselves, so one call lists every finding. Use the text in a log or an error
+message. The writers in [`Axiotypic.Content`][content] also give Markdown and HTML.
+
+These examples use the graph, students and formula above. Here no student with high prior attainment has tutoring, so the
+data cannot support the comparison.
+
+```csharp
+students["tutoring"] = Series.Create([0, 1, 0, 0]);
+var sparse = question.AdjustFor(prior).BindOutcome(recipe, students);
+if (!sparse.TryGetPlan(out _))
+{
+    Console.WriteLine(sparse.Report);
+    Console.WriteLine(sparse.DataReport);
+}
+
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(direct);
+```
+
+```fsharp
+students["tutoring"] <- Series.Create([| 0; 1; 0; 0 |])
+let sparse = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
+
+match sparse.TryGetPlan() with
+| true, _ -> ()
+| _ ->
+    System.Console.WriteLine sparse.Report
+    System.Console.WriteLine sparse.DataReport
+
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render direct
+```
+
+`sparse.Report` passes with the two advisories above. `sparse.DataReport` gives this text:
+
+```text
+Failed. The report has 1 failure.
+
+Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
+```
+
+- **The first line** gives the result: `Passed`, `Failed` or `Unverified`. It counts the failures and the unverified
+  findings.
+- **Each finding** has its code, message and variables, and its path through the graph if it has one. An advisory is a
+  note. Every other finding is a warning, with `(unverified)` after the code if the evidence is incomplete.
+- **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the
+  only name. A row counts from zero.
+- **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.
+
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md
 [scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores
