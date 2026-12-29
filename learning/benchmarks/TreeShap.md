@@ -128,7 +128,8 @@ and on each paired walk. For the general methods, each prediction visits `(depth
 complete trees. On fitted trees a second run after timing counts the nodes on each prediction path.
 A paired visit does more work than following one branch during prediction.
 
-Array bytes give the smallest accepted `MaxBytes` for result and working arrays, found outside the timer.
+Array bytes give the smallest accepted `MaxBytes` for result and working arrays in these runs, found outside the timer.
+The runs predate the use of running totals by subset size in enumeration and two-part means in sampling.
 The largest difference is the maximum absolute difference in any signed contribution from enumeration.
 At 64 inputs it compares sampling with TreeSHAP. The baseline matched the reference for every case.
 

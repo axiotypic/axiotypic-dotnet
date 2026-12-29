@@ -5,8 +5,8 @@ difference goes to each input? In this example the first input adds 2.8 and the 
 account for the difference of 5.2.
 
 Use the `Axiotypic.Learning.Explainability` package from C# or F#. It scores rows with the fitted model.
-It needs no Python runtime. You can explain a model that implements the Learning regression or binary classification
-interface without adding any adapters.
+It needs no Python runtime. The model must implement the Learning regression or binary classification interface
+and score each row independently of the other rows in its batch.
 
 ```shell
 dotnet add package Axiotypic.Learning.Explainability
@@ -51,6 +51,10 @@ let first = result.GetValues(0)[0]
 
 For each row, add the signed contributions in `GetValues(row)` to `BaseValue`. The sum matches `Predictions[row]`
 up to rounding. For a Gaussian process, the prediction is the predictive mean.
+
+The calculation can distinguish means that round to the same `double`. For example, the mean of `2^53` and
+`2^53 + 2` is `2^53 + 1`. The reported base value rounds to `2^53`, but the contribution of a single input that
+takes the prediction to `2^53 + 4` is 3.
 
 For a fitted binary classifier, call `Shap.ExactBinary(model, reference, rows, ShapOutput.Probability)` or choose
 `ShapOutput.LogOdds`. The model scores its positive label on that scale. The decision threshold has no effect.
@@ -143,9 +147,10 @@ For example, let `f(x, y) = 5 + 2x - 3y`. The reference rows `(0, 0)` and `(2, 2
 Their mean is 4. At `(4, 0)`, the first column adds `2 × (4 - 1) = 6` and the second adds `-3 × (0 - 1) = 3`.
 The prediction is `4 + 6 + 3 = 13`.
 
-The calculation transforms both matrices and keeps the part of each mean that rounding would lose. It averages
-the model's predictions for the starting value. If large effects cancel within a group, the ridge calculation
-can recover the group's contribution from the unrounded slopes.
+With a fitted standardizer, the calculation transforms both matrices before finding the differences. It retains the
+rounding remainder of each reference mean. For least squares and ridge, a slope that rounds to zero can still have a
+measurable effect on a large input. When large effects cancel within a group, ridge can also recover the
+group's contribution from the unrounded slopes. The starting value averages the model's predictions.
 
 On the probability scale, a column's effect can depend on other columns. Use `ExactBinary` or `PermutationBinary`
 for probabilities. The linear methods reject unsupported models and scales before scoring.
@@ -159,14 +164,14 @@ average the two changes within each pair, then average across pairs.
 ```csharp
 var sampled = Shap.Permutation(model, reference, rows, pairs: 128, seed: 42);
 var probability = Shap.PermutationBinary(classifier, reference, rows, ShapOutput.Probability, 128, 42);
-var first = sampled.GetValues(0)[0];
+var estimate = sampled.GetValues(0)[0];
 var error = sampled.GetStandardErrors(0)[0];
 ```
 
 ```fsharp
 let sampled = Shap.Permutation(model, reference, rows, pairs = 128, seed = 42UL)
 let probability = Shap.PermutationBinary(classifier, reference, rows, ShapOutput.Probability, 128, 42UL)
-let first = sampled.GetValues(0)[0]
+let estimate = sampled.GetValues(0)[0]
 let error = sampled.GetStandardErrors(0)[0]
 ```
 
@@ -214,14 +219,18 @@ does not require keeping earlier orders or their contributions.
 | `MaxEvaluations` | 10,000,000 | Rows scored across all calls |
 | `MaxBytes` | 64 MiB | Array data for the result and working storage |
 
-The byte count excludes object headers, caller data and memory the model uses. Enumeration supports at most 30 inputs
-and needs `8 × 2^p` bytes for the subset table alone. Linear and sampled methods have no subset table or 30-input limit.
-All methods check sizes before allocating the arrays or scoring rows. The caller chooses the method explicitly.
+The byte count excludes object headers, caller data and memory the model uses. All methods check sizes before
+allocating the arrays or scoring rows. The caller chooses the method explicitly.
+
+`Exact` and `ExactBinary` support at most 30 inputs. They score every subset but keep only one running total per
+input and position in an order. Storage for these totals grows with `p²`, while the number of subsets still doubles
+with each added input. Linear and sampled methods have no 30-input limit. For a single input, enumeration and
+sampling both skip mixed rows and need only the reference and query scores.
 
 Invalid arguments raise `ArgumentException`. A request beyond the limits raises `NotSupportedException`. A nonfinite
-score, including infinite log odds, raises `ArithmeticException` with zero-based row indices. If the predictor fails
-before producing a score, its exception propagates. A contribution outside the range of a double raises
-`OverflowException` with the query row and input index.
+score, including infinite log odds, or a probability outside [0, 1] raises `ArithmeticException` with zero-based row
+indices. If the predictor fails before producing a score, its exception propagates. A contribution outside the range
+of a double raises `OverflowException` with the query row and input index.
 
 ## Track progress and cancel a call
 
