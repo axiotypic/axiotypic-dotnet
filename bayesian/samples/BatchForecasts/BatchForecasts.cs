@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int[] trials = [10, 12, 10, 8, 10, 12, 10, 12, 9, 14, 14];

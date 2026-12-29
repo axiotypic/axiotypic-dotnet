@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Design matrices and reusable statistical model specifications.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <!-- Regression and Bayesian embed a saved schema in their own files. -->
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <!-- Feature plans reuse the schema without building a dense training matrix. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.FSharp.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
+  </ItemGroup>
+</Project>

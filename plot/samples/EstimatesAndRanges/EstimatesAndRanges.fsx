@@ -7,7 +7,7 @@
 
 open System
 open System.IO
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.Statistics.Bayesian.FSharp/Axiotypic.Statistics.Bayesian.FSharp.fsproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Statistics.Bayesian.Plot/Axiotypic.Statistics.Bayesian.Plot.csproj" />
+    <Content Include="../../samples/ChangeYear/coal.json" Link="programs/samples/ChangeYear/coal.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="programs/samples/ChainPredictions/shifted.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
+    <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/batch_comparison.json"
+             Link="ReferenceValues/batch_comparison.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
+  <!-- Stage the C#-only sample without copying its source as an F# script. -->
+  <ItemGroup>
+    <Sample Include="../../samples/SamplingWarnings.cs" />
+  </ItemGroup>
+</Project>

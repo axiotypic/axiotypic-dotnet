@@ -10,18 +10,20 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
 #r "Axiotypic.Plot.dll"
-#r "Axiotypic.Bayesian.Plot.dll"
+#r "Axiotypic.Statistics.Bayesian.Plot.dll"
 
 open System
 open System.Globalization
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.Plot
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Plot
 open Axiotypic.Drawing
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Plot
@@ -33,7 +35,10 @@ let readFit () =
         if File.Exists staged then
             staged
         else
-            Path.Combine(__SOURCE_DIRECTORY__, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json")
+            Path.Combine(
+                __SOURCE_DIRECTORY__,
+                "../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json"
+            )
     use input = File.OpenRead path
     ImportedPosterior.FromNetMC(input, PhiloxStreams.Scheme)
 

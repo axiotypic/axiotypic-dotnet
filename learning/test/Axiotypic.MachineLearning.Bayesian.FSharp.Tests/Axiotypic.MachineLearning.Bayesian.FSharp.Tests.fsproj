@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PosteriorShapTests.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj" />
+  </ItemGroup>
+</Project>

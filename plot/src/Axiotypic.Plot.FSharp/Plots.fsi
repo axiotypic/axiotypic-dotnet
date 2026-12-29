@@ -5,8 +5,8 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Numerics
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 
 /// Makes a panel in a single call. Each function raises ArgumentException for different lengths.

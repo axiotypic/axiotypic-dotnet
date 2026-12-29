@@ -9,8 +9,9 @@ open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Observations
-open Axiotypic.Numerics
-open Axiotypic.Numerics.FSharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.FSharp
 open Axiotypic.Values.FSharp
 open Axiotypic.Values.Units
 open Xunit

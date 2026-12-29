@@ -2,10 +2,10 @@
 title: Dependent columns and estimable contrasts
 description: Find the columns of a design that repeat others, and the comparisons that the data can still estimate.
 apis:
-  - Axiotypic.Numerics.Regression.DesignRank
-  - Axiotypic.Numerics.Regression.EstimableFit
-  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Modeling.RegressionSpec,System.Double)
-  - Axiotypic.Numerics.Regression.RankDeficient
+  - Axiotypic.Statistics.Regression.DesignRank
+  - Axiotypic.Statistics.Regression.EstimableFit
+  - Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Statistics.Modeling.RegressionSpec,System.Double)
+  - Axiotypic.Statistics.Regression.RankDeficient
 ---
 
 ## Definition
@@ -165,7 +165,7 @@ a column. `CountFitOptions.RankTolerance` adds the check on this page.
 - **The code can refuse a small difference that you calculate yourself.** `Contrast.Linear` gets only the result, not the
   rows behind it. Use `Contrast.Difference` for the difference between two rows.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design)
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#estimate-contrasts-of-an-aliased-design)
 has examples in C# and F#, and describes more cases of this kind.
 
 ## Validation
@@ -182,8 +182,8 @@ has examples in C# and F#, and describes more cases of this kind.
 
 : Comparisons with known answers {tbl-colwidths="[40,30,30]"}
 
-See the tests for the [rank and the contrasts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/DesignRankTests.cs),
-the [estimates](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/EstimableFitTests.cs)
-and [ordinary fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianRankTests.cs).
+See the tests for the [rank and the contrasts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/DesignRankTests.cs),
+the [estimates](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/EstimableFitTests.cs)
+and [ordinary fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianRankTests.cs).
 
 ## References {.unnumbered}

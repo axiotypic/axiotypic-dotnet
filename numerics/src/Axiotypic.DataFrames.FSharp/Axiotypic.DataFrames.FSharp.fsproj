@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Typed data frame columns for F# pipelines.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Frame.fsi" />
+    <Compile Include="Frame.fs" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+  </ItemGroup>
+</Project>

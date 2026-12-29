@@ -2,12 +2,12 @@
 title: Linear mixed models
 description: Fit a linear model to rows that come in groups, by maximum likelihood or restricted maximum likelihood.
 apis:
-  - Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel
-  - Axiotypic.Numerics.Regression.MixedModelMethod
-  - Axiotypic.Numerics.Regression.MixedModelFactorization
-  - Axiotypic.Numerics.Regression.MixedFitOptions
-  - Axiotypic.Numerics.Regression.MixedModelFit
-  - Axiotypic.Numerics.Regression.FittedGroupEffects
+  - Axiotypic.Statistics.Regression.GeneralizedLinearMixedModel
+  - Axiotypic.Statistics.Regression.MixedModelMethod
+  - Axiotypic.Statistics.Regression.MixedModelFactorization
+  - Axiotypic.Statistics.Regression.MixedFitOptions
+  - Axiotypic.Statistics.Regression.MixedModelFit
+  - Axiotypic.Statistics.Regression.FittedGroupEffects
 ---
 
 ## Definition
@@ -163,7 +163,7 @@ one fails, it searches again, from a better point or in other units.
   this derivative, and then makes the result triangular again.
 
 The guide has the [limits for each
-check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits).
+check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits).
 
 ## Departures
 
@@ -194,7 +194,7 @@ check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 - **Groups that cross.** If most groups of one kind share rows with most groups of another kind, the factor has few
   zeros. The time and the memory then grow as they do for a full matrix.
 - **Rounding.** The code gives no fit if rounding could dominate a standard error. The guide says [when this
-  happens](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#sparse-mixed-model-factorization).
+  happens](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#sparse-mixed-model-factorization).
 
 ## Validation
 
@@ -225,15 +225,15 @@ The second is for the derivatives. In 60 random models, @eq-mm-gradient and @eq-
 of @eq-mm-criterion to within $3 \times 10^{-9}$.
 
 See the tests for [mixed
-models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs),
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs),
 for [the NIST
-data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianMixedDataTests.cs),
+data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianMixedDataTests.cs),
 for [the zero of
-time](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedOriginTests.cs)
+time](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedOriginTests.cs)
 and for [the order of the
-columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedColumnOrderTests.cs).
+columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedColumnOrderTests.cs).
 The notes on the [reference
-values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
 name the programs and the data.
 
 ## References {.unnumbered}

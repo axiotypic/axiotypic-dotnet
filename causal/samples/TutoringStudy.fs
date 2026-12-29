@@ -5,8 +5,8 @@ module TutoringStudy
 
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 
 let compareTutoring () =
     // Prior attainment affects both the choice of tutoring and the chance of passing.

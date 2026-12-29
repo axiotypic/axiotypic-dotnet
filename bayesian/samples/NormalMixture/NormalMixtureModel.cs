@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using static Axiotypic.Bayesian.Functions;
+using static Axiotypic.Statistics.Bayesian.Functions;
 
-namespace Axiotypic.Bayesian.Samples;
+namespace Axiotypic.Statistics.Bayesian.Samples;
 
 internal static class NormalMixtureModel
 {

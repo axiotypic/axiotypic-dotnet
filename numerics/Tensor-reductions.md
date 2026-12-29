@@ -5,7 +5,8 @@ For example, a sensor records two channels at three times in each of two batches
 dimension 1 gives a mean for each batch and channel.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 int[] samples = [1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 6, 60];

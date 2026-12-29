@@ -7,6 +7,7 @@ curve copies its samples, so queries can run concurrently and subsequent edits t
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 double[] x = [0, 1, 3, 4, 6];
 double[] y = [1, 2, 5, 5, 7];
@@ -62,6 +63,7 @@ The same API works from F#.
 
 ```fsharp
 open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 let x = [| 0.0; 1.0; 3.0; 4.0; 6.0 |]
 let y = [| 1.0; 2.0; 5.0; 5.0; 7.0 |]

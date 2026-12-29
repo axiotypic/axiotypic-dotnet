@@ -2,7 +2,7 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-`Axiotypic.Learning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
+`Axiotypic.MachineLearning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
 noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
 To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
 turn off hyperparameter optimization and target normalization, match the kernel and set its training
@@ -11,8 +11,8 @@ diagonal adjustment to the observation variance. Compare latent variances before
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
 curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
-[Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs). The Learning
-and Bayesian projects share this assembly. Learning uses the composable `Kernel` API for feature matrices. Bayesian
+[Statistics.GaussianProcesses](../numerics/src/Axiotypic.Statistics.GaussianProcesses/StationaryCovariance.cs). The MachineLearning
+and Bayesian projects share this assembly. MachineLearning uses the composable `Kernel` API for feature matrices. Bayesian
 models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## Name the variance and length scale
@@ -25,7 +25,7 @@ These calls use variance 2 and length scale 3. Each row has one feature, so the 
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
 
 var smooth = Kernels.SquaredExponential(variance: 2, lengthScale: 3);
 var stationary = new StationaryCovariance(lengthScale: 3, variance: 2);
@@ -40,7 +40,7 @@ var apart = stationary.Evaluate(0, 3); // matrix[1] ≈ 1.21306
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
 
 let smooth = Kernels.SquaredExponential(variance = 2., lengthScale = 3.)
 let stationary = StationaryCovariance(lengthScale = 3., variance = 2.)
@@ -60,16 +60,16 @@ for every pair. `StationaryCovariance` requires a strictly positive variance.
 
 ## One model, several questions
 
-Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
-package. The [kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It provides
+Reference the [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
+package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It provides
 the constant, linear and squared exponential kernels and the sums that this estimator accepts. The estimator uses a zero
 prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for it remain proposals.
 The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and `query` as
 the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
-using Axiotypic.Learning.GaussianProcesses;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
 
 var kernel = Kernels.Constant(variance: 1.0) + Kernels.Linear(variance: 1.0);
 var gp = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1.0);
@@ -82,8 +82,8 @@ var joint = fit.PredictJointLatent(query);
 ```
 
 ```fsharp
-open Axiotypic.Learning.GaussianProcesses
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
 
 let kernel = Kernels.Sum(Kernels.Constant(variance = 1.0), Kernels.Linear(variance = 1.0))
 let gp = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.0)
@@ -181,12 +181,12 @@ kernel operation. Compute the full covariance only on explicit request.
   and a distant variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
   about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles. A noiseless observation
   has zero posterior variance at its input. The comments in
-  [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
-  [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
-  [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
-  [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
-  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and the [kernel
-  project](../numerics/src/Axiotypic.Numerics.GaussianProcesses) give the tests and error bounds.
+  [GaussianProcessRegressors](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/GaussianProcessRegressors.cs),
+  [GaussianProcessCondition](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/GaussianProcessCondition.cs),
+  [ExactGaussianProcessModel](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessModel.cs),
+  [TrainingSystem](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/TrainingSystem.cs),
+  [QueryProjection](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/QueryProjection.cs) and the [kernel
+  project](../numerics/src/Axiotypic.Statistics.GaussianProcesses) give the tests and error bounds.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
   of the largest double can be returned or can throw. Refinement that does not converge in 256 steps throws
   `InvalidOperationException`.
@@ -248,15 +248,15 @@ for a non-Gaussian likelihood. `Model.ApproximateGaussianProcess` in Bayesian ad
   [GrowthCurve](../bayesian/samples/GrowthCurve/README.md). Compare latent curves, expected scores and simulated
   outcomes separately. Vary the domain extension and basis count and compare implied covariance with the exact kernel
   across the stated length-scale range.
-* `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and spectral scaling.
+* `Axiotypic.Statistics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and spectral scaling.
   Bayesian supplies the curve, priors, likelihood and posterior state directly over that numerical library. Compare the
-  implied covariance against the shared exact kernel. `Axiotypic.Learning.Bayesian` could later pass the predictive
+  implied covariance against the shared exact kernel. `Axiotypic.MachineLearning.Bayesian` could later pass the predictive
   distributions to pipelines. A finite Hilbert basis and variational Fourier inducing variables have different
   objectives and persistence requirements.
 
 ### Basis functions for a curve
 
-[`HilbertSpaceBasis`](../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs) supplies the
+[`HilbertSpaceBasis`](../numerics/src/Axiotypic.Statistics.GaussianProcesses/HilbertSpaceBasis.cs) supplies the
 fixed functions and their weights for the squared exponential kernel. Its curve is a weighted sum of sine waves:
 
 ```text
@@ -269,8 +269,8 @@ L is the half-width of the interval, m the number of functions and ℓ the lengt
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.Distributions;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Numerics.RandomNumbers;
 
 var basis = new HilbertSpaceBasis(center: 5, halfWidth: 9, count: 18);
@@ -294,8 +294,8 @@ for (var i = 0; i < x.Length; i++)
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics.Distributions
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Statistics.Distributions
+open Axiotypic.Statistics.GaussianProcesses
 open Axiotypic.Numerics.RandomNumbers
 
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 9., count = 18)

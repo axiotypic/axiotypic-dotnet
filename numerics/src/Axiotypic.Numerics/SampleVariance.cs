@@ -52,7 +52,7 @@ internal readonly struct SampleVariance
     private static SampleVariance CreateCore<T>(ReadOnlySpan<T> span, double divisor)
         where T : struct, INumberBase<T>
     {
-        var mean = Stats.Mean<T, double>(span);
+        var mean = Reduction.Mean<T, double>(span);
 
         if (double.IsNaN(mean)
             || (double.IsInfinity(mean) && NumericsNumberHelper.ConvertsExactlyToDouble<T>()))

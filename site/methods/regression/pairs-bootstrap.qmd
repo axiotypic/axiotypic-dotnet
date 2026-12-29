@@ -2,8 +2,8 @@
 title: Pairs bootstrap intervals
 description: Find confidence intervals for regression coefficients by drawing the rows of the data again.
 apis:
-  - Axiotypic.Numerics.Regression.PairsBootstrap
-  - Axiotypic.Numerics.Regression.PairsBootstrapReplicate
+  - Axiotypic.Statistics.Regression.PairsBootstrap
+  - Axiotypic.Statistics.Regression.PairsBootstrapReplicate
 ---
 
 ## Definition
@@ -138,7 +138,7 @@ and the one from [HC3 standard errors](robust-standard-errors.qmd). In all six c
 slope more often than any bootstrap interval. This simulation is not one of the tests.
 
 [The
-guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals)
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
 has examples.
 
 ## Validation
@@ -158,8 +158,8 @@ We also compared 240 random fits with a separate calculation in NumPy and SciPy.
 of the tests.
 
 See the tests of [the pairs
-bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PairsBootstrapTests.cs)
+bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/PairsBootstrapTests.cs)
 and of [the class
-`Bootstrap`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Statistics/StatisticalResamplingReferenceTests.cs).
+`Bootstrap`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/StatisticalResamplingReferenceTests.cs).
 
 ## References {.unnumbered}

@@ -1,9 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
-
-namespace Axiotypic.Bayesian.WarningStudy;
+namespace Axiotypic.Statistics.Bayesian.WarningStudy;
 
 // Finite estimates have their own denominators. The fit and warning totals also include undefined diagnostics.
 internal sealed record DiagnosticSummary(int Count, double? Median)

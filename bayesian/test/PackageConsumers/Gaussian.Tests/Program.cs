@@ -5,10 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 // The Bayesian half of the shared Gaussian test in docs/statistical-modelling-plan.md. The regression has an intercept
 // and x, standard normal priors and a known observation variance of 1. The posterior is then normal, and arithmetic by

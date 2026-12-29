@@ -9,14 +9,16 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 #r "Simulations.dll"
 
 open System
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.Samples.Simulations
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Samples.Simulations
+open Axiotypic.Statistics.Modeling
 
 let rate successes trials ignoreData omitJacobian =
     let model = Model()

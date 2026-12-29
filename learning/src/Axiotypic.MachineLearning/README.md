@@ -1,0 +1,1696 @@
+# Axiotypic.MachineLearning
+
+Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
+from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, DataFrames and Statistics, and
+`Meziantou.Framework.Unicode` for the rules of characters. Each feature matrix has shape `[observations, features]` and
+each observation has one target. The built-in regressors require finite values. Leave the intercept to the regressor.
+Most models take dense tensors. [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for
+features such as the words in a document. [A word counter](#turn-documents-into-word-counts) makes that matrix from
+text. For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels). They take dense or sparse
+features.
+
+It works in trimmed programs and with Native AOT.
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
+## Fit and predict in C#
+
+Run [RidgeRegression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/RidgeRegression)
+to compare ridge with ordinary least squares.
+
+```csharp
+using Axiotypic.MachineLearning;
+using System.Numerics.Tensors;
+
+var x = Tensor.Create(new double[] { -1, 0, 1 }, [3, 1]);
+double[] y = [1, 4, 4];
+var query = Tensor.Create(new double[] { 2 }, [1, 1]);
+
+var plan = Pipeline.Start(Transforms.Standardize())
+                   .Then(Regressors.Ridge(penalty: 3.0));
+var model = plan.Fit(x, y);
+double prediction = model.Predict(query)[0]; // 4.5
+```
+
+## Fit and predict in F#
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let x = column [| -1.; 0.; 1. |]
+let y = [| 1.; 4.; 4. |]
+let plan =
+    Pipeline.Start(Transforms.Standardize())
+        .Then(Regressors.Ridge(penalty = 3.0))
+let model = plan.Fit(x, y)
+let prediction = model.Predict(column [| 2. |])[0] // 4.5
+```
+
+The pipeline learns a mean and a population standard deviation (divisor n) for each column. A constant column gets
+scale one and its exact value as the center, so every training value becomes zero. `model.Standardizer.Means` and
+`model.Standardizer.Scales` report the rounded values. The transform keeps the digits that this rounding drops, so it
+can still separate values that lie very close together. A varying column whose scale rounds to zero raises
+`OverflowException`. The means do not drift as the number of rows grows, and neither does the mean regressor. The
+intercept and slopes in `model.Model` apply to the standardized features. Use `Transforms.Standardize().Fit(x)` for a
+standalone transform.
+
+| Estimator | Fit |
+| --- | --- |
+| `Regressors.Mean()` | Predict the training target mean as a baseline. |
+| `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using multiple regression from Statistics. The predictor retains coefficients and scaling information proportional to the feature count. |
+| `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
+| `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. `SparsePipeline` can [scale its columns](#scale-sparse-columns). |
+
+In ridge regression, constant columns get zero slopes when the intercept has no penalty. If every feature is constant,
+the model then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the
+constant columns as one effect and then divides it between them. Columns that are exact multiples of each other also
+share an effect. If two columns are `x` and `2x`, the second slope is twice the first.
+
+Ridge first estimates the slopes with QR. If large terms nearly cancel in the intercept or in a training prediction, it
+solves again for the affected slopes from exact sums.
+[Numerical choices that change the answer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#numerical-choices-that-change-the-answer)
+gives the rules.
+
+In a new row, large terms can also cancel, and rounded slopes are then not accurate enough. The model solves again from
+the exact sums, so that query can be slow. In one test with 1,000 rows, the first such query took about 1 second with
+200 columns and 12 seconds with 800. Later queries reuse the result, and concurrent queries share one solve. The sums
+take O(p²) memory for `p` distinct varying columns, whatever the number of rows. The model drops them once every slope
+is exact.
+
+A fit can need the same work if there are more columns than rows and the penalty is tiny. In one test with 100 rows and
+200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
+try such penalties.
+
+The linear solvers reject numerical rank deficiency. Check memory for wide problems. Use `Predict` or `PredictInto`
+to score new rows. Recomputing a prediction from the displayed intercept and slopes can lose precision
+or overflow at extreme scales.
+
+## Fit features that are mostly zero
+
+A table of word counts has one column per word, and most counts are zero. `Regressors.SparseRidge` fits ridge regression
+to a [`SparseMatrix<double>`][sparse-matrices], which stores only the other values. It never makes a dense matrix, so
+hundreds of thousands of columns can fit in memory. To make the counts from text, see
+[Turn documents into word counts](#turn-documents-into-word-counts). For an outcome with two labels, use
+[logistic regression](#classify-features-that-are-mostly-zero) in the same way.
+
+```csharp
+using Axiotypic.MachineLearning;
+using Axiotypic.Numerics.LinearAlgebra;
+
+// Three documents and four words. Each entry is a row, a column and a count.
+var counts = SparseMatrix.FromCoordinates<double>(3, 4, [0, 0, 1, 2], [0, 2, 1, 2], [2, 1, 1, 3]);
+double[] scores = [3, 1, 5];
+
+var sparse = Regressors.SparseRidge(penalty: 1.0).Fit(counts, scores);
+double[] fittedScores = sparse.Predict(counts);
+Console.WriteLine($"{sparse.Iterations} iterations, error bound {sparse.ErrorBound:G2}");
+```
+
+```fsharp
+open System
+open Axiotypic.MachineLearning
+open Axiotypic.Numerics.LinearAlgebra
+
+let counts =
+    SparseMatrix.FromCoordinates(
+        3,
+        4,
+        ReadOnlySpan [| 0; 0; 1; 2 |],
+        ReadOnlySpan [| 0; 2; 1; 2 |],
+        ReadOnlySpan [| 2.; 1.; 1.; 3. |]
+    )
+
+let sparse = Regressors.SparseRidge(penalty = 1.0).Fit(counts, ReadOnlySpan [| 3.; 1.; 5. |])
+let fittedScores = sparse.Predict counts
+printfn $"{sparse.Iterations} iterations, error bound {sparse.ErrorBound}"
+```
+
+**Same loss, other method.** It minimizes the same loss as `Regressors.Ridge`, so the two agree up to the tolerance
+below and rounding. `Ridge` solves the problem directly and can keep a number for every pair of columns. `SparseRidge`
+starts with slopes of zero and improves them step by step with the conjugate gradient method. A word that no training
+document contains gets a slope of zero.
+
+**Tolerance.** `ErrorBound` says how far the fit can be from the exact ridge fit. Compare the two sets of predictions
+for the training rows. The root mean square of their differences is at most `ErrorBound` times the population standard
+deviation of the targets. The fit stops once the bound is at most `tolerance`, which is 10⁻⁸ unless you set it. The
+bound does not include the rounding error in its own calculation. The slopes can be further from the exact ones than the
+predictions are. With a tiny penalty, very different slopes can give almost the same predictions.
+
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a
+feature on a very large scale beside a small penalty, such as values of about 10⁸ with a penalty of 1. Standardize the
+features to avoid this.
+
+**Limits.** `SparseRidge` takes doubles only and uses one thread. It cannot penalize the intercept. It works with
+`SparsePipeline` but not with `Pipeline`. If a column has an offset that is large next to its spread, rounding costs the
+intercept some digits. Use `Ridge` for such data. To choose the penalty,
+[compare several](#compare-plans-and-keep-the-best) on rows that the fit did not see. To use the model in another
+program, [save it](#save-a-sparse-model).
+
+### Scale sparse columns
+
+The penalty treats all slopes alike, so the units of a column matter. An amount in cents gets a slope 100 times smaller
+than the same amount in dollars, and so a smaller penalty. `Transforms.ScaleSparse()` removes the units. It divides each
+column by its population standard deviation in the training rows, counting the zeros that the matrix does not store.
+
+```csharp
+var scaledPlan = SparsePipeline.Start(Transforms.ScaleSparse())
+                               .Then(Regressors.SparseRidge(penalty: 1.0));
+var scaledModel = scaledPlan.Fit(counts, scores);
+double[] scaledScores = scaledModel.Predict(counts);
+Console.WriteLine($"The scale of word 2 is {scaledModel.Scaler.Scales[2]:F3}"); // 1.247
+```
+
+```fsharp
+let scaledPlan =
+    SparsePipeline.Start(Transforms.ScaleSparse())
+        .Then(Regressors.SparseRidge(penalty = 1.0))
+
+let scaledModel = scaledPlan.Fit(counts, ReadOnlySpan [| 3.; 1.; 5. |])
+let scaledScores = scaledModel.Predict counts
+printfn $"The scale of word 2 is {scaledModel.Scaler.Scales[2]:F3}" // 1.247
+```
+
+**The means stay.** Subtracting them would fill in the zeros. The fit allows for them in the intercept, which has no
+penalty. The predictions therefore match those of `Transforms.Standardize()` with `Regressors.Ridge` on a dense tensor,
+up to the tolerance and rounding.
+
+**Very small spreads.** Dividing without subtracting the mean can round different values to the same number. Take four
+values of 1.7 and the next larger double. After scaling, all five are equal, so the fit cannot tell the last row apart.
+`ErrorBound` does not show this, because it applies to the matrix that is already scaled. If the values of a column
+differ by little more than the gap between neighboring doubles, use `Transforms.Standardize()` with `Regressors.Ridge`
+on a dense tensor.
+
+**Scaling does not always help.** It makes rare words large. A word that appears once in one of 10,000 documents gets
+the value 100 there, so the penalty hardly limits its slope. Try the plan with and without scaling, and give each its
+own penalties, because the same number means something else after scaling. In a test on made-up counts of 100,000 words
+in 10,000 documents, the smallest error was 5.6 without scaling and 6.5 with it.
+
+**New rows.** `scaledModel.Predict` applies the training scales. A column with the same value in every training row,
+including an empty one, has scale one. `Transforms.ScaleSparse().Fit(counts)` gives the scales on their own, and its
+`Transform` returns a new sparse matrix. `Fit` throws `OverflowException` if a column varies but its scale is below the
+smallest normal double, about 2 × 10⁻³⁰⁸.
+
+## Turn documents into word counts
+
+`Transforms.CountWords().Fit(notes)` learns a vocabulary without storing a row of counts for each document.
+`Transform` returns a [`SparseMatrix<double>`][sparse-matrices] with one row per document and one column per word.
+
+```csharp
+using Axiotypic.MachineLearning;
+
+string[] notes = ["The cat sat.", "The cat sat on the mat.", "Dogs bark"];
+var counter = Transforms.CountWords().Fit(notes);
+Console.WriteLine(string.Join(", ", counter.Words)); // bark, cat, dogs, mat, on, sat, the
+
+var noteCounts = counter.Transform(notes);
+Console.WriteLine(noteCounts[1, 6]);                 // 2, because the second document has "The" and "the"
+
+var newCounts = counter.Transform(["the the bird"]); // The same columns. No training document has "bird".
+Console.WriteLine($"{newCounts[0, 6]} of {newCounts.StoredCount} stored count"); // 2 of 1 stored count
+```
+
+```fsharp
+open Axiotypic.MachineLearning
+
+let notes = [ "The cat sat."; "The cat sat on the mat."; "Dogs bark" ]
+let counter = Transforms.CountWords().Fit notes
+printfn "%s" (String.concat ", " counter.Words) // bark, cat, dogs, mat, on, sat, the
+
+let noteCounts = counter.Transform notes
+printfn $"{noteCounts[1, 6]}" // 2, because the second document has "The" and "the"
+```
+
+**Word boundaries.** A word starts with a letter or decimal digit. Further letters, decimal digits and combining marks
+belong to the same word. The counter converts it to lower case. Anything else ends it, so
+`don't` gives `don` and `t`, and `ice-cream` gives `ice` and `cream`. A word can have one character. The two ways to
+encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words
+inside a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese.
+You cannot supply a rule of your own, because a saved file could not hold it.
+
+**The same on every machine.** The words do not depend on the culture, the operating system or invariant globalization.
+They can depend on [the version of the Unicode data](#save-a-model-for-documents). The columns are in the order of the
+character codes, so `z` comes before `é`. The order of the documents does not change the columns.
+
+**Rare words.** `Transforms.CountWords(minDocuments: 2)` leaves out every word that fewer than two training documents
+contain. For the three documents above, that keeps `cat`, `sat` and `the`.
+
+**New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
+gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
+
+### Fit a model to documents
+
+A `TextPipeline` learns the vocabulary and counts words in one pass over the training documents. It fits a sparse
+regressor to the counts. The fitted model then takes documents.
+
+```csharp
+string[] orders = ["red apple", "green apple", "red pear", "green pear plum", "red plum", "fig apple"];
+double[] prices = [1, 2, 3, 4, 6, 2.5];
+
+var textPlan = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
+                           .Then(Regressors.SparseRidge(penalty: 1.0));
+var textModel = textPlan.Fit(orders, prices);
+double[] newPrices = textModel.Predict(["Red pear, green pear", ""]);
+Console.WriteLine($"{newPrices[0]:F3} {newPrices[1]:F3}"); // 2.639 3.393
+
+var words = textModel.WordCounter.Words;
+for (var column = 0; column < words.Count; column++)
+{
+    Console.WriteLine($"{words[column]}: {textModel.Model.Slopes[column]:F2}"); // The first is apple: -1.11
+}
+```
+
+```fsharp
+open System
+
+let orders = [ "red apple"; "green apple"; "red pear"; "green pear plum"; "red plum"; "fig apple" ]
+let prices = [| 1.; 2.; 3.; 4.; 6.; 2.5 |]
+
+let textPlan =
+    TextPipeline.Start(Transforms.CountWords(minDocuments = 2))
+        .Then(Regressors.SparseRidge(penalty = 1.0))
+
+let textModel = textPlan.Fit(orders, ReadOnlySpan prices)
+let newPrices = textModel.Predict [ "Red pear, green pear"; "" ]
+printfn $"{newPrices[0]:F3} {newPrices[1]:F3}" // 2.639 3.393
+```
+
+To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor.
+[Validate the plan on documents](#validate-a-plan-on-documents), and
+[save the model with its words](#save-a-model-for-documents).
+
+## Fit and predict with other number types
+
+`FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
+or `decimal`. `Predict` and `PredictInto` accept the same types. Predictions are always doubles.
+
+```csharp
+int[] rows = [-1, 0, 1];
+int[] targets = [1, 4, 4];
+float[] next = [2f];
+
+var fitted = plan.FitNumeric(Tensor.Create(rows, [3, 1]), targets);
+double score = fitted.Predict(Tensor.Create(next, [1, 1]))[0]; // 4.5
+```
+
+F# uses the same methods.
+
+```fsharp
+let matrix (data: 'T array) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let fitted = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
+let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
+```
+
+`FitNumeric` copies the features and targets into arrays of doubles, so use `Fit` if they are doubles already.
+Predictions copy only features of another type. Conversion can round, for example a `long` beyond 2⁵³ or a `decimal`
+such as `0.1m`. Both fitting and prediction reject a `BigInteger` outside the range of a `double`, even if it rounds to
+a finite value.
+
+A value that cannot be converted to a finite double raises `ArgumentException` for `features` or `targets`. Models that
+accept missing features treat them as NaN. A destination that overlaps the features raises `ArgumentException` for
+`destination`. In these cases `PredictInto` leaves the destination unchanged.
+
+For a dense classifier, `PredictProbabilities`, `PredictLabels` and `PredictLogOdds` accept the same numeric features as
+`FitNumeric`. So do their `Into` forms. The numeric methods extend `IRegressionModel` and `IBinaryClassificationModel`,
+so they also work with a model of your own.
+
+## Predict one of two labels
+
+A classifier predicts an outcome such as passed or not passed. There are two so far: a baseline and [logistic
+regression](#fit-logistic-regression). The baseline gives every row the share of training rows with the positive label,
+whatever the features are. A classifier that learns from the features should score better than this.
+
+```csharp
+// Four children. The label is 1 for the child who passed and 0 for the others.
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+double[] passed = [0, 0, 1, 0];
+
+var baseline = Classifiers.PositiveShare().Fit(ages, passed);
+double[] probabilities = baseline.PredictProbabilities(ages); // 0.25 for each child
+double[] logOdds = baseline.PredictLogOdds(ages); // -1.0986 for each child
+double[] labels = baseline.PredictLabels(ages); // 0 for each child
+```
+
+```fsharp
+let ages = column [| 5.; 6.; 7.; 8. |]
+let passed = [| 0.; 0.; 1.; 0. |]
+
+let baseline = Classifiers.PositiveShare().Fit(ages, passed)
+let probabilities = baseline.PredictProbabilities ages // 0.25 for each child
+let logOdds = baseline.PredictLogOdds ages // -1.0986 for each child
+let labels = baseline.PredictLabels ages // 0 for each child
+```
+
+| Method | Result for each row |
+| --- | --- |
+| `PredictLogOdds` | The raw score of the model. It is the natural logarithm of p / (1 − p), where p is the probability below. Here that is ln(1/3). Zero means that both labels are equally likely. |
+| `PredictProbabilities` | The probability of the positive label, from 0 to 1. |
+| `PredictLabels` | The positive label if the probability is above the threshold, and the negative label if it is below. |
+
+Each method also has a form that writes to a span, such as `PredictProbabilitiesInto`. Both classifiers also fit a
+`SparseMatrix<double>`, and their models predict from either kind of features. Training needs rows with both labels, so
+`Fit` throws `ArgumentException` if all rows have the same one.
+
+**Choose the labels and the threshold.** By default the positive label is 1, the negative label is 0 and the threshold is
+0.5. A probability equal to the threshold gives the positive label. Pass a `LabelRule` to change any of these. A target
+that is neither of the two labels is an error.
+
+```csharp
+var rule = new LabelRule(positiveLabel: 2, negativeLabel: 1, threshold: 0.25, tieIsPositive: false);
+var other = Classifiers.PositiveShare(rule).Fit(ages, [1, 1, 2, 1]);
+double label = other.PredictLabels(ages)[0]; // 1, because 0.25 is not above the threshold
+```
+
+```fsharp
+let rule = LabelRule(positiveLabel = 2., negativeLabel = 1., threshold = 0.25, tieIsPositive = false)
+let other = Classifiers.PositiveShare(rule).Fit(ages, [| 1.; 1.; 2.; 1. |])
+let label = other.PredictLabels(ages)[0] // 1, because 0.25 is not above the threshold
+```
+
+**Score the event you chose.** Suppose 0 means the child did not pass and you want the probability of that outcome.
+Three of the four children below did not pass. The model gives each child a probability of 0.75. The Brier score is
+the mean squared difference between that probability and 1 when the event happened or 0 when it did not.
+
+```csharp
+var years = Tensor.Create<int>([5, 6, 7, 8], [4, 1]);
+double[] results = [0, 0, 0, 1];
+var eventRule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+var classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results);
+var p = classifier.PredictProbabilities(years);
+var observed = classifier.LabelRule.EncodeTargets(results); // [1, 1, 1, 0]
+double scoreForFailure = Metrics.BrierScore(observed, p); // 0.1875
+```
+
+```fsharp
+let years = Tensor.Create([| 5; 6; 7; 8 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let results = [| 0.; 0.; 0.; 1. |]
+let eventRule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+let classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results)
+let p = classifier.PredictProbabilities years
+let observed = classifier.LabelRule.EncodeTargets results // [| 1.; 1.; 1.; 0. |]
+let scoreForFailure = Metrics.BrierScore(observed, p) // 0.1875
+```
+
+Passing `results` directly would compare each probability of failure with 1 for a pass and give 0.4375. Reuse
+`observed` for `Metrics.LogLoss` and `Metrics.Rank`. Pass the original labels to `Fit` and `CrossValidate`. They encode
+the targets themselves. The example scores the training rows to show the arithmetic. To estimate performance on new
+cases, [hold out rows](#validate-a-classifier).
+
+The positive label plays the role of
+[`pos_label` in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html).
+In R, [yardstick's `event_level`](https://yardstick.tidymodels.org/reference/brier_class.html) chooses the first or
+second level of a factor. Here you specify the label itself.
+
+**Write your own classifier.** Derive the plan from `BinaryClassifier<TModel>` and the fitted model from
+`BinaryClassificationModel`. `FitCore` gets 1 for each positive row and 0 for each negative row, whatever the two labels
+are. The model only has to give the log odds. The base class turns them into probabilities and labels. For sparse
+features, implement `ISparseBinaryClassifier<TModel>` and `ISparseBinaryClassificationModel`.
+
+To use a fitted classifier in another program, [save it](#save-a-classifier).
+
+### Fit logistic regression
+
+Logistic regression learns how the odds of the positive label change with each feature. A penalty on the squared slopes
+keeps them small. Standardize the features first, because the effect of a penalty depends on their units.
+
+```csharp
+// Eight children, and whether each one passed.
+var years = Tensor.Create(new double[] { 5, 6, 7, 8, 9, 10, 11, 12 }, [8, 1]);
+double[] results = [0, 0, 0, 1, 0, 1, 1, 1];
+
+var logisticPlan = Pipeline.Start(Transforms.Standardize())
+                           .Then(Classifiers.Logistic(penalty: 1.0));
+var fitted = logisticPlan.Fit(years, results);
+var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
+double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
+double slope = fitted.Model.Slopes[0]; // 1.131
+double held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+```
+
+```fsharp
+// Eight children, and whether each one passed.
+let years = column [| 5.; 6.; 7.; 8.; 9.; 10.; 11.; 12. |]
+let results = [| 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
+
+let logisticPlan =
+    Pipeline.Start(Transforms.Standardize())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let fitted = logisticPlan.Fit(years, results)
+let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
+let slope = fitted.Model.Slopes[0] // 1.131
+let held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore // 0.421
+```
+
+**Read a slope.** A slope is the change in the log odds when its feature goes up by one. After standardization, one is
+one standard deviation, which is 2.29 years here. That multiplies the odds of passing by exp(1.131), or about 3.1.
+
+**What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes. The log
+loss of a row is −ln(p), where p is the probability that the model gives to the label of that row. The intercept has no
+penalty. In scikit-learn 1.10 this penalty is called `alpha`. Its older parameter `C` is 1 divided by it. To
+choose the penalty, [compare several](#compare-plans-and-keep-the-best).
+
+**Separate labels.** Suppose that everyone above some age passed and nobody below it did. Without a penalty, a steeper
+slope would then always fit better, and no fit would be the best. With a penalty the slopes stay finite.
+
+**Accuracy.** The fit takes repeated steps toward the best slopes, and stops when `ErrorBound` is at most the
+`tolerance`. The bound is on the error in the probabilities of the training rows, compared with the exact fit. It limits
+the root mean square of those errors. The default is 10⁻⁸. The bound leaves out rounding, and it does not say how well
+the model predicts new rows.
+
+**When a fit fails.** `Fit` throws `InvalidOperationException` if it cannot meet the tolerance. The usual cause is a feature
+on a very large scale beside a small penalty, for example values that spread over more than 10⁸ with a penalty of 1. Then
+standardize the features.
+
+For standard errors and tests of a fit without a penalty, use
+[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression).
+
+### Classify features that are mostly zero
+
+`Classifiers.Logistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts. It never
+makes a dense matrix.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+var words = SparseMatrix.FromCoordinates<double>(6, 4,
+    [0, 0, 1, 2, 3, 4, 5, 5], [0, 1, 0, 1, 2, 2, 0, 2], [2, 1, 1, 1, 1, 2, 1, 1]);
+double[] spam = [1, 1, 0, 0, 0, 1];
+
+var filter = Classifiers.Logistic(penalty: 0.1).Fit(words, spam);
+double[] spamChances = filter.PredictProbabilities(words); // The first is 0.988
+double wordSlope = filter.Slopes[0]; // 3.257
+
+var scaledFilter = SparsePipeline.Start(Transforms.ScaleSparse())
+                                 .Then(Classifiers.Logistic(penalty: 1.0));
+double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore; // 0.437
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+let words =
+    SparseMatrix.FromCoordinates(
+        6,
+        4,
+        ReadOnlySpan [| 0; 0; 1; 2; 3; 4; 5; 5 |],
+        ReadOnlySpan [| 0; 1; 0; 1; 2; 2; 0; 2 |],
+        ReadOnlySpan [| 2.; 1.; 1.; 1.; 1.; 2.; 1.; 1. |]
+    )
+
+let spam = [| 1.; 1.; 0.; 0.; 0.; 1. |]
+
+let filter = Classifiers.Logistic(penalty = 0.1).Fit(words, ReadOnlySpan spam)
+let spamChances = filter.PredictProbabilities words // The first is 0.988
+let wordSlope = filter.Slopes[0] // 3.257
+
+let scaledFilter =
+    SparsePipeline.Start(Transforms.ScaleSparse())
+        .Then(Classifiers.Logistic(penalty = 1.0))
+
+let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore // 0.437
+```
+
+**Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
+tolerance and rounding. A word that no training message contains gets a slope of zero.
+
+**Scaling.** The second plan divides each column by its standard deviation and keeps the means. The probabilities match
+those of `Transforms.Standardize()` on a dense tensor. As in [Scale sparse columns](#scale-sparse-columns), try the plan
+with and without scaling.
+
+**Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns and about 100 words in each row, a fit
+took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
+would need 8 GB.
+
+## Validate a plan
+
+```csharp
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
+var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
+    Metrics.RootMeanSquaredError, options);
+double rmse = report.PooledScore;
+```
+
+F# needs a lambda for the metric.
+
+```fsharp
+let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
+let rootMeanSquaredError =
+    RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
+let report = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquaredError, options)
+let rmse = report.PooledScore
+```
+
+Validation fits the entire plan on each training partition. The default is serial execution with shuffled rows. Multiple
+workers run independent folds, each fit using one worker. Outside validation, `MaxDegreeOfParallelism` lets a ridge fit
+with many rows and columns share part of its work between that number of workers. The other models in this package fit
+with one. No result depends on the number of workers. Use `shuffle: false` for contiguous partitions. Reuse
+`report.Seed` to replay a shuffled split.
+
+`FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each fold equally. Finite scores use the
+same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite signs produce `NaN`.
+`PooledScore` scores all held-out predictions together.
+
+A failed fold aborts the run with its own exception, or that of the first such fold if several fail. A failure takes
+precedence over a cancellation: if the run is canceled as well, the exception comes from the first fold, in fold order,
+that failed before the run stopped.
+
+Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
+the median, whatever their size. R² is undefined (`NaN`) for constant targets.
+
+### Print validation scores
+
+Print `report` for a table with one row per fold. Each named measure has its own column. A single unnamed
+metric appears under `Score`. The `Mean` row weights folds equally. The `Pooled` row scores all held-out
+predictions together. The two can differ even when the folds are the same size.
+
+```csharp
+Console.Write(report);
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(report);
+```
+
+```fsharp
+System.Console.Write(report)
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render(report)
+```
+
+A nested result also shows the zero-based index of the plan chosen in each outer fold. Folds reuse observations,
+so their scores are not independent. Their spread is not a standard error. After `EvaluateThreshold`, a `Threshold`
+column shows the cutoff that each fold chose.
+
+An undefined score prints as `NaN`. A note names its folds and gives the reason, if the result holds one. On a terminal
+that is too narrow for every measure, `ConsoleContentWriter` leaves out measures from the middle and says how many.
+
+By default the table shows up to 20 folds. It keeps the first and last folds and counts those it skips. Both summaries
+use all folds. Pass `ContentOptions` to the writer to change `MaxRows`, `MaxDigits` or the culture.
+
+### Keep each fold's model
+
+Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
+the model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
+and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+
+```csharp
+var kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options);
+var foldModel = kept.FoldModels[kept.FoldAssignments[2]];
+double slope = foldModel.Model.Slopes[0]; // 0.6
+```
+
+```fsharp
+let kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options)
+let foldModel = kept.FoldModels[kept.FoldAssignments[2]]
+let slope = foldModel.Model.Slopes[0] // 0.6
+```
+
+`FoldModels` follows the order of `FoldScores`. Each entry holds the whole fitted plan, including any transforms. A
+holdout has one model. Check for an assignment of -1 before indexing the list if a split can leave rows for training
+only. Keeping many large models can use a lot of memory. The usual `CrossValidate` result keeps none of them.
+
+### Accept missing features in your own regressor
+
+If your regressor handles missing features, override `AcceptsMissingFeatures` to return `true` on both
+`Regressor<TModel>` and `RegressionModel`. If you implement the interfaces directly, provide the same property.
+Validation then passes NaN through to fitting and prediction. A sparse regressor can also accept stored NaN values. An
+unstored entry still means zero.
+
+Every step in a pipeline must accept missing features. Both `Standardize` and `ScaleSparse` require finite values.
+Validation always rejects infinite features and requires a finite target for every row.
+
+### Choose the rows to hold out
+
+`KFold` can train on one visit of a child and test on another. The score then says little about children that the model
+has not seen. Pass a label for each row to keep the rows of each child together.
+
+```csharp
+string[] children = ["Ann", "Ann", "Ben", "Ben", "Cat", "Cat"];
+var visits = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+double[] scores = [2, 4, 5, 4, 5, 9];
+
+var byChild = Validation.CrossValidate(plan, visits, scores, Splits.GroupKFold(3, children));
+double error = byChild.PooledScore; // 1.735
+```
+
+```fsharp
+let children = [| "Ann"; "Ann"; "Ben"; "Ben"; "Cat"; "Cat" |]
+let visits = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let scores = [| 2.; 4.; 5.; 4.; 5.; 9. |]
+
+let byChild = Validation.CrossValidate(plan, visits, scores, Splits.GroupKFold(3, children))
+let error = byChild.PooledScore // 1.735
+```
+
+| Split | What it holds out |
+| --- | --- |
+| `KFold(folds)` | Every row once, in folds of about the same size. |
+| `GroupKFold(folds, groups)` | Every row once. Rows with the same label are in the same fold. The largest groups are given out first, each to the fold with the fewest rows. |
+| `StratifiedKFold(folds, classes)` | Every row once. The rows of each class are spread evenly, so that every fold has its share of a rare outcome. |
+| `StratifiedGroupKFold(folds, groups, classes)` | Every row once. Rows of one group stay together. The rule tries to spread each class evenly. |
+| `Holdout(share)` | One share of the rows, such as 0.2, chosen at random. The model is fitted once. |
+| `GroupHoldout(share, groups)` | Whole groups that together have about that share of the rows. |
+| `StratifiedHoldout(share, classes)` | That share of the rows of each class. |
+| `StratifiedGroupHoldout(share, groups, classes)` | Whole groups that together have about that share of each class. |
+| `FromAssignments(assignments)` | The rows that you choose. Give each row the number of its fold, or -1 to use it only for training. |
+
+A label can be a string, a number or any other value that implements `IEquatable<T>`. A series works too. If it has
+declared categories, their equality rules decide which labels match. A missing label is an error, and so are fewer
+groups than folds. `StratifiedKFold` needs at least one row of each class for each fold. The two splits that take groups
+and classes accept a rarer class, so a fold can have none of its rows. Call `Draw` on the split to [see the
+counts][group-class] before you fit.
+
+Every split is a `ValidationSplit`, so use that type for a split in your own methods. The first three are also a
+`KFoldSplit`, which holds out every row once.
+
+Pass `report.FoldAssignments` to `Splits.FromAssignments` to give another plan the same folds. Rows that no fold holds
+out have the assignment -1 and the prediction `NaN`. Only optional training scores include them.
+
+To repeat a split with new draws, or to choose both the training rows and the test rows, see [Repeat validation or
+choose both sides of a split][repeated].
+
+### Validate a plan on sparse features
+
+`CrossValidate` takes a `SparseMatrix<double>` in the same way, with any of these splits, and never makes a dense
+matrix. This tests one penalty on the counts and scores of the
+[example with three documents](#fit-features-that-are-mostly-zero).
+
+```csharp
+var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty: 1.0), counts, scores, Splits.KFold(3));
+double sparseError = sparseReport.PooledScore; // 2.193
+```
+
+```fsharp
+let sparseReport =
+    Validation.CrossValidate(Regressors.SparseRidge(penalty = 1.0), counts, [| 3.; 1.; 5. |], Splits.KFold(3))
+
+let sparseError = sparseReport.PooledScore // 2.193
+```
+
+**Prepare the features inside each fold.** A word count uses only its own document, so you can count before you split.
+The choice of words can use many documents, so let each fold [learn its own words](#validate-a-plan-on-documents).
+A factor for a column is different if it comes from several rows, such as one over the number of documents with that
+word. If you compute it from all rows, each fit learns something about the rows that test it. A `SparsePipeline` learns
+its [scales](#scale-sparse-columns) from the training rows of each fold. For other factors, write a plan of your own.
+Implement `ISparseRegressor<TModel>`, compute the factors in `Fit` from the rows that it gets, and return an
+`ISparseRegressionModel` that applies the same factors before it predicts. Some words can occur only in the held-out
+rows. The fit then counts no document with that word, so use a factor of 1 rather than divide by zero.
+
+**One failed fit stops the run.** A small penalty can need more iterations than the plan allows. A looser tolerance
+makes each fit faster and is often enough to [compare penalties](#compare-plans-and-keep-the-best). In a test on made-up
+data with 10,000 rows and 100,000 columns, 10⁻⁴ instead of 10⁻⁸ saved about a third of the time and changed the error by
+less than one part in a million.
+
+### Validate a plan on documents
+
+`CrossValidate` takes documents with a [plan for documents](#fit-a-model-to-documents). Each fold learns its words from
+its own training documents. This holds out the first and fourth documents together.
+
+```csharp
+var textReport = Validation.CrossValidate(textPlan, orders, prices,
+    Splits.FromAssignments([0, -1, -1, 0, -1, -1]));
+Console.WriteLine($"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}"); // 3.375 3.375
+```
+
+```fsharp
+let textReport =
+    Validation.CrossValidate(textPlan, orders, prices, Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |])
+
+printfn $"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}" // 3.375 3.375
+```
+
+**Why the words belong in the fold.** The plan keeps words that at least two documents contain. In the four training
+documents, only `apple` and `red` do. A list from all six documents would also have `green`, `pear` and `plum`, and the
+predictions would be 3.318 and 3.545. The held-out documents would then have helped to choose the features. Without a
+minimum, the ridge predictions would be the same either way, because a word that no training document contains gets a
+slope of zero.
+
+**A fold can have no words.** If no word occurs in enough training documents, `CrossValidate` throws an
+`ArgumentException`. A [search](#choose-a-text-pipeline) stops and names the plan and fold. Lower the minimum or
+use more folds so that each one trains on more documents.
+
+### Validate a classifier
+
+`CrossValidate` takes a classifier too, with dense or sparse features. `Predictions` then holds the probability of the
+positive label for each held-out row. This outcome has three positive rows in six. Each row is held out alone, so the
+other five hold two or three positive rows.
+
+```csharp
+double[] outcomes = [1, 0, 0, 1, 0, 1];
+var byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options);
+double heldOut = byRow.Predictions[0]; // 0.4, which is 2 of 5
+double probabilityError = byRow.PooledScore; // 0.6
+```
+
+```fsharp
+let outcomes = [| 1.; 0.; 0.; 1.; 0.; 1. |]
+let byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options)
+let heldOut = byRow.Predictions[0] // 0.4, which is 2 of 5
+let probabilityError = byRow.PooledScore // 0.6
+```
+
+**Score.** A metric gets the probabilities as its predictions. As its targets it gets 1 for the positive label and 0 for
+the negative label, whatever the two labels are. Without a metric, the score is the root mean square of the differences.
+A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
+Brier score.
+
+**Every fold needs both labels.** If the training rows of a fold have one label only, the call throws `ArgumentException`
+before it fits anything, and the message gives the number of the fold. This can happen if one label is rare. Use
+`Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
+
+**Name the cancellation token** if you pass it without options: `cancellationToken: token` in C# and
+`cancellationToken = token` in F#. In F# 11, a function that passes its own `plan` on to `CrossValidate` needs a type for
+it, such as `(plan: IBinaryClassifier<_>)`.
+
+### Compare plans and keep the best
+
+`SelectBest` tries a list of plans on the same folds, then fits the one with the best score to all rows. This example
+chooses a ridge penalty. It keeps four of twelve students out of the choice, to test the chosen model on them.
+
+```csharp
+// Hours of practice and test marks. The students are in random order, so the last four are a random choice.
+double[] hours = [7, 2, 11, 5, 1, 9, 12, 4, 8, 3, 10, 6];
+double[] marks = [59, 53, 68, 58, 52, 65, 72, 52, 61, 53, 61, 55];
+var training = Tensor.Create(hours[..8], [8, 1]);
+var unseen = Tensor.Create(hours[8..], [4, 1]);
+
+double[] penalties = [1, 10, 100];
+var plans = penalties.Select(penalty => Regressors.Ridge(penalty)).ToArray();
+var selection = Validation.SelectBest(plans, training, marks[..8], Splits.KFold(4), Metrics.RootMeanSquaredError,
+    BestScore.Smallest, options: options);
+
+double bestPenalty = penalties[selection.BestIndex]; // 10
+double marksPerHour = selection.Model.Slopes[0]; // 1.687
+double bestError = selection.Scores[selection.BestIndex].PooledScore; // 2.532
+double fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict(unseen)); // 3.425
+```
+
+```fsharp
+let hours = [| 7.; 2.; 11.; 5.; 1.; 9.; 12.; 4.; 8.; 3.; 10.; 6. |]
+let marks = [| 59.; 53.; 68.; 58.; 52.; 65.; 72.; 52.; 61.; 53.; 61.; 55. |]
+let training = column hours[..7]
+let unseen = column hours[8..]
+
+let penalties = [ 1.; 10.; 100. ]
+let plans: IRegressor<_> list = [ for penalty in penalties -> Regressors.Ridge penalty ]
+
+let selection =
+    Validation.SelectBest(
+        plans,
+        training,
+        marks[..7],
+        Splits.KFold(4),
+        rootMeanSquaredError,
+        BestScore.Smallest,
+        options = options
+    )
+
+let bestPenalty = penalties[selection.BestIndex] // 10
+let marksPerHour = selection.Model.Slopes[0] // 1.687
+let bestError = selection.Scores[selection.BestIndex].PooledScore // 2.532
+let fairError = Metrics.RootMeanSquaredError(marks[8..], selection.Model.Predict unseen) // 3.425
+```
+
+**The best score is a little too good.** The plan was chosen because it did well on these rows, and part of that is
+luck. For a fair estimate, keep some rows out of the call and score `selection.Model` on them, as above. Use them once.
+If you go back and change the plans to improve that score, it is no longer fair. With as few rows as here, either error
+can be the larger one by chance. If several rows belong to one person, keep all of them on the same side.
+`SparseMatrix<double>.SelectRows` picks the rows of a sparse matrix.
+
+**Say which score is best.** An error is best when it is smallest, and R² when it is largest. With a `RegressionMetric`,
+pass `BestScore.Smallest` or `BestScore.Largest`. By default this call compares pooled scores. To compare the means of
+the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans. For the area under the ROC curve,
+[use the mean](#score-yes-or-no-predictions). If two scores are equal, the plan earlier in the list wins, so put the
+simplest one first.
+
+**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
+differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
+`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. For [documents](#choose-a-text-pipeline), use a list of
+`TextRegressionPipeline<_>`. If dense regressors give models of different types, use a list of
+`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+To [compare plans with row weights](#choose-a-plan-with-row-weights), pass a `ValidationScores` request with weights.
+
+**What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
+has the scores of every plan. `Predictions` holds the held-out predictions of the best plan only, to save memory. `Seed`
+repeats the folds, also if you did not set one.
+
+**One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
+position of the plan and the fold, and `InnerException` holds the error of the plan. A primary test score of `NaN`
+[stops the run too](#score-the-same-predictions-several-ways), even if it is a fold score and you compare pooled scores.
+R² is `NaN` for a fold with one row, for example.
+
+### Choose a text pipeline
+
+Which words should a model keep, and how much should it shrink their coefficients? Pass the
+[six orders above](#fit-a-model-to-documents) to four plans. Try two minimum document counts (1 and 2) and two ridge
+penalties (0.5 and 5). Each fit counts words and scales the sparse columns using only its training documents.
+
+Set aside the first and last orders. The last one is the only order that mentions `fig`. In the inner search,
+each plan trains on three of the remaining four orders and predicts the fourth in turn. The plan with the
+smallest pooled root mean squared error wins. The outer fit learns a fresh vocabulary on those four orders.
+
+```csharp
+var candidates = (from minimum in new[] { 1, 2 }
+                  from penalty in new[] { 0.5, 5.0 }
+                  select TextPipeline.Start(Transforms.CountWords(minimum))
+                      .Then(Transforms.ScaleSparse())
+                      .Then(Regressors.SparseRidge(penalty))).ToArray();
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };
+var outer = Splits.FromAssignments([0, -1, -1, -1, -1, 0]);
+var test = Validation.EvaluateSelection(scores, candidates, orders, prices, outer,
+    rows => Splits.KFold(rows.Count, shuffle: false));
+var outerWords = test.Outer.FoldModels[0].WordCounter.Words;
+
+var choice = Validation.SelectBest(scores, candidates, orders, prices, Splits.KFold(6, shuffle: false));
+var wordsToSave = choice.Model.WordCounter.Words;
+double[] predictions = choice.Model.Predict(["red pear", "fig"]);
+```
+
+```fsharp
+let candidates =
+    [ for minimum in [ 1; 2 ] do
+          for penalty in [ 0.5; 5. ] ->
+              TextPipeline
+                  .Start(Transforms.CountWords minimum)
+                  .Then(Transforms.ScaleSparse())
+                  .Then(Regressors.SparseRidge penalty) ]
+
+let scores = ValidationScores(ValidationScore.RootMeanSquaredError, KeepModels = true)
+let outer = Splits.FromAssignments [| 0; -1; -1; -1; -1; 0 |]
+let test =
+    Validation.EvaluateSelection(scores, candidates, orders, prices, outer, fun rows ->
+        Splits.KFold(rows.Count, shuffle = false) :> ValidationSplit)
+
+let outerWords = test.Outer.FoldModels[0].WordCounter.Words
+let choice = Validation.SelectBest(scores, candidates, orders, prices, Splits.KFold(6, shuffle = false))
+let wordsToSave = choice.Model.WordCounter.Words
+let predictions = choice.Model.Predict [ "red pear"; "fig" ]
+```
+
+The inner search chooses a minimum of 1 and a penalty of 5. The outer model has five words. Its list
+(`outerWords`) excludes `fig`, since the only order with that word was set aside. The root mean squared error
+on the two test orders is 1.679.
+
+After the test, `SelectBest` repeats the search on all six orders and fits the winner to all six. Here it chooses
+the same settings, but `wordsToSave` now includes `fig`. When you [save](#save-a-model-for-documents)
+`choice.Model`, the file contains that list, the fitted scales and the ridge model. A saved fold model contains
+only words learned from that fold's training orders.
+
+Use `WeightUse.ScoreOnly` to give some predictions more weight in the comparison. Every training document still
+counts toward the minimum, even if its scoring weight is zero. The word counter cannot fit with weights.
+
+### Test the selection procedure
+
+How well will a penalty chosen this way predict scores for a new child? In nested cross-validation, each outer fold
+sets aside one child for testing. The two inner folds each train on one of the remaining children and predict the
+other. Both penalties use those same folds. Each fit learns its own means and scales. The winner fits again on both
+training children and predicts the child set aside. That takes five fits per outer fold, or 15 in all.
+
+The inner split function receives the original row numbers of the training visits in order. Use them to look up the
+child for each visit. The split it returns numbers those visits from zero. Here we use the `options` and F# metric
+from [Validate a plan](#validate-a-plan).
+
+```csharp
+int[] child = [0, 1, 2, 0, 1, 2];
+var visits = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6 }, [6, 1]);
+double[] scores = [1, 2, 3, 4, 9, 0];
+double[] penalties = [1, 10];
+var plans = penalties.Select(p => Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(p))).ToArray();
+
+var result = Validation.EvaluateSelection(plans, visits, scores, Splits.GroupKFold(3, child, shuffle: false),
+    rows => Splits.GroupKFold(2, rows.Select(i => child[i]).ToArray(), shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+var sameRows = Splits.FromAssignments(result.Outer.FoldAssignments);
+var baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows,
+    Metrics.RootMeanSquaredError, options);
+
+var final = Validation.SelectBest(plans, visits, scores, Splits.GroupKFold(2, child, shuffle: false),
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: options);
+```
+
+```fsharp
+let child = [| 0; 1; 2; 0; 1; 2 |]
+let visits = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let scores = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+let plans: IRegressor<_> list =
+    [ for p in [ 1.; 10. ] -> Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge p) ]
+
+let result =
+    Validation.EvaluateSelection(
+        plans, visits, scores, Splits.GroupKFold(3, child, shuffle = false),
+        (fun rows ->
+            let groups = rows |> Seq.map (fun i -> child[i]) |> Seq.toArray
+            Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+let sameRows = Splits.FromAssignments result.Outer.FoldAssignments
+let baseline = Validation.CrossValidate(Regressors.Mean(), visits, scores, sameRows, rootMeanSquaredError, options)
+
+let final =
+    Validation.SelectBest(
+        plans, visits, scores, Splits.GroupKFold(2, child, shuffle = false),
+        rootMeanSquaredError, BestScore.Smallest, options = options
+    )
+```
+
+The three searches choose penalties 10, 10 and 1. `result.Outer.PooledScore` is 4.579. Predicting the training mean
+on the same test visits gives a smaller error of 3.476. Three children tell us little about which method will do
+better on new children. The pooled error counts each visit equally, so children with more visits count more.
+
+Use `result.Outer.Predictions` for the predictions in source order. For fold `i`, `result.Selections[i]` gives the
+original `TestRows`, the winning `BestIndex`, the search `Seed` and the inner `Scores` for each plan. The inner scores
+helped choose the winner. Use the outer scores to judge the procedure at that training size. To fit a model for use, run
+a separate search on all development rows as above and use `final.Model`. Changing the plans after seeing the outer
+scores calls for new test data.
+
+`EvaluateSelection` accepts the same lists as `SelectBest` and uses the same comparison and tie rules. Set
+`FitOptions.Seed` to `result.Outer.Seed` to repeat a run. Workers can run outer folds at the same time, so the plans,
+split function and metric must allow concurrent calls. An inner fit failure names the outer fold, plan and inner fold.
+A failed or canceled run returns no partial result.
+
+### Score the same predictions several ways
+
+Choose the primary measure before you compare plans. Here 0 means the event happened and 7 means it did not.
+We choose the logistic penalty with the smallest pooled log loss. We also want to know how close the probabilities
+come to the outcomes and how well they rank the positive rows above the negative ones. The classifier gives one
+probability per visit. All four measures use it. The examples use the [fit options above](#validate-a-plan).
+
+```csharp
+var input = Tensor.Create(new double[] { 1, 4, 2, 1, 3, 5, 2, 3, 6, 1, 3, 7 }, [12, 1]);
+double[] labels = [7, 0, 7, 7, 0, 0, 7, 7, 0, 7, 0, 0];
+var rule = new LabelRule(positiveLabel: 0, negativeLabel: 7);
+var plans = new[] { Classifiers.Logistic(1, rule), Classifiers.Logistic(10, rule) };
+var folds = Splits.KFold(4, shuffle: false);
+var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.BrierScore,
+    ValidationScore.AreaUnderRocCurve, ValidationScore.AveragePrecision);
+
+var choice = Validation.SelectBest(scores, plans, input, labels, folds, options);
+var winner = choice.Scores[choice.BestIndex].Metrics;
+double loss = winner[0].PooledScore.Value;
+double area = winner[2].MeanFoldScore;
+```
+
+```fsharp
+let input = column [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+let labels = [| 7.; 0.; 7.; 7.; 0.; 0.; 7.; 7.; 0.; 7.; 0.; 0. |]
+let rule = LabelRule(positiveLabel = 0., negativeLabel = 7.)
+let plans: IBinaryClassifier<_> list = [ Classifiers.Logistic(1., rule); Classifiers.Logistic(10., rule) ]
+let folds = Splits.KFold(4, shuffle = false)
+let scores =
+    ValidationScores(
+        ValidationScore.LogLoss,
+        ValidationScore.BrierScore,
+        ValidationScore.AreaUnderRocCurve,
+        ValidationScore.AveragePrecision
+    )
+
+let choice = Validation.SelectBest(scores, plans, input, labels, folds, options)
+let winner = choice.Scores[choice.BestIndex].Metrics
+let loss = winner[0].PooledScore.Value
+let area = winner[2].MeanFoldScore
+```
+
+The penalty of 1 wins. Its pooled log loss is 0.358. Its mean area under the ROC curve is 1 because the model ranks
+every positive row above every negative row within each fold. That tells us the order was right. It tells us little
+about how close the probabilities were to 0 and 1. The two candidates took eight fits and the winner took one more.
+Only the first measure chooses the winner. A tie still goes to the first plan.
+
+Pass the same `scores` first to `Validation.CrossValidate` to score a fixed plan or to `Validation.EvaluateSelection`
+to [test the search](#test-the-selection-procedure). Read `report.Metrics` for a fixed plan, `result.Outer.Metrics`
+for the outer test scores and `result.Selections[i].Scores[j].Metrics` for candidate `j` in search `i`. Each list
+follows the order you supplied. The original `PooledScore`, `MeanFoldScore` and `FoldScores` give the primary results.
+
+**Read the scores.** For a measure `m`, `m.FoldScores[i]` gives the value and sample count on test fold `i`.
+`m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight. `m.ComparedValue`
+uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default. They share one
+[ranking](#score-yes-or-no-predictions) per set of rows.
+
+**Check undefined scores.** A fold with just one class has no positive and negative pair to compare. Its ROC area is
+`NaN`, and `m.FoldScores[i].UndefinedReason` explains why. The mean stays undefined, even when the pooled area exists.
+A search stops if any primary test score is undefined. An undefined secondary or training score leaves the choice
+alone. A fit or metric that throws stops the whole run. If a metric throws on the training or test rows of an outer
+fold, the error names that fold and the chosen plan.
+
+**Choose what to keep.** Set these properties on `ValidationScores` when you construct it. All default to false.
+
+| Option | Effect |
+| --- | --- |
+| `IncludeTrainingScores` | Predict the training rows with each fitted model. Read `m.TrainingScores[i]` to compare the training and test scores for fold `i`. |
+| `IncludeTimings` | Read `Timings[i].Fit` and `Timings[i].Prediction` for each plan. For an outer fold these time the refit and the test predictions. |
+| `KeepModels` | Keep the models that made the returned predictions in `FoldModels`. Selection keeps the winner's fold models. Nested validation keeps only the outer models. |
+
+For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`, a direction and a comparison rule.
+Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
+0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
+
+### Follow validation progress
+
+Give a `ValidationScores` request a fresh `ValidationProgress` for each call. The same option works for dense,
+sparse and text plans. `WithWeights` keeps the monitor. Without a monitor, validation collects no progress counts.
+
+For example, test the two classifiers above with four outer folds and three inner folds. An application can run
+the synchronous call on a worker and read progress from a display timer. Here `token` is the caller's cancellation
+token. Keep the input rows and plans unchanged until the task ends.
+
+```csharp
+var progress = new ValidationProgress();
+var request = new ValidationScores(ValidationScore.LogLoss) { Progress = progress };
+var work = Task.Run(() => Validation.EvaluateSelection(request, plans, input, labels, folds,
+    _ => Splits.KFold(3, shuffle: false), options, token), token);
+var snapshot = progress.Read(); // The timer can repeat this call.
+var result = await work;
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let progress = ValidationProgress()
+let request = ValidationScores(ValidationScore.LogLoss, Progress = progress)
+let evaluate () =
+    Validation.EvaluateSelection(request, plans, input, labels, folds,
+        (fun _ -> Splits.KFold(3, shuffle = false) :> ValidationSplit), options, token)
+let work = Task.Run(evaluate, token)
+let snapshot = progress.Read() // The timer can repeat this call.
+// In a task expression, use let! result = work.
+```
+
+Each read copies the latest counts. Before the first split is ready, the counts are zero and `Searches` is empty.
+A fold counts once its predictions and all requested fold scores are ready. A reader can skip any number of updates.
+
+| Call | What `CompletedFolds` and `FoldCount` count | What `Searches` contains |
+| --- | --- | --- |
+| `CrossValidate` | Folds of the fixed plan | No entries |
+| `SelectBest` | Folds across all candidates, so two plans on four folds give eight | One search, including the final refit on all rows |
+| `EvaluateSelection` | Outer folds only, four in this example | One search per outer fold, in fold order |
+| `CrossValidateRepeated` | Splits of all repetitions | No entries |
+| `SelectBestRepeated` | Splits of all repetitions, across all candidates | One search, including the final refit on all rows |
+| `EvaluateSelectionRepeated` | Outer splits of all repetitions | One search per outer split, by repetition and then by split |
+
+In this example, each outer fold tests two candidates on three inner folds and refits its winner once. Several
+outer folds can run at once. Read `snapshot.Searches[i]` for outer fold `i`. Its `CandidateIndex` is null while it
+waits, then gives the zero-based index of the last candidate started. Its `CompletedFolds` starts over for each
+candidate. `FoldCount` can differ between searches if the inner split depends on the training rows.
+
+`RefitStarted` and `RefitCompleted` track the winner's fit separately. An outer fold still has to predict and score
+after the fit. Even when all folds have finished, pooled scoring can fail. Only the returned result gives the
+scores and choices. A failure or cancellation leaves the latest counts available.
+
+To stop the run, cancel the source of `token` and await the task. Validation passes the token into fits. A custom
+prediction or score can delay cancellation until it returns. Code that does expensive work can check the same token
+itself. Validation waits for active workers and returns no partial result. If a fold also fails, its error takes
+precedence over cancellation.
+
+## Score yes-or-no predictions
+
+`Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
+[classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
+0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
+is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
+with `model.LabelRule.EncodeTargets(targets)` for probability and ranking metrics. For
+[decisions](#count-decisions-and-their-costs), pass the original labels and the rule.
+
+```csharp
+double[] labels = [0, 0, 1, 1];
+double[] probabilities = [0.1, 0.4, 0.35, 0.8];
+
+var ranking = Metrics.Rank(labels, probabilities);
+double area = ranking.AreaUnderRocCurve; // 0.75
+double averagePrecision = ranking.AveragePrecision; // 0.833
+RankedRows firstTwo = ranking.Top(2); // Precision 0.5, Recall 0.5
+
+double loss = Metrics.LogLoss(labels, probabilities); // 0.472
+double brier = Metrics.BrierScore(labels, probabilities); // 0.158
+```
+
+```fsharp
+let labels = [| 0.; 0.; 1.; 1. |]
+let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+
+let ranking = Metrics.Rank(labels, probabilities)
+let area = ranking.AreaUnderRocCurve // 0.75
+let averagePrecision = ranking.AveragePrecision // 0.833
+let firstTwo = ranking.Top(2) // Precision 0.5, Recall 0.5
+
+let loss = Metrics.LogLoss(labels, probabilities) // 0.472
+let brier = Metrics.BrierScore(labels, probabilities) // 0.158
+```
+
+`Rank` sorts the rows once, and everything that it returns uses that order. **Precision** is the share of the selected
+rows that are positive. **Recall** is the share of all positive rows that are selected.
+
+| Question | Use |
+| --- | --- |
+| How often does a positive row score higher than a negative one? | `AreaUnderRocCurve` |
+| How well do the positive rows come first, when they are rare? | `AveragePrecision` |
+| What would a person find in the first 100 rows, or the first 1%? | `Top(100)`, `TopShare(0.01)` |
+| What are the rates at every threshold? | `GetRocCurve()`, `GetPrecisionRecallCurve()` |
+| Do outcomes with a probability of 30% happen 30% of the time? | `Divide(10)` |
+| How far are the probabilities from the outcomes? | `Metrics.LogLoss`, `Metrics.BrierScore` |
+
+The first four need only an order, so any finite scores will do. The last two need probabilities.
+
+**Rare outcomes.** The area under the ROC curve can look good when the first rows are mostly wrong. Suppose 10 of 10,000
+rows are positive, and 100 negative rows score higher than all of them. The area is 0.99, but the average precision is
+0.05. For random scores, the area is about 0.5 and the average precision is about the share of positive rows.
+
+**Equal scores.** Rows with the same score share one threshold, so their order in the input changes nothing. The end of
+the first `K` rows can fall among rows with the same score. Each place that they fill then counts as the positive share
+of those rows, which is the average over every order. `TiedRows` says how many rows have that score. For labels 1, 0, 1,
+0 and scores 0.8, 0.5, 0.5, 0.2, `Top(2)` holds 1.5 positive rows, and `TiedRows` is 2.
+
+**Compare predicted and observed rates.** `Divide` puts the ranked rows into groups of equal size, with the highest
+scores first. If the probabilities are right, `MeanScore` and `Precision` are close in every group that has enough rows.
+These four rows are far too few, and only show the call.
+
+```csharp
+foreach (var group in ranking.Divide(2))
+{
+    Console.WriteLine($"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}");
+}
+
+// Predicted 0.600, observed 0.500
+// Predicted 0.225, observed 0.500
+```
+
+```fsharp
+for group in ranking.Divide 2 do
+    printfn $"Predicted {group.MeanScore:F3}, observed {group.Precision:F3}"
+```
+
+**Undefined and infinite results.** The area is `NaN` if all the labels are the same. The average precision and every
+recall are `NaN` if no row is positive. scikit-learn 1.10 gives an average precision of 0 there. The log loss is
+infinite if a model gave the probability 0 to an outcome that happened, or 1 to one that did not. scikit-learn moves
+such a probability slightly, so that the loss of that row is about 36.
+
+**In validation.** `AreaUnderRocCurve`, `AveragePrecision`, `LogLoss` and `BrierScore` can be the metric of
+`CrossValidate`, with labels as the targets. Use `Splits.StratifiedKFold`, so that every fold has rows of both kinds.
+The last two refuse a prediction below 0 or above 1, which a regression model can make.
+
+**Use `MeanFoldScore` for the area, not `PooledScore`.** The area compares rows with each other, and `PooledScore` compares
+rows that different models scored. A fold with more positive rows leaves fewer to train on, so its model tends to give
+lower predictions. The pooled area can then be too low. In a test with 60 rows, 12 of them positive, and 5 stratified
+folds, a model that gave every row in a fold the same prediction had a pooled area of 0.44. The area in each fold was 0.5.
+`LogLoss` and `BrierScore` score each row alone, so this does not affect them.
+
+`PooledScore` has the same problem with the average precision, but its `MeanFoldScore` is high by chance if a fold has
+few positive rows. In the same test, a model with one meaningless feature had a mean of 0.35, although only 0.2 of the
+rows were positive. Use it to compare models on the same folds, and use folds with many positive rows.
+
+### Count decisions and their costs
+
+Suppose a missed event costs four units and a false alarm costs one. A positive decision raises an alarm.
+The table shows how the threshold and the treatment of a tie affect the four rows above.
+
+| Rule for raising an alarm | Predicted labels | False alarms | Misses | F1 | Total cost |
+| --- | --- | --- | --- | --- | --- |
+| At least 0.5 | 0, 0, 0, 1 | 0 | 1 | 2/3 | 4 |
+| At least 0.35 | 0, 1, 1, 1 | 1 | 0 | 4/5 | 1 |
+| Above 0.35 | 0, 1, 0, 1 | 1 | 1 | 1/2 | 5 |
+
+Only the third decision changes when a tie at 0.35 counts as negative. The second probability, 0.4, still raises
+a false alarm. To exclude the tie, set `tieIsPositive` to `false`.
+
+```csharp
+double[] labels = [0, 0, 1, 1];
+double[] probabilities = [0.1, 0.4, 0.35, 0.8];
+var rule = new LabelRule(threshold: 0.35);
+var table = Metrics.DecisionsFromProbabilities(labels, probabilities, rule);
+var direct = Metrics.DecisionsFromLabels(labels, [0, 1, 1, 1], rule);
+double cost = table.TotalCost(falsePositiveCost: 1, falseNegativeCost: 4); // 1
+double f1 = direct.F1; // 0.8
+```
+
+```fsharp
+let labels = [| 0.; 0.; 1.; 1. |]
+let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+let rule = LabelRule(threshold = 0.35)
+let table = Metrics.DecisionsFromProbabilities(labels, probabilities, rule)
+let predicted = [| 0.; 1.; 1.; 1. |]
+let direct = Metrics.DecisionsFromLabels(labels, predicted, rule)
+let cost = table.TotalCost(falsePositiveCost = 1., falseNegativeCost = 4.) // 1
+let f1 = direct.F1 // 0.8
+```
+
+Both methods return a `ConfusionMatrix`. Supply the original labels, even if the event has label 0.
+`DecisionsFromLabels` compares labels directly. `DecisionsFromProbabilities` applies the rule to probabilities of
+the event. With a fitted classifier, use `model.LabelRule` for the same decisions as `model.PredictLabels`.
+
+**Read the table.** TP and TN mean true positives and true negatives. FP counts false positives (false alarms),
+and FN counts false negatives (misses). N is the sum of all four. Read the counts as `TruePositives`,
+`TrueNegatives`, `FalsePositives` and `FalseNegatives`.
+
+| Measure | Calculation |
+| --- | --- |
+| `Accuracy` | (TP + TN) / N |
+| `Sensitivity` or `Recall` | TP / (TP + FN), the share of events detected |
+| `Specificity` | TN / (TN + FP), the share of actual negatives correctly identified |
+| `Precision` | TP / (TP + FP), the share of alarms that were correct |
+| `BalancedAccuracy` | (Sensitivity + Specificity) / 2 |
+| `F1` | 2 TP / (2 TP + FP + FN) |
+| `TotalCost` | FP times the cost of a false alarm plus FN times the cost of a miss |
+| `MeanCost` | Total cost / N, including correct decisions in N |
+
+A zero denominator gives `NaN`. For example, without any alarms, precision is undefined. F1 is zero if any
+events occurred and undefined otherwise. Balanced accuracy needs both actual labels.
+
+**Weights and costs.** Both costs must be finite and at least zero. Pass row weights as a fourth argument to
+either method. Each weight must be finite and at least zero, and at least one must be positive. The counts still
+include every row. The calculations use the weight in each cell, such as `FalsePositiveWeight`, and N becomes
+`TotalWeight`. A row with weight zero contributes nothing to rates or costs.
+
+To let the data choose the threshold and then test that choice, see [Choose and test a decision threshold][threshold].
+
+**Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
+Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
+so the mean cost is 2 / 4.
+
+```csharp
+var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.F1(rule),
+    ValidationScore.MeanCost(rule, 1, 4));
+var sameRow = Tensor.Create(new double[4], [4, 1]);
+var split = Splits.FromAssignments([0, 1, 0, 1]);
+var report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), sameRow, labels, split);
+double meanCost = report.Metrics[2].PooledScore.Value; // 0.5
+```
+
+```fsharp
+let scores =
+    ValidationScores(ValidationScore.LogLoss, ValidationScore.F1 rule, ValidationScore.MeanCost(rule, 1., 4.))
+
+let sameRow = column [| 0.; 0.; 0.; 0. |]
+let split = Splits.FromAssignments [| 0; 1; 0; 1 |]
+let report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), sameRow, labels, split)
+let meanCost = report.Metrics[2].PooledScore.Value // 0.5
+```
+
+Changing the decision threshold leaves the probabilities and log loss unchanged. The score's labels must match
+the classifier's labels. Pass different names to compare two rules in one report, for example
+`ValidationScore.F1(rule, "early")` and `ValidationScore.F1(otherRule, "late")`. A decision score used to choose a
+plan compares pooled predictions. Lower costs and higher rates win.
+
+## Weight the rows
+
+Give each row a weight to make it count for more or less than one. A row with weight 3 has the same effect as three
+copies of that row, and a row with weight 0 has no effect. A weight does not have to be a whole number.
+
+```csharp
+double[] weights = [1, 2, 1];
+
+var weightedModel = plan.FitWeighted(x, y, weights);
+double weightedPrediction = weightedModel.Predict(query)[0]; // 4.964
+
+var weightedReport = Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3),
+    Metrics.MeanAbsoluteError);
+double weightedError = weightedReport.PooledScore; // 1.75
+
+double[] labelWeights = [1, 2, 1, 1];
+double weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights); // 0.667
+
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+var classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1));
+var fitted = classifier.FitWeighted(ages, labels, labelWeights);
+var split = Splits.StratifiedKFold(2, labels);
+var report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, Metrics.BrierScore);
+```
+
+```fsharp
+let weights = [| 1.; 2.; 1. |]
+
+let weightedModel = plan.FitWeighted(x, y, weights)
+let weightedPrediction = weightedModel.Predict(column [| 2. |])[0] // 4.964
+
+let weightedMeanAbsoluteError =
+    WeightedRegressionMetric(fun targets predictions weights ->
+        Metrics.MeanAbsoluteError(targets, predictions, weights))
+let weightedReport =
+    Validation.CrossValidateWeighted(plan, x, y, weights, Splits.KFold(3), weightedMeanAbsoluteError)
+let weightedError = weightedReport.PooledScore // 1.75
+
+let labelWeights = [| 1.; 2.; 1.; 1. |]
+let weightedArea = Metrics.AreaUnderRocCurve(labels, probabilities, labelWeights) // 0.667
+
+let ages = column [| 5.; 6.; 7.; 8. |]
+let classifier = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(1.))
+let fitted = classifier.FitWeighted(ages, labels, labelWeights)
+let split = Splits.StratifiedKFold(2, labels)
+let brier = WeightedRegressionMetric(fun y p w -> Metrics.BrierScore(y, p, w))
+let report = Validation.CrossValidateWeighted(classifier, ages, labels, labelWeights, split, brier)
+```
+
+Each weight must be finite and 0 or more, and at least one must be above 0. A bad weight raises `ArgumentException`,
+which names the row. The features and the target of a row with weight 0 must still be valid.
+
+**The penalty.** Ridge and logistic regression add their penalties to a weighted sum over the rows. Doubling every
+weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
+The mean, least squares and positive share models use only the ratios.
+
+**Which plans accept weights.** Every plan in the table can use scoring weights. For a weighted fit, every step
+must support weights. The search checks all candidates before the first fit. If a step cannot use weights, the
+search throws `NotSupportedException` and names the step.
+
+| Plan or step | Dense fitting | Sparse fitting |
+| --- | --- | --- |
+| Mean and ordinary least squares | Yes | No sparse plan |
+| Ridge and logistic regression | Yes | No |
+| Positive share | Yes | Yes |
+| Standardization and sparse scaling | Yes, weighted means and scales | No |
+| Boosted regression trees, including early stopping, in `Axiotypic.MachineLearning.Trees` (no package yet) | Yes | No sparse plan |
+| Single regression tree in `Axiotypic.MachineLearning.Trees`, exact Gaussian process in `Axiotypic.MachineLearning.GaussianProcesses` | No | No sparse plan |
+
+A pipeline with `Standardize` accepts fitting weights if its final plan does. A pipeline with `ScaleSparse` cannot
+fit with weights, even with a positive share classifier. To support weights in a dense plan, implement
+`IWeightedRegressor<TModel>` or `IWeightedBinaryClassifier<TModel>`, or override `AcceptsWeights` and `FitWeightedCore`
+in a derived plan. For sparse features use `IWeightedSparseRegressor<TModel>` or `IWeightedSparseBinaryClassifier<TModel>`.
+
+**In validation.** `CrossValidateWeighted` takes a dense plan and one metric. For several measures, sparse data or
+a search, use `ValidationScores.WithWeights` as shown [below](#choose-a-plan-with-row-weights).
+To fit the positive share classifier directly on sparse features, call `FitWeighted` through
+`IWeightedSparseBinaryClassifier<PositiveShareClassificationModel>`.
+
+Weights do not change the split. If all training weights in a weighted fit are zero, the run
+fails and names the fold. For a classifier, both labels need positive weight in every weighted fit. Validation
+checks all training folds before fitting. In a weighted logistic fit, `ErrorBound` applies to the weighted root
+mean square difference from the exact probabilities.
+
+**In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
+rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
+100. `TopShare` takes a share of the total weight, and `Divide` makes groups of equal weight. Those three can take a
+part of one row, and `TiedRows` is then at least 1. `Weight` gives the total weight of the selected rows.
+
+Omit weights to round a share to whole rows. Supplying weights of 1 lets a cut divide a row, just as weights of 2 do.
+For the three rows below the top half contains two rows without weights. With weights it contains the first row and
+half the second. Only the first row is positive.
+
+```csharp
+double[] actual = [1, 0, 0];
+double[] rawScores = [3, 2, 1];
+var weighted = Metrics.Rank(actual, rawScores, [1, 1, 1]);
+double byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision; // 1/2
+double byWeight = weighted.TopShare(0.5).Precision; // 2/3
+var halves = weighted.Divide(2); // Each group has weight 1.5.
+```
+
+```fsharp
+let actual = [| 1.; 0.; 0. |]
+let rawScores = [| 3.; 2.; 1. |]
+let units = [| 1.; 1.; 1. |]
+let weighted = Metrics.Rank(actual, rawScores, units)
+let byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision // 1/2
+let byWeight = weighted.TopShare(0.5).Precision // 2/3
+let halves = weighted.Divide(2) // Each group has weight 1.5.
+```
+
+### Choose a plan with row weights
+
+Here we compare two ridge penalties. Rows 0 and 1 train each model. Rows 2 and 3 test it. Suppose the last row
+represents seven people and the other test row represents one. Give the last row weight 7 when scoring, so an error
+on that row counts seven times as much. We want to keep the fits the same for this comparison.
+
+```csharp
+var x = Tensor.Create(new double[] { 0, 1, 0, 1 }, [4, 1]);
+double[] y = [0, 4, 0, 2];
+double[] weights = [1, 1, 1, 7];
+var plans = new[] { Regressors.Ridge(0.5), Regressors.Ridge(1.5) };
+var split = Splits.FromAssignments([-1, -1, 0, 0]);
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var usual = Validation.SelectBest(scores, plans, x, y, split);
+var weighted = scores.WithWeights(weights, WeightUse.ScoreOnly);
+var choice = Validation.SelectBest(weighted, plans, x, y, split);
+```
+
+```fsharp
+let x = column [| 0.; 1.; 0.; 1. |]
+let y = [| 0.; 4.; 0.; 2. |]
+let weights = [| 1.; 1.; 1.; 7. |]
+let plans: IRegressor<_> list = [ Regressors.Ridge 0.5; Regressors.Ridge 1.5 ]
+let split = Splits.FromAssignments [| -1; -1; 0; 0 |]
+let scores = ValidationScores(ValidationScore.RootMeanSquaredError)
+let usual = Validation.SelectBest(scores, plans, x, y, split)
+let weighted = scores.WithWeights(weights, WeightUse.ScoreOnly)
+let choice = Validation.SelectBest(weighted, plans, x, y, split)
+```
+
+| Penalty | Predictions for test targets 0 and 2 | RMSE with equal weights | RMSE with weights 1 and 7 |
+| --- | --- | --- | --- |
+| 0.5 | 1 and 3 | 1.000 | 1.000 |
+| 1.5 | 1.5 and 2.5 | 1.118 | 0.707 |
+
+With equal weights, the smaller penalty wins (`usual.BestIndex` is 0). The larger penalty makes a smaller error
+on the last row, so it wins the weighted comparison (`choice.BestIndex` is 1). `SelectBest` refits that plan on
+all four rows. With `ScoreOnly` the refit gives each row equal weight.
+
+`WithWeights` copies one weight per source row and returns a new request. Pass it first to `CrossValidate`,
+`SelectBest` or `EvaluateSelection`. In nested validation each inner search uses only the weights of its outer
+training rows. The table shows which steps use weights.
+
+| `WeightUse` | Training, fitted transforms and refits | Test scores and optional training scores |
+| --- | --- | --- |
+| `FitAndScore` (default) | Weighted | Weighted |
+| `FitOnly` | Weighted | Unweighted |
+| `ScoreOnly` | Unweighted | Weighted |
+
+The pooled score uses the weights of all held-out rows. The mean of the fold scores still gives each fold equal weight.
+If every weight in a scored set is zero, each score is `NaN` with a reason. `SampleCount` counts rows supplied,
+including those with zero weight.
+
+All built-in measures accept scoring weights. For a custom measure, use `ValidationScore.FromMetrics` with an
+unweighted and a weighted delegate. A measure made with `FromRanking` shares the ranking for those weights.
+A measure with only an unweighted delegate can still use `FitOnly`.
+
+## Save and load a pipeline
+
+Run [SavedPipeline](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/SavedPipeline)
+to exchange a ridge pipeline between C# and F#.
+
+Save a fitted pipeline to predict in another program or on another day.
+
+```csharp
+using (var file = File.Create("ridge.pipeline"))
+{
+    model.Save(file);
+}
+
+using var saved = File.OpenRead("ridge.pipeline");
+var loaded = Pipeline.Load<RidgeRegressionModel>(saved);
+double later = loaded.Predict(query)[0]; // The same bits as model.Predict(query)[0]
+```
+
+F# uses the same methods.
+
+```fsharp
+open System.IO
+open Axiotypic.MachineLearning
+
+let save (model: FittedPipeline<RidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let load path =
+    use file = File.OpenRead path
+    Pipeline.Load<RidgeRegressionModel> file
+```
+
+Use `Pipeline.Load<IRegressionModel>` if you do not know which model a file holds. The file is for prediction only, so
+training cannot continue from it. It keeps features by position and not by name. Pass new rows with the columns in the
+training order. A query with another number of features fails, as it did before. Bits can differ between kinds of
+processor or .NET versions, as they do without a file.
+
+**Steps.** A file holds the standardizer, then a ridge, ordinary least squares or mean model from this library. A pipeline
+with any other model cannot be saved. This includes a Gaussian process, a pipeline inside a pipeline and a model of
+your own. A pipeline that ends in [a classifier](#save-a-classifier) has the same `Save`, and another method to load it.
+
+**Privacy.** `model.TrainingData` says what the file keeps from the training rows. It is `None` for ordinary least
+squares and the mean. That does not make a file anonymous, because the means, scales and coefficients come from the
+rows. An ordinary least squares file can also hold one training target exactly. If the targets lie close together for
+their size, the model measures them from the one nearest zero, and it needs that value to predict. It is `Derived` for
+ridge. The file then also holds the number of rows and exact sums made from the standardized columns and the targets, or
+exact results made from those sums. With few rows, these can reveal the rows. The one exception is a ridge fit in which
+every feature is constant and the intercept is not penalized. It keeps only the mean, so it gives `None`.
+
+**Ridge.** The file keeps the state that the model has at the time. If a later query could still need another solve, it
+holds the sums, and the loaded model solves when a query needs it. Otherwise it holds the exact results. A wide model
+can hold both. Two saves of one model can therefore differ, but they give the same predictions. Other threads can
+predict during a save. The sums grow with the square of the number of features. A file for 800 features and random data
+had 9 MB.
+
+**Errors.** `Save` checks everything first. If it cannot save a pipeline it throws `NotSupportedException` and writes
+nothing. `Load` throws `FormatException` for a file that is damaged, cut short, from a newer version, too large or of
+another model type. Each message starts with a fixed word, such as `UnknownStep`, `UnknownVersion` or `Truncated`.
+
+**Files from other people.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Lower the
+limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve can
+show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long to
+solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
+and time than the size of the file suggests. `Load` does not check that the reported slopes, means and scales match the
+numbers that predict. To learn what a file does, test its predictions. The checksum finds accidental damage. It does not
+show who wrote a file.
+
+[Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
+version 2.
+
+### Save a sparse model
+
+A fitted sparse pipeline that ends in a regressor has the same `Save` method, and `SparsePipeline.Load` reads the file.
+This continues the [scaling example](#scale-sparse-columns).
+
+```csharp
+using (var file = File.Create("words.pipeline"))
+{
+    scaledModel.Save(file);
+}
+
+using var savedWords = File.OpenRead("words.pipeline");
+var loadedWords = SparsePipeline.Load<SparseRidgeRegressionModel>(savedWords);
+double[] laterScores = loadedWords.Predict(counts); // The same bits as scaledModel.Predict(counts)
+```
+
+```fsharp
+let saveWords (model: FittedSparsePipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadWords path =
+    use file = File.OpenRead path
+    SparsePipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Without scaling.** You can also save a model that you fitted without a pipeline, such as `sparse` in the
+[first example](#fit-features-that-are-mostly-zero). Call `sparse.Save(file)`, then
+`SparseRidgeRegressionModel.Load(file)`. Each `Load` refuses the other kind of file, and its message names the method to
+use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot read it.
+
+**Columns have no names.** The file keeps them by position. New rows must have the same columns in the same order as the
+training rows. If the columns are words, [a model for documents](#save-a-model-for-documents) saves the words with it.
+
+**Privacy.** `TrainingData` is `None`. If only one training row has a value in a column, the slope and the scale of that
+column still describe that row.
+
+The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
+
+### Save a model for documents
+
+A fitted text pipeline saves its words with the model, so the loaded model takes documents. This continues the
+[example with six documents](#fit-a-model-to-documents).
+
+```csharp
+using (var file = File.Create("prices.pipeline"))
+{
+    textModel.Save(file);
+}
+
+using var savedText = File.OpenRead("prices.pipeline");
+var loadedText = TextPipeline.Load<SparseRidgeRegressionModel>(savedText);
+double[] laterPrices = loadedText.Predict(["Red pear, green pear", ""]); // The same bits as newPrices
+```
+
+```fsharp
+open System.IO
+
+let saveText (model: FittedTextPipeline<SparseRidgeRegressionModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadText path =
+    use file = File.OpenRead path
+    TextPipeline.Load<SparseRidgeRegressionModel> file
+```
+
+**Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
+documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
+that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
+leaves out more of the rare words, but a name can occur in many documents.
+
+**Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
+those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
+change. [The rules for saved files][saved-files] give an example. The file keeps the version of Unicode that gave the
+words. `Load` accepts another version, so compare the two and train the model again if they differ:
+
+```csharp
+if (loadedText.WordCounter.UnicodeVersion != WordCounter.CurrentUnicodeVersion)
+{
+    Console.WriteLine($"The words come from Unicode {loadedText.WordCounter.UnicodeVersion}.");
+}
+```
+
+```fsharp
+let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
+    model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
+```
+
+**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
+million words of eight letters.
+
+The rest is the same as for a sparse pipeline.
+
+### Save a classifier
+
+A fitted classifier has the same `Save` method. `Pipeline.LoadClassifier` reads the file. This continues the
+[example with eight children](#fit-logistic-regression).
+
+```csharp
+using (var file = File.Create("passed.pipeline"))
+{
+    fitted.Save(file);
+}
+
+using var savedClassifier = File.OpenRead("passed.pipeline");
+var loadedClassifier = Pipeline.LoadClassifier<LogisticClassificationModel>(savedClassifier);
+double[] laterChances = loadedClassifier.PredictProbabilities(children); // The same bits as chances
+double[] laterLabels = loadedClassifier.PredictLabels(children); // 0 and 1
+```
+
+```fsharp
+open System.IO
+
+let saveClassifier (model: FittedClassificationPipeline<LogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadClassifier path =
+    use file = File.OpenRead path
+    Pipeline.LoadClassifier<LogisticClassificationModel> file
+```
+
+The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+
+| What you saved | How to load it |
+| --- | --- |
+| A pipeline that starts with `Transforms.Standardize()` | `Pipeline.LoadClassifier<LogisticClassificationModel>(file)` |
+| A pipeline that starts with `Transforms.ScaleSparse()` | `SparsePipeline.LoadClassifier<LogisticClassificationModel>(file)` |
+| A logistic model that you fitted without a pipeline, such as `filter` in [the example with messages](#classify-features-that-are-mostly-zero) | `LogisticClassificationModel.Load(file)` |
+
+If you use the wrong one, the error names the right one. The baseline can be saved in a pipeline, but not alone. If you
+do not know which classifier a pipeline holds, put `IBinaryClassificationModel` between the angle brackets, or
+`ISparseBinaryClassificationModel` for a sparse pipeline.
+
+**Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
+[a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
+pipeline that ends in a regressor.
+
+## Data and ownership
+
+* `Fit` borrows its inputs for the call. A fitted model owns its state and supports concurrent prediction.
+  `FitSpan` accepts borrowed tensor and target spans.
+* `PredictInto` writes one double per row. `TransformInto` writes a flattened row-major matrix. Supply exact lengths,
+  and do not let an output overlap an input. Padded and strided inputs work. An empty batch must keep the fitted width.
+* Validate a pipeline on the original features. If you prepare them with all rows first, each fit learns something about
+  the rows that test it.
+
+For predictions with a variance, use the exact Gaussian process regressor in
+[Axiotypic.MachineLearning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md).
+It is a separate package and fits into the same pipelines.
+
+[sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
+[saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
+[saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Tests/SavedPipelineTests.cs
+[group-class]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#keep-groups-together-while-balancing-classes
+[repeated]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split
+[threshold]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#choose-and-test-a-decision-threshold

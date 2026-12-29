@@ -115,4 +115,4 @@ dotnet fsi --exec bayesian/samples/Simulations/Simulations.fsx --replay short 71
 
 These two commands reproduce the same retry. The command line reserves one retry per original fit. Repeating
 the command selects that same attempt. A failed original stays in its own denominator, even when the retry
-succeeds. See the [schedule tests](../../test/Axiotypic.Bayesian.Tests/Samples/SimulationScheduleTests.cs).
+succeeds. See the [schedule tests](../../test/Axiotypic.Statistics.Bayesian.Tests/Samples/SimulationScheduleTests.cs).

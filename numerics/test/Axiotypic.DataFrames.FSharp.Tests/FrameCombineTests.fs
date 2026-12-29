@@ -1,0 +1,89 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.DataFrames.FSharp.Tests.FrameCombineTests
+
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+open Xunit
+
+let private id = Col.Named<int>("id")
+let private site = Col.Named<string>("site")
+let private measure = Col.Named<string>("measure")
+let private value = Col.Named<float>("value")
+
+let private visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 2; 1; 3 |], "id"),
+        ReadOnlySeries.Create([| "B"; "A"; "B" |], "site")
+    )
+
+[<Fact>]
+let LeftJoinRetainsPositionsAndFillsOnlyTheUnmatchedFee () =
+    let costs =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "B" |], "code"),
+            ReadOnlySeries.Create([| NaValue<decimal>.op_Implicit 1.25M |], "fee")
+        )
+    let code = Col.Named<string>("code")
+    let result = visits |> Frame.joinWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 site code costs
+    Assert.Equal<int>([| 0; 1; 2 |], result.LeftRows)
+    Assert.Equal<int>([| 0; -1; 0 |], result.RightRows)
+    let fee = result.Frame.Column<NaValue<decimal>>("fee")
+    Assert.Equal(1.25M, fee[0].Value)
+    Assert.True(fee[1].IsNa)
+    Assert.Equal(1.25M, fee[2].Value)
+    let matched = visits |> Frame.join JoinKind.Inner JoinRelationship.ManyToOne 2 site code costs
+    Assert.Equal<int>([| 2; 3 |], matched.Column(id))
+
+[<Fact>]
+let RepeatedMissingDecimalKeysNeitherMatchNorViolateUniqueness () =
+    let key = Col.Named<NaValue<decimal>>("key")
+    let missing = NaValue<decimal>.Na
+    let present = NaValue<decimal>.op_Implicit 0M
+    let keys (values: NaValue<decimal> array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "key"))
+    let left = keys [| missing; present; missing |]
+    let right = keys [| missing; missing; present |]
+    let result = left |> Frame.joinWithPositions JoinKind.Left JoinRelationship.OneToOne 3 key key right
+    Assert.Equal<int>([| -1; 2; -1 |], result.RightRows)
+    let inner = left |> Frame.join JoinKind.Inner JoinRelationship.OneToOne 1 key key right
+    Assert.Equal<NaValue<decimal>>([| present |], inner.Column(key))
+
+[<Fact>]
+let RepeatedLookupsNeedBothPermissionAndSpace () =
+    let sites = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "B"; "B" |], "site"))
+    let join relationship limit = visits.Join(sites, site, site, JoinKind.Left, relationship, limit)
+    Assert.Throws<ArgumentException>(fun () -> join JoinRelationship.ManyToOne 5 |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> join JoinRelationship.ManyToMany 4 |> ignore) |> ignore
+    Assert.Equal<int>([| 2; 2; 1; 3; 3 |], (join JoinRelationship.ManyToMany 5).Column(id))
+
+[<Fact>]
+let AppendAndPivotKeepTheRequestedOrder () =
+    let later = visits |> Frame.takeIndices [| 0; 1 |] |> Frame.selectColumns [ site; id ]
+    let all = visits |> Frame.takeIndices [| 2 |] |> Frame.appendRows later
+    Assert.Equal<int>([| 3; 2; 1 |], all.Column(id))
+    let long =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 3; 3; 1; 1 |], "id"),
+            ReadOnlySeries.Create([| "a"; "b"; "a"; "b" |], "measure"),
+            ReadOnlySeries.Create([| 5.; nan; 1.; 0. |], "value")
+        )
+    let wide = long |> Frame.pivotWider measure value 3
+    Assert.Equal<float>([| 5.; 1. |], wide.Column<float>("a"))
+    let again = wide |> Frame.pivotLonger "measure" "value" [ Col.Named<float>("a"); Col.Named<float>("b") ]
+    Assert.Equal<int>(long.Column(id), again.Column(id))
+    Assert.Equal<string>(long.Column(measure), again.Column(measure))
+    Assert.Equal<float>(long.Column(value), again.Column(value))
+
+[<Fact>]
+let RepeatedCellsNeedACombiningFunction () =
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "a"; "a" |], "measure"),
+            ReadOnlySeries.Create([| 2.; 3. |], "value")
+        )
+    Assert.Throws<ArgumentException>(fun () -> data.PivotWider(measure, value, 1) |> ignore) |> ignore
+    let result = data.PivotWider(measure, value, 1, Func<float, float, float>(fun x y -> x + y))
+    Assert.Equal(5., result.Column<float>("a")[0])

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- The series and frames that these members return moved from Axiotypic.Numerics to Axiotypic.DataFrames after v0.24.0.
+     Delete this file when the baseline in measurements/eng/PackageContract.jsonc advances. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.ColumnProjection.get_Output</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.ColumnProjection.get_Present</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.ColumnProjection`1.get_Values</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.ColumnProjection`1.PresentValues</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredColumn`1.get_Series</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredFrame.get_Data</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

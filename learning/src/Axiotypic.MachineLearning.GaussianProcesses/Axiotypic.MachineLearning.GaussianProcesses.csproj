@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Exact Gaussian process regression and predictive uncertainty.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.GaussianProcesses.Tests" />
+    <ProjectReference Include="../Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
+  </ItemGroup>
+</Project>

@@ -292,10 +292,10 @@ Each library is its own task, and they can go side by side. Each type implements
 calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If the family has a package contract, add
 `Axiotypic.Content` to it.
 
-- **Numerics.** `DataFrame`, `ReadOnlyDataFrame`, `Series`, `ReadOnlySeries` and `DescriptiveStatistics<T>`. Do not add
-  the interface to `IReadOnlyDataFrame` or `IReadOnlySeries`. Both are public, so a new member would break every class
-  outside the repository that implements them. The change also reaches the contracts whose consumers resolve Numerics:
-  Bayesian, Learning, Measurements and Plot.
+- **DataFrames and Statistics.** `DataFrame`, `ReadOnlyDataFrame`, `Series`, `ReadOnlySeries` and
+  `DescriptiveStatistics<T>`. Do not add the interface to `IReadOnlyDataFrame` or `IReadOnlySeries`. Both are public, so
+  a new member would break every class outside the repository that implements them. The change also reaches the
+  contracts whose consumers resolve DataFrames: Bayesian, MachineLearning, Measurements and Plot.
 - **Read only the rows that the table shows.** Printing a frame of a million rows must cost the same as printing one of
   a thousand. The note about rounding covers the rows that are shown, because the others were not read.
 - **Give `SeriesValue` an internal method that returns the number, date or text inside it.** `TableBlock.Create` then
@@ -322,10 +322,11 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   warnings of `CalibrationReport`. Both count what they leave out, and `SamplingCheck` names every check that could not
   run. `SummaryTable` shows every row, as it did before.
 - **Forecasting.** `BacktestReport`, with its cautions as callouts. Its private `AppendTable` goes.
-- **Learning.** `CrossValidationResult`, `NestedValidationResult` and `ShapResult`. Validation scores have a row for each
-  fold and a column for each measure, because ten columns of folds do not fit 80 characters. The mean and the pooled score
-  come below, and `MaxRows` never hides them. Nested validation adds the plan that each fold chose, and the threshold if
-  the search tuned it. Notes say where a score is undefined, and that the scores of the folds are not independent.
+- **MachineLearning.** `CrossValidationResult`, `NestedValidationResult` and `ShapResult`. Validation scores have a row
+  for each fold and a column for each measure, because ten columns of folds do not fit 80 characters. The mean and the
+  pooled score come below, and `MaxRows` never hides them. Nested validation adds the plan that each fold chose, and the
+  threshold if the search tuned it. Notes say where a score is undefined, and that the scores of the folds are not
+  independent.
 - **Many measures.** The table of scores has `CanDropColumns`, so a terminal leaves out measures from the middle.
 - **SHAP values.** A `ShapResult` can hold a value for every row and input, so the table shows the mean absolute value for
   each input, largest first. The base value is in a note, with the same limit on digits as the table.
@@ -443,7 +444,7 @@ for 1,000 random graphs with hostile names. A person confirms that GitHub draws 
 
 - **CommandLine.** Add `Content` to `ResultWriter<T>`, and `Markdown` and `Html` to `OutputFormat`, as the design
   [describes](content-plan.md#adapt-the-cli-library). Then remove its copies of `DisplayText` and `TableText`.
-  `Axiotypic.Content` lets CommandLine see its internal layout and escaping with `InternalsVisibleTo`. Numerics already
+  `Axiotypic.Content` lets CommandLine see its internal layout and escaping with `InternalsVisibleTo`. DataFrames already
   does this for Bayesian and Plot, and [one version](versioning.md#one-version) for every package makes it safe. Rewrite
   the CommandLine sample to use `Content`.
 - **HTML from a command.** `--output html` writes a complete page, because the usual use is `> report.html`. Its title

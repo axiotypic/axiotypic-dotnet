@@ -13,9 +13,9 @@ open System.Globalization
 open System.IO
 open System.Numerics.Tensors
 open System.Threading
-open Axiotypic.Learning
-open Axiotypic.Learning.GaussianProcesses
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
 
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
 let decimals (value: float) = value.ToString("F6", CultureInfo.InvariantCulture)

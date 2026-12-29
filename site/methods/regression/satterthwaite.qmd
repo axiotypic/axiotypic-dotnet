@@ -2,13 +2,13 @@
 title: Satterthwaite tests for mixed models
 description: Test coefficients of a Gaussian mixed model with t and F distributions that allow for few groups.
 apis:
-  - Axiotypic.Numerics.Regression.SatterthwaiteTTest
-  - Axiotypic.Numerics.Regression.SatterthwaiteFTest
-  - Axiotypic.Numerics.Regression.MixedContrastEstimate
-  - Axiotypic.Numerics.Regression.MixedModelFit.Estimate(Axiotypic.Modeling.Contrast)
-  - Axiotypic.Numerics.Regression.MixedModelFit.GetCoefficientTest(System.Int32)
-  - Axiotypic.Numerics.Regression.MixedModelFit.TTest(Axiotypic.Modeling.LinearHypothesis)
-  - Axiotypic.Numerics.Regression.MixedModelFit.WaldTest(Axiotypic.Modeling.LinearHypothesis)
+  - Axiotypic.Statistics.Regression.SatterthwaiteTTest
+  - Axiotypic.Statistics.Regression.SatterthwaiteFTest
+  - Axiotypic.Statistics.Regression.MixedContrastEstimate
+  - Axiotypic.Statistics.Regression.MixedModelFit.Estimate(Axiotypic.Statistics.Modeling.Contrast)
+  - Axiotypic.Statistics.Regression.MixedModelFit.GetCoefficientTest(System.Int32)
+  - Axiotypic.Statistics.Regression.MixedModelFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis)
+  - Axiotypic.Statistics.Regression.MixedModelFit.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis)
 ---
 
 ## Definition
@@ -150,7 +150,7 @@ They also say that complex covariances, small samples and imbalance affect this 
 [@kuznetsova2017, section 10]. They take this from Schaalje, McBride and Fellingham (2002), which we did not read.
 
 The guide has [examples of both
-tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference).
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#small-sample-inference).
 
 ## Validation
 
@@ -173,10 +173,10 @@ groups, a smaller tolerance for the fit reduced the largest difference from $1.2
 This comparison is not one of the tests.
 
 See the tests for [mixed
-models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
 and for [times far from
-zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedRestrictionReferenceTests.cs),
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedRestrictionReferenceTests.cs),
 and the [R
-script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R).
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R).
 
 ## References {.unnumbered}

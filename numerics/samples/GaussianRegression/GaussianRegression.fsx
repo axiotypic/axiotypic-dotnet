@@ -7,10 +7,11 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Each score includes a known shift. Fit a line to the scores after allowing for those shifts.
 let x = Series.Create([| -1.; 0.; 1. |], name = "x")

@@ -6,7 +6,7 @@
 #load "../BuildRegression.fs"
 #load "../References.fsx"
 
-#r "Axiotypic.Numerics.Regression.dll"
+#r "Axiotypic.Statistics.Regression.dll"
 #r "Axiotypic.Causal.Regression.dll"
 
 #load "../TutoringStudy.fs"

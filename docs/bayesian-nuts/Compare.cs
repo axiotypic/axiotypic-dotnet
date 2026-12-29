@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:include Funnel.cs
-#:project ../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 Funnel.CheckCoordinates();

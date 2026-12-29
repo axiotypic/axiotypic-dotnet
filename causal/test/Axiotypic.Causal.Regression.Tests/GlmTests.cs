@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Modeling;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Causal.Regression;
 

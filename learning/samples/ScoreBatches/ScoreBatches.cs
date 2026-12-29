@@ -1,15 +1,15 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj
-#:project ../../../numerics/src/Axiotypic.Numerics.Data.Csv/Axiotypic.Numerics.Data.Csv.csproj
+#:project ../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj
+#:project ../../../numerics/src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning;
-using Axiotypic.Learning.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Data;
-using Axiotypic.Numerics.Data.Csv;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Csv;
+using Axiotypic.DataFrames.Import;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Modeling;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int batchSize = args.Length == 0 ? 2 : int.Parse(args[0], CultureInfo.InvariantCulture);

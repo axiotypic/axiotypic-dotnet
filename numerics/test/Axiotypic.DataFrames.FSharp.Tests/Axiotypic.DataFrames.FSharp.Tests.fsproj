@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DataContentTests.fs" />
+    <Compile Include="DataFrameTests.fs" />
+    <Compile Include="FrameBindingTests.fs" />
+    <Compile Include="FrameOperationsTests.fs" />
+    <Compile Include="FrameGroupingTests.fs" />
+    <Compile Include="FrameCombineTests.fs" />
+    <Compile Include="NaDecimalSeriesTests.fs" />
+    <Content Include="../Axiotypic.DataFrames.Tests/Serialization/Fixtures/na-decimal.json"
+             Link="Serialization/Fixtures/na-decimal.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+  </ItemGroup>
+</Project>

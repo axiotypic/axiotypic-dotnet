@@ -4,8 +4,8 @@
 open System
 open System.Globalization
 open System.Numerics.Tensors
-open Axiotypic.Learning
-open Axiotypic.Learning.Explainability
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Explainability
 
 type Product() =
     inherit RegressionModel(3)

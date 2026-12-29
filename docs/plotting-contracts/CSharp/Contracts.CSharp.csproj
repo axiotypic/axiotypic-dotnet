@@ -13,7 +13,7 @@
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
-    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />

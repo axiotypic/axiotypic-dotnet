@@ -57,7 +57,7 @@ internal static class Comparison
             }
         }
 
-        static string Library(string path) => Path.Combine(Path.GetDirectoryName(path)!, "Axiotypic.Bayesian.dll");
+        static string Library(string path) => Path.Combine(Path.GetDirectoryName(path)!, "Axiotypic.Statistics.Bayesian.dll");
     }
 
     internal static string Measure(string assembly, string name, int workers, int seed, int? limitKiB = null)

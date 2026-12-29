@@ -5,7 +5,7 @@ module RegressionStudy
 
 open System
 open System.Numerics.Tensors
-open Axiotypic.Learning
+open Axiotypic.MachineLearning
 
 let private column (values: float[]) = Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint values.Length; 1n |]))
 

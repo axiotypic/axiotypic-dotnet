@@ -4,9 +4,9 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.

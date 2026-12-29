@@ -1,6 +1,6 @@
 # Bayesian model components in C#
 
-Use functional composition in `Axiotypic.Bayesian` with a shared `ModelScope`, ordinary methods and
+Use functional composition in `Axiotypic.Statistics.Bayesian` with a shared `ModelScope`, ordinary methods and
 `Func<ModelScope, T>`. Start with a method when the caller knows which component to
 use. Pass a function when the caller chooses the component or wants to build several models from it.
 
@@ -12,17 +12,17 @@ posterior names as the F# model. It needs no additional C# assembly. All data ar
 A school has its own intercept and age slope. The formula defines the two population terms.
 The extra term in the log odds for observation *i* at school *j* is `a[j] + x[i] * b[j]`.
 The school deviations share a population scale for intercepts and a separate scale for slopes.
-The [hierarchical formula alternative](hierarchical-formulas.md#c-with-numerics-series) expresses
+The [hierarchical formula alternative](hierarchical-formulas.md#c-with-series) expresses
 this choice with `Covariance.Diagonal`. To estimate their correlation, see the
 [correlated formula](bayesian-correlated-effects.md#c-formula) and the equivalent
 [reusable component](bayesian-correlated-effects.md#c-component).
 
 ```csharp
 using System;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.DataFrames;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 var age10 = Series.Create([-1d, -1, 0, 1, 1, 0], name: "age10");
 var levels = new CategorySet<string>(["C", "A", "B"]);
@@ -287,7 +287,7 @@ noise. See the [F# component](bayesian-fsharp-api.md#predict-from-a-reusable-com
 ### Exchange components across languages
 
 A C# library can publish a method that accepts `ModelScope` or returns `Func<ModelScope, T>`.
-Use the two adapters in `Axiotypic.Bayesian.FSharp`.
+Use the two adapters in `Axiotypic.Statistics.Bayesian.FSharp`.
 
 ```text
 Step.ofFunc : System.Func<ModelScope, 'T> -> Step<'T>

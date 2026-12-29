@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian.Samples;
+namespace Axiotypic.Statistics.Bayesian.Samples;
 
 internal static class ReferencePopulation
 {

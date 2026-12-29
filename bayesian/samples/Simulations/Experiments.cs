@@ -1,11 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Distributions;
 
-namespace Axiotypic.Bayesian.Samples.Simulations;
+namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 internal static class Experiments
 {

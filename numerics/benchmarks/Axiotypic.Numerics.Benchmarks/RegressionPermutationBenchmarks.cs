@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modeling;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;

@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj
+#:project ../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj
 #:include ../RegressionStudy.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning.GaussianProcesses;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var kernel = Kernels.Constant(variance: 1) + Kernels.Linear(variance: 1);

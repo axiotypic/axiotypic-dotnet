@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
-#:project ../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include LaplaceFit.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
@@ -9,10 +9,11 @@
 
 using System.Globalization;
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Distributions;
 using LaplaceTrial;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

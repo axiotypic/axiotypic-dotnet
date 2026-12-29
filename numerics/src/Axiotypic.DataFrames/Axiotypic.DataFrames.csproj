@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Typed data frames and labeled series, with categories, missing values, grouping and resampling.</Description>
+    <!-- The series read their values with MemoryMarshal, and source-generated JSON emits unsafe setters. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- RS0041: the System.Text.Json generator writes the public properties of DataFrameJsonSerializationContext
+         without nullable annotations. An .editorconfig section does not apply to generated files. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
+    <!-- RS0026 and RS0027 let released overloads keep their optional parameters. The ones here were released in Axiotypic.Numerics
+         0.24.0, and the rules see them as new because the package has a new name. Remove this after the first release
+         of this package, which records them in PublicAPI.Shipped.txt. -->
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Numerics.Tensors" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Tests" />
+    <!-- These libraries share the lookup and the order of categories. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
+    <!-- Plot shares the column index but copies values only when a caller requests a column. -->
+    <InternalsVisibleTo Include="Axiotypic.Plot" />
+  </ItemGroup>
+</Project>

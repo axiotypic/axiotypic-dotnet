@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Probe.cs
 #:include SummaryCases.cs
 // Licensed to Indelvi under one or more agreements.
@@ -9,9 +9,9 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Benchmarks;
-using static Axiotypic.Bayesian.Benchmarks.SummaryCases;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Benchmarks;
+using static Axiotypic.Statistics.Bayesian.Benchmarks.SummaryCases;
 
 if (args is not ["original" or "probe", _])
 {

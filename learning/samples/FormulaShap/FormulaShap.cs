@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj
+#:project ../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj
 #:include ../AgeAndGroup.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Regression;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.Spec, tolerance: 1e-13).GetFitOrThrow();

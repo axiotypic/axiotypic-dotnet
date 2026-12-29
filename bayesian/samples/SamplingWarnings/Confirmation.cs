@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 // These cases are independent of both the original study and the lookup calibration.
 internal static class Confirmation

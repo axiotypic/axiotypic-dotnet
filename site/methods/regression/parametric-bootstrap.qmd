@@ -2,8 +2,8 @@
 title: Parametric bootstrap tests of nested models
 description: Test whether terms improve a regression by simulating responses from the smaller model.
 apis:
-  - Axiotypic.Numerics.Regression.ParametricBootstrapTest
-  - Axiotypic.Numerics.Regression.ParametricBootstrapReplicate
+  - Axiotypic.Statistics.Regression.ParametricBootstrapTest
+  - Axiotypic.Statistics.Regression.ParametricBootstrapReplicate
 ---
 
 ## Definition
@@ -110,7 +110,7 @@ $$ \hat P = \frac{b + 1}{B + 1} . $$ {#eq-pb-count}
   same result, with any number of threads.
 
 [The
-guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#bootstrap-a-nested-test)
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#bootstrap-a-nested-test)
 has examples.
 
 ## Validation
@@ -133,8 +133,8 @@ NumPy. The largest error of a statistic was $2 \times 10^{-13}$, relative to the
 p-values were the same. This comparison is not one of the tests.
 
 See the tests of [the
-bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ParametricBootstrapTests.cs)
+bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ParametricBootstrapTests.cs)
 and of [mixed
-models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs).
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs).
 
 ## References {.unnumbered}

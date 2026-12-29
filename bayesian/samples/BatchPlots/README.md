@@ -44,9 +44,9 @@ The last digits depend on the system. A rounding difference in the last bit of o
 later draw of a chain. On Windows x64 the totals were +10.97 and −11.00. On Linux x64 with
 `DOTNET_EnableHWIntrinsic=0`, batch 01 gives +0.706 and batch 20 gives +0.710 under the original labels, and both
 totals stay the same to two decimals. The Arm64 runtime, run on Linux under emulation, gives the numbers in the table
-and the same totals. The [reference totals](../../test/Axiotypic.Bayesian.Samples.Tests/WorkflowReferenceTests.cs),
+and the same totals. The [reference totals](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/WorkflowReferenceTests.cs),
 calculated without sampling, are +10.976 and −10.934. Changing the seeds moves the totals by about 0.05 and 0.09 nats,
-the [standard deviations between runs](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#simulation-allowances).
+the [standard deviations between runs](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#simulation-allowances).
 
 ## Inspect the figures
 
@@ -65,4 +65,4 @@ count would be unknown for a new batch. The plots keep all 20 points at their or
 ![With balanced labels, the largest losses occur at one and nine successes.](images/balanced-count.png)
 
 Check each model's diagnostics before interpreting a point. These fits need no replacements. For data with
-warnings, see [how the plot marks refits](../../src/Axiotypic.Bayesian.Plot/README.md#which-units-favor-the-candidate).
+warnings, see [how the plot marks refits](../../src/Axiotypic.Statistics.Bayesian.Plot/README.md#which-units-favor-the-candidate).

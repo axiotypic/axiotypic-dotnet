@@ -61,7 +61,7 @@ gives the limits.
 ### Penalty
 
 `RidgeRegressor` in
-[Axiotypic.Learning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning/README.md)
+[Axiotypic.MachineLearning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning/README.md)
 uses this solver with a penalty on the size of the coefficients. It finds the $x$ that makes
 
 $$ \lVert b - A x \rVert_2^2 + \sum_j \lambda_j x_j^2 $$ {#eq-ls-penalty}
@@ -144,7 +144,7 @@ and with SciPy 1.18.1 and NumPy 2.6.0.
 
 : Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
 
-See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/LeastSquaresReferenceTests.cs)
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/LeastSquaresReferenceTests.cs)
 and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/least_squares.py).
 [The page on singular values](svd.qmd) links the tests of the shortest solution.
 

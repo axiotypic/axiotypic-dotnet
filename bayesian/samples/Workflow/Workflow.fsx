@@ -8,10 +8,10 @@
 // Can a model predict the spread of batch counts and still miss the difference between processes?
 open System
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Modeling
 
 type Batch = { Key: string; Successes: int; Trials: int; Original: string; Balanced: string }
 

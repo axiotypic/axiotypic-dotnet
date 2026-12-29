@@ -7,7 +7,7 @@ module Context
 open System.Collections.Immutable
 open System.IO
 open Axiotypic.Drawing
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Typography
 

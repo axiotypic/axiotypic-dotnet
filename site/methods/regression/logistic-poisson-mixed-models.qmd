@@ -2,10 +2,10 @@
 title: Logistic and Poisson mixed models
 description: Fit yes-or-no outcomes and counts that come in groups, with the Laplace approximation or adaptive quadrature.
 apis:
-  - Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel
-  - Axiotypic.Numerics.Regression.MixedModelMethod
-  - Axiotypic.Numerics.Regression.MixedFitOptions
-  - Axiotypic.Numerics.Regression.MixedModelFit
+  - Axiotypic.Statistics.Regression.GeneralizedLinearMixedModel
+  - Axiotypic.Statistics.Regression.MixedModelMethod
+  - Axiotypic.Statistics.Regression.MixedFitOptions
+  - Axiotypic.Statistics.Regression.MixedModelFit
 ---
 
 ## Definition
@@ -170,7 +170,7 @@ approximation with 3 to 9 answers.
 - **More groups do not remove the error.** Each group adds its own error to the log likelihood, so the total error grows
   with the number of groups [@stringer2024, section 1.1].
 - **Nodes.** Groups that differ widely need more nodes. The guide has [a table of the
-  errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#counts-with-few-observations-per-group).
+  errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#counts-with-few-observations-per-group).
   To check a fit, repeat it with twice as many nodes and compare the log likelihoods.
 - **Several deviations.** For a model with an intercept and a slope for each group, or with crossed groups, only the
   Laplace approximation is available.
@@ -236,15 +236,15 @@ The second is for the derivatives. In 60 random models, @eq-cm-gradient and @eq-
 log likelihood to within $2 \times 10^{-8}$.
 
 See the tests for
-[slopes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs),
+[slopes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs),
 for
-[quadrature](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedQuadratureTests.cs),
+[quadrature](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedQuadratureTests.cs),
 for [yes-or-no
-choices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinaryMixedModelTests.cs)
+choices](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinaryMixedModelTests.cs)
 and for
-[counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountMixedModelTests.cs).
+[counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountMixedModelTests.cs).
 The notes on the [reference
-values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
 name the programs and the data.
 
 ## References {.unnumbered}

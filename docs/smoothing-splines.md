@@ -28,7 +28,7 @@ of smoothing, its time grows in proportion to the number of samples.
 ## The calls
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 
 double[] age = [5.1, 5.4, 5.4, 6.0, 6.3, 7.1, 7.8, 8.2, 8.2, 9.0, 9.7, 10.5];
 double[] score = [12, 15, 13, 19, 18, 25, 29, 28, 31, 33, 32, 35];
@@ -46,7 +46,7 @@ var smoother = SmoothingSpline.Fit(age, score, smoothness: Smoothness.EffectiveP
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Statistics
 
 let age = [| 5.1; 5.4; 5.4; 6.0; 6.3; 7.1; 7.8; 8.2; 8.2; 9.0; 9.7; 10.5 |]
 let score = [| 12.0; 15.0; 13.0; 19.0; 18.0; 25.0; 29.0; 28.0; 31.0; 33.0; 32.0; 35.0 |]
@@ -413,6 +413,6 @@ These were agreed on 26 December 2026.
    evidence above favors it for small samples.
 2. **GCV is a named choice.** It costs one formula and a test, and lets callers use the same rule as other software.
 3. **The fit lives in `Axiotypic.Numerics`, beside `Interpolation`.** The input is two arrays and the result is a curve.
-   `Axiotypic.Numerics.Regression` works with design matrices, which this does not need.
+   `Axiotypic.Statistics.Regression` works with design matrices, which this does not need.
 4. **Building it waits for a user with a concrete need.** The [plotting plan](plotting-plan.md#feature-priorities) lists
    smoothers for later, and nothing else here needs them yet.

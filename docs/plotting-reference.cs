@@ -1,12 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#:project ../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj
+#:project ../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj
+#:project ../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj
 
 // Run from the repository root with dotnet run --file docs/plotting-reference.cs
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 static void Check(string label, bool condition)
 {

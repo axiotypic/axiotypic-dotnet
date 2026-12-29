@@ -4,8 +4,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Plot;
+using Axiotypic.Statistics.Distributions;
 
 double[] values = [0.5, 1, 1.5, 1.75, 2, 2.5, 2.75, 3.5];
 var bins = Bins.Edges<int>([0, 1, 2, 3, 4]);

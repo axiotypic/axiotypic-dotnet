@@ -1,21 +1,21 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian.Plot/Axiotypic.Bayesian.Plot.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian.Plot/Axiotypic.Statistics.Bayesian.Plot.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Plot;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Plot;
 
 // The tests stage the fixed two-chain record beside the program.
 var path = Path.Combine(AppContext.BaseDirectory, "shifted.json");
 if (!File.Exists(path))
 {
     var source = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-    path = Path.Combine(source, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json");
+    path = Path.Combine(source, "../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json");
 }
 
 using var input = File.OpenRead(path);

@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <RootNamespace>Axiotypic.Learning.Bayesian</RootNamespace>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj" />
-  </ItemGroup>
-</Project>

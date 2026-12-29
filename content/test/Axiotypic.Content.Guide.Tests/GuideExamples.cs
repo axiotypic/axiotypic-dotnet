@@ -3,7 +3,7 @@
 
 using System.Net;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 namespace Axiotypic.Guides;
 

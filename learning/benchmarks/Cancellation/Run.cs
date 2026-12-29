@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj
-#:project ../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj
+#:project ../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj
+#:project ../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj
 #:include Probe.cs
 #:include Cases.cs
 #:property IsPackable=false
@@ -11,7 +11,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning.Benchmarks;
+using Axiotypic.MachineLearning.Benchmarks;
 
 if (args is not ([_, _] or [_, _, "smoke"]) ||
     args[0] is not ("original" or "probe" or "before" or "after" or "before-stop" or "after-stop"))

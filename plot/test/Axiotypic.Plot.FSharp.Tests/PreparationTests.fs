@@ -5,8 +5,7 @@ module Axiotypic.Plot.FSharp.Tests.PreparationTests
 
 open System
 open Axiotypic
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Xunit

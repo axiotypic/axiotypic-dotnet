@@ -15,8 +15,8 @@ practice. Both tutoring and passing can affect whether a student replies to a su
 ```csharp
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.DataFrames;
 
 var builder = new DagBuilder();
 var prior = builder.Observed("prior");
@@ -46,8 +46,8 @@ var review = graph.CheckMechanism(passed, spec, mode: MechanismMode.Review);
 ```fsharp
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 
 let builder = DagBuilder()
 let prior = builder.Observed "prior"

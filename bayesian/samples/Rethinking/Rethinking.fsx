@@ -7,13 +7,14 @@
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Numerics.RandomNumbers
-open type Axiotypic.Bayesian.Functions
+open type Axiotypic.Statistics.Bayesian.Functions
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.
 // Adapted from the Julia version by Max Lapan, under the MIT license. See THIRD-PARTY-NOTICES.txt.

@@ -3,9 +3,9 @@
 
 using System;
 using System.Linq;
+using Axiotypic.DataFrames;
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
-using Axiotypic.Numerics;
 using Axiotypic.Values.Units;
 
 var frequency = Variable.Categorical(new DefinitionId("frequency", 1), MeasurementScale.Ordinal,

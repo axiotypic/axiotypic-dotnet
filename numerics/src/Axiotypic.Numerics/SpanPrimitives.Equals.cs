@@ -8,8 +8,8 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Element-wise equality of spans by operator. A result goes to a caller's span or comes back as a
-/// <see cref="bool"/>. For statistics and checked sums, call <see cref="Stats"/>. For element-wise math over spans, call
-/// <see cref="System.Numerics.Tensors.TensorPrimitives"/>.
+/// <see cref="bool"/>. For statistics and checked sums, call <c>Stats</c>, in Axiotypic.Statistics. For element-wise
+/// math over spans, call <see cref="System.Numerics.Tensors.TensorPrimitives"/>.
 /// </summary>
 /// <remarks>
 /// The equality members use <see cref="IEqualityOperators{TSelf,TOther,Boolean}"/> rather than

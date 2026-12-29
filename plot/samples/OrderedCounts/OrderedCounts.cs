@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
 
 // Keep stage 10 between 40 and 70 even though nobody chose it.

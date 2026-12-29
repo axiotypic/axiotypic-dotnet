@@ -7,9 +7,9 @@
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let trials = [| 10; 12; 10; 8; 10; 12; 10; 12; 9; 14; 14 |]

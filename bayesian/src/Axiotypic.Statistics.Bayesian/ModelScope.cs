@@ -1,0 +1,172 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Axiotypic.Statistics.GaussianProcesses;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>An immutable name prefix for composing declarations on one model in call order.</summary>
+/// <remarks>All scopes share the model's name registry. Creating a child never changes its parent.</remarks>
+public sealed partial class ModelScope
+{
+    private readonly Model _model;
+    private readonly string _prefix;
+
+    internal ModelScope(Model model, string prefix) => (_model, _prefix) = (model, prefix);
+
+    /// <summary>Creates a child scope without registering any parameters.</summary>
+    public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
+
+    /// <summary>Identifies the rows of an observation named relative to this scope.</summary>
+    public void IdentifyObservations(ObservationTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        _model.IdentifyObservations(new ObservationTarget(Qualify(target.Name), target));
+    }
+
+    /// <summary>Declares real values with a flat prior. A free parameter prevents prior sampling.</summary>
+    public Expr FreeParameter(string name, Dimension? dimension = null) =>
+        _model.FreeParameter(Qualify(name), dimension);
+
+    /// <summary>Adds one scalar log factor to the shared model. A custom factor prevents prior sampling.</summary>
+    public void AddLogDensity(Expr factor) => _model.AddLogDensity(factor);
+
+    /// <summary>Declares independent values in this scope with any continuous prior.</summary>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+        _model.Parameter(Qualify(name), prior, dimension);
+
+    /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
+        _model.Coefficients(Qualify(name), schema, prior);
+
+    /// <inheritdoc cref="Model.CoefficientsByColumn"/>
+    public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,
+        ReadOnlySpan<(DesignColumn Column, RealDistribution Prior)> priors, RealDistribution? defaultPrior = null) =>
+        _model.CoefficientsByColumn(Qualify(name), schema, priors, defaultPrior);
+
+    /// <summary>Records an expression in this scope.</summary>
+    public Expr Deterministic(string name, Expr value, Dimension? dimension = null) =>
+        _model.Deterministic(Qualify(name), value, dimension);
+
+    /// <summary>Declares a shared correlation matrix in this scope.</summary>
+    public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>
+        _model.CorrelationMatrix(Qualify(name), order, prior);
+
+    /// <summary>Declares a block of non-centered deviations in this scope.</summary>
+    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
+        _model.GroupEffects(Qualify(name), block, prior);
+
+    /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
+    /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
+
+    /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
+    public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
+        ReadOnlySpan<int> trials = default) =>
+        _model.ObserveLogLikelihoods(Qualify(name), logLikelihoods, kind, observed, trials);
+
+    /// <summary>Converts observations of any number type to doubles and adds them in this scope.</summary>
+    /// <remarks>The conversion can round, for example a large <see cref="long"/> or a <see cref="decimal"/>.</remarks>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, not finite or out of range for a double, or the distribution cannot give it.
+    /// </exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe<T>(string name, RealDistribution distribution, ReadOnlySpan<T> observed)
+        where T : struct, INumberBase<T> =>
+        _model.Observe(Qualify(name), distribution, observed);
+
+    /// <summary>Adds independent counts of successes in known trials in this scope.</summary>
+    /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
+    public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
+    /// <summary>Adds a log probability for each row of category counts.</summary>
+    public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
+    /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
+    /// <exception cref="ArgumentException">A count is missing.</exception>
+    public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
+    /// <summary>Adds the likelihood of a regression in this scope.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The design, response, link and offset.</param>
+    /// <param name="coefficients">The coefficients of the design.</param>
+    /// <param name="standardDeviation">The standard deviation of Gaussian observations. Omit it for counts.</param>
+    /// <param name="additionalPredictor">
+    /// Deviations of your own to add to the linear predictor, common to all rows or with one value per row.
+    /// </param>
+    /// <param name="varying">One group effect for each varying block of the specification, in the same order.</param>
+    /// <exception cref="ArgumentNullException">Gaussian observations have no standard deviation.</exception>
+    public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor, varying);
+
+    /// <summary>Declares continuous prediction rows in this scope without adding evidence.</summary>
+    public void Outcome(string name, RealDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares a prediction of successes in this scope. Each row can have zero or more trials.</summary>
+    public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
+    public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
+    public void Outcome(string name, CountDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares regression predictions for new rows in this scope without adding evidence.</summary>
+    /// <remarks>
+    /// Supply new offsets when the specification has them, trials for binomial rows and a standard deviation for
+    /// Gaussian rows. Map each group effect to the new rows with <see cref="GroupEffect.ForRows"/>.
+    /// </remarks>
+    public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        _model.Outcome(Qualify(name), spec, rows, coefficients, offset, trials, standardDeviation,
+            additionalPredictor, varying);
+
+    /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
+    public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        ReadOnlySpan<PredictiveGroup> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
+        Expr? standardDeviation = null) =>
+        _model.OutcomeWithNewGroups(Qualify(name), spec, rows, coefficients, varying, offset, trials, standardDeviation);
+
+    /// <summary>Declares an exact latent curve in this scope, with one value per distinct input.</summary>
+    /// <remarks>The model saves the curve under its qualified name and its coordinates under that name plus .z.</remarks>
+    public GaussianProcess GaussianProcess(string name, ReadOnlySpan<double> inputs, Expr lengthScale, Expr variance,
+        GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0) =>
+        _model.GaussianProcess(Qualify(name), inputs, lengthScale, variance, kernel, jitter);
+
+    /// <summary>Integrates out a Gaussian process and registers its joint likelihood in this scope.</summary>
+    /// <remarks>Noise is an observation variance. Jitter adjusts only the training covariance.</remarks>
+    public void ObserveGaussianProcess(string name, ReadOnlySpan<double> inputs, ReadOnlySpan<double> observed,
+        Expr lengthScale, Expr variance, Expr noiseVariance, Expr? mean = null,
+        GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0) =>
+        _model.ObserveGaussianProcess(Qualify(name), inputs, observed, lengthScale, variance, noiseVariance,
+            mean, kernel, jitter);
+
+    private string Qualify(string segment, [CallerArgumentExpression(nameof(segment))] string? parameterName = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment, parameterName);
+        if (segment.Contains('.', StringComparison.Ordinal) || segment.Any(char.IsControl))
+        {
+            throw new ArgumentException("Use a single name without dots or control characters.", parameterName);
+        }
+
+        return _prefix + segment;
+    }
+}

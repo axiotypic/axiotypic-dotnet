@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FeaturePlanTests.fs" />
+    <Compile Include="FrameRidgeTests.fs" />
+    <Compile Include="SavedFrameRidgeTests.fs" />
+    <Compile Include="FormulaShapTests.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj" />
+  </ItemGroup>
+</Project>

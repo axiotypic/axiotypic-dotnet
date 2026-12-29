@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Axiotypic.Bayesian" />
+    <PackageReference Include="Axiotypic.Statistics.Bayesian" />
   </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 internal readonly record struct Cell(int Chains, int Draws, int Width);
 

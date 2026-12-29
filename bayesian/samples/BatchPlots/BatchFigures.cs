@@ -2,11 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Plot;
 using Axiotypic.Drawing;
-using Axiotypic.Modeling;
 using Axiotypic.Plot;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Plot;
+using Axiotypic.Statistics.Modeling;
 
 internal static class BatchFigures
 {

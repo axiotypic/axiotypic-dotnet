@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Bayesian.Benchmarks;
+namespace Axiotypic.Statistics.Bayesian.Benchmarks;
 
 internal readonly record struct UnitState(int Unit, ulong Seed, RefitStatus Status = RefitStatus.NotStarted)
 {

@@ -3,4 +3,4 @@
 
 module BuildPlot
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Learning.Explainability.Plot"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.MachineLearning.Explainability.Plot"

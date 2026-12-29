@@ -1,10 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modeling;
-using static Axiotypic.Bayesian.Functions;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.Functions;
 
-namespace Axiotypic.Bayesian.Samples;
+namespace Axiotypic.Statistics.Bayesian.Samples;
 
 internal static class ChangeYearModel
 {

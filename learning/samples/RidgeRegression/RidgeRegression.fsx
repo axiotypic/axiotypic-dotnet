@@ -9,7 +9,7 @@
 #load "../RegressionStudy.fs"
 
 open System.Globalization
-open Axiotypic.Learning
+open Axiotypic.MachineLearning
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let leastSquares = Regressors.OrdinaryLeastSquares().Fit(RegressionStudy.inputs, RegressionStudy.targets)

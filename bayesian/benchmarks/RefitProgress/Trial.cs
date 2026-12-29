@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using static Axiotypic.Bayesian.Benchmarks.Outcome;
+using static Axiotypic.Statistics.Bayesian.Benchmarks.Outcome;
 
-namespace Axiotypic.Bayesian.Benchmarks;
+namespace Axiotypic.Statistics.Bayesian.Benchmarks;
 
 internal enum Observer { None, Events, Slow, Latest, Poll }
 

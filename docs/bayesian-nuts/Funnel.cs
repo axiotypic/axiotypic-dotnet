@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 // Neal's funnel, equation 29 in https://jmlr.org/papers/v27/25-1452.html
 // omega ~ N(0, 3^2). In centered coordinates, x_i | omega ~ N(0, exp(omega)).

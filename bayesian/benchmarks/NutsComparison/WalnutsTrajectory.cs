@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.Sampling;
+namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 // Private experiment. Keep trial counts and termination reasons separate from fixed-step NUTS.
 internal enum OrbitStop { Turning, Subtree, MaximumDepth, InvalidInterval }

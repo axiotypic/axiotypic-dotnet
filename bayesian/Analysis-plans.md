@@ -1,9 +1,9 @@
 # Run logistic regression from an analysis plan
 
-An [analysis plan](../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies) says what to estimate
-before anyone sees the data. `BayesianLogit.Plan` adds a logistic regression with a prior to a plan. `BayesianLogit.Run`
-samples the posterior of one study with those settings. The example continues that section with its `plan`, `data` and
-`request`, and also needs `using Axiotypic.Bayesian;`.
+An [analysis plan](../numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies) says what to
+estimate before anyone sees the data. `BayesianLogit.Plan` adds a logistic regression with a prior to a plan.
+`BayesianLogit.Run` samples the posterior of one study with those settings. The example continues that section with its
+`plan`, `data` and `request`, and also needs `using Axiotypic.Statistics.Bayesian;`.
 
 ```csharp
 plan = plan.WithMethod(BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0, 1),
@@ -104,10 +104,10 @@ one computer, and let .NET use vectors of 512, 256 and 128 bits and none. Of fiv
 changed. Their means moved by less than 1e-7 and their limits by less than 1e-4. In the fifth, the mean moved by up to
 0.010 and the lower limit by up to 0.040. That is what another seed would do.
 
-When you [replay a run](../numerics/src/Axiotypic.Modeling/README.md#replay-a-run) on another computer, compare each
-change with the simulation error of that number. Two sets of draws seldom differ by more than five times that error. The
-largest of the errors of the estimate and its two limits, times five, is therefore a reasonable tolerance. It cannot
-find a fault that is smaller than that. In the same environment the draws must be equal.
+When you [replay a run](../numerics/src/Axiotypic.Statistics.Modeling/README.md#replay-a-run) on another computer,
+compare each change with the simulation error of that number. Two sets of draws seldom differ by more than five times
+that error. The largest of the errors of the estimate and its two limits, times five, is therefore a reasonable
+tolerance. It cannot find a fault that is smaller than that. In the same environment the draws must be equal.
 
 ## Settings in the plan
 
@@ -126,4 +126,4 @@ version or a setting that this library does not know.
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
-[replication-reference]: test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication
+[replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

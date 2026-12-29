@@ -2,8 +2,8 @@
 title: Permutation tests of nested models
 description: Test whether terms improve a regression by shuffling its rows, without a normal distribution for the errors.
 apis:
-  - Axiotypic.Numerics.Regression.RegressionPermutationTest
-  - Axiotypic.Numerics.Regression.PermutationScheme
+  - Axiotypic.Statistics.Regression.RegressionPermutationTest
+  - Axiotypic.Statistics.Regression.PermutationScheme
 ---
 
 ## Definition
@@ -134,7 +134,7 @@ as $t_0$ if it is at least $t_0 - 10^{-10} \max(1, t_0)$.
 - **A p-value from random draws varies with the seed.** It varies less with more permutations. The same seed gives the
   same result.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#permutation-tests-of-nested-models)
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#permutation-tests-of-nested-models)
 has examples and says more about ties and large means.
 
 ## Validation
@@ -149,7 +149,7 @@ has examples and says more about ties and large means.
 
 : Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
 
-See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RegressionPermutationTests.cs)
-and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.R).
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RegressionPermutationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R).
 
 ## References {.unnumbered}

@@ -118,6 +118,13 @@ internal static partial class NormalFunctions
         return fromCenter < 0.0 ? -TailQuantile(1.0 - probability) : TailQuantile(probability);
     }
 
+    /// <summary>Gets the value that a standard normal value is below with <paramref name="probability"/>, between 0 and 1.</summary>
+    public static double Quantile(double probability)
+    {
+        // This gives the same bits as NormalDistribution.Standard, whose median is a positive zero.
+        return probability <= 0.5 ? 0.0 - UpperQuantile(probability) : UpperQuantile(1.0 - probability);
+    }
+
     /// <summary>
     /// Gets the probabilities that a standard normal value is within a distance of zero, and beyond it, times
     /// <paramref name="whole"/>. The distance is not negative.

@@ -9,6 +9,6 @@
     <PackageReference Include="Axiotypic.Observations" />
     <PackageReference Include="Axiotypic.Measurements.Numerics" />
     <PackageReference Include="Axiotypic.Values.FSharp" />
-    <PackageReference Include="Axiotypic.Numerics.FSharp" />
+    <PackageReference Include="Axiotypic.Statistics.FSharp" />
   </ItemGroup>
 </Project>

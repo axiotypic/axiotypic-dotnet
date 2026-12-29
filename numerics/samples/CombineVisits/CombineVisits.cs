@@ -1,10 +1,10 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj
+#:project ../../src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 

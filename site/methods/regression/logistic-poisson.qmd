@@ -2,13 +2,13 @@
 title: Logistic and Poisson regression
 description: Fit regressions for yes-or-no outcomes and for counts by maximum likelihood.
 apis:
-  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec,System.Int32,System.Double)
-  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec,System.Int32,System.Double)
-  - Axiotypic.Numerics.Regression.CountFit
-  - Axiotypic.Numerics.Regression.BinomialFit
-  - Axiotypic.Numerics.Regression.PoissonFit
-  - Axiotypic.Numerics.Regression.CountFitOptions
-  - Axiotypic.Numerics.Regression.NotConverged
+  - Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Statistics.Modeling.RegressionSpec,System.Int32,System.Double)
+  - Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Statistics.Modeling.RegressionSpec,System.Int32,System.Double)
+  - Axiotypic.Statistics.Regression.CountFit
+  - Axiotypic.Statistics.Regression.BinomialFit
+  - Axiotypic.Statistics.Regression.PoissonFit
+  - Axiotypic.Statistics.Regression.CountFitOptions
+  - Axiotypic.Statistics.Regression.NotConverged
 ---
 
 ## Definition
@@ -179,7 +179,7 @@ Marschner describes `glm` as it was in 2011.
   many millions of times its spread. Remove the common part of offsets above about 1,000.
 - **The code stops after 50 steps by default.** The result is then `NotConverged`, which holds the number of steps.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression)
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression)
 has examples in C#.
 
 ## Validation
@@ -200,12 +200,12 @@ last digits.
 
 : Comparisons with other calculations {tbl-colwidths="[40,25,35]"}
 
-See the tests for [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs),
-[Poisson fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs),
-[published data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RealDataTests.cs),
-[predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountOriginTests.cs)
-and [compensated products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountRotationTests.cs).
-The [notes on the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+See the tests for [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinomialFitTests.cs),
+[Poisson fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/PoissonFitTests.cs),
+[published data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RealDataTests.cs),
+[predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountOriginTests.cs)
+and [compensated products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountRotationTests.cs).
+The [notes on the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
 give the source of each dataset.
 
 ## References {.unnumbered}

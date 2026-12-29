@@ -1,0 +1,69 @@
+#nullable enable
+Axiotypic.Statistics.Categorical.LogLinear
+Axiotypic.Statistics.Categorical.LogLinearOptions
+Axiotypic.Statistics.Categorical.LogLinearOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.LogLinearOptions!
+Axiotypic.Statistics.Categorical.LogLinearOptions.Coding.get -> Axiotypic.Statistics.Modeling.Tables.CodingOptions!
+Axiotypic.Statistics.Categorical.LogLinearOptions.Coding.init -> void
+Axiotypic.Statistics.Categorical.LogLinearOptions.Counts.get -> Axiotypic.Statistics.Regression.CountFitOptions!
+Axiotypic.Statistics.Categorical.LogLinearOptions.Counts.init -> void
+Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(Axiotypic.Statistics.Categorical.LogLinearOptions? other) -> bool
+Axiotypic.Statistics.Categorical.LogLinearOptions.LogLinearOptions() -> void
+Axiotypic.Statistics.Categorical.LogLinearOptions.MaxWorkspaceBytes.get -> long
+Axiotypic.Statistics.Categorical.LogLinearOptions.MaxWorkspaceBytes.init -> void
+Axiotypic.Statistics.Categorical.TableBasis
+Axiotypic.Statistics.Categorical.TableBasis.BasisToCandidate.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
+Axiotypic.Statistics.Categorical.TableBasis.Design.get -> Axiotypic.Statistics.Modeling.Tables.TableDesign!
+Axiotypic.Statistics.Categorical.TableBasis.Matrix.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Categorical.TableFit
+Axiotypic.Statistics.Categorical.TableFit.Basis.get -> Axiotypic.Statistics.Categorical.TableBasis!
+Axiotypic.Statistics.Categorical.TableFit.ConditionalProbabilities(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis) -> double[]!
+Axiotypic.Statistics.Categorical.TableFit.ConditionalProbabilities<T>(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis, T eventKey) -> double[]!
+Axiotypic.Statistics.Categorical.TableFit.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.Categorical.TableFit.Deviance.get -> double
+Axiotypic.Statistics.Categorical.TableFit.DevianceResiduals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.TableFit.EstimatedWorkspaceBytes.get -> long
+Axiotypic.Statistics.Categorical.TableFit.FittedCounts.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.TableFit.LogLikelihood.get -> double
+Axiotypic.Statistics.Categorical.TableFit.MaximumMarginError.get -> double
+Axiotypic.Statistics.Categorical.TableFit.MaximumScaledMarginError.get -> double
+Axiotypic.Statistics.Categorical.TableFit.Options.get -> Axiotypic.Statistics.Categorical.LogLinearOptions!
+Axiotypic.Statistics.Categorical.TableFit.ParameterCount.get -> int
+Axiotypic.Statistics.Categorical.TableFit.Pearson.get -> double
+Axiotypic.Statistics.Categorical.TableFit.PearsonResiduals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.TableFit.Poisson.get -> Axiotypic.Statistics.Regression.PoissonFit!
+Axiotypic.Statistics.Categorical.TableFit.Rank.get -> int
+Axiotypic.Statistics.Categorical.TableFit.Record.get -> Axiotypic.Statistics.Regression.FitRecord!
+Axiotypic.Statistics.Categorical.TableFit.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
+Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.CountOverflow = 2 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.EmptySupport = 1 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.InvalidSolution = 7 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.MissingData = 3 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.NotConverged = 6 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.RankDeficient = 4 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.Separated = 5 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitError.WorkspaceLimit = 0 -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitResult
+Axiotypic.Statistics.Categorical.TableFitResult.Extended
+Axiotypic.Statistics.Categorical.TableFitResult.Failure
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Basis.get -> Axiotypic.Statistics.Categorical.TableBasis?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Cell.get -> int?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Error.get -> Axiotypic.Statistics.Categorical.TableFitError
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.EstimatedWorkspaceBytes.get -> long?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.MaximumScaledMarginError.get -> double?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Options.get -> Axiotypic.Statistics.Categorical.LogLinearOptions!
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Record.get -> Axiotypic.Statistics.Regression.FitRecord?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Rejection.get -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.PoissonFit!>?
+Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
+Axiotypic.Statistics.Categorical.TableFitResult.Regular
+Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
+const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
+override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
+override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
+static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableFitResult!
+static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
+static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
+static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool

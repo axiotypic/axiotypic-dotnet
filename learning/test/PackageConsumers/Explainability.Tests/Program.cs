@@ -4,8 +4,8 @@
 using System;
 using System.Globalization;
 using System.Numerics.Tensors;
-using Axiotypic.Learning;
-using Axiotypic.Learning.Explainability;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Explainability;
 
 var reference = Tensor.Create<double>([8, 1, 8, 7, 12, 1, 12, 7], [4, 2]);
 var rows = Tensor.Create<double>([12, 7], [1, 2]);

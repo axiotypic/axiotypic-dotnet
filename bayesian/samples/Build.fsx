@@ -3,4 +3,4 @@
 
 #load "../../eng/samples/Sample.fs"
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Bayesian.FSharp"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Statistics.Bayesian.FSharp"

@@ -4,7 +4,7 @@
 per scheduled unit. An audit log can keep every event. The [prototype](Latest.cs) lets a display stop reading
 while the batch finishes. It needs no change to either refit API.
 
-The publisher still takes the [callback lock](../../src/Axiotypic.Bayesian/RefitJob.cs) on a worker. It stores
+The publisher still takes the [callback lock](../../src/Axiotypic.Statistics.Bayesian/RefitJob.cs) on a worker. It stores
 the immutable event in the unit's slot with `Volatile.Write`, replacing the previous reference. Only workers
 compete for this lock. A reader uses `Volatile.Read` on each slot. It sees one consistent unit, seed and status
 at a time. A copy can span several instants. Count the terminal states in that copy for display. Each event's
@@ -158,7 +158,7 @@ tmp=$(mktemp -d)
 for variant in complete stop; do
     mkdir -p "$tmp/$variant/$study"
     git archive e9f2a4123264 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive cb1e47fa "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/stop" && git apply -) < "$study/stop.patch" || exit 1
 for variant in complete stop; do

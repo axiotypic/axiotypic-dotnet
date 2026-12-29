@@ -1,0 +1,535 @@
+# Reference values
+
+The Bayesian tests compare their results with the JSON and CSV files in this directory. Python and R scripts write
+them. The .NET build and tests only read the files, so they do not need Python, R or the network.
+The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have their own pages.
+
+| Script | Writes | Contents |
+| --- | --- | --- |
+| `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
+| `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
+| `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
+| `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
+| `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
+| `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
+| `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
+| `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
+| `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+| `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
+
+## Coal mining counts
+
+[`coal.json`](../../../samples/ChangeYear/coal.json) records the 111 annual counts in Code 1 of
+[Abril-Pla et al. (2023)](https://doi.org/10.7717/peerj-cs.1516), published September 1, 2023. We transcribed the
+measurements on December 27, 2026 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+See the [notice](../THIRD-PARTY-NOTICES.txt). The code's year range excludes 1962. The two missing counts in 1890 and
+1934 are null. The 109 observed counts total 188.
+
+[`MarginalizationTests`](../MarginalizationTests.cs) gives each year from 1851 through 1961 the same chance of being
+the first year at the new rate. With independent exponential priors of rate one, a segment with n observations
+and s events contributes s! / (n + 1)^(s + 1) after integrating out its rate. The omitted count factorials are the
+same for every split. Multiply the two segment contributions and normalize over the 111 years.
+
+For seed 279 and four chains of 1,000 retained draws, allow absolute errors of 0.18 years in the mean, 0.20 years
+in the standard deviation, 0.012 in each year probability and 0.05 and 0.025 in the two mean rates. For scale, the
+conditional standard deviations near the change are about 0.28 and 0.12 events per year. With 1,000 independent
+draws the errors allowed for the rates are about six standard errors. Averaging conditional probabilities removes
+the variation from sampling a year at each draw.
+
+## Update the values
+
+Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
+
+```shell
+uv run --locked distributions.py
+uv run --locked multivariate_normal.py
+uv run --locked negative_binomial_posterior.py
+uv run --locked published_posteriors.py
+uv run --locked --group arviz pareto_smoothing.py
+uv run --locked --group arviz stacking.py
+uv run --locked --group arviz precision.py
+uv run --locked log_sum_exp.py
+uv run --locked nist_mcmc.py
+uv run --locked batch_comparison.py
+```
+
+With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
+[Pareto smoothing](#pareto-smoothing) explains. To move to newer packages, edit `pyproject.toml` and run `uv lock` first.
+Commit `uv.lock` and the JSON together, and check any value that moved.
+
+## Multivariate normal rows
+
+The script uses synthetic measurements. It builds the covariance from standard deviations and correlations, then
+from loadings, factor correlations and residual variances. For each row it selects the measured columns and computes
+the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
+`mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
+allows for rounding in the double precision matrix operations on these small examples.
+
+## Negative binomial posterior
+
+The model fits eight invented counts: 3, 0, 10, 0, 5, 1, 2 and 6. The mean has a gamma prior with shape 2 and rate 0.5.
+The precision has an exponential prior with rate 0.5. For mean m and precision r, the variance of a count is m + m²/r.
+
+The script multiplies the prior by the likelihood and adds the products over a grid that is even in the logarithms of
+both parameters. The products are almost zero at the edges of the grid, so the sum approaches the integral quickly.
+Halving the space between points, or widening the grid, must change no result by more than 1e-14 of its value. SciPy's
+negative binomial distribution and two-dimensional integration must agree to 1e-7. The file holds the posterior mean of
+each parameter, then the mean of its square.
+
+## Distributions
+
+The script evaluates the textbook formulas. They are differences of log gamma values. For large inputs those values are
+far larger than their difference, so ordinary arithmetic loses most of its digits. 700 digits leave enough for every case
+here. Each input is the exact value of its `double`.
+
+The script also compares the moderate cases with [SciPy](https://docs.scipy.org/doc/scipy/reference/stats.html), and
+stops if the two disagree. This checks that the script has the right formula.
+
+### Cases
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
+| `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
+| `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
+| `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
+| `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
+| `poissonLog` | Log probability, and the derivative for the logarithm of the rate | The same kind of counts, and logarithms from -1000 to 700 |
+| `poissonRanges` | Log of a sum of Poisson probabilities and its derivative | Both limits included, rates far above and below the range, and logarithms down to -1000 |
+| `logNormal` | Density of the logarithm, and derivatives for the log mean, the log standard deviation and the logarithm | Values up to exp(705) and down to exp(-705) |
+| `halfNormalData` | Density of an observed value, and the derivative for the scale | Values of 0, of the smallest and the largest `double`, and up to 30 scales |
+| `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
+| `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
+| `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
+| `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
+| `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
+| `negativeBinomialRanges` | Log of a sum of negative binomial probabilities, and its derivatives | Both limits included, ranges that start at zero, means from 1e-300 to 1e300, precisions from 1e-100 to 1e100 and log means of ±1000 |
+
+The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
+it is the change back, from the coordinate to the value. The JSON holds the log of that term as `jacobian`. The tests
+check that each result would fail without it, wherever the term is not zero.
+
+### Tolerances
+
+The script sets each tolerance from the inputs. It does not use our results. Each one is `16 × ε` times a scale, where
+`ε` is 2⁻⁵². The scale adds up the sizes of the terms that a good method cannot avoid. A plain difference of log gamma
+values fails these bounds for large inputs.
+
+Write `d(O, E)` for `O ln(O / E) - O + E`. It is never negative, and it is zero when `O` and `E` agree. The scales use
+these symbols:
+
+- For the beta, `x` is the probability, `y` is `1 - x`, `s` is `α + β` and `e` is `|β x - α y|`. The balance point is
+  the log odds `ln(α / β)`, where `e` is zero. `t` is the size of `ln(α / β)` for log odds within 1 of that point, and
+  zero elsewhere. `r` is `e + α y t`.
+- For the beta-binomial, `k` is the successes, `m` is the failures, `n` is `k + m` and `N` is `α + β + n`. `E` is the
+  count that would make the observed rate and the prior rate agree, such as `(α + k)(α + β) / N` for `α`.
+- For the Dirichlet-multinomial, `K` is the number of categories, `A` the sum of the shapes and `L` the log probability.
+  The derivative for shape `α` with count `k` is the gain `ψ(α + k) - ψ(α)` less the loss `ψ(A + n) - ψ(A)` for the
+  whole row of `n` trials. Allow for rounding at each split. With no trials every tolerance is zero.
+  No case has an empty cell whose shape and later shapes are all tiny, after a cell with counts. The splits then add
+  terms near `1 / α` that cancel. With counts 2, 4 and 0 and shapes 1, 1e-200 and 1e-200, the last derivative is 0 and
+  not -2.45. The error times `α` stays near one rounding error, so the derivative for `ln α` is still accurate.
+- For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
+  the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
+  or `n / ((α + β) N)` without successes.
+- For the binomial, `p` is the probability, `q` is `1 - p`, and `k`, `m` and `n` are as above. `C` is the log of the
+  number of ways to choose `k` of `n`.
+- For the Poisson, `k` is the events, `λ` is the rate and `F` is the log of the factorial of `k`.
+- For the log-normal, `z` is `(ln x - μ) / σ`. For the half-normal, `s` is its scale and `z` is `x / s`.
+- For a log-normal observed value, `v` is its logarithm. A `double` holds `v` with a relative error, and the terms with
+  `v` allow for it. A beta observed value has no such term, because the density comes from the value itself.
+
+| Result | Scale |
+| --- | --- |
+| Log gamma of `z` | `1 + (1 + z) \|ln z\|` |
+| Its derivative | `1 + \|ln z\| + 1 / z` |
+| Beta | `1 + \|ln α\| + \|ln β\| + \|ln s\| + e t + d(α, s x) + d(β, s y)` |
+| Beta, derivative for `α` | `β / (α s) + q(α) + r / α + \|ln(s x / α)\|`, and the same for `β` with `y` |
+| Beta, derivative for the log odds | `r` |
+| Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
+| Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
+| Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
+| Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
+| Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
+| Poisson | `1 + k \|ln λ\| + λ + F` |
+| Poisson, derivatives | `k / λ + 1` for the rate, `k + λ` for its logarithm |
+| Poisson range | Absolute log probability, plus the absolute derivative for a log rate when the lower limit is positive |
+| Poisson range, derivatives | As for Poisson with the conditional mean in place of `k`. For a range from zero use the absolute derivative, which can be much smaller. |
+| Log-normal | `1 + \|ln σ\| + z²` |
+| Log-normal, derivatives | `\|z\| / σ` for `μ` and for the logarithm, `(1 + z²) / σ` for `σ` |
+| Half-normal value | `1 + \|ln s\| + z²` |
+| Half-normal value, derivative for `s` | `(1 + z²) / s` |
+| Log-normal value | `1 + \|ln σ\| + z² + \|v\| + \|z v\| / σ` |
+| Log-normal value, derivatives | `(\|z\| + \|v\| / σ) / σ` for `μ`, `(1 + z² + 2 \|z v\| / σ) / σ` for `σ` |
+| Beta value | The beta scale with a `t` of zero, plus `\|ln x\| + \|ln y\|` |
+| Beta value, derivatives | The beta scales with a `t` of zero |
+
+The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
+
+The same factor of 16 × ε applies to these distributions:
+
+- For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
+  and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
+  and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
+  the digamma by a logarithm, bounded by 1/a.
+- For Student t, let t be the distance from the center in units of scale, ν the degrees of freedom, and
+  `p = t² / (ν + t²)`. The log density scale includes the logs of ν and the scale, `(ν + 1) ln(1 + t²/ν)` and any
+  change of variables. For the derivative with respect to ν, use `1/(ν (1 + ν))` for the peak and
+  `ln(1 + t²/ν) - p + p/ν` for the tail. The other derivatives use the sizes of their terms before subtraction.
+- For negative binomial count k, mean μ and precision r, the log probability scale includes the size of the result.
+  For positive counts it also includes 1 and the logs of r and k + 1. The log mean derivative scale is
+  `(k + μ) r / (r + μ)`. Divide by μ for a mean. The precision derivative scale is
+  `k / (r (k + r)) + d(r, (r + k) r / (r + μ)) / r`. Both terms tend to zero as r grows.
+- For a negative binomial range, sum the masses and their derivatives at 700 digits. Use the upper limit for k in the
+  log probability scale and average the derivative scales over the counts conditional on the range. For a range from
+  zero, use the absolute log probability and absolute derivatives so that losing a small tail fails the check.
+
+### Extreme counts in a new group
+
+The QuickStart check in [DistributionIntegrationTests](../DistributionIntegrationTests.cs) uses the same locked SciPy
+version. Given the spread s, the sum of the average and the new group's deviation is normal with mean zero and variance
+2.25 + s². Given success probability p, the chance of zero or ten successes in ten trials is (1 − p)¹⁰ + p¹⁰.
+By symmetry, integrate over positive standard normal values and double the result. The following calculation gives
+0.18785754 for the half-normal spread and 0.21097229 for the exponential spread. The omitted tails together have
+probability below 3 × 10⁻²⁰. The simulation allows five binomial standard errors.
+
+```python
+from math import exp, pi, sqrt
+
+from scipy.integrate import quad
+from scipy.special import expit
+
+
+def probability(s):
+    def integrand(z):
+        x = z * sqrt(2.25 + s * s)
+        return (expit(x) ** 10 + expit(-x) ** 10) * exp(-z * z / 2) * sqrt(2 / pi)
+
+    return quad(integrand, 0, 11)[0]
+
+
+for density in [lambda s: sqrt(2 / pi) * exp(-s * s / 2), lambda s: exp(-s)]:
+    print(quad(lambda s: probability(s) * density(s), 0, 45)[0])
+```
+
+## Sums of logarithms
+
+`log_sum_exp.py` adds up the exponentials directly. mpmath has exponents of any size, so none of them
+rounds to zero or overflows, and 60 digits are enough. The script stops if SciPy's `logsumexp` disagrees.
+
+| List | Checks | Cases |
+| --- | --- | --- |
+| `vectors` | The logarithm of one total, and its derivatives | One term, equal terms, and terms from -1e6 to 1e6 |
+| `pairs` | The same for two operands, element by element | Both orders, ties, and terms from -1e6 to 1e6 |
+| `ties` | The same for two terms of 0 and up to 200,000 small ones | Each small term alone rounds away beside a 0 |
+| `scales` | A factor times the logarithm of a total of two probabilities | The first share rounds to zero, and its derivative does not |
+| `spreads` | The same for 3,000 to 10,000 terms | The test repeats the arithmetic that makes the terms. The JSON holds some of the derivatives |
+
+Each tolerance is `16 × ε` times a scale, as above. `M` is the largest term, `R` is the result and `w` is the
+derivative, which is the share of a term in the total. `d` is the distance of a term from `M`, and `D` is the average of
+`d` with the shares as weights. An exponential carries the rounding of its own distance, which is where `d` and `D` come
+from.
+
+| Result | Scale |
+| --- | --- |
+| Logarithm of the total | `1 + \|M\| + \|R\| + D` |
+| Derivative for a term | `w (1 + d + D)` |
+| Factor `F` times the logarithm of the total `P` | `\|F\| (1 + \|R\|)` plus `\|F\|` times the larger `\|ln p\|` |
+| Its derivative for a probability `p` | `\|F\| / P` times `1` plus the sizes of both `ln p` |
+
+A share computed as the exponential of the term minus the result fails these bounds. At 1e6 the result alone has a
+rounding error of about 1e-10.
+
+## Pareto smoothing
+
+The script passes log likelihoods from a formula to `array_stats.psislw` in
+[ArviZ Stats](https://github.com/arviz-devs/arviz-stats). This function negates them to obtain the log importance
+ratios. It returns normalized log weights and the fitted shape. For 467, 213 and 1,037 draws, rounding down gives
+tails of 64, 42 and 121 draws. These three cases distinguish the rule in
+[Vehtari et al. (2024), Appendix H](https://jmlr.org/papers/volume25/19-556/19-556.pdf#page=52) from rounding up.
+
+For 125 draws the script also computes a predictive percentile. Predictions repeat 0 through 6. The percentile at 2
+is the sum of the weights for predictions 0, 1 and 2, including every tie. The .NET test reverses both arrays to check
+that each prediction keeps its weight. It allows an absolute difference of 5e-11.
+
+Run the check from this directory:
+
+```shell
+uv run --locked --group arviz pareto_smoothing.py --check
+```
+
+This compares the file with new results and writes nothing. It lists each difference and then fails. The structure of
+the file, the versions and the values that identify a case must match exactly. For the other numbers it allows a
+relative difference of 1e-13, because NumPy picks its code to suit the processor. For the same reason, writing the file
+on another processor can change the last digits. After you move to newer packages, run the check and explain any value
+that moved before you write the file.
+
+## Stacking weights
+
+The script makes pointwise scores from normal densities and passes them to `compare` in ArviZ Stats 1.4.0. The file holds
+the order, the differences from the best model, their standard errors and the weights.
+
+ArviZ stops its optimizer when a step changes the total score by less than 1e-6, so its weights are not exact. The script
+therefore solves each case again with mpmath at 40 digits. It proves that solution from the slope of the score, which
+must be one for each model with a weight and less than one for the others. The largest error in ArviZ is 3.5e-6. The
+script stops if one is above 1e-5, and the .NET test allows 1e-5 from ArviZ. It also allows 1e-9 from the weights at 40
+digits, and a relative difference of 1e-12 in the differences and standard errors.
+
+To compare the file with new results, run `uv run --locked --group arviz stacking.py --check`.
+
+## Published posteriors
+
+The script names the posteriordb commit that it reads and the day it was read.
+
+posteriordb uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the values here.
+Its [licensing rules](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/README.md#licensing)
+say that a dataset under another license names it in its own entry. The script stops if one does. The file holds only
+the data that the models use.
+
+| Dataset | Origin |
+| --- | --- |
+| `eight_schools` | Eight estimates and standard errors that [Rubin (1981)](https://doi.org/10.3102/10769986006004377) published. A [posteriordb script](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/eight_schools/eight_schools.R) lists them. |
+| `sblrc` | Simulated by a [posteriordb script](https://github.com/stan-dev/posteriordb/blob/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/sblr/sblr.R). |
+| `kidiq` | A [subsample](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of the National Longitudinal Survey of Youth. |
+| `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds. |
+| `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh. |
+| `nes_logit_data` | The [1992 American National Election Study](https://electionstudies.org/data-center/1992-time-series-study/). |
+| `gp_pois_regr` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/gp_pois_regr): 11 inputs, with a continuous response for one model and a count for the other. |
+| `low_dim_gauss_mix` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/low_dim_gauss_mix): 1,000 values from two normal distributions that lie well apart. |
+
+For `kidiq`, `radon_mn`, `wells_data` and `nes_logit_data`, posteriordb cites Gelman and Hill, *Data Analysis Using
+Regression and Multilevel/Hierarchical Models*.
+
+## NIST posteriors
+
+The script downloads the six [MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
+[`mcmc01.dat`](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01.dat). The JSON records the address of each file and the
+day it was read, because the files have no version number. The files and the pages that describe them state no terms of
+use. To read local copies, pass `--nist-directory PATH`.
+
+Each dataset has 11 values from a normal distribution with unknown mean `mu` and standard deviation `sigma`. The prior
+density is `1 / sigma`. NIST certifies the mean, the standard deviation and the 2.5%, 50% and 97.5% quantiles of the
+posterior of each parameter. The script calculates all ten from the
+[formulas of NIST](https://www.itl.nist.gov/div898/strd/mcmc/mcmc01_cmd.html) at 60 digits, and stops if a certified
+value differs.
+
+### Digits to require
+
+The script sets the number of correct digits that a test requires. It uses the data and the exact posterior, and never
+our results. It adds three errors:
+
+- **`dataError`** is the distance from the certified value to the exact result for the data in `double`. It includes the
+  rounding of the certified value.
+- **`arithmeticError`** allows for draws of `mu` that are doubles. For the mean and the quantiles of `mu`, it is half the
+  distance between two doubles of that size. Rounding also adds the variance of a uniform error to `mu`, and to each
+  deviation from it. The other results allow for that.
+- **`monteCarloError`** is 4.31 standard errors of an estimate from 10,000 independent draws. A correct sampler has a
+  nominal chance of 0.001 to exceed it in any of the 60 comparisons. Each comparison gets an equal share, in two tails.
+
+The test must have at least 10,000 effective draws for each result, so the last error does not depend on how well the
+chains mixed. The digits have two decimals, because whole digits would allow up to ten times the error.
+
+## Monte Carlo precision
+
+`precision.py` generates the first two sets of four synthetic chains with NumPy seed 720. The first has 128 independent
+draws per chain. The second has 129 draws, adding 0.65 times the previous draw to each new standard normal.
+The file stores the inputs as integers to divide by 10,000. It records the versions of NumPy, SciPy and
+[ArviZ Stats](https://python.arviz.org/projects/stats/en/stable/api/generated/arviz_stats.mcse.html).
+
+Two more cases check the boundaries of the calculation.
+
+- In two chains of 25 draws, each 10% tail has exactly five expected draws. Both tails have enough effective
+  observations. Comparing the requested probability with the limits 0.1 and 0.9 avoids rounding the upper count
+  below five. Moving one representable number farther into either tail must give `UnresolvedQuantile`.
+- In twelve chains of 15 draws, the first six draws of each chain exceed 0.5. The split halves have seven draws
+  each and the lag pairs stay positive. ArviZ Stats retains one more pair here than R posterior. The event ESS
+  is 28.32776909. The separate bulk and tail diagnostics retain the R convention.
+
+Each triple gives the estimate, effective sample size (ESS) and Monte Carlo standard error. For the probability
+above 0.5, ArviZ uses the mean of the event indicators. The other rows use the 10th percentile, median, 90th
+percentile and sample standard deviation. C# and F# allow 1e-12 absolute error for estimates and errors, and
+1e-10 relative error for ESS. The latter accumulates rounding from lag products and sums in a different order.
+
+The explicit [calibration test](../PrecisionCalibrationTests.cs) uses the 32 pairs of seeds from the
+[replication experiment](#grouped-binomial-replication). For each cohort it checks the probability above zero,
+the 2.5th, 50th and 97.5th percentiles and the standard deviation of the contrast. All 32 fits must contribute.
+Compare the square root of the mean squared reported error with the sample standard deviation of the estimates.
+With only 31 degrees of freedom for the spread and noisy tail estimates, allow a ratio from 0.5 to 2. This still
+distinguishes a single fit from the average of 32, whose error is smaller by a factor of about 5.66.
+
+The [study and change check](../StudyPrecisionCalibrationTests.cs) runs the same 32 disjoint pairs through the planned
+Wald and Bayesian methods. It keeps the release schedule and all 12 reference checks. A two-sample jackknife over chains
+estimates the error of the change. For each of the three probabilities above zero and six endpoints, the ratio of the
+root mean square of the reported errors to the spread of individual runs must be between 0.5 and 2. A failed fit or
+missing estimate prevents acceptance. Only the average over 32 repeats uses the spread divided by the square root of 32.
+
+Run the additional check from the repository root.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests -c Release --explicit only \
+  --filter-class "*StudyPrecisionCalibrationTests" --output Detailed
+```
+
+The [small product and enumerated jackknife](../StudyPrecisionTests.cs) use absolute tolerance 1e-12 for
+interpolated endpoints and standard errors. Separate tests use both languages to exchange the settings, run
+records and saved draws in new processes and reproduce the reported values bit for bit.
+
+## Chain diagnostics from R
+
+`chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and
+[`ChainDiagnosticsTests`](../ChainDiagnosticsTests.cs) read:
+
+- **Rank diagnostics** come from R's [posterior](https://mc-stan.org/posterior/) package. One case tests the cap
+  that it puts on a sample size.
+- **Diagnostics on the original scale** come from R's `var` and `acf`. The script ends the sum of autocorrelations as
+  [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses
+  another rule. These values check the arithmetic, but not the choice of rule.
+
+The [Regression guide](../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
+says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
+
+```shell
+Rscript chain_diagnostics.R --check
+```
+
+The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
+others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+
+## Workflow batches
+
+The [Workflow sample](../../../samples/Workflow/README.md) fits three models to 20 made-up batches of ten trials, with
+two sets of labels. `batch_comparison.py` reads the same [batches](../../../samples/Workflow/Batches.csv) and calculates
+what the fits should give. It uses no random numbers, and takes one to two minutes.
+
+**Scores.** For each batch, the score is the log probability of its successes given all the other batches. Common and
+separate rates have a formula, which the script evaluates with exact fractions. The varying rate needs an integral over
+the mean p and over z, the log of the concentration minus 1. The script uses 110 Gauss-Legendre points for p and 180
+midpoints for z from −9 to 9. The
+[sample tests](../../Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#independent-scores) give the
+formulas, and calculate the same scores in C# with other grids. The two agree within 1e-10.
+
+**Shares.** `shares` has the exact probabilities that the sample estimates by simulation, before and after the fit.
+`spread` is the chance that new counts vary at least as much as the data. `gapAtLeast` and `gapAtMost` are the chances
+of at least and at most the observed gap between the means of A and B, ignoring its sign. Both include ties.
+
+At fixed rates the batches are independent. The script takes the characteristic function of the counts of one batch,
+raises it to the number of batches, averages over the prior or the posterior, and inverts the result with a fast Fourier
+transform. The variation depends only on the sum of the counts y and the sum of y (y − 1) / 2, so two dimensions are
+enough.
+
+**Grids.** The script then changes one choice at a time: more points for p, more midpoints for z, or wider limits for z
+at the same spacing. `changes` records the largest change of a single result.
+
+| Results | Largest change | The script stops above |
+| --- | ---: | ---: |
+| Scores | 4e-15 | 1e-11 |
+| Shares | 4e-12 | 1e-6 |
+
+A small change shows that these choices do not matter. It is not a proven bound on the error.
+
+**Repeated fits.** [`WorkflowSimulationTests`](../WorkflowSimulationTests.cs) fits each model 200 times for each set of
+labels. It checks that the averages agree with the file within five standard errors, and prints the standard deviation of
+one run. It runs only on request, and takes about 75 seconds on four cores.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-class Axiotypic.Statistics.Bayesian.WorkflowSimulationTests --output Detailed --show-stdout All
+```
+
+## Grouped binomial replication
+
+The [two synthetic studies](../../../../docs/statistical-replication.md#2-the-worked-study) have independent rows and
+fixed trial counts. The coefficient priors are six independent standard normals. The target is the log odds for B
+minus A at age 12, with age in years centered at 10. Change always means replication minus original.
+
+### Recompute the reference
+
+Run in this directory with base R and its stats package (4.6.2 for both, as in [renv.lock](renv.lock)). Retain the
+printed session information with a regeneration. Both commands check the 12 published posterior values and report
+the largest shifts across the two refinements. The first also compares all 48 numbers with the CSV to absolute
+tolerance 1e-10. The second replaces the CSV at 17 significant digits only after the checks pass.
+
+```shell
+Rscript --vanilla replication.R --check
+Rscript --vanilla replication.R
+```
+
+The initial CSV uses double-precision Newton iteration and radix-2 FFT integration, independently calculated from
+the study counts. The generator uses R `glm` with treatment coding and recomputes the Fisher information at the final
+iterate. It checks the result against two separate Newton fits centered at 12. The three Wald rows give estimate,
+standard error and 95% limits. Add the two variances for the change. The .NET fits allow 1e-7 absolute error for
+iteration and interval arithmetic.
+
+The remaining rows give mean, probability above zero and the two 95% limits. Follow the
+[numerical procedure](../../../../docs/statistical-replication.md#numerical-reference-procedure).
+The main, coarse and wide grids use (N, H) of (1024, 12), (512, 12) and (1024, 15). Index zero comes first in FFT
+order, then the positive indices and finally −N/2 through −1. With h = 4H/N use coordinates (ih, jh/2) and
+accumulate the mass at i + j without wrapping. Correlate the B likelihood with the integrated A and C factors.
+Convolve the replication weights with the reversed original weights for the change.
+
+At each index add half the current weight and (previous − next)/24 to the mass strictly below it. Invert that CDF
+by bisecting a monotone four-node cubic for 50 steps. The main results must round to the published nine digits.
+Use the larger absolute shift from the two other grids for each target. Require shifts below 1e-10 for means,
+0.0000071 for probabilities and 0.000054 for endpoints. These sensitivities are empirical.
+
+### Check sampling separately
+
+The ordinary C# and F# tests read the CSV offline. Seeds 4101 and 9203 are replay checks. Their absolute smoke-test
+limits are 0.10 for means, 0.03 for probabilities and 0.20 for endpoints. An unknown or reused parent stream
+prevents sampling. The Wald result must agree exactly. The allocation test reports median managed bytes for one
+original Wald fit and one serial NUTS fit with 10 warm-up steps and 16 draws. Compare the same Release build, runtime
+and architecture before and after changing metadata.
+
+Run the full acceptance test explicitly from the repository root.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
+  --filter-method Axiotypic.Statistics.Bayesian.ReplicationSimulationTests.FixedCohortsAgainstContinuousReferences
+```
+
+Keep the `replication-release.json` file in the test output directory with the release records. It includes all
+32 pairs, their seeds, diagnostics, failures, the 12 scalar series and the aggregate decision. For pair r starting
+at zero use 10000 + 2r and 10001 + 2r. Each fit starts four fresh chains with 1000 warm-up steps and 2000 retained
+draws each. Use all 8000 × 8000 differences. Keep ties in the denominator and count only strictly positive values.
+Interpolate adjacent order statistics at (N − 1)p. The continuous CDF correction does not apply to empirical draws.
+
+Freeze these checks before sampling.
+
+- Require distinct streams, finite estimates, no divergences or depth hits, energy BFMI of at least 0.3 per chain,
+  rank-normalized R-hat at most 1.02 and bulk and tail effective sizes of at least 400 for all seven quantities.
+  Require at least five draws on each side of the event in each fit. A failure leaves the comparison unresolved.
+- Compute sample spread s over all 32 pairs and use s/√32 for the error of the mean. Require a positive error at
+  most 0.012 for means, 0.006 for probabilities and 0.035 for endpoints. Retain failed runs in the report.
+- Use a 5% family budget. Investigate an absolute discrepancy above the grid sensitivity plus a finite-draw allowance
+  (0.01 for endpoints, zero otherwise) plus the 1 − 0.05/24 Student quantile with 31 degrees of freedom times the
+  error of the mean. The independent calibration uses seeds 80000 through 80031, normal cohorts with (mean, SD)
+  of (0.9, 0.8) and (1.02, 0.375), their analytic difference and a shifted lognormal tail check. These checks
+  exercise a rare event and skewed quantiles. They cannot establish absence of bias in the fitted sampler.
+
+### Measured baseline
+
+On Windows x64, R and stats 4.6.2 reproduced all 48 values within 1.04e-13. The main grid gave 0.879621553 for the
+original probability above zero and 0.278744512 for the replication lower limit. The largest shifts across the two
+refinements were 7.026e-6 for probabilities and 5.316e-5 for interval limits.
+
+The Release run at [61315a85][replication-baseline] used .NET 11.0.1 on Windows x64. All 32 pairs completed and all
+12 comparisons passed. Across the 64 fits there were no divergences or depth hits. The largest rank-normalized R-hat
+was 1.0023. The smallest bulk and tail effective sample sizes were 2706 and 3384, and the lowest energy BFMI was
+0.903. Each entry below gives the average over pairs with its Monte Carlo standard error in parentheses.
+
+| Quantity | Mean | Probability above zero | Lower limit | Upper limit |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 0.916721 (0.002103) | 0.879605 (0.000796) | −0.598795 (0.004654) | 2.491198 (0.005022) |
+| Replication | 1.018548 (0.000813) | 0.996465 (0.000131) | 0.277383 (0.002447) | 1.787923 (0.002282) |
+| Change | 0.101827 (0.002209) | 0.549670 (0.001072) | −1.639210 (0.003527) | 1.799691 (0.003723) |
+
+The allocation test measured medians of 11,976 bytes for Wald and 90,528 bytes for serial NUTS. These measurements
+describe one build. Keep the independent CSV and the prespecified limits above as the acceptance criteria.
+
+[replication-baseline]: https://github.com/axiotypic/axiotypic-dotnet/commit/61315a85ab340f0defc0888b9deaf60cf240a6ad174dbcc0c3c8acabfd948c04

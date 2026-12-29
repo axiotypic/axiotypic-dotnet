@@ -3,4 +3,4 @@
 
 #load "../../eng/samples/Sample.fs"
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Numerics.Regression"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Statistics.Regression"

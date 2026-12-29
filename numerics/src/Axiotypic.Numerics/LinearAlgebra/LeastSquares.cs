@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.LinearAlgebra;
 
@@ -13,7 +12,7 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 /// <remarks>
 /// <para>
 /// Supply the design exactly as it should be fitted, including any constant column.
-/// Use <see cref="MultipleLinearRegression"/> for automatic intercepts and inference.
+/// Use <c>MultipleLinearRegression</c>, in Axiotypic.Statistics, for automatic intercepts and inference.
 /// A factored design owns its storage and can be reused with different responses.
 /// </para>
 /// <para>
@@ -354,7 +353,7 @@ public sealed class LeastSquares
     // The caller can have rounded each response, and then gives the part that the rounding removed. A correction uses that part.
     // Other fits use it if restore is true. If restore is null, they use it if it is long enough to change the tests. If the
     // part is only noise, a fit without residuals stays exact. A correction is made only if the movement is more than allowed.
-    internal MultipleLinearRegressionResult Fit<T>(ReadOnlySpan<T> response, bool correct = true,
+    internal RegressionSolution SolveRegression<T>(ReadOnlySpan<T> response, bool correct = true,
         ReadOnlySpan<double> removed = default, bool? restore = null, bool isNoise = false,
         double allowed = RegressionRounding.Largest) where T : struct, INumberBase<T>
     {
@@ -369,7 +368,7 @@ public sealed class LeastSquares
         }
 
         var factor = degreesOfFreedom == 0 ? null : GetCovarianceFactor(lengths);
-        return new MultipleLinearRegressionResult(solution, _intercept, _origins, _exponents, factor, lengths);
+        return new RegressionSolution(solution, _intercept, _origins, _exponents, factor, lengths);
 
         bool Correct(ReadOnlySpan<T> response, ReadOnlySpan<double> removed, ref Solution fit)
         {
@@ -628,9 +627,16 @@ public sealed class LeastSquares
         return Math.Sqrt(square);
     }
 
-    internal MultipleLinearRegressionPredictor FitPredictor<T>(ReadOnlySpan<T> response)
+    internal PredictorSolution SolvePredictor<T>(ReadOnlySpan<T> response)
         where T : struct, INumberBase<T>
         => new(SolveCoefficients(response).Estimates, _intercept, _origins, _exponents);
+
+    /// <summary>What a multiple linear regression makes its result from. Factor is null for a saturated fit.</summary>
+    internal readonly record struct RegressionSolution(Solution Solution, bool HasIntercept, double[] Origins,
+        int[] Exponents, double[]? Factor, Scaled[] Lengths);
+
+    /// <summary>What a multiple linear regression makes its predictor from.</summary>
+    internal readonly record struct PredictorSolution(Estimates Estimates, bool HasIntercept, double[] Origins, int[] Exponents);
 
     // Keep the coefficient-sized state separate from all observation-sized workspaces.
     internal readonly record struct Estimates(double[] Coefficients, double[] Weights, double[]? SmallWeights,
@@ -678,7 +684,7 @@ public sealed class LeastSquares
             }
         }
 
-        var mean = restore ? Stats.Mean<double, double>(fitted.AsSpan(0, _observations)) : scale.MeanOffset;
+        var mean = restore ? Reduction.Mean<double, double>(fitted.AsSpan(0, _observations)) : scale.MeanOffset;
 
         var step = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, step);
@@ -741,8 +747,8 @@ public sealed class LeastSquares
         double smallMean = 0;
         if (_intercept && small is not null)
         {
-            mean = Stats.Mean<double, double>(fitted);
-            smallMean = Stats.Mean<double, double>(small);
+            mean = Reduction.Mean<double, double>(fitted);
+            smallMean = Reduction.Mean<double, double>(small);
         }
 
         if (small is not null)

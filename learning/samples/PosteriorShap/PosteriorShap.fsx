@@ -7,18 +7,19 @@
 #load "../References.fsx"
 
 #r "Axiotypic.Core.dll"
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Bayesian.dll"
-#r "Axiotypic.Learning.Bayesian.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
+#r "Axiotypic.MachineLearning.Bayesian.dll"
 
 #load "../AgeAndGroup.fs"
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Learning.Bayesian
-open Axiotypic.Learning.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.MachineLearning.Bayesian
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let spec = AgeAndGroup.spec
