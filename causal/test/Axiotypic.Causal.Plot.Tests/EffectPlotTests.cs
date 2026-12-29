@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
@@ -19,6 +20,34 @@ public sealed class EffectPlotTests
     private const string Target = "All 200 training rows, equally weighted";
     private static readonly SizeD Size = new(840, 400);
     private static readonly TextStyle Style = new(DejaVuSans.Regular, 14);
+
+    [Fact]
+    public void AnEffectPlotUsesItsFiguresContent()
+    {
+        var plot = CausalPlot.Effects(Estimate(0.45, 0.60, 0.15, EffectInterval.Confidence, 0.0059, 0.2941));
+        Assert.Equal(plot.Figure.ToString(), plot.ToString());
+        Assert.Equal(TextContentWriter.Render(plot), plot.ToString());
+        var image = Assert.IsType<ImageBlock>(Assert.Single(plot.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(Target, image.Title);
+        Assert.Equal(plot.Summary, image.Description);
+        const string Interval = "Confidence interval from 0.0059 to 0.2941.";
+        Assert.Contains(Interval, plot.ToString(), StringComparison.Ordinal);
+        Assert.Contains(Interval, MarkdownContentWriter.Render(plot), StringComparison.Ordinal);
+        Assert.Contains(Interval, HtmlContentWriter.Render(plot), StringComparison.Ordinal);
+        using var expected = new MemoryStream();
+        using var actual = new MemoryStream();
+        plot.Figure.WriteSvg(expected);
+        image.Source.WriteTo(actual);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+
+        var custom = RichContent.Create(new ParagraphBlock("Alternative"));
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Figure>((figure, _) => ReferenceEquals(figure, plot.Figure)
+                ? custom : throw new InvalidOperationException()),
+        };
+        Assert.Same(custom, options.GetContent(plot));
+    }
 
     [Fact]
     public void EachEstimateKeepsItsPointsBoundsAndIntervalKind()

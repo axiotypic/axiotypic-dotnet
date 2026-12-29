@@ -654,6 +654,56 @@ The runner can return a result if the program already succeeded.
 - **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
   [the table above](#how-a-run-ends), with `CancellationExitCode`.
 
+## Enable tab completion
+
+Bash, Zsh and PowerShell can complete a command, an option or a value when you press Tab. The Windows Command Prompt
+has no hook for this. Follow [Microsoft's shell setup](https://learn.microsoft.com/dotnet/standard/commandline/how-to-enable-tab-completion)
+for each shell you use.
+
+1. Install the helper with `dotnet tool install --global dotnet-suggest`.
+2. Add Microsoft's script for your shell to your profile.
+3. Run `dotnet-suggest list`. With dotnet-suggest 3.0.1, tools installed with `dotnet tool install --global` are
+   already listed. For a missing command, register its executable once with
+   `dotnet-suggest register --command-path <full-path-to-the-executable>`.
+4. Restart the shell so that the script picks up the list of commands.
+
+System.CommandLine supplies the names and fixed choices. For example, `--output` offers the formats your result
+writer supports. To offer values that change, add a function to the option's `CompletionSources`. This example
+offers the next seven dates starting today.
+
+```csharp
+using System.CommandLine;
+using System.CommandLine.Completions;
+using System.Globalization;
+
+var date = new Option<string>("--date");
+date.CompletionSources.Add(_ =>
+{
+    var today = DateTime.Today;
+    return Enumerable.Range(0, 7).Select(day =>
+        new CompletionItem(today.AddDays(day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+});
+```
+
+```fsharp
+open System
+open System.CommandLine
+open System.CommandLine.Completions
+open System.Globalization
+
+let date = Option<string>("--date")
+date.CompletionSources.Add(fun _ ->
+    let today = DateTime.Today
+    seq {
+        for day in 0..6 do
+            yield CompletionItem(today.AddDays(float day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+    })
+```
+
+Add `date` to the command with its other options. The shell can start the tool on every press of Tab. Keep the
+function quick. It must neither write output nor change anything. The runner handles the completion request
+without running the command.
+
 ## Arguments that start with @
 
 System.CommandLine normally replaces `@file` with the arguments in that file. This package turns that off, so an argument

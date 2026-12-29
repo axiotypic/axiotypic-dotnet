@@ -16,7 +16,9 @@ public sealed class ShapSampleTests
         var lines = await BothLanguagesAsync("FormulaShap");
         var (first, second) = Reference();
         Check(lines[..5], "Age 12, group B", first);
-        Check(lines[5..], "Age 8, group A", second);
+        Check(lines[5..10], "Age 8, group A", second);
+        Assert.Contains("Mean absolute SHAP", lines[10], StringComparison.Ordinal);
+        Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", lines);
 
         static void Check(string[] rows, string query, Explanation expected) =>
             Assert.Equal([
@@ -42,7 +44,10 @@ public sealed class ShapSampleTests
         Assert.Equal(46.89385, baseline, tolerance: 1.0);
         Assert.Equal(69.27158, prediction, tolerance: 1.0);
         var age = Check(lines[5..12], "age", 18.25109, 97, 100);
-        var group = Check(lines[12..], "group", 4.12664, 65, 80);
+        var group = Check(lines[12..19], "group", 4.12664, 65, 80);
+        Assert.Equal("Mean absolute SHAP across queries", lines[19]);
+        Assert.Contains("Exact SHAP on the Probability scale for 1 query row and 9 reference rows.", lines);
+        Assert.Contains(lines, line => line.Contains("central 95% credible interval", StringComparison.Ordinal));
         Assert.Equal(prediction, baseline + age + group, 0.02001); // Four rounded values.
 
         static double Check(string[] rows, string input, double reference, double minPositive, double maxPositive)

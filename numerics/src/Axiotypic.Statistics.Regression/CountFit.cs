@@ -87,12 +87,23 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     }
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
+    /// <remarks>
+    /// See section 5.1 of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green (1984)</see>, and equation 3.18 of
+    /// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
+    /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw TrainingDataRequired;
     /// <summary>Gets the signed square roots of row contributions to deviance.</summary>
+    /// <remarks>
+    /// See section 5.1 of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green (1984)</see>, and equation 3.19 of
+    /// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
+    /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw TrainingDataRequired;
     /// <summary>Gets the diagonal of the weighted projection matrix in observation order.</summary>
+    /// <remarks>
+    /// See section 3.8.3 of <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
+    /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> Leverage => _leverage ?? throw TrainingDataRequired;
     internal ReadOnlySpan<CountRow> Rows => _rows ?? throw TrainingDataRequired;

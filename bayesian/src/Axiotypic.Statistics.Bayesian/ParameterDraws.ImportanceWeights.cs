@@ -22,11 +22,35 @@ public closed partial class ParameterDraws
         _ => this as Posterior,
     };
 
-    /// <summary>Begins a graph for new observations and optional new conditional parameters.</summary>
+    /// <summary>Starts a batch of new evidence to apply to the existing draws.</summary>
+    /// <remarks>
+    /// Only include data the model has yet to see. Use <see cref="UpdateModel.Retain"/> to carry a variable
+    /// into the result. Check <see cref="UpdateDiagnostics.RefitRecommended"/> before using the weighted estimates.
+    /// </remarks>
+    /// <example>
+    /// Start with a uniform prior and observe three successes in four trials. The likelihood 4 p³ (1 − p)
+    /// gives the most weight to draws near p = 0.75. The exact posterior is Beta(4, 2) with mean 2/3.
+    /// <code>
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// var model = new Model();
+    /// model.Parameter("p", new Beta(1, 1));
+    /// var prior = model.SamplePrior(5000, 42);
+    /// var batch = prior.BeginUpdate();
+    /// batch.Observe("hits", new Binomial(batch.Retain("p")), Response.Binomial([3], 4));
+    /// var updated = batch.Update();
+    /// if (!updated.UpdateDiagnostics.RefitRecommended)
+    ///     System.Console.WriteLine(updated["p"].Summary().Mean);
+    /// </code>
+    /// </example>
     public UpdateModel BeginUpdate() => new(this);
 
     /// <summary>Applies an incremental log likelihood or log importance ratio to each joint draw.</summary>
-    /// <remarks>Supply only the increment. Negative infinity excludes a draw. NaN and positive infinity are invalid.</remarks>
+    /// <remarks>
+    /// Supply only the increment. For example, a ratio of two contributes ln(2) to a draw's log weight.
+    /// The weights are normalized across draws. Smoothing can reduce the influence of extreme ratios.
+    /// Negative infinity excludes a draw. NaN and positive infinity are invalid.
+    /// </remarks>
     public UpdatedPosterior Reweight(Func<JointDraw, double> logRatio, bool smooth = true,
         CancellationToken cancellationToken = default)
     {

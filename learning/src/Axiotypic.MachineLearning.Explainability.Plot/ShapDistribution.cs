@@ -22,7 +22,7 @@ public sealed class ShapDistribution : ShapChart
 
     private static Panel Draw(ImmutableArray<ShapSeries> inputs, string units, out string[] labels, out string axis)
     {
-        axis = $"Signed contribution ({units})   ·   Labels show mean magnitude";
+        axis = $"Signed contribution ({Label(units)})   ·   Labels show mean magnitude";
         labels = new string[inputs.Length];
         var rows = inputs[0].Values.Length;
         var x = new double[checked(inputs.Length * rows)];
@@ -31,7 +31,7 @@ public sealed class ShapDistribution : ShapChart
         for (var i = 0; i < inputs.Length; i++)
         {
             var input = inputs[i];
-            labels[i] = $"{input.Name}   {Format(input.MeanAbsoluteContribution)}";
+            labels[i] = $"{Label(input.Name)}   {Format(input.MeanAbsoluteContribution)}";
             input.Values.CopyTo(x, i * rows);
             Array.Fill(y, labels[i], i * rows, rows);
             foreach (var value in input.Values)

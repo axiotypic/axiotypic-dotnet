@@ -7,8 +7,8 @@ namespace Axiotypic.Content;
 public enum SavedFiles
 {
     /// <summary>
-    /// If the text goes to a terminal, which is when <see cref="ConsoleContentWriter.Terminal"/> has a width or uses escape
-    /// sequences. Redirected output has neither, so a pipeline leaves no files behind.
+    /// If <see cref="ConsoleContentWriter.Terminal"/> has a width or uses escape sequences. By default, redirected output
+    /// has neither, so a pipeline leaves no files behind.
     /// </summary>
     AtTerminal,
 

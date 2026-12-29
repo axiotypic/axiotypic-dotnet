@@ -55,6 +55,8 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// </remarks>
     public override bool AcceptsWeights => true;
 
+    internal BoostingSettings Settings => new(Loss, Tree, LearningRate, RowShare, ColumnShare);
+
     // Only the private copy used by FitWithProgress carries a monitor. The caller's plan stays reusable.
     private BoostingProgress? Progress { get; init; }
 
@@ -129,7 +131,7 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
         ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var run = new BoostingRun(this, features, targets, weights, options, cancellationToken);
+        var run = new BoostingRun(Settings, features, targets, weights, options, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         Progress?.Publish(0);
         for (var i = 0; i < Trees; i++)
@@ -139,6 +141,6 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
             Progress?.Publish(i + 1);
         }
 
-        return run.GetModel(Trees, null);
+        return new BoostedTreesRegressionModel(run.GetEnsemble(Trees), null);
     }
 }

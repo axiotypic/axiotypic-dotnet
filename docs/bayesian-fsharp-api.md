@@ -324,8 +324,10 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   [custom distribution](../bayesian/Custom-models.md#define-a-distribution). The model chooses the
   [coordinate](../bayesian/Priors.md#choose-a-prior) from the values the distribution allows.
   Each input has one value for all elements or one for each.
-- An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
-  needs an expression, so pass `Expr.FromDouble 1.`.
+- An operator takes a float or an array of floats on either side of an expression, as in `1. - rate` or `b * dose`. A
+  function such as `observeGaussian` needs an expression, so pass `Expr.FromDouble 1.`.
+- `a[groups]` is the same as `byRow groups a`. `a[2]` gives one element and `a[codes]` gives those at an array of
+  positions, both counted from zero. `Array.sum`, `List.sum` and `Array.sumBy` add up expressions.
 - A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
   `Beta(2., 8.)`, `Beta(shape, 8.)` or `Beta(2., shape)`. A bad number raises an error naming its argument.
 - Bind arithmetic and overloaded calls before passing the result to a distribution. For example, use
@@ -443,8 +445,8 @@ Scalar multiplication and `Deterministic` keep it. Both languages use the follow
 
 | Companion call | Core operation |
 | --- | --- |
-| `parameterBy name groups prior` | `model.Parameter(name, prior, Dimension.ForGroups(groups))` |
-| `byRow groups effect` | `Functions.ByRow(groups, effect)` |
+| `parameterBy name groups prior` | `model.ParameterBy(name, prior, groups)` |
+| `byRow groups effect` | `Functions.ByRow(groups, effect)`, or `effect[groups]` |
 | `designColumn design column` | `Functions.DesignColumn(design, column)` |
 | `observeWithEffects name spec beta delta` | `model.Observe(name, spec, beta, additionalPredictor: delta)` |
 

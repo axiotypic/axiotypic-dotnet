@@ -8,6 +8,12 @@ library describes each refusal, the journal, release bundles and the settings fi
 Install the package from the Axiotypic feed on feedz.io. The command is `axiotypic-sql`. It needs the .NET 11 runtime
 and [sqlpackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-download) on the path.
 
+## Enable tab completion
+
+Follow the [CommandLine setup](https://github.com/axiotypic/axiotypic-dotnet/blob/main/commandline/src/Axiotypic.CommandLine/README.md#enable-tab-completion)
+for Bash, Zsh or PowerShell. Check that `dotnet-suggest list` includes `axiotypic-sql`, then restart the shell.
+Type `axiotypic-sql upg` and press Tab to complete `upgrade-check`. Pressing Tab leaves the database untouched.
+
 ## Commands
 
 See what a DACPAC would do to a database, without changing it:

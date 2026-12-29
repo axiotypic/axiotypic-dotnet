@@ -10,7 +10,7 @@ namespace Axiotypic.MachineLearning.Trees;
 /// <summary>What boosting makes small: how the cost of a prediction grows with its error.</summary>
 /// <remarks>With r for a target minus its prediction, each tree learns the slope of the loss, which says how far and in which
 /// direction to move the predictions. The largest errors pull hardest on the squared loss.</remarks>
-public sealed class RegressionLoss
+public sealed class RegressionLoss : IBoostingLoss
 {
     private const double TuningConstant = 1.345;
     private const double DeviationToSigma = 1.4826;
@@ -32,6 +32,10 @@ public sealed class RegressionLoss
     public double? Threshold => _threshold is > 0 and < double.PositiveInfinity ? _threshold : null;
 
     internal bool UsesMedian => _threshold == 0;
+
+    bool IBoostingLoss.UsesMedian => UsesMedian;
+
+    bool IBoostingLoss.HasCurvature => false;
 
     /// <summary>
     /// The Huber loss, r²/2 for errors up to the threshold t and t(|r| − t/2) for larger ones. Boosting starts from the mean of
@@ -223,12 +227,20 @@ public sealed class RegressionLoss
         (false, false) => WeightedMoments.Mean(values, weights).Mean,
     };
 
+    double IBoostingLoss.GetCenter(ReadOnlySpan<double> targets, ReadOnlySpan<double> weights) => GetCenter(targets, weights);
+
     // Turns each error into the value that the next tree learns, which is minus the slope of the loss.
-    internal void ClipErrors(double[] errors)
+    void IBoostingLoss.GetSteps(double[] targets, double[] predictions, double[] steps, double[] curvatures)
     {
-        for (var i = 0; i < errors.Length; i++)
+        PinnedPrimitives.Subtract(targets, predictions, steps);
+        if (!TensorPrimitives.IsFiniteAll<double>(steps))
         {
-            errors[i] = UsesMedian ? Math.Sign(errors[i]) : Math.Clamp(errors[i], -_threshold, _threshold);
+            throw new OverflowException("The targets are so far apart that an error is outside the finite double range.");
+        }
+
+        for (var i = 0; i < steps.Length; i++)
+        {
+            steps[i] = UsesMedian ? Math.Sign(steps[i]) : Math.Clamp(steps[i], -_threshold, _threshold);
         }
     }
 }

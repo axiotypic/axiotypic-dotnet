@@ -80,9 +80,14 @@ amount of data can tell the two networks apart. The direction of the arrows has 
 | Condition on a variable | Subtract what it explains from the covariance | Invert a block of the precision matrix |
 | Recover the equations | Solve one regression at a time | Read them all from one Cholesky factor |
 
+Both files also have `Observe`, which calls `GaussianConditioning.Joint` from `Axiotypic.Numerics` and takes several
+observations at once. Use the library in your own work. Its [guide](../../../numerics/Gaussian-conditioning.md) explains
+the inputs and what to do when it cannot give an answer.
+
 The [C# tests](../../test/Axiotypic.Causal.Tests/GaussianNetworkTests.cs) and
-[F# tests](../../test/Axiotypic.Causal.FSharp.Tests/GaussianNetworkTests.fs) compare both with answers worked out by
-hand, to an absolute tolerance of 1e−12.
+[F# tests](../../test/Axiotypic.Causal.FSharp.Tests/GaussianNetworkTests.fs) compare all of these with answers worked
+out by hand, to an absolute tolerance of 1e−12. They also pass the last equation of a network to
+`GaussianConditioning.Linear`, which needs only the slopes, the intercept and the variance of the error.
 
 The last table draws each variable after its parents, 262,144 times, from a fixed seed. It divides the error in each
 mean by the standard deviation of that variable, and the error in each covariance by the product of the two standard
