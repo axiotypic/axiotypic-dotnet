@@ -84,6 +84,10 @@ which inputs went first. Averaging over all orders gives each input an equal cha
 
 The package calls these contributions [SHAP values](https://arxiv.org/abs/1705.07874) (Shapley additive explanations).
 
+To see how the method weights subsets, consider input A in a model with three inputs, A, B and C. In the six possible
+orders, A comes first twice, follows B alone once, follows C alone once and comes last twice. The four corresponding
+changes get weights of 2/6, 1/6, 1/6 and 2/6. Giving each subset weight 1/4 would count the orders unequally.
+
 The calculation can distinguish means that round to the same `double`. For example, the mean of `2^53` and
 `2^53 + 2` is `2^53 + 1`. The reported base value rounds to `2^53`, but the contribution of a single input that
 takes the prediction to `2^53 + 4` is 3.
@@ -102,12 +106,19 @@ Here we fit a logistic regression using zero and one as the labels. The default 
 ```csharp
 var classifier = Classifiers.Logistic(penalty: 1).Fit(reference, [0, 0, 0, 1]);
 var exactProbability = Shap.ExactBinary(classifier, reference, rows, ShapOutput.Probability);
+var points = 100 * exactProbability.GetValues(0)[0];
+Console.WriteLine($"Column 0 adds {points:F2} percentage points for label {exactProbability.PositiveLabel}.");
 ```
 
 ```fsharp
 let classifier = Classifiers.Logistic(penalty = 1.).Fit(reference, [| 0.; 0.; 0.; 1. |])
 let exactProbability = Shap.ExactBinary(classifier, reference, rows, ShapOutput.Probability)
+let points = 100. * exactProbability.GetValues(0)[0]
+printfn "Column 0 adds %.2f percentage points for label %g." points exactProbability.PositiveLabel.Value
 ```
+
+In this fit, column 0 adds about 22.79 percentage points to the probability of label 1. You can change the
+decision threshold without changing this explanation.
 
 Choose the scale before averaging. For example, reference probabilities of 0.5 and 0.9 average to 0.7. Their log
 odds average to `(ln(1) + ln(9)) / 2 = ln(3)`, which corresponds to a probability of 0.75. To explain probabilities,
@@ -143,6 +154,22 @@ in the same order. Each reference row has equal weight. Changing the reference c
 use all applicants to compare a prediction with the applicant pool. Use applicants from one year to compare with
 that year. The same prediction can have different contributions in the two comparisons.
 
+Try a narrower comparison for the ridge model. Keep the same fitted pipeline and query, but use only
+the two rows where column 0 is already 12. Replacing 12 with 12 changes nothing, so the contribution
+of column 0 falls from 2.8 to zero. The reference mean rises from 6.5 to 9.3. The prediction is still 11.7.
+
+```csharp
+var narrower = Tensor.Create<double>([12, 1, 12, 7], [2, 2]);
+var comparison = Shap.Exact(model, narrower, rows);
+Console.WriteLine($"{comparison.BaseValue:F1} + {comparison.Values[0, 0]:F1} + {comparison.Values[0, 1]:F1}");
+```
+
+```fsharp
+let narrower = Tensor.Create([| 12.; 1.; 12.; 7. |], ReadOnlySpan [| 2n; 2n |])
+let comparison = Shap.Exact(model, narrower, rows)
+printfn "%.1f + %.1f + %.1f" comparison.BaseValue (comparison.GetValues(0)[0]) (comparison.GetValues(0)[1])
+```
+
 For each subset of inputs, copy those inputs from the query into each reference row and average the predictions.
 The other values stay together in their original row. The empty subset gives the starting value. The full set gives
 the prediction. Many orders pass through the same subset. `Exact` and `ExactBinary` compute its score once per
@@ -154,8 +181,9 @@ features. Omitting an input always takes its value from the reference row.
 
 ### Keep related columns together
 
-By default each column is one input. To keep several columns together, such as indicators of one category, put them
-in the same group. Grouping both columns of our example gives a single contribution of 5.2. No mixed rows are needed.
+By default each column is one input. To change several columns together, put them in the same group. For example,
+group the indicator columns for the levels of a categorical feature. In our ridge example, grouping both columns
+gives a single contribution of 5.2. No mixed rows are needed.
 
 ```csharp
 var together = Shap.Exact(model, reference, rows, groups: [[0, 1]]);
@@ -178,9 +206,9 @@ Keep the matrices and groups unchanged during the call. The result owns its valu
 
 | Question | Method | Why |
 | --- | --- | --- |
-| Is the requested score additive in the inputs and the model supported below? | Linear | Get the exact values from the fitted slopes. |
-| Can you afford all subsets of the groups? | Exact | Include every interaction without sampling orders. |
-| Would enumeration exceed your time or memory budget? | Permutation | Fix the number of pairs and estimate the error from sampling orders. |
+| Is the score additive for a supported model? | `Linear` or `LinearBinary` | Calculate exact values from the slopes. |
+| Can you afford all subsets of the groups? | `Exact` or `ExactBinary` | Include every interaction exactly. |
+| Is enumeration too costly? | `Permutation` or `PermutationBinary` | Control the cost and estimate sampling error. |
 
 For example, with 16 reference rows and one query, eight inputs need 4,081 scores for enumeration. Sampling eight
 pairs needs 1,809. Sampling 64 pairs needs 14,353, more work than enumeration. Check the [costs](#bound-the-work)
@@ -241,10 +269,25 @@ let error = sampled.GetStandardErrors(0)[0]
 With two inputs, each pair covers both possible orders. The estimates above agree with enumeration up to rounding
 and the estimated standard errors are zero. With three or more inputs, a pair covers only some of the orders.
 
-For a product of three inputs, explain `(1, 1, 1)` against `(0, 0, 0)`. Only the last input to enter changes the product.
-With seed 4 the first order is `(2, 1, 0)`. Pair it with `(0, 1, 2)` and each end gets 1/2. The middle gets zero.
-The sum is 1, yet all three estimates differ from the exact value of 1/3. The next two pairs put each other input
-in the middle once. Together the three pairs give 1/3 per input with a standard error of 1/6.
+### Check the sampling error by hand
+
+For the product of three inputs, explain `(1, 1, 1)` against `(0, 0, 0)`. Only the last input to enter changes
+the product from zero to one. Reversing the order swaps the first and last inputs. Averaging both directions
+gives 1/2 to each of them and zero to the middle input. Here are the first three pairs with seed 4.
+
+| Order | Reverse | Input 0 | Input 1 | Input 2 |
+| --- | --- | ---: | ---: | ---: |
+| 2, 1, 0 | 0, 1, 2 | 1/2 | 0 | 1/2 |
+| 1, 0, 2 | 2, 0, 1 | 0 | 1/2 | 1/2 |
+| 1, 2, 0 | 0, 2, 1 | 1/2 | 1/2 | 0 |
+
+The first pair's contributions add to 1, yet all three estimates differ from the exact value of 1/3.
+Across the three pairs, input 0 has mean `(1/2 + 0 + 1/2) / 3 = 1/3`. Its sample variance is the sum of
+squared differences from that mean divided by `3 − 1`, which gives 1/12. The standard error of the mean is
+`sqrt((1/12) / 3) = 1/6`. Here the estimate happens to be exact even though its estimated standard error is positive.
+
+Grouping changes the answer too. Keep inputs 0 and 1 together. There are now two groups and each comes last
+in one of the two orders. The group contributes 1/2, compared with 2/3 for the sum of the separate contributions.
 
 `StandardErrors` has the same row and input order as `Values`. Divide the sample standard deviation of the independent
 pair averages by the square root of the number of pairs. The two directions within a pair depend on each other.
@@ -259,11 +302,14 @@ this particular estimate. For more precision, increase the pair count. With inde
 pairs should roughly halve the standard error.
 
 The result records `ShapMethod.Permutation`, `Seed` and `PairCount`. Every query uses the same orders, so sampling
-errors for different queries can be correlated. To replay pair `i`, start with the input indices in ascending
-order and shuffle them with
-`PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: i)`. Operation 259 uses run zero
-and a zero-based pair index. Workers keep separate prediction buffers and the calculation combines pairs in index
-order. The default is one worker. Set `maxDegreeOfParallelism` above one only if the model permits concurrent calls.
+errors for different queries can be correlated. Workers keep separate prediction buffers and the calculation
+combines pairs in index order. The default is one worker. Set `maxDegreeOfParallelism` above one only if the
+model permits concurrent calls.
+
+To replay pair `i` in C#, import `Axiotypic.Numerics.RandomNumbers` and fill an integer array `order` with the
+input indices in ascending order. Call
+`PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: i).Shuffle(order.AsSpan())`.
+This uses operation 259, run zero and a zero-based pair index. Reverse the shuffled array for the second order.
 
 ## Bound the work
 
@@ -296,10 +342,20 @@ input and position in an order. Storage for these totals grows with `p²`, while
 with each added input. Linear and sampled methods have no 30-input limit. For a single input, enumeration and
 sampling both skip mixed rows and need only the reference and query scores.
 
-Invalid arguments raise `ArgumentException`. A request beyond the limits raises `NotSupportedException`. A nonfinite
-score, including infinite log odds, or a probability outside [0, 1] raises `ArithmeticException` with zero-based row
-indices. If the predictor fails before producing a score, its exception propagates. A contribution outside the range
-of a double raises `OverflowException` with the query row and input index.
+### Diagnose a rejected request
+
+| Exception | What to check |
+| --- | --- |
+| `ArgumentException` | Check the matrix shapes and feature values. Each column must belong to exactly one group. |
+| `ArgumentOutOfRangeException` | Choose a supported scale and positive limits, pair count and worker count. |
+| `NotSupportedException` | Check model support for linear methods and work, storage and array limits for all calls. |
+| `ArithmeticException` | Check the indicated rows for a nonfinite score or a probability outside [0, 1]. |
+| `OverflowException` | A transformation, prediction, contribution or standard error may be too large for a `double`. |
+| `InvalidOperationException` | Use a fresh progress monitor for each call. |
+
+Row and input indices in SHAP error messages start at zero. For a mixed row, check both the query and
+the reference row. A combination can overflow even when both original rows give finite scores. If the
+predictor fails before producing a score, its exception propagates.
 
 ## Track progress and cancel a call
 

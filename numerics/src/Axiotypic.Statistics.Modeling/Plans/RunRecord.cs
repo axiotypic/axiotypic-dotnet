@@ -44,8 +44,9 @@ public sealed class RunRecord : IContentSource
 
     /// <summary>Gets a hash of the rows in their order, with their keys.</summary>
     /// <remarks>
-    /// It covers the columns that the plan uses. Two studies under one plan have the same value only if they have the same
-    /// rows and keys in the same order. It keeps every digit of a whole number or a decimal, even if a design would round it.
+    /// It covers the columns used by the plan and preserves the precision of integer and decimal
+    /// inputs even if the design would round them. Use it to check for changes to the rows, keys
+    /// or their order. Columns outside the plan can change without affecting this value.
     /// </remarks>
     public string RowFingerprint => Fingerprint.Rows;
 

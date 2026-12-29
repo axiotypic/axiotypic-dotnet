@@ -90,6 +90,10 @@ public sealed partial class UpdateModel
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _graph.Coefficients(name, schema, prior);
 
+    /// <summary>Draws new coefficients of a design from priors for the probabilities at a few profiles.</summary>
+    /// <inheritdoc cref="Model.Coefficients(string, InducedPrior)" path="/param|/returns|/exception"/>
+    public CoefficientExpr Coefficients(string name, InducedPrior prior) => _graph.Coefficients(name, prior);
+
     /// <inheritdoc cref="Model.CoefficientsByColumn"/>
     public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,
         ReadOnlySpan<(DesignColumn Column, RealDistribution Prior)> priors, RealDistribution? defaultPrior = null) =>

@@ -40,8 +40,10 @@ public static class JsonTypeInfoResolverExtensions
     /// which <paramref name="resolver"/> chose another converter keeps that converter.
     /// </para>
     /// <para>
-    /// A generated context still needs a <c>[JsonSerializable]</c> entry for each custom item, key or value type. If you
-    /// add a context to <see cref="JsonSerializerOptions.TypeInfoResolverChain"/>, do so before you call this method.
+    /// A generated context still needs a <c>[JsonSerializable]</c> entry for each custom item, key or value type. If
+    /// <paramref name="resolver"/> does not describe a built-in value type such as <see cref="int"/>, this resolver does.
+    /// If you add a context to <see cref="JsonSerializerOptions.TypeInfoResolverChain"/>, do so before you call this
+    /// method.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="resolver"/> is null.</exception>
@@ -56,6 +58,12 @@ public static class JsonTypeInfoResolverExtensions
         public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
         {
             var info = inner.GetTypeInfo(type, options);
+            if (info is null && type.IsValueType)
+            {
+                // The contract for a collection of int? is complete only if the options can also describe int.
+                return CollectionJsonContext.ResolveBuiltIn(type, options);
+            }
+
             if (info?.Converter is not ICollectionJsonConverter converter)
             {
                 return info;

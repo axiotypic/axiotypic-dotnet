@@ -50,7 +50,7 @@ build fails when:
 - a method page lists an API that is not in the API reference, or whose page cannot link back
 - a link or an image in the finished site points to a file in the site that does not exist
 
-The last check does not look at the part of a link after `#`, and nothing here checks links to other sites.
+The last check does not look at the part of a link after `#`. A [weekly run](#weekly-checks) checks links to other sites.
 
 The C# compiler checks the names in comments, but the F# compiler does not. docfx shows an unknown name as plain text,
 without a warning. The check does not cover names from .NET or from other packages.
@@ -62,6 +62,43 @@ The script allows three things:
   `<inheritdoc>`. It keeps the first text, so `<inheritdoc>` must come last. The C# compiler rejects a real duplicate.
 - **Links to method pages.** docfx does not know the pages that Quarto builds, so it reports each link to one. The check
   of the finished site covers these links.
+
+## Weekly checks
+
+A [workflow](../.github/workflows/site-links.yml) runs two checks each Monday. They need other servers, so they are not
+part of the build and never run on a pull request. You can start the workflow by hand on GitHub, or run the checks
+yourself:
+
+```shell
+dotnet run --file site/CheckWeb.cs
+```
+
+- **Links to other sites.** The script asks for each address in the pages, the settings and the README files of this
+  directory, and in the entries of `references.bib`. It looks for links to files on `main` in the checkout instead. It
+  leaves out the part of a link after `#`, and the links in the comments of source files.
+- **Works with a DOI.** The script reads the record of each DOI in `references.bib` from Crossref or, if Crossref has
+  none, from DataCite. It compares the title, the year and the authors.
+
+The report is in the log and in the summary of the run. It has two kinds of result:
+
+- **Failed** means that something is certainly wrong, and it fails the run. A page does not exist (404 or 410), or the
+  name of its server does not. A DOI does not exist, or its record gives another title, year or author.
+- **Uncertain** means that the script could not find out. Some publishers refuse programs (403), and a server can be busy
+  or slow. A record can lack a detail, or belong to an agency other than those two. These results do not fail the run,
+  but look at one that returns each week.
+
+The script pauses for a second between requests to the same server. After a fault that can pass, it tries up to three
+more times. It gives up on a server when three requests in a row fail like that, or when the server asks for a pause of
+more than a minute.
+
+The comparison ignores case, accents, punctuation, Greek letters and markup. It accepts the year online, the year in
+print or the year of any version of a preprint. For each person it compares the family name and the first initial.
+
+A server can send an old address to an unrelated page, or say "not found" without the status 404. The script cannot tell,
+so such a link passes.
+
+Records contain mistakes too. If the record is wrong and the entry is right, copy the line from the report into
+`accepted` in `CheckWeb.cs`. The report then lists it without failing, until the entry or the record changes.
 
 ## Add a method page
 

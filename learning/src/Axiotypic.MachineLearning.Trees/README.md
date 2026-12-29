@@ -115,9 +115,11 @@ row. The order only gives each category its number. Another order gives the same
 Boosted trees and classifiers take the marks with their tree, as in `BoostedTrees(tree: tree)`.
 
 - **Finding the split.** The tree sorts the categories in a node by the mean of what it learns, such as the errors of the
-  trees before. It then tries each cut in that order. No other set of categories has a larger gain
-  ([Fisher, 1958](https://doi.org/10.1080/01621459.1958.10501479)), apart from the limits below. For a classifier the
-  mean is the slope of the log loss divided by its curvature.
+  trees before. It then tries each cut in that order, except between categories with equal means. Without limits on the
+  rows, no other set of categories has a larger gain
+  ([Fisher, 1958](https://doi.org/10.1080/01621459.1958.10501479)). With limits, another set can have one, and
+  categories with equal means can leave a node without a split. Means count as equal if rounding could explain the
+  difference. For a classifier the mean is the slope of the log loss divided by its curvature.
 - **New categories.** A model knows only the categories in its own training rows. In early stopping and
   cross-validation, that leaves out the rows held out. A new category gets the prediction for a missing value.
   `CountNewCategories` says how many rows have one, and in which columns. The early stopping report gives the same count
@@ -150,7 +152,7 @@ they are far from 0. The two libraries differ in other ways:
 | | LightGBM 4.7.0 | This package |
 | --- | --- | --- |
 | Order of the categories | By a mean with `cat_smooth` added to its denominator | By the mean |
-| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order |
+| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order, except between equal means |
 | Four bins or fewer | One category against the others, without `cat_l2` | The same as for more |
 | Missing, rare and new categories | Always on the right | On the side with the larger gain |
 
@@ -254,8 +256,9 @@ let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCou
 
 ### Follow a boosted tree fit
 
-Give `FitWithProgress` a fresh `BoostingProgress` for one fit. It works with a fixed tree count or with
-`StopEarly`. Pass `weights` for a weighted fit. The plan stays reusable. A monitor can serve only one fit.
+Give `FitWithProgress` a fresh `BoostingProgress` for one fit. It works for regression and
+[classification](#follow-a-classifier-fit), with a fixed tree count or with `StopEarly`. Pass `weights` for a
+weighted fit. The plan stays reusable. A monitor can serve only one fit.
 
 For example, train on the middle two rows and hold out the first and last. The starting prediction is the mean
 of 0 and 10. With a learning rate of 0.5, the first tree moves the two held-out predictions from 5 to 2.5 and
@@ -415,7 +418,7 @@ let predicted = model.PredictLabels x            // 0, 0, 1, 1
 ```
 
 The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. It cannot yet
-be saved, explained with TreeSHAP or followed with `BoostingProgress`.
+be saved or explained with TreeSHAP.
 
 ### Limit the trees for a rare outcome
 
@@ -459,12 +462,76 @@ let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision, log lo
 - **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model keeps
   the number of trees that was best for that score. If both run out after the same tree, the first in the list
   decides. LightGBM follows the same rule.
-- **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the largest number of trees, and
-  the first score then decides how many to keep. `BestTreeCounts` gives the best number for each score.
+- **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the tree limit with patience
+  left for every score. The first score then decides how many to keep. `BestTreeCounts` gives each score's best round.
 - **Undefined scores.** Average precision needs a positive row among those held out. Without one the fit throws
   `InvalidOperationException`.
 - **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified one,
   works only if you call `Fit` yourself. A random holdout can miss every positive row if there are few.
+
+### Follow a classifier fit
+
+Use the [same monitor as for regression](#follow-a-boosted-tree-fit). The early stopping plan trains on the middle
+two rows and holds out the others. Pass the row weights after the monitor or omit them to count every row once.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+double[] labels = [0, 0, 1, 1];
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+double[] weights = [1, 2, 2, 3];
+var plan = TreeClassifiers.BoostedTrees(trees: 8, learningRate: 0.5, tree: tree);
+var progress = new BoostingProgress();
+var full = plan.FitWithProgress(x, labels, progress);
+var weighted = plan.FitWithProgress(x, labels, new BoostingProgress(), weights);
+
+var stopping = plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
+    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision]);
+var stopped = stopping.FitWithProgress(x, labels, new BoostingProgress());
+var monitor = new BoostingProgress();
+var model = stopping.FitWithProgress(x, labels, monitor, weights);
+var last = monitor.Read();
+var kept = model.TreeCount;
+var reason = model.EarlyStopping!.EndedBy?.Name;
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let labels = [| 0.; 0.; 1.; 1. |]
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+let weights = [| 1.; 2.; 2.; 3. |]
+let plan = TreeClassifiers.BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
+let progress = BoostingProgress()
+let full = plan.FitWithProgress(x, labels, progress)
+let weighted = plan.FitWithProgress(x, labels, BoostingProgress(), weights)
+
+let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
+let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+let stopped = stopping.FitWithProgress(x, labels, BoostingProgress())
+let monitor = BoostingProgress()
+let model = stopping.FitWithProgress(x, labels, monitor, weights)
+let last = monitor.Read()
+let kept = model.TreeCount
+let ended = (nonNull model.EarlyStopping).EndedBy
+```
+
+Both fixed fits complete eight trees. Their snapshots leave `Score`, `BestScore` and `BestTreeCount` null.
+With early stopping, the first tree ranks the positive row ahead of the negative one. The next two trees improve
+log loss but cannot improve that ranking. The three counts tell you which trees finished and which the model kept.
+
+- `last.CompletedTrees` is 3. It counts every tree after its prediction updates and all held-out scores finish.
+- `last.BestTreeCount` is 3. The monitor follows log loss, the first metric. Its latest value (`Score`) is also
+  its best (`BestScore`). A tie keeps the earliest round, including the starting prediction at round zero.
+- `model.TreeCount` is 1. The model keeps the best round for `model.EarlyStopping.EndedBy`, here average precision.
+  If `EndedBy` is null, the model keeps the first metric's best round.
 
 ### Give positive rows more weight
 

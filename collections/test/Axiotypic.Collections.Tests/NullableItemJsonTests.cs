@@ -3,7 +3,10 @@
 
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -90,6 +93,42 @@ public sealed class NullableItemJsonTests
         Assert.Equal([new("a", 1), new("b", null)], items.Sorted);
     }
 
+    public static TheoryData<Type, Type> SameSchema => new(
+        typeof(NullableBuiltInItems).GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Select(property => (property.PropertyType, property.PropertyType.GenericTypeArguments[0].MakeArrayType()))
+            .Concat(
+            [
+                (typeof(ReadOnlyValueSet<int?>), typeof(HashSet<int?>)),
+                (typeof(NullableKeyedCollection), typeof(List<int?>)),
+                (typeof(ReadOnlyValueDictionary<string, int?>), typeof(Dictionary<string, int?>)),
+                (typeof(ReadOnlySortedValueDictionary<string, int?>), typeof(SortedDictionary<string, int?>)),
+            ]));
+
+    [Theory]
+    [MemberData(nameof(SameSchema))]
+    public void ASchemaNamesTheTypeOfAnUnlistedNullableItem(Type collection, Type framework)
+    {
+        var expected = JsonSerializerOptions.Default.GetJsonSchemaAsNode(framework);
+        var options = new JsonSerializerOptions { TypeInfoResolver = NullableItemJsonContext.Default.WithValueCollections() };
+        var actual = options.GetJsonSchemaAsNode(collection);
+
+        Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+    }
+
+    [Fact]
+    public void TheResolverKeepsTheJsonOfNullableItems()
+    {
+        var options = new JsonSerializerOptions { TypeInfoResolver = NullableItemJsonContext.Default.WithValueCollections() };
+
+        var items = JsonSerializer.Deserialize<NullableItemCollections>(CollectionsJson, options)!;
+        var error = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<NullableItemCollections>("""{"List":[1,null,"x"]}""", options));
+
+        Assert.Equal([1, null], items.List);
+        Assert.Equal(CollectionsJson, JsonSerializer.Serialize(items, options));
+        Assert.Equal("$.List[2]", error.Path);
+    }
+
     [Fact]
     public void AnErrorPathNamesTheNullableItem()
     {
@@ -99,21 +138,25 @@ public sealed class NullableItemJsonTests
         Assert.Equal("$[2]", error.Path);
     }
 
-    [Fact]
-    public void NullableItemsRespectTheCallersOptions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NullableItemsRespectTheCallersOptions(bool describe)
     {
+        IJsonTypeInfoResolver resolver = NullableItemJsonContext.Default;
+        resolver = describe ? resolver.WithValueCollections() : resolver;
         var numbers = new JsonSerializerOptions
         {
-            TypeInfoResolver = NullableItemJsonContext.Default,
+            TypeInfoResolver = resolver,
             NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString
         };
         Check("""["1",null]""", [1, null], numbers);
 
-        var item = new JsonSerializerOptions { TypeInfoResolver = NullableItemJsonContext.Default };
+        var item = new JsonSerializerOptions { TypeInfoResolver = resolver };
         item.Converters.Add(new HexConverter());
         Check("""["ff",null]""", [255, null], item);
 
-        var nullableItem = new JsonSerializerOptions { TypeInfoResolver = NullableItemJsonContext.Default };
+        var nullableItem = new JsonSerializerOptions { TypeInfoResolver = resolver };
         nullableItem.Converters.Add(new DashConverter());
         Check("""["-",7]""", [null, 7], nullableItem);
 
