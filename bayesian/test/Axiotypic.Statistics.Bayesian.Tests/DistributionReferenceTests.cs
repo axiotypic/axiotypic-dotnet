@@ -234,6 +234,17 @@ public sealed class DistributionReferenceTests
         CheckJacobian(test, CheckData(test, model => new Beta(model.FreeParameter("alpha"), model.FreeParameter("beta"))));
     }
 
+    // Several equal rows of normal data go to a kernel that takes them all at once.
+    [Theory]
+    [MemberData(nameof(HalfNormalData))]
+    public void TheMeanOfManyHalfNormalDataMatches(string name) =>
+        CheckManyData(Find("halfNormalData", name), model => new HalfNormal(model.FreeParameter("scale")));
+
+    [Theory]
+    [MemberData(nameof(LogNormalData))]
+    public void TheMeanOfManyLogNormalDataMatches(string name) => CheckManyData(Find("logNormalData", name),
+        model => new LogNormal(model.FreeParameter("logMean"), model.FreeParameter("logSd")));
+
     // The last input is the observed value.
     private static double CheckData(JsonElement test, Func<Model, RealDistribution> create)
     {
@@ -241,6 +252,19 @@ public sealed class DistributionReferenceTests
         var model = new Model();
         model.Observe("y", create(model), [inputs[^1]]);
         return Check(test, model, inputs[..^1]);
+    }
+
+    private static void CheckManyData(JsonElement test, Func<Model, RealDistribution> create)
+    {
+        const int Rows = 32;
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var model = new Model();
+        double[] data = [.. Enumerable.Repeat(inputs[^1], Rows)];
+        var terms = create(model).LogDensities(data);
+        Assert.Contains(Operation.NormalData, CompiledModel.Order([terms.Unnamed]).Select(node => node.Operation));
+        // Divide before the sum, which can overflow. This power of two divides exactly.
+        model.AddLogDensity(Functions.Sum(terms / Rows));
+        Check(test, model, inputs[..^1]);
     }
 
     private static JsonElement Find(string group, string name) => ReferenceFile.Find(s_data.GetProperty(group), name);

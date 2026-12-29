@@ -49,7 +49,11 @@ public sealed class NegativeBinomial : CountDistribution
         }
 
         return new Expr(log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
-            counts.Count, log ?? Mean, Inputs[1], data, indices: upper);
+            counts.Count, log ?? Mean, Inputs[1], data, indices: upper)
+        {
+            Repeated = log?.Length == counts.Count && Inputs[1].Length == 1 && upper is null
+                ? RepeatedCounts.Find(counts.Counts) : null,
+        };
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0 && inputs[1] > 0;

@@ -42,6 +42,21 @@ public sealed class RowBlockTests
         });
     }
 
+    // The runs of rows in a group do not end where the blocks do.
+    [Fact]
+    public void SortedGroupsMatchTheWholeGraph()
+    {
+        const int Rows = 20_000;
+        var random = new Philox(9);
+        var data = Expr.Constant(Uniform(random, Rows));
+        int[] groups = [.. Enumerable.Range(0, Rows).Select(i => i / 700)];
+        Compare(random, Rows, model =>
+        {
+            var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("group", 29));
+            return [Sum(LogLogistic(Gather(effect, groups) * data))];
+        });
+    }
+
     // Each part has its own copy of the group derivatives, so the first case has few parts and the second has one.
     [Theory]
     [InlineData(15_000)]
@@ -87,6 +102,7 @@ public sealed class RowBlockTests
     [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
     [InlineData("beta, one shape by row")]
+    [InlineData("normal prior")]
     [InlineData("half-normal data")]
     [InlineData("log-normal data")]
     [InlineData("beta data, common shapes")]
@@ -145,6 +161,7 @@ public sealed class RowBlockTests
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),
                 "beta, one shape by row" => new Expr(Operation.BetaLogit, Rows, row,
                     new Expr(Operation.Concat, Rows + 1, positive, 2)),
+                "normal prior" => new Normal(0.3, 0.7).LogTerms(row),
                 "half-normal data" => new HalfNormal(Exp(a)).ObservedTerms(shares),
                 "log-normal data" => new LogNormal(row, Exp(a)).ObservedTerms(shares),
                 "beta data, common shapes" => new Beta(Exp(a), 2).ObservedTerms(shares),
@@ -322,7 +339,7 @@ public sealed class RowBlockTests
     [InlineData(3)]
     public void SamplingReplaysForAnyWorkerLimit(int chains)
     {
-        var target = Regression(5000);
+        var target = Regression(8000);
         Assert.True(target.RepaysWorkers);
         var options = new NutsOptions(31) { Chains = chains, Warmup = 25, Draws = 10 };
         double[]? first = null;
@@ -340,7 +357,7 @@ public sealed class RowBlockTests
     [Fact]
     public void RunningChainsShareTheSpareWorkers()
     {
-        var target = new SpareWorkerTarget(Regression(5000), 8);
+        var target = new SpareWorkerTarget(Regression(8000), 8);
         Assert.Equal(8, target.Workers);
         target.Start(10);
         Assert.Equal(1, target.Workers);

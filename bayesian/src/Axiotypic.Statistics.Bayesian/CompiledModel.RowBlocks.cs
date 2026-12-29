@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -286,8 +287,7 @@ public sealed partial class CompiledModel
                     }
                 }
 
-                // Adds the terms in row order.
-                VectorKernels.Accumulate(new Span<double>(ref sum), blockValues.Slice(last, count));
+                sum += InterleavedSums.Sum(blockValues.Slice(last, count));
 
                 if (!_active)
                 {
@@ -344,6 +344,7 @@ public sealed partial class CompiledModel
             Operation.BetaShapeFromLogit => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
+            Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
@@ -357,7 +358,8 @@ public sealed partial class CompiledModel
         {
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.Expm1 => 8,
-            Operation.BetaShapeFromLogit => 8,
+            Operation.BetaShapeFromLogit or Operation.NormalPrior => 8,
+            Operation.NormalData => 4,
             Operation.Log1mExp => 16,
             Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
             // The logarithm of the rate leaves one product and two differences.

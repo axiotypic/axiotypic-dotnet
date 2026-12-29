@@ -57,6 +57,29 @@ public sealed class Normal : RealDistribution
     {
         var z = (values - _mean) / _standardDeviation;
         // Halve before squaring, because a density that fits can have a square that overflows.
-        return ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - (0.5 * Math.Log(2 * Math.PI));
+        var terms = ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - NormalKernels.HalfLogTwoPi;
+        return SingleNode(values, terms.GroupDimension)?.WithNamesOf(terms) ?? terms;
+    }
+
+    // Two common cases have one node that does the work of the whole formula: values with a constant mean and standard
+    // deviation, and data with a common standard deviation. Fewer rows of data would gain little from vectors.
+    private Expr? SingleNode(Expr values, Dimension? dimension)
+    {
+        if (_standardDeviation.Length != 1)
+        {
+            return null;
+        }
+
+        if (values.Operation != Operation.Constant)
+        {
+            return _mean is { Operation: Operation.Constant, Length: 1 } && _standardDeviation.Operation == Operation.Constant
+                ? new Expr(Operation.NormalPrior, values.Length, values, dimension: dimension,
+                    data: [_mean.Data![0], _standardDeviation.Data![0], Math.Log(_standardDeviation.Data[0])])
+                : null;
+        }
+
+        return values.Length >= VectorKernels.MinimumLength && (_mean.Length == 1 || _mean.Length == values.Length)
+            ? new Expr(Operation.NormalData, values.Length, _mean, _standardDeviation, values.Data, dimension: dimension)
+            : null;
     }
 }
