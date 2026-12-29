@@ -39,13 +39,13 @@ public sealed class CsvTests
         var schema = FrameSchema.Create(id, site.WithCategories(levels.AsReadOnly()), hours.NullAs(double.NaN), fee, score);
         var options = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA");
         using var input = Text(Attendance + ending);
-        var strict = Assert.Throws<FrameImportException>(() => Csv.ReadFrame(input, schema, options));
+        var strict = Assert.Throws<FrameImportException>(() => CsvFrames.ReadFrame(input, schema, options));
         Assert.Equal(2, strict.Issue.RecordIndex);
         Assert.Equal(4, strict.Issue.StartLine);
         Assert.Equal(2, strict.Issue.InputColumn);
         Assert.DoesNotContain("oops", strict.Message, StringComparison.Ordinal);
         input.Position = 0;
-        var result = await Csv.ReadWithReportAsync(input, schema, options, ct);
+        var result = await CsvFrames.ReadWithReportAsync(input, schema, options, ct);
         Assert.True(input.CanRead);
         Assert.Equal(6, result.RecordCount);
         Assert.Equal(5, result.AcceptedCount);
@@ -59,10 +59,10 @@ public sealed class CsvTests
         Assert.Equal(typeof(NaValue<decimal>), result.Issues[1].ExpectedType);
         Assert.All(result.Issues, issue => Assert.Equal(4, issue.StartLine));
         using var output = new MemoryStream();
-        await Csv.WriteAsync(output, result.Frame, schema, options, ct);
+        await CsvFrames.WriteAsync(output, result.Frame, schema, options, ct);
         Assert.True(output.CanWrite);
         output.Position = 0;
-        var roundTrip = await Csv.ReadFrameAsync(output, schema, options, ct);
+        var roundTrip = await CsvFrames.ReadFrameAsync(output, schema, options, ct);
         var jsonOptions = DataFrameJsonSharedOptions.SourceGenerated;
         var json = JsonSerializer.Serialize(result.Frame, jsonOptions);
         var tagged = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, jsonOptions)!;
@@ -113,15 +113,15 @@ public sealed class CsvTests
         using var input = Text("fee\n12,50\n1e-29\n10e-29\n1,0000000000000001\nNA\n"
             + "79228162514264337593543950335,0\n79228162514264337593543950336\n"
             + "-79228162514264337593543950335\n1.5\n0,00000000000000000000000000001\n1e+\n");
-        var result = Csv.ReadWithReport(input, schema, settings);
+        var result = CsvFrames.ReadWithReport(input, schema, settings);
         Assert.Equal(3, result.CountsByReason[FrameImportReason.OutOfRange]);
         Assert.Equal(2, result.CountsByReason[FrameImportReason.InvalidFormat]);
         Assert.Equal([0, 2, 3, 4, 5, 7], result.SourceIndices);
         using var output = new MemoryStream();
-        Csv.Write(output, result.Frame, schema, settings);
+        CsvFrames.Write(output, result.Frame, schema, settings);
         Assert.Contains("12,50", Encoding.UTF8.GetString(output.ToArray()), StringComparison.Ordinal);
         output.Position = 0;
-        var values = Csv.ReadFrame(output, schema, settings).Column(fee);
+        var values = CsvFrames.ReadFrame(output, schema, settings).Column(fee);
         Assert.Equal<NaValue<decimal>>([12.50m, 1e-28m, 1.0000000000000001m, NaValue<decimal>.Na,
             decimal.MaxValue, decimal.MinValue], values.ToArray());
         Assert.Equal(2, values[0].Value.Scale);
@@ -159,7 +159,7 @@ public sealed class CsvTests
                 }
 
                 using var input = Text($"count;ratio;fee\n{sign}1;{number};{number}\n");
-                var result = Csv.ReadWithReport(input, schema, options);
+                var result = CsvFrames.ReadWithReport(input, schema, options);
                 Assert.Equal(expected, result.Issues.Select(issue => issue.Column));
                 if (expected.Count == 0)
                 {
@@ -169,7 +169,7 @@ public sealed class CsvTests
         }
 
         using var sample = Text("fee\n-2.5\n");
-        var preview = Csv.Preview(sample, 1, new CsvOptions { Culture = synthetic });
+        var preview = CsvFrames.Preview(sample, 1, new CsvOptions { Culture = synthetic });
         Assert.Equal(typeof(decimal), preview.Columns[0].SuggestedType);
     }
 
@@ -177,7 +177,7 @@ public sealed class CsvTests
     public void ACollectionCastCannotChangeAPreview()
     {
         using var input = Text("a\n1\n");
-        var columns = Csv.Preview(input, 1).Columns;
+        var columns = CsvFrames.Preview(input, 1).Columns;
         Assert.Throws<NotSupportedException>(() => ((ICollection)columns).SyncRoot);
         Assert.Throws<NotSupportedException>(() => ((IList)columns)[0] = null);
     }
@@ -189,7 +189,7 @@ public sealed class CsvTests
         var schema = FrameSchema.Create(n.NullAs(-1), Col.Named<string>("id"));
         var options = CsvOptions.Invariant.WithMissingTokens(n, "");
         using var input = Text("id,n\r\n\"x\r\ny\",1\r\na\nb,2,3\r\"three\nlines\r!\",bad\nc,\n");
-        var result = Csv.ReadWithReport(input, schema, options);
+        var result = CsvFrames.ReadWithReport(input, schema, options);
         Assert.Equal([0, 4], result.SourceIndices);
         Assert.Equal([1, -1], result.Frame.Column(n).ToArray());
         Assert.Equal(2, result.CountsByReason[FrameImportReason.WrongFieldCount]);

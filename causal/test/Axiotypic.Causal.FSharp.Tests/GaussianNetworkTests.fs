@@ -4,6 +4,8 @@
 module Axiotypic.Causal.FSharp.Tests.GaussianNetworkTests
 
 open System
+open Axiotypic.Numerics.Conditioning
+open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 open Networks
 
@@ -80,6 +82,66 @@ let ``Observing M changes the dependence between X and Y`` name before blocked a
     joint |> given "M" 4. |> covarianceOf "X" "Y" |> close after
     Assert.Equal(blocked, separates "X" "Y" [] network)
     Assert.Equal(blockedByM, separates "X" "Y" [ "M" ] network)
+
+// Each row gives the two other variables, in the order of the network: their means, variances and covariance.
+[<Theory>]
+[<InlineData("chain", "M", 4., 2.2, 14., 0.2, 1., 0.)>]
+[<InlineData("chain", "Y", 28., 4., 8.5, 0.21739130434782608, 0.10869565217391304, 0.043478260869565216)>]
+[<InlineData("fork", "M", 4., 7., 14., 1., 1., 0.)>]
+[<InlineData("fork", "X", 3., 1.8, 7.4, 0.2, 2.8, 0.6)>]
+[<InlineData("collider", "M", 21., 3., 5., 0.7142857142857143, 0.35714285714285715, -0.42857142857142855)>]
+[<InlineData("cancellation", "M", 4., 2.2, 0.8, 0.2, 8.2, -1.2)>]
+[<InlineData("cancellation", "Y", 9., 1., 4., 1., 4.1, 2.)>]
+let ``The library gives the hand-worked answer after one observation``
+    (name, observed, value, firstMean, secondMean, firstVariance, secondVariance, covariance)
+    =
+    let _, _, joint, _ = reference name
+
+    for updated in [ joint |> observe [ observed, value ]; joint |> given observed value ] do
+        Assert.Equal<string>(joint.Names |> Array.except [ observed ], updated.Names)
+        closeAll [ firstMean; secondMean ] updated.Mean
+        closeAll [ firstVariance; covariance; covariance; secondVariance ] (Seq.cast<float> updated.Covariance)
+
+[<Fact>]
+let ``The equation of the common effect gives the same answer as the joint covariance`` () =
+    // M = 2X + 3Y - 1 + v has the form y = Hx + b + e. X and Y start independent, with variance one.
+    let prior = NumericMatrix(array2D [ [ 1.; 0. ]; [ 0.; 1. ] ]).AsReadOnlyTensorSpan()
+    let slopes = NumericMatrix(array2D [ [ 2.; 3. ] ]).AsReadOnlyTensorSpan()
+    let error = NumericMatrix(array2D [ [ 1. ] ]).AsReadOnlyTensorSpan()
+    let mean = ReadOnlySpan [| 1.; 2. |]
+    let offset = ReadOnlySpan [| -1. |]
+    let result = GaussianConditioning.Linear(mean, &prior, &slopes, offset, &error, ReadOnlySpan [| 21. |])
+    let expected = joint collider |> observe [ "M", 21. ]
+    closeAll expected.Mean (result.Mean.ToArray())
+    closeAll (Seq.cast<float> expected.Covariance) (Matrix.Create(result.Covariance).ToArray() |> Seq.cast<float>)
+
+[<Fact>]
+let ``The order of two observations does not matter`` () =
+    let joint = joint collider
+
+    for known in
+        [
+            joint |> observe [ "M", 21.; "X", 1. ]
+            joint |> observe [ "X", 1.; "M", 21. ]
+            joint |> observe [ "M", 21. ] |> observe [ "X", 1. ]
+            joint |> observe [ "X", 1. ] |> observe [ "M", 21. ]
+        ] do
+        closeAll [ 6.2 ] known.Mean
+        known |> covarianceOf "Y" "Y" |> close 0.1
+
+// The errors of X, M and Y are 1, -2 and 3. The regressions multiply their densities, whatever the network.
+[<Theory>]
+[<InlineData("chain", 2., 1., 8.)>]
+[<InlineData("fork", -1., -2., 2.)>]
+[<InlineData("collider", 2., 5., 16.)>]
+[<InlineData("cancellation", 2., 1., -4.)>]
+let ``The joint density is the product of the regression densities`` name first second third =
+    let _, _, joint, _ = reference name
+    let covariance = NumericMatrix(joint.Covariance).AsReadOnlyTensorSpan()
+    let values: float array = [| first; second; third |]
+    let result = GaussianConditioning.Joint(joint.Mean, &covariance, &covariance, joint.Mean, &covariance, values)
+    close (-(3. * log (2. * Math.PI) + 1. + 4. + 9.) / 2.) result.LogDensity
+    closeAll values (result.Mean.ToArray())
 
 [<Fact>]
 let ``Observing X in the fork informs about Y but setting it does not`` () =

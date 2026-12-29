@@ -2,9 +2,9 @@
 
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
 `Axiotypic.Statistics.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
-`NutsRecipe` and `CoefficientPrior` in Bayesian. The
-[Modeling guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md) says how to use them. `BayesianComparison` is
-a proposal.
+`NutsRecipe`, `CoefficientPrior` and `BayesianComparison` in Bayesian. The
+[Modeling guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md) and the
+[guide to Bayesian plans](../bayesian/Analysis-plans.md) say how to use them.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
 independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing fit and
@@ -20,7 +20,7 @@ generalizing to every model. Preserve existing defaults, saved formats and rando
 
 This design builds on the [shared statistical model](statistical-modelling.md#one-question-two-analyses) and the
 [saved-file rules](saved-files.md). The [implementation plan](statistical-replication-plan.md) describes dependencies
-and release checks. Section 4 illustrates the C# and F# APIs, with the proposed methods. Section 9 gives
+and release checks. Section 4 illustrates the C# and F# APIs. Section 9 gives
 [equivalent calculations with existing APIs](#9-equivalent-calculations-with-the-current-api) at a pinned source
 revision.
 
@@ -209,7 +209,7 @@ F# otherwise needs spans or generic numeric conversions. No process-wide registr
 
 These are member signatures in Modeling, grouped by declaring type. Existing types such as `RegressionFormula`,
 `RegressionSpec`, `Contrast`, `Posterior` and `IReadOnlyDataFrame` keep their roles. The two method adapters in the
-examples illustrate the implemented Wald method and the proposed Bayesian method.
+examples are the Wald method and the Bayesian method.
 
 ```csharp
 // AnalysisPlan
@@ -466,10 +466,9 @@ independent-study formulas even if rows differ.
 
 ## 4. A study that crosses languages
 
-The last step of the F# listing uses the proposed `BayesianComparison`. The C# program declares the plan once,
-saves it, fits the original study and records both results. The F# program reads that exact plan and fits a new cohort.
-It never needs to translate a formula or retype a prior. Both programs run locally with the same working directory for
-this example. Use fresh paths for each revision in a real project.
+The C# program declares the plan once, saves it, fits the original study and records both results. The F# program reads
+that exact plan and fits a new cohort. It never needs to translate a formula or retype a prior. Both programs run
+locally with the same working directory for this example. Use fresh paths for each revision in a real project.
 
 ### C# — Define the question and run the original study
 

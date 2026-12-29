@@ -3,10 +3,13 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.MachineLearning.Trees;
+
+// The settings that every boosted plan shares, apart from the number of trees.
+internal sealed record BoostingSettings(IBoostingLoss Loss, RegressionTreeRegressor Tree, double LearningRate, double RowShare,
+    double ColumnShare);
 
 // The state of one fit. Every tree shares the bins, which come from all the training rows.
 internal sealed class BoostingRun
@@ -14,8 +17,8 @@ internal sealed class BoostingRun
     // Predicting rows outside the sample walks the tree for each row. Check between blocks of those walks.
     private const int PredictionBlock = 4096;
 
-    private readonly BoostedTreesRegressor _plan;
-    private readonly RegressionLoss _loss;
+    private readonly BoostingSettings _plan;
+    private readonly IBoostingLoss _loss;
     private readonly BinnedColumn[] _columns;
     private readonly TreeBuilder _builder;
     private readonly CancellationToken _cancellationToken;
@@ -25,6 +28,7 @@ internal sealed class BoostingRun
     private readonly double[]? _weights;
     private readonly double[] _predictions;
     private readonly double[] _errors;
+    private readonly double[] _curvatures;
     private readonly double[] _leafErrors;
     private readonly double[] _leafWeights;
     private readonly int[] _candidates;
@@ -34,7 +38,7 @@ internal sealed class BoostingRun
     private readonly List<int> _roots = [];
 
     // The inputs are checked, and the weights are all above 0. Without weights every row counts once.
-    internal BoostingRun(BoostedTreesRegressor plan, in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
+    internal BoostingRun(BoostingSettings plan, in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         _plan = plan;
@@ -45,6 +49,7 @@ internal sealed class BoostingRun
         _targets = targets.ToArray();
         _weights = weights.IsEmpty ? null : weights.ToArray();
         _errors = new double[targets.Length];
+        _curvatures = _loss.HasCurvature ? new double[targets.Length] : [];
         _leafErrors = _loss.UsesMedian ? new double[targets.Length] : [];
         _leafWeights = _loss.UsesMedian && _weights is not null ? new double[targets.Length] : [];
         _sampledRows = CountShare(plan.RowShare, targets.Length);
@@ -55,7 +60,8 @@ internal sealed class BoostingRun
             CancellationToken = cancellationToken,
         };
         _columns = BinnedColumn.Create(features, workers);
-        _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, _weights, workers);
+        _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, _weights, workers,
+            _loss.HasCurvature ? _curvatures : null);
         Start = _loss.GetCenter(targets, weights);
         _predictions = new double[targets.Length];
         Array.Fill(_predictions, Start);
@@ -69,13 +75,7 @@ internal sealed class BoostingRun
         _cancellationToken.ThrowIfCancellationRequested();
         SampleRows();
         var candidates = SampleColumns();
-        PinnedPrimitives.Subtract(_targets, _predictions, _errors);
-        if (!TensorPrimitives.IsFiniteAll<double>(_errors))
-        {
-            throw new OverflowException("The targets are so far apart that an error is outside the finite double range.");
-        }
-
-        _loss.ClipErrors(_errors);
+        _loss.GetSteps(_targets, _predictions, _errors, _curvatures);
         _cancellationToken.ThrowIfCancellationRequested();
         _builder.Fit(_errors, _sampledRows, candidates);
         var root = _nodes.Count;
@@ -134,7 +134,7 @@ internal sealed class BoostingRun
     }
 
     // Keeps the first trees only.
-    internal BoostedTreesRegressionModel GetModel(int trees, EarlyStoppingReport? report)
+    internal BoostedEnsemble GetEnsemble(int trees)
     {
         var count = trees == _roots.Count ? _nodes.Count : _roots[trees];
         var gains = new double[_width];
@@ -146,7 +146,7 @@ internal sealed class BoostingRun
             }
         }
 
-        return new BoostedTreesRegressionModel(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains, report);
+        return new BoostedEnsemble(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains);
     }
 
     // At least one row or column, to the nearest.

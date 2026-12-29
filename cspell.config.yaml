@@ -376,6 +376,7 @@ words:
   - logaddexp
   - logdet
   - loggamma
+  - logloss
   - lognorm
   - lognormal
   - logpdf

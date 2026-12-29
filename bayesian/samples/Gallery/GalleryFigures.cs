@@ -58,7 +58,7 @@ internal static class GalleryFigures
     private static (Model Model, Posterior Fit) Fit(double noise, CancellationToken token)
     {
         var model = new Model();
-        var time = Expr.Constant(Enumerable.Range(0, Readings.Length).Select(i => (i - 24.5) / 25).ToArray());
+        double[] time = [.. Enumerable.Range(0, Readings.Length).Select(i => (i - 24.5) / 25)];
         var center = model.Parameter("center", new Normal(0, 2));
         var slope = model.Parameter("slope", new Normal(0, 2));
         var trend = model.Deterministic("trend", center + (slope * time));

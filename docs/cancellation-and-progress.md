@@ -140,16 +140,26 @@ during scoring with one worker. Consider checks within the score only if larger 
 
 #### Preparing permutation blocks
 
-A [regression permutation][permutations] can restrict swaps to rows in the same block. Before the first shuffle,
-`Compare` checks the token and calls `Partition` to group the rows by label. For response permutations,
-`Partition` checks that the predictors in the reduced model have the same values within each block. It also
-compares offsets and trial counts where applicable. Residual permutations skip these comparisons. Neither
-grouping nor validation checks the token.
+A [regression permutation][permutations] can restrict swaps to rows in the same block. Before any worker starts,
+`Compare` checks the token and calls `Partition` to group rows by label. For response permutations, `Partition`
+also checks that the predictors in the reduced model have the same values within each block. It compares offsets
+and trial counts where applicable. Residual permutations skip these comparisons.
 
-Measure the delay during preparation separately from the time to fit the observed model or shuffle the rows.
-Request a stop during grouping and again in a separate run during validation. Count the rows still processed
-and record when preparation ends and when the caller sees the exception. Compare one large block with many
-small blocks. Use the work saved and the cost on uninterrupted calls to decide where a check would help.
+`Partition` currently runs to completion after a stop request. In the [block preparation study][block-study],
+a Gaussian test grouped 262,144 rows into pairs. A request after the first row left 262,143 labels to read and
+131,072 groups to copy. With the trial checks, the call read 255 more labels and copied no groups. The median
+time from the request until the caller caught the exception fell from 40.53 ms to 0.015 ms in this case.
+
+Pass the caller's token into `Partition`. Check before grouping the first row and every 256 rows thereafter.
+Start a new count for validation and check at the same interval. Count rows in the order visited across all blocks.
+Check before examining each group's size and before returning the blocks. If preparation observes cancellation,
+throw `OperationCanceledException` with the caller's token before fitting the observed model or computing its score.
+A copy in progress can finish, even for a single large block.
+
+Keep groups in order of first appearance and rows in their original order within each group. Both orders affect
+seeded shuffles and exact enumeration. All 1,584 uninterrupted calls in the study reproduced the original results.
+The trial checks added 72 bytes per call in the six-row case with one worker. The timings on the shared machine
+could not isolate the cost of a check.
 
 #### Shuffling within blocks
 
@@ -222,15 +232,14 @@ selection of 128 quantities spared the other 127.
 
 #### Bayesian logistic comparisons
 
-[`SampleLogistic`][logistic] passes the token to the sampler. After sampling, it summarizes the probability
-difference between two interventions and computes the mean probability under each intervention. A request
-during this work currently has no effect.
+[`SampleLogistic`][logistic] uses the caller's token for sampling and for the [posterior estimates][cancel-logistic].
+After sampling, it checks the token and passes it to the single-element summary of the paired probability difference
+between the two interventions. The summary uses a central 95% credible interval. The method checks again before
+computing each intervention's mean probability and before returning the result.
 
-Extend cancellation to the remaining calculations. Check the token after sampling and pass it to the summary for
-element zero of the paired difference. Keep the central 95% credible interval. Check before each mean and before
-returning the result. A sort or mean already in progress can finish. If a check observes cancellation, throw
-`OperationCanceledException` with the caller's token and discard the unfinished result. An extra predictor outside
-the checked model should still return an unverified report without sampling.
+A sort or mean already in progress can finish. If a check observes cancellation, the method throws
+`OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
+outside the checked model still gives an unverified report without sampling.
 
 ### Hierarchical clustering
 
@@ -264,6 +273,11 @@ a batch. A display timer can call `Read()` and skip updates. Keep only the lates
 unit. Workers must never wait for the application to display an update or queue messages for a slow reader.
 Counts from different workers can reflect slightly different times. Keep the last counts after a failure or
 cancellation. They may lag the stop.
+
+For a command line tool, read the counts independently of the workers and write progress to standard error.
+Keep standard output for the result. Clear the display before reporting an error or acknowledging Ctrl+C.
+If the command takes time to stop, tell the user it is stopping. Distinguish a command that stopped from one
+that was still running when the wait ended.
 
 ### Recorded Bayesian sampling
 
@@ -359,6 +373,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [permutations]: ../numerics/src/Axiotypic.Statistics.Regression/RegressionPermutationTest.cs
 [refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
 [refinement]: ../numerics/benchmarks/RefitCancellation/Refinement.md
+[block-study]: ../numerics/benchmarks/RefitCancellation/Preparation.md
 [shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
@@ -372,6 +387,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements
 [logistic]: ../causal/src/Axiotypic.Causal.Bayesian/LogisticEstimation.cs
+[cancel-logistic]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#cancel-a-comparison
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [cluster-comparison]: ../numerics/benchmarks/Clustering-performance.md#work-after-a-request

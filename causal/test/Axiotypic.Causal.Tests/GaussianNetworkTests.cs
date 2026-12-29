@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Samples;
+using Axiotypic.Numerics.Conditioning;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Causal;
@@ -57,7 +58,7 @@ public sealed class GaussianNetworkTests
     {
         // Start from the hand-worked moments, so an error in the joint calculation cannot cancel here.
         var expected = s_references[name];
-        var joint = new Joint(expected.Order, expected.Mean, new NumericMatrix<double>(expected.Covariance));
+        var joint = Moments(expected);
         var equations = joint.Regressions(expected.Order);
 
         Assert.Equal(expected.Order, equations.Select(equation => equation.Name));
@@ -125,6 +126,86 @@ public sealed class GaussianNetworkTests
         var known = joint.Given("X", 1);
         AssertClose([2 + 3 * 14 / 10.0], known.Mean);
         Assert.Equal(1 - 9 / 10.0, known.VarianceOf("Y"), Tolerance);
+    }
+
+    // Each row gives the two other variables, in the order of the network: their means, variances and covariance. For
+    // example, M = 4 in the chain is 3 above its mean and has variance 5, so X rises by 2 * 3 / 5 to 2.2.
+    [Theory]
+    [InlineData("Chain", "M", 4, 2.2, 14, 0.2, 1, 0)]
+    [InlineData("Fork", "M", 4, 7, 14, 1, 1, 0)]
+    [InlineData("Fork", "X", 3, 1.8, 7.4, 0.2, 2.8, 0.6)]
+    [InlineData("Collider", "M", 21, 3, 5, 5.0 / 7, 5.0 / 14, -3.0 / 7)]
+    [InlineData("Cancellation", "M", 4, 2.2, 0.8, 0.2, 8.2, -1.2)]
+    public void TheLibraryGivesTheHandWorkedAnswerAfterOneObservation(string name, string observed, double value,
+        double firstMean, double secondMean, double firstVariance, double secondVariance, double covariance)
+    {
+        var joint = Moments(s_references[name]);
+        foreach (var updated in new[] { joint.Observe((observed, value)), joint.Given(observed, value) })
+        {
+            Assert.Equal(joint.Names.Where(other => other != observed), updated.Names);
+            AssertClose([firstMean, secondMean], updated.Mean);
+            AssertClose([[firstVariance, covariance], [covariance, secondVariance]], updated.Covariance);
+        }
+    }
+
+    // The last equation has the form y = Hx + b + e. Its slopes are H, its intercept is b and its error is e.
+    [Theory]
+    [InlineData("Chain", 28, 4, 8.5, 10 / 46.0, 5 / 46.0, 2 / 46.0)]
+    [InlineData("Fork", 15, 4, 7, 0.1, 1.4, 0.2)]
+    [InlineData("Collider", 21, 3, 5, 5.0 / 7, 5.0 / 14, -3.0 / 7)]
+    [InlineData("Cancellation", 9, 1, 4, 1, 4.1, 2)]
+    public void TheLastEquationAndTheJointCovarianceGiveTheSameAnswer(string name, double value,
+        double firstMean, double secondMean, double firstVariance, double secondVariance, double covariance)
+    {
+        var (_, _, order, mean, prior, intercepts, slopes) = s_references[name];
+        var byEquation = GaussianConditioning.Linear(mean.AsSpan(0, 2),
+            new([prior[0][0], prior[0][1], prior[1][0], prior[1][1]], [2, 2]),
+            new(slopes[2], [1, 2]), [intercepts[2]], new([1.0], [1, 1]), [value]);
+        var byCovariance = Moments(s_references[name]).Observe((order[2], value));
+
+        double[][] expected = [[firstVariance, covariance], [covariance, secondVariance]];
+        AssertClose([firstMean, secondMean], byEquation.Mean.ToArray());
+        AssertClose(expected, Matrix.Create(byEquation.Covariance));
+        AssertClose([firstMean, secondMean], byCovariance.Mean);
+        AssertClose(expected, byCovariance.Covariance);
+    }
+
+    [Fact]
+    public void TheOrderOfTwoObservationsDoesNotMatter()
+    {
+        // With M = 21 and X = 1, the rest is 3Y + v = 20, as above.
+        var joint = Moments(s_references["Collider"]);
+        foreach (var known in new[]
+        {
+            joint.Observe(("M", 21), ("X", 1)),
+            joint.Observe(("X", 1), ("M", 21)),
+            joint.Observe(("M", 21)).Observe(("X", 1)),
+            joint.Observe(("X", 1)).Observe(("M", 21)),
+        })
+        {
+            Assert.Equal(["Y"], known.Names);
+            AssertClose([6.2], known.Mean);
+            AssertClose([[0.1]], known.Covariance);
+        }
+    }
+
+    // The errors of X, M and Y are 1, -2 and 3, and the values follow from the equations. The regressions multiply the
+    // densities of the errors, so every network has the same density, although the covariances differ.
+    [Theory]
+    [InlineData("Chain", 2, 1, 8)]
+    [InlineData("Fork", -1, -2, 2)]
+    [InlineData("Collider", 2, 5, 16)]
+    [InlineData("Cancellation", 2, 1, -4)]
+    public void TheJointDensityIsTheProductOfTheRegressionDensities(string name, double first, double second, double third)
+    {
+        var joint = Moments(s_references[name]);
+        var covariance = joint.Covariance.AsReadOnlyTensorSpan();
+        double[] values = [first, second, third];
+        var result = GaussianConditioning.Joint(joint.Mean, covariance, covariance, joint.Mean, covariance, values);
+
+        Assert.Equal(-(3 * Math.Log(2 * Math.PI) + 1 + 4 + 9) / 2, result.LogDensity, Tolerance);
+        AssertClose(values, result.Mean.ToArray());
+        AssertClose([[0, 0, 0], [0, 0, 0], [0, 0, 0]], Matrix.Create(result.Covariance));
     }
 
     [Fact]
@@ -212,8 +293,7 @@ public sealed class GaussianNetworkTests
         const int Count = 262_144;
         var expected = s_references[name];
         var draws = expected.Network.Draw(Count, expected.Seed);
-        var joint = new Joint(expected.Order, expected.Mean, new NumericMatrix<double>(expected.Covariance));
-        var (mean, covariance) = joint.LargestErrors(draws);
+        var (mean, covariance) = Moments(expected).LargestErrors(draws);
 
         Assert.All(draws, values => Assert.Equal(Count, values.Length));
         Assert.True(mean < 0.02, $"Seed {expected.Seed} gave a mean error of {mean}.");
@@ -224,6 +304,9 @@ public sealed class GaussianNetworkTests
         Assert.All(draws, (values, i) => Assert.True(values.AsSpan().SequenceEqual(replay[i])));
         Assert.NotEqual(draws[0][0], expected.Network.Draw(1, expected.Seed + 100)[0][0]);
     }
+
+    private static Joint Moments(Reference reference) =>
+        new(reference.Order, reference.Mean, new NumericMatrix<double>(reference.Covariance));
 
     private static void AssertClose(double[] expected, double[] actual)
     {

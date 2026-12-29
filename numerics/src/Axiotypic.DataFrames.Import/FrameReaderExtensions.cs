@@ -8,7 +8,9 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames.Import;
 
 /// <summary>Reads the current result set once, starting before the first record. The caller owns the reader.</summary>
-/// <remarks>Binding and provider errors stop the read. No method advances to the next result set.</remarks>
+/// <remarks>Binding and provider errors stop the read. A schema that does not fit the reader, or a reader wider than the
+/// column limit, throws <see cref="ArgumentException"/> before the first row. Input beyond the record limit throws
+/// <see cref="InvalidOperationException"/>. No method advances to the next result set.</remarks>
 public static class FrameReaderExtensions
 {
     /// <summary>Stops at the first invalid field in the current result set. Leaves the reader open.</summary>

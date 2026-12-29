@@ -46,13 +46,12 @@ let tutoring (successes: int[]) (trials: int[]) flexible =
     let slope = coefficient "slope"
     let treatment = coefficient "treatment"
     let interaction = coefficient "interaction"
-    let zero = Expr.Constant(0.0)
-    let bend = if flexible then coefficient "bend" else zero
+    let bend = if flexible then coefficient "bend" else Expr.Zero
 
     let rates =
         Array.init 6 (fun i ->
             let x = float (i / 2 - 1)
-            let baseline = intercept + slope * x + (if x = 0.0 then bend else zero)
+            let baseline = intercept + slope * x + (if x = 0.0 then bend else Expr.Zero)
             Functions.Logistic(baseline + (treatment + interaction * x) * float (i % 2)))
 
     let q = model.Deterministic("q", Functions.Concat(rates))

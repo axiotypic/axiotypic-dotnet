@@ -20,5 +20,7 @@ public sealed class CoefficientReference
     public object? Value { get; }
 
     /// <summary>Gets how to interpret the zero of the encoded input.</summary>
+    /// <remarks>Long names and keys are shortened and control characters escaped.
+    /// The original key stays in <see cref="Value"/>.</remarks>
     public string Description { get; }
 }
