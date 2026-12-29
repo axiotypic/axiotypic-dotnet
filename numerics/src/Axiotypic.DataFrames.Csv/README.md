@@ -1,8 +1,15 @@
 # Axiotypic.DataFrames.Csv
 
-Read and write UTF-8 CSV with the [import schema](../Axiotypic.DataFrames.Import/README.md).
-Add a project reference to [Axiotypic.DataFrames.Csv.csproj](Axiotypic.DataFrames.Csv.csproj)
-to try the draft API. This project does not publish a package.
+Read and write UTF-8 CSV with the [import schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Import/README.md).
+This package brings in `Axiotypic.DataFrames.Import`, so the same schema can also read records and query results.
+
+```shell
+dotnet add package Axiotypic.DataFrames.Csv
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app) shows how.
 
 ## Read, check and write the accepted rows
 
@@ -84,13 +91,12 @@ let run (ct: CancellationToken) =
   column clears the list. Compare the decoded field exactly, even if quoted. By default, both an empty string
   and `NA` are text. A missing token uses the field's NA value or explicit rule such as `hours.NullAs(double.NaN)`.
   A required field without a rule rejects the row.
-- Use `CsvOptions.Invariant` for comma-separated invariant numbers. To read decimal commas, for example,
-  set `Delimiter` to `';'` and `Culture` to `CultureInfo.GetCultureInfo("fr-FR")`. Decimal fields accept a sign,
-  integer digits, an optional decimal separator and digits, and an optional signed exponent after `e` or `E`.
-  As for other numbers in .NET, a hyphen is a minus sign even if the culture writes another dash, such as U+2212.
-  It is not one if the culture's sign also has a direction mark, as in Arabic.
-  Thousands separators are invalid. The [exact decimal check](../../../docs/data-frames-decimal.md#read-exact-values)
-  accepts `10e-29` and rejects `1e-29`. Declare a token explicitly to read missing floating-point values as NaN.
+- Use `CsvOptions.Invariant` for comma-separated invariant numbers. To read decimal commas, for example, set `Delimiter`
+  to `';'` and `Culture` to `CultureInfo.GetCultureInfo("fr-FR")`. Decimal fields accept a sign, integer digits, an
+  optional decimal separator and digits, and an optional signed exponent after `e` or `E`. As for other numbers in .NET,
+  a hyphen is a minus sign even if the culture writes another dash, such as U+2212. It is not one if the culture's sign
+  also has a direction mark, as in Arabic. Thousands separators are invalid. The [exact decimal check][decimals] accepts
+  `10e-29` and rejects `1e-29`. Declare a token explicitly to read missing floating-point values as NaN.
 - Use the .NET round-trip format (`O`) for `DateTime` and `DateTimeOffset`. A `DateTime` is UTC or unspecified.
   A `DateTimeOffset` needs `Z` or a signed offset such as `+05:30`. Convert local times before export.
   `DateTime64` uses its ISO parser, which treats an absent offset as UTC and rounds down to milliseconds.
@@ -118,6 +124,10 @@ empty field. There is no comment syntax. Inside a quoted field, double a quote t
 invalid UTF-8, absent header, I/O error or cancellation aborts the import. A caller owns the stream even on failure.
 Both synchronous and asynchronous calls work without seeking.
 
+A schema that does not fit the header throws `ArgumentException`. A broken quote, invalid UTF-8, an absent or overlong
+header and input beyond the column or byte limit throw `InvalidDataException`. Input beyond the record limit throws
+`InvalidOperationException`, as it does for records and database readers.
+
 `CsvOptions.MaxBytes` defaults to 1 GiB, including the header, escapes and line endings. `CsvOptions.Limits`
 defaults to 10 million data records including rejected ones, 4,096 columns, 1,048,576 UTF-16 code units per decoded
 field and 32 saved issues. The reader discards excess field text while scanning to the end of the field. An
@@ -127,8 +137,8 @@ limit violation stops the read. When issue samples run out, `CountsByReason` sti
 ## Read in batches
 
 Use `Csv.ReadBatchesAsync(stream, schema, 1024, options, ct)` to read up to 1,024 rows at a time.
-The [C# and F# examples](../../../learning/samples/ScoreBatches/README.md) apply one fitted predictor
-to every batch. Each frame owns its arrays. A header with no data yields no frames. A missing header fails.
+The [C# and F# examples][batches] apply one fitted predictor to every batch. Each frame owns its arrays. A header with
+no data yields no frames. A missing header fails.
 
 The parser reads the header once. Byte and row limits, record indices and line numbers span the entire file.
 The first invalid record stops enumeration. An error or cancellation discards the unfinished batch.
@@ -151,3 +161,6 @@ wide row in several blocks. A failed or canceled write can leave an incomplete r
 
 The writer does not change text that a spreadsheet reads as a formula, such as text that starts with `=`, `+`, `-` or
 `@`. If the text comes from other people, check it before you open the file in a spreadsheet.
+
+[batches]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ScoreBatches/README.md
+[decimals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-decimal.md#read-exact-values

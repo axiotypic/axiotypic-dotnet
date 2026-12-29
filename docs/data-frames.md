@@ -5,10 +5,10 @@
 
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Import project](../numerics/src/Axiotypic.DataFrames.Import/README.md) has a draft API for importing records
-and database results. The [CSV adapter](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same
-draft schema. The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports
-feature preparation, ridge regression and prediction from a saved fit.
+The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
+The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
+The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
+preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -72,7 +72,7 @@ when first asked for its values. A binding itself shares the series. Bind again 
 Use `frame.Column<double>("hours")` for one calculation. For repeated work, name each requirement once. A column
 reference says what to look for. It holds no data, so another frame can supply the same column in another position.
 The next examples start afresh and share these declarations. For `NullAs` and the import methods, reference
-the [Data project](../numerics/src/Axiotypic.DataFrames.Import/README.md) and open `Axiotypic.DataFrames.Import`.
+the [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) and open `Axiotypic.DataFrames.Import`.
 
 ```csharp
 var caseId = Col.Named<string>("case");
@@ -102,7 +102,7 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 | `ColumnRef<T>` from `Col.Named<T>` | An immutable name and supported series type. Reject a blank name or an unsupported type at construction. |
 | `frame.Column(reference)` | Return an `IReadOnlySeries<T>`. Check the name with ordinal, case-sensitive equality, then check the type. Never convert. |
 | `frame.Column<T>(index)` | Use a zero-based position for unnamed or repeated columns. Give the result a unique name before saving a recipe. |
-| `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. The Data importer also uses the source bindings, conversions and missing rules on its fields. |
+| `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. The importer also uses the source bindings, conversions and missing rules on its fields. |
 | `frame.Bind(schema)` | Resolve the fields once. `binding.Column(hours)` returns the original typed series. |
 | `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` scans each column for missing, present and distinct present counts. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
@@ -135,7 +135,7 @@ let readVisits (command: System.Data.Common.DbCommand) (ct: System.Threading.Can
 
 ### Read and write CSV
 
-Reference the [CSV project](../numerics/src/Axiotypic.DataFrames.Csv/README.md) and import
+Reference the [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) and import
 `Axiotypic.DataFrames.Csv`. The same schema describes the input and output files.
 Here `stream` and `output` are separate streams owned by the caller.
 
