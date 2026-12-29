@@ -69,8 +69,27 @@ public sealed class ProcessTests
     [Theory]
     [InlineData(PosixSignal.SIGINT)]
     [InlineData(PosixSignal.SIGTERM)]
-    public async Task A_command_that_is_busy_when_two_signals_come_still_has_its_time(PosixSignal signal) =>
-        Assert.Equal((3, "finished", ""), await RunAsync("block", signal));
+    public async Task A_command_that_is_busy_when_two_signals_come_still_has_its_time(PosixSignal signal)
+    {
+        using var tool = Start(WithSignal("block", signal));
+        var token = TestContext.Current.CancellationToken;
+        string? notice;
+        try
+        {
+            // Let the command finish only after the runner has reported that it is stopping.
+            notice = await tool.StandardError.ReadLineAsync(token).AsTask().WaitAsync(s_limit, token);
+            await tool.StandardInput.WriteLineAsync("finish".AsMemory(), token);
+        }
+        catch
+        {
+            tool.Kill();
+            throw;
+        }
+
+        Assert.Equal((3, ""), await EndAsync(tool));
+        Assert.Equal("Canceling. Waiting up to 20 seconds for the command to stop.", notice);
+        Assert.Equal("finished", await tool.StandardOutput.ReadLineAsync(token));
+    }
 
     [Theory]
     [InlineData("--stop")]
@@ -157,10 +176,13 @@ public sealed class ProcessTests
         return bytes.ToArray();
     }
 
-    private static Task<(int ExitCode, string Output, string Error)> RunAsync(string command, PosixSignal signal)
+    private static Task<(int ExitCode, string Output, string Error)> RunAsync(string command, PosixSignal signal) =>
+        RunAsync(WithSignal(command, signal));
+
+    private static string[] WithSignal(string command, PosixSignal signal)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows() && signal == PosixSignal.SIGTERM, "Windows sends this only when it shuts down.");
-        return RunAsync(command, $"{signal}");
+        return [command, $"{signal}"];
     }
 
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args)
@@ -177,6 +199,7 @@ public sealed class ProcessTests
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
         {
+            RedirectStandardInput = args is ["block", ..],
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // On Windows this gives it a console of its own.
