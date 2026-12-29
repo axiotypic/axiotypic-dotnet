@@ -106,13 +106,13 @@ Before fitting the first tree, the trainer sorts sampled values to choose cut po
 blocks of rows using those cut points. [BinnedColumn][bins] can run either loop serially, even when the caller
 allows several workers.
 
-Check the existing token before each column and each chunk of rows in the serial loops. In separate
-[trials on 65,536 rows][tree-study], a request during the first sort let all 12 sorts finish. A request during
-the first encoding chunk let all 20 chunks finish. With the proposed checks, only the current unit finished
-in each case. A sort already in progress can still delay a stop.
+The serial loops check the token before each column sort and each chunk of rows. In [fits on 65,536 rows][tree-study]
+with one worker, a request during the first sort spared the remaining 11 sorts. A separate request in the first
+chunk spared the remaining 19 chunks. These checks also apply when a small input makes the trainer use one
+worker despite a higher limit.
 
-Keep the parallel loops and worker limits unchanged. With four workers, the existing checks let one sort and
-at most two chunks finish in the respective trials. A caller's scoring function can still delay a stop.
+A sort or chunk already in progress can finish. In a parallel loop, another worker may already have started
+the next one. The trainer also waits for a caller's scoring function to return.
 
 ### Regression fits and refits
 
@@ -129,12 +129,30 @@ the probability. The call waits for active workers and throws without returning 
 
 In the [refit study][refit-study], one Gaussian permutation worker took a median 15.1 microseconds to exit after
 a request just before evaluation and 2.11 ms after a request inside the solve. The [least-squares solver][least-squares]
-first solves with the QR factors, then uses the errors in the fit to refine the coefficients. Test a check
-between those steps. Measure the work it saves and its cost on uninterrupted calls before deciding whether
-to change the shared solver.
+first solves with the QR factors, then uses the errors in the fit to refine the coefficients. In a
+[second trial][refinement], the worker requested cancellation immediately after the initial solve. Adding
+a check there cut the median wait for that worker to exit from 2.10 ms to 0.019 ms. A request just inside
+refinement still had to wait for refinement and evaluation of the fitted rows.
 
-The count statistic reuses a fitted model. It took a median 0.33 ms to stop during scoring with one worker.
-Consider checks within the score only if larger inputs show a material delay.
+Keep the shared solver unchanged until we know how often applications wait at this point and what the check
+costs on uninterrupted solves. The count statistic reuses a fitted model. It took a median 0.33 ms to stop
+during scoring with one worker. Consider checks within the score only if larger inputs show a material delay.
+
+#### Shuffling within blocks
+
+A [regression permutation][permutations] can restrict swaps to rows in the same block. The shuffle passes
+the position within each block to [`CheckRow`][row-check], which checks the token at multiples of 256.
+A block of 256 rows uses positions 1 through 255. If every block has at most 256 rows, the worker can finish
+the entire shuffle before it checks again.
+
+The proposed change counts swaps across blocks within each permutation. Check before every 256th swap
+and keep the check before evaluating the statistic. Preserve the order of swaps, the random draws and the
+order in which an exact test visits permutations.
+
+The [Gaussian model][permutation-case] in this trial had 65,536 rows in 256 consecutive blocks of 256. Each
+block takes 255 swaps, or 65,280 in all. With one worker, seed 17 and a budget of eight permutations, a request after
+the first swap left 65,279 more swaps with the current loop. A temporary counter across blocks let the worker finish 254
+more swaps before it stopped. These counts measure work. They do not predict the time to stop.
 
 ### Search and rendering
 
@@ -160,52 +178,59 @@ call, the last loop body exited after 0.18 ms. More checks inside the fit cannot
 exit. Report time spent waiting for a worker to start separately. Where possible, compare elapsed time with
 thread CPU time. The difference can include time blocked, runtime pauses and time waiting to run.
 
-## Proposed cancellation overloads
+## Cancellation overloads
 
-The following three operations have no token overload. Each proposed synchronous overload should share the
-existing implementation. Check before expensive setup and before returning a result. Throw with the caller's
-token on cancellation. Avoid a task or a progress event per scalar.
-
-The studies used temporary checks on shared machines. Their timings apply to the measured inputs. Judge a
-check by the work it saves and measure its cost on uninterrupted runs.
+These synchronous overloads share the calculation with the original calls. They check the caller's token
+before expensive setup and before returning a result. A stop throws `OperationCanceledException` with that
+token. The measurements below apply to the inputs in each study.
 
 ### Posterior summaries
 
-Give callers of [`DrawSet.Summary`][summary] and [`VariableDraws.Summaries`][variables] a way to cancel the
-whole table. Check before shared setup and between quantities. In the [summary study][summary-study], stopping
-in the first of 128 quantities spared the other 127. With the same number of draws in a single quantity,
-waiting for the next row saved no work.
+[`DrawSet.Summary`][summary] and [`VariableDraws.Summaries`][variables] accept a token for the
+[whole table][summary-calls]. They check before shared setup and between quantities. In the
+[summary study][summary-study], stopping in the first of 128 quantities spared the other 127.
+With the same number of draws in one quantity, waiting for the next row saved no work.
 
-Within one quantity, check after copying draws and after the first chain diagnostics, around the rank sort,
-between the tail, score and folded calculations and before intervals. A request as the first chain diagnostics
-began took a median 23.21 ms to reach the caller with row checks alone and 0.88 ms with checks inside the row.
-For weighted draws, check after computing effective sample size and around the interval sort. An active sort
-can finish. Keep the order, weights and interval rules unchanged and never return a partial table.
+Within a quantity the calculation checks after copying draws and after the first chain diagnostics, around the rank
+sort, between the tail, score and folded calculations and before intervals. In the trial, a request as the first chain
+diagnostics began took a median 23.21 ms to reach the caller with row checks alone and 0.88 ms with checks inside the
+row. For weighted draws the calculation checks after computing effective sample size and around the interval sort. A
+sort already in progress can finish. The caller gets the complete table or an exception.
+
+#### Selected quantities and single elements
+
+[`Summary` on a sequence of selected quantities][selected] and `VariableDraws.Summary` for one element use
+the same calculations but do not accept a token. Even a call for one element must read all its draws.
+Extend both calls to pass the token through the checks within each quantity and check again before returning.
+
+For a selection, check before reading the sequence, before requesting another element and before preparing buffers for a
+different set of draws. Keep the caller's order and repetitions. Use each source's own chain lengths and weights. An
+iterator already fetching an element can delay a stop. Dispose it on cancellation and discard the unfinished table.
 
 ### Hierarchical clustering
 
-For [`HierarchicalClustering.Fit`][clustering], check before allocating distances and between blocks of rows.
-In the [clustering study][cluster-study], waiting for the next merge took a median 30.00 ms on 2,048 rows
-with 64 features. For each pair of rows, call the earlier row the left row. Checking every 128 left rows
-within a block of right rows cut that wait to 0.46 ms. For `FromDistances`, check between chunks while copying
-and validating the caller's distances. The trial used 262,144 doubles per chunk (2 MiB).
+[`HierarchicalClustering.Fit`][clustering] checks before allocating distances and between blocks of pairs. The scalar
+loop limits each block by the number of values in a row. For each pair, call the earlier row the left row. The
+vectorized loop also checks every 128 left rows within a block of right rows. In the [clustering study][cluster-study],
+this cut the median wait during distance construction from 30.00 ms to 0.46 ms on 2,048 rows with 64 features.
+`FromDistances` works on a private copy. It checks every 262,144 doubles (2 MiB) during copying and validation.
 
-On both paths, check before each merge and during long searches for mutual nearest neighbors. One input
-needed 2,048 scans before its first merge. Checking every 32 unsuccessful scans cut the median delay from
-4.34 ms to 0.07 ms with precomputed distances. Let each merge update finish and check before final ordering.
-Keep tie choices and leaf order unchanged. Never modify the caller's distances or return a partial tree.
+Both calls check before each merge, after every 32 unsuccessful scans for mutual nearest neighbors and
+before ordering the leaves. In the [comparison of the overloads][cluster-comparison], one search needed
+2,048 scans before its first merge. A request just before scan 33 spared 1,984 scans and every merge.
+A merge update already in progress can finish. Neither call returns a partial tree.
 
 ### Differential equation solvers
 
-For both scalar and vector [`Ode.Solve`][ode] calls, check after every attempt, including a rejected step.
+Both scalar and vector [`Ode.Solve`][ode] calls check after every attempt, including a rejected step.
 An adaptive solver can retry without advancing time. In the [RK45 trial][ode-study], a request in the first
 retry allowed 23 more derivative calls with checks only after acceptance. Checking after each attempt allowed
 five. Checking before each evaluation prevented all later calls.
 
-Check before the initial derivative and each later derivative or event call, including calls that locate a
-crossing within a step. Only the caller can interrupt a function already running. It can check the same token
-inside that function. Preserve step and evaluation limits, numerical failure statuses and event handling.
-Report a caller's stop by throwing `OperationCanceledException` with the caller's token.
+The solver checks before the initial derivative and each later derivative or event call, including calls that
+locate a crossing within a step. In the [comparison of the public overloads][ode-comparison], no later
+callback started after a request. A function already running can [check the same token][ode-calls] itself.
+The solver reports numerical failures and exhausted limits through its usual statuses.
 
 ## Progress while work runs
 
@@ -302,12 +327,15 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [subtract]: ../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs
 [prediction-study]: ../learning/benchmarks/Cancellation/README.md#a-single-low-noise-prediction
 [bins]: ../learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs
-[tree-study]: ../learning/benchmarks/Cancellation/README.md#requests-during-specific-operations
+[tree-study]: ../learning/benchmarks/Cancellation/Preparation.md#work-after-a-request
 [projection]: ../learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs
 [bootstrap]: ../numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
 [mixed]: ../numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
 [permutations]: ../numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
 [refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
+[refinement]: ../numerics/benchmarks/RefitCancellation/Refinement.md
+[permutation-case]: ../numerics/benchmarks/RefitCancellation/Cases.cs
+[row-check]: ../numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
@@ -315,10 +343,15 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
 [summary]: ../bayesian/src/Axiotypic.Bayesian/DrawSet.cs
 [variables]: ../bayesian/src/Axiotypic.Bayesian/VariableDraws.cs
+[summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table
+[selected]: ../bayesian/src/Axiotypic.Bayesian/SummaryExtensions.cs
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [clustering]: ../numerics/src/Axiotypic.Numerics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
+[cluster-comparison]: ../numerics/benchmarks/Clustering-performance.md#work-after-a-request
 [ode]: ../numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
+[ode-calls]: ../numerics/Differential-equations.md#cancel-a-solve
+[ode-comparison]: ../numerics/benchmarks/Differential-equations-performance.md#public-token-overloads
 [ode-study]: ../numerics/benchmarks/Differential-equations-performance.md#cancellation-during-a-solve
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
