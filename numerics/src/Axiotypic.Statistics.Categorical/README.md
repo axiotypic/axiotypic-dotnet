@@ -8,8 +8,8 @@ plan, hierarchy, support and any log offset. The examples below use the syntheti
 ## C#
 
 ```csharp
-using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
 var a = TableAxis.Create<int>("rollover", [0, 1]);
@@ -24,7 +24,7 @@ var options = new LogLinearOptions
     Counts = new CountFitOptions { RankTolerance = 1e-13 }
 };
 
-var result = LogLinear.Fit(spec, options, cancellationToken);
+var result = LogLinear.Fit(spec, options, CancellationToken.None);
 if (result is TableFitResult.Regular ok)
 {
     var severe = ok.Fit.ConditionalProbabilities(c, "severe");
@@ -40,8 +40,9 @@ else if (result is TableFitResult.Failure failure)
 
 ```fsharp
 open System
-open Axiotypic.Statistics.Modeling.Tables
+open System.Threading
 open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling.Tables
 open Axiotypic.Statistics.Regression
 
 let a = TableAxis.Create("rollover", [| 0; 1 |])
@@ -53,9 +54,12 @@ let terms = GeneratorSet.Maximal(Generator.Of(a, c), Generator.Of(b, c))
 let spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))
 let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13), Coding = CodingOptions.Sum)
 
-match LogLinear.Fit(spec, options, cancellationToken) with
-| :? TableFitResult.Regular as ok -> Ok (ok.Fit.ConditionalProbabilities(c, "severe"))
-| other -> Error other
+match LogLinear.Fit(spec, options, CancellationToken.None) with
+| :? TableFitResult.Regular as ok ->
+    let severe = ok.Fit.ConditionalProbabilities(c, "severe")
+    Console.WriteLine(String.Join(", ", severe))
+| :? TableFitResult.Failure as failure -> Console.WriteLine(failure.Error)
+| _ -> failwith "Unexpected table fit result"
 ```
 
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the

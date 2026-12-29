@@ -9,6 +9,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// The exponential distribution, for the time until the next event if events come at a constant average rate and
 /// independently. It is the gamma distribution with a shape of one.
 /// </summary>
+/// <remarks>
+/// Keep time and rate in matching units. At three arrivals per hour the mean wait is 1/3 hour, or 20 minutes. The
+/// probability of waiting more than t hours is exp(−3t).
+/// </remarks>
 public sealed class ExponentialDistribution : ContinuousDistribution
 {
     /// <summary>Initializes an exponential distribution from its rate.</summary>

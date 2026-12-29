@@ -27,12 +27,13 @@ public static partial class Stats
     /// <para>
     /// The result is from -1 to 1 and measures how close the pairs lie to the line y = x. Apart from rounding, it is 1
     /// only if both values of every pair are the same. The Pearson correlation is also 1 if one sequence is higher than
-    /// the other by the same amount in every pair, or is twice the other. This one is never further from zero than that.
+    /// the other by the same amount in every pair, or is twice the other. The magnitude of Lin's coefficient cannot
+    /// exceed that of Pearson's when both are defined.
     /// </para>
     /// <para>
     /// The variances and the covariance have the number of pairs n as their divisor, as in
-    /// <see href="https://doi.org/10.2307/2532051">Lin (1989)</see>. A program that divides by n - 1 gives a result a
-    /// little further from zero, unless the two means are the same.
+    /// <see href="https://doi.org/10.2307/2532051">Lin (1989)</see>. Dividing by n - 1 can increase the magnitude
+    /// when the two means differ.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing or infinite, or if every value of both sequences is the same number. If
@@ -49,6 +50,17 @@ public static partial class Stats
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] first = [1, 2, 3];
+    /// double[] second = [2, 3, 4];
+    /// double trend = Stats.PearsonCorrelation(first, second);        // 1
+    /// double agreement = Stats.ConcordanceCorrelation(first, second); // 4/7 ≈ 0.57
+    /// </code>
+    /// The second instrument always reads one unit higher. Both track the same changes, but their readings differ.
+    /// </example>
     public static TResult ConcordanceCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>

@@ -245,10 +245,10 @@ public readonly partial struct AsciiChar
     {
         return format switch
         {
-            "" => default,
+            "" or "G" or "g" => default,
             "L" or "l" => 'L',
             "U" or "u" => 'U',
-            _ => ThrowHelper.ThrowFormatException<char>("Expected an empty format, L, l, U or u.")
+            _ => ThrowHelper.ThrowFormatException<char>("Expected an empty format, G, g, L, l, U or u.")
         };
     }
 
@@ -264,8 +264,8 @@ public readonly partial struct AsciiChar
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
@@ -289,8 +289,8 @@ public readonly partial struct AsciiChar
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
@@ -310,8 +310,8 @@ public readonly partial struct AsciiChar
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
