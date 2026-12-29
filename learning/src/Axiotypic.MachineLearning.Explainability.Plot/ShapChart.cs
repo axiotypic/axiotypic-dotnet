@@ -13,7 +13,8 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// <remarks>
 /// Use <see cref="Layout"/> to draw the chart, <see cref="ToString"/> for a plain text description
 /// or a content writer to include the chart in a report. Labels are formatted for display. Read the
-/// steps or series on the chart for the values before label rounding.
+/// steps or series on the chart for the values before label rounding. Both keep the original input
+/// names. The chart escapes line breaks and backslashes in labels so each fits on a single line.
 /// </remarks>
 public abstract class ShapChart : IContentSource
 {
@@ -32,15 +33,39 @@ public abstract class ShapChart : IContentSource
     }
 
     /// <summary>The underlying Plot figure for inspecting layers or choosing a page size and text style.</summary>
-    /// <remarks>Use the chart's <see cref="Layout"/> to size the page automatically for its labels.</remarks>
+    /// <remarks>The figure has a fixed default page size. Use the chart's <see cref="Layout"/> to
+    /// measure its labels and allow extra room for long names or many inputs.</remarks>
     public Figure Figure { get; }
 
     /// <summary>Measures the labels and draws the chart with the default Plot fonts and invariant number formatting.</summary>
     /// <returns>A layout sized for the title, axis and labeled rows. Reuse it to write the same chart several times.</returns>
     /// <remarks>
-    /// For example, <c>chart.Layout().WriteSvg(stream)</c> writes an SVG and leaves the stream open.
-    /// The page grows wider for long labels and taller as the number of rows increases.
+    /// <c>layout.WriteSvg(stream)</c> writes the drawing, including the text outlines, and leaves
+    /// the stream open. When embedding multiple SVGs inline on one page, give each one a different
+    /// identifier prefix, for example <c>layout.WriteSvg(stream, "age-")</c>.
     /// </remarks>
+    /// <example>
+    /// Explain the probability of class 1 and save the first query's waterfall. The chart
+    /// labels the reference mean and prediction as percentages and the change in percentage
+    /// points. Creating the file replaces any previous file at this path.
+    /// <code language="csharp">
+    /// using System.IO;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    /// using Axiotypic.MachineLearning.Explainability.Plot;
+    ///
+    /// var training = Tensor.Create&lt;double&gt;([0, 1, 2, 3], [4, 1]);
+    /// var query = Tensor.Create&lt;double&gt;([3], [1, 1]);
+    /// var model = Classifiers.Logistic(penalty: 1).Fit(training, [0, 0, 1, 1]);
+    /// var result = Shap.ExactBinary(model, training, query, ShapOutput.Probability);
+    /// var plots = ShapPlot.FromDense(result, ["Practice sessions"], "Training rows");
+    /// var chart = plots.Waterfall(0);
+    /// var layout = chart.Layout();
+    /// using var file = File.Create("practice.svg");
+    /// layout.WriteSvg(file);
+    /// </code>
+    /// </example>
     /// <exception cref="PlotException">The figure cannot be prepared or the labels do not fit.</exception>
     /// <exception cref="OverflowException">A drawing coordinate exceeds the range of a double.</exception>
     public PlotLayout Layout()
@@ -60,9 +85,10 @@ public abstract class ShapChart : IContentSource
     /// <param name="options">Culture and display limits for the tables. The row limit applies to each table.</param>
     /// <returns>One image block with the title, description, data tables and a source for the SVG.</returns>
     /// <remarks>
-    /// Only a writer that requests the image calls <see cref="Layout"/>. For example,
+    /// The chart waits until a writer requests the image to call <see cref="Layout"/>. For example,
     /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
-    /// Limiting the table rows leaves all the marks in the chart.
+    /// <see cref="ContentOptions.MaxRows"/> limits each table separately and leaves every mark in
+    /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.Waterfall"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="PlotException">The figure cannot be prepared.</exception>
@@ -78,6 +104,8 @@ public abstract class ShapChart : IContentSource
 
     /// <summary>Describes the chart in plain text without laying it out.</summary>
     /// <returns>The title and description, or the title and any problems found while preparing the figure.</returns>
+    /// <remarks>The description lists the axis and row labels. A distribution's labels give the mean
+    /// magnitudes. For individual signed changes, read <see cref="ShapSeries.Values"/>.</remarks>
     public override string ToString() => Figure.ToString();
 
     private protected static Axis Horizontal(double min, double max, string title)
