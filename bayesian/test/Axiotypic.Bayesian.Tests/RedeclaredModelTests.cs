@@ -506,7 +506,7 @@ public class RedeclaredModelTests
 
         // A model can add names to draws that had none.
         var named = Sites(["Leeds", "York"]).PredictExpectedResponse(Reload(Fit(Sites(null))), Token);
-        Assert.Equal(["double[Leeds]", "double[York]"], named["double"].Summaries().Select(summary => summary.Name));
+        Assert.Equal(["double[Leeds]", "double[York]"], named["double"].Summaries(Token).Select(summary => summary.Name));
 
         static Model Sites(string[]? names)
         {

@@ -9,6 +9,7 @@
 open System
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Numerics.Distributions
 
 // Each input can vary by row. The density and generator receive them in the same order.
@@ -51,21 +52,33 @@ let model =
 let prior = model.SamplePrior(20_000, seed = 1UL)
 let fit = model.Sample(NutsOptions(2UL, Chains = 4, Warmup = 500, Draws = 1000))
 let highest = fit.Summary() |> Seq.map _.RankNormalizedRHat |> Seq.max
-printfn "%d divergences, highest rank-normalized R-hat %.3f" fit.Divergences highest
-printfn "Prior mean noise SD %.4f" (prior["noise"].Summary().Mean)
-printfn "Posterior mean noise SD %.4f" (fit["noise"].Summary().Mean)
 
 // The expected error is the bias. A single future reading also has measurement noise.
 let expected = model.PredictExpectedResponse(fit).["next"].Summary()
 let simulated = model.Simulate(fit, seed = 3UL).["next"].Summary()
-printfn "Prediction       mean       SD"
-printfn "Expected     %8.4f %8.4f" expected.Mean expected.StandardDeviation
-printfn "Simulated    %8.4f %8.4f" simulated.Mean simulated.StandardDeviation
 
 // Keep every normalizing constant in gaussian so that each held-out reading gets its full log density.
 let loo = model.LogLikelihood(fit, "errors").Loo()
-printfn "Reading    error    LOO log score"
-for row in loo.Pointwise do
-    printfn "%7d %8.2f %16.4f" (row.Unit + 1) errors[row.Unit] row.Elpd
 
-printfn "Total LOO log score %.4f, warnings %d" loo.Elpd loo.WarningCount
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Divergences} divergences, highest rank-normalized R-hat {highest:F3}"
+    page.WriteTable(
+        [ "Prior", prior["noise"].Summary(); "Posterior", fit["noise"].Summary() ],
+        ContentColumn("Stage", fun (stage, _) -> stage),
+        ContentColumn("Mean noise SD", (fun (_, row) -> row.Mean), Format = "F4")
+    )
+    page.WriteTable(
+        [ "Expected", expected; "Simulated", simulated ],
+        ContentColumn("Prediction", fun (label, _) -> label),
+        ContentColumn("Mean", (fun (_, row) -> row.Mean), Format = "F4"),
+        ContentColumn("SD", (fun (_, row) -> row.StandardDeviation), Format = "F4")
+    )
+    page.WriteTable(
+        loo.Pointwise,
+        ContentColumn("Reading", fun row -> box (row.Unit + 1)),
+        ContentColumn("Error", (fun row -> errors[row.Unit]), Format = "F2"),
+        ContentColumn("LOO log score", _.Elpd, Format = "F4")
+    )
+    page.WriteLineFormat $"Total LOO log score: {loo.Elpd:F4}"
+    page.WriteLineFormat $"Warnings: {loo.WarningCount}"

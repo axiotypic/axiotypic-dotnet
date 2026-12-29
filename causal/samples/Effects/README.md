@@ -14,8 +14,8 @@ dotnet run --file causal/samples/Effects/Effects.cs -c Release --
 dotnet fsi causal/samples/Effects/Effects.fsx
 ```
 
-Each program checks both fits and the sampling diagnostics before it prints the estimates and writes two
-SVG files to `artifacts/causal`. To choose another directory, pass its path after `--` in the C# command or
+Each program checks both fits and the sampling diagnostics before it writes two SVG files to `artifacts/causal`
+and prints a description of each. To choose another directory, pass its path after `--` in the C# command or
 after the script name in the F# command.
 
 ## Read the figures

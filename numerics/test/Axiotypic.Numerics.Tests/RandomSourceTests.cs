@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
@@ -102,6 +103,10 @@ public sealed class RandomSourceTests
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextUInt32());
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextDouble());
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextSingle());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextUInt64());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextUInt32());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextDouble());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextSingle());
 
             void Check<T>(Action<IRandomSource, T[]> fill, Func<IRandomSource, T> next)
             {
@@ -123,6 +128,29 @@ public sealed class RandomSourceTests
                 Assert.Equal(expected, values);
                 AssertSameStream(single, bulk);
             }
+        }
+    }
+
+    [Fact]
+    public void Fill_DenseTensorUsesOnlyTheRequestedSliceEvenAtHighRank()
+    {
+        foreach (var rank in new[] { 3, 33 })
+        {
+            var shape = Enumerable.Repeat((nint)1, rank).ToArray();
+            shape[^2] = 3;
+            shape[^1] = 5;
+            var actual = new double[17];
+            var expected = new double[17];
+            var rng = new Pcg64Dxsm(307);
+            var scalar = new Pcg64Dxsm(307);
+            rng.Fill(new TensorSpan<double>(actual.AsSpan(1, 15), shape));
+            for (var i = 1; i <= 15; i++)
+            {
+                expected[i] = scalar.NextDouble();
+            }
+
+            Assert.Equal(expected, actual);
+            AssertSameStream(scalar, rng);
         }
     }
 
@@ -180,6 +208,42 @@ public sealed class RandomSourceTests
         var rng = new ScriptedSource(0, 1, 1UL << 63, ulong.MaxValue);
         Assert.Equal(0.0, NormalDistribution.Standard.Sample(rng));
         Assert.True(double.IsFinite(NormalDistribution.Standard.Sample(rng)));
+    }
+
+    [Fact]
+    public void BetaLogOdds_SubtractBeforeOverflowForTinyShapes()
+    {
+        // Each pair of halves gives an accepted standard normal of zero. Only the third
+        // uniform in each triple contributes to log(U) / alpha - log(V) / beta.
+        const ulong half = 1UL << 63;
+        const ulong seventeenOver32 = 17UL << 59;
+        var rng = new ScriptedSource(half, half, half, half, half, half, 42);
+        Assert.Equal(0.0, rng.NextBetaLogit(double.Epsilon, double.Epsilon));
+        Assert.Equal(42UL, rng.NextUInt64());
+
+        // Allow a few roundings in the logarithm and division at a magnitude of 1e308.
+        rng = new ScriptedSource(half, half, half, half, half, seventeenOver32);
+        Assert.Equal(Math.Log(16.0 / 17) / 1e-309, rng.NextBetaLogit(1e-309, 1e-309), 2e293);
+
+        // Only the first division overflows. Swapping the shapes reverses the sign.
+        rng = new ScriptedSource(half, half, half, half, half, half);
+        Assert.Equal(Math.Log(0.5) / 6e-309, rng.NextBetaLogit(3e-309, 6e-309), 2e293);
+        rng = new ScriptedSource(half, half, half, half, half, half);
+        Assert.Equal(Math.Log(2.0) / 6e-309, rng.NextBetaLogit(6e-309, 3e-309), 2e293);
+
+        rng = new ScriptedSource(half, half, half, half, half, seventeenOver32);
+        Assert.Equal(double.NegativeInfinity, rng.NextBetaLogit(double.Epsilon, double.Epsilon));
+    }
+
+    [Fact]
+    public void BetaLogOdds_PreserveSmallDifferencesBetweenTinyShapes()
+    {
+        // Adjacent shapes at 2^-54 have reciprocals that differ by 4 / (1 + 2^-52).
+        const double shape = 1.0 / (1L << 54);
+        const ulong half = 1UL << 63;
+        var rng = new ScriptedSource(half, half, half, half, half, half);
+        var expected = 4 * Math.Log(0.5) / Math.BitIncrement(1.0);
+        Assert.Equal(expected, rng.NextBetaLogit(shape, Math.BitIncrement(shape)), 2e-15);
     }
 
     [Fact]

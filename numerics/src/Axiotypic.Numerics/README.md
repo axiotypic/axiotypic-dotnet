@@ -301,7 +301,7 @@ let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.W
 ```
 
 **Empirical distribution.** Equal values make one point with one larger step. Weights must be finite and nonnegative,
-with at least one positive weight. Only their ratios matter. A missing value throws an exception.
+with at least one positive weight. Only their ratios matter. A missing value throws even when its weight is zero.
 
 **Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
 of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
@@ -359,8 +359,8 @@ let mode = curve.Mode // 0.1975
 - **Rounded values.** `SheatherJones` can follow the rounding if there are many values and few distinct ones. The curve
   then has a peak at each of them. Use another rule for such a sample.
 - **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
-  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
-  the number of independent values that the sample is worth.
+  treats the total weight as the sample size. For distinct values it needs a total of at least 2. A zero weight excludes
+  the value even if it is missing or outside the limits.
 - **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
   So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
@@ -540,8 +540,8 @@ partial correlation, this includes values that differ only by rounding, such as 
 **Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
 feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
-allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
-are often far from zero by chance.
+allow for changes nothing. With as many columns as rows or more, the centered columns are necessarily dependent.
+With only one or two more rows than columns, partial correlations are often far from zero by chance.
 
 ### Agreement
 
@@ -662,17 +662,17 @@ let strength = ContingencyTableStatistics.CramersV answers // 0.558
 let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
 ```
 
-Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
-count gives NaN, and a negative one throws an exception.
+Pass counts, which can include fractional weights. A missing count or positive infinity gives NaN. Negative counts,
+including negative infinity, throw an exception.
 
 **Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
 order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
-column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
-even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. Small samples tend to overstate
+V. To test for independence, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
 
 **Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
 Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
-of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+of rows or columns, whichever is smaller. Small samples tend to overstate mutual information too.
 
 **Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
 they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
@@ -951,12 +951,13 @@ See [integration methods, error estimates and examples](https://github.com/axiot
 
 ## Random numbers and sampling
 
-Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so the caller
-controls the stream. Pass the same instance through the entire calculation.
+Use `Pcg64Dxsm` for general simulation. Pass the same `IRandomSource` through the calculation to continue its stream.
+For secrets, use `System.Security.Cryptography.RandomNumberGenerator`.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for one indexed job. Bayesian
-inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests) use separate
-`RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
+inference, Learning, Regression and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests) use separate
+`RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to reproduce the raw words.
+To repeat a simulation, also record the library version and repeat the sampler calls in order.
 
 ```csharp
 using Axiotypic.Numerics.Distributions;
@@ -988,8 +989,10 @@ Parallel.For(0, results.Length, i =>
 
 Both generators accept a non-negative integer seed up to 128 bits. With no arguments they choose a fresh 128-bit seed.
 Save the generator type, `Seed` and `Stream`, then replay the same calls on a new instance. A null stream selects the
-root. Child zero is a separate stream. For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Replay
-then depends on the supplied implementation and runtime. Use these APIs for simulation only.
+root. Child zero is a separate stream.
+
+For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Keep the same adapter to preserve any saved
+32-bit half. Replay depends on the supplied implementation and runtime.
 
 | Operation | Result |
 | --- | --- |
@@ -1021,8 +1024,10 @@ tensor calls consume the same sequence. Tensors fill in row-major order, even wh
 throws, a span or tensor keeps the preceding draws.
 
 NumPy's specialized distribution samplers can consume different draws. To compare in Python, apply SciPy's `ppf` to
-the same uniforms. Floating-point quantiles can differ slightly across platforms. `NextBinomial` uses a different
-method from NumPy, so its draws differ too.
+the same uniforms. Floating-point quantiles can differ slightly across platforms.
+
+The NumPy sequence checks do not cover `NextBinomial` or `NextPoisson`. Both can consume a variable number of words.
+Zero trials, probabilities of zero or one and a Poisson mean of zero consume none.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -1409,6 +1414,49 @@ a uniform draw.
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
+### Fixed totals and groups
+
+`MultinomialDistribution` divides a fixed number of trials among mutually exclusive categories. The constructor
+accepts finite probabilities from zero to one with sum within 10⁻¹² of one. It snapshots and normalizes them.
+Use `FromWeights` to normalize arbitrary finite nonnegative weights, such as independent Poisson rates given the
+total count. At least one weight must be positive. A positive normalized weight too small to represent is an error.
+
+```csharp
+var counts = MultinomialDistribution.FromWeights(7, [2, 3]);
+var mass = counts.Probability([3, 4]);       // 0.290304
+var sample = new MultinomialDistribution(50, [0.04, 0.12, 0.84]);
+var firstTwo = sample.Marginal([0, 1]);    // Binomial with 50 trials and probability 0.16
+var pair = sample.Conditional(8, [1, 0]);  // Given 8 in these categories, in the requested order
+var expected = pair.Mean(0);                // 6
+var covariance = sample.Covariance(0, 1);   // -0.24
+```
+
+The conditional law needs a possible subtotal and a positive probability for the selected categories.
+`Covariance(i, i)` gives the variance. A zero count in a category of probability zero contributes a factor of
+one. A positive count there, a negative count or a wrong total has probability zero and log probability minus
+infinity. A wrong vector length is an argument error. `LogProbability` adds conditional binomial log masses,
+so a positive mass can retain a finite logarithm even when `Probability` underflows.
+
+`ProductMultinomialDistribution` fixes a separate total for each independent group. It concatenates the groups
+in input order. `GroupStarts` gives their positions even when they have different widths or zero trials.
+
+```fsharp
+open System
+open Axiotypic.Numerics.Distributions
+
+let a = MultinomialDistribution.FromWeights(30, ReadOnlySpan [| 2.; 28. |])
+let b = MultinomialDistribution.FromWeights(20, ReadOnlySpan [| 6.; 14. |])
+let groups = ProductMultinomialDistribution(a, b)
+let covariance = groups.Covariance(0, 2) // 0, with means 2 and 6 as before
+let cells = groups.SampleByGroup(seed = 42UL, run = 5L, firstJob = 16L)
+```
+
+`Sample(rng)` draws from a caller-owned stream. Within a group, the largest category takes the remainder
+(first in a tie). The others use conditional binomial draws in input order. `SampleByGroup` gives each group a
+separate `PhiloxStreams.Create` stream with operation `NumericsMultinomial` (514), the supplied seed and run,
+and job `firstJob + group index`. Empty groups reserve their job. Record the stream scheme, arguments, category
+order and group order. Use different runs or disjoint job ranges to keep replicate draws independent.
+
 ### Priors for correlation matrices
 
 `LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its
@@ -1459,6 +1507,47 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.
 
+## Proportion intervals and count mixtures
+
+In `Axiotypic.Numerics.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
+central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
+continuity correction.
+
+| Method | At zero or all successes | With both outcomes observed |
+| --- | --- | --- |
+| `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
+| `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
+| `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
+
+```csharp
+var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
+var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Statistics
+
+let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
+let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
+```
+
+Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
+variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate
+have covariance equal to the rate variance. For `MixedBinomial`, all n trials share one probability with mean p
+and variance v. This adds n(n − 1)v to the usual variance np(1 − p).
+
+For a fixed total n and Dirichlet concentrations summing to A, `DirichletMultinomialCovariance` multiplies the
+ordinary multinomial covariance at the mean probabilities by (n + A)/(1 + A). Pass the same index twice for a
+variance. The category indices start at zero.
+
+Use `PoissonDispersion` for independent counts with equal exposure and a common rate under the null hypothesis.
+The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
+equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
+counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
@@ -1500,9 +1589,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
-When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
-preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
-and column totals. Other types may need extra storage proportional to the number of cells.
+
+If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
+column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 
@@ -1532,8 +1621,9 @@ Then at least one predictor must be nonzero, the correlation and R² are uncente
 no standard error or interval. Both fits require at least two pairs.
 
 For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
-with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
-use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+with apparent scatter, or hide a small residual. A rounded slope can also distort a small intercept when both samples
+are far from zero. In these cases, or when scaling would lose a small value, the fit can use exact integer sums and
+products before converting the results to `double`. This costs extra time and memory.
 The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
 your own to `double` first, which can merge close values.
 

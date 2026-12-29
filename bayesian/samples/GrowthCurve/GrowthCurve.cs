@@ -4,8 +4,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // What does a test score tell us about growth? Compare the average at each age with a score for one more child.
-using System.Globalization;
 using Axiotypic.Bayesian;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.GaussianProcesses;
 
@@ -41,24 +41,31 @@ model.Deterministic("curve", Line(grid) + departure.At(grid));
 
 var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9 });
 var summaries = fit.Summary();
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{fit.Divergences} divergences, highest R-hat {summaries.Max(row => row.RankNormalizedRHat):F3}, lowest bulk ESS {summaries.Min(row => row.BulkEffectiveSampleSize):F0}"));
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"Divergences: {fit.Divergences}");
+page.WriteLine($"Highest R-hat: {summaries.Max(row => row.RankNormalizedRHat):F3}");
+page.WriteLine($"Lowest bulk ESS: {summaries.Min(row => row.BulkEffectiveSampleSize):F0}");
+page.Write(fit.CheckSampling());
 
 // Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 var saved = fit.Keep("curve", "concentration");
 var (expected, simulated) = Predict(saved);
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{"quantity",-12} {"mean",9} {"sd",9} {"5%",9} {"95%",9}"));
 for (var i = 0; i < grid.Length; i++)
 {
     var mean = expected["score"].Summary(i);
     var noise = expected["variance"].Summary(i).Mean;
     var predictiveSd = Math.Sqrt((mean.StandardDeviation * mean.StandardDeviation) + noise);
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{grid[i]:F0} months, true mean {Questions * TrueShare(grid[i]):F4}, predictive SD {predictiveSd:F4}"));
-    Print("logOdds", saved["curve"].Summary(i));
-    Print("expected", mean);
-    Print("simulated", simulated["score"].Summary(i));
+    page.WriteHeading(1, $"{grid[i]:F0} months");
+    page.WriteLine($"True mean: {Questions * TrueShare(grid[i]):F4}");
+    page.WriteLine($"Predictive SD: {predictiveSd:F4}");
+    (string Quantity, ElementSummary Value)[] rows =
+        [("logOdds", saved["curve"].Summary(i)), ("expected", mean), ("simulated", simulated["score"].Summary(i))];
+    page.WriteTable(rows,
+        new("Quantity", row => row.Quantity),
+        new("Mean", row => row.Value.Mean) { Format = "F4" },
+        new("SD", row => row.Value.StandardDeviation) { Format = "F4" },
+        new("5%", row => row.Value.Lower) { Format = "F4" },
+        new("95%", row => row.Value.Upper) { Format = "F4" });
 }
 
 using var file = new MemoryStream();
@@ -69,7 +76,7 @@ var replay = Predict(loaded);
 var same = saved.Summary().SequenceEqual(loaded.Summary())
     && expected.Summary().SequenceEqual(replay.Expected.Summary())
     && simulated.Summary().SequenceEqual(replay.Simulated.Summary());
-Console.WriteLine($"Same answers from the saved file: {same}");
+page.WriteLine($"Same answers from the saved file: {same}");
 
 // The expected score varies as the fitted curve varies. A new score also varies between children at the same age.
 static (Predictions Expected, Predictions Simulated) Predict(Posterior draws)
@@ -107,7 +114,3 @@ int SimulateScore(double share, double size)
     return correct;
 }
 #pragma warning restore CA5394
-
-static void Print(string label, ElementSummary row) =>
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{label,-12} {row.Mean,9:F4} {row.StandardDeviation,9:F4} {row.Lower,9:F4} {row.Upper,9:F4}"));

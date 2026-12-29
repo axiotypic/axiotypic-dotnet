@@ -66,7 +66,7 @@ public static partial class PermutationTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
-        Validate(x, y, statistic, iterations, alternative, paired: false);
+        Validate(x.Length, y.Length, statistic, iterations, alternative, paired: false);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -125,7 +125,9 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: false);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, alternative,
+            paired: false);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return TwoSample(first.Values, second.Values, statistic, progress, iterations, seed,
@@ -217,14 +219,13 @@ public static partial class PermutationTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
-        Validate(x, y, statistic, iterations, alternative, paired: true);
+        Validate(x.Length, y.Length, statistic, iterations, alternative, paired: true);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
 
         var a = x.ToArray();
         var b = y.ToArray();
-        // At 31 pairs even the largest int budget cannot cover all assignments.
-        int? assignments = a.Length < 31 && (1 << a.Length) <= iterations ? 1 << a.Length : null;
+        var assignments = SwapCount(a.Length, iterations);
         progress?.Begin(assignments ?? iterations);
         return Evaluate<T>(statistic(a, b), assignments, iterations, (a.Length, a.Length),
             (i, first, second) =>
@@ -271,7 +272,9 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, alternative,
+            paired: true);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Paired(first.Values, second.Values, statistic, progress, iterations, seed,
@@ -363,7 +366,7 @@ public static partial class PermutationTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
-        Validate(x, y, statistic, iterations, alternative, paired: true);
+        Validate(x.Length, y.Length, statistic, iterations, alternative, paired: true);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -418,7 +421,9 @@ public static partial class PermutationTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, alternative,
+            paired: true);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Pairings(first.Values, second.Values, statistic, progress, iterations, seed,

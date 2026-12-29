@@ -106,7 +106,7 @@ public static class PosteriorShap
         var values = new double[bases.Length * inputs];
         var coefficients = new double[schema.ColumnCount];
         var vectors = new CoefficientVector?[batch.DrawCount];
-        var subsetWeights = ExactContributions.Weights(inputs);
+        var effects = new ExactContributions(inputs);
         var first = 0;
         while (first < weights.Length)
         {
@@ -134,7 +134,7 @@ public static class PosteriorShap
                     var means = batch.Means(i);
                     bases[row] = means[0];
                     predictions[row] = means[^1];
-                    ExactContributions.Calculate(means, subsetWeights, contributions, query, token);
+                    effects.Calculate(means, contributions, query, token);
                 }
             }
 

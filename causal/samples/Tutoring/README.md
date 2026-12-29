@@ -11,15 +11,17 @@ dotnet run --file causal/samples/Tutoring/Tutoring.cs -c Release --
 dotnet fsi causal/samples/Tutoring/Tutoring.fsx
 ```
 
-Both print the following decisions. They leave out coefficient advisories so the table shows the input checks.
+Both print the arrows of the graph, then the following decisions. They leave out coefficient advisories so the table
+shows the input checks.
 
 ```text
-Predictors | Total effect | Direct inputs
-Tutoring | OpenBackDoor | OmittedParent (prior), OmittedParent (practice)
-Tutoring, prior | Pass | OmittedParent (practice)
-Tutoring, prior, practice | BlockedCausalPath | Pass
-Tutoring, prior, reply | OutcomeDescendant, OpenedCollider | UnexpectedInput (reply), OmittedParent (practice)
-Prior, practice | TreatmentAbsent | OmittedParent (tutoring)
+Predictors                 Total effect                       Direct inputs
+-------------------------  ---------------------------------  -------------------------------------------------
+Tutoring                   OpenBackDoor                       OmittedParent (prior), OmittedParent (practice)
+Tutoring, prior            Pass                               OmittedParent (practice)
+Tutoring, prior, practice  BlockedCausalPath                  Pass
+Tutoring, prior, reply     OutcomeDescendant, OpenedCollider  UnexpectedInput (reply), OmittedParent (practice)
+Prior, practice            TreatmentAbsent                    OmittedParent (tutoring)
 ```
 
 Adjusting for prior attainment blocks a path through a common cause. Practice lies on a path from tutoring to

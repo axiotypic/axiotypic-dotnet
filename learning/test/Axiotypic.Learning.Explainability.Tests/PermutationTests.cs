@@ -10,6 +10,33 @@ public sealed class PermutationTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PairAveragesKeepDifferencesSmallerThanOneUnitInTheLastPlace(bool cancel)
+    {
+        // Seed 4 puts input zero at an end twice and in the middle once. The end pairs give (a + 1) / 2.
+        // The middle pair gives either -a, leaving a mean of 1/3, or a/2, giving a standard error of 1/6.
+        var a = Math.ScaleB(1, 53);
+        var model = new TestRegressor(3, x => x[0] == 0 ? 0 : (x[1] + x[2]) switch
+        {
+            0 => a,
+            1 => cancel ? -a : a / 2,
+            _ => 1,
+        });
+        var reference = Tensor.Create<double>([0, 0, 0], [1, 3]);
+        var rows = Tensor.Create<double>([1, 1, 1], [1, 3]);
+        var result = Shap.Permutation(model, reference, rows, 3, 4, maxDegreeOfParallelism: 2, cancellationToken: Token);
+        if (cancel)
+        {
+            Assert.Equal(1.0 / 3, result.Values[0, 0], 1e-12);
+        }
+        else
+        {
+            Assert.Equal(1.0 / 6, result.StandardErrors[0, 0], 1e-12);
+        }
+    }
+
     [Fact]
     public void ATreeKeepsMissingValuesWhenTheOtherInputEnters()
     {

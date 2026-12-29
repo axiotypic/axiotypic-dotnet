@@ -67,12 +67,11 @@ public static class WaldLogit
     {
         ArgumentNullException.ThrowIfNull(bound);
         ArgumentNullException.ThrowIfNull(methodId);
-        var isBlocked = bound.IsBlocked(methodId);
+        var block = bound.FindBlock(methodId);
         var (method, options, level) = Read(bound.Plan, methodId);
-        if (isBlocked)
+        if (block is not null)
         {
-            var reasons = bound.Notes.Where(note => note.IsBlocking && note.MethodId == methodId).Select(note => note.ToString());
-            return new(MethodOutcome.Blocked(bound, methodId, string.Join(" ", reasons)), null);
+            return new(MethodOutcome.Blocked(bound, methodId, block), null);
         }
 
         if (bound.Specification.Response is BinomialResponse counts && counts.Trials.IndexOf(0) is >= 0 and var row)
@@ -112,41 +111,20 @@ public static class WaldLogit
     /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
     internal static (MethodSpec Method, CountFitOptions Options, double Level) Read(AnalysisPlan plan, string methodId)
     {
-        var method = plan.FindMethod(methodId) ?? throw new ArgumentException(PlanText.Escape($"The plan has no method '{methodId}'."), nameof(methodId));
-        if (method.Kind != Kind)
+        var settings = MethodSettings.Open(plan, methodId, Kind, Version, Level, MaxIterations, Tolerance, RankTolerance);
+        if (settings.Method.IsRandomized)
         {
-            throw new ArgumentException(PlanText.Escape($"The method '{method.Id}' is of the kind '{method.Kind}', and not '{Kind}'."), nameof(methodId));
+            throw settings.Refuse("says that it draws random numbers, and this kind of method draws none");
         }
 
-        if (method.Version != Version)
-        {
-            throw Unknown(FormattableString.Invariant($"has version {method.Version}, and this library knows version {Version}"));
-        }
-
-        if (method.IsRandomized)
-        {
-            throw Unknown("says that it draws random numbers, and this kind of method draws none");
-        }
-
-        if (method.Settings.Names.FirstOrDefault(name => name is not (Level or MaxIterations or Tolerance or RankTolerance)) is { } other)
-        {
-            throw Unknown($"has a setting '{other}' that this library does not know");
-        }
-
-        var iterations = ReadNumber(MaxIterations, value => value is >= 1 and <= int.MaxValue && double.IsInteger(value));
         var options = new CountFitOptions
         {
-            MaxIterations = (int)iterations,
-            Tolerance = ReadNumber(Tolerance, IsFraction),
-            RankTolerance = method.Settings.Names.Contains(RankTolerance) ? ReadNumber(RankTolerance, IsFraction) : null,
+            MaxIterations = settings.ReadCount(MaxIterations),
+            Tolerance = settings.ReadNumber(Tolerance, IsFraction),
+            RankTolerance = settings.Has(RankTolerance) ? settings.ReadNumber(RankTolerance, IsFraction) : null,
         };
-        return (method, options, ReadNumber(Level, IsFraction));
+        return (settings.Method, options, settings.ReadNumber(Level, IsFraction));
 
         static bool IsFraction(double value) => value is > 0 and < 1;
-
-        double ReadNumber(string name, Predicate<double> isValid) =>
-            method.Settings.TryGetNumber(name, out var value) && isValid(value) ? value : throw Unknown($"has no valid value for '{name}'");
-
-        NotSupportedException Unknown(string problem) => new(PlanText.Escape($"The method '{method.Id}' {problem}."));
     }
 }
