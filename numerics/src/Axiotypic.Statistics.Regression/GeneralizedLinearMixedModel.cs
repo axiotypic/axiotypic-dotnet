@@ -51,7 +51,8 @@ public static class GeneralizedLinearMixedModel
     /// <para>
     /// If an offset of a Gaussian model is more than about a million times the residual standard deviation, the solver subtracts
     /// the offsets together with the means of the same model without groups. <see cref="MixedModelFit.FittedValues"/> and
-    /// <see cref="MixedModelFit.Residuals"/> then keep the digits that a difference from the offset alone would lose.
+    /// <see cref="MixedModelFit.Residuals"/> then keep the digits that a difference from the offset alone would lose. The solver
+    /// may need a first search to find that standard deviation. The iterations of both searches count.
     /// </para>
     /// <para>The covariance of the coefficients of counts comes from the second derivatives of the log likelihood. Pass a
     /// <see cref="MixedFitOptions"/> to choose <see cref="MixedCovarianceMethod.KnownVariances"/> instead.</para>
@@ -275,48 +276,88 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        if (population is not GaussianFit gaussian || spec.Offset is not { } offset)
+        var shift = spec.Offset is { } offset ? GetLargest(offset.Values) : 0;
+        if (population is not GaussianFit gaussian || shift == 0)
         {
-            return Solve(null);
+            return Solve(null).Result;
         }
 
-        var (response, shift) = (GetLargest(((GaussianResponse)spec.Response).Values), GetLargest(offset.Values));
+        var response = (GaussianResponse)spec.Response;
         if (IsLarge(gaussian.ResidualStandardDeviation))
         {
-            return Solve(population.Coefficients);
+            return Solve(population.Coefficients).Result;
         }
 
-        // The groups can explain most of the variation that a model without them leaves, so check again with what is left.
-        var usual = Solve(null);
-        if (usual.Value is not MixedModelFit fit || !IsLarge(Math.Sqrt(fit.Dispersion)))
+        // The groups can explain most of the variation that a model without them leaves, so check again with what is left. A
+        // smaller offset can also need large coefficients, for a predictor that is far from zero.
+        var (usual, solver) = Solve(null);
+        if (usual.Value is not MixedModelFit fit)
         {
             return usual;
         }
 
-        // What is left can also be the rounding of the offset itself. The other fit does not have that.
-        var counts = record?.SearchCounts ?? default;
-        record?.SearchCounts = default;
-        var precise = Solve(population.Coefficients);
-        if (IsLarge(precise.Value is MixedModelFit other ? Math.Sqrt(other.Dispersion) : 0))
+        var resolves = solver!.ResolvesResponse(fit.Coefficients.AsReadOnlySpan(), fit.Dispersion);
+        if (resolves && !IsLarge(Math.Sqrt(fit.Dispersion)))
+        {
+            return usual;
+        }
+
+        // The other fit does not take the rounding of the offsets for noise. Keep the first one only if the residuals are the
+        // rounding of the response, or if there is no other fit and the first one has enough digits.
+        var precise = Solve(population.Coefficients, fit.Iterations).Result;
+        var (keep, iterations) = precise.Value switch
+        {
+            MixedModelFit other => (IsRounding(Math.Sqrt(other.Dispersion)), other.Iterations),
+            NotConverged stopped => (resolves || IsRounding(0), stopped.Iterations),
+            _ => (false, 0),
+        };
+        if (!keep)
         {
             return precise;
         }
 
-        record?.SearchCounts = counts;
+        fit.SetIterations(iterations);
         return usual;
 
         static double GetLargest(ReadOnlySpan<double> values) => Math.Abs(TensorPrimitives.MaxMagnitude(values));
 
-        // If the noise is within eight rounding steps of the response, the model fits exactly. Compare with the response then.
-        bool IsLarge(double noise) =>
-            shift > LargestOffset * (noise > 8 * DoubleConstants.MachineEpsilon * response ? noise : response);
+        bool IsLarge(double noise) => shift > LargestOffset * noise && !IsRounding(noise);
 
-        FitResult<MixedModelFit> Solve(CoefficientVector? start)
+        // Any offset is large next to residuals that are only the rounding of the response. An ordinary one is still harmless if
+        // its rounding is small next to the finest detail of the response.
+        bool IsRounding(double noise) => noise <= 8 * DoubleConstants.MachineEpsilon * GetLargest(response.Values) &&
+            shift <= LargestOffset * GetFinestDifference(response.Values);
+
+        // Both searches count towards the limit.
+        (FitResult<MixedModelFit> Result, MixedModelSolver? Solver) Solve(CoefficientVector? start, int used = 0)
         {
             cancellation.Check();
+            if (used >= maxIterations)
+            {
+                return (new NotConverged(used), null);
+            }
+
             var solver = new MixedModelSolver(spec, method, order, factorization, cancellation, start);
-            return solver.Fit(population.Coefficients, maxIterations, tolerance, record,
-                curvature: covarianceMethod == MixedCovarianceMethod.Curvature);
+            return (solver.Fit(population.Coefficients, maxIterations, tolerance, record,
+                curvature: covarianceMethod == MixedCovarianceMethod.Curvature, used), solver);
         }
+    }
+
+    // The smallest difference that is not zero between two responses, or between a response and zero.
+    private static double GetFinestDifference(ReadOnlySpan<double> response)
+    {
+        double[] sorted = [0, .. response];
+        Array.Sort(sorted);
+        var finest = double.PositiveInfinity;
+        for (var i = 1; i < sorted.Length; i++)
+        {
+            var difference = sorted[i] - sorted[i - 1];
+            if (difference > 0)
+            {
+                finest = Math.Min(finest, difference);
+            }
+        }
+
+        return finest;
     }
 }

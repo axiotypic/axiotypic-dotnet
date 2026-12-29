@@ -106,8 +106,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="data">The frame.</param>
     /// <exception cref="ArgumentException">A column is missing, appears twice or has the wrong type. Or a value is not finite, or is
     /// an unknown category, a missing or unknown group, or an exposure that is not positive.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
-    /// groups, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data) => Predict(data, DefaultScale);
 
@@ -121,8 +121,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The model does not have the scale, or <see cref="Predict(IReadOnlyDataFrame)"/> would
     /// refuse the frame. For expected successes, a number of trials can also be negative or have a fraction.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
-    /// groups, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data, PredictionScale scale)
     {
@@ -136,8 +136,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="destination">One element for each row.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or <see cref="Predict(IReadOnlyDataFrame)"/>
     /// would refuse the frame.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
-    /// groups, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination) => PredictInto(data, destination, DefaultScale);
 
@@ -147,8 +147,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or
     /// <see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame or the scale.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
-    /// groups, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination, PredictionScale scale)
     {
@@ -218,9 +218,11 @@ public sealed class RegressionPredictor : IFramePredictor
         {
             _population.WriteRow(i, inputs, row, null);
             var predictor = Evaluate(row);
+            var loses = false;
             if (offsets is not null)
             {
-                predictor = RegressionSpec.AddOffset(predictor, offsets[i], residualScale, i);
+                predictor += offsets[i];
+                loses = RegressionSpec.LosesDigits(row, _state.Coefficients.Span, predictor, residualScale);
             }
 
             foreach (var block in blocks)
@@ -243,6 +245,11 @@ public sealed class RegressionPredictor : IFramePredictor
 
                 results[i] = double.NaN;
                 continue;
+            }
+
+            if (loses)
+            {
+                throw RegressionSpec.LostDigits(i);
             }
 
             results[i] = Restore(predictor, scale, trials, i);

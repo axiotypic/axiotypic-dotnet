@@ -98,8 +98,9 @@ internal sealed partial class MixedModelSolver
         }
     }
 
+    // Pass the iterations of an earlier search for the same fit, so that the limit and the result include them.
     internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null,
-        bool curvature = false)
+        bool curvature = false, int used = 0)
     {
         if (record is not null)
         {
@@ -144,7 +145,7 @@ internal sealed partial class MixedModelSolver
             return value;
         }
 
-        var iterations = 0;
+        var iterations = used;
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective)
         {
@@ -213,14 +214,14 @@ internal sealed partial class MixedModelSolver
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
-                if (!ResolvesResponse() || !ResolvesCoefficients(covariance, gradient))
+                var beta = Coefficients();
+                if ((_start is not null && !ResolvesResponse(beta, _dispersion)) || !ResolvesCoefficients(covariance, gradient))
                 {
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var factors = _design.RestoreFactors(parameters);
-                var beta = Coefficients();
                 PopulationMeans? means = null;
                 if (_start is not null)
                 {
@@ -782,10 +783,13 @@ internal sealed partial class MixedModelSolver
         return VectorKernels.AllFinite(covariance) ? covariance : throw new OverflowException();
     }
 
-    // The coefficients that the solver subtracts are rounded too. Without an intercept, the offsets can be so large that this
-    // leaves far more than the residuals. The projections then round in proportion to the length of what is left.
-    private bool ResolvesResponse() => _start is null ||
-        _length * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement * Math.Sqrt(_dispersion);
+    // The projections round in proportion to the length of the response less what the solver subtracted. That can be far more than
+    // the residuals, because the coefficients that it subtracts are rounded too. The factors of the design, and each coefficient
+    // that the solver adds, also move the means in proportion to the length of its term. The terms are longer than their sum if
+    // predictors nearly repeat each other.
+    internal bool ResolvesResponse(ReadOnlySpan<double> coefficients, double dispersion) =>
+        (_length + _population.GetTermLength(coefficients)) * RegressionFit.UnitRoundoff <=
+        RegressionFit.LargestMovement * Math.Sqrt(dispersion);
 
     // Rounding changes the standard error of a coefficient in proportion to the root of its variance
     // inflation. The rank check bounds that for the design, but not for the final weights. Large group effects

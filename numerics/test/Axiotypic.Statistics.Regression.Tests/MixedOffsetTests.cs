@@ -83,13 +83,59 @@ public sealed class MixedOffsetTests
         // The deviations of the groups are about 1e8 times the residuals. Without groups, the offsets look small next to the noise.
         double[] shifts = [-(1 << 27), 3 << 26, -(1 << 26)];
         double[] y = [.. s_y.Select((value, i) => value + shifts[i / 4])];
-        var options = new MixedFitOptions();
-        var token = TestContext.Current.CancellationToken;
-        var expected = GeneralizedLinearMixedModel.Fit(Specify(Line(), null, y), options, token);
-        var actual = GeneralizedLinearMixedModel.Fit(Specify(Line(), Same(1L << 46), y), options, token);
+        var expected = FitWithRecord(Specify(Line(), null, y));
+        var large = Specify(Line(), Same(1L << 46), y);
+        var actual = FitWithRecord(large);
         CheckSame(expected.Result.GetFitOrThrow(), actual.Result.GetFitOrThrow(), 1e-6);
-        Assert.Equal(expected.Record.SearchCounts, actual.Record.SearchCounts);
-        Assert.Equal(expected.Record.Iterations, actual.Record.Iterations);
+
+        // The first search shows that the offsets are large, and a second one gives the fit. The limit is for both together.
+        var total = actual.Record.Iterations;
+        Assert.InRange(total, expected.Record.Iterations + 1, 200);
+        Assert.Equal(total, actual.Result.GetFitOrThrow().Iterations);
+        Assert.Equal(total, FitWithRecord(large, total).Record.Iterations);
+        foreach (var limit in new[] { total - 1, total - expected.Record.Iterations })
+        {
+            var stopped = FitWithRecord(large, limit);
+            Assert.Equal(new NotConverged(limit), Assert.IsType<NotConverged>(stopped.Result.Value) with { ProjectedGradientNorm = null });
+            Assert.Equal(limit, stopped.Record.Iterations);
+        }
+    }
+
+    [Fact]
+    public void AFailedSecondSearchDoesNotGiveTheFirstFit()
+    {
+        // The solver cannot fit groups that differ by this many residual standard deviations next to such offsets. The first search
+        // finds a fit, but its residuals are the rounding of the offsets.
+        double[] shifts = [-4e13, 6e13, -2e13];
+        double[] y = [.. s_y.Select((value, i) => value + shifts[i / 4])];
+        Assert.IsType<NotConverged>(GeneralizedLinearMixedModel.Fit(Specify(Line(), Same(2e19), y)).Value);
+    }
+
+    [Theory]
+    [InlineData(1e18, 1e16, true)]
+    [InlineData(1e18, 1e16, false)]
+    [InlineData(1e18, 1e15, false)]
+    [InlineData(1e18, 1e10, true)]
+    [InlineData(-1e17, 1e14, false)]
+    public void LargeResponsesDoNotHideALargeOffset(double offset, double size, bool one)
+    {
+        // Add the same number to a response and its offset. Only the mean of that row then changes. The residuals are up to eight
+        // rounding steps of such a response, but the other rows show that they are not rounding.
+        var added = Array.ConvertAll(s_x, _ => one ? 0 : size);
+        added[1] = size;
+        double[] y = [.. s_y.Zip(added, (value, more) => value + more)];
+        double[] offsets = [.. added.Select(more => more + offset)];
+        Assert.Equal(s_y.Select(value => value - offset), y.Zip(offsets, (value, other) => value - other));
+        var expected = Fit(Specify(Line(), null, [.. y.Zip(added, (value, more) => value - more)]));
+        var actual = Fit(Specify(Line(), offsets, y));
+        Assert.Equal(expected.Coefficients[1], actual.Coefficients[1], 1e-12);
+        Assert.Equal(expected.Dispersion, actual.Dispersion, 1e-12);
+        Assert.Equal(Values(expected.Varying[0].Modes), Values(actual.Varying[0].Modes), (a, b) => Math.Abs(a - b) <= 1e-12);
+        for (var i = 0; i < y.Length; i++)
+        {
+            // A mean next to a large response is rounded twice.
+            Assert.Equal(expected.FittedValues[i], actual.FittedValues[i] - added[i], Math.Max(1e-12, added[i] * 2.3e-16));
+        }
     }
 
     [Theory]
@@ -140,6 +186,102 @@ public sealed class MixedOffsetTests
     }
 
     [Theory]
+    [InlineData(1e18, true)]
+    [InlineData(1e24, false)]
+    public void PredictorsThatNearlyRepeatEachOtherLimitTheOffsets(double offset, bool fits)
+    {
+        // The two columns are nearly the same, so rounding moves their coefficients far, in opposite directions.
+        var far = new DesignMatrixBuilder().Continuous("one", Array.ConvertAll(s_x, _ => 1.0))
+            .Continuous("x", Array.ConvertAll(s_x, x => 1e12 + x)).Build();
+        var result = GeneralizedLinearMixedModel.Fit(Specify(far, Same(offset)));
+        if (!fits)
+        {
+            Assert.IsType<NotConverged>(result.Value);
+            return;
+        }
+
+        var fit = result.GetFitOrThrow();
+        var expected = Fit(Specify(Line(), null));
+        Assert.Equal(1.1, fit.Coefficients[1], 1e-3);
+        Assert.Equal(expected.FittedValues.ToArray(), fit.FittedValues.ToArray(), (a, b) => Math.Abs(a - b) <= 1e-3);
+    }
+
+    [Theory]
+    [InlineData(1e6, 4)]
+    [InlineData(1e12, 4)]
+    [InlineData(1e18, 0)]
+    public void PredictionsAreRefusedIfTheirTermsCancelEachOther(double size, int answers)
+    {
+        // At x = 3 the offset is zero, but the two terms are large and cancel.
+        var fit = Fit(Specify(Line(), Array.ConvertAll(s_x, x => (x - 3) * size)));
+        var alone = Fit(Specify(Line(), null));
+        var expected = alone.PredictPopulationMean(alone.Specification.Design);
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        foreach (var source in new[] { fit, GeneralizedLinearMixedModel.Load(stream) })
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                ReadOnlyDataFrame row = [ReadOnlySeries.Create([s_x[i]], name: "x")];
+                var offset = Offset.Fixed([(s_x[i] - 3) * size]);
+                double[]? mean = null;
+                var error = Record.Exception(() => mean = source.PredictPopulationMean(source.Schema.Transform(row), offset));
+                Assert.Equal(i < answers, mean is not null);
+                if (mean is null)
+                {
+                    Assert.IsType<InvalidOperationException>(error);
+                    continue;
+                }
+
+                Assert.Equal(expected[i], mean[0], 0.01 * Math.Sqrt(fit.Dispersion));
+            }
+        }
+    }
+
+    [Fact]
+    public void AMissingValueIsNotRefused()
+    {
+        // The random slope has a predictor of its own. A row without it has no mean, so it has no digits to lose.
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create(s_y, name: "y"), ReadOnlySeries.Create(s_x, name: "x"),
+            ReadOnlySeries.Create(Array.ConvertAll(s_x, x => 1 + x), name: "z"),
+            ReadOnlySeries.Create(s_groups, name: "g", categories: ReadOnlyCategorySet.Create<string>(["a", "b", "c"])),
+            ReadOnlySeries.Create(Same(1e16), name: "offset"),
+        ];
+        var fit = Fit(Formula.Gaussian("y").On(
+            Formula.Intercept + Formula.Continuous<double>("x") +
+                Formula.Varying(Formula.Continuous<double>("z"), Formula.Group<string>("g")),
+            offset: Formula.FixedOffset<double>("offset")).Bind(frame));
+        var predictor = fit.ToPredictor();
+        foreach (var predict in new Func<ReadOnlyDataFrame, double[]>[] { Predict, predictor.Predict })
+        {
+            var means = predict(Rows(double.NaN, 0));
+            Assert.Equal(double.NaN, means[0]);
+            Assert.Equal(-1e16, means[1], 1e3);
+            Assert.StartsWith("The terms of row 0 ", Assert.Throws<InvalidOperationException>(() => predict(Rows(2, 0))).Message,
+                StringComparison.Ordinal);
+            Assert.StartsWith("The terms of row 1 ", Assert.Throws<InvalidOperationException>(() => predict(Rows(double.NaN, 1e16))).Message,
+                StringComparison.Ordinal);
+        }
+
+        static ReadOnlyDataFrame Rows(double first, double second) =>
+        [
+            ReadOnlySeries.Create([1.0, 1], name: "x"), ReadOnlySeries.Create([first, 2], name: "z"),
+            ReadOnlySeries.Create(["b", "b"], name: "g"), ReadOnlySeries.Create([1e16, second], name: "offset"),
+        ];
+
+        double[] Predict(ReadOnlyDataFrame rows)
+        {
+            var effects = fit.Varying[0];
+            var groups = ((GroupIndex<string>)effects.Groups).Map(rows.Column<string>("g").AsReadOnlySpan());
+            return fit.PredictMean(fit.Schema.Transform(rows), [effects.ForRows(effects.Schema.Transform(rows), groups)],
+                Offset.Fixed(rows.Column<double>("offset")));
+        }
+    }
+
+    [Theory]
     [InlineData(0.5, true)]
     [InlineData(1e12, true)]
     [InlineData(1e16, false)]
@@ -187,7 +329,7 @@ public sealed class MixedOffsetTests
         foreach (var predict in predictions)
         {
             var error = Assert.Throws<InvalidOperationException>(() => predict(same));
-            Assert.StartsWith("The offset of row 1 cancels", error.Message, StringComparison.Ordinal);
+            Assert.StartsWith("The terms of row 1 ", error.Message, StringComparison.Ordinal);
         }
 
         Assert.Throws<InvalidOperationException>(() => fit.PredictPopulationMean(fit.Specification.Design, fit.Specification.Offset));
@@ -246,6 +388,9 @@ public sealed class MixedOffsetTests
     private static MixedModelFit Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
         MixedModelFactorization factorization = MixedModelFactorization.Automatic) =>
         GeneralizedLinearMixedModel.Fit(spec, method, factorization: factorization).GetFitOrThrow();
+
+    private static RecordedFit<MixedModelFit> FitWithRecord(RegressionSpec spec, int limit = 300) =>
+        GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { MaxIterations = limit }, TestContext.Current.CancellationToken);
 
     private static double[] Values(ReadOnlyTensorSpan<double> matrix)
     {

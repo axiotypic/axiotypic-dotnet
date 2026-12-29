@@ -110,7 +110,7 @@ public sealed partial class MixedModelFit : IContentSource
         }
     }
 
-    internal FitSummary Summary { get; }
+    internal FitSummary Summary { get; private set; }
     internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
     internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
     internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
@@ -310,8 +310,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>One mean per row, expressed as a probability per trial for binomial data.</returns>
     /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model, and a
-    /// coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
+    /// other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
     {
@@ -327,8 +327,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>Means including the fitted group deviations, on the response scale.</returns>
     /// <exception cref="ArgumentException">Schemas, groups, shared inputs, row counts or offsets disagree.</exception>
-    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model, and a
-    /// coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
+    /// other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     /// <example>
     /// Compare the predictions for schools 1 and 4 with the shared population mean.
@@ -384,6 +384,9 @@ public sealed partial class MixedModelFit : IContentSource
         return Predict(rows, varying, offset is null ? default : offset.Values, Coefficients.AsReadOnlySpan(), ResidualScale);
     }
 
+    // A second search can confirm this fit. Its iterations count too.
+    internal void SetIterations(int iterations) => Summary = Summary with { Iterations = iterations };
+
     // Counts have no residual variance, so their predictions accept every offset.
     private double ResidualScale => Summary.Link == Link.Identity ? Math.Sqrt(Dispersion) : double.PositiveInfinity;
 
@@ -395,9 +398,11 @@ public sealed partial class MixedModelFit : IContentSource
         for (var i = 0; i < result.Length; i++)
         {
             var eta = PinnedPrimitives.Dot(rows.RowSpan(i), beta);
+            var loses = false;
             if (!offsets.IsEmpty)
             {
-                eta = RegressionSpec.AddOffset(eta, offsets[i], residualScale, i);
+                eta += offsets[i];
+                loses = RegressionSpec.LosesDigits(rows.RowSpan(i), beta, eta, residualScale);
             }
 
             foreach (var block in varying)
@@ -419,6 +424,11 @@ public sealed partial class MixedModelFit : IContentSource
 
                 result[i] = double.NaN;
                 continue;
+            }
+
+            if (loses)
+            {
+                throw RegressionSpec.LostDigits(i);
             }
 
             result[i] = RegressionSpec.Mean(Summary.Link, eta);
