@@ -1,9 +1,9 @@
 # Replicating a statistical analysis in Axiotypic
 
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
-`Axiotypic.Modeling.Plans`, and `WaldLogit` and `FrequentistComparison` exist in Regression. The [Modeling
-guide](../numerics/src/Axiotypic.Modeling/README.md) says how to use them. `BayesianLogit`, `NutsRecipe`,
-`CoefficientPrior` and `BayesianComparison` are proposals.
+`Axiotypic.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
+`NutsRecipe` and `CoefficientPrior` in Bayesian. The [Modeling guide](../numerics/src/Axiotypic.Modeling/README.md) says
+how to use them. `BayesianComparison` is a proposal.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
 independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing fit and
@@ -402,7 +402,8 @@ The adapter verifies the method kind and version, builds the model from the boun
 declared estimand once. Neither adapter references the other assembly.
 
 `WaldLogit.Run` exposes the original `RecordedFit<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
-the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
+the `SamplingRecord` and the `Posterior` if sampling completed, and only the record if it failed. Draws that fail the
+limits in the plan keep their estimates, and the outcome says that the check failed. Blocked and canceled runs produce no
 partial draws. Each outcome has the method ID, status, reason, streams, details and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
@@ -464,7 +465,7 @@ independent-study formulas even if rows differ.
 
 ## 4. A study that crosses languages
 
-The next listings use the proposed `BayesianLogit` beside the types that exist. The C# program declares the plan once,
+The last step of the F# listing uses the proposed `BayesianComparison`. The C# program declares the plan once,
 saves it, fits the original study and records both results. The F# program reads that exact plan and fits a new cohort.
 It never needs to translate a formula or retype a prior. Both programs run locally with the same working directory for
 this example. Use fresh paths for each revision in a real project.
@@ -506,10 +507,10 @@ var plan = AnalysisPlan.Create("task-success-v1", formula)
     .WithMethod(WaldLogit.Plan("wald",
         new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 },
         0.95, effect.Id))
-    .WithMethod(BayesianLogit.Plan("nuts", effect.Id,
+    .WithMethod(BayesianLogit.Plan("nuts",
         CoefficientPrior.IndependentNormal(0, 1),
-        new NutsRecipe(chains: 4, warmup: 1000, draws: 2000),
-        level: 0.95));
+        new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 },
+        0.95, effect.Id));
 
 using (var file = File.Create("study.plan.json"))
     plan.Save(file);
@@ -561,9 +562,9 @@ Console.WriteLine(record.Status);
 
 `Profile.With` copies the profile, so the B and A profiles remain distinct. The cell ID is excluded from the predictors.
 A deleted row such as `o8` fails coverage even if the eight remaining rows contain no missing values. An accidental
-denominator of 11 fails the original trial-count rule even when the count is legal. The Bayesian adapter records θ as a
-named deterministic quantity, preserving chain and draw indices. A failed method still contributes a structured outcome
-to the run.
+denominator of 11 fails the original trial-count rule even when the count is legal. The Bayesian adapter records θ as an
+element of the named deterministic quantity `estimands`, preserving chain and draw indices. A failed method still
+contributes a structured outcome to the run.
 
 ### F# — Load the plan and run the independent study
 
@@ -890,7 +891,7 @@ run record preserves already-reported results without fabricating that access.
    entries cover the design once. Record offsets and the order of observed and predicted factors where applicable.
 
 2. Resolve `NutsRecipe` plus the operation seed to `NutsOptions`. Example defaults are adaptive diagonal mass, target
-   acceptance 0.8, depth 10, energy threshold 1000, automatic first step size and randomized starts. Store
+   acceptance 0.9, depth 10, energy threshold 1000, automatic first step size and randomized starts. Store
    initialization rule version, attempt counts and any user-supplied unconstrained starts in a private attachment. A
    digest alone cannot replay custom starts. A generated start consumes stream values. Replaying it as a supplied
    position would shift the warm-up stream.
