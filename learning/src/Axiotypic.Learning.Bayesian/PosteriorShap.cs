@@ -87,8 +87,18 @@ public static class PosteriorShap
         }
 
         var data = new FormulaRows(schema, reference, rows);
-        var scale = new PredictionScale(spec, output, data.QueryCount, offsets, exposure, trials);
-        var batch = PosteriorBatch.Create(draws, data, scale, schema, limits ?? new ShapLimits());
+        var scale = new PredictionScale(spec.Response.Family, output, data.QueryCount, offsets, exposure, trials);
+        if ((spec.Offset?.IsLogExposure == false) != (offsets is not null))
+        {
+            throw new ArgumentException("Supply one finite offset per query only for a fixed offset.", nameof(offsets));
+        }
+
+        if ((spec.Offset?.IsLogExposure == true) != (exposure is not null))
+        {
+            throw new ArgumentException("Supply one positive finite exposure per query only for log exposure.", nameof(exposure));
+        }
+
+        var batch = PosteriorBatch.Create(draws, data, scale, spec, limits ?? new ShapLimits());
         var weights = draws.Weights(token);
         var n = data.QueryCount;
         var bases = new double[n * weights.Length];
@@ -96,7 +106,7 @@ public static class PosteriorShap
         var values = new double[bases.Length * inputs];
         var coefficients = new double[schema.ColumnCount];
         var vectors = new CoefficientVector?[batch.DrawCount];
-        var subsetWeights = ExactContributions.Weights(inputs);
+        var effects = new ExactContributions(inputs);
         var first = 0;
         while (first < weights.Length)
         {
@@ -124,7 +134,7 @@ public static class PosteriorShap
                     var means = batch.Means(i);
                     bases[row] = means[0];
                     predictions[row] = means[^1];
-                    ExactContributions.Calculate(means, subsetWeights, contributions, query, token);
+                    effects.Calculate(means, contributions, query, token);
                 }
             }
 

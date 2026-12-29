@@ -48,23 +48,28 @@ public static class FormulaShap
 
         var data = new FormulaRows(fit.Schema, reference, rows);
         var n = data.QueryCount;
-        CheckScale(fit, output, n, offsets, exposure, trials);
-        var sharedBase = offsets is null && exposure is null && trials is null;
+        var family = fit switch
+        {
+            GaussianFit => Family.Gaussian,
+            BinomialFit => Family.Binomial,
+            PoissonFit => Family.Poisson,
+        };
+        var scale = new PredictionScale(family, output, n, offsets, exposure, trials);
         var subsets = 1 << inputs;
-        var batch = CheckSize(data, fit.Schema, subsets, sharedBase, limits ?? new ShapLimits());
+        var batch = CheckSize(data, fit.Schema, subsets, scale.SharedBase, limits ?? new ShapLimits());
         var values = new double[n * inputs];
         var baseValues = new double[n];
         var predictions = new double[n];
         var means = new double[subsets];
-        var weights = ExactContributions.Weights(inputs);
+        var effects = new ExactContributions(inputs);
         long evaluations = 0;
         long batches = 0;
 
+        var context = new Query(fit, scale);
         for (var query = 0; query < n; query++)
         {
-            var context = new Query(fit, output, offsets?[query], exposure?[query], trials?[query]);
             // Only the empty subset can be shared. An intercept-only formula has just the complete query.
-            var firstMask = sharedBase && query > 0 && inputs > 0 ? 1 : 0;
+            var firstMask = scale.SharedBase && query > 0 && inputs > 0 ? 1 : 0;
             for (var mask = firstMask; mask < subsets; mask++)
             {
                 var count = mask == subsets - 1 ? 1 : data.ReferenceCount;
@@ -74,46 +79,12 @@ public static class FormulaShap
 
             baseValues[query] = means[0];
             predictions[query] = means[^1];
-            ExactContributions.Calculate(means, weights, values.AsSpan(query * inputs, inputs), query, cancellationToken);
+            effects.Calculate(means, values.AsSpan(query * inputs, inputs), query, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         return new FormulaShapResult(output, fit.Schema.Inputs.Select(input => input.Name).ToArray(),
             baseValues, predictions, values, data.ReferenceCount, evaluations, batches);
-    }
-
-    private static void CheckScale(RegressionFit fit, FormulaShapOutput output, int count,
-        double[]? offsets, double[]? exposure, int[]? trials)
-    {
-        var valid = output switch
-        {
-            FormulaShapOutput.Mean => fit is GaussianFit,
-            FormulaShapOutput.Probability or FormulaShapOutput.ExpectedSuccesses => fit is BinomialFit,
-            FormulaShapOutput.ExpectedCount => fit is PoissonFit,
-            FormulaShapOutput.Rate => fit is PoissonFit && exposure is not null,
-            FormulaShapOutput.LinearPredictor => true,
-            _ => false,
-        };
-        if (!valid)
-        {
-            throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(output));
-        }
-
-        if (offsets is not null && (offsets.Length != count || exposure is not null || offsets.Any(x => !double.IsFinite(x))))
-        {
-            throw new ArgumentException("Supply one finite offset per query and no exposure.", nameof(offsets));
-        }
-
-        if (exposure is not null && (exposure.Length != count || exposure.Any(x => !double.IsFinite(x) || x <= 0)))
-        {
-            throw new ArgumentException("Supply one positive finite exposure per query.", nameof(exposure));
-        }
-
-        if ((output == FormulaShapOutput.ExpectedSuccesses) != (trials is not null) ||
-            (trials is not null && (trials.Length != count || trials.Any(x => x < 0))))
-        {
-            throw new ArgumentException("Supply one nonnegative trial count per query for expected successes only.", nameof(trials));
-        }
     }
 
     private static int CheckSize(FormulaRows data, DesignSchema schema, int subsets, bool sharedBase, ShapLimits limits)
@@ -138,7 +109,8 @@ public static class FormulaShap
 
         // Include mixed inputs, the schema's numeric inputs and design, scores and two copies of any offset.
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
-        var bytes = sizeof(double) * (cells + 2L * n + subsets + inputs) + 3L * IntPtr.Size * inputs + (Int128)batch * rowBytes;
+        var bytes = sizeof(double) * (cells + 2L * n + subsets) + ExactContributions.Bytes(inputs) +
+            3L * IntPtr.Size * inputs + (Int128)batch * rowBytes;
         if (bytes > limits.MaxBytes)
         {
             throw new NotSupportedException($"Need {bytes} bytes of array data. The limit is {limits.MaxBytes}.");
@@ -147,8 +119,7 @@ public static class FormulaShap
         return batch;
     }
 
-    private readonly record struct Query(RegressionFit Fit, FormulaShapOutput Output, double? FixedOffset,
-        double? Exposure, int? Trials)
+    private readonly record struct Query(RegressionFit Fit, PredictionScale Scale)
     {
         internal double Mean(FormulaRows data, int query, int mask, int count, int batch, ref long batches,
             CancellationToken token)
@@ -160,7 +131,7 @@ public static class FormulaShap
                 token.ThrowIfCancellationRequested();
                 var length = Math.Min(batch, count - first);
                 var design = data.Transform(query, mask, first, length);
-                var scores = Predict(design);
+                var scores = Predict(design, query);
                 for (var i = 0; i < length; i++)
                 {
                     if (!double.IsFinite(scores[i]))
@@ -178,41 +149,15 @@ public static class FormulaShap
             return total.DivideBy(count);
         }
 
-        private double[] Predict(DesignMatrix design)
+        private double[] Predict(DesignMatrix design, int query)
         {
-            Offset? offset = null;
-            if (Exposure is double exposure)
-            {
-                // Predict at unit exposure directly so an extreme exposure cannot overflow a finite rate.
-                offset = Offset.LogExposure(Repeat(Output == FormulaShapOutput.Rate ? 1 : exposure, design.RowCount));
-            }
-            else if (FixedOffset is double value)
-            {
-                offset = Offset.Fixed(Repeat(value, design.RowCount));
-            }
-
-            if (Output == FormulaShapOutput.LinearPredictor && Fit is CountFit)
+            var offset = Scale.BatchOffset(query, design.RowCount);
+            if (Scale.Output == FormulaShapOutput.LinearPredictor && Fit is CountFit)
             {
                 return Fit.Specification.LinearPredictor(design, Fit.Coefficients, offset);
             }
 
-            var scores = Fit.PredictMean(design, offset);
-            if (Trials is int trials)
-            {
-                for (var i = 0; i < scores.Length; i++)
-                {
-                    scores[i] *= trials;
-                }
-            }
-
-            return scores;
-        }
-
-        private static double[] Repeat(double value, int length)
-        {
-            var values = new double[length];
-            Array.Fill(values, value);
-            return values;
+            return Scale.ApplyTrials(Fit.PredictMean(design, offset), query);
         }
     }
 }

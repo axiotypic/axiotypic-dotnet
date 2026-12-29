@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 
 namespace Axiotypic.Numerics.Data.Csv;
@@ -23,6 +24,24 @@ public sealed class StreamTests
         await Csv.WriteAsync(output, frame, schema, token);
         Assert.True(output.CanWrite);
         Assert.Equal("b,a,c\r\n\"A\r\nB,\"\"β\"\"🌿\",標本,\"\"\r\nNA,#keep,\" \"\r\n", output.Text);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(1000)]
+    public void ARecordLongerThanSeveralBlocksKeepsEveryField(int length)
+    {
+        // Each record has 200 fields. The longest record has about 220,000 characters. A short record follows it.
+        string[] names = [.. Enumerable.Range(0, 200).Select(i => $"c{i}")];
+        string[] cells = [.. names.Select((_, i) => new string((char)('a' + (i % 26)), length + i))];
+        string text = $"{string.Join(',', names)}\n{string.Join(',', cells)}\n{string.Join(',', names)}\n";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var frame = Csv.ReadFrame(input, FrameSchema.Create([.. names.Select(name => Col.Named<string>(name))]));
+        for (int i = 0; i < names.Length; i++)
+        {
+            Assert.Equal([cells[i], names[i]], frame.Column<string>(names[i]).ToArray());
+        }
     }
 
     [Theory]
@@ -148,6 +167,28 @@ public sealed class StreamTests
         Assert.True(Csv.Preview(all, 3, options).Columns[1].HasConflicts);
     }
 
+    [Theory]
+    [InlineData("001", typeof(string))]
+    [InlineData("-001", typeof(string))]
+    [InlineData("+001", typeof(string))]
+    [InlineData("\u2212001", typeof(string))]
+    [InlineData("00.5", typeof(string))]
+    [InlineData("-00.5", typeof(string))]
+    [InlineData("-0", typeof(long))]
+    [InlineData("+15", typeof(long))]
+    [InlineData("-100", typeof(long))]
+    [InlineData("-0.05", typeof(decimal))]
+    [InlineData("1.001", typeof(decimal))]
+    [InlineData("1e05", typeof(decimal))]
+    public void PreviewKeepsACodeWithLeadingZerosAsText(string value, Type expected)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes($"code\n{value}\n"));
+        var preview = Csv.Preview(input, 1, new CsvOptions { Culture = culture });
+        Assert.Equal(expected, preview.Columns[0].SuggestedType);
+    }
+
     [Fact]
     public async Task WideRecordsAreWrittenInBlocksAndStopAtTheFirstCanceledWrite()
     {
@@ -191,6 +232,60 @@ public sealed class StreamTests
         stream.Position = 0;
         var copy = await Csv.ReadFrameAsync(stream, schema, ct);
         Assert.Equal(values, copy.Column<string>("a,\"b").ToArray());
+    }
+
+    [Fact]
+    public async Task BatchesKeepQuotedLinesAndReportGlobalPositionsOnANonSeekableStream()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string csv = "label,id\r\n\"α\r\nβ\",1\r\ntwo,2\r\nthree,3\r\nfour,bad";
+        using var input = new Pipe(Encoding.UTF8.GetBytes(csv), token);
+        var schema = FrameSchema.Create(Col.Named<int>("id"), Col.Named<string>("label"));
+        var batches = Csv.ReadBatchesAsync(input, schema, 2, token);
+        Assert.Equal(0, input.Reads);
+        await using var iterator = batches.GetAsyncEnumerator(token);
+        Assert.True(await iterator.MoveNextAsync());
+        var first = iterator.Current;
+        Assert.True(input.Reads < Encoding.UTF8.GetByteCount(csv));
+        var failure = await Assert.ThrowsAsync<FrameImportException>(() => iterator.MoveNextAsync().AsTask());
+        Assert.Equal(3, failure.Issue.RecordIndex);
+        Assert.Equal(6, failure.Issue.StartLine);
+        Assert.Equal("id", failure.Issue.Column);
+        Assert.Equal(FrameImportReason.InvalidFormat, failure.Issue.Reason);
+        Assert.True(input.CanRead);
+        Assert.Equal([1, 2], first.Column<int>("id").ToArray());
+        Assert.Equal(["α\r\nβ", "two"], first.Column<string>("label").ToArray());
+    }
+
+    [Fact]
+    public async Task BatchLimitsIncludePreviousRecordsAndCancellationStopsEvenBufferedInput()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("id"));
+        using var input = new MemoryStream("id\n1\n2\n3"u8.ToArray());
+        var options = new CsvOptions { Limits = new() { MaxRows = 2 } };
+        var batches = Csv.ReadBatchesAsync(input, schema, 2, options, token);
+        await using var iterator = batches.GetAsyncEnumerator(token);
+        Assert.True(await iterator.MoveNextAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => iterator.MoveNextAsync().AsTask());
+        input.Position = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var next = Csv.ReadBatchesAsync(input, schema, 1, stop.Token).GetAsyncEnumerator(token);
+        Assert.True(await next.MoveNextAsync());
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.MoveNextAsync().AsTask());
+        Assert.True(input.CanRead);
+    }
+
+    [Fact]
+    public async Task BatchesRequireAHeaderButNeverYieldAnEmptyFrame()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("id"));
+        using var input = new MemoryStream("id\n"u8.ToArray());
+        Assert.Empty(await Csv.ReadBatchesAsync(input, schema, 1, token).ToArrayAsync(token));
+        using var empty = new MemoryStream();
+        await Assert.ThrowsAsync<InvalidDataException>(() => Csv.ReadBatchesAsync(empty, schema, 1, token).ToArrayAsync(token).AsTask());
     }
 
     private sealed class Pipe(byte[] source, CancellationToken expected) : Stream

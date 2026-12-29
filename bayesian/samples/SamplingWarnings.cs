@@ -9,11 +9,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Warnings;
 using Axiotypic.Bayesian.WarningStudy;
+using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
 
 const int Chains = 4;
@@ -43,7 +43,6 @@ if (args is ["--grid", var directory])
 
 if (args is ["dev" or "evaluate" or "calibrate" or "report" or "confirm" or "confirm-dev" or "compare", ..])
 {
-    CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
     Evaluation.Run(args);
     return 0;
 }
@@ -56,7 +55,7 @@ if (args.Length != 0)
 }
 
 // Reproduce the guide's warning rates for the three checks that depend on the quantity.
-var rows = new string[correlations.Length];
+var rows = new (double Ess, int Warnings, double Rate, double Any100, double Any1000)[correlations.Length];
 Parallel.For(0, correlations.Length, i =>
 {
     var random = new Philox(682, (uint)i);
@@ -77,13 +76,16 @@ Parallel.For(0, correlations.Length, i =>
     var ess = Chains * Draws * (1 - rho) / (1 + rho);
     var rate = (double)warnings / Trials;
     double Any(int count) => 1 - Math.Pow(1 - rate, count);
-    rows[i] = string.Create(CultureInfo.InvariantCulture,
-        $"| {ess:N0} | {warnings} | {rate:P3} | {Any(100):P2} | {Any(1000):P2} |");
+    rows[i] = (ess, warnings, rate, Any(100), Any(1000));
 });
 
-foreach (var row in rows)
-{
-    Console.WriteLine(row);
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"Each row counts warnings in {Trials:N0} trials.");
+page.WriteTable(rows,
+    new("Mean ESS", row => row.Ess) { Format = "N0" },
+    new("Warnings", row => row.Warnings),
+    new("1 quantity", row => row.Rate) { Format = "P3" },
+    new("Any of 100", row => row.Any100) { Format = "P2" },
+    new("Any of 1,000", row => row.Any1000) { Format = "P2" });
 
 return 0;

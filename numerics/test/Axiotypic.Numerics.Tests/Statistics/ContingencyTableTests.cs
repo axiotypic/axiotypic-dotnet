@@ -421,6 +421,15 @@ public sealed class ContingencyTableTests
     }
 
     [Fact]
+    public void MutualInformation_KeepsTheEntropyOfARareCategory()
+    {
+        // The row determines the column. For the smaller share p ≈ 2⁻¹⁰⁷⁵ the entropy is p(1 − ln p)
+        // to first order, or (1 + 1075 ln 2) / 2 ≈ 373.07 times the smallest positive double.
+        var table = Matrix.Create<BigInteger>([BigInteger.One << 1075, 0, 0, 1], 2, 2);
+        Assert.Equal(373 * double.Epsilon, ContingencyTableStatistics.MutualInformation(table));
+    }
+
+    [Fact]
     public void MutualInformation_OfALargeTable_AddsUpWithoutRounding()
     {
         var counts = new int[10_000];

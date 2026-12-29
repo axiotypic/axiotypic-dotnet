@@ -62,6 +62,7 @@ internal static class TableEmitter
             MarkKind.Line when layer.Source is StepSource => "step line",
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
+            MarkKind.Bars when layer.IsStacked => "stacked bars",
             MarkKind.Bars => "bars",
             MarkKind.BoxPlot => "box plot",
             MarkKind.RuleX => "vertical rule",

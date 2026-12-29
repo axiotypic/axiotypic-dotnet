@@ -104,15 +104,21 @@ public sealed class StudentTDistribution : ContinuousDistribution
         _ = ValidateDegreesOfFreedom(degreesOfFreedom, nameof(degreesOfFreedom));
         IntervalFit.Validate(lower, upper, level, double.NegativeInfinity, double.PositiveInfinity);
 
-        var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
-        var scale = IntervalFit.GetScale(
-            halfWidth, unit => new HalfStudentTDistribution(degreesOfFreedom, unit).Quantile(level), level);
-        return new StudentTDistribution(degreesOfFreedom, center, scale);
+        var magnitude = new HalfStudentTDistribution(degreesOfFreedom, 1.0);
+        var scale = IntervalFit.GetScale(lower, upper, level, magnitude);
+        return new StudentTDistribution(degreesOfFreedom, IntervalFit.GetCenter(lower, upper), scale);
     }
 
     private protected override (double Lower, double Upper) GetCentralRange(double level)
     {
-        return IntervalFit.GetRange(Location, Scale, unit => GetMagnitude(unit).Quantile(level));
+        var (distance, units) = IntervalFit.GetDistance(level, Magnitude);
+        var scale = Scale / units;
+        if (double.IsInfinity(distance))
+        {
+            (distance, scale) = GetLargeDistance(1.0 - level);
+        }
+
+        return IntervalFit.GetRange(Location, scale, distance);
     }
 
     private protected override double GetDensity(double x)
@@ -122,20 +128,20 @@ public sealed class StudentTDistribution : ContinuousDistribution
             return 0.0;
         }
 
-        var (distance, scale) = GetDistance(x);
-        return _function.Density(distance, scale) * (scale / Scale);
+        var (distance, factor) = GetDistance(x);
+        return _function.Density(distance, Scale, factor);
     }
 
     private protected override double GetLogDensity(double x)
     {
-        var (distance, scale) = GetDistance(x);
-        return _function.LogDensity(distance, scale) + Math.Log(scale / Scale);
+        var (distance, factor) = GetDistance(x);
+        return _function.LogDensity(distance, Scale, factor);
     }
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
-        var (distance, scale) = GetDistance(x);
-        var beyond = 0.5 * (double.IsInfinity(x) ? 0.0 : _function.MagnitudeTails(distance, scale, whole).Beyond);
+        var (distance, factor) = GetDistance(x);
+        var beyond = double.IsInfinity(x) ? 0.0 : _function.MagnitudeTails(distance, Scale, 0.5 * whole, factor).Beyond;
         return x > Location ? (whole - beyond, beyond) : (beyond, whole - beyond);
     }
 
@@ -147,15 +153,14 @@ public sealed class StudentTDistribution : ContinuousDistribution
             ? Magnitude.Quantile(1.0 - (2.0 * probability))
             : Magnitude.UpperQuantile(2.0 * probability);
 
-        if (double.IsInfinity(distance) && Scale < 1.0)
+        var scale = Scale;
+        if (double.IsInfinity(distance))
         {
-            // With few degrees of freedom the distance for a scale of one can overflow when this one does not.
-            distance = GetMagnitude(Scale).UpperQuantile(2.0 * probability);
-            return upper ? Location + distance : Location - distance;
+            (distance, scale) = GetLargeDistance(2.0 * probability);
         }
 
         // The product alone can overflow.
-        return probability == 0.5 ? Location : Math.FusedMultiplyAdd(Scale, upper ? distance : -distance, Location);
+        return probability == 0.5 ? Location : Math.FusedMultiplyAdd(scale, upper ? distance : -distance, Location);
     }
 
     /// <summary>
@@ -167,10 +172,12 @@ public sealed class StudentTDistribution : ContinuousDistribution
         return Magnitude.Quantile(probability);
     }
 
-    /// <summary>Gets the distribution of the distance from the location, for another scale.</summary>
-    private HalfStudentTDistribution GetMagnitude(double scale)
+    /// <summary>
+    /// Gets an overflowing standard distance in units that let the location bring the quantile back into range.
+    /// </summary>
+    private (double Distance, double Scale) GetLargeDistance(double probability)
     {
-        return scale == 1.0 ? Magnitude : new HalfStudentTDistribution(DegreesOfFreedom, scale);
+        return (_function.LargeDistance(probability, Scale, halve: true), 2.0);
     }
 
     private double GetVarianceOfStandard()
@@ -181,16 +188,14 @@ public sealed class StudentTDistribution : ContinuousDistribution
     }
 
     /// <summary>
-    /// Gets the distance of a finite value from the location, and the scale. If the distance does not fit in a
-    /// <see cref="double"/>, this gives half of both.
+    /// Gets the distance from the location as a product, which can be too large for a <see cref="double"/>.
     /// </summary>
-    private (double Distance, double Scale) GetDistance(double x)
+    private (double Distance, double Factor) GetDistance(double x)
     {
         var distance = Math.Abs(x - Location);
 
-        // Half of the smallest scale would round to zero.
         return double.IsInfinity(distance)
-            ? (Math.Abs((0.5 * x) - (0.5 * Location)), Math.Max(0.5 * Scale, double.Epsilon))
-            : (distance, Scale);
+            ? (Math.Abs((0.5 * x) - (0.5 * Location)), 2.0)
+            : (distance, 1.0);
     }
 }

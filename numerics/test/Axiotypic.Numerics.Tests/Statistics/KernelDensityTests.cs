@@ -337,6 +337,33 @@ public sealed class KernelDensityTests
             pair => pair.Second * NormalPdf((x - pair.First) / bandwidth)) / (weights.Sum() * bandwidth);
     }
 
+    [Theory]
+    [InlineData(1.75e308)]
+    [InlineData(double.MaxValue)]
+    public void AReflectionCanLieBeyondTheRangeOfADouble(double upper)
+    {
+        // The value lies at its upper limit. At one bandwidth below it the height is twice that of
+        // a single kernel, even though the reflected point would be at least 1.85e308.
+        const double bandwidth = 1e307;
+        var curve = KernelDensity.Estimate([upper], new KernelDensityOptions
+        {
+            Upper = upper,
+            Bandwidth = bandwidth,
+            PointCount = 13,
+        });
+
+        Assert.Equal(2 * NormalPdf(1), bandwidth * curve.Heights.Span[^4], 1e-14);
+        Assert.Equal(1.0, Area(curve), AreaTolerance);
+    }
+
+    [Fact]
+    public void APeakThatOverflowsBetweenTwoLimitsIsRefused()
+    {
+        // The average height just fits, but the reflection makes the peak higher.
+        Assert.Throws<NumericsArgumentException>(() => KernelDensity.Estimate(
+            [0.0], new KernelDensityOptions { Bandwidth = 5.6e-309, Lower = 0, Upper = 5.6e-309 }));
+    }
+
     [Fact]
     public void ALongRangeAddsNoPointsWhereThereAreNoValues()
     {
@@ -431,6 +458,10 @@ public sealed class KernelDensityTests
 
         Assert.All(invalid, options => Assert.Equal("options",
             Assert.Throws<ArgumentOutOfRangeException>(() => KernelDensity.Estimate([1.0, 2], options)).ParamName));
+
+        // Validate the requested size even when the sample has no spread and needs no grid.
+        Assert.Throws<ArgumentOutOfRangeException>("options",
+            () => KernelDensity.Estimate([1.0], new KernelDensityOptions { PointCount = int.MaxValue }));
     }
 
     [Fact]

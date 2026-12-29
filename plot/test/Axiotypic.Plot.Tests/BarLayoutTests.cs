@@ -67,12 +67,14 @@ public class BarLayoutTests
         Assert.Contains<byte>([0, 0, 255, 255], row.Slice(4 * (middle - 10), 80));
     }
 
-    [Fact]
-    public void CountsKeepTheirPatternAndLegendEntry()
+    [Theory]
+    [InlineData(BarLayout.Grouped)]
+    [InlineData(BarLayout.Stacked)]
+    public void CountsKeepTheirPatternAndLegendEntry(BarLayout choice)
     {
         var bars = Mark.Bars(["A"], [2]).WithTitle("Total");
         var counts = Mark.Counts(Column.Copy(["A", "A"])).WithTitle("Count").WithColor(Colors.Blue).WithOpacity(0.5);
-        var panel = Panel.Create(bars, counts).WithBarLayout(BarLayout.Grouped);
+        var panel = Panel.Create(bars, counts).WithBarLayout(choice);
         var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         Assert.Equal(["Total", "Count"], layout.Labels.Where(l => l.Role == LabelRole.Legend).Select(l => l.Text));
         var elements = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().ToArray();

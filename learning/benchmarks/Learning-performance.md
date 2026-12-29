@@ -141,7 +141,8 @@ The times varied too much to infer speed differences between methods with overla
 
 Array bytes give the peak budget for working arrays and the result. Before timing, the program finds the smallest
 `ShapLimits.MaxBytes` that allows each call. This excludes object headers, caller data and storage inside the model.
-For example, at 64 inputs both sampled calls use 13,448 bytes of working space and 1,548 bytes for the result.
+These measurements predate the use of running totals by subset size and the retention of rounding remainders in
+sampled orders. At 64 inputs both sampled calls used 13,448 bytes of working space and 1,548 bytes for the result.
 The result holds column indices and offsets, the prediction, contributions and standard errors. Allocated bytes
 count all managed allocations on the calling thread during a call, including short-lived objects in the predictor.
 Increasing the pair count can raise that total while the same working arrays serve every pair.
@@ -161,7 +162,7 @@ enumeration would need `2^64` subsets, so only the estimates are available.
 | 64 | 64 | Unavailable | 2.331e-4 |
 
 At eight inputs, 64 pairs scored more rows than enumeration and still had some error. At 64 inputs the larger
-sample reduced the largest estimated standard error without requiring a subset table. These errors measure variation
+sample reduced the largest estimated standard error at the same array budget. These errors measure variation
 from the random orders for a fixed model, reference and query. They are estimates, so a difference can exceed
 its standard error. See [how to choose a method](../src/Axiotypic.Learning.Explainability/README.md#choose-a-method).
 

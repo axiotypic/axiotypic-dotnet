@@ -42,10 +42,11 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
   [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
-  The other builds also run F# scripts from `docs/`. Parallel jobs on Ubuntu x64 run each C# and F# sample in a separate
-  clean checkout, where it must build its own libraries. The regular Ubuntu x64 build waits for them and fails if one of
-  them does. The [site workflow](../.github/workflows/site.yml) [builds the documentation site](../site/README.md) and
-  publishes nothing.
+  The other builds also run F# scripts from `docs/`. For each family whose sample tests CI selects, the builds publish
+  the C# apps for those tests. At the same time, [separate jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run
+  each C# and F# sample in a clean checkout, where it must build its own libraries. The required Ubuntu x64 check waits
+  for both the x64 build and these jobs. The [site workflow](../.github/workflows/site.yml) builds the
+  [documentation site](../site/README.md) and publishes nothing.
 - **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
   newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
   that commit too.
@@ -67,6 +68,10 @@ A test project runs if the change touches one of these:
 - its own directory
 - the directory of a project that it references, directly or through others
 - a file that any of these projects links from another directory
+
+CI selects the projects once and gives all five builds the same solution filter. Each family with samples must have a
+`*.Samples.Tests.csproj` that names the libraries the samples use, directly or through other projects. Add a
+`SampleLibrary` item for a library that the project does not already cover.
 
 The tests of the engineering commands always run, because they read files of every family. Every test runs if the change
 touches `eng/`, or a file that no project names, such as `Directory.Packages.props` or a workflow. Files that other
@@ -144,7 +149,7 @@ writes and the uv commands to run.
 ## Run benchmarks
 
 Run the Numerics benchmarks in Release mode from the repository root.
-See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of boxed cells and F# copies.
+See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of decimals and boxed cells.
 
 ```shell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*"
@@ -169,6 +174,5 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
-[differential equations](../numerics/benchmarks/Differential-equations-performance.md),
-[missing values](../numerics/benchmarks/NA-performance.md) and
+[differential equations](../numerics/benchmarks/Differential-equations-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).

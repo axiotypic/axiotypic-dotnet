@@ -12,7 +12,14 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 /// Real Cholesky factorization A = L Lᵀ of a symmetric positive definite matrix.
 /// The factorization owns its storage.
 /// </summary>
-/// <remarks>See <see href="https://doi.org/10.1002/wics.18">Higham (2009)</see>.</remarks>
+/// <remarks>
+/// <para>
+/// <see cref="Solve(ReadOnlySpan{double})"/> and <see cref="SolveMany"/> keep a separate binary exponent for each
+/// component when needed during the two triangular solves. Use <see cref="SolveScaled"/> to retain those exponents
+/// in the result.
+/// </para>
+/// <para>See <see href="https://doi.org/10.1002/wics.18">Higham (2009)</see>.</para>
+/// </remarks>
 public sealed partial class CholeskyFactorization
 {
     // L with its mirror image above the diagonal, so that both triangular solves read along rows.
@@ -127,7 +134,7 @@ public sealed partial class CholeskyFactorization
     /// </summary>
     /// <remarks>
     /// The other triangle is not read, so its entries can differ or be NaN. Use this for a product such as F P Fᵀ, whose
-    /// triangles can differ by rounding. It cannot find a matrix that is not symmetric by mistake.
+    /// triangles can differ by rounding. Choosing a triangle skips the symmetry check.
     /// </remarks>
     /// <param name="matrix">The matrix that holds the triangle.</param>
     /// <param name="triangle">The triangle to read. It includes the diagonal.</param>
@@ -345,7 +352,7 @@ public sealed partial class CholeskyFactorization
     {
         var values = new double[Order];
         CopyRightHandSide(rightHandSide, values);
-        var exponents = Triangular.SubstituteScaled(FactorView, values);
+        var exponents = Triangular.SolveFactored(FactorView, values, keepScale: true);
         return new ScaledLinearSolution(values, exponents);
     }
 
@@ -354,9 +361,7 @@ public sealed partial class CholeskyFactorization
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
     {
         var solution = CopyRightHandSide(rightHandSide, destination);
-        var factor = FactorView;
-        Triangular.Substitute(factor, solution, Triangle.Lower);
-        Triangular.Substitute(factor, solution, Triangle.Upper);
+        Triangular.SolveFactored(FactorView, solution);
     }
 
     /// <summary>Solves A X = B with one right-hand side per column, reusing both triangular factors.</summary>

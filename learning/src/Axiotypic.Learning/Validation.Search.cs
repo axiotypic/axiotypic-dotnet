@@ -172,6 +172,16 @@ public static partial class Validation
         where TSettings : notnull
         where TPlan : class
     {
+        var (settings, plans, scoring, run) = PreparePlans(scores, space, plan, options, classifier, cancellationToken);
+        return new SearchResult<TSettings, TResult>(run.Seed!.Value, settings, compare(plans, scoring, run));
+    }
+
+    private static (IReadOnlyList<TSettings> Settings, TPlan[] Plans, Scoring Scoring, FitOptions Run)
+        PreparePlans<TSettings, TPlan>(ValidationScores scores, SearchSpace<TSettings> space, Func<TSettings, TPlan> plan,
+            FitOptions? options, bool classifier, CancellationToken cancellationToken)
+        where TSettings : notnull
+        where TPlan : class
+    {
         ArgumentNullException.ThrowIfNull(space);
         ArgumentNullException.ThrowIfNull(plan);
         var scoring = new Scoring(scores, classifier);
@@ -190,6 +200,6 @@ public static partial class Validation
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new SearchResult<TSettings, TResult>(seed, settings, compare(plans, scoring, run));
+        return (settings, plans, scoring, run);
     }
 }

@@ -21,7 +21,8 @@ public sealed class SummaryTableTests
         variable.Store(0, 3, [2], ParameterTransform.Identity);
         var weighted = variable.WithEstimation([0, 0.25, 0.5, 0.25], RowOrder.Steps);
 
-        var central = weighted.Summaries(0.5);
+        var token = TestContext.Current.CancellationToken;
+        var central = weighted.Summaries(0.5, token);
         var row = Assert.Single(central);
         Assert.Equal(1.5, row.Mean);
         Assert.Equal(Math.Sqrt(2.75), row.StandardDeviation, 14);
@@ -33,11 +34,11 @@ public sealed class SummaryTableTests
         var columns = central.ToString().Split('\n')[4].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(["-", "-", "-"], columns[^3..]);
 
-        var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest));
+        var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest), token);
         Assert.Equal(row with { Upper = 0 }, Assert.Single(shortest));
         Assert.StartsWith("50% shortest interval", shortest.ToString(), StringComparison.Ordinal);
         Assert.Contains("lower  upper", shortest.ToString(), StringComparison.Ordinal);
-        Assert.Equal(row, Assert.Single(weighted.Summaries(0.5)));
+        Assert.Equal(row, Assert.Single(weighted.Summaries(0.5, token)));
     }
 
     [Fact]
@@ -210,14 +211,15 @@ public sealed class SummaryTableTests
         }
 
         var options = new SummaryOptions(0.9, interval);
-        var table = variable.Summaries(options);
+        var token = TestContext.Current.CancellationToken;
+        var table = variable.Summaries(options, token);
         for (var i = 0; i < rows; i++)
         {
             var alone = variable.Summary(i, options.Level, variable.CreateRankWorkspace(), interval);
             Assert.Equal(alone, table[i]);
         }
 
-        Assert.InRange(AllocationCounter.Allocated(() => variable.Summaries(options)), 0, 1_000_000);
+        Assert.InRange(AllocationCounter.Allocated(() => variable.Summaries(options, token)), 0, 1_000_000);
     }
 
     // Four digits would print both limits of the first row as 8849, and leave its mean outside them.

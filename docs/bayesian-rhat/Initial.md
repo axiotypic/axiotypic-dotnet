@@ -187,4 +187,4 @@ parameterization where appropriate and check sensitivity to starting points. Agr
 mass. These four targets and assigned fault frequencies do not estimate the prevalence of such problems in users'
 models.
 
-[guide]: ../../bayesian/src/Axiotypic.Bayesian/README.md#how-often-good-chains-raise-a-warning
+[guide]: ../../bayesian/Convergence.md#how-often-good-chains-raise-a-warning

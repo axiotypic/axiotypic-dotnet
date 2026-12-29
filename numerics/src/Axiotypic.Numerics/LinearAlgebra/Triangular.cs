@@ -16,16 +16,20 @@ public static partial class Triangular
     /// A unit diagonal is assumed to consist entirely of ones and is never read.
     /// </summary>
     /// <remarks>
-    /// The solution may overwrite the right-hand side. Its output elements must not overlap the matrix.
-    /// Use transpose to solve with the transpose of the selected triangle.
+    /// For an n by n matrix, supply n finite right-hand side entries and space for at least n results. The solution
+    /// may overwrite the right-hand side. Its output elements must not overlap the matrix.
+    /// Set <paramref name="transpose"/> to solve with the transpose of the selected triangle.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The matrix is empty or not square, the vector lengths or overlap
+    /// are invalid, or a required entry is not real and finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void Solve<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> rightHandSide,
         Span<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+        DenseMatrix.CheckTriangle(triangle);
         var (n, _) = DenseMatrix.Shape(matrix, square: true);
         DenseMatrix.CheckVectors(rightHandSide, n, destination, n);
         GuardMatrix.EnsureNoOverlap(matrix, destination[..n]);
@@ -38,15 +42,18 @@ public static partial class Triangular
     /// For an n by n matrix supply two n by k matrices for B and the solution. They may coincide
     /// exactly for an in-place solve. Otherwise their elements must not overlap. The destination must
     /// be disjoint from the coefficient matrix. Only the selected triangle is read. The diagonal
-    /// is never read when unitDiagonal is true. Transposition applies to the selected triangle.
+    /// is never read when <paramref name="unitDiagonal"/> is true. Transposition applies to the selected triangle.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The coefficient matrix is empty or not square, the shapes or overlap
+    /// are invalid, or a required entry is not real and finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a named value.</exception>
     /// <exception cref="InvalidOperationException">A required diagonal entry is zero.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public static void SolveMany<T>(in ReadOnlyTensorSpan<T> matrix, in ReadOnlyTensorSpan<double> rightHandSide,
         in TensorSpan<double> destination, Triangle triangle, bool transpose = false, bool unitDiagonal = false)
         where T : struct, INumberBase<T>
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
+        DenseMatrix.CheckTriangle(triangle);
         _ = DenseMatrix.Shape(matrix, square: true);
         SolveBatch(matrix, rightHandSide, destination, triangle, transpose, unitDiagonal);
     }
@@ -71,32 +78,36 @@ public static partial class Triangular
             useDot: false, out underflowed);
 
     // Cholesky stores both triangles of its factor. LU stores L with an implicit unit diagonal and U.
-    internal static int[]? SubstituteScaled(ReadOnlyTensorSpan<double> factor, Span<double> x,
-        bool unitLower = false, bool useDot = true)
+    internal static int[]? SolveFactored<T>(ReadOnlyTensorSpan<T> factor, Span<double> x,
+        bool unitLower = false, bool useDot = true, bool keepScale = false) where T : struct, INumberBase<T>
     {
         var exponents = SubstituteByEquations(factor, x, Triangle.Lower, transpose: false, unitDiagonal: unitLower,
-            useDot, out _, preserveScale: true);
+            useDot, out _, Scaling.Keep);
         return SubstituteByEquations(factor, x, Triangle.Upper, transpose: false, unitDiagonal: false,
-            useDot, out _, preserveScale: true, exponents);
+            useDot, out _, keepScale ? Scaling.Keep : Scaling.Restore, exponents);
     }
 
     // QR stores Rᵀ as a lower triangle. Restore the scale only after every dependent row has been solved.
     internal static void SubstituteScaledTranspose(ReadOnlyTensorSpan<double> factor, Span<double> x, int[] exponents)
     {
         _ = SubstituteByEquations(factor, x, Triangle.Lower, transpose: true, unitDiagonal: false, useDot: false,
-            out _, preserveScale: true, exponents);
-        for (var i = 0; i < x.Length; i++)
-        {
-            x[i] = DenseMatrix.CheckResult(Math.ScaleB(x[i], exponents[i]));
-        }
+            out _, Scaling.Restore, exponents);
+    }
+
+    private enum Scaling
+    {
+        None,
+        Keep,
+        Restore,
     }
 
     private static int[]? SubstituteByEquations<T>(in ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,
         bool transpose, bool unitDiagonal, bool useDot, out bool underflowed,
-        bool preserveScale = false, int[]? exponents = null)
+        Scaling scaling = Scaling.None, int[]? exponents = null)
         where T : struct, INumberBase<T>
     {
         underflowed = false;
+        double[]? subnormals = null;
         var forward = (triangle == Triangle.Lower) != transpose;
         var hasNonzeroComponent = false;
         for (var k = 0; k < x.Length; k++)
@@ -105,7 +116,7 @@ public static partial class Triangular
             var sum = x[i];
             var start = forward ? 0 : i + 1;
             var end = forward ? i : x.Length;
-            if (exponents is null && TryReadRow(matrix, i, start, end, transpose, out var entries))
+            if (TryReadRow(matrix, i, start, end, transpose, out var entries) && exponents is null)
             {
                 if (useDot)
                 {
@@ -132,8 +143,8 @@ public static partial class Triangular
             var result = sum / diagonal;
             if (exponents is not null || NeedsExactRow(hasNonzeroComponent, sum, result))
             {
-                var exact = SumExtremeRow(matrix, x, i, start, end, transpose, 1, exponents);
-                if (preserveScale)
+                var exact = SumExtremeRow(matrix, entries, x, i, start, end, transpose, 1, exponents);
+                if (scaling != Scaling.None)
                 {
                     // Once a component needs a wider exponent, carry its scale through
                     // every dependent row, including the upper solve.
@@ -143,6 +154,13 @@ public static partial class Triangular
                         exponents ??= new int[x.Length];
                         exponents[i] = exponent;
                         result = value;
+                        if (scaling == Scaling.Restore && exponent < -1022)
+                        {
+                            // Later rows need all 53 bits. For the final output, round the exact quotient directly
+                            // to a subnormal. Rounding it to 53 bits first can move it onto a midpoint.
+                            subnormals ??= new double[x.Length];
+                            subnormals[i] = exact.GetSum(diagonal);
+                        }
                     }
                     else
                     {
@@ -158,6 +176,17 @@ public static partial class Triangular
 
             x[i] = DenseMatrix.CheckResult(result);
             hasNonzeroComponent |= result != 0;
+        }
+
+        if (scaling == Scaling.Restore && exponents is not null)
+        {
+            for (var i = 0; i < x.Length; i++)
+            {
+                x[i] = exponents[i] < -1022 ? subnormals![i]
+                    : DenseMatrix.CheckResult(Math.ScaleB(x[i], exponents[i]));
+            }
+
+            return null;
         }
 
         return exponents;
@@ -202,7 +231,7 @@ public static partial class Triangular
                 var result = sum / diagonal;
                 if (NeedsExactRow(hasNonzeroComponent, sum, result))
                 {
-                    result = SumExtremeRow(matrix, x, i, forward ? 0 : i + 1, forward ? i : n,
+                    result = SumExtremeRow(matrix, [], x, i, forward ? 0 : i + 1, forward ? i : n,
                         transpose: true, 1).GetSum(diagonal);
                 }
 
@@ -270,6 +299,11 @@ public static partial class Triangular
         return true;
     }
 
+    // Uses the row that TryReadRow found. It is empty if the entries are not adjacent doubles.
+    private static double ReadEntry<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> row, int i, int j,
+        int start, bool transpose) where T : struct, INumberBase<T> =>
+        !row.IsEmpty ? row[j - start] : DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
+
     private static double ReadDiagonal<T>(in ReadOnlyTensorSpan<T> matrix, int i, bool unitDiagonal)
         where T : struct, INumberBase<T>
     {
@@ -290,8 +324,9 @@ public static partial class Triangular
         return result;
     }
 
-    private static ExactProductSum SumExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> x,
-        int i, int start, int end, bool transpose, int stride, int[]? exponents = null) where T : struct, INumberBase<T>
+    private static ExactProductSum SumExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> entries,
+        ReadOnlySpan<double> x, int i, int start, int end, bool transpose, int stride, int[]? exponents = null)
+        where T : struct, INumberBase<T>
     {
         // No single row scale can retain a tiny product alongside two overflowing
         // terms that cancel. Round only after the division by the diagonal.
@@ -304,7 +339,7 @@ public static partial class Triangular
                 continue;
             }
 
-            var entry = DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
+            var entry = ReadEntry(matrix, entries, i, j, start, transpose);
             sum.AddProduct(-entry, x[j * stride], exponents?[j] ?? 0);
         }
 

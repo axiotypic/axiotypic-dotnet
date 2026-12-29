@@ -28,8 +28,8 @@ If $\theta$ were known, the estimate $\hat\beta$ would have the covariance matri
 
 $$ C(\theta) = \left( X^\top V(\theta)^{-1} X \right)^{-1} . $$ {#eq-sw-covariance}
 
-The fit puts an estimate $\hat\theta$ in place of $\theta$. With few groups, this estimate is uncertain. A test that
-treats it as exact can reject true hypotheses too often.
+The [fit](mixed-models.qmd) puts an estimate $\hat\theta$ in place of $\theta$. With few groups, this estimate is
+uncertain. A test that treats it as exact can reject true hypotheses too often.
 
 The *Satterthwaite method* keeps $\hat\beta$ and $C(\hat\theta)$. It compares the statistic with a t or an F
 distribution, in place of a normal or a chi-squared one. These distributions have *denominator degrees of freedom*. This

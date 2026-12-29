@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Modeling;
 
 /// <summary>A local design and group membership. Identity is specific to a bound specification.</summary>
@@ -41,12 +43,12 @@ public sealed class VaryingBlock
         {
             if (name == groups.Name)
             {
-                throw new ArgumentException($"Duplicate input '{name}'.", nameof(groups));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(name)}'.", nameof(groups));
             }
 
             if (design.Schema.Inputs.Any(input => input.Name == name))
             {
-                throw new ArgumentException($"Duplicate input '{name}'.", nameof(design));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(name)}'.", nameof(design));
             }
         }
 
@@ -62,18 +64,22 @@ public sealed class VaryingBlock
             {
                 if (!block.Groups.SharesLevels(groups))
                 {
-                    throw new ArgumentException($"Reuse the same fitted GroupIndex for all blocks grouped by '{groups.Name}'.",
+                    throw new ArgumentException(
+                        "Reuse the same fitted GroupIndex for all blocks grouped by " +
+                        $"'{MessageText.Describe(groups.Name)}'.",
                         nameof(groups));
                 }
 
                 if (!block.Groups.Codes.SequenceEqual(groups.Codes))
                 {
-                    throw new ArgumentException($"Conflicting membership for '{groups.Name}'.", nameof(groups));
+                    throw new ArgumentException($"Conflicting membership for '{MessageText.Describe(groups.Name)}'.",
+                        nameof(groups));
                 }
 
                 if (design.Schema.Terms.Any(t => block.Design.Schema.Terms.Any(u => u.Kind == t.Kind && u.Name == t.Name)))
                 {
-                    throw new ArgumentException($"Overlapping varying terms for '{groups.Name}'.", nameof(design));
+                    throw new ArgumentException($"Overlapping varying terms for '{MessageText.Describe(groups.Name)}'.",
+                        nameof(design));
                 }
             }
         }
@@ -93,7 +99,8 @@ public sealed class VaryingBlock
 
             if (!input.SameTransform(shared))
             {
-                throw new ArgumentException($"Conflicting transforms for '{input.Name}'.", nameof(design));
+                throw new ArgumentException($"Conflicting transforms for '{MessageText.Describe(input.Name)}'.",
+                    nameof(design));
             }
 
             var local = design.Schema.Term(input.Name).ColumnIndices[0];
@@ -102,7 +109,8 @@ public sealed class VaryingBlock
             {
                 if (!design[i, local].Equals(other[i, column]))
                 {
-                    throw new ArgumentException($"Conflicting values of '{input.Name}' at row {i}.", nameof(design));
+                    throw new ArgumentException(
+                        $"Conflicting values of '{MessageText.Describe(input.Name)}' at row {i}.", nameof(design));
                 }
             }
         }

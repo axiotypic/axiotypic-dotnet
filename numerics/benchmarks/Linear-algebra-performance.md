@@ -8,8 +8,9 @@ solve reads the lower half of the symmetric input.
 ## Measurements
 
 At 256 by 64, Householder QR took 488 µs. Column pivoting with residual norms recomputed at each step took 523 µs.
-Reusing the unpivoted factors for a new right-hand side took 13.6 µs. No solve or Qᵀ application allocated managed
-memory after warmup. These operations use the reflectors directly. At order 64, LU took 16.6 µs and Cholesky 18.3 µs.
+Reusing the unpivoted factors for a new right-hand side took 13.6 µs. The solves and Qᵀ applications in this benchmark
+allocated no managed memory after warmup. Solves with extreme values can allocate for exact products and separate
+binary exponents. At order 64, LU took 16.6 µs and Cholesky 18.3 µs.
 
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
@@ -68,11 +69,11 @@ Orders 16 and 64 still use the earlier method, so their differences are noise.
 
 ### With pivoting
 
-`CholeskyFactorization.CreatePivoted` chooses its columns one at a time, so it cannot tell in advance which ones a
-block will hold. It factors 48 columns, and then subtracts their products from all of the matrix that is left. It
-makes the same subtractions as the earlier method, in the same order and with the same rounding, so the values of the
-factor and the permutation do not change. A matrix of order 71 or less fits in the first block. If the processor has
-no vectors, every matrix is a single block.
+`CholeskyFactorization.CreatePivoted` chooses its columns one at a time. From order 72 on processors with vectors, it
+factors 48 to 71 columns in the first block and up to 48 in each later block. After each block it subtracts the products
+of those columns from the remaining matrix. The order and rounding of the subtractions are unchanged, so the factor
+and permutation are identical to those from a single block. Smaller matrices use one block, as do all matrices on
+processors without vectors.
 
 The same benchmark compares the method at commit `0ac6e8e` with the current one, on the same machine.
 
@@ -144,8 +145,10 @@ The median is over six runs and three copies.
 ## Inverses
 
 [InverseBenchmarks](Axiotypic.Numerics.Benchmarks/InverseBenchmarks.cs) compares `GetInverse` with a call of `SolveMany`
-for the columns of the identity matrix. The factorization is not part of the time. These times are for one thread of a
-shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and 512-bit vectors.
+for the columns of the identity matrix. The factorization is not part of the time. The benchmark also has a block
+diagonal matrix, because the zeros of a sparse factor need a check that a dense one does not. The times below are for a
+dense matrix and one thread of a shared 4-core Intel Xeon virtual machine at 2.80 GHz, with Linux x64, .NET 11.0.1 and
+512-bit vectors.
 
 | Order | Cholesky `SolveMany` (µs) | Cholesky `GetInverse` (µs) | LU `SolveMany` (µs) | LU `GetInverse` (µs) |
 | ---: | ---: | ---: | ---: | ---: |

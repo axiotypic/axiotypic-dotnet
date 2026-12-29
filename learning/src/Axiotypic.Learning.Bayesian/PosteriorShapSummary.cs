@@ -51,7 +51,6 @@ public sealed class PosteriorShapSummary
         var sorted = new double[weights.Length];
         var mass = new double[weights.Length];
         var count = 0;
-        var scale = 0.0;
         var total = new CompensatedTotal();
         var positive = new CompensatedTotal();
         for (var i = 0; i < weights.Length; i++)
@@ -59,7 +58,6 @@ public sealed class PosteriorShapSummary
             if (weights[i] > 0)
             {
                 var value = values[first + i * stride];
-                scale = Math.Max(scale, Math.Abs(value));
                 sorted[count] = value;
                 mass[count++] = weights[i];
                 total.Add(weights[i]);
@@ -78,13 +76,21 @@ public sealed class PosteriorShapSummary
             return new PosteriorShapSummary(sorted[0], level, sorted[0], sorted[0], probabilityPositive);
         }
 
+        // A power of two preserves the gap between adjacent values when opposing draws cancel.
+        // Scale tiny draws up before weighting. Halving the largest doubles leaves room for
+        // the normalized weights to add up to slightly more than one.
+        var largest = Math.Max(Math.Abs(sorted[0]), Math.Abs(sorted[count - 1]));
+        var scale = largest > double.MaxValue / 2 ? 2 : Math.ScaleB(1, Math.Min(0, Math.ILogB(largest)));
         var sum = new CompensatedTotal();
         for (var i = 0; i < count; i++)
         {
-            sum.Add(mass[i] * (sorted[i] / scale));
+            var value = sorted[i] / scale;
+            var product = mass[i] * value;
+            sum.Add(product);
+            sum.Add(Math.FusedMultiplyAdd(mass[i], value, -product));
         }
 
-        var mean = scale * Math.Clamp(sum.DivideBy(1) / weight, -1, 1);
+        var mean = Math.Clamp(scale * (sum.DivideBy(1) / weight), sorted[0], sorted[count - 1]);
         var lower = Quantile(sorted, mass, count, weight * ((1 - level) / 2));
         var upper = Quantile(sorted, mass, count, weight * ((1 + level) / 2));
         return new PosteriorShapSummary(mean, level, lower, upper, probabilityPositive);

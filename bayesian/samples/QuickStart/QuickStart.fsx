@@ -15,6 +15,7 @@ open System
 open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Modeling
 
 let trials = [| 12; 45; 8; 110; 30; 22; 64; 5 |]
@@ -99,44 +100,15 @@ let averageRates (draws: UpdatedPosterior) =
 
 let populations = averageRates prediction
 
-// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
-// RHat is the classic split statistic on the original scale.
-printfn "variable           mean       sd       5%%      95%% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS"
-
-for row in rows fit @ rates @ rows populations do
-    printfn
-        "%-14s %8.4f %8.4f %8.4f %8.4f %21.3f %9.0f %9.0f %9.0f"
-        row.Name
-        row.Mean
-        row.StandardDeviation
-        row.Lower
-        row.Upper
-        row.RankNormalizedRHat
-        row.BulkEffectiveSampleSize
-        row.TailEffectiveSampleSize
-        row.EffectiveSampleSize
-
-printfn "NaN means the update has no rank diagnostics. ESS is effective sample size."
-printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
-
 let unfitted = plan |> Array.filter (fun (group, _) -> group >= trials.Length) |> Array.sumBy snd
-printfn $"{unfitted} of the {planned} planned trials are in groups that the model did not fit"
 
 // Cell counts weight the groups within a draw. Draw weights then average the results across draws.
 let example = (ReferencePopulation.twoDraws [| 0, 1; 1, 3 |]).["average"]
 let draws = example.Draws()
-printfn "Cell counts 1 and 3 within each draw %.4f %.4f" draws[0] draws[1]
-printfn "Equal draw weights across draws %.4f" (Array.average draws)
-printfn "Draw weights 3 and 1 across draws %.4f" (example.Summary().Mean)
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
 let before = (predict prior).["allOrNone"].Summary().Mean
 let after = prediction["allOrNone"].Summaries(SummaryOptions(interval = SummaryInterval.Shortest))
-printfn "Probability of zero or ten successes in ten trials in one new group"
-printfn "prior %.4f" before
-printfn "posterior %.4f" after[0].Mean
-printfn "Uncertainty about this probability after fitting"
-printfn "%O" after
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 let loaded =
@@ -149,4 +121,34 @@ let loaded =
 
 let replay = predict loaded
 let same = rows loaded = rows fit && rows replay = rows prediction && rows (averageRates replay) = rows populations
-printfn $"Same answers from the saved file: {same}"
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    // RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
+    // RHat is the classic split statistic on the original scale.
+    page.WriteTable(
+        rows fit @ rates @ rows populations,
+        ContentColumn("Variable", _.Name),
+        ContentColumn("Mean", _.Mean, Format = "F4"),
+        ContentColumn("SD", _.StandardDeviation, Format = "F4"),
+        ContentColumn("5%", _.Lower, Format = "F4"),
+        ContentColumn("95%", _.Upper, Format = "F4"),
+        ContentColumn("R-hat", _.RankNormalizedRHat, Format = "F3"),
+        ContentColumn("Bulk ESS", _.BulkEffectiveSampleSize, Format = "F0"),
+        ContentColumn("Tail ESS", _.TailEffectiveSampleSize, Format = "F0"),
+        ContentColumn("Mean ESS", _.EffectiveSampleSize, Format = "F0")
+    )
+    page.WriteLineFormat $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
+    page.WriteLineFormat $"{unfitted} of the {planned} planned trials are in groups that the model did not fit"
+    page.WriteLineFormat $"Cell counts 1 and 3 give {draws[0]:F4} in the first draw and {draws[1]:F4} in the second."
+    page.WriteLineFormat
+        $"Equal draw weights give {Array.average draws:F4}. Weights of 3 and 1 give {example.Summary().Mean:F4}."
+    page.WriteLine "Probability of zero or ten successes in ten trials in one new group"
+    page.WriteTable(
+        [ "Prior", before; "Posterior", after[0].Mean ],
+        ContentColumn("Stage", fun (stage, _) -> stage),
+        ContentColumn("Probability", (fun (_, probability) -> probability), Format = "F4")
+    )
+    page.WriteLine "Uncertainty about this probability after fitting"
+    page.Write after
+    page.WriteLineFormat $"Same answers from the saved file: {same}"

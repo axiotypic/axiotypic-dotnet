@@ -617,6 +617,21 @@ public sealed class InterpolationCalculusTests
         }
     }
 
+    [Fact]
+    public void Integral_ToAKnotWithAZeroValueDoesNotAllocate()
+    {
+        var curves = Curves([0, 1, 2, 3], [1, 2, 0, 1]);
+        Assert.Equal(2.5, curves[0].Integral(0, 2));
+        foreach (var curve in curves)
+        {
+            var expected = curve.Integral(0, 2);
+            var before = AllocationCounter.Start();
+            var area = curve.Integral(0, 2);
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(expected, area);
+        }
+    }
+
     private static Interpolation[] Curves(double[] x, double[] y) =>
     [
         Interpolation.Linear(x, y),

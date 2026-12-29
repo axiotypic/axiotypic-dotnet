@@ -1,0 +1,50 @@
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+--- a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+@@ -181,2 +181,3 @@
+         {
++            using var body = RefinementProbe.Enter();
+             cancellation.Check();
+@@ -201,4 +202,7 @@
+             {
++                RefinementProbe.Mark("before");
+                 cancellation.Check();
++                RefinementProbe.Mark("evaluate");
+                 var value = evaluate(order);
++                RefinementProbe.Mark("evaluated");
+                 statistics[index] = reduced is CountFit && !double.IsFinite(value) ? double.NaN : value;
+@@ -391,2 +395,3 @@
+                 _cancellation.Check();
++                RefinementProbe.Mark("solve");
+                 _solveStarted?.Invoke();
+diff --git a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+--- a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
++++ b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+@@ -726,2 +726,3 @@
+         var solution = EvaluateRows(estimates, scaled, small, mean, regression);
++        RefinementProbe.Mark("rows");
+         var isComplete = !removed.IsEmpty && (estimates.ResponseOrigin != 0 || (small is not null && estimates.SmallWeights is null));
+@@ -800,2 +801,3 @@
+         var weights = _qr.Solve(response);
++        RefinementProbe.Mark("qr");
+         // A large residual is nearly orthogonal to the columns. Projecting it through
+@@ -805,2 +807,3 @@
+         var permutation = _qr.ColumnPermutation;
++        RefinementProbe.Mark("refine");
+         var count = LeastSquaresLanes.Count;
+@@ -815,2 +818,3 @@
+             var entries = gradient[(2 * width)..];
++            RefinementProbe.Mark("gradient");
+             var done = LeastSquaresLanes.AddGradients(_design, ColumnCount, response, weights, sums, corrections,
+@@ -845,2 +849,3 @@
+
++        RefinementProbe.Mark("refined");
+         return weights;
+@@ -873 +878,7 @@
+ }
++
++internal static class RefinementProbe
++{
++    internal static readonly Func<IDisposable> Enter = (Func<IDisposable>)AppContext.GetData("Refinement.Enter")!;
++    internal static readonly Action<string> Mark = (Action<string>)AppContext.GetData("Refinement.Mark")!;
++}

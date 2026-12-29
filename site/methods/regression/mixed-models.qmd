@@ -1,0 +1,239 @@
+---
+title: Linear mixed models
+description: Fit a linear model to rows that come in groups, by maximum likelihood or restricted maximum likelihood.
+apis:
+  - Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel
+  - Axiotypic.Numerics.Regression.MixedModelMethod
+  - Axiotypic.Numerics.Regression.MixedModelFactorization
+  - Axiotypic.Numerics.Regression.MixedFitOptions
+  - Axiotypic.Numerics.Regression.MixedModelFit
+  - Axiotypic.Numerics.Regression.FittedGroupEffects
+---
+
+## Definition
+
+A *mixed model* is for rows that come in groups, such as the pupils of one school. All groups share the coefficients
+$\beta$, and each group has its own deviations from them. The model treats the deviations as draws from a normal
+distribution, and the fit estimates how much they vary. This page is about responses with normal errors. Another page
+covers [yes-or-no outcomes and counts](logistic-poisson-mixed-models.qmd).
+
+For a vector $y$ of $n$ responses, the model is [@bates2015, equations 2 to 4]
+
+$$ y = o + X \beta + Z b + \varepsilon , $$ {#eq-mm-model}
+
+$$ b \sim N(0, \sigma^2 \Lambda \Lambda^\top) , \quad \varepsilon \sim N(0, \sigma^2 I) . $$ {#eq-mm-normal}
+
+- $X$ holds the $p$ predictors, and $o$ holds the *offsets*, which are known parts of the mean.
+- $b$ holds the deviations of every group. A group can have a deviation of the intercept, of a slope, or of several
+  coefficients.
+- $Z$ has one column for each entry of $b$. A row of $Z$ is zero except in the columns of its own groups. There it holds
+  a 1 for an intercept, or the value of the predictor for a slope.
+- $\varepsilon$ holds the errors, with the variance $\sigma^2$.
+- $\Lambda$ is the *relative factor*. It repeats one small matrix $L$ for each group. The deviations of one group then
+  have the covariance matrix $\sigma^2 L L^\top$.
+
+The matrix $L$ has zeros above its diagonal, and no negative numbers on it. For independent deviations it also has zeros
+below. If a model has several kinds of groups, such as schools and readers, each kind has its own $L$. The vector
+$\lambda$ holds all the entries that the fit must find.
+
+If an entry on the diagonal of $L$ is zero, the fit is *singular*. A variance is then zero, or one deviation is an exact
+combination of others. For an intercept and a slope, that is a correlation of 1 or $-1$.
+
+Nobody observes the deviations. The responses alone have a normal distribution, with the mean $o + X \beta$ and the
+covariance matrix $\sigma^2 V$, where
+
+$$ V = I + Z \Lambda \Lambda^\top Z^\top . $$ {#eq-mm-marginal}
+
+There are two ways to estimate the parameters:
+
+- **Maximum likelihood (ML)** finds the $\beta$, $\lambda$ and $\sigma^2$ that give the data the highest probability
+  density.
+- **Restricted maximum likelihood (REML)** is the default. It first integrates this density over all values of $\beta$.
+  It then finds the $\lambda$ and $\sigma^2$ with the highest result [@bates2015, equation 35]. The estimate of $\beta$
+  is the one that ML would give for these $\lambda$ and $\sigma^2$ [@bates2015, section 3.4].
+
+ML treats the estimate of $\beta$ as if it were exact, so its variances tend to be too small. For example, suppose that
+four schools have the scores (0, 1, 2), (2, 3, 4), (4, 5, 6) and (6, 7, 8). ML estimates the variance between schools as
+4.67. REML gives 6.33, the same as the unbiased estimate from an analysis of variance.
+
+The estimate $\hat\beta$ has the covariance matrix [@bates2015, equation 54]
+
+$$ \hat\sigma^2 C , \qquad C = (X^\top V^{-1} X)^{-1} . $$ {#eq-mm-covariance}
+
+This formula treats $\hat\lambda$ as exact. With few groups, use the [Satterthwaite](satterthwaite.qmd) or
+[Kenward-Roger](kenward-roger.qmd) test, which allow for its error. For each group, the fit also reports the most likely
+deviations, given the data and the estimates [@bates2015, equations 11 and 57]. They are called *modes*.
+
+### Where the method comes from
+
+The code follows @bates2015 [section 3], who describe lme4, a package for R. They compare their equations with those of
+Henderson (1982) and of Bates and DebRoy (2004). They credit the integral over $\beta$ to Laird and Ware (1982). We did
+not read these three papers.
+
+The steps for sparse matrices are in @davis2016 and @zammitmangion2018. We read the technical report of the first, from
+April 2016, and version 3 of the second on arXiv. The section numbers are from those versions.
+
+## Algorithm
+
+For a given $\lambda$, formulas give the best $\beta$ and $\sigma^2$. The code therefore searches only over $\lambda$,
+which often has fewer than ten entries [@bates2015, section 3.4].
+
+### The likelihood for a given factor
+
+Write $b = \Lambda u$. The entries of $u$ are independent, with the variance $\sigma^2$ [@bates2015, equations 10 and
+11]. Let $A = Z \Lambda$. The most likely $u$ and $\beta$ minimize a *penalized* sum of squares, in which large
+deviations cost more [@bates2015, equations 14 and 15]:
+
+$$ \| y - o - X \beta - A u \|^2 + \| u \|^2 . $$ {#eq-mm-penalized}
+
+The code finds its smallest value, $r^2$, and the likelihood as follows.
+
+1. Calculate $K = I + A^\top A$ and its [Cholesky factor](../linear-algebra/cholesky.qmd). This works for a singular fit
+   too, because $K$ is positive definite for every $\lambda$.
+2. For each column $c$ of $X$, and for $c = y - o$, solve $K t = A^\top c$. Stack $t$ on the residual $c - A t$. The
+   inner product of two such stacks, for the columns $c_1$ and $c_2$, is $c_1^\top V^{-1} c_2$.
+3. Find the $\hat\beta$ that brings the stacks of the columns of $X$ closest to the stack of $y - o$. The sum of squares
+   that is left is $r^2$. The upper part of what is left is $\hat u$, and the lower part is
+   $e = y - o - X \hat\beta - A \hat u$.
+4. Calculate $\hat\sigma^2 = r^2 / m$. For ML, $m = n$. For REML, $m = n - p$.
+5. Calculate the negative log likelihood. For REML it is
+
+   $$ \begin{aligned}
+   f(\lambda) = {} & \tfrac{m}{2} \{ 1 + \log(2 \pi \hat\sigma^2) \} \\
+   & + \tfrac12 \log |K| + \tfrac12 \log |X^\top V^{-1} X| .
+   \end{aligned} $$ {#eq-mm-criterion}
+
+   For ML, leave out the last term.
+
+This is half of the criterion of @bates2015, in equation 34 for ML and equation 41 for REML. The log likelihood of a fit
+is $-f$, with all its constants.
+
+### The derivatives
+
+The search needs the derivative of $f$ with respect to each entry $\lambda_k$. Let $D$ be the derivative of $A$. Let $M$
+hold the upper parts of the stacks of the columns of $X$, and $P$ the lower parts. The *trace* $\mathrm{tr}$ of a matrix
+is the sum of its diagonal. For ML, the derivative is
+
+$$ \frac{\partial f}{\partial \lambda_k} = \mathrm{tr}(K^{-1} A^\top D) - e^\top D \hat u / \hat\sigma^2 . $$ {#eq-mm-gradient}
+
+This follows equations 45 to 47 of @bates2015. They credit the equations to Bates and DebRoy (2004) and to Golub and
+Pereyra (1973), and we read neither paper. For REML, the code subtracts
+
+$$ \mathrm{tr}(C P^\top D M) . $$ {#eq-mm-gradient-reml}
+
+We derived this term from @eq-mm-criterion, and [checked it](#validation).
+
+### Sparse matrices
+
+Most entries of $Z$ are zero. With many groups, most entries of $K$ are zero too, and a *sparse* factorization stores
+only the others. By default, the code uses it if $Z$ has more columns than $X$. Otherwise it uses a full matrix.
+
+1. Put the columns of $Z$ in the order of *minimum degree* [@davis2016, section 8.4]. Two columns are neighbors if some
+   row uses both. Take the column with the fewest neighbors, join its neighbors to each other, and remove it. Repeat
+   this with the columns that are left. If two columns tie, take the first.
+2. For each $\lambda$, calculate the Cholesky factor one column at a time. After each column, subtract its part from the
+   columns that are left [@davis2016, section 5.4].
+3. For the derivatives, calculate the entries of $K^{-1}$ in the positions where the factor has entries. The *Takahashi
+   equations* give them, from the last column to the first [@zammitmangion2018, section 3]. That paper credits them to
+   Takahashi and others (1973), which we did not read.
+
+The order in the first step keeps the number of entries in the factor low. It does not depend on $\lambda$, so the code
+finds it once [@bates2015, section 3.6]. The entries of $K^{-1}$ in the third step are enough, because @eq-mm-gradient
+needs only those for two columns that share a row.
+
+### The search
+
+The search uses L-BFGS-B, a form of [L-BFGS](../optimization/lbfgs.qmd) that can keep a parameter above a bound. Here it
+keeps the diagonals of $L$ from going below zero. The search multiplies each row of $L$ by the largest absolute value in
+its column of $Z$, so the units of a predictor do not matter. In these units it starts with 0.5 on the diagonals and 0
+below them.
+
+The search stops when no derivative is larger than the tolerance, which is $10^{-6}$ by default. It ignores a derivative
+that points across a bound. Such a point is not always a maximum of the likelihood, so the code makes three checks. If
+one fails, it searches again, from a better point or in other units.
+
+- **The size of the factor.** For a very large $L$, the derivatives are small far from the maximum. The code also looks
+  at the effect of a relative change in $L$.
+- **A diagonal near zero.** If a column of $L$ is zero, its derivatives are zero, even if a larger variance would raise
+  the likelihood. The code calculates the derivative $T$ of $f$ with respect to the matrix $L L^\top$. At a maximum of
+  the likelihood, $T$ has no negative eigenvalue. If it has one, the code adds variance in the direction of its
+  eigenvector.
+- **The entries above the diagonal.** The derivative of $f$ with respect to all entries of $L$ is $2 T L$. The search
+  sees only the entries on and below the diagonal. If one of the others is large, the code moves all the entries against
+  this derivative, and then makes the result triangular again.
+
+The guide has the [limits for each
+check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits).
+
+## Departures
+
+| Source | Code | Reason |
+| --- | --- | --- |
+| @bates2015 [equations 48 to 52] solve the normal equations for $u$ and $\beta$ together. | The code solves for $u$ only. It then makes the stacks of the columns of $X$ orthogonal to each other. Before that, it replaces $X$ by orthonormal columns with the same span. | This keeps precision if predictors lie far from zero, such as a calendar year, or are close to each other. |
+| @bates2015 [section 4] search without derivatives. | The code uses exact derivatives. | Not recorded in the source code. The paper says [section 3.5] that derivatives improve the performance of MixedModels, a package for Julia. |
+| @bates2015 [equations 45 to 47] have derivatives for ML only. | The code adds a term for REML. | REML is the default method. |
+| @bates2015 [section 2.3] use $L$ for the columns of $Z$ as they are. | If the deviations of a group can correlate, the code first makes the columns for them orthonormal. The results are for the original columns. | The fit does not depend on where a predictor has its zero. |
+| @bates2015 [section 2.3] start with 1 on the diagonals of $L$. | The code starts with 0.5, in the units above. | Not recorded in the source code |
+| @bates2015 give no checks after the search. | The code makes the three checks above. | Without them, the search can stop too early, and the result can depend on the order of the columns of $Z$. |
+| @bates2015 [equation 2] have weights for the rows. | The code has none. | The model of the library has no weights for a response with normal errors. |
+
+: Differences from the sources {tbl-colwidths="[36,34,30]"}
+
+## Accuracy and limits
+
+- **More than one maximum.** The checks find a better point only near the place where a search stopped. We simulated
+  25,522 data sets with six groups of four rows, in which the intercept and the slope could vary. We fitted each one
+  twice, with the two columns of $Z$ in both orders. In 7 of them, the log likelihoods of the two fits differed by more
+  than $10^{-6}$.
+- **Singular fits** are common if there are few groups, or if they differ little. Such an estimate can be the true
+  maximum. `IsSingular` marks a fit in which a diagonal of $L$ is below $10^{-4}$, in the units above.
+- **Comparing models.** The log likelihood for REML depends on $X$, and on the units of the predictors. Use ML to
+  compare models with different predictors.
+- **Few groups.** @eq-mm-covariance treats the variances as known, so the standard errors tend to be too small. The
+  [Kenward-Roger](kenward-roger.qmd) method adjusts them.
+- **Groups that cross.** If most groups of one kind share rows with most groups of another kind, the factor has few
+  zeros. The time and the memory then grow as they do for a full matrix.
+- **Rounding.** The code gives no fit if rounding could dominate a standard error. The guide says [when this
+  happens](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#sparse-mixed-model-factorization).
+
+## Validation
+
+| Problems | Reference | Largest difference allowed in the log likelihood |
+| --- | --- | --- |
+| 16 groups with their own intercepts and slopes, by ML and REML | lme4 2.1-0 in R 4.6.2 | $5 \times 10^{-9}$ |
+| 217 calibration readings from NIST, with half-years within years | nlme 3.1-173 in R 4.6.2, and MixedModels 5.15.5 in Julia | $10^{-9}$, relative |
+| 300 resistivity readings from NIST, with five wafers crossed with five probes | lme4 2.1-0 and MixedModels 5.15.5 | $10^{-9}$, relative |
+| 25 resistance readings from NIST, with a variance of zero | lme4 2.1-0 and MixedModels 5.15.5 | $10^{-11}$, relative |
+| 100 simulated sets of 20 groups at five times, with the zero of time moved as far as the year 2016 | The exact maximum | $10^{-6}$ |
+| 60 simulated sets of 6 groups with an intercept, a slope and a curve, in all six orders of the columns | The exact maximum | $10^{-6}$ |
+| 6 groups with a correlation of 1, in both orders | mpmath, 40 digits | $10^{-8}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[42,32,26]"}
+
+The tests also compare the coefficients, standard errors, variances and modes with the same programs. Other tests use
+balanced groups, for which an analysis of variance gives the exact answers. The sparse and the full matrix must give the
+same results.
+
+Two more comparisons are not among the tests. The first is for 40 random data sets of 7 to 13 groups, each fitted by ML
+and by REML. In a quarter of them, the groups were crossed with groups of a second kind. We calculated the log
+likelihood at the estimates again in NumPy, from the full matrix $V$. The largest difference was $1.4 \times 10^{-13}$.
+The covariance matrix of the coefficients agreed to within a relative difference of $10^{-14}$. For the fits that were
+not singular, the derivatives of this separate likelihood were zero at the estimates, to within the error of the
+calculation.
+
+The second is for the derivatives. In 60 random models, @eq-mm-gradient and @eq-mm-gradient-reml agreed with differences
+of @eq-mm-criterion to within $3 \times 10^{-9}$.
+
+See the tests for [mixed
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs),
+for [the NIST
+data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianMixedDataTests.cs),
+for [the zero of
+time](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedOriginTests.cs)
+and for [the order of the
+columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedColumnOrderTests.cs).
+The notes on the [reference
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md)
+name the programs and the data.
+
+## References {.unnumbered}

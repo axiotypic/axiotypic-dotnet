@@ -21,6 +21,21 @@ internal static class TensorViews
         return checked((int)values.FlattenedLength);
     }
 
+    // A single stored value can represent a long broadcast vector. Check both lengths before gathering either.
+    public static void ValidateWeights<T>(ReadOnlyTensorSpan<T> sample, ReadOnlyTensorSpan<double> weights)
+    {
+        var length = VectorLength(sample);
+        if (length == 0)
+        {
+            EmptySequenceException.Throw();
+        }
+
+        if (VectorLength(weights) != length)
+        {
+            throw new NumericsArgumentException("Give one weight for each value.", nameof(weights));
+        }
+    }
+
     public static (int Rows, int Columns) Dimensions<T>(
         in ReadOnlyTensorSpan<T> values, [CallerArgumentExpression(nameof(values))] string? name = null)
     {

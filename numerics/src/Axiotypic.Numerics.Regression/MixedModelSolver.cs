@@ -502,7 +502,7 @@ internal sealed class MixedModelSolver
             return double.PositiveInfinity;
         }
 
-        var loss = 0.5 * PinnedPrimitives.Dot<double>(_u, _u) + system.HalfLogDeterminant;
+        var loss = 0.5 * SumOfSquares(_u) + system.HalfLogDeterminant;
         var correction = new double[_d];
         var solved = new double[_d];
         // Accumulate the row losses with compensation. Near a stationary point the
@@ -679,12 +679,15 @@ internal sealed class MixedModelSolver
 
     private double ConditionalLoss(double[] u, bool update)
     {
-        var deviance = PinnedPrimitives.Dot<double>(u, u);
+        // Many rows can hold the same data. In a plain sum their rounding errors go the same way and add up, and a good
+        // step can then look worse.
+        var deviance = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        deviance.Add(SumOfSquares(u));
         for (var i = 0; i < _n; i++)
         {
             _cancellation.CheckRow(i);
             var row = CountRow.Evaluate(_spec.Response, i, _eta[i] + _design.Multiply(i, u));
-            deviance += row.Deviance;
+            deviance.Add(row.Deviance);
             if (update)
             {
                 _score[i] = row.Score;
@@ -692,7 +695,19 @@ internal sealed class MixedModelSolver
             }
         }
 
-        return 0.5 * deviance;
+        return 0.5 * deviance.GetSum();
+    }
+
+    // Compensated for the same reason as the rows, because many groups can have the same effect.
+    private static double SumOfSquares(double[] u)
+    {
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        foreach (var value in u)
+        {
+            sum.Add(value * value);
+        }
+
+        return sum.GetSum();
     }
 
     private double[] Coefficients()

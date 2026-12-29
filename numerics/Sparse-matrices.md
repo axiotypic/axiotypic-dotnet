@@ -4,8 +4,9 @@
 in the number of times that each document contains each word. For example, 20,000 documents and 50,000 words, with 75
 different words in each document, need about 18 MB in double precision. A dense array for the same matrix needs 8 GB.
 
-The entries are in compressed rows. The matrix keeps the column and value of each entry, row by row, and the position
-where each row starts. It cannot be changed, so several threads can read it at once.
+The matrix stores entries in compressed rows. `ColumnIndices` and `Values` hold the entries in order of row, then
+column. Row `i` spans positions `RowOffsets[i]` through `RowOffsets[i + 1] - 1`. Equal offsets mark an empty row.
+The matrix is immutable, so several threads can read it at once.
 
 ## Create a matrix
 
@@ -27,7 +28,7 @@ foreach (var word in counts.RowColumns(0))
 | Method | Input |
 | --- | --- |
 | `SparseMatrix.FromCoordinates` | A row, a column and a value for each entry, in any order. Entries at the same position are added in the order given. |
-| `SparseMatrix.FromCompressedRows` | The three arrays of the compressed layout. The columns must increase within each row. |
+| `SparseMatrix.FromCompressedRows` | The offsets must start at zero, never decrease and end at the number of entries. Columns must strictly increase within each row. |
 | `SparseMatrix.FromDense` | A rank-two tensor. It stores NaN and every value other than zero. |
 
 Each method copies its input, so later changes to your arrays do not affect the matrix. Each checks that every entry is
@@ -38,8 +39,8 @@ A stored entry can be zero. The first two methods keep a zero that you supply or
 includes it.
 
 `FromDense` counts the entries before allocating space for them. It reads contiguous rows directly and gathers strided
-rows one at a time. If a row repeats a single value because the column stride is zero, the method checks that value
-once to decide whether to store the entire row or leave it empty.
+rows one at a time. A zero column stride repeats one value across a row, so the method checks just that value. A zero
+row stride repeats one row, so the method compresses it once and copies the stored entries for each repetition.
 
 ## Multiply
 
@@ -66,9 +67,8 @@ var transposed = new ReadOnlyTensorSpan<double>(storage, [4, 2], [1, 4]);
 Matrix.Multiply(counts, transposed, output); // rows [5, 4], [0, 2]
 ```
 
-An entry that is not stored adds nothing to a product, even where the other operand is NaN or infinite. A dense product
-would multiply that value by zero and return NaN. A stored zero does return NaN. Check the other operand first if it
-might hold such values.
+An unstored entry adds nothing to a product, even where the other operand is NaN or infinite. A stored zero times
+NaN or infinity gives NaN, as it would in a dense product.
 
 The products do not allocate once the shared array pool holds enough scratch storage. A product with a vector needs at
 most one value for each column of the sparse matrix. A product with a dense matrix needs at most 2,048 values, unless
@@ -111,9 +111,8 @@ Matrix.MultiplyVector(counts, ReadOnlySpan [| 1.; 10.; 100.; 1000. |], Span scor
 
 ## Choose between sparse and dense
 
-The time of a product with a sparse matrix grows with the number of stored entries. A dense product takes the same time
-for any values, but does each multiplication faster. The sparse one therefore wins only when few enough entries are
-stored.
+For a fixed shape, a sparse product costs more as the number of stored entries grows. A dense product usually costs
+less per multiplication, but also multiplies every zero.
 
 [SparseProductBenchmarks](benchmarks/Axiotypic.Numerics.Benchmarks/SparseProductBenchmarks.cs) multiplies the same
 random matrix, with 2,000 rows and 2,000 columns, in both forms by a vector or by a dense matrix of 4 or 32 columns.
@@ -145,9 +144,9 @@ At 1% and 10% the sparse product took less time in every case. At 50% it took 0.
 and 1.5 to 3.6 times as long for the others. The crossing point depends on the processor and the shapes, so measure
 your own case if more than about a tenth of the entries are nonzero.
 
-Each entry needs 12 bytes in double precision, 8 for the value and 4 for the column. A sparse matrix with more than
-about two thirds of its entries stored therefore takes more memory than a dense one. In single precision the limit is
-half.
+Each entry needs 12 bytes in double precision, 8 for the value and 4 for the column. The offsets need 4 bytes per
+row and 4 more for the end. If more than two thirds of the entries are stored, the values and columns alone take
+more space than a dense matrix. In single precision that threshold falls to half.
 
 To repeat the measurements, run this command from the repository root:
 
@@ -160,8 +159,9 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 * The number of stored entries must fit in one array, so there can be at most about 2.1 billion.
 * There are no products of two sparse matrices, sums, factorizations or solvers. There is no method that returns a dense
   copy, because one can need far more memory than the sparse matrix.
-* The regression models in Numerics take dense input. In Learning, only
-  [`Regressors.SparseRidge`](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero) accepts a
+* The regression models in Numerics take dense input. In Learning,
+  [sparse ridge regression](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero) and
+  [binary classifiers](../learning/src/Axiotypic.Learning/README.md#predict-one-of-two-labels) accept a
   `SparseMatrix<double>`.
 * Reading one entry with `matrix[row, column]` searches the row. To read many, go through `RowColumns` and `RowValues`.
 

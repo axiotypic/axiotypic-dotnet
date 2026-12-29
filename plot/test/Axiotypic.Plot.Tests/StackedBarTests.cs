@@ -1,0 +1,104 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Drawing;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Plot.Tests;
+
+public class StackedBarTests
+{
+    [Fact]
+    public void EachCategoryAccumulatesTheTwoSignsIndependently()
+    {
+        string[] categories = ["A", "B", "C"];
+        var stack = Panel.Create(
+            Mark.Bars(categories, [4, -3, 2]),
+            Mark.RuleY(1),
+            Mark.Bars(categories, [1, -5, -4]),
+            Mark.Bars(categories, [-2, 3, 0])).WithBarLayout(BarLayout.Stacked);
+        var prepared = Figure.Grid(1, 2, stack, Plots.Bars(["D"], [1])).WithSharedY().Prepare();
+        var second = prepared.GetTable("panel-1", "layer-3");
+        Assert.Equal([1, -5, -4], second.Values<int>("height"));
+        Assert.Equal(["4", "-3", "0"], second.ExactValues("start"));
+        Assert.Equal(["5", "-8", "-4"], second.ExactValues("end"));
+        var third = prepared.GetTable("panel-1", "layer-4");
+        Assert.Equal(["0", "0", "2"], third.ExactValues("start"));
+        Assert.Equal(["-2", "3", "2"], third.ExactValues("end"));
+        var domain = new PreparedDomain(ExactNumber.FromInteger(-8), ExactNumber.FromInteger(5));
+        Assert.All(prepared.Panels, panel => Assert.Equal(domain, panel.Y.Domain));
+        FixedTextLayout.Create(prepared);
+    }
+
+    [Fact]
+    public void CountsAndBarsMeetAtTheSameKeyAcrossGapsAndDifferentRowOrders()
+    {
+        var levels = CategorySet.CreateOrdered(40, 10, 70);
+        Column<int> Keys(params int[] values) => Column.FromSeries(new Series<int>(values).WithCategories(levels));
+        var first = Mark.Bars(Keys(10, 70, 40), Column.Copy([1, 2, 3]));
+        var second = Mark.Bars(Keys(70, 40, 10), Column.FromNullable<int>([4, null, 5]));
+        var counts = Mark.Counts(Keys(70, 40, 70), MissingValues.Omit);
+        var empty = Mark.Counts(Keys(), MissingValues.Omit);
+        var panel = Panel.Create(first, second, counts, empty).WithBarLayout(BarLayout.Stacked);
+        var prepared = Figure.Single(panel).Prepare();
+        var bars = prepared.GetTable("layer-2");
+        Assert.Equal([70, 10], bars.Values<int>("category"));
+        Assert.Equal([4, 5], bars.Values<int>("height"));
+        Assert.Equal([1], bars.OmittedRows);
+        Assert.Equal([0, 2], bars.SourceRows.Select(rows => Assert.Single(rows)));
+        Assert.Equal(["2", "1"], bars.ExactValues("start"));
+        Assert.Equal(["6", "6"], bars.ExactValues("end"));
+        var frequencies = prepared.GetTable("layer-3");
+        Assert.Equal([1, 0, 2], frequencies.Values<int>("count"));
+        Assert.Equal([0, 2], frequencies.SourceRows[2]);
+        Assert.Equal(["3", "6", "6"], frequencies.ExactValues("start"));
+        Assert.Equal(["4", "6", "8"], frequencies.ExactValues("end"));
+        var unused = prepared.GetTable("layer-4");
+        Assert.Equal(["4", "6", "8"], unused.ExactValues("start"));
+        Assert.Equal(["4", "6", "8"], unused.ExactValues("end"));
+        Assert.Contains("2 segments, 1 omitted", prepared.Summary, StringComparison.Ordinal);
+        FixedTextLayout.Create(prepared);
+    }
+
+    [Fact]
+    public void SegmentsMeetAfterClippingAndReversal()
+    {
+        var panel = Stack(2, 3).WithY(Axis.Linear(new Range<int>(1, 4)).Reverse());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+        BarGeometry.Check(layout, "#0000ff", 0.1, 0, 0.9, 1.0 / 3);
+        BarGeometry.Check(layout, "#ff0000", 0.1, 1.0 / 3, 0.9, 1);
+    }
+
+    [Fact]
+    public void AdditionPrecedesTheDisplayTransform()
+    {
+        var panel = Stack(1, 3).WithY(Axis.SquareRoot());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+        BarGeometry.Check(layout, "#0000ff", 0.1, 0.5, 0.9, 1);
+        BarGeometry.Check(layout, "#ff0000", 0.1, 0, 0.9, 0.5);
+        Assert.False(Figure.Single(panel.WithY(Axis.Log10())).TryPrepare(out _, out _));
+        Assert.False(Figure.Single(Stack(-1, 2).WithY(Axis.SquareRoot())).TryPrepare(out _, out _));
+    }
+
+    [Fact]
+    public void ExactEndsCanExceedTheLargestInputAndTinySegmentsReportLostPrecision()
+    {
+        var large = Mark.Bars(["A"], [long.MaxValue]);
+        var panel = Panel.Create(large, large).WithBarLayout(BarLayout.Stacked);
+        var prepared = Figure.Single(panel).Prepare();
+        Assert.Equal(["18446744073709551614"], prepared.GetTable("layer-2").ExactValues("end"));
+        FixedTextLayout.Create(prepared);
+
+        var small = Figure.Single(panel.ReplaceLayer("layer-2", Mark.Bars(["A"], [1]))).Prepare();
+        Assert.Equal(["9223372036854775808"], small.GetTable("layer-2").ExactValues("end"));
+        FigureLayout.Create(small, new(1200, 800), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("y", warning.Channel);
+        Assert.Equal(0, warning.Row);
+    }
+
+    private static Panel Stack(int first, int second) => Panel.Create(
+        Mark.Bars(["A"], [first]).WithColor(Colors.Blue),
+        Mark.Bars(["A"], [second]).WithColor(Colors.Red)).WithBarLayout(BarLayout.Stacked);
+}

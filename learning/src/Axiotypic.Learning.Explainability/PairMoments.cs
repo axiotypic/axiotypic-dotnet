@@ -10,17 +10,17 @@ internal struct PairMoments
     private double _scale;
     private double _squares;
 
-    internal void Add(double value, int count)
+    internal void Add((double Center, double Remainder) value, int count)
     {
         if (count > 1)
         {
             // Welford's update adds (count - 1) / count times the squared distance to the previous mean.
             // Scale the distances before squaring so even a change near double.MaxValue has a finite error.
             var (mean, tail) = _total.Mean(count - 1);
-            var delta = (value - mean) - tail;
+            var delta = (value.Center - mean) + (value.Remainder - tail);
             if (delta != 0)
             {
-                var scale = double.IsFinite(delta) ? Math.Abs(delta) : Math.Max(Math.Abs(value), Math.Abs(mean));
+                var scale = double.IsFinite(delta) ? Math.Abs(delta) : Math.Max(Math.Abs(value.Center), Math.Abs(mean));
                 if (_scale < scale)
                 {
                     var ratio = _scale / scale;
@@ -28,7 +28,7 @@ internal struct PairMoments
                     _scale = scale;
                 }
 
-                var distance = double.IsFinite(delta) ? delta / _scale : value / _scale - mean / _scale;
+                var distance = double.IsFinite(delta) ? delta / _scale : value.Center / _scale - mean / _scale;
                 _squares += distance * distance * ((count - 1.0) / count);
             }
         }

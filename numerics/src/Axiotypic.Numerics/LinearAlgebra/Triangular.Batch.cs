@@ -40,11 +40,14 @@ public static partial class Triangular
                 var width = Math.Min(count - first, SolvePanels.MaxWidth);
                 var panel = buffer.AsSpan(0, order * width);
                 SolvePanels.Read(rightHandSide, panel, first, width, permutation);
-                var flags = underflowed.IsEmpty ? default : underflowed.Slice(first, width);
-                SubstitutePanel(matrix, panel, width, triangle, transpose, unitDiagonal, flags);
                 if (solveUpper)
                 {
-                    SubstitutePanel(matrix, panel, width, Triangle.Upper);
+                    SolveFactoredPanel(matrix, panel, width, first, unitDiagonal, rightHandSide, permutation);
+                }
+                else
+                {
+                    var flags = underflowed.IsEmpty ? default : underflowed.Slice(first, width);
+                    SubstitutePanel(matrix, panel, width, triangle, transpose, unitDiagonal, flags);
                 }
 
                 SolvePanels.Write(panel, destination, first, width);
@@ -67,17 +70,27 @@ public static partial class Triangular
             panel[(first + j) * width + j] = 1;
         }
 
+        SolveFactoredPanel(factors, panel, width, first, unitLower, default, default);
+    }
+
+    // An empty right-hand side stands for the identity. Otherwise its columns remain available for a retry,
+    // even in an in-place solve, until SolveBatch writes the whole panel back.
+    private static void SolveFactoredPanel<T>(in ReadOnlyTensorSpan<T> factors, Span<double> panel, int width,
+        int first, bool unitLower, in ReadOnlyTensorSpan<double> rightHandSide, ReadOnlySpan<int> permutation)
+        where T : struct, INumberBase<T>
+    {
         Span<bool> lower = stackalloc bool[width];
         Span<bool> upper = stackalloc bool[width];
         try
         {
-            SubstitutePanel(factors[first.., first..], panel[(first * width)..], width, Triangle.Lower,
-                unitDiagonal: unitLower, underflowed: lower);
+            var skip = rightHandSide.IsEmpty ? first : 0;
+            SubstitutePanel(skip == 0 ? factors : factors[skip.., skip..], panel[(skip * width)..], width,
+                Triangle.Lower, unitDiagonal: unitLower, underflowed: lower);
             SubstitutePanel(factors, panel, width, Triangle.Upper, underflowed: upper);
         }
         catch (OverflowException)
         {
-            // An intermediate can overflow even when the inverse is bounded. The interrupted panel is
+            // An intermediate can overflow even when the solution is bounded. The interrupted panel is
             // incomplete, so repeat all its columns and check the range of the final entries below.
             lower.Fill(true);
             upper.Clear();
@@ -95,12 +108,20 @@ public static partial class Triangular
 
             using var buffer = new PooledBuffer<double>(order);
             var column = buffer.Values;
-            column.Clear();
-            column[first + j] = 1;
-            var exponents = SubstituteScaled(factors, column, unitLower, useDot: false);
+            if (rightHandSide.IsEmpty)
+            {
+                column.Clear();
+                column[first + j] = 1;
+            }
+            else
+            {
+                SolvePanels.Read(rightHandSide, column, first + j, 1, permutation);
+            }
+
+            SolveFactored(factors, column, unitLower, useDot: false);
             for (var i = 0; i < order; i++)
             {
-                panel[i * width + j] = DenseMatrix.CheckResult(Math.ScaleB(column[i], exponents?[i] ?? 0));
+                panel[i * width + j] = column[i];
             }
         }
     }
@@ -125,6 +146,7 @@ public static partial class Triangular
         var forward = (triangle == Triangle.Lower) != transpose;
         Span<double> sums = stackalloc double[width];
         Span<bool> nonzero = stackalloc bool[width];
+        Span<double> factors = stackalloc double[width];
         nonzero.Clear();
         underflowed.Clear();
         for (var k = 0; k < order; k++)
@@ -151,21 +173,52 @@ public static partial class Triangular
 
             // Keep the original right-hand side in the panel until this row has been solved.
             // Each column independently reuses the exact recovery path of the vector solve.
+            var hasFactors = false;
             for (var j = 0; j < width; j++)
             {
                 var result = sums[j] / diagonal;
                 if (NeedsExactRow(nonzero[j], sums[j], result))
                 {
-                    var exact = SumExtremeRow(matrix, panel[j..], i, start, end, transpose, width);
-                    result = DivideExactRow(exact, diagonal, out var lostRange);
-                    if (!underflowed.IsEmpty)
+                    if (sums[j] == 0 && !hasFactors)
                     {
-                        underflowed[j] |= lostRange;
+                        CombineFactors(matrix, panel, i, start, end, transpose, entries, factors);
+                        hasFactors = true;
+                    }
+
+                    if (sums[j] == 0 && factors[j] == 0)
+                    {
+                        // Every product has a zero factor, which is usual in a sparse matrix, so the sum is exact.
+                        // Recovery would also give a positive zero, whatever the sign of the diagonal.
+                        result = 0;
+                    }
+                    else
+                    {
+                        var exact = SumExtremeRow(matrix, entries, panel[j..], i, start, end, transpose, width);
+                        result = DivideExactRow(exact, diagonal, out var lostRange);
+                        if (!underflowed.IsEmpty)
+                        {
+                            underflowed[j] |= lostRange;
+                        }
                     }
                 }
 
                 row[j] = DenseMatrix.CheckResult(result);
                 nonzero[j] |= result != 0;
+            }
+        }
+    }
+
+    // Combines the bits of the components that nonzero entries multiply, for each column. The result is zero only if
+    // all of them are. A sum of the products could also underflow or cancel.
+    private static void CombineFactors<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> panel, int i, int start,
+        int end, bool transpose, ReadOnlySpan<double> entries, Span<double> factors) where T : struct, INumberBase<T>
+    {
+        factors.Clear();
+        for (var j = start; j < end; j++)
+        {
+            if (ReadEntry(matrix, entries, i, j, start, transpose) != 0)
+            {
+                PinnedPrimitives.BitwiseOr(panel.Slice(j * factors.Length, factors.Length), factors, factors);
             }
         }
     }

@@ -30,10 +30,13 @@ let directory = fsi.CommandLineArgs |> Array.tryItem 1 |> Option.defaultValue "a
 Directory.CreateDirectory(directory) |> ignore
 
 let save name height (figure: Figure) =
-    use stream = File.Create(Path.Combine(directory, name + ".svg"))
+    let path = Path.Combine(directory, name + ".svg")
+    use stream = File.Create path
     let style = Figure.DefaultTextStyle(14.)
     let layout = figure.Layout(SizeD(864., height), style, CultureInfo.InvariantCulture)
     layout.WriteSvg(stream)
+    printfn "%s" path
+    printfn "%O" figure
 
 // One synthetic reading on each of 50 days.
 let readings =

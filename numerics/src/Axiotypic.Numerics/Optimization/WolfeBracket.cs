@@ -5,8 +5,9 @@ namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Chooses and judges the trial steps of a line search with the strong Wolfe conditions.</summary>
 /// <remarks>
-/// The bracketing follows algorithms 3.5 and 3.6 of Nocedal and Wright, Numerical Optimization (2006).
-/// Every slope is the directional derivative over the divisor. No step passes the limit.
+/// The bracketing follows Algorithms 3.5 and 3.6 of
+/// <see href="https://doi.org/10.1007/978-0-387-40065-5">Nocedal and Wright (2006)</see>.
+/// Every slope is the directional derivative divided by the same positive divisor.
 /// </remarks>
 internal struct WolfeBracket(double value, double slope, double norm, double divisor, double limit, double step)
 {
@@ -36,11 +37,21 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
     {
         var finite = double.IsFinite(trialValue) && double.IsFinite(trialSlope) && double.IsFinite(trialNorm);
         _haveFiniteTrial |= finite;
-        var sufficient = trialValue <= value + Decrease * slope * Step * divisor;
+        // A small fraction of a subnormal slope can round to zero even when
+        // the step is large enough to produce a measurable decrease.
+        var rate = Decrease * slope;
+        var normalRate = double.IsNormal(rate);
+        var change = normalRate ? rate * Step : Decrease * (slope * Step);
+        var sufficient = trialValue <= value + change * divisor;
 
         // At the last feasible step the derivative may still be negative.
         // Away from that endpoint require the strong Wolfe curvature test.
-        if (finite && (Math.Abs(trialSlope) <= -Curvature * slope || (Step == limit && trialSlope < 0)))
+        // Compare the ratio for tiny slopes so 0.9 times the original magnitude
+        // cannot round back to that magnitude and accept a linear objective.
+        var flatter = normalRate
+            ? Math.Abs(trialSlope) <= -Curvature * slope
+            : Math.Abs(trialSlope / slope) <= Curvature;
+        if (finite && (flatter || (Step == limit && trialSlope < 0)))
         {
             // Near a minimum the predicted reduction may be smaller than the rounding
             // error in summing a loss. Still require strong curvature and a clear
@@ -62,7 +73,9 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
         }
         else
         {
-            if (bracketed ? trialSlope * (_high.Step - _low.Step) >= 0 : trialSlope >= 0)
+            // Compare signs directly. Multiplication can round a negative product to zero.
+            var reversed = bracketed && _high.Step < _low.Step;
+            if (reversed ? trialSlope <= 0 : trialSlope >= 0)
             {
                 _high = _low;
                 bracketed = true;

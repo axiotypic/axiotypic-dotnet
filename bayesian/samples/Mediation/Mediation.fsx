@@ -9,6 +9,7 @@
 open System
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.Distributions
 
@@ -62,10 +63,17 @@ let compareScenarios label fixedM =
     // Pair scenarios by reusing both the fit and the simulation seed.
     let before = simulate fit 0. 2 fixedM |> meanD
     let after = simulate fit 1. 2 fixedM |> meanD
-    printfn "%-12s %15.4f %15.4f %8.4f" label before after (after - before)
+    {| Label = label; Before = before; After = after |}
 
 let highest = fit.Summary() |> Seq.map _.RankNormalizedRHat |> Seq.max
-printfn "%d divergences, highest R-hat %.3f" fit.Divergences highest
-printfn "mediator       mean D at A=0   mean D at A=1   change"
-compareScenarios "responds" None
-compareScenarios "set to 1" (Some 1.)
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Divergences} divergences, highest R-hat {highest:F3}"
+    page.WriteTable(
+        [ compareScenarios "responds" None; compareScenarios "set to 1" (Some 1.) ],
+        ContentColumn("Mediator", _.Label),
+        ContentColumn("Mean D at A=0", _.Before, Format = "F4"),
+        ContentColumn("Mean D at A=1", _.After, Format = "F4"),
+        ContentColumn("Change", (fun row -> box (row.After - row.Before)), Format = "F4")
+    )

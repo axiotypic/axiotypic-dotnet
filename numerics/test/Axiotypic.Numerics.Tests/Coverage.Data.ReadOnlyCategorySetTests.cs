@@ -36,6 +36,14 @@ public class CoverageDataReadOnlyCategorySetTests
         Assert.DoesNotContain(3, set);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Constructor_WithNull_NamesTheParameter(bool ordered)
+    {
+        _ = Assert.Throws<ArgumentNullException>("categories", () => new ReadOnlyCategorySet<int>(null!, ordered));
+    }
+
     [Fact]
     public void Create_WithNull_ThrowsArgumentNullException()
     {

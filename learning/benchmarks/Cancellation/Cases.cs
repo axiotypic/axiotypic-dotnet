@@ -9,7 +9,7 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning.Benchmarks;
 
-internal sealed class Cases(string directory, TextWriter output, bool instrumented, bool smoke)
+internal sealed class Cases(string directory, TextWriter output, bool reference, bool smoke)
 {
     public int Verified { get; private set; }
 
@@ -21,7 +21,7 @@ internal sealed class Cases(string directory, TextWriter output, bool instrument
         using var writer = new BinaryWriter(stream);
         save(writer);
         var data = stream.ToArray();
-        if (!instrumented && !File.Exists(path))
+        if (reference && !File.Exists(path))
         {
             File.WriteAllBytes(path, data);
         }
@@ -35,6 +35,7 @@ internal sealed class Cases(string directory, TextWriter output, bool instrument
 
     public void Predictions()
     {
+        var instrumented = !reference;
         var query = Tensor.Create<double>([0.05], [1, 1]);
         var plan = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(variance: 1, lengthScale: 0.2),
             noiseVariance: smoke ? 1e-7 : 1e-6);
@@ -150,6 +151,7 @@ internal sealed class Cases(string directory, TextWriter output, bool instrument
 
     public void Trees()
     {
+        var instrumented = !reference;
         foreach (var workers in new[] { 1, 4 })
         {
             var (x, y) = Data(8192);
@@ -185,6 +187,36 @@ internal sealed class Cases(string directory, TextWriter output, bool instrument
                         {
                             Train(x, y, seed, workers, "trial", stop);
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    public void Preparation(string variant)
+    {
+        foreach (var rows in new[] { 1024, 8192, 65536 })
+        {
+            var (x, y) = Data(rows);
+            foreach (var workers in new[] { 1, 4 })
+            {
+                if (variant is "before" or "after")
+                {
+                    for (var i = -3; i < (smoke ? 1 : 12); i++)
+                    {
+                        Train(x, y, 84801 + i, workers, i % 2 == 0 ? "plain" : "unread", warm: i < 0);
+                        Train(x, y, 84801 + i, workers, i % 2 == 0 ? "unread" : "plain", warm: i < 0);
+                    }
+
+                    continue;
+                }
+
+                for (var seed = 84801; seed <= (smoke ? 84801 : 84812); seed++)
+                {
+                    foreach (var stop in new[] { "column", "encode" })
+                    {
+                        Train(x, y, seed, workers, variant, stop);
+                        Train(x, y, seed, workers, "retry");
                     }
                 }
             }
@@ -246,6 +278,28 @@ internal sealed class Cases(string directory, TextWriter output, bool instrument
         else if (stop != "reader" && progress!.Read().CompletedTrees != 0)
         {
             throw new InvalidOperationException("Published a partial round");
+        }
+
+        if (mode is "before-stop" or "after-stop")
+        {
+            if (progress!.Read().Phase != BoostingPhase.Preparing)
+            {
+                throw new InvalidOperationException("Published an initial prediction during preparation");
+            }
+
+            // With 1,024 rows both loops run serially even when four workers are available.
+            if (workers == 1 || y.Length == 1024)
+            {
+                var chunks = y.Length switch { 1024 => 1, 8192 => 3, 65536 => 20, _ => throw new InvalidOperationException() };
+                var expected = mode == "after-stop" ? 1 : stop == "column" ? 12 : chunks;
+                var started = probe.AfterRequest(stop);
+                var finished = probe.AfterRequest(stop + "Done");
+                if (started != expected - 1 || finished != expected)
+                {
+                    throw new InvalidOperationException($"{stop} after cancellation: starts {started} (expected {expected - 1}), " +
+                        $"finishes {finished} (expected {expected}).");
+                }
+            }
         }
 
         probe.Write(output, mode, y.Length, seed, workers);

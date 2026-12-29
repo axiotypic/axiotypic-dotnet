@@ -8,8 +8,8 @@ To fit a Gaussian process, use one of these libraries, which build on this one.
 
 - [Axiotypic.Learning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
   predicts from one or more features, with kernel parameters that you choose.
-- [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
-  fits a curve over one input, and can estimate the kernel parameters. It has no package yet.
+- [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#fit-exact-gaussian-processes)
+  fits a curve over one input, and can estimate the kernel parameters.
 
 Reference every Axiotypic package at the [same
 version](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#one-version).

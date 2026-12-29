@@ -4,6 +4,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal;
+using Axiotypic.Content;
 
 var builder = new DagBuilder();
 var invitation = builder.Observed("invitation");
@@ -12,12 +13,16 @@ var reply = builder.Observed("reply");
 var followUp = builder.Observed("follow-up");
 var dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build();
 
+using var page = new ConsoleContentWriter(Console.Out);
+page.Write(dag);
+page.WriteHeading(1, "Are the invitation and interest related?");
+
 // The arrows meet at reply. Conditioning on its descendant opens the trail.
 var separated = dag.IsDSeparated(invitation, interest, []);
-Console.WriteLine($"Separated before conditioning? {separated}");
+page.WriteLine($"Separated before conditioning? {separated}");
 if (!dag.IsDSeparated(invitation, interest, [followUp], out var trail))
 {
     var collider = trail.Colliders.Single();
-    Console.WriteLine($"Open trail given follow-up through {string.Join(", ", trail.Variables)}");
-    Console.WriteLine($"Opened by {string.Join(" -> ", trail.OpeningRoute(collider))}");
+    page.WriteLine($"Open trail given follow-up through {string.Join(", ", trail.Variables)}");
+    page.WriteLine($"Opened by {string.Join(" -> ", trail.OpeningRoute(collider))}");
 }

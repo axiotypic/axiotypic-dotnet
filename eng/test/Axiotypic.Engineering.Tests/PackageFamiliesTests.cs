@@ -36,6 +36,9 @@ public sealed class PackageFamiliesTests : IDisposable
     [InlineData("third/Directory.Build.props", "first")]
     [InlineData("third/eng/PackageContract.jsonc", "")]
     [InlineData("third/test/Third.Tests/Tests.cs", "")]
+    [InlineData("second/samples/Tour/Tour.fsx", "")]
+    [InlineData("second/arviz-export/pyproject.toml", "")]
+    [InlineData("first/samples/Tour/Tour.cs", "first")]
     [InlineData("third/benchmarks/Third.Benchmarks/Program.cs", "")]
     [InlineData("fifth/src/fifth/Fifth.cs", "fourth")]
     [InlineData("docs/guide.md", "")]
@@ -104,6 +107,15 @@ public sealed class PackageFamiliesTests : IDisposable
         Assert.Equal(
             ["collections", "content", "core", "numerics", "values"],
             PackageFamilies.FindDependencies(TemporaryDirectory.Source, "measurements"));
+    }
+
+    [Fact]
+    public void SelectsThePlotConsumerThatEmbedsATypographyTestFont()
+    {
+        const string font = "typography/test/Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf";
+        var selected = PackageFamilies.SelectChanged(TemporaryDirectory.Source, [font]);
+
+        Assert.Equal(["plot", "typography"], selected);
     }
 
     private void AddProject(string family, string? reference = null)

@@ -125,3 +125,17 @@ let ``log probabilities compare two distributions on the same counts`` () =
     Assert.Equal(0., few.Probability 300)
     Assert.True(System.Double.IsFinite(logLikelihood few))
     Assert.True(logLikelihood few < logLikelihood many)
+
+[<Fact>]
+let ``multinomial groups keep their totals and independent streams`` () =
+    let first = MultinomialDistribution.FromWeights(7, System.ReadOnlySpan [| 2.; 3. |])
+    let second = MultinomialDistribution(5, System.ReadOnlySpan [| 0.; 0.75; 0.25 |])
+    let product = ProductMultinomialDistribution(first, second)
+    Assert.Equal(0.290304, first.Probability(System.ReadOnlySpan [| 3; 4 |]), 1e-12)
+    Assert.Equal(0., product.Covariance(1, 3))
+    let sample = product.SampleByGroup(seed = 42UL, run = 7L)
+    Assert.Equal(7, sample[0] + sample[1])
+    Assert.Equal(5, sample[3] + sample[4])
+    Assert.Equal<int>(sample, product.SampleByGroup(seed = 42UL, run = 7L))
+    Assert.Throws<System.ArgumentException>(fun () -> second.Conditional(1, System.ReadOnlySpan [| 0 |]) |> ignore)
+    |> ignore

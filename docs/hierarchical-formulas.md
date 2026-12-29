@@ -1,7 +1,7 @@
 # Hierarchical formulas in C# and F#
 
-**Available from source.** See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
-and [F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
+See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) and
+[F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
 
 Use `Varying(terms, group, covariance)` in the [formula API](statistical-modelling.md#composing-a-model-with-operators)
 in `Axiotypic.Modeling`. Use `terms | group` as optional C# syntax for the default covariance. The formula
@@ -255,7 +255,7 @@ twice or allow a bare extra expression to stand in for a missing block.
 whether to condition on an existing school, set deviations to zero or integrate over the group distribution. Reject a
 plain `PredictMean` call on a mixed model until the caller makes this choice explicit. With a logit link, a probability
 at zero deviations can differ from the average probability across schools. Reject unknown keys by default. For Bayesian
-models use [seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) to
+models use [seeded prediction](../bayesian/Groups.md#predict-for-previously-unseen-groups) to
 draw one vector of deviations per new key, block and joint draw.
 
 ## Acceptance checks and delivery

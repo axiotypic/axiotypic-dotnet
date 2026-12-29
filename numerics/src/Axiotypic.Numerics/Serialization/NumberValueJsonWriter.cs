@@ -156,13 +156,22 @@ internal static class NumberValueJsonWriter
         else if (T.IsInteger(value))
         {
             // Match the range of the exact integer reader, including unsigned coordinates.
-            if (T.IsNegative(value))
+            try
             {
-                JsonMetadataServices.Int128Converter.Write(writer, Int128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                if (T.IsNegative(value))
+                {
+                    JsonMetadataServices.Int128Converter.Write(
+                        writer, Int128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                }
+                else
+                {
+                    JsonMetadataServices.UInt128Converter.Write(
+                        writer, UInt128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                }
             }
-            else
+            catch (OverflowException error)
             {
-                JsonMetadataServices.UInt128Converter.Write(writer, UInt128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                throw new JsonException("A whole number that needs more than 128 bits cannot be written.", error);
             }
         }
         else

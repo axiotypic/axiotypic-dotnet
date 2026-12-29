@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The best of several plans, fitted to all rows, and the scores of every plan.</summary>
@@ -16,7 +18,7 @@ public sealed class PlanSelection<TModel>
         Seed = best.Seed;
         FoldAssignments = best.FoldAssignments;
         Predictions = best.Predictions;
-        Scores = Array.AsReadOnly(scores);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
         FoldModels = best is CrossValidationResult<TModel> kept ? kept.FoldModels : [];
     }
 

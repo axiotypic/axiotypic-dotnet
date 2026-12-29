@@ -70,6 +70,11 @@ public sealed class BoundAnalysis
             : throw new ArgumentException($"The plan has no method {PlanText.Show(methodId)}.", nameof(methodId));
     }
 
+    /// <summary>Gets each issue that blocks a method, or null if none does. A method records it as the reason.</summary>
+    /// <exception cref="ArgumentException">The plan has no such method.</exception>
+    internal string? FindBlock(string methodId) => !IsBlocked(methodId) ? null
+        : string.Join(" ", Notes.Where(note => note.IsBlocking && note.MethodId == methodId));
+
     /// <summary>Starts to record what the methods of the plan do with this study. Each call starts another run.</summary>
     /// <exception cref="InvalidOperationException">The plan has no method.</exception>
     public AnalysisRun StartRun() => Plan.Methods.Count > 0 ? new AnalysisRun(this)

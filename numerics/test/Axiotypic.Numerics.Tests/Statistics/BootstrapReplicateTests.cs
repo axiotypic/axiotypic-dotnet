@@ -5,6 +5,60 @@ namespace Axiotypic.Numerics.Statistics;
 
 public sealed class BootstrapReplicateTests
 {
+    [Theory]
+    [InlineData(BootstrapIntervalMethod.Percentile)]
+    [InlineData(BootstrapIntervalMethod.Basic)]
+    [InlineData(BootstrapIntervalMethod.BiasCorrectedAndAccelerated)]
+    public void NarrowIntervalsKeepBothSidesOfTheMedian(BootstrapIntervalMethod method)
+    {
+        // Both samples interpolate to 2p - 1. Rounding (1 - level) / 2 first would erase the level.
+        var level = Math.ScaleB(1, -56);
+        double[][] samples = [[-1, 1], [-1, 0, 1]];
+        foreach (var values in samples)
+        {
+            var interval = Bootstrap.ConfidenceIntervalFromReplicates(0, values, level, method, jackknife: values);
+            Assert.Equal(-level, interval.Lower);
+            Assert.Equal(level, interval.Upper);
+        }
+    }
+
+    [Fact]
+    public void AJackknifeCorrectionKeepsTheWidthOfANarrowInterval()
+    {
+        // The replicate rank gives zero bias. Acceleration changes the limits by order level squared,
+        // below the spacing of doubles at this level.
+        var level = Math.ScaleB(1, -56);
+        var interval = Bootstrap.ConfidenceIntervalFromReplicates(0, [-1, 1], level,
+            BootstrapIntervalMethod.BiasCorrectedAndAccelerated, jackknife: [0, 0, 3]);
+        Assert.Equal(-level, interval.Lower, 1e-14 * level);
+        Assert.Equal(level, interval.Upper, 1e-14 * level);
+    }
+
+    [Fact]
+    public void AnIndexThatRoundsToAnIntegerKeepsItsFraction()
+    {
+        // The double nearest 1/3 times three is exactly 1 - 2^-54, just below the second value.
+        var interval = Bootstrap.ConfidenceIntervalFromReplicates(0, [-1, 0, 0, 1], 1.0 / 3,
+            alternative: AlternativeHypothesis.Less);
+        Assert.Equal(-Math.ScaleB(1, -54), interval.Upper);
+    }
+
+    [Fact]
+    public void LimitsUseNeighborsInSortedOrderAndPreserveTiesAndInput()
+    {
+        // Multiplication by 37 permutes the indices. Each integer from 0 through 63 occurs twice.
+        var values = Enumerable.Range(0, 128).Select(i => (double)((37 * i % 128) / 2)).ToArray();
+        var copy = values.ToArray();
+        var interval = Bootstrap.ConfidenceIntervalFromReplicates(32, values, 0.5);
+        // Positions 31.75 and 95.25 interpolate between 15 and 16, then between 47 and 48.
+        Assert.Equal(15.75, interval.Lower);
+        Assert.Equal(47.25, interval.Upper);
+        var basic = Bootstrap.ConfidenceIntervalFromReplicates(32, values, 0.5, BootstrapIntervalMethod.Basic);
+        Assert.Equal(16.75, basic.Lower);
+        Assert.Equal(48.25, basic.Upper);
+        Assert.Equal(copy, values);
+    }
+
     [Fact]
     public void PrecomputedLimitsMatchRWithMidrankTiesAndLinearInterpolation()
     {

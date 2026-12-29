@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Collections.Generic;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The candidate rules for one classifier and the choice among them.</summary>
@@ -8,7 +10,7 @@ public sealed class ThresholdCurve
 {
     internal ThresholdCurve(List<ThresholdPoint> points, int bestIndex, LabelRule labels)
     {
-        Points = points.AsReadOnly();
+        Points = ReadOnlyListCollection.CreateUnsafe(points);
         BestIndex = bestIndex;
         var best = points[bestIndex];
         LabelRule = new LabelRule(labels.PositiveLabel, labels.NegativeLabel, best.Threshold, best.TieIsPositive);

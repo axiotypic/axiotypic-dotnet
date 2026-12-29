@@ -106,7 +106,10 @@ public static class SeriesFormula
             IReadOnlySeries<NaFloat<Half>> values => Continuous(values),
             IReadOnlySeries<NaFloat<float>> values => Continuous(values),
             IReadOnlySeries<NaFloat<double>> values => Continuous(values),
-            _ => throw new ArgumentException($"Specify levels for '{DesignMatrixBuilder.SeriesName(series)}' or declare a numeric effect.", nameof(series)),
+            _ => throw new ArgumentException(
+                $"Specify levels for '{MessageText.Describe(DesignMatrixBuilder.SeriesName(series))}' or declare a " +
+                "numeric effect.",
+                nameof(series)),
         };
     }
 

@@ -4,6 +4,7 @@
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using BenchmarkDotNet.Attributes;
+using static Axiotypic.Numerics.Benchmarks.BenchmarkStatistic;
 
 namespace Axiotypic.Numerics.Benchmarks;
 
@@ -50,15 +51,12 @@ public class StatisticalResamplingBenchmarks
         _x, Stats.Mean, Iterations, _rng, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
 
     [Benchmark]
-    public PermutationTestResult Independent() => PermutationTest.TwoSample(_x, _y, Difference, Iterations, _rng);
+    public PermutationTestResult Independent() => PermutationTest.TwoSample(_x, _y, MeanDifference, Iterations, _rng);
 
     [Benchmark]
-    public PermutationTestResult Paired() => PermutationTest.Paired(_x, _y, Difference, Iterations, _rng);
+    public PermutationTestResult Paired() => PermutationTest.Paired(_x, _y, MeanDifference, Iterations, _rng);
 
     [Benchmark]
     public PermutationTestResult Pairings() =>
         PermutationTest.Pairings(_x, _y, Stats.PearsonCorrelation, Iterations, _rng);
-
-    private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        Stats.Mean(x) - Stats.Mean(y);
 }

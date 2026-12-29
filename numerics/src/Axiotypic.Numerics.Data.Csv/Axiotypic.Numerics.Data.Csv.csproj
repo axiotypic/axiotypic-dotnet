@@ -9,6 +9,5 @@
   <ItemGroup>
     <Using Include="System.Globalization" />
     <ProjectReference Include="../Axiotypic.Numerics.Data/Axiotypic.Numerics.Data.csproj" />
-    <Compile Include="../../../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs" Link="Utf8JsonNumberReader.cs" />
   </ItemGroup>
 </Project>

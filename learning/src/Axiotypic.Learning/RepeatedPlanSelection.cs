@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The winner of a repeated comparison, refitted on all development rows.</summary>
@@ -13,7 +15,7 @@ public sealed class RepeatedPlanSelection<TModel>
         Model = model;
         BestIndex = bestIndex;
         Best = best;
-        Scores = Array.AsReadOnly(scores);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
     }
 
     /// <summary>Gets the model fitted to all rows with the original run seed.</summary>

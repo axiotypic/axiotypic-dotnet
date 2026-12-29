@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>One draw of the splits and the scores from fitting a plan on each of them.</summary>
@@ -12,9 +14,9 @@ public sealed class ValidationRepetition<TModel>
     {
         Seed = seed;
         Splits = splits;
-        Metrics = Array.AsReadOnly(metrics);
-        FoldModels = Array.AsReadOnly(models);
-        Timings = Array.AsReadOnly(timings);
+        Metrics = ImmutableCollectionsMarshal.AsImmutableArray(metrics);
+        FoldModels = ImmutableCollectionsMarshal.AsImmutableArray(models);
+        Timings = ImmutableCollectionsMarshal.AsImmutableArray(timings);
     }
 
     /// <summary>Gets the seed used for the draw and for every fit in this repetition.</summary>

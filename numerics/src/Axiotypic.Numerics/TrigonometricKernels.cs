@@ -30,6 +30,11 @@ namespace Axiotypic.Numerics;
 /// calculate in a buffer that starts at a 64-byte boundary. The same elements then always share a vector, whatever the
 /// limits are. An element's last bits can still depend on the elements near it.
 /// </para>
+/// <para>
+/// The last bits of a sine or cosine can also change while a process runs. The precompiled code of .NET takes a wide
+/// vector in halves, and each half chooses its own method. Once the runtime recompiles that code, the whole vector
+/// shares one.
+/// </para>
 /// </remarks>
 internal static class TrigonometricKernels
 {

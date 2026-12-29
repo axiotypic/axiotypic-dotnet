@@ -29,6 +29,9 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 Use `Panel.withBarLayout BarLayout.Grouped` to [compare series within each category][grouped].
 Supply a layer per series with `Mark.bars`, `Mark.barsColumns` or `Mark.counts`.
 
+Use `Panel.withBarLayout BarLayout.Stacked` to [add each series to a running total][stacked].
+Positive and negative values accumulate separately within each category.
+
 Use `Plots.step StepPosition.End x y` to [hold each value until the next change][step].
 For a layer over columns, use `Mark.stepColumns`. Choose `StepPosition.Start` to change at the earlier x.
 
@@ -98,6 +101,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
+[stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots

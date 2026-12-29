@@ -16,4 +16,5 @@ var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/pl
 var path = Path.Combine(directory.FullName, "NonlinearAxes.svg");
 using var output = File.Create(path);
 figure.WriteSvg(output);
+Console.WriteLine(figure);
 Console.WriteLine(path);

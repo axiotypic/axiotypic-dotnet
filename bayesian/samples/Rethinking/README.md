@@ -171,4 +171,4 @@ The programs are adapted from Max Lapan's [Julia version][julia] of the book's c
 [code]: https://xcelab.net/rmpubs/sr2/code.txt
 [julia]: https://github.com/Shmuma/rethinking-2ed-julia
 [package]: https://github.com/rmcelreath/rethinking
-[table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#read-a-summary-table
+[table]: ../../Posterior-draws.md#read-a-summary-table

@@ -249,8 +249,8 @@ public sealed class DesignRank
             {
                 var reason = _combinations.Any(item => item.Column == conflict && item.Size == 0)
                     ? "is zero in every row" : "is a combination of other columns";
-                throw new ArgumentException($"The contrast '{contrast.Labels[i]}' is not estimable, because the column " +
-                    $"'{Schema.Columns[conflict].DisplayName}' {reason}.", parameter);
+                throw new ArgumentException($"The contrast '{MessageText.Describe(contrast.Labels[i])}' is not estimable, " +
+                    $"because the column '{MessageText.Describe(Schema.Columns[conflict].DisplayName)}' {reason}.", parameter);
             }
 
             // The reduced columns are scaled, so scale their entries to match. Only a row that would then come close to the

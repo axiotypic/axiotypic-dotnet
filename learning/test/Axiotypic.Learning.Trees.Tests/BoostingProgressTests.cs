@@ -76,6 +76,31 @@ public sealed class BoostingProgressTests
     }
 
     [Theory]
+    [InlineData(1024, 4)] // Both preparation loops choose the serial path for this small input.
+    [InlineData(8192, 1)] // Several encoding chunks run on one worker.
+    public void PreCanceledEarlyStoppingLeavesInputsAndMonitorReadyForRetry(int rows, int workers)
+    {
+        var (x, y) = MakeData(rows, 12);
+        var plan = Plan.StopEarly(Splits.Holdout(0.2), patience: 3, metrics: [Metrics.MeanAbsoluteError]);
+        var expected = plan.Fit(x, y, Options(1), Token);
+        var progress = new BoostingProgress();
+        var canceled = new CancellationToken(canceled: true);
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            plan.FitWithProgress(x, y, progress, options: Options(workers), cancellationToken: canceled));
+        Assert.Equal(canceled, error.CancellationToken);
+        Assert.Equal(BoostingPhase.Waiting, progress.Read().Phase);
+
+        var actual = plan.FitWithProgress(x, y, progress, options: Options(workers), cancellationToken: Token);
+        AssertSameModel(expected, actual);
+        AssertSameBits(expected.Predict(x), actual.Predict(x));
+        Assert.Equal(expected.EarlyStopping!.HeldOutRows, actual.EarlyStopping!.HeldOutRows);
+        var scores = expected.EarlyStopping.Scores.Single();
+        AssertSameBits(scores.ToArray(), actual.EarlyStopping.Scores.Single().ToArray());
+        Assert.Equal(scores.Count - 1, progress.Read().CompletedTrees);
+        Assert.Equal(expected.TreeCount, progress.Read().BestTreeCount);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(4)]
     public async Task SkippingRoundsPreservesTheWeightedModelAndEveryScore(int workers)

@@ -53,6 +53,7 @@ internal static class MatrixSearch
     public static bool ContainsAny<T>(ReadOnlySpan2D<T> span2D, SearchValues<T> values)
         where T : struct, IEquatable<T>
     {
+        ArgumentNullException.ThrowIfNull(values);
         if (span2D.TryGetSpan(out var span))
         {
             return span.ContainsAny(values);
@@ -126,6 +127,7 @@ internal static class MatrixSearch
     public static ReadOnlySpan<MatrixIndex> RowIndexesOfAny<T>(ReadOnlySpan2D<T> span2D, SearchValues<T> values)
         where T : struct, IEquatable<T>
     {
+        ArgumentNullException.ThrowIfNull(values);
         var indexes = new MatrixIndex[span2D.Height];
 
         for (var r = 0; r < span2D.Height; r++)

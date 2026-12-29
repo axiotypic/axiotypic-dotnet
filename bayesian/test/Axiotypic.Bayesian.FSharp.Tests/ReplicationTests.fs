@@ -8,6 +8,7 @@ open System.Globalization
 open System.IO
 open Axiotypic.Numerics
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics.Regression
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Sampling
@@ -54,14 +55,18 @@ let private check (ages: float list, trials: int) (rows: Cell array) =
 
     if pending.Count <> 0 then invalidOp "Missing cell"
 
-let private bind grid rows =
-    check grid rows
+let private frame (rows: Cell array) =
     let data = DataFrame()
     data.Add(Series.Create(Array.map (fun c -> c.Id) rows, name = "cell"))
     data.Add(Series.Create(Array.map (fun c -> c.Group) rows, name = "group"))
     data.Add(Series.Create(Array.map (fun c -> c.Age) rows, name = "age"))
     data.Add(Series.Create(Array.map (fun c -> c.Trials) rows, name = "trials"))
     data.Add(Series.Create(Array.map (fun c -> c.Successes) rows, name = "successes"))
+    data
+
+let private bind grid rows =
+    check grid rows
+    let data = frame rows
     let x = Formula.Continuous<float>("age", Center.At(10.))
     let g = Formula.Categorical<string>("group", Coding.Treatment("A"), [| "A"; "B"; "C" |])
     let formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + x * g, Link.Logit)
@@ -248,3 +253,90 @@ let ``Both cohorts sample and a blocked replication retains the same Wald result
 
     verify first (Some first) "StreamOverlap"
     verify 9203UL None "StreamIdentityUnknown"
+
+// PosteriorExchangeTests runs each direction in fresh processes.
+let private precisionPlan () =
+    let age = Formula.Continuous<float>("age", Center.At 10.)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+    let at12 = Profile.Empty.With("age", 12.)
+
+    AnalysisPlan
+        .Create("task-success", Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+        .WithUnit("age", "year")
+        .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+        .WithEstimand(Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A")))
+        .WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
+        .WithMethod(StudyPrecision.Plan("nuts", "B-A-at-12", 0.01, 0.05))
+
+let private precisionBits (first: RunRecord, a: Posterior) (second: RunRecord, b: Posterior) =
+    let single (record: RunRecord) (posterior: Posterior) =
+        let details = record.Effect("nuts", "B-A-at-12").Details
+        let theta = posterior["theta"]
+        let verify (name: string) (precision: MonteCarloPrecision) =
+            Assert.False precision.Failure.HasValue
+            let found, estimate = details.TryGetNumber name
+            let available, error = details.TryGetNumber(name + "Mcse")
+            Assert.True(found && available)
+            Assert.Equal<double>(precision.Estimate, estimate)
+            Assert.Equal<double>(precision.MonteCarloStandardError, error)
+            [| estimate; error |]
+
+        [|
+            yield! verify "positive" (theta.ProbabilityPrecision(fun x -> x > 0.))
+            yield! verify "lower" (theta.QuantilePrecision 0.025)
+            yield! verify "upper" (theta.QuantilePrecision 0.975)
+        |]
+
+    let change = StudyPrecision.Independent(first, a, second, b, "nuts")
+    Assert.False change.Restriction.HasValue
+    Assert.True change.MeetsTolerances
+    [|
+        yield! single first a
+        yield! single second b
+        for item in [ change.Positive; change.Lower; change.Upper ] do
+            yield item.Estimate
+            yield item.MonteCarloStandardError
+    |]
+    |> Array.collect BitConverter.GetBytes
+
+let internal savePrecision folder =
+    let plan = precisionPlan ()
+    using (File.Create(Path.Combine(folder, "precision.plan.json"))) (fun file -> plan.Save file)
+
+    let fit name replication (request: RunRequest) =
+        let ages, trials = expected replication
+        let grid = BinomialGrid.Create([| "A"; "B"; "C" |], Array.ofList ages, trials)
+        let data = StudyData.FromFrame(name, "v1", frame (observed replication)).WithUnit("age", "year")
+        let bound = plan.Bind(data, request.WithExpectedGrid grid)
+        let run = bound.StartRun()
+        let token = TestContext.Current.CancellationToken
+        run.Record(WaldLogit.Run(bound, "wald", token).Outcome)
+        let result = StudyPrecision.Run(bound, "nuts", token)
+        run.Record result.Outcome
+        let record = run.Finish()
+        let draws = nonNull result.Draws
+        using (File.Create(Path.Combine(folder, name + ".run"))) (fun file -> record.Save file)
+        using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
+        record, draws
+
+    let first = fit "original" false (RunRequest.Original 4101UL)
+    let second = fit "replication" true (RunRequest.Replicate(fst first, 9203UL, "Disjoint cohorts"))
+    File.WriteAllBytes(Path.Combine(folder, "precision.bits"), precisionBits first second)
+
+let internal checkPrecision folder =
+    let bytes = File.ReadAllBytes(Path.Combine(folder, "precision.plan.json"))
+    use file = new MemoryStream(bytes)
+    let plan = AnalysisPlan.Load file
+    use expected = new MemoryStream()
+    (precisionPlan ()).Save expected
+    Assert.Equal<byte>(expected.ToArray(), bytes)
+
+    let read name =
+        use run = File.OpenRead(Path.Combine(folder, name + ".run"))
+        use draws = File.OpenRead(Path.Combine(folder, name + ".posterior"))
+        let record = RunRecord.Load run
+        Assert.Empty(PlanDifference.Find(plan, record.Plan))
+        record, ParameterDraws.Load<Posterior> draws
+
+    let actual = precisionBits (read "original") (read "replication")
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "precision.bits")), actual)

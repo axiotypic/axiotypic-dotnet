@@ -13,6 +13,13 @@ public sealed class GraphSampleTests
     {
         var lines = await SampleProgram.OutputAsync(sample);
         Assert.Equal([
+            "- invitation -> reply",
+            "- interest (latent) -> reply",
+            "- reply -> follow-up",
+            "",
+            "Are the invitation and interest related?",
+            "========================================",
+            "",
             "Separated before conditioning? True",
             "Open trail given follow-up through invitation, reply, interest",
             "Opened by reply -> follow-up"

@@ -18,6 +18,10 @@ namespace Axiotypic.Learning;
 /// </remarks>
 public sealed partial class ScoreRanking
 {
+    // The fast path keeps every scaled row weight above this value. Below half of it, even rounding a cut
+    // to a nearby boundary cannot include the whole first tie.
+    private static readonly double s_minimumWeight = Math.ScaleB(1, -495);
+
     // One for each different score, from the highest. The counts include every row with this score or a higher one.
     private readonly Threshold[] _thresholds;
 
@@ -79,7 +83,7 @@ public sealed partial class ScoreRanking
         var scaled = RowWeights.Scale(ordered, out _exponent);
         // A pair multiplies two weights. A precision term also divides by a sum of fewer than 2^31 weights.
         // Below 2^-495 those products can be subnormal, or an entire class can round to zero on the common scale.
-        if (scaled.AsSpan().ContainsAnyInRange(0.0, Math.ScaleB(1, -495)))
+        if (scaled.AsSpan().ContainsAnyInRange(0.0, s_minimumWeight))
         {
             _exact = new ExactRanking(_thresholds, ordered);
             (AreaUnderRocCurve, AveragePrecision) = _exact.Areas();
@@ -231,7 +235,13 @@ public sealed partial class ScoreRanking
         }
 
         // The comparison is false for NaN. Snap accepts a total that the caller added up with some rounding.
-        var end = weight > 0 ? Snap(Math.ScaleB(weight, -_exponent)) : double.NaN;
+        var scaled = weight > 0 ? Math.ScaleB(weight, -_exponent) : double.NaN;
+        if (scaled < s_minimumWeight / 2)
+        {
+            return FirstTie(weight, byShare: false);
+        }
+
+        var end = Snap(scaled);
         return end <= _total ? Describe(0, end, _hasWeights) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
             $"The weight must be above 0 and at most the total weight, {TotalWeight}.");
     }
@@ -254,8 +264,36 @@ public sealed partial class ScoreRanking
             return _exact.TopShare(share);
         }
 
+        if (_hasWeights && share * _total < s_minimumWeight / 2)
+        {
+            return FirstTie(share, byShare: true);
+        }
+
         var end = _hasWeights ? Snap(share * _total) : Math.Max(1, FoldAssignment.RoundShare(share, RowCount));
         return Describe(0, end, _hasWeights);
+    }
+
+    // Scaling a tiny cut like the row weights can erase it. Keep its exponent separate until each result is ready.
+    private RankedRows FirstTie(double cut, bool byShare)
+    {
+        var load = LoadAt(0);
+        var precision = load.Positives / (load.Positives + load.Negatives);
+        var exponent = Math.ILogB(cut);
+        var weight = Math.ScaleB(cut, -exponent);
+        if (byShare)
+        {
+            weight *= _total;
+            exponent += _exponent;
+        }
+
+        var positives = weight * precision;
+        var recall = Math.ScaleB(positives / _positiveTotal, exponent - _exponent);
+        var (score, rows, _) = _thresholds[0];
+        return new RankedRows(_hasWeights ? rows : 1, score, score, score, Math.ScaleB(positives, exponent),
+            precision, recall, rows)
+        {
+            Weight = Math.ScaleB(weight, exponent),
+        };
     }
 
     /// <summary>Divides the ranked rows into groups of equal size, from the highest scores to the lowest.</summary>
@@ -410,9 +448,6 @@ public sealed partial class ScoreRanking
     // not take a tiny part of a row.
     private double Snap(double place)
     {
-        // A tiny share or weight can round to 0, but a run needs some weight. The total is at least 1/2, so this is far too
-        // small to matter, and it still leaves room to multiply by a rate.
-        place = Math.Max(place, Math.ScaleB(1, -900));
         var index = FindIndex(place);
         var (below, above) = (LoadAt(index).Start, EndOf(index));
         var edge = above - place < place - below ? above : below;

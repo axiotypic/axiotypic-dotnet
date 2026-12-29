@@ -10,20 +10,20 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 ## Where the code belongs
 
-| Proposed home | Responsibility | Dependencies |
+| Project | Responsibility | Dependencies |
 | --- | --- | --- |
 | `Axiotypic.Numerics` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and Learning references out. |
 | `Axiotypic.Numerics.FSharp` | Functions that take the frame last and call the C# methods | Numerics. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.Numerics.Data`](../numerics/src/Axiotypic.Numerics.Data/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
-| [`Axiotypic.Numerics.Data.Csv`](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#parser-choice). |
+| [`Axiotypic.Numerics.Data.Csv`](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
 | `Axiotypic.Learning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.Learning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
-These are proposed boundaries. Create a project when its first consumer or an optional dependency requires it.
-Numerics defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
-`ColumnRef<T>` derives from that class. Data accepts a reference as a field or supplies its own implementation
-with a source binding and conversion rule. Put `NullAs` in Data and `ImputeMean` in Learning.Modeling as extension
-methods. This keeps Numerics independent of both consumers and avoids implicit conversions in F#.
+Create another project only when its first consumer or an optional dependency requires it. Numerics defines
+`IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and `ColumnRef<T>` derives from
+that class. Data accepts a reference as a field or supplies its own implementation with a source binding and conversion
+rule. Put `NullAs` in Data and `ImputeMean` in Learning.Modeling as extension methods. This keeps Numerics independent
+of both consumers and avoids implicit conversions in F#.
 
 ## Changes in order
 
@@ -39,9 +39,10 @@ methods. This keeps Numerics independent of both consumers and avoids implicit c
 | 8. Fit and validate a predictor | 7 | Ridge regression over frames and independent fits per split | A held-out extreme cannot change a training mean, scale or coefficient. |
 | 9. Save the fitted predictor | 8 | Versioned prediction file and load method | Reload in another process and language with identical predictions. |
 | 10. Combine and reshape frames | 3, 6 | Checked joins, append, pivots and row mappings | A repeated lookup key fails before multiplying visits. |
+| 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 
 Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
-release and 7 to 9 cover the second. Schedule 10 according to demand from analyses. Split any row of this table
+release and 7 to 9 cover the second. Schedule 10 and 11 according to demand from analyses. Split any row of this table
 into smaller pull requests when its tests can stand alone.
 
 ## Stage 1. Bind and select data
@@ -88,6 +89,22 @@ UTF-8 split across buffers, duplicate headers, length limits, cancellation and a
 dependency size, trimming and Native AOT. Reject a parser that silently converts records or cannot distinguish the
 field states promised by the API. Record why the selected options meet the contract. Add a dependency only to
 the adapter and put its version in [central packages](../Directory.Packages.props).
+
+The adapter needs independent limits on decoded fields, columns and bytes. We tested two .NET parsers in Release on a
+non-seekable stream with one-byte reads. We read the header as data and set the separator to comma. Both kept duplicate
+names, split UTF-8 characters, quoted newlines, doubled quotes, blank records and empty final fields. Both rejected an
+unclosed quote and a 9,001-field record with a small buffer limit. Both observed a pre-canceled read.
+
+- [CsvHelper 34.1.0](https://www.nuget.org/packages/CsvHelper/34.1.0) (MS-PL or Apache-2.0, 296 KiB assembly) rejected a
+  stray quote with `MalformedData` set to `Throw` and `SkipEmptyLines` disabled. It returned `12345` from `12345,6` with
+  `MaxRecordSize` set to 4. We need a separate limit on the decoded field.
+- [Sylvan.Data.Csv 1.4.4](https://www.nuget.org/packages/Sylvan.Data.Csv/1.4.4) (MIT, 97 KiB assembly) with `BufferSize`
+  256 and `MaxBufferSize` 512 accepted a quote in unquoted text and skipped a literal `#comment` record. Publishing the
+  probe with Native AOT reported trim warning `IL2104` for this assembly.
+
+Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before either
+parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
+[CsvRecords](../numerics/src/Axiotypic.Numerics.Data.Csv/CsvRecords.cs) does that once for both reads and previews.
 
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
@@ -182,11 +199,19 @@ limit. Return both source positions on request. Test unmatched keys, missing key
 overlapping column names and repeated right keys. Require an explicit resolution for each collision. Verify an
 append preserves the selected order and that a long-to-wide-to-long round trip preserves unique observations.
 
+**11. Stream batches.** Bind once per enumeration and yield owned frames through
+`IAsyncEnumerable<ReadOnlyDataFrame>`. Stop at the first error. Keep limits and source positions relative to
+the entire input. Test cancellation before reading, within a batch and between batches. Stop early, retain
+the first frame while reading the next and check that the caller still owns the reader or stream.
+
+Measure peak live memory with a consumer that releases each batch. It should follow batch size for a fixed
+schema and bounded field sizes. Fit a predictor once on separate training data. Compare predictions across
+batch sizes, including a final batch where an entire predictor column is missing.
+
 Use the following questions to decide which further changes to make.
 
 | Need | Next experiment | Condition for adding it |
 | --- | --- | --- |
-| Stream a large result | Yield owned frames through `IAsyncEnumerable<ReadOnlyDataFrame>`. Cancel between batches and retain one while reading the next. | Peak working memory for an incremental consumer follows batch size. A fitted transform scores every batch with identical rules. |
 | Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
 | Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
 | Use sparse categories or text | Compare encoded columns with a small dense reference and [Learning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |

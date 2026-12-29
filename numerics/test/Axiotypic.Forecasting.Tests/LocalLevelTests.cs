@@ -394,6 +394,18 @@ public sealed class LocalLevelTests
     }
 
     [Fact]
+    public void ALogLikelihoodTooLargeForADoubleIsRefused()
+    {
+        // The log density of this reading is about -(1e100)² / (2 × 1e-200) = -5e399.
+        Assert.ThrowsAny<ArithmeticException>(() => Forecasters.LocalLevel(0, 1e-200, 0, 0).Fit([1e100]));
+
+        // Each reading has a log density of about -1.4e308. Only their sum is too large.
+        var method = Forecasters.LocalLevel(0, 1, 0, 0);
+        Assert.Equal(0, method.Fit([1.7e154]).Forecast(1).Total.Point);
+        Assert.ThrowsAny<ArithmeticException>(() => method.Fit([1.7e154, 1.7e154]));
+    }
+
+    [Fact]
     public void AnUnknownStartingLevelRequiresAtLeastOneReading()
     {
         var method = Forecasters.LocalLevel(0.5, 1);

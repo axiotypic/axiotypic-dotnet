@@ -14,11 +14,15 @@ public sealed class TutoringEffectSampleTests
         // The two prior attainment groups have equal weight. The variance is 173/32000.
         var lines = await SampleProgram.OutputAsync(sample);
         Assert.Equal([
-            "ControlProbability 0.45",
-            "TreatedProbability 0.60",
-            "ProbabilityDifference 0.15",
-            "Standard error 0.0735272",
-            "95% confidence interval [0.0058893, 0.2941107]"
+            "Measure                Estimate   Lower 95%  Upper 95%",
+            "---------------------  --------  ----------  ---------",
+            "ControlProbability         0.45",
+            "TreatedProbability          0.6",
+            "ProbabilityDifference      0.15  0.00588932   0.294111",
+            "",
+            "Some numbers are rounded to 6 significant digits or to a whole number.",
+            "",
+            "The standard error of the difference is 0.0735."
         ], lines);
     }
 }

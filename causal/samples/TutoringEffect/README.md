@@ -28,11 +28,15 @@ same data, graph and comparison.
 ## Check the result
 
 ```text
-ControlProbability 0.45
-TreatedProbability 0.60
-ProbabilityDifference 0.15
-Standard error 0.0735272
-95% confidence interval [0.0058893, 0.2941107]
+Measure                Estimate   Lower 95%  Upper 95%
+---------------------  --------  ----------  ---------
+ControlProbability         0.45
+TreatedProbability          0.6
+ProbabilityDifference      0.15  0.00588932   0.294111
+
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+The standard error of the difference is 0.0735.
 ```
 
 The logistic regression lets the effect of tutoring vary with prior attainment. Each attainment group has
@@ -40,7 +44,7 @@ The logistic regression lets the effect of tutoring vary with prior attainment. 
 With tutoring it is (40% + 80%) / 2 = 60%. The estimated increase is **15 percentage points**.
 
 The [graph](../Diagram/README.md) assumes that prior attainment accounts for the common causes of tutoring
-and passing. That assumption matters for interpreting the difference as an effect of tutoring. The confidence
+and passing. That assumption matters for interpreting the difference as an effect of tutoring. The 95% confidence
 interval assumes independent students and fixed group weights. It describes uncertainty in the difference.
 See the [independent calculations](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md)
 for the standard error and the [Tutoring sample](../Tutoring/README.md) for checks on the choice of predictors.

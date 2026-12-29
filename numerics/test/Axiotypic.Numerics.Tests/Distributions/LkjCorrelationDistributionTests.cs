@@ -79,12 +79,7 @@ public sealed class LkjCorrelationDistributionTests
         Array.Fill(t, reference.GetProperty("coordinate").GetDouble());
         var coordinates = distribution.LogDensityOfCoordinates(t);
 
-        var factor = new double[order * order];
-        for (var i = 0; i < order; i++)
-        {
-            factor[i * (order + 1)] = 1;
-        }
-
+        var factor = Jacobi.Identity(order);
         var independentFactor = distribution.LogDensityOfFactor(Matrix(factor, order));
         for (var i = 1; i < order; i++)
         {
@@ -104,6 +99,24 @@ public sealed class LkjCorrelationDistributionTests
         var limit = t.Length * 16 * Step * (1.2 + Math.Log(distribution.Eta));
         AssertWithin(reference.GetProperty("log_density_of_independent_coordinates").GetDouble(), independent, limit);
         AssertWithin(reference.GetProperty("log_density_of_independent_factor").GetDouble(), independentFactor, limit);
+    }
+
+    [Theory]
+    [InlineData(2, 1.0)]
+    [InlineData(3, 0.5)]
+    public void ANearlyZeroPowerKeepsTheChangeInFactorDensity(int order, double zeroAt)
+    {
+        // Only the second row changes. Its diagonal has exponent 2(η − 1) at order 2 and 2η − 1 at order 3.
+        var eta = Math.BitIncrement(zeroAt);
+        var distribution = new LkjCorrelationDistribution(order, eta);
+        var factor = Jacobi.Identity(order);
+        var independent = distribution.LogDensityOfFactor(Matrix(factor, order));
+        factor[order] = 1;
+        factor[order + 1] = Math.Exp(-700);
+        var change = distribution.LogDensityOfFactor(Matrix(factor, order)) - independent;
+
+        // The two log densities differ only in their last few digits. Allow one rounding of each.
+        AssertWithin(-1400 * (eta - zeroAt), change, 2 * (Math.BitIncrement(independent) - independent));
     }
 
     [Fact]

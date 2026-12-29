@@ -102,11 +102,15 @@ public static class RootFinding
                 return new(b.X, b.Value, lower, upper, iterations, evaluations, status);
             }
 
+            // Adding half the rounded width to the lower bound can lose the midpoint
+            // when the endpoints nearly cancel. Halve first only if their sum overflows.
+            var sum = lower + upper;
+            var x = double.IsFinite(sum) ? sum / 2 : lower / 2 + upper / 2;
+
             // After interpolation, compare against the distance two steps back. After bisection
             // compare against the last step. Slow or unsafe proposals force a new bisection.
             var distance = Math.Abs(b.X - previous.X);
             var limit = bisected ? distance : previousDistance;
-            var x = double.IsFinite(width) ? lower + width / 2 : (lower + upper) / 2;
             bisected = true;
             if (interpolate && double.IsFinite(width) && limit > tolerance)
             {

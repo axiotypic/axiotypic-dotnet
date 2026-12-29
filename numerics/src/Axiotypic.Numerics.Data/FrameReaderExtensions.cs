@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics.Data;
 
@@ -33,6 +34,38 @@ public static class FrameReaderExtensions
     public static async Task<FrameImportResult> ReadWithReportAsync(this DbDataReader reader, FrameSchema schema, FrameImportOptions? options, CancellationToken cancellationToken)
         => (await CollectAsync(reader, schema, options ?? FrameImportOptions.Default, report: true, cancellationToken).ConfigureAwait(false)).Report();
 
+    /// <summary>Reads owned frames of up to <paramref name="batchSize"/> rows using the default import limits.</summary>
+    /// <inheritdoc cref="ReadBatchesAsync(DbDataReader, FrameSchema, int, FrameImportOptions, CancellationToken)"/>
+    public static IAsyncEnumerable<ReadOnlyDataFrame> ReadBatchesAsync(this DbDataReader reader, FrameSchema schema,
+        int batchSize, CancellationToken cancellationToken) =>
+        reader.ReadBatchesAsync(schema, batchSize, null, cancellationToken);
+
+    /// <summary>Reads the current result set once, yielding owned, nonempty frames in input order.</summary>
+    /// <remarks>Binds the schema once and leaves the reader open. A full batch does not consume the next row.
+    /// Limits and record indices span all batches. A failure or cancellation discards the unfinished batch
+    /// and leaves earlier frames valid.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The batch size is outside [1, Array.MaxLength].</exception>
+    /// <exception cref="FrameImportException">A record contains an invalid field.</exception>
+    public static async IAsyncEnumerable<ReadOnlyDataFrame> ReadBatchesAsync(this DbDataReader reader, FrameSchema schema,
+        int batchSize, FrameImportOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ImportSession.ValidateBatchSize(batchSize);
+        cancellationToken.ThrowIfCancellationRequested();
+        var (session, columns) = Bind(reader, schema, options ?? FrameImportOptions.Default, report: false);
+        int count;
+        do
+        {
+            await FillAsync(reader, columns, session, batchSize, cancellationToken).ConfigureAwait(false);
+            count = session.Count;
+            if (count > 0)
+            {
+                yield return session.Freeze();
+            }
+        }
+        while (count == batchSize);
+    }
+
     private static ImportSession Collect(DbDataReader reader, FrameSchema schema, FrameImportOptions options, bool report)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -57,8 +90,15 @@ public static class FrameReaderExtensions
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(reader);
         var (session, columns) = Bind(reader, schema, options, report);
+        await FillAsync(reader, columns, session, int.MaxValue, cancellationToken).ConfigureAwait(false);
+        return session;
+    }
+
+    private static async ValueTask FillAsync(DbDataReader reader, ReaderColumn[] columns, ImportSession session,
+        int batchSize, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        while (session.Count < batchSize && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
             session.BeginRecord();
@@ -73,7 +113,6 @@ public static class FrameReaderExtensions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return session;
     }
 
     private static (ImportSession Session, ReaderColumn[] Columns) Bind(DbDataReader reader, FrameSchema schema,
@@ -91,9 +130,14 @@ public static class FrameReaderExtensions
             var (field, ordinal) = bindings[i];
             var column = schema.Fields[i];
             var type = reader.GetFieldType(ordinal)
-                ?? throw new ArgumentException($"The reader reported no type for input column {ordinal} ('{column.Name}').", nameof(schema));
+                ?? throw new ArgumentException(
+                    $"The reader reported no type for input column {ordinal} ('{MessageText.Describe(column.Name)}').",
+                    nameof(schema));
             columns[i] = field.TryBind(ordinal, type, options.MaxFieldLength)
-                ?? throw new ArgumentException($"Input column {ordinal} has type {type}. Field '{column.Name}' expects {field.ExpectedInput}.", nameof(schema));
+                ?? throw new ArgumentException(
+                    $"Input column {ordinal} has type {type}. "
+                    + $"Field '{MessageText.Describe(column.Name)}' expects {field.ExpectedInput}.",
+                    nameof(schema));
             buffers[i] = columns[i].Buffer;
         }
 

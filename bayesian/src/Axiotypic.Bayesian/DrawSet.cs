@@ -137,12 +137,37 @@ public closed class DrawSet
 
     /// <summary>Summarizes all elements in declaration order with the requested intervals.</summary>
     /// <exception cref="ArgumentNullException">The options are null.</exception>
-    public SummaryTable Summary(SummaryOptions options)
+    public SummaryTable Summary(SummaryOptions options) => Summary(options, CancellationToken.None);
+
+    /// <summary>Summarizes all elements with central 90% intervals, checking for cancellation during the work.</summary>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public SummaryTable Summary(CancellationToken cancellationToken) => Summary(new SummaryOptions(), cancellationToken);
+
+    /// <summary>Computes central intervals at the requested level, checking for cancellation.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public SummaryTable Summary(double level, CancellationToken cancellationToken) =>
+        Summary(new SummaryOptions(level), cancellationToken);
+
+    /// <summary>Summarizes all elements in declaration order with the requested intervals.</summary>
+    /// <remarks>
+    /// Checks between quantities and between steps of the diagnostics and interval calculations. A sort in progress
+    /// can finish. Cancellation leaves the draws unchanged and returns no partial table.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public SummaryTable Summary(SummaryOptions options, CancellationToken cancellationToken) =>
+        SummaryCore(options, new SummaryCancellation(cancellationToken));
+
+    internal SummaryTable SummaryCore(SummaryOptions options, SummaryCancellation cancellation)
     {
         ArgumentNullException.ThrowIfNull(options);
+        cancellation.Start(SummaryPhase.Setup);
         // Every element has the same draw order and count, so all can share one workspace.
         var workspace = Variables[0].CreateRankWorkspace();
-        return new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace)), options);
+        var table = new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace, cancellation)), options);
+        cancellation.Check();
+        return table;
     }
 
     /// <summary>Exports normalized weights in chain-major order.</summary>

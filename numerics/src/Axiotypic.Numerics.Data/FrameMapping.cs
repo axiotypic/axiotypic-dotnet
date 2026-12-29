@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics.Data;
 
@@ -85,11 +86,48 @@ public sealed class FrameMapping<TRow>
     public async Task<FrameImportResult> ReadWithReportAsync(IAsyncEnumerable<TRow> records, FrameImportOptions? options, CancellationToken cancellationToken)
         => (await CollectAsync(records, options ?? FrameImportOptions.Default, report: true, cancellationToken).ConfigureAwait(false)).Report();
 
+    /// <summary>Reads owned frames of up to <paramref name="batchSize"/> rows using the default import limits.</summary>
+    /// <inheritdoc cref="ReadBatchesAsync(IAsyncEnumerable{TRow}, int, FrameImportOptions, CancellationToken)"/>
+    public IAsyncEnumerable<ReadOnlyDataFrame> ReadBatchesAsync(IAsyncEnumerable<TRow> records, int batchSize,
+        CancellationToken cancellationToken) =>
+        ReadBatchesAsync(records, batchSize, null, cancellationToken);
+
+    /// <summary>Reads records once, yielding owned, nonempty frames in input order.</summary>
+    /// <remarks>Enumeration disposes the source enumerator even on an early stop. Limits and record indices span
+    /// all batches. A failure or cancellation discards the unfinished batch and leaves earlier frames valid.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The batch size is outside [1, Array.MaxLength].</exception>
+    /// <exception cref="FrameImportException">A record contains an invalid field.</exception>
+    public async IAsyncEnumerable<ReadOnlyDataFrame> ReadBatchesAsync(IAsyncEnumerable<TRow> records, int batchSize,
+        FrameImportOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ImportSession.ValidateBatchSize(batchSize);
+        cancellationToken.ThrowIfCancellationRequested();
+        var (session, columns) = Bind(options ?? FrameImportOptions.Default, report: false);
+        await foreach (var row in records.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            StageRow(row, session, columns, cancellationToken);
+            if (session.Count == batchSize)
+            {
+                yield return session.Freeze();
+                // Do not request another record from a source that ignores the token.
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (session.Count > 0)
+        {
+            yield return session.Freeze();
+        }
+    }
+
     private FrameMapping<TRow> Add(string name, Func<int, RecordColumn> factory)
     {
         if (_names.Contains(name))
         {
-            throw new ArgumentException($"Repeated destination column '{name}'.", nameof(name));
+            throw new ArgumentException($"Repeated destination column '{MessageText.Describe(name)}'.", nameof(name));
         }
 
         return new(_factories.Add(factory), _names.Add(name));

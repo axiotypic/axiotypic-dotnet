@@ -190,7 +190,7 @@ same source series for both roles. The builder checks the predictor's encoding a
 group key. [Named formulas and the builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
 bind the same `VaryingBlock` objects. Use `GroupIndex<T>.Map` to look up reordered prediction rows
 using the fitted equality rules. Unseen and missing keys fail. For
-[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
+[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#predict-for-previously-unseen-groups),
 `GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in
 first occurrence order. It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged.
 Missing keys still fail.
@@ -381,7 +381,9 @@ in its range even if no row has both values together. A method can also refuse a
 with no rows in group C can still compare A with B, but `FitBinomial` needs every coefficient.
 
 **Large numbers.** Give a number a center if it is very large next to its steps, such as a time in Unix seconds. Without
-one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer.
+one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer. A center
+does not help if one number is a fixed multiple of another in every row, and a profile departs from that by very little,
+such as by 1 where the numbers reach 2e13. The check can then accept an estimand that the rows do not determine.
 
 **Privacy.** A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an
 unknown category, and not the key or the category. It can still quote a group that the plan or the grid names, or a number
@@ -455,7 +457,10 @@ using (var file = File.Create("original.run"))
 ```
 
 `WaldLogit` in that package [does the same in one call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
-It reads the settings from the plan, and it also records a study that has no fit.
+It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in Axiotypic.Bayesian
+[samples the second method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md).
+Add that method with `BayesianLogit.Plan`, because `BayesianLogit.Run` refuses a plan that leaves out a setting. The one
+above leaves out several to keep the example short.
 
 Another program can read the answers without the data.
 
@@ -723,7 +728,7 @@ count for expected successes. For a probability difference, apply the inverse li
 `Response.Multinomial([[3, 4, 3], [0, 0, 0]])` copies two observations of three categories each. The resulting
 `MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
-[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
+[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories).
 A `RegressionSpec` takes one response value per row and cannot take the table.
 
 ## Labeled count tables
@@ -770,6 +775,62 @@ the current cell of input row `r`. Both maps include cells with count zero. Dens
 The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
 Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
 observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
+
+## Compile a hierarchical count model
+
+Use `Axiotypic.Modeling.Tables` with `Axiotypic.Modeling`. Suppose that each site has a fixed number of
+observations for each group. The following model asks how both factors relate to the outcome. The sampling plan
+adds the site by group interaction, so the design contains the intercept, three main effects and all three pairs.
+
+```csharp
+var site = TableAxis.Create("site", new[] { "west", "east" });
+var group = TableAxis.Create("group", new[] { 0, 1 });
+var outcome = TableAxis.Create("outcome", new[] { "no", "yes" });
+var table = CountTable.Create(new[] { site, group, outcome }, new long[] { 46, 9, 34, 29, 32, 19, 28, 37 });
+var terms = GeneratorSet.Maximal(Generator.Of(site, outcome), Generator.Of(group, outcome));
+var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(site, group));
+var coding = CodingOptions.Sum.With(outcome, Coding.Treatment("no"));
+var design = spec.Compile(coding);
+var intercept = design.GetColumn(0);
+var reduced = spec.Reduce(Generator.Of(group, outcome));
+```
+
+```fsharp
+let site = TableAxis.Create("site", [| "west"; "east" |])
+let group = TableAxis.Create("group", [| 0; 1 |])
+let outcome = TableAxis.Create("outcome", [| "no"; "yes" |])
+let counts = [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |]
+let table = CountTable.Create([| site; group; outcome |], counts)
+let terms = GeneratorSet.Maximal(Generator.Of(site, outcome), Generator.Of(group, outcome))
+let spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(site, group))
+let coding = CodingOptions.Sum.With(outcome, Coding.Treatment("no"))
+let design = spec.Compile(coding)
+let intercept = design.GetColumn(0)
+let reduced = spec.Reduce(Generator.Of(group, outcome))
+```
+
+Each generator includes all of its lower-order effects. Reordering or repeating an axis does not change the set.
+An axis must match the table by ordinal name, key type and ordered keys. The table supplies the display labels.
+Terms follow increasing interaction order, then table position. The required intercept and every subset of the
+conditioning margin have `IsProtected` set. `Reduce` removes one unprotected maximal term and retains its proper
+subsets. Remove higher interactions first. The original specification remains available for comparison.
+
+`Compile()` uses the first level as the treatment reference. `CodingOptions.With` looks up the reference key
+immediately and keeps its position in the level order. Use `CodingOptions.Sum` to give the last level
+a value of −1 in each contrast. A column recipe lists one positive level per axis of its term. Multiply those
+contrasts in term order, with the last contrast varying fastest across columns. `EvaluateCell` uses the full
+cell order. `GetColumn` returns one vector in active row order for use with `DesignMatrixBuilder.Continuous`.
+A singleton axis contributes no contrast. Compilation keeps all candidate columns, including aliases.
+
+If you supply an `Offset` to `LogLinearSpec.Create`, give one finite value for every cell of the input table,
+including excluded cells. The design selects counts and offsets with `RowToCell`. For an input frame row `r`,
+use `design.CellToRow[table.SourceRowMap[r]]` to find its active row.
+A result of −1 means an excluded cell or an empty fixed profile. Inspect the support and sample to tell them apart.
+
+The default budgets of 4,096 distinct terms and 1,024 columns include the intercept and protected terms.
+`maxTerms` and `maxColumns` apply to one specification. The checks precede column generation, so a mask or a
+numerical alias cannot make an oversized request fit. The compiler stores recipes and row maps and evaluates
+columns on demand. A numerical consumer decides rank and fits the model.
 
 ## Model event counts and exposure
 

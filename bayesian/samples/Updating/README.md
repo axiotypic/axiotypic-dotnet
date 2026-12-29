@@ -7,6 +7,10 @@ Row `0` uses only the group data. Rows `1` through `3` add the child's tests at 
 how the interval between the 5% and 95% columns changes. Compare row `3` with `refit`, where the program fits the model
 again with all 61 children.
 
+The effective sample size (ESS) estimates how many independent draws would give a mean with the same precision.
+A large Pareto k warns that a few draws carry much of the weight. Rows `0` and `refit` show `NaN` because neither
+uses an importance update.
+
 ## Run the sample
 
 From the repository root, run [Updating.cs](Updating.cs) or [Updating.fsx](Updating.fsx) with the .NET SDK.

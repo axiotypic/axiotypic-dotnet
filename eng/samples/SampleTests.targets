@@ -14,9 +14,12 @@
     <Content Include="@(Sample)" Link="programs/samples/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- Use Release even for Debug tests. GrowthCurve takes about five times as long with Debug libraries.
-       The last two properties keep a solution build from switching the library dependencies back to Debug. -->
-  <Target Name="StagePrograms" AfterTargets="Build">
+  <!-- CI still compiles this project when it will not run. Only publish the apps if the solution filter names
+       this test project. Local builds and full checks have no filter. -->
+  <Target Name="StagePrograms" AfterTargets="Build"
+          Condition=" '$(AxiotypicTestFilter)' == '' or $(AxiotypicTestFilter.Contains('/$(MSBuildProjectFile)&quot;')) ">
+    <!-- Use Release even for Debug tests. GrowthCurve takes about five times as long with Debug libraries.
+         The last two properties keep a solution build from switching the library dependencies back to Debug. -->
     <PropertyGroup>
       <FromRelease>Configuration=Release;CurrentSolutionConfigurationContents=;ShouldUnsetParentConfigurationAndPlatform=false</FromRelease>
     </PropertyGroup>

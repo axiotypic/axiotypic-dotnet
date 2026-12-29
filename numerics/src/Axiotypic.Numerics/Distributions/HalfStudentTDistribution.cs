@@ -59,7 +59,7 @@ public sealed class HalfStudentTDistribution : ContinuousDistribution
 
     private protected override double GetDensity(double x)
     {
-        return x < 0.0 || double.IsInfinity(x) ? 0.0 : 2.0 * _function.Density(x, Scale);
+        return x < 0.0 || double.IsInfinity(x) ? 0.0 : _function.Density(x, Scale, weight: 2.0);
     }
 
     private protected override double GetLogDensity(double x)
@@ -93,7 +93,9 @@ public sealed class HalfStudentTDistribution : ContinuousDistribution
             var value = _standard.GetQuantile(probability, upper);
 
             // With few degrees of freedom the value for a scale of one can overflow when this one does not.
-            return double.IsInfinity(value) && Scale < 1.0 ? SolveUpper(probability) : value * Scale;
+            return double.IsInfinity(value) && Scale < 1.0
+                ? _function.LargeDistance(probability, Scale, halve: false)
+                : value * Scale;
         }
 
         if (upper)

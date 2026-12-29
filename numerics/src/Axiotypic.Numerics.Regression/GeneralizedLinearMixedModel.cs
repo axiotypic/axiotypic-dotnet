@@ -13,12 +13,17 @@ public static class GeneralizedLinearMixedModel
 {
     /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
     /// <remarks>
-    /// Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
+    /// <para>Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
     /// log likelihood. Its coordinates are the group factors, scaled by the largest absolute value in each local predictor column and by
     /// their own size when that is very large or when a search stops too close to zero. The factor of an unstructured covariance is for
     /// orthonormal local columns. For counts the coordinates include the coefficients of an orthonormal basis for the population design.
     /// A tolerance above 0.2 has the same effect as 0.2.
-    /// Inspect singular fits separately.
+    /// Inspect singular fits separately.</para>
+    /// <para>For a Gaussian response, see section 3 of
+    /// <see href="https://doi.org/10.18637/jss.v067.i01">Bates, Mächler, Bolker and Walker (2015)</see>. For counts, see
+    /// <see href="https://doi.org/10.18637/jss.v070.i05">Kristensen, Nielsen, Berg, Skaug and Bell (2016)</see> for the Laplace
+    /// approximation and its gradient, and <see href="https://doi.org/10.48550/arXiv.2310.01589">Stringer (2024)</see> for
+    /// adaptive quadrature.</para>
     /// </remarks>
     /// <param name="spec">The response, the population design and the varying blocks.</param>
     /// <param name="method">The criterion to optimize.</param>

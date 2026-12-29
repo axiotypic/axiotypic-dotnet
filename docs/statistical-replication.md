@@ -1,9 +1,9 @@
 # Replicating a statistical analysis in Axiotypic
 
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
-`Axiotypic.Modeling.Plans`, and `WaldLogit` and `FrequentistComparison` exist in Regression. The [Modeling
-guide](../numerics/src/Axiotypic.Modeling/README.md) says how to use them. `BayesianLogit`, `NutsRecipe`,
-`CoefficientPrior` and `BayesianComparison` are proposals.
+`Axiotypic.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
+`NutsRecipe` and `CoefficientPrior` in Bayesian. The [Modeling guide](../numerics/src/Axiotypic.Modeling/README.md) says
+how to use them. `BayesianComparison` is a proposal.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
 independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing fit and
@@ -402,7 +402,8 @@ The adapter verifies the method kind and version, builds the model from the boun
 declared estimand once. Neither adapter references the other assembly.
 
 `WaldLogit.Run` exposes the original `RecordedFit<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
-the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
+the `SamplingRecord` and the `Posterior` if sampling completed, and only the record if it failed. Draws that fail the
+limits in the plan keep their estimates, and the outcome says that the check failed. Blocked and canceled runs produce no
 partial draws. Each outcome has the method ID, status, reason, streams, details and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
@@ -464,7 +465,7 @@ independent-study formulas even if rows differ.
 
 ## 4. A study that crosses languages
 
-The next listings use the proposed `BayesianLogit` beside the types that exist. The C# program declares the plan once,
+The last step of the F# listing uses the proposed `BayesianComparison`. The C# program declares the plan once,
 saves it, fits the original study and records both results. The F# program reads that exact plan and fits a new cohort.
 It never needs to translate a formula or retype a prior. Both programs run locally with the same working directory for
 this example. Use fresh paths for each revision in a real project.
@@ -506,10 +507,10 @@ var plan = AnalysisPlan.Create("task-success-v1", formula)
     .WithMethod(WaldLogit.Plan("wald",
         new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 },
         0.95, effect.Id))
-    .WithMethod(BayesianLogit.Plan("nuts", effect.Id,
+    .WithMethod(BayesianLogit.Plan("nuts",
         CoefficientPrior.IndependentNormal(0, 1),
-        new NutsRecipe(chains: 4, warmup: 1000, draws: 2000),
-        level: 0.95));
+        new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 },
+        0.95, effect.Id));
 
 using (var file = File.Create("study.plan.json"))
     plan.Save(file);
@@ -561,9 +562,9 @@ Console.WriteLine(record.Status);
 
 `Profile.With` copies the profile, so the B and A profiles remain distinct. The cell ID is excluded from the predictors.
 A deleted row such as `o8` fails coverage even if the eight remaining rows contain no missing values. An accidental
-denominator of 11 fails the original trial-count rule even when the count is legal. The Bayesian adapter records θ as a
-named deterministic quantity, preserving chain and draw indices. A failed method still contributes a structured outcome
-to the run.
+denominator of 11 fails the original trial-count rule even when the count is legal. The Bayesian adapter records θ as an
+element of the named deterministic quantity `estimands`, preserving chain and draw indices. A failed method still
+contributes a structured outcome to the run.
 
 ### F# — Load the plan and run the independent study
 
@@ -728,6 +729,76 @@ requires `target.AllowExtrapolation()` before binding. Even then the rows must d
 Call `population.RequireSameTarget(other)` before comparing predictions. A change to the counts, source, units or
 prediction changes the question and prevents replay. The check leaves independence and study quality to the analyst.
 
+### Measure Monte Carlo error for a study and its replication
+
+Use `StudyPrecision` for one log odds ratio in the binomial example. Start with the plan that defines the profiles
+for `B-A-at-12`, before adding methods. The following method fits independent standard normal priors on the
+coefficients. It uses four NUTS chains with 1,000 warm-up and 2,000 retained transitions each. Set the two
+tolerances before sampling. Here the probability above zero must have Monte Carlo standard error at most 0.01
+and each endpoint of the 95% equal-tailed interval must have error at most 0.05 in log odds ratio units.
+
+Use the original and replication data and expected grids from the worked study. Keep the plans, records and
+posteriors together. The second fit needs the first record for the stream and study checks. It uses only the
+second study's observations.
+
+```csharp
+var planned = plan.WithMethod(StudyPrecision.Plan("precision", "B-A-at-12", 0.01, 0.05));
+
+(RunRecord Record, StudyPrecisionFit Fit) Fit(StudyData data, RunRequest request)
+{
+    var bound = planned.Bind(data, request);
+    var run = bound.StartRun();
+    var fit = StudyPrecision.Run(bound, "precision");
+    run.Record(fit.Outcome);
+    return (run.Finish(), fit);
+}
+
+var a = Fit(originalData, RunRequest.Original(4101).WithExpectedGrid(originalGrid));
+var b = Fit(replicationData, RunRequest.Replicate(a.Record, 9203, "Disjoint cohorts")
+    .WithExpectedGrid(replicationGrid));
+var change = StudyPrecision.Independent(a.Record, a.Fit.Draws, b.Record, b.Fit.Draws, "precision");
+```
+
+```fsharp
+let planned = plan.WithMethod(StudyPrecision.Plan("precision", "B-A-at-12", 0.01, 0.05))
+
+let fit data request =
+    let bound = planned.Bind(data, request)
+    let run = bound.StartRun()
+    let result = StudyPrecision.Run(bound, "precision")
+    run.Record result.Outcome
+    run.Finish(), result
+
+let original, a = fit originalData (RunRequest.Original(4101UL).WithExpectedGrid originalGrid)
+let request = RunRequest.Replicate(original, 9203UL, "Disjoint cohorts")
+let replication, b = fit replicationData (request.WithExpectedGrid replicationGrid)
+let change = StudyPrecision.Independent(original, a.Draws, replication, b.Draws, "precision")
+```
+
+Inspect each fit's `Outcome` and `Precision`, and the comparison's `Restriction`. For an available comparison,
+`Positive`, `Lower` and `Upper` each give the estimate, unit, tolerance and either a Monte Carlo standard error
+or a failure reason. A missing error always fails its tolerance. A successful fit can still have an unresolved
+tail. Check divergences, chain mixing and model fit separately.
+
+The plan stores the tail probability, both tolerances and the chain budget. Version 1 of `nuts-logit-precision`
+fixes the priors and remaining sampler controls. The run stores the effect and its details, including the
+estimator and the three results. For example, `lowerMcse` is present on success and `lowerFailure` on failure.
+The method records a fingerprint of the ordered contrast draws. The comparison checks the records, the two
+stream ranges and those fingerprints after reload. A weighted update cannot stand in for the original chains.
+
+For each study, `ProbabilityPrecision` and `QuantilePrecision` use the retained chains. For the change,
+`independent-chain-jackknife-v1` uses [every difference](#empirical-quantiles-for-the-change). Delete one chain
+from the first study, keep the entire second study and recompute the statistic. Repeat for each chain, then
+exchange the roles. For a study with $m$ chains, its contribution to the variance is
+$(m-1)/m$ times the sum of squared deviations of its deletion estimates from their mean. Take the square root
+of the sum of the two variance contributions. This allows unequal chain counts and uses no paired draw indices.
+
+For each threshold the method also computes each draw's conditional probability over the opposite sample.
+It requires five observations in the smaller tail on both the raw and effective scales of both studies.
+A jump in the empirical distribution at an endpoint as large as its local probability error can also leave
+that endpoint unresolved. The [repeated-fit check](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision)
+compares these errors with the spread of individual fits.
+
 ## 5. Validation and inference contracts
 
 ### Binding rules
@@ -820,7 +891,7 @@ run record preserves already-reported results without fabricating that access.
    entries cover the design once. Record offsets and the order of observed and predicted factors where applicable.
 
 2. Resolve `NutsRecipe` plus the operation seed to `NutsOptions`. Example defaults are adaptive diagonal mass, target
-   acceptance 0.8, depth 10, energy threshold 1000, automatic first step size and randomized starts. Store
+   acceptance 0.9, depth 10, energy threshold 1000, automatic first step size and randomized starts. Store
    initialization rule version, attempt counts and any user-supplied unconstrained starts in a private attachment. A
    digest alone cannot replay custom starts. A generated start consumes stream values. Replaying it as a supplied
    position would shift the warm-up stream.
@@ -1066,12 +1137,12 @@ across C# and F#. A registration service, general workflow engine and public dat
 ## 9. Equivalent calculations with the current API
 
 These functions use the source APIs at [revision dea58ba7486c][revision-dea58ba7486c]. For phase 0, copy the namespace
-imports and the corresponding `frame` construction block from section 4. Omit all proposed plan, grid, request and run
+imports and the corresponding `frame` construction block from section 4. Omit all plan, grid, request and run
 calls. Reference the Numerics, Modeling, Regression and Bayesian projects from the same source revision. Run each
 language with both frames, passing `false` for the original and `true` for the replication.
 
 These helpers cover the two fixed frames. They check coverage and the profile contrast before fitting. The private run
-record, reuse check and independent comparison belong to the proposed layer in sections 3–7. Use the other grids from
+record, reuse check and independent comparison belong to the layer in sections 3–7. Use the other grids from
 section 5 as separate binding tests with their own expected cells.
 
 Pass the current cohort’s seed. For replication, also pass the verified original seed or use `null` in C# and `None` in
