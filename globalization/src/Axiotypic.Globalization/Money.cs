@@ -259,9 +259,8 @@ public readonly struct Money
     /// <inheritdoc cref="ToMinorUnits()" path="/exception"/>
     public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio)
     {
-        // This has no params, because SplitByRatio(70, 30, 2) would then be three shares, not two shares in cents.
-        LargestRemainder.CheckRatio(ratio);
-        return SplitByRatio(ratio, GetMinorUnitDecimals(CurrencyCode));
+        // A params overload would interpret SplitByRatio(70, 30, 2) as three shares.
+        return SplitByRatioCore(ratio, null);
     }
 
     /// <summary>
@@ -277,14 +276,20 @@ public readonly struct Money
     /// <inheritdoc cref="ToMinorUnits(byte)" path="/exception"/>
     public Money[] SplitByRatio(ReadOnlySpan<decimal> ratio, byte decimals)
     {
-        LargestRemainder.CheckRatio(ratio);
+        return SplitByRatioCore(ratio, decimals);
+    }
 
-        var units = LargestRemainder.Divide(ToMinorUnits(decimals), ratio);
+    private Money[] SplitByRatioCore(ReadOnlySpan<decimal> ratio, byte? decimals)
+    {
+        // Report a bad ratio before looking up the currency or converting the amount.
+        LargestRemainder.CheckRatio(ratio);
+        var digits = decimals ?? GetMinorUnitDecimals(CurrencyCode);
+        var units = LargestRemainder.Divide(ToMinorUnits(digits), ratio);
         var shares = new Money[units.Length];
 
         for (var i = 0; i < shares.Length; i++)
         {
-            shares[i] = FromMinorUnits(units[i], CurrencyCode, decimals);
+            shares[i] = FromMinorUnits(units[i], CurrencyCode, digits);
         }
 
         return shares;
