@@ -1,5 +1,5 @@
 {
-  "numpy": "2.5.5",
+  "numpy": "2.6.0",
   "scipy": "1.18.1",
   "general": [
     {"name": "scalar", "n": 1, "a": [-7.0], "exact": 1.0, "lu": 1.0},

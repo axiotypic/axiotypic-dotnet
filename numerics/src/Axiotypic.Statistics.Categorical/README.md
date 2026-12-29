@@ -1,8 +1,8 @@
 # Regular log-linear fits
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. A
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) sets the
-sampling plan, hierarchy, support and any log offset. The examples use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
+[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
+plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#

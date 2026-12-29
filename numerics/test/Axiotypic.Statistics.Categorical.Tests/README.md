@@ -62,6 +62,11 @@ total. For C14 start each sweep with WMD. Cycle until the largest discrepancy be
 is below 10⁻¹². Compute twice the sum of observed counts times the log ratio of observed to fitted counts using
 binary64 arithmetic. The two all-triples descriptions give 9.03474260043636.
 
+Two tests use a fixed total of 3 × 10⁹, above the Int32 range. The first fits two equal cells and compares the central
+binomial mass. The second evaluates the likelihood when the fitted sum equals the total, and when it differs by
+9 × 10⁻⁶ or 10⁻³ of the total in either direction. The expected values are −(N log s − s − log N!) for a total N and a
+fitted sum s. Take log N! from the Stirling series to N⁻⁵, in 60-digit decimals.
+
 The failure checks deliberately compare keys during binding to cancel an active fit without a timer. Another
 check cancels between a successful count solve and reconstruction. A rejected solver result keeps its original
 case and record. An empty result is a contract error. A loose rank decision must still satisfy the margins.

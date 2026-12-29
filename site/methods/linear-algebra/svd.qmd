@@ -127,7 +127,7 @@ and $A^+ b$ is the shortest least-squares solution for that matrix
 
 ## Validation
 
-The tests compare the results with SciPy 1.18.1, NumPy 2.5.5 and mpmath 1.4.1. The first two use LAPACK. The last
+The tests compare the results with SciPy 1.18.1, NumPy 2.6.0 and mpmath 1.4.1. The first two use LAPACK. The last
 calculates with as many digits as the script asks for.
 
 | Problems | Reference | Largest difference allowed |

@@ -299,6 +299,9 @@ Open the page in a browser. The path is also a link, if the terminal supports li
 the file to your own computer first. The path stays on one line, even on a narrow terminal, so that you can copy it. The
 writer never opens the page.
 
+**In Visual Studio Code,** the link opens the HTML source of the page in an editor. To see the figure, choose **Open in
+Integrated Browser** above the source, or paste the path into a browser.
+
 **The file stays.** It must still open after your program ends, so the writer does not delete it. A figure can hold
 private data, so delete the file when you no longer need it.
 

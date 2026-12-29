@@ -187,6 +187,22 @@ public sealed class TableFitReferenceTests
         Near(-0.5 * Math.Log(Math.PI * n) - 1.0 / (8.0 * n), fit.LogLikelihood);
     }
 
+    [Theory]
+    [InlineData(0, 11.829877596039712)]
+    [InlineData(27_000, 11.951376867044631)]
+    [InlineData(-27_000, 11.951378325044631)]
+    [InlineData(3_000_000, 1510.8306269965392)]
+    [InlineData(-3_000_000, 1512.8306281965401)]
+    public void ALargeFixedTotalIsNormalizedAtTheFittedSum(int excess, double expected)
+    {
+        // Fitted sums differ from the fixed total when a caller accepts a loose tolerance. The expected value is
+        // −log P(N) for a Poisson count N of 3e9 whose mean is N + excess, from N log s − s − log N! in 60-digit decimals.
+        const int n = 1_500_000_000;
+        var axis = TableAxis.Create<int>("x", [0, 1]);
+        var sample = LogLinearSpec.Create(CountTable.Create([axis], [n, n]), GeneratorSet.Maximal(), SamplingPlan.FixedTotal).Sample;
+        Near(expected, TableMargins.LogLikelihood(sample, [n + excess, n], joint: 0, Token));
+    }
+
     private static readonly int[] Totals = [34, 26, 39, 41, 32, 37, 29, 38];
     private static readonly int[] High = [6, 10, 18, 11, 19, 21, 14, 28];
 

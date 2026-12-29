@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Typography.Fonts.NotoSansMath
+static Axiotypic.Typography.Fonts.NotoSansMath.Regular.get -> Axiotypic.Typography.FontFace!

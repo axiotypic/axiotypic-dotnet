@@ -8,7 +8,7 @@ dependencies = [
     "arviz[matplotlib]==1.4.0",
     "h5netcdf==1.9.0",
     "h5py==3.16.0",
-    "numpy==2.5.5",
+    "numpy==2.6.0",
     "xarray==2026.12.0",
 ]
 

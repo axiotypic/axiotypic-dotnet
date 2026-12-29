@@ -1,5 +1,5 @@
 {
-  "versions": {"arviz-stats": "1.4.0", "numpy": "2.5.5", "scipy": "1.18.1", "python": "3.14"},
+  "versions": {"arviz-stats": "1.4.0", "numpy": "2.6.0", "scipy": "1.18.1", "python": "3.14"},
   "cases": [
     {
       "draws": 400,

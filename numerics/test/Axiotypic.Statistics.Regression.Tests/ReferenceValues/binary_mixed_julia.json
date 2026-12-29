@@ -1,7 +1,7 @@
 {
   "versions": {
-    "Julia": "1.13.5",
-    "MixedModels": "5.15.5"
+    "Julia": "1.13.6",
+    "MixedModels": "5.16.0"
   },
   "cases": [
     {
