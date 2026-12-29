@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it after each release.
-  "baseline": "v0.24.0",
+  "baseline": "v0.25.0",
 
   "releaseOrder": ["Axiotypic.Statistics.Bayesian", "Axiotypic.Statistics.Bayesian.FSharp"],
 
