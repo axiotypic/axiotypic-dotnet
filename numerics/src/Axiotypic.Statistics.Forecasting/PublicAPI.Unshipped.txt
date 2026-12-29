@@ -89,6 +89,41 @@ Axiotypic.Statistics.Forecasting.SimulatedForecast
 Axiotypic.Statistics.Forecasting.SimulatedForecast.GetPath(int path) -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Forecasting.SimulatedForecast.PathCount.get -> int
 Axiotypic.Statistics.Forecasting.SimulatedForecast.PathTotals.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod.FilterPeriod(Axiotypic.Statistics.Forecasting.StateSpace.StateTransition? transition) -> void
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod.FilterPeriod(Axiotypic.Statistics.Forecasting.StateSpace.StateTransition? transition, Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement! measurement, System.ReadOnlySpan<double> observation) -> void
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod.Measurement.get -> Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement?
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod.Observation.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod.Transition.get -> Axiotypic.Statistics.Forecasting.StateSpace.StateTransition?
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.LogLikelihood.get -> double
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Mean.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Observe(Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement! measurement, System.ReadOnlySpan<double> observation) -> Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate!
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Predict(Axiotypic.Statistics.Forecasting.StateSpace.StateTransition! transition) -> Axiotypic.Statistics.Forecasting.StateSpace.FilterState!
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Status.get -> Axiotypic.Numerics.Conditioning.GaussianConditioningStatus
+Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Succeeded.get -> bool
+Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate
+Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate.LogDensity.get -> double
+Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate.Prediction.get -> Axiotypic.Statistics.Forecasting.StateSpace.FilterState!
+Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate.Residual.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.KalmanFilter
+Axiotypic.Statistics.Forecasting.StateSpace.StartingTime
+Axiotypic.Statistics.Forecasting.StateSpace.StartingTime.FirstPeriod = 0 -> Axiotypic.Statistics.Forecasting.StateSpace.StartingTime
+Axiotypic.Statistics.Forecasting.StateSpace.StartingTime.PeriodBefore = 1 -> Axiotypic.Statistics.Forecasting.StateSpace.StartingTime
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.Design.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.ErrorCovariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.ObservationLength.get -> int
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.Offset.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.StateLength.get -> int
+Axiotypic.Statistics.Forecasting.StateSpace.StateMeasurement.StateMeasurement(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> design, System.ReadOnlySpan<double> offset, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> errorCovariance) -> void
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.Matrix.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.Offset.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.ProcessCovariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateLength.get -> int
+Axiotypic.Statistics.Forecasting.StateSpace.StateTransition.StateTransition(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> matrix, System.ReadOnlySpan<double> offset, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> processCovariance) -> void
 override Axiotypic.Statistics.Forecasting.BacktestPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Forecasting.BacktestReport.ToString() -> string!
 override Axiotypic.Statistics.Forecasting.Forecast.ToString() -> string!
@@ -102,5 +137,8 @@ static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVaria
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance, double initialLevel, double initialVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Statistics.Forecasting.ForecastValue!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Statistics.Forecasting.ForecastValue!
+static Axiotypic.Statistics.Forecasting.StateSpace.FilterState.Create(System.ReadOnlySpan<double> mean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> Axiotypic.Statistics.Forecasting.StateSpace.FilterState!
+static Axiotypic.Statistics.Forecasting.StateSpace.KalmanFilter.Run(Axiotypic.Statistics.Forecasting.StateSpace.FilterState! start, Axiotypic.Statistics.Forecasting.StateSpace.StartingTime startingTime, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod!>! periods) -> Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate!
+static Axiotypic.Statistics.Forecasting.StateSpace.KalmanFilter.RunWithHistory(Axiotypic.Statistics.Forecasting.StateSpace.FilterState! start, Axiotypic.Statistics.Forecasting.StateSpace.StartingTime startingTime, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.StateSpace.FilterPeriod!>! periods) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.StateSpace.FilterUpdate!>!
 ~override Axiotypic.Statistics.Forecasting.BacktestPrediction.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Forecasting.BacktestPrediction.ToString() -> string
