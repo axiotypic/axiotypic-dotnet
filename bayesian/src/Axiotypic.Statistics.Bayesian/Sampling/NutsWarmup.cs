@@ -14,6 +14,12 @@ internal interface IStepSearchObserver
 
 /// <summary>Adapts the NUTS step size for one chain and optionally its diagonal mass.</summary>
 /// <remarks>
+/// <para>
+/// Warm-up uses early trajectories to tune the length of each numerical step.
+/// <see cref="RunAdaptive"/> can also learn a separate scale for each coordinate.
+/// The retained part of the chain then uses fixed settings. Keep warm-up diagnostics
+/// separate from those for the retained draws.
+/// </para>
 /// The initial search and log-step updates follow
 /// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithms 4 and 6.
 /// Each multinomial trajectory contributes its mean acceptance over all attempted leapfrog steps, including attempts in

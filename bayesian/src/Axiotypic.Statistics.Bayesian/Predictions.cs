@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Conditional means or replicated observations in their source's joint draw order.</summary>
+/// <remarks>
+/// For each draw, an expected response describes the center of the outcome distribution.
+/// A simulated response also includes random variation around that center. A predictive
+/// interval for a future observation should include both sources of uncertainty.
+/// </remarks>
 public sealed class Predictions : DrawSet
 {
     internal Predictions(ParameterDraws source, ulong? seed, VariableDraws[] variables)

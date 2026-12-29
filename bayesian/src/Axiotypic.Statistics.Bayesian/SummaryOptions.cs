@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The probability and kind of interval for every row of a summary table.</summary>
+/// <remarks>
+/// For a 90% central interval, request a level of 0.9. The endpoints estimate
+/// the 5th and 95th percentiles. With a skewed distribution a shortest interval
+/// can be narrower because it can leave more probability in one tail.
+/// </remarks>
 public sealed class SummaryOptions
 {
     /// <summary>Chooses an interval, by default the central 90%.</summary>

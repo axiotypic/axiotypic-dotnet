@@ -16,8 +16,44 @@ public sealed partial class CompiledModel
     /// The declared scale includes units. Each built-in likelihood supplies a density or a probability mass
     /// on that scale. The transformation is a comparison label. It does not transform data or add a Jacobian.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The model lacks keyed data, proper sampleable priors or supported likelihoods.</exception>
+    /// <exception cref="InvalidOperationException">The model lacks observations with unique keys,
+    /// uses custom log factors or requires a prior or likelihood outside the supported built-in distributions.</exception>
     /// <exception cref="ArithmeticException">A log likelihood or evidence is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two draws, or the minimum
+    /// effective sample size is nonfinite or less than two.</exception>
+    /// <exception cref="ArgumentException">The response transformation is blank.</exception>
+    /// <example>
+    /// With a uniform prior on the success probability, all five counts from zero to four
+    /// are equally likely in four trials. The evidence for observing three successes is
+    /// therefore 1/5. The estimate should be close to 0.2.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var model = new Model();
+    /// var p = model.Parameter("p", new Beta(1, 1));
+    /// model.Observe("hits", new Binomial(p), Response.Binomial([3], 4));
+    /// model.IdentifyObservations(new ObservationTarget("hits", ["A"], "successes", "four trials"));
+    /// var result = model.Compile().EstimateEvidence(10_000, 42, "identity");
+    /// if (result.Passed)
+    ///     Console.WriteLine(Math.Exp(result.LogEvidence));
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let p = model.Parameter("p", Beta(1., 1.))
+    /// model.Observe("hits", Binomial(p), Response.Binomial(ReadOnlySpan [| 3 |], 4))
+    /// let target = ObservationTarget("hits", ReadOnlySpan [| "A" |], "successes", "four trials")
+    /// model.IdentifyObservations target
+    /// let result = model.Compile().EstimateEvidence(10_000, 42UL, "identity")
+    /// if result.Passed then
+    ///     printfn "%g" (exp result.LogEvidence)
+    /// </code>
+    /// </example>
     public ModelEvidence EstimateEvidence(int draws, ulong seed, string transformation,
         double minimumEffectiveSampleSize = 100, CancellationToken cancellationToken = default)
         => IntegrateEvidence(draws, seed, transformation, minimumEffectiveSampleSize, cancellationToken).Evidence;
