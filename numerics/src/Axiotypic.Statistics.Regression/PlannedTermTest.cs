@@ -75,9 +75,9 @@ namespace Axiotypic.Statistics.Regression;
 /// </example>
 public sealed class PlannedTermTest
 {
-    // The largest noncentrality and degrees of freedom that the distributions accept. With more of either, the power is the
-    // same to the last digit.
-    private const double Largest = 1e15;
+    // The most that the distributions accept.
+    private const double LargestDegreesOfFreedom = 1e15;
+    private const double LargestNoncentrality = 1e15;
 
     // The largest part of the standard deviation that the expected means can add because the model misses them. It raises the
     // variance of the noise by at most one part in 1e8.
@@ -220,7 +220,7 @@ public sealed class PlannedTermTest
         {
             // The square of the t statistic is the F statistic. Its effect in standard errors is the root of the noncentrality.
             var estimate = PlannedTTest.FromStandardError(
-                Math.Min(_distance * Math.Sqrt(size), Math.Sqrt(Largest)), 1.0, GetDegreesOfFreedom(size), level: Level);
+                Math.Min(_distance * Math.Sqrt(size), LargestNoncentrality), 1.0, GetDegreesOfFreedom(size), level: Level);
             (wrongSign, exaggeration) = (estimate.WrongSignRate, estimate.Exaggeration);
         }
 
@@ -328,7 +328,8 @@ public sealed class PlannedTermTest
         }
     }
 
-    private double GetDegreesOfFreedom(int size) => Math.Min(Largest, ((double)size * _rows) - _rank);
+    // With more, the power is the same to the last digit.
+    private double GetDegreesOfFreedom(int size) => Math.Min(LargestDegreesOfFreedom, ((double)size * _rows) - _rank);
 
     private double GetNoncentrality(int size) => size * _distance * _distance;
 
@@ -336,7 +337,16 @@ public sealed class PlannedTermTest
     {
         var degreesOfFreedom = GetDegreesOfFreedom(size);
         var critical = new FDistribution(_restrictions, degreesOfFreedom).UpperQuantile(Level);
-        return new NoncentralFDistribution(_restrictions, degreesOfFreedom, Math.Min(Largest, GetNoncentrality(size)))
-            .UpperProbability(critical);
+        var noncentrality = GetNoncentrality(size);
+        if (noncentrality <= LargestNoncentrality)
+        {
+            return new NoncentralFDistribution(_restrictions, degreesOfFreedom, noncentrality).UpperProbability(critical);
+        }
+
+        // The standard deviation of the numerator of F is now less than one part in ten million of its mean, so the mean can
+        // stand for it. The test is then significant if the noise estimate in the denominator is small enough. With few
+        // degrees of freedom and a very small level, even so large an effect can be missed.
+        var mean = 1.0 + (noncentrality / _restrictions);
+        return new ChiSquaredDistribution(degreesOfFreedom).CumulativeProbability(mean / critical * degreesOfFreedom);
     }
 }

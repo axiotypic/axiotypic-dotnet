@@ -244,6 +244,52 @@ public class PlannedTermTestTests
         Assert.Equal(0.5, hopeless.WrongSignRate, 1e-12);
     }
 
+    [Theory]
+    [InlineData(1e14, 6.2665706865131382e-6)]
+    [InlineData(1e16, 6.266570680134942e-5)]
+    [InlineData(1e20, 0.0062665062615760818)]
+    [InlineData(1e24, 0.56777984274682536)]
+    [InlineData(3e25, 0.99998305860252855)]
+    public void Power_RisesPastTheLimitOfTheDistribution(double noncentrality, double expected)
+    {
+        // With one degree of freedom for the noise and a tiny level, even such effects can be missed. The values are integrals
+        // with 50 digits from mpmath 1.4.1. The squared distances of these means from their average add up to 0.8.
+        var design = new DesignMatrixBuilder().Intercept()
+            .Categorical("group", ["a", "a", "b", "c", "d"], ["a", "b", "c", "d"]).Build();
+        var plan = new RegressionSpec(design, Response.Gaussian([0.0, 0, 1, 0, 0]), Link.Identity);
+        var test = PlannedTermTest.Create(plan, design.Schema.Term("group"), Math.Sqrt(0.8 / noncentrality), 1e-12);
+
+        AssertRelative(noncentrality, test.GetResult().Noncentrality, 1e-12);
+        AssertRelative(expected, test.GetPower(), 1e-11);
+    }
+
+    [Fact]
+    public void HugeEffects_GiveTheResultsOfATTest()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [-1.0, 0, 1]).Build();
+        var plan = new RegressionSpec(design, Response.Gaussian([-1.0, 0, 1]), Link.Identity);
+        foreach (var level in new[] { 1e-12, 1e-10, 1e-8, 0.05 })
+        {
+            for (var exponent = 12.0; exponent < 33; exponent += 0.5)
+            {
+                // One standard error of the slope is the standard deviation over the root of two.
+                var effect = Math.Pow(10, exponent / 2);
+                var test = PlannedTermTest.Create(plan, design.Schema.Term("x"), Math.Sqrt(2) / effect, level);
+                foreach (var size in new[] { 1, 2, 3 })
+                {
+                    var expected = PlannedTTest.FromStandardError(effect * Math.Sqrt(size), 1, (3 * size) - 2, level: level);
+                    var result = test.GetResult(size);
+                    AssertRelative(expected.Power, result.Power, 1e-11);
+                    AssertRelative(expected.Exaggeration, result.Exaggeration, 1e-9);
+                    Assert.Equal(expected.WrongSignRate, result.WrongSignRate, 1e-12);
+                }
+            }
+        }
+
+        // One copy has a power of 0.0125.
+        Assert.Equal(1, PlannedTermTest.Create(plan, design.Schema.Term("x"), Math.Sqrt(2) / 1e10, 1e-12).FindSize(0.01).Size);
+    }
+
     [Fact]
     public void FindSize_GivesTheFirstSizeThatIsLargeEnough()
     {
