@@ -526,6 +526,58 @@ pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. 
 test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
 By default the result keeps no models. Run `SelectBest` on all development rows to choose and fit a model for use.
 
+### Test a search by permuting outcomes
+
+[`TestPermutedOutcomes`](../learning/src/Axiotypic.MachineLearning/README.md#test-whether-a-search-beats-chance) asks how
+often a procedure scores at least as well after outcomes exchange places. The caller passes a score with its
+direction, the outcomes, a rule for which outcomes can exchange places, and the procedure as a function.
+
+```csharp
+var test = Validation.TestPermutedOutcomes(score, y, OutcomeExchange.BetweenGroups(child), (outcomes, run, token) =>
+{
+    var split = Splits.StratifiedGroupKFold(4, child, outcomes);
+    var choice = Validation.SelectBest(new ValidationScores(score), plans, x, outcomes, split, run, token);
+    return choice.Scores[choice.BestIndex].PooledScore;
+}, permutations: 999, options: new FitOptions { Seed = 42 });
+```
+
+```fsharp
+let search (outcomes: double[]) (run: FitOptions) (token: CancellationToken) =
+    let split = Splits.StratifiedGroupKFold(4, child, outcomes)
+    let choice = Validation.SelectBest(ValidationScores score, plans, x, outcomes, split, run, token)
+    choice.Scores[choice.BestIndex].PooledScore
+
+let test =
+    Validation.TestPermutedOutcomes(
+        score, y, OutcomeExchange.BetweenGroups child, search,
+        permutations = 999, options = FitOptions(Seed = 42UL))
+```
+
+A function covers a fixed plan, a list or a space of plans, nested validation and a threshold search, for every kind of
+feature. The test cannot look inside it. If the function uses a split or a feature that was built from the original
+outcomes, the p-value is wrong and nothing reports it.
+
+| Part | Rule |
+| --- | --- |
+| Hypothesis | Every order that the exchange rule allows is equally likely. The study design has to justify it: independent rows, or independent groups with one outcome each. |
+| Refused designs | A group with more than one outcome, a group in two blocks, an outcome that is not finite, or no outcome that can move |
+| Repeated for each permutation | Everything in the function: transforms, fits, the choice of a plan or a threshold, and splits that use the outcomes |
+| The same for each permutation | Features, groups, weights, the seed, the settings drawn from a search space, and splits that ignore the outcomes |
+| Tail | Scores at least as favorable in the direction of the score. Ties follow the [rule in Statistics](../numerics/Statistical-resampling.md#permutation-tests). An infinite score is the best or the worst. |
+| Exact test | If all orders fit the budget, each runs once. For `b` of `B` as favorable, the p-value is `b / B`. The original order is number 0 and reuses the observed score. |
+| Random draws | Otherwise draw `B` orders with replacement. The p-value is `(b + 1) / (B + 1)`. |
+| Failure | A permutation that throws or scores `NaN` stays in `B`. The report gives its number and error. The p-value is `NaN`, with bounds for no failure and for every failure counting as favorable. |
+| Failure on the original outcomes | Stops the test with an exception |
+
+As in `PermutationTest.Pairings`, orders that give equal outcomes to the same rows count separately. That does not change
+an exact p-value, but binary outcomes use up the budget sooner. Eight children have 40,320 orders and, with four
+diagnoses, only 70 distinct results.
+
+The p-value does not estimate the error on new data. It measures evidence against the hypothesis, which depends on the
+number of rows as well as on the error. The observed score of a search is also too good, because it is the best of
+several. Each permutation picks its best score in the same way, so the comparison is fair even though the score is not.
+Use [nested validation](#test-the-selection-procedure) for the error.
+
 ### Divide the rows
 
 `CrossValidate` takes any `ValidationSplit`. `KFoldSplit` derives from it and promises that every row is held out once.
