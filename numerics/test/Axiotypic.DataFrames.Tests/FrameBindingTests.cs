@@ -381,6 +381,23 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void AllReferencesBindBeforeAFilterOrCalculationReadsACustomSeries()
+    {
+        var hours = Col.Named<double>("hours");
+        var id = Col.Named<int>("id");
+        var frame = new CountingFrame(new MetadataOnly());
+        var change = Col.Map(hours, id, "difference", (h, i) => h - i);
+        var both = hours.IsPresent().And(id.IsPresent());
+        // The custom series throws if the operation requests its span before finding the missing id.
+        Assert.Throws<ArgumentException>("frame", () => frame.WithColumn(change));
+        Assert.Throws<ArgumentException>("frame", () => frame.SelectRows(both));
+
+        var shortColumn = new CountingFrame(Series.Create([1], "id"), new MetadataOnly { Values = [] });
+        var skipped = id.Matches(_ => throw new InvalidOperationException()).Or(hours.IsPresent());
+        Assert.Throws<ArgumentException>("frame", () => shortColumn.SelectRows(skipped));
+    }
+
+    [Fact]
     public void CustomSeriesCannotBypassCategoryValidationOrLoseTheirCategories()
     {
         var levels = new ReadOnlyCategorySet<double>([1.0, 2.0], ordered: true);
@@ -397,6 +414,24 @@ public sealed class FrameBindingTests
         var empty = Assert.IsType<ReadOnlySeries<double>>(selected[0]);
         Assert.True(empty.IsOrdinal);
         Assert.Equal([1.0, 2.0], empty.Categories.ToArray());
+    }
+
+    [Fact]
+    public void AllJoinPairsMustAgreeBeforeReadingTheFirstColumn()
+    {
+        var hours = Col.Named<double>("hours");
+        var site = Col.Named<string>("site");
+        var code = Col.Named<int>("code");
+        var left = new CountingFrame(new MetadataOnly(), Series.Create(["A"], "site"));
+        var numbers = new CountingFrame(new MetadataOnly(), Series.Create([1], "code"));
+        var ignoreCase = CategorySet.Create(new HashSet<string>(["A"], StringComparer.OrdinalIgnoreCase));
+        var texts = new CountingFrame(new MetadataOnly(), Series.Create(["A"], "site", ignoreCase));
+
+        // MetadataOnly throws if the join asks for the first key's values.
+        Assert.Throws<ArgumentException>("keys", () =>
+            left.Join(numbers, [(hours, hours), (site, code)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
+        Assert.Throws<ArgumentException>("right", () =>
+            left.Join(texts, [(hours, hours), (site, site)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
     }
 
     [Fact]

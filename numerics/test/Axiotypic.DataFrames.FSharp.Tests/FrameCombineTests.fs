@@ -87,3 +87,23 @@ let RepeatedCellsNeedACombiningFunction () =
     Assert.Throws<ArgumentException>(fun () -> data.PivotWider(measure, value, 1) |> ignore) |> ignore
     let result = data.PivotWider(measure, value, 1, Func<float, float, float>(fun x y -> x + y))
     Assert.Equal(5., result.Column<float>("a")[0])
+
+[<Fact>]
+let BothSiteAndIdMustMatchForARegion () =
+    let code = Col.Named<string>("code")
+    let regions =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "B"; "A" |], "code"),
+            ReadOnlySeries.Create([| 2; 3 |], "id"),
+            ReadOnlySeries.Create([| "North"; "South" |], "region")
+        )
+        |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
+    let keys: (ColumnRef * ColumnRef) list = [ site, code; id, id ]
+    let result = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
+    Assert.Equal<int>([| 0; -1; -1 |], result.RightRows)
+    let region = result.Frame.Column<NaValue<string>>("region")
+    Assert.Equal("North", region[0].Value)
+    Assert.True(region[1].IsNa)
+    Assert.True(region[2].IsNa)
+    let matched = visits |> Frame.joinOn JoinKind.Inner JoinRelationship.ManyToOne 1 keys regions
+    Assert.Equal<int>([| 2 |], matched.Column(id))

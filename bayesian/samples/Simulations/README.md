@@ -9,7 +9,8 @@ dotnet fsi --exec bayesian/samples/Simulations/Simulations.fsx
 
 Append `--full` to either command for the larger experiment. Each language defines the candidates.
 The [F# script](Simulations.fsx) builds the [C# app](Simulations.cs) to reuse its generator, schedule and
-report. Both programs run fresh fits and print the same comparisons. The short run illustrates the output.
+report. Both programs run fresh fits and print the same comparisons. Each heading names the scenario and
+candidate. Read the job counts and sampling warnings before the table. The short run illustrates the output.
 Its rank counts have little power to detect a faulty fit.
 
 | Experiment | Short run | Full run | What changes between datasets |
@@ -22,8 +23,8 @@ Its rank counts have little power to detect a faulty fit.
 
 Start with a Beta(2, 6) prior for a success probability. Generate 12 trials at a true probability of 0.30,
 then try two trials at 0.60. Read the average signed error of the posterior mean, the average width of the
-central 90% interval and the fraction of intervals containing the truth. Each line below the estimates
-gives a reference obtained by summing over every possible success count `k`. Weight the results for each
+central 90% interval and the fraction of intervals containing the truth. Compare the `Simulation` row with
+the `Exact` row, which sums over every possible success count `k`. Weight the results for each
 Beta(2 + k, 6 + n − k) posterior by the probability of that count under the true binomial law.
 
 With two trials only two successes put 0.60 in the interval. Exact coverage is therefore 0.36. The prior
@@ -48,10 +49,11 @@ Use only the last draw from each of four independent chains. Adjacent draws can 
 Rank truth among the four values, breaking ties uniformly on a separate stream for each quantity.
 Do this for the probability and the log likelihood, dropping the constant common to all five values.
 
-Under exact sampling each rank from 0 through 4 has probability 0.2. The simultaneous limits use binomial
-quantiles with tail probability 0.001 divided by 60 (two tails, five bins, two quantities, three candidates).
-This bounds the chance of any false alarm by 0.001 without requiring independent histograms. An inside
-result does not establish convergence. Review the sampler findings too.
+Each rank column counts how often that rank occurred across the datasets. The `Limits` column says whether all five
+counts fall inside the simultaneous limits for that quantity. Under exact sampling each rank from 0 through 4 has
+probability 0.2. The simultaneous limits use binomial quantiles with tail probability 0.001 divided by 60 (two tails,
+five bins, two quantities, three candidates). This bounds the chance of any false alarm by 0.001 without requiring
+independent histograms. An inside result does not establish convergence. Review the sampler findings too.
 
 ## How much does the tutoring effect move?
 
@@ -93,8 +95,9 @@ dotnet run --file bayesian/samples/Simulations/Simulations.cs -c Release -- --re
 dotnet fsi --exec bayesian/samples/Simulations/Simulations.fsx --replay short 718129
 ```
 
-Each program rebuilds the schedule and fits only that candidate. Check the truth, counts, seeds, estimate and
-ranks. This case has two successes in four trials. One fit cannot establish coverage or calibration.
+Each program rebuilds the schedule and fits only that candidate. The first table lists the seeds for the data,
+fit and tie breaks. Check the truth and counts, then read the estimate and ranks in the remaining tables.
+This case has two successes in four trials. One fit cannot establish coverage or calibration.
 
 For a warning from the full experiment, try `--replay full 728942`. This selects dataset 889 in the
 `IgnoreData` control. In the reference run, rank R-hat for the probability was about 1.011, just above
