@@ -57,6 +57,7 @@ overrides:
       - /\{[#.\w][^}\n]*\}/g
 words:
   - Abril
+  - ADATE
   - addoption
   - Adrain
   - Aitkin
@@ -102,6 +103,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -126,6 +128,7 @@ words:
   - Businger
   - bvls
   - byref
+  - causaleffect
   - cdist
   - Chandrupatla
   - chebyfit
@@ -180,6 +183,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - dlogp
   - docfx
   - dois
@@ -211,8 +215,10 @@ words:
   - Enright
   - enso
   - entrywise
+  - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -228,6 +234,7 @@ words:
   - exponentiates
   - exponentiating
   - fantomas
+  - fatol
   - fcluster
   - feedz
   - Fellingham
@@ -255,6 +262,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaln
   - Garbow
   - gdef
   - gelman
@@ -294,6 +302,8 @@ words:
   - hazen
   - hbopen
   - Heisey
+  - Henckel
+  - hermegauss
   - hermeval
   - hermitenorm
   - Hernán
@@ -308,6 +318,7 @@ words:
   - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -334,6 +345,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -345,9 +357,11 @@ words:
   - IVXLCDM
   - jacobians
   - Jarratt
+  - Jiang
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kachergis
   - Kackar
   - kahan
   - Kallioinen
@@ -372,6 +386,7 @@ words:
   - Kruschke
   - Kunzmann
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -416,8 +431,10 @@ words:
   - lstsq
   - Lundberg
   - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
+  - Makransky
   - Mandel
   - marginaleffects
   - Margossian
@@ -430,6 +447,7 @@ words:
   - mathrm
   - matérn
   - mavro
+  - maxfev
   - Mayol
   - maxclust
   - maxdegree
@@ -450,15 +468,18 @@ words:
   - minibatch
   - minibatches
   - minqa
+  - mirt
   - misalign
   - misra
   - missingness
   - mnorm
   - Modrák
+  - Molenaar
   - Moler
   - momiq
   - monic
   - Moré
+  - MOYR
   - msbuild
   - msbuilddisablenodereuse
   - multicharacter
@@ -473,6 +494,7 @@ words:
   - nbinom
   - ncdf
   - ndraws
+  - ndtr
   - nedev
   - Nelder
   - Nesterov
@@ -502,6 +524,7 @@ words:
   - nonestimable
   - nonfinite
   - nonhorizontal
+  - nonid
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -549,9 +572,12 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
+  - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro
@@ -603,6 +629,7 @@ words:
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -636,6 +663,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -651,9 +679,11 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
@@ -675,6 +705,7 @@ words:
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt
@@ -792,6 +823,7 @@ words:
   - Wermuth
   - wilk
   - winkler
+  - WKYR
   - workdps
   - workplan
   - workstream
@@ -802,6 +834,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - YMDHMS
   - zammitmangion
   - Zeger
   - Zeileis

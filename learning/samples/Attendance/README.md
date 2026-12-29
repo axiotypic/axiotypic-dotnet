@@ -24,9 +24,9 @@ dotnet fsi learning/samples/Attendance/Attendance.fsx
 Both print the same lines.
 
 ```text
-Case 005 prediction 6.25
-Root mean squared error 0.25
-Two hours at site B 7.55
+The predicted score for case 005 is 6.25.
+The root mean squared error is 0.25.
+The predicted score for two hours at site B is 7.55.
 ```
 
 ## Check the predictions

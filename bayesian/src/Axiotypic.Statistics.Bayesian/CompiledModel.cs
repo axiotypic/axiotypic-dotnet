@@ -119,7 +119,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// </exception>
     /// <example>
     /// For a standard normal prior the log density is a constant minus x² / 2. Its slope at x = 2 is −2.
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// var model = new Model();
     /// model.Parameter("x", new Normal(0, 1));
@@ -127,6 +127,17 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     /// var gradient = new double[target.CoordinateCount];
     /// double logDensity = target.Evaluate([2.0], gradient);
     /// System.Console.WriteLine(gradient[0]); // -2
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("x", Normal(0., 1.)) |&gt; ignore
+    /// let target = model.Compile()
+    /// let gradient = Array.zeroCreate&lt;float&gt; target.CoordinateCount
+    /// let logDensity = target.Evaluate(ReadOnlySpan [| 2. |], Span gradient)
+    /// printfn "%g" gradient[0]  // -2
     /// </code>
     /// </example>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)

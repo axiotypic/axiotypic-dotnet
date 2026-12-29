@@ -63,9 +63,13 @@ module Step =
     val toFunc: step: Step<'T> -> Func<ModelScope, 'T>
     /// <summary>Runs a component for each item, in order, and returns an array of the results in that order.</summary>
     /// <remarks>
-    /// The step copies the items when created and calls <c>declare</c> for each one at every build. The parameters and
-    /// their draws are the same as in a program that writes out each component. If the component returns nothing, use a
-    /// <c>for</c> loop inside <c>bayes</c>.
+    /// Creating this step enumerates <c>items</c> once and copies the results into an array. The copy is shallow.
+    /// For example, if each item contains a mutable array, the step still refers to that array. Each time the step
+    /// runs, it calls <c>declare</c> for each saved item and runs the resulting steps in order. Inside a delayed
+    /// <c>bayes</c> body the call to <c>Step.traverse</c> itself happens at each build.
+    /// <para>
+    /// Use a <c>for</c> loop when each component returns <c>unit</c>. The loop enumerates its input as it runs.
+    /// </para>
     /// </remarks>
     /// <example>
     /// Give each predictor its own slope, then add the contributions to the mean of four readings.
@@ -96,6 +100,11 @@ module Step =
 /// <remarks>
 /// Use <c>bayes</c> to compose declarations. F# translates the expressions inside the braces into calls to these
 /// members. The resulting step runs in declaration order when you build the model.
+/// <para>
+/// For example, <c>let! mu = parameter "mu" (normal 0. 1.)</c> binds a symbolic expression.
+/// A later <c>let shifted = mu + 2.</c> builds another expression. Both get numerical values when the
+/// model is evaluated. Use ordinary F# control flow for decisions you can make when building the model.
+/// </para>
 /// </remarks>
 [<Sealed>]
 type BayesBuilder =
@@ -125,10 +134,16 @@ type BayesBuilder =
     /// <exception cref="T:System.ArgumentNullException">The sequence of items is null.</exception>
     member For: items: 'T seq * body: ('T -> Step<unit>) -> Step<unit>
 
-/// <summary>Inputs for the likelihood of a regression, in any combination.</summary>
+/// <summary>Settings for a regression likelihood with optional group effects and an extra predictor.</summary>
 /// <remarks>
 /// Start with <c>ObservationOptions.Default</c> and set the fields that the specification requires. The record holds
 /// the supplied array. The <c>observeWith</c> function copies it when it creates the step.
+/// <para>
+/// The linear predictor adds the contributions from the design, the offset, the group effects and
+/// <c>AdditionalPredictor</c>. For a Gaussian response this gives the mean. For binomial and Poisson
+/// responses it gives the log odds and log mean, respectively. Supply <c>StandardDeviation</c> only for
+/// a Gaussian response.
+/// </para>
 /// </remarks>
 [<NoEquality; NoComparison>]
 type ObservationOptions =
@@ -157,6 +172,11 @@ type ObservationOptions =
 /// Start with <c>OutcomeOptions.Default</c> and set the fields required by the training specification. The record holds
 /// the supplied arrays. The <c>outcome</c> function copies both arrays when it creates the step. For example, a
 /// subsequent change to <c>Trials</c> will not affect that step.
+/// <para>
+/// For binomial data, use <c>Trials</c> to specify the number of trials for each prediction.
+/// For example, with probability 0.3 and 20 trials, the expected response is 6 successes. For
+/// Gaussian data the residual scale affects the simulated readings while leaving the mean unchanged.
+/// </para>
 /// </remarks>
 [<NoEquality; NoComparison>]
 type OutcomeOptions =
@@ -196,12 +216,13 @@ type OutcomeOptions =
 /// <para>
 /// Opening <c>Axiotypic.Statistics.Bayesian.FSharp</c> brings these functions into scope. A prior describes plausible
 /// values of an unknown quantity before seeing the data. A likelihood measures how well each choice of parameters
-/// explains the observations, using their probability or density. The posterior combines the two to describe what the
-/// data tell us about the parameters.
+/// explains the observations, using their probability or density. Multiplying the prior density by the
+/// likelihood and scaling the result to have total probability one gives the posterior density.
 /// </para>
 /// <para>
-/// Use <c>parameter</c> for an unknown quantity, an observation step to add evidence, and an outcome step to specify a
-/// prediction.
+/// Use <c>parameter</c> for an unknown quantity, an observation step for data you have, and an outcome step
+/// for data you want to predict. A draw holds one value for each scalar unknown. Keep values from the same
+/// draw together when calculating a difference, ratio or prediction.
 /// </para>
 /// <para>
 /// Each declaration name must be nonblank and contain no dots or control characters. The fully qualified names must be
@@ -215,7 +236,9 @@ module ModelProgram =
     /// <summary>Combines model declarations into a step that can be built more than once.</summary>
     /// <remarks>
     /// Use <c>let!</c> to run a step and bind its result, <c>let</c> for an ordinary F# calculation, and <c>do!</c> for
-    /// a step that returns <c>unit</c>. Pass the finished program to <c>build</c>. Call <c>Sample</c> to fit the model.
+    /// a step that returns <c>unit</c>. Use <c>build</c> for a program returning <c>unit</c>, or <c>buildWith</c>
+    /// to keep a result. Call <c>Sample</c> to fit the resulting model. Inspect the report from
+    /// <c>CheckSampling()</c> before interpreting summaries or predictions.
     /// </remarks>
     /// <example>
     /// Estimate a success probability p from 6 successes in 9 independent trials. Starting with a uniform Beta(1, 1)
@@ -363,6 +386,26 @@ module ModelProgram =
     /// <c>observeLogLikelihoods</c>.
     /// </para>
     /// </remarks>
+    /// <example>
+    /// Give a free parameter the shape of a standard normal prior, then observe 2 with standard deviation 1.
+    /// The prior and the measurement have equal precision, so the posterior mean is halfway between 0 and 2.
+    /// For routine use, <c>parameter "x" (normal 0. 1.)</c> also supports prior sampling.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! x = freeParameter "x"
+    ///         do! addLogDensity (-0.5 * x * x)
+    ///         do! observeValues "reading" (normal x 1.) [| 2. |]
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let estimate = fit["x"].Summary().Mean
+    /// </code>
+    /// </example>
     /// <exception cref="T:System.ArgumentException">
     /// The factor has more than one element or belongs to another model.
     /// </exception>
@@ -374,6 +417,10 @@ module ModelProgram =
     /// positive scale that you can use in <c>Normal(0., sd)</c>. Here 2 is the standard deviation of the normal
     /// distribution before taking the absolute value. The sampler works with the logarithm of sd, but the expression
     /// and saved draws give sd itself.
+    /// <para>
+    /// A parameter is declared once. Reusing its expression in several observations makes them share the same
+    /// unknown value. To let values vary by row or group, use <c>parameterOn</c> or <c>parameterBy</c>.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
     /// A prior input has more than one value or comes from another model.
@@ -386,6 +433,27 @@ module ModelProgram =
     /// sets of names in a different order cause an <c>ArgumentException</c> at build time. Use <c>Functions.Gather</c>
     /// to reorder them.
     /// </remarks>
+    /// <example>
+    /// The sites share an unknown baseline. Given that baseline their levels vary independently with standard
+    /// deviation 0.5. In the difference, the common baseline cancels, leaving variance 0.5² + 0.5² = 0.5.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let sites = Dimension("site", [| "north"; "south" |])
+    /// let model =
+    ///     bayes {
+    ///         let! baseline = parameter "baseline" (normal 0. 2.)
+    ///         let! levels = parameterOn "levels" sites (normal baseline 0.5)
+    ///         let! _ = deterministic "difference" (levels[0] - levels[1])
+    ///         return ()
+    ///     }
+    ///     |> build
+    ///
+    /// let draws = model.SamplePrior(5000, 42UL)
+    /// let spread = draws["difference"].Summary().StandardDeviation
+    /// </code>
+    /// </example>
     val parameterOn: name: string -> dimension: Dimension -> prior: RealDistribution -> Step<Expr>
     /// <summary>Declares one parameter per fitted group, in the key order of the group index.</summary>
     /// <remarks>
@@ -402,6 +470,27 @@ module ModelProgram =
     /// <c>let! p = deterministic "p" (Functions.Logistic x)</c> saves the corresponding probability 1 / (1 + exp(−x)).
     /// The mean of these probabilities generally differs from the probability calculated from the mean log odds.
     /// </remarks>
+    /// <example>
+    /// For independent trials with a common probability p of success, the chance of no successes in two
+    /// trials is (1 − p)². Subtract from one to get the probability of at least one success. A uniform prior
+    /// on p gives an average probability of 2/3. Plugging in the mean p of 0.5 would give 0.75.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (beta 1. 1.)
+    ///         let miss = 1. - p
+    ///         let! _ = deterministic "atLeastOne" (1. - miss * miss)
+    ///         return ()
+    ///     }
+    ///     |> build
+    ///
+    /// let draws = model.SamplePrior(10_000, 42UL)
+    /// let chance = draws["atLeastOne"].Summary().Mean
+    /// </code>
+    /// </example>
     val deterministic: name: string -> value: Expr -> Step<Expr>
     /// <summary>
     /// Adds one continuous observation per array element and copies the array when the step is created.
@@ -410,7 +499,30 @@ module ModelProgram =
     /// Given the distribution inputs, the observations are independent. For <c>Normal(mu, sd)</c>, mu is the mean and
     /// sd is the standard deviation of an individual measurement in the same units. Each input can be shared or have
     /// one value per observation.
+    /// <para>
+    /// For example, take two readings of a known zero signal with a sensor whose bias b is unknown. Both
+    /// readings can use <c>normal b 0.5</c>. Each adds a term to the log likelihood. The noise is independent
+    /// given b, even though uncertainty about b affects both readings.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// Estimate the center of four readings, one far from the others. The last argument is the scale.
+    /// With four degrees of freedom and scale 1, each reading has conditional variance 2.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! center = parameter "center" (normal 0. 5.)
+    ///         do! observeValues "y" (studentT 4. center 1.) [| 0.1; -0.2; 0.3; 9. |]
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let estimate = fit["center"].Summary().Mean
+    /// </code>
+    /// </example>
     /// <exception cref="T:System.ArgumentException">
     /// The array is empty, a value is nonfinite or outside the distribution's range, or the inputs do not match the
     /// rows or model.
@@ -423,9 +535,9 @@ module ModelProgram =
     /// <remarks>
     /// <para>
     /// Supply the complete expression in <c>terms</c>, including all constants and the dependence on the observed data.
-    /// The step copies <c>observed</c> for comparison. Use <c>LikelihoodKind.Probability</c> for discrete outcomes and
-    /// <c>LikelihoodKind.Density</c> for continuous measurements. A log probability is at most zero, while a log
-    /// density can be positive.
+    /// The step copies <c>observed</c> for comparison. The values do not enter the formula automatically.
+    /// Use <c>LikelihoodKind.Probability</c> for discrete outcomes and <c>LikelihoodKind.Density</c> for continuous
+    /// measurements. A log probability is at most zero, while a log density can be positive.
     /// </para>
     /// <para>
     /// Prior sampling remains available with suitable priors. The terms alone give no rule for generating observations
@@ -490,6 +602,12 @@ module ModelProgram =
     /// For n independent trials with the same success probability p, a binomial count has mean n p and variance n p (1
     /// − p). The constructor takes p. For log odds x, use <c>Binomial(Functions.Logistic x)</c>. A <c>BetaBinomial</c>
     /// lets the probability vary between rows, with trials in a row sharing one probability.
+    /// <para>
+    /// Six successes in nine trials give one score for a single count, or nine scores if each trial has its own
+    /// row. With a common p, the binomial likelihood for the count is 84 times the likelihood for one particular
+    /// sequence of six successes and three failures, since there are 84 ways to arrange them. This constant
+    /// cancels in the posterior for p. Leaving out a row asks a different prediction question in each case.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
     /// A success count or trial count is missing, or the distribution does not match the rows.
@@ -552,20 +670,52 @@ module ModelProgram =
     /// has mean and variance 6. If x is the log mean, use <c>Poisson(Functions.Exp x)</c>. A negative binomial
     /// distribution with mean m and precision r allows extra variation, with variance m + m² / r. To supply your own
     /// log probabilities, use a <c>CustomCountDistribution</c>.
+    /// <para>
+    /// The <c>PoissonResponse</c> holds the observed counts even if you choose a negative binomial likelihood.
+    /// The distribution you pass determines the formula for the log probability.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// Estimate an hourly rate from three events in one hour and four in two hours. Starting with a gamma
+    /// prior of shape 2 and rate 1, add the seven events to the shape and the three hours to the rate.
+    /// The posterior mean is 9 / 4 events per hour. The expected number in two more hours is 4.5.
+    /// <code lang="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let hours = [| 1.; 2. |]
+    /// let counts = Response.Poisson(ReadOnlySpan [| 3; 4 |])
+    /// let model =
+    ///     bayes {
+    ///         let! rate = parameter "rate" (gamma 2. 1.)
+    ///         do! observeCounts "events" (poisson (rate * hours)) counts
+    ///         do! outcomeCounts "next" (poisson (2. * rate)) 1
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let expected = model.PredictExpectedResponse(fit).["next"].Summary().Mean
+    /// </code>
+    /// </example>
     /// <exception cref="T:System.ArgumentException">
     /// A count is missing, the distribution inputs do not match the rows, or the formula of a
     /// <c>CustomCountDistribution</c> is refused.
     /// </exception>
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// <summary>Copies exact counts and inclusive ranges for a Poisson or negative binomial likelihood.</summary>
+    /// <summary>Adds one count per row, reported exactly or between two inclusive limits.</summary>
     /// <remarks>
-    /// For <c>CountRange(1, 3)</c> the model adds the logarithm of the sum of the probabilities of 1, 2 and 3. Use
-    /// <c>CountRange 0</c> for an exact zero. Each row contributes one score. <c>Simulate</c> returns the underlying
-    /// counts before the reporting rule is applied. A <c>CustomCountDistribution</c> accepts only exact counts.
+    /// The step copies the array when created. For <c>CountRange(1, 3)</c> the model adds the probabilities
+    /// of 1, 2 and 3 before taking the logarithm. Use <c>CountRange 0</c> for an exact zero. Each row contributes
+    /// one score. <c>Simulate</c> returns the underlying counts before the reporting rule is applied.
+    /// A <c>CustomCountDistribution</c> accepts only exact counts.
     /// </remarks>
     /// <exception cref="T:System.ArgumentOutOfRangeException">There are no rows.</exception>
+    /// <exception cref="T:System.ArgumentException">
+    /// A custom distribution receives an interval with different endpoints, or the inputs do not match the rows.
+    /// </exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 
     /// <summary>Declares a regression coefficient for each column of the design, in schema order.</summary>
@@ -578,11 +728,18 @@ module ModelProgram =
 
     /// <summary>Declares regression coefficients whose prior follows from priors for probabilities.</summary>
     /// <remarks>
-    /// There is one coefficient per column of the profiles, in schema order. The coefficients are correlated in the prior.
-    /// Use them with <c>Link.Logit</c>, because the prior is for the log odds of each profile.
+    /// Choose one profile (a row of predictor values) per coefficient. Encode the profiles with the training
+    /// schema. Their rows must be linearly independent so that the log odds determine a unique set of coefficients.
+    /// <c>InducedPrior.Logit</c> uses independent beta priors on the profile probabilities. The resulting coefficients
+    /// can be correlated. Use them with <c>Link.Logit</c> and the same schema.
+    /// <para>
+    /// Here the dose is centered at 20. The log odds at doses 10 and 30 are a − 10b and a + 10b. The intercept a
+    /// is their average and the slope b is their difference (high minus low) divided by 20. The two prior means
+    /// for the probabilities are 2/7 and 5/7. They express beliefs before the six trials at each dose.
+    /// </para>
     /// </remarks>
     /// <example>
-    /// Say what the chance of success is at doses of 10 and 30, and let that give the prior for the intercept and slope.
+    /// Set priors at two doses and build a model for the success counts at three doses.
     /// <code lang="fsharp">
     /// open System
     /// open Axiotypic.DataFrames
@@ -699,6 +856,11 @@ module ModelProgram =
     /// The LKJ prior describes the correlations jointly. This keeps them consistent with one another. For two
     /// variables, <c>CorrelationPrior.Lkj 1.</c> gives a uniform correlation between −1 and 1. Larger shapes favor
     /// correlations closer to zero.
+    /// <para>
+    /// Read the correlations from the draws by name. For three variables the zero-based pairs are (1, 0),
+    /// (2, 0) and (2, 1), in that order. To convert a correlation to a covariance, multiply it by the two
+    /// standard deviations.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentOutOfRangeException">
     /// The order is less than 2 or greater than 46,340.
@@ -711,6 +873,11 @@ module ModelProgram =
     /// Supply one prior for a positive standard deviation per local column. Use <c>GaussianGroupPrior.Correlated</c>
     /// for multiple columns with unstructured covariance and <c>GaussianGroupPrior.Diagonal</c> for deviations that are
     /// independent given their scales.
+    /// <para>
+    /// This sharing of information is called partial pooling. In a binomial regression, a school's
+    /// intercept deviation shifts the log odds of success at the reference predictor values. A deviation
+    /// of ln(2) doubles the odds. Starting from a probability of 0.5, that gives a probability of 2/3.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
     /// The scales or correlation structure do not match the block, or the design is incomplete.
@@ -737,6 +904,11 @@ module ModelProgram =
     /// With the identity link, the linear predictor gives the mean response. The positive <c>sd</c> measures the spread
     /// of individual observations around that mean, in response units. Use one value for all rows or one per row. For a
     /// specification with varying blocks, use <c>observeGaussianMixed</c>.
+    /// <para>
+    /// For example, a fitted mean of 10 and a residual standard deviation of 2 put about 95% of new
+    /// measurements between 6 and 14 at that draw. Predictions across draws also include uncertainty in
+    /// the mean and any estimated standard deviation.
+    /// </para>
     /// </remarks>
     val observeGaussian: name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> sd: Expr -> Step<unit>
     /// <summary>Adds a Gaussian regression with a custom contribution to the mean.</summary>
@@ -778,11 +950,14 @@ module ModelProgram =
     /// <c>observeMixed</c> is shorter. The step copies the array of effects. The model adds any offset once.
     /// </remarks>
     /// <example>
-    /// Each site has its own intercept, and the dose has a slope outside the design.
+    /// Use a binomial or Poisson specification with a single varying intercept by site. Supply one dose
+    /// per row. The dose term is separate from the design, so omit it from the design columns.
     /// <code lang="fsharp">
     /// open Axiotypic.Statistics.Bayesian
     /// open Axiotypic.Statistics.Bayesian.FSharp
     /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.DataFrames
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
     ///
     /// let dosed (spec: RegressionSpec) (dose: float array) =
     ///     bayes {
@@ -795,6 +970,12 @@ module ModelProgram =
     ///                 Varying = [| site |] }
     ///         do! observeWith "y" spec beta options
     ///     }
+    ///
+    /// let levels = CategorySet&lt;string>([| "A"; "B" |])
+    /// let site = Series.Create([| "B"; "A"; "B" |], name = "site", categories = levels)
+    /// let hits = Series.Create([| 3; 4; 5 |], name = "hits")
+    /// let spec = Binomial(hits, 10).On(Intercept + Varying(Intercept, site))
+    /// let model = dosed spec [| 1.; 2.; 3. |] |> build
     /// </code>
     /// </example>
     /// <exception cref="T:System.ArgumentNullException">
@@ -829,6 +1010,32 @@ module ModelProgram =
     /// The step copies one nonnegative trial count per row. A row with 10 trials and success probability 0.25 has
     /// expected count 2.5. A simulated count is an integer from 0 through 10. With zero trials both results are zero.
     /// </remarks>
+    /// <example>
+    /// Both predictions use a Beta(2, 2) prior, so each row has the same distribution with five successes
+    /// expected in ten trials. The binomial rows share p within a draw. The beta-binomial rows each get
+    /// a fresh p. The average absolute difference between counts should be larger for the separate draws.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (beta 2. 2.)
+    ///         do! outcomeSuccesses "shared" (binomial p) [| 10; 10 |]
+    ///         do! outcomeSuccesses "separate" (betaBinomial 2. 2.) [| 10; 10 |]
+    ///     }
+    ///     |> build
+    ///
+    /// let draws = model.SamplePrior(5000, 1UL)
+    /// let counts = model.Simulate(draws, 2UL)
+    /// let difference (name: string) =
+    ///     let rows = counts[name]
+    ///     Array.map2 (-) (rows.Draws 0) (rows.Draws 1) |> Array.map abs |> Array.average
+    ///
+    /// let shared = difference "shared"
+    /// let separate = difference "separate"
+    /// </code>
+    /// </example>
     /// <exception cref="T:System.ArgumentException">
     /// The array is empty, a trial count is negative or the distribution does not fit the rows.
     /// </exception>
@@ -848,6 +1055,10 @@ module ModelProgram =
     /// <remarks>
     /// Pass the positive number of rows in <c>count</c>. The distribution supplies each row's expected count. Each
     /// simulated count is a nonnegative integer.
+    /// <para>
+    /// For example, <c>outcomeCounts "next" (poisson 3.) 2</c> requests two counts with expected value 3
+    /// each. For one count covering twice the exposure, use a mean of 6 and request one row.
+    /// </para>
     /// </remarks>
     val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>
 
@@ -858,6 +1069,11 @@ module ModelProgram =
     /// Pass trial counts for a binomial response and a residual standard deviation for a Gaussian response. Use the
     /// fitted coefficients and supply any offsets and group effects for the prediction rows. The step copies the trial
     /// counts and group effects in <c>options</c> when it is created.
+    /// <para>
+    /// Use <c>spec.Design.Schema.Transform</c> to apply the training centers and category coding to new rows.
+    /// For a binomial model, <c>spec.PredictMean</c> gives a probability per trial. Calling
+    /// <c>PredictExpectedResponse</c> on the model gives the expected number of successes per row.
+    /// </para>
     /// </remarks>
     /// <example>
     /// Use the same intercept for two future rows with different trial counts. At each draw the success probability is
@@ -889,6 +1105,9 @@ module ModelProgram =
     /// </exception>
     /// <exception cref="T:System.InvalidOperationException">
     /// The specification requires group effects and none were supplied.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentNullException">
+    /// A Gaussian response lacks a standard deviation, or one of the option arrays is null.
     /// </exception>
     val outcome:
         name: string ->

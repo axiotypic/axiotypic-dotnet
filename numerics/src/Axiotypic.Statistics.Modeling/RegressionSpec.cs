@@ -313,6 +313,20 @@ public sealed class RegressionSpec
         return (predictor < 0 ? tail : 1) / (1 + tail);
     }
 
+    /// <summary>Multiplies a probability by the number of trials.</summary>
+    internal static double ExpectedSuccesses(double probability, double logOdds, int trials)
+    {
+        if (trials <= 1 || double.IsNormal(probability))
+        {
+            return probability * trials;
+        }
+
+        // The probability has lost digits, or has become zero. In this tail it equals the exponential of the log odds, so apply
+        // the trials between two halves of it, which stay in range.
+        var half = Math.Exp(logOdds / 2);
+        return (trials * half) * half;
+    }
+
     /// <summary>Gets the fixed contribution to the predictor of one row, or zero without an offset.</summary>
     internal double OffsetAt(int row) => Offset is { } offset ? offset.Values[row] : 0;
 
@@ -391,15 +405,16 @@ public sealed class RegressionSpec
             BinomialResponse y when y.TrialsName is null =>
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),
             BinomialResponse y => new BinomialResponse(SelectCounts(y.Name, y.Successes, indices),
-                SelectCounts(y.TrialsName!, y.Trials, indices)),
+                SelectCounts(y.TrialsName!, y.Trials, indices, y.TrialsType)),
         };
 
         return new RegressionSpec(design, response, Link, Offset?.SelectRows(indices), FullColumnIndices.ToArray(), null,
             ImmutableCollectionsMarshal.AsImmutableArray(blocks));
     }
 
-    private static Counts SelectCounts(string name, ReadOnlySpan<int> values, ReadOnlySpan<int> indices)
-        => new(name, NumericInput.SelectRows(values, indices), new bool[indices.Length]);
+    // Only the type of the trials matters later, for the column that a saved predictor reads.
+    private static Counts SelectCounts(string name, ReadOnlySpan<int> values, ReadOnlySpan<int> indices, Type? itemType = null)
+        => new(name, itemType ?? typeof(int), NumericInput.SelectRows(values, indices), new bool[indices.Length]);
 
     /// <summary>Replaces the outcome of a complete specification while retaining the fixed design and offsets.</summary>
     /// <remarks>Preserves original column indices across reductions. The replacement must use the same family.</remarks>

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -155,6 +156,78 @@ public sealed class OffsetDigitsTests
         Assert.Equal(rounded.Coefficients.AsReadOnlySpan(), fit.Coefficients.AsReadOnlySpan());
         Assert.Equal(rounded.Residuals, fit.Residuals);
         Assert.Equal(rounded.ResidualStandardDeviation, fit.ResidualStandardDeviation);
+        Assert.Equal(rounded.FittedValues.ToArray().Zip(offset, (a, b) => a + b), fit.FittedValues.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1e15)]
+    [InlineData(1e16)]
+    [InlineData(1e18)]
+    [InlineData(-1e18)]
+    public void AShiftOfEveryOffsetMovesOnlyTheIntercept(double shift)
+    {
+        // The line through 1, 2, 4 and 4 has the slope 5.5 / 5. Doubles near 1e18 are 128 apart, so every shifted offset is exact.
+        double[] offset = [0, 128, 256, 128];
+        double[] x = [0, 1, 2, 3];
+        var line = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+        Check(new DesignMatrixBuilder(4).Intercept().Build(), [1, 2, 4, 4], [2.75, 2.75, 2.75, 2.75]);
+        Check(line, [1, 2, 4, 4], [1.1, 2.2, 3.3, 4.4]);
+        Check(line, [1, 2, 3, 4], [1, 2, 3, 4]);
+
+        // Without an intercept, the solver keeps a second number for each coefficient.
+        Check(new DesignMatrixBuilder().Continuous("one", [1, 1, 1, 1]).Build(), [1, 2, 4, 4], [2.75, 2.75, 2.75, 2.75]);
+        Check(new DesignMatrixBuilder().Continuous("one", [1, 1, 1, 1]).Continuous("x", x).Build(), [1, 2, 4, 4], [1.1, 2.2, 3.3, 4.4]);
+
+        void Check(DesignMatrix design, double[] y, double[] means)
+        {
+            var fit = Fit(new RegressionSpec(design, Response.Gaussian(y.Zip(offset, (a, b) => a + b).ToArray()), Link.Identity,
+                Offset.Fixed(Array.ConvertAll(offset, value => shift + value))));
+            Near(means.Zip(offset, (a, b) => a + b), fit.FittedValues.ToArray());
+            Near(y.Zip(means, (a, b) => a - b), fit.Residuals.ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e16)]
+    [InlineData(1e18)]
+    [InlineData(-1e18)]
+    public void PredictionsKeepTheirDigitsNextToALargeOffset(double shift)
+    {
+        double[] y = [1, 2, 4, 4];
+        double[] shifts = [shift, shift, shift, shift];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3]).Build();
+        var fit = Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity, Offset.Fixed(shifts)));
+        double[] means = [2.75, 6.6];
+        var offset = Offset.Fixed([shift, shift]);
+        Near(means, fit.PredictMean(Rows(fit), offset));
+
+        // The intervals have their centers at the means.
+        var intervals = fit.GetConfidenceIntervals(Rows(fit), offset);
+        Near(means, intervals.Select(interval => interval.Mean));
+        Near(means, intervals.Select(interval => (interval.Lower + interval.Upper) / 2));
+
+        // A saved fit holds the same weights.
+        using var stream = new MemoryStream();
+        fit.Save(stream);
+        stream.Position = 0;
+        var loaded = GeneralizedLinearModel.Load<GaussianFit>(stream);
+        Assert.Equal(fit.PredictMean(Rows(fit), offset), loaded.PredictMean(Rows(loaded), offset));
+
+        // An intercept alone is one rounded number. Its intervals are refused if that matters.
+        var ones = new DesignMatrixBuilder(4).Intercept().Build();
+        var mean = Fit(new RegressionSpec(ones, Response.Gaussian(y), Link.Identity, Offset.Fixed(shifts)));
+        if (shift == 0)
+        {
+            Near([2.75, 2.75, 2.75, 2.75], mean.GetConfidenceIntervals(ones, Offset.Fixed(shifts)).Select(interval => interval.Mean));
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => mean.GetConfidenceIntervals(ones, Offset.Fixed(shifts)));
+        }
+
+        static DesignMatrix Rows(GaussianFit fit) =>
+            fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([1.5, 5], name: "x")]));
     }
 
     [Theory]
@@ -274,6 +347,9 @@ public sealed class OffsetDigitsTests
         static DesignMatrix Ones(double[] x) =>
             new DesignMatrixBuilder().Continuous("one", Array.ConvertAll(x, _ => 1.0)).Continuous("x", x).Build();
     }
+
+    private static void Near(IEnumerable<double> expected, IEnumerable<double> actual) =>
+        Assert.Equal(expected, actual, (a, b) => Math.Abs(a - b) < 1e-12);
 
     private static GaussianFit Fit(RegressionSpec spec) => GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
 

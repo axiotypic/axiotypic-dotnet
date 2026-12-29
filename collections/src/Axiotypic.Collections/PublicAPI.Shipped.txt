@@ -29,6 +29,7 @@ Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>
 Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.JsonReadOnlyValueDictionaryConverter() -> void
 Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>
 Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.JsonReadOnlyValueSetConverter() -> void
+Axiotypic.Collections.Generic.JsonTypeInfoResolverExtensions
 Axiotypic.Collections.Generic.ListCollection<T>
 Axiotypic.Collections.Generic.ListCollection<T>.Add(T item) -> void
 Axiotypic.Collections.Generic.ListCollection<T>.AddRange(System.Collections.Generic.IEnumerable<T>! collection) -> void
@@ -321,6 +322,7 @@ static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<T>(System.Co
 static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<T>(System.Collections.Generic.IEnumerable<T>! collection, Axiotypic.Collections.Generic.CollectionOutputOptions! options) -> string!
 static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<TKey, TValue>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection) -> string!
 static Axiotypic.Collections.Generic.CollectionWriter.WriteToString<TKey, TValue>(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, Axiotypic.Collections.Generic.CollectionOutputOptions! options) -> string!
+static Axiotypic.Collections.Generic.JsonTypeInfoResolverExtensions.WithValueCollections(this System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! resolver) -> System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!
 static Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.operator !=(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? right) -> bool
 static Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.operator ==(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? left, Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? right) -> bool
 static Axiotypic.Collections.Generic.ReadOnlyListCollection.Create<T>(System.ReadOnlySpan<T> items) -> Axiotypic.Collections.Generic.ReadOnlyListCollection<T>!

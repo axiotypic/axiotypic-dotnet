@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.DataFrames.Import;
 
 internal abstract class ColumnBuffer(ColumnRef field, int? ordinal)
@@ -144,6 +146,12 @@ internal sealed class FieldInput<TSource, T>(ColumnBuffer<T> buffer, Func<TSourc
         }
         catch (OverflowException)
         {
+            return FrameImportReason.OutOfRange;
+        }
+        catch (ArgumentOutOfRangeException) when (typeof(T).IsGenericType
+            && typeof(T).GetGenericTypeDefinition() == typeof(NaInt<>))
+        {
+            // The implicit conversion to NaInt<T> throws this for the integer it reserves for missing values.
             return FrameImportReason.OutOfRange;
         }
 

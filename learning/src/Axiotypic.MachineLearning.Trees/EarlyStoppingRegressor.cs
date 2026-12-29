@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Fits boosted trees to most of the rows, and uses the others to decide how many trees to keep.</summary>
+/// <summary>Fits boosted trees on the training rows and uses held-out rows to decide how many trees to keep.</summary>
 /// <remarks>
 /// <para>Create a plan with <see cref="BoostedTreesRegressor.StopEarly"/>. The fitted model reports the scores in
 /// <see cref="BoostedTreesRegressionModel.EarlyStopping"/>.</para>
@@ -29,39 +29,62 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         HigherIsBetter = higherIsBetter;
     }
 
-    /// <summary>Gets the settings of the trees. Its number of trees is the largest that a fit can keep.</summary>
+    /// <summary>Gets the original plan. Its tree count is the maximum number of rounds to try.</summary>
     public BoostedTreesRegressor Plan { get; }
 
-    /// <summary>Gets the split that chooses the rows to hold out.</summary>
+    /// <summary>Gets the rule for choosing the rows used to score each round.</summary>
     public ValidationSplit Holdout { get; }
 
-    /// <summary>Gets the number of trees in a row without a better score that ends a fit.</summary>
+    /// <summary>Gets how many consecutive rounds without a strict improvement in the first metric end training.</summary>
     public int Patience { get; }
 
     /// <summary>Gets whether a higher value of the first metric is better.</summary>
     public bool HigherIsBetter { get; }
 
-    /// <inheritdoc/>
+    /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
+    /// Infinity is invalid.</summary>
     public bool AcceptsMissingFeatures => true;
 
     IRegressor<BoostedTreesRegressionModel> IRowSubsetRegressor<BoostedTreesRegressionModel>.ForRows(int sourceCount,
         int[] rows) => Holdout.RowCount is null ? this
         : new EarlyStoppingRegressor(Plan, Holdout.HoldoutForRows(sourceCount, rows), Patience, _metrics, HigherIsBetter);
 
-    /// <inheritdoc/>
-    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, or a value is
-    /// not valid.</exception>
-    /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
+    /// <summary>Fits a regression model and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One finite response per row, in feature row order.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected regression model and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>The first metric selects the earliest round with the best score, including the starting value.
+    /// Other metrics are recorded for comparison.</remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, targets, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The first metric returned NaN.</exception>
+    /// <exception cref="OverflowException">A residual or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesRegressionModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default) => FitCore(features, targets, null, null, options, cancellationToken);
 
-    /// <inheritdoc/>
-    /// <remarks>Both the trees and the scores use the weights. A split without labels, such as <see cref="Splits.Holdout"/>,
-    /// divides only the rows with a weight above 0, so the others have no effect. A split with labels divides every row, and those
-    /// of weight 0 count toward the share to hold out.</remarks>
-    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, a value is not
-    /// valid, or too few rows have a weight above 0 to train on some and hold out others.</exception>
-    /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
+    /// <summary>Fits a regression model and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One finite response per row, in feature row order.</param>
+    /// <param name="weights">One finite nonnegative weight per row.
+    /// Training and holdout must each have positive total weight.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected regression model and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>The first metric selects the earliest round with the best score, including the starting value.
+    /// Other metrics are recorded for comparison.
+    /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
+    /// specific rows assigns every row first, then drops zero-weight rows from training. Both training and
+    /// held-out scores use the supplied weights.</para></remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, targets, weights, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The first metric returned NaN.</exception>
+    /// <exception cref="OverflowException">A residual or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesRegressionModel FitWeighted(Tensor<double> features, double[] targets, double[] weights,
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -69,13 +92,26 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         return FitCore(features, targets, weights, null, options, cancellationToken);
     }
 
-    /// <summary>Fits with early stopping and reports completed rounds and the best tree count so far.</summary>
-    /// <remarks>
-    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
-    /// A round completes after all held-out metrics return. The first metric chooses the tree count.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit or the first metric gave NaN.</exception>
-    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    /// <summary>Fits a regression model and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One finite response per row, in feature row order.</param>
+    /// <param name="progress">A fresh monitor for this fit. Other threads can poll <see cref="BoostingProgress.Read"/>.</param>
+    /// <param name="weights">One finite nonnegative weight per row, or null for equal weights.
+    /// Training and holdout must each have positive total weight.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected regression model and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>The first metric selects the earliest round with the best score, including the starting value.
+    /// Other metrics are recorded for comparison. A round completes after all metrics return.
+    /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
+    /// specific rows assigns every row first, then drops zero-weight rows from training. Both training and
+    /// held-out scores use the supplied weights.</para></remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, targets, weights, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The monitor has already been used or the first metric returned NaN.</exception>
+    /// <exception cref="OverflowException">A residual or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesRegressionModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
         double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
     {

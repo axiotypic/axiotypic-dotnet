@@ -13,73 +13,69 @@ public sealed class ShapSampleTests
     [Fact]
     public async Task BothProgramsExplainTheTwoPredictionsFromTheFitInR()
     {
-        var lines = await BothLanguagesAsync("FormulaShap");
+        var rows = await SampleOutput.BothLanguagesAsync("FormulaShap");
         var (first, second) = Reference();
-        Check(lines[..5], "Age 12, group B", first);
-        Check(lines[5..10], "Age 8, group A", second);
-        Assert.Contains("Mean absolute SHAP", lines[10], StringComparison.Ordinal);
-        Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", lines);
+        Check(rows[..7], "Age 12, group B", first);
+        Check(rows[7..14], "Age 8, group A", second);
+        Assert.Equal(["Both predictions", "================", "Input | Mean absolute SHAP"], rows[14..17]);
+        Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", rows);
 
         static void Check(string[] rows, string query, Explanation expected) =>
             Assert.Equal([
                 query,
-                FormattableString.Invariant($"Reference mean {expected.Baseline:F2}%"),
-                FormattableString.Invariant($"age {expected.Age:+0.00;-0.00;0.00} percentage points"),
-                FormattableString.Invariant($"group {expected.Group:+0.00;-0.00;0.00} percentage points"),
-                FormattableString.Invariant($"Prediction {expected.Prediction:F2}%")
+                new string('=', query.Length),
+                FormattableString.Invariant($"The reference mean is {expected.Baseline:F2}%."),
+                FormattableString.Invariant($"The prediction is {expected.Prediction:F2}%."),
+                "Input | Contribution (percentage points)",
+                FormattableString.Invariant($"age | {expected.Age:+0.00;-0.00;0.00}"),
+                FormattableString.Invariant($"group | {expected.Group:+0.00;-0.00;0.00}")
             ], rows);
     }
 
     [Fact]
     public async Task PosteriorMeansAgreeWithIntegrationAndBothContributionsMixAcrossChains()
     {
-        var lines = await BothLanguagesAsync("PosteriorShap");
-        Assert.Equal("Divergences 0", lines[0]);
-        Assert.Equal("Depth limit hits 0", lines[1]);
-        Assert.Equal("Sampling checks passed True", lines[2]);
+        var rows = await SampleOutput.BothLanguagesAsync("PosteriorShap");
+        Assert.Equal("There were 0 divergences and 0 hits on the depth limit.", rows[0]);
+        Assert.StartsWith("Every sampling check ran and found no problem.", rows[1], StringComparison.Ordinal);
 
         // The PosteriorShap guide describes the independent integration of the nine probabilities.
-        var baseline = Value(lines[3], "Reference mean ", "%");
-        var prediction = Value(lines[4], "Prediction ", "%");
+        var baseline = Value(rows[2], "The reference mean is ");
+        var prediction = Value(rows[3], "The prediction is ");
         Assert.Equal(46.89385, baseline, tolerance: 1.0);
         Assert.Equal(69.27158, prediction, tolerance: 1.0);
-        var age = Check(lines[5..12], "age", 18.25109, 97, 100);
-        var group = Check(lines[12..19], "group", 4.12664, 65, 80);
-        Assert.Equal("Mean absolute SHAP across queries", lines[19]);
-        Assert.Contains("Exact SHAP on the Probability scale for 1 query row and 9 reference rows.", lines);
-        Assert.Contains(lines, line => line.Contains("central 95% credible interval", StringComparison.Ordinal));
+        Assert.Equal("Input | Mean | Lower | Upper | Positive (%) | MCSE | Rank R-hat | Bulk ESS | Tail ESS", rows[4]);
+        var age = Check(rows[5], "age", 18.25109, 97, 100);
+        var group = Check(rows[6], "group", 4.12664, 65, 80);
+        Assert.Contains("Mean absolute SHAP across queries", rows);
+        Assert.Contains("Exact SHAP on the Probability scale for 1 query row and 9 reference rows.", rows);
+        Assert.Contains("The mean and central 95% credible interval use the posterior weights of the draws.", rows);
         Assert.Equal(prediction, baseline + age + group, 0.02001); // Four rounded values.
 
-        static double Check(string[] rows, string input, double reference, double minPositive, double maxPositive)
+        static double Check(string row, string input, double reference, double minPositive, double maxPositive)
         {
-            Assert.Equal(7, rows.Length);
-            var mean = Value(rows[0], input + " ", " percentage points");
-            const string Interval = "95% credible interval [";
-            Assert.StartsWith(Interval, rows[1], StringComparison.Ordinal);
-            Assert.EndsWith("]", rows[1], StringComparison.Ordinal);
-            var bounds = rows[1][Interval.Length..^1].Split(", ", StringSplitOptions.None);
-            Assert.Equal(2, bounds.Length);
-            var lower = double.Parse(bounds[0], CultureInfo.InvariantCulture);
-            var upper = double.Parse(bounds[1], CultureInfo.InvariantCulture);
+            var cells = row.Split(" | ");
+            Assert.Equal(input, cells[0]);
+            double[] values = [.. cells.Skip(1).Select(cell => double.Parse(cell, CultureInfo.InvariantCulture))];
+            Assert.Equal(8, values.Length);
+            var (mean, lower, upper, error) = (values[0], values[1], values[2], values[4]);
             Assert.True(lower < mean && mean < upper);
             Assert.True(input == "age" ? lower > 0 : lower < 0);
-            Assert.InRange(Value(rows[2], "Probability positive ", "%"), minPositive, maxPositive);
-
-            var error = Value(rows[3], "Monte Carlo standard error ", " percentage points");
+            Assert.InRange(values[3], minPositive, maxPositive);
             Assert.InRange(error, 0.01, 0.5);
             // Allow four Monte Carlo standard errors plus rounding of the printed mean and error.
             Assert.Equal(reference, mean, 4 * error + 0.006);
-            Assert.InRange(Value(rows[4], "Rank R-hat "), 0.99, 1.01);
-            Assert.InRange(Value(rows[5], "Bulk ESS "), 400, double.MaxValue);
-            Assert.InRange(Value(rows[6], "Tail ESS "), 400, double.MaxValue);
+            Assert.InRange(values[5], 0.99, 1.01); // Rank R-hat.
+            Assert.InRange(values[6], 400, double.MaxValue); // Bulk ESS.
+            Assert.InRange(values[7], 400, double.MaxValue); // Tail ESS.
             return mean;
         }
 
-        static double Value(string line, string prefix, string suffix = "")
+        static double Value(string line, string prefix)
         {
             Assert.StartsWith(prefix, line, StringComparison.Ordinal);
-            Assert.EndsWith(suffix, line, StringComparison.Ordinal);
-            return double.Parse(line.AsSpan(prefix.Length, line.Length - prefix.Length - suffix.Length), CultureInfo.InvariantCulture);
+            Assert.EndsWith("%.", line, StringComparison.Ordinal);
+            return double.Parse(line[prefix.Length..^2], CultureInfo.InvariantCulture);
         }
     }
 
@@ -160,13 +156,6 @@ public sealed class ShapSampleTests
         {
             root.Delete(recursive: true);
         }
-    }
-
-    private static async Task<string[]> BothLanguagesAsync(string name)
-    {
-        var lines = await SampleProgram.OutputAsync(name + ".cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync(name + ".fsx"));
-        return lines;
     }
 
     private readonly record struct Explanation(double Baseline, double Age, double Group, double Prediction);

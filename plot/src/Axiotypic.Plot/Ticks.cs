@@ -30,6 +30,17 @@ internal readonly record struct TickStep(int Digits, int Exponent)
         return step;
     }
 
+    /// <summary>Finds the smallest whole step that is not below a positive number. It never has the digits 2.5.</summary>
+    public static TickStep WholeAtLeast(ExactNumber number)
+    {
+        var one = ExactNumber.FromInteger(1);
+        var step = AtLeast(number.CompareTo(one) < 0 ? one : number);
+        return step.IsWhole ? step : step.Next();
+    }
+
+    /// <summary>Gets whether every multiple of a step that is at least 1 is a whole number. Of those steps, only 2.5 is not.</summary>
+    public bool IsWhole => Exponent >= 0;
+
     /// <summary>Returns the next larger step. It is at most twice as large.</summary>
     public TickStep Next()
     {
@@ -58,48 +69,69 @@ internal static partial class Ticks
     private const int MaxPlainLength = 10;
 
     /// <summary>Returns at least two ticks, and at most one more than <paramref name="maxIntervals"/> unless that is below 4.</summary>
-    public static ImmutableArray<Tick> Choose(PreparedDomain domain, int maxIntervals, ScaleKind kind = ScaleKind.Linear)
+    /// <param name="domain">The limits.</param>
+    /// <param name="maxIntervals">The number of intervals that have room.</param>
+    /// <param name="kind">How the axis spaces its values.</param>
+    /// <param name="wholeNumbers">
+    /// Whether every tick must be a whole number. If the limits contain fewer than two, the result has one tick or none.
+    /// </param>
+    public static ImmutableArray<Tick> Choose(
+        PreparedDomain domain, int maxIntervals, ScaleKind kind = ScaleKind.Linear, bool wholeNumbers = false)
     {
         if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
         {
-            return ChooseNonlinear(domain, maxIntervals, kind);
+            return ChooseNonlinear(domain, maxIntervals, kind, wholeNumbers);
         }
 
-        var width = domain.End - domain.Start;
-        var step = TickStep.AtLeast(width / ExactNumber.FromInteger(maxIntervals));
+        var step = FirstStep(domain, maxIntervals, wholeNumbers);
         var (first, count) = Find(domain, step);
-        return count >= 2 ? Create(domain, step, first, count) : ChooseFewest(domain);
+        return count >= 2 ? Create(domain, step, first, count) : ChooseFewest(domain, wholeNumbers);
     }
 
-    /// <summary>Returns the ticks of the largest step that gives at least two.</summary>
-    public static ImmutableArray<Tick> ChooseFewest(PreparedDomain domain)
+    /// <summary>Returns the ticks of the largest step that gives at least two, or every whole number if there are fewer.</summary>
+    public static ImmutableArray<Tick> ChooseFewest(PreparedDomain domain, bool wholeNumbers = false)
     {
-        return ListSparse(domain)[0];
+        return ListSparse(domain, wholeNumbers: wholeNumbers)[0];
     }
 
     /// <summary>Returns the ticks of each step that gives from two to nine, with the largest step first.</summary>
-    public static ImmutableArray<ImmutableArray<Tick>> ListSparse(PreparedDomain domain, ScaleKind kind = ScaleKind.Linear)
+    /// <remarks>The result is never empty. With fewer than two whole numbers to choose from, its one item holds those.</remarks>
+    public static ImmutableArray<ImmutableArray<Tick>> ListSparse(
+        PreparedDomain domain, ScaleKind kind = ScaleKind.Linear, bool wholeNumbers = false)
     {
         if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
         {
             // Recompute the coarsest step as well. Keeping the outer labels from a denser set
             // can retain decimal places that only its interior values needed.
-            var coarse = ChooseNonlinear(domain, 1, kind);
-            var ticks = ChooseNonlinear(domain, SparseIntervals, kind);
-            return [coarse, [ticks[0], ticks[^1]], ticks];
+            var coarse = ChooseNonlinear(domain, 1, kind, wholeNumbers);
+            var ticks = ChooseNonlinear(domain, SparseIntervals, kind, wholeNumbers);
+            return ticks.Length < 2 ? [ticks] : [coarse, [ticks[0], ticks[^1]], ticks];
         }
 
         var width = domain.End - domain.Start;
         var found = new List<ImmutableArray<Tick>>();
-        for (var step = TickStep.AtLeast(width / ExactNumber.FromInteger(SparseIntervals));
+        for (var step = FirstStep(domain, SparseIntervals, wholeNumbers);
             step.Value.CompareTo(width) <= 0;
             step = step.Next())
         {
+            if (wholeNumbers && !step.IsWhole)
+            {
+                continue;
+            }
+
             var (first, count) = Find(domain, step);
             if (count >= 2)
             {
                 found.Add(Create(domain, step, first, count));
             }
+        }
+
+        if (found.Count == 0)
+        {
+            // Limits that are less than 2 apart can contain a single whole number, or none.
+            var one = new TickStep(1, 0);
+            var (first, count) = Find(domain, one);
+            return [Create(domain, one, first, count)];
         }
 
         found.Reverse();
@@ -124,6 +156,12 @@ internal static partial class Ticks
         return ImmutableArray.CreateRange(numbers, number => FormatPlain(number, exponent));
     }
 
+    private static TickStep FirstStep(PreparedDomain domain, int maxIntervals, bool wholeNumbers)
+    {
+        var smallest = (domain.End - domain.Start) / ExactNumber.FromInteger(maxIntervals);
+        return wholeNumbers ? TickStep.WholeAtLeast(smallest) : TickStep.AtLeast(smallest);
+    }
+
     private static (BigInteger First, int Count) Find(PreparedDomain domain, TickStep step)
     {
         var first = (domain.Start / step.Value).Ceiling();
@@ -132,6 +170,11 @@ internal static partial class Ticks
 
     private static ImmutableArray<Tick> Create(PreparedDomain domain, TickStep step, BigInteger first, int count)
     {
+        if (count == 0)
+        {
+            return [];
+        }
+
         var width = domain.End - domain.Start;
         var numbers = ImmutableArray.CreateRange(Enumerable.Range(0, count).Select(i => (first + i) * step.Digits));
         var labels = Format(numbers, step.Exponent);

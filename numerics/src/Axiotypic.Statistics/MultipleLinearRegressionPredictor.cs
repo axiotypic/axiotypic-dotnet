@@ -74,7 +74,15 @@ public sealed class MultipleLinearRegressionPredictor
     internal double Evaluate(ReadOnlySpan<double> predictors, double interceptWeight, double subtracted = 0)
     {
         var scaled = Math.ScaleB(subtracted, -_estimates.ResponseExponent);
-        var prediction = PredictPart(predictors, interceptWeight, _estimates.Weights, _estimates.ResponseOrigin, scaled);
+        var (origin, rest) = (_estimates.ResponseOrigin, scaled);
+        if (interceptWeight == 1)
+        {
+            // Two large numbers that cancel would hide the other terms. Their difference and its rounding error do not.
+            var difference = origin - scaled;
+            (origin, rest) = (difference, -FloatingPointSummation<double>.RoundingError(origin, -scaled, difference));
+        }
+
+        var prediction = PredictPart(predictors, interceptWeight, _estimates.Weights, origin, rest);
         if (subtracted != 0 && !double.IsNormal(scaled))
         {
             // Scaling took digits from the number.
@@ -96,6 +104,15 @@ public sealed class MultipleLinearRegressionPredictor
         var sum = ExactPrediction(predictors, interceptWeight);
         sum.AddProduct(-subtracted, 1);
         return sum.GetSum();
+    }
+
+    // Adds an offset to a prediction for the same row. A fit and a saved predictor both use it, so their bits are the same.
+    internal double AddOffset(double prediction, ReadOnlySpan<double> predictors, double offset)
+    {
+        // An offset that cancels more than half of the prediction gives an exact sum. But the prediction was rounded before,
+        // and that error can be larger than the sum. So go back to the weights and round only the sum.
+        var sum = prediction + offset;
+        return Math.Abs(prediction) > 2 * Math.Abs(sum) ? Evaluate(predictors, HasIntercept ? 1 : 0, -offset) : sum;
     }
 
     // A reported slope can round to zero even though its contribution is representable.

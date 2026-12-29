@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// A prior describes plausible parameter values before seeing the data. The likelihood measures how well each
 /// choice of values explains the observations. To obtain the posterior density, multiply the prior density
-/// by the likelihood and divide the product by its integral over all parameter values.
+/// by the likelihood and divide by the integral of that product over all parameter values.
+/// The integral must be positive and finite. This division makes the total probability one.
 /// <see cref="Sample"/> generates approximate posterior draws.
 /// <para>
 /// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
@@ -24,7 +25,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Estimate the chance of a hit from six hits in nine independent trials with the same chance p.
 /// Starting with Beta(1, 1), add six hits to the first shape and three misses to the second.
 /// The posterior is Beta(7, 4), so the sampled mean should be near 7/11.
-/// <code>
+/// <code language="csharp">
 /// using Axiotypic.Statistics.Bayesian;
 /// using Axiotypic.Statistics.Modeling;
 /// var model = new Model();
@@ -33,6 +34,18 @@ namespace Axiotypic.Statistics.Bayesian;
 /// var fit = model.Sample(new NutsOptions(42));
 /// System.Console.WriteLine(fit.CheckSampling());
 /// System.Console.WriteLine(fit["p"].Summary().Mean);
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+/// open Axiotypic.Statistics.Modeling
+///
+/// let model = Model()
+/// let p = model.Parameter("p", Beta(1., 1.))
+/// model.Observe("hits", Binomial(p), Response.Binomial(ReadOnlySpan [| 6 |], 9))
+/// let fit = model.Sample(NutsOptions 42UL)
+/// printfn "%O" (fit.CheckSampling())
+/// printfn "%g" (fit["p"].Summary().Mean)
 /// </code>
 /// </example>
 public sealed partial class Model
@@ -96,7 +109,7 @@ public sealed partial class Model
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         DeclarePrior(name, prior, dimension, null);
 
-    /// <summary>Declares one independent value per group, with any continuous prior.</summary>
+    /// <summary>Declares one value per group, independent of the others given the prior inputs.</summary>
     /// <param name="name">The name of the parameter.</param>
     /// <param name="prior">The distribution. Each input is one value for all groups or one for each.</param>
     /// <param name="groups">The grouping. Its keys give the order of the values and their names in a summary.</param>
@@ -340,6 +353,12 @@ public sealed partial class Model
     }
 
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>
+    /// <remarks>
+    /// For a Gaussian response, the standard deviation measures the spread of observations
+    /// around their predicted means. For binomial data the model converts log odds to a
+    /// probability for each trial. For Poisson data it exponentiates the linear predictor to get
+    /// the expected count. Each linear predictor already includes the specification's offset.
+    /// </remarks>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The design, response, link and offset.</param>
     /// <param name="coefficients">The coefficients of the design.</param>
@@ -482,6 +501,12 @@ public sealed partial class Model
     }
 
     /// <summary>Fits the model with the No-U-Turn Sampler (NUTS) and returns draws on the declared scales.</summary>
+    /// <remarks>
+    /// NUTS follows the slope of the log density to explore plausible combinations of
+    /// parameters. A chain keeps one position per step after warm-up. Each position gives
+    /// one value for every scalar parameter. Values from the same step belong together, so
+    /// use them together when calculating a quantity such as a ratio.
+    /// </remarks>
     /// <param name="options">The seed, number of chains and settings for each chain.</param>
     /// <param name="initialPositions">
     /// One starting vector per chain, copied in unconstrained coordinate order, or null for random starts.

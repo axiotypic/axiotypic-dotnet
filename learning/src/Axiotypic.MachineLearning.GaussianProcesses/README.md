@@ -1,14 +1,21 @@
 # Axiotypic.MachineLearning.GaussianProcesses
 
 Gaussian process regression predicts a number from one or more features and estimates the uncertainty in that
-prediction. Imagine measuring a curve with a noisy instrument. You might want to know the height of the curve,
-the next reading on the instrument, or how much the curve rises between two points. These questions call for
-different measures of uncertainty.
+prediction. Imagine measuring a curve with a noisy instrument. You might want to know the height of the curve, the next
+reading on the instrument, or how much the curve rises between two points. These questions call for different measures
+of uncertainty. A **query** is a row of feature values where you want a prediction. A **prior** describes what you
+assume before seeing the training responses. A **posterior** updates that description using the responses.
 
-A Gaussian process models the unknown function behind the measurements. Its values at any finite set of inputs
-have a joint normal distribution. A **kernel** gives the covariance between two function values before fitting.
-Covariance describes how the values tend to vary together. The kernel, training inputs and noise variance
-determine how much weight each training response gets in a prediction.
+A Gaussian process models the unknown function behind the measurements. For a fixed model, its values at any
+finite set of inputs have a joint normal distribution. A **kernel** gives the covariance between two function values
+before fitting. Positive covariance means that when one value is above its mean, the other tends to be above its
+own mean too. An uncertain trend can add further covariance.
+
+| What do you know before fitting? | Where to start |
+| --- | --- |
+| A kernel and the measurement noise variance | [Fit with fixed settings](#fit-a-straight-line) |
+| A baseline or a slope, possibly uncertain | [Specify a trend](#add-an-uncertain-trend) |
+| Variance ratios only | [Average over the scale](#average-over-an-unknown-variance-and-length-scale) |
 
 This package fits the exact model on the CPU with .NET 11. Kernels come from
 [Axiotypic.Statistics.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md).
@@ -84,6 +91,19 @@ let latent = model.PredictLatent(query).Variance[0] // 19/12, about 1.583
 let observed = model.PredictObservations(query).Variance[0] // 31/12, about 2.583
 ```
 
+### Check the line by hand
+
+The training inputs sum to zero and the two coefficients have independent priors. In this example we can
+update them separately. For the intercept, the prior mean of zero has the weight of one response. The posterior mean is
+`(0 + 1 + 4 + 4) / (1 + 3) = 2.25` and the variance is `1 / (1 + 3) = 1/4`.
+
+For the slope, multiply each input by its response and sum the products. Divide by the prior weight of one plus
+the sum of the squared inputs. This gives `(−1 × 1 + 0 × 4 + 1 × 4) / (1 + 1 + 0 + 1) = 1`. The variance is
+`1 / 3`. These weights use the unit prior and noise variances in this example.
+
+At 2, the mean is `2.25 + 2 × 1 = 4.25`. Multiplying the slope by 2 multiplies its variance by 4. The intercept
+and slope are independent here, so the variance of the height is `1/4 + 4 × 1/3 = 19/12`.
+
 ## Choose a prediction
 
 | Question | Method | Result |
@@ -91,11 +111,32 @@ let observed = model.PredictObservations(query).Variance[0] // 31/12, about 2.58
 | What value do I expect? | `Predict` | One mean per row |
 | How uncertain is the function? | `PredictLatent` | Mean and variance of the function at each input |
 | What might I measure next? | `PredictObservations` | Mean and variance including fresh measurement noise |
-| How do the function values vary together? | `PredictJointLatent` | All means and the covariance of every pair of function values |
+| How do the function values vary together? | `PredictJointLatent` | The joint distribution across the query rows |
 
+These methods work with either model. `UnknownScale` also offers `PredictJointObservations` for new noisy readings.
 Use the same feature columns, order and units as in training. The results follow query order. Take the square root
 of a variance to get a standard deviation in the original units. For the line at 2, the standard deviation is about
 1.26 for the function and 1.61 for another measurement.
+
+### Find an interval for a new reading
+
+Continue the straight-line example in your language. For a normal distribution, about 95% of the probability
+lies within 1.96 standard deviations of the mean. Use the observation variance to predict a reading, or the
+latent variance for the underlying height.
+
+```csharp
+double halfWidth = 1.96 * Math.Sqrt(observed);
+Console.WriteLine($"{mean - halfWidth:F2} to {mean + halfWidth:F2}"); // 1.10 to 7.40
+```
+
+```fsharp
+let halfWidth = 1.96 * sqrt observed
+printfn "%.2f to %.2f" (mean - halfWidth) (mean + halfWidth) // 1.10 to 7.40
+```
+
+This probability is for one reading at one input, given the data and fixed settings. Separate intervals at many
+inputs do not give the same guarantee for a whole curve. For the Student t predictions from `UnknownScale`, use
+`GetInterval` as shown [below](#read-a-predictive-interval).
 
 ### How uncertain is the change?
 
@@ -131,9 +172,9 @@ the two independent errors add two more units of variance. The variance of that 
 
 ### Reuse output buffers
 
-For repeated predictions, `PredictInto` writes just the means to one buffer and returns `void`.
-`PredictLatentInto` and `PredictObservationsInto` each fill two buffers. Sometimes rounding produces a slightly
-negative function variance. The model sets it to zero before adding any new measurement noise. Both methods
+For repeated predictions, `PredictInto` writes just the means to one buffer and returns `void`. The fixed model
+also has `PredictLatentInto` and `PredictObservationsInto`, which each fill two buffers. Rounding can produce a
+slightly negative function variance. The model sets it to zero before adding any new measurement noise. Both methods
 return the number of these corrections. The result objects from `PredictLatent`, `PredictObservations` and
 `PredictJointLatent` report this count in `ClampedVarianceCount`.
 
@@ -167,13 +208,15 @@ fails after prediction starts, discard the partial results.
 
 ## Add an uncertain trend
 
-A Gaussian process returns to its prior mean away from the data. If the responses follow a line, describe the line with
-a `LinearTrend`. You give a prior mean and a prior variance for the intercept and for one slope per feature. The kernel
-then describes only what is left around the line. The fit updates the coefficients, and every variance includes what is
-still unknown about them.
+With an exponential kernel alone, the covariance with every training row tends to zero far from the data.
+Predictions then approach the prior mean. A constant or linear kernel can carry information much farther. The
+straight-line model above keeps following the fitted line, even outside the training range.
 
-This example has three measurements at 10, 20 and 30 and little prior knowledge of the line. It predicts at 10.1, close
-to a measurement, and at 15, halfway between two.
+Use `LinearTrend` to describe a baseline and one slope per feature. The kernel then describes the variation around
+the trend. Predictions account for what the data tell you about the coefficients and what remains uncertain.
+
+Start a new example with three measurements at 10, 20 and 30 and little prior knowledge of the line. Predict at
+10.1, close to a measurement, and at 15, halfway between two.
 
 ```csharp
 using Axiotypic.MachineLearning.GaussianProcesses;
@@ -223,19 +266,19 @@ let values = line.PredictLatent(newSites)
   mean of 2 for rows with two features.
 - **Correlated coefficients.** Use `LinearTrend.Correlated` with a covariance matrix, for example the result of an
   earlier analysis.
-- **Finite variances only.** The prior must be a proper distribution. A very large variance has almost the same effect
-  as no prior knowledge. The likelihood still depends on it, so do not use the likelihood to compare models whose trends
-  have different priors.
+- **Finite variances only.** Choose variances that reflect plausible coefficient sizes. A very large variance
+  allows a wide range of coefficients and can make the fit numerically unstable. The marginal likelihood depends
+  on the entire prior, even when changing the variance barely affects a prediction.
 - **Units.** The coefficients refer to the features that the model is fitted to. After `Transforms.Standardize`, a slope
-  is the change for one standard deviation of its feature.
+  is the change in the trend for a one-standard-deviation increase in that feature.
 
 `model.Kernel` stays the kernel that you passed, and `model.Trend` holds the prior.
 
 ## Use different kernels for space and time
 
-Multiply a kernel in space by one in time, and give each its own columns with `OnColumns`. A measurement then informs
-another only if the two are close in both. The curve may be measured at any places and times. It does not need a complete
-grid.
+Multiply a spatial kernel by a time kernel and give each its own columns with `OnColumns`. In the example below,
+the covariance falls as either distance or elapsed time grows. Neither exponential has a sharp cutoff. You can
+use observations at irregular places and times.
 
 This example has three wells. One was not measured on day 2. It predicts that missing value, and the same well on day 4.
 
@@ -286,8 +329,9 @@ let level = wells.PredictLatent(wanted)
 ```
 
 The [kernel package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel)
-says which columns it rejects. A product assumes that the pattern in time has the same shape at every place. It cannot
-describe something that moves from one place to the next.
+explains the column rules. Here a distance of 5 and a time difference of 3 each multiply covariance by
+`exp(−1)`. Together they give `2 × exp(−2) ≈ 0.271`. The product assumes the same pattern of correlation over
+time at every location. It has no parameter for a time lag that changes with direction or distance.
 
 [Emulator](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/Emulator) uses such a product to stand
 in for a slow simulator. It checks the predictions at new settings and at new times, and then learns a growth rate from
@@ -295,19 +339,22 @@ measurements.
 
 ## Average over an unknown variance and length scale
 
-`GaussianProcessRegressors.Exact` treats its variances and length scale as known, so its intervals are too narrow when
-you had to guess them. `GaussianProcessRegressors.UnknownScale` allows for two unknowns:
+Intervals from `GaussianProcessRegressors.Exact` assume the kernel and noise settings you supplied. If you
+estimated these settings from a small sample, the intervals leave out that source of uncertainty.
+`GaussianProcessRegressors.UnknownScale` lets you describe two kinds of uncertainty.
 
-- **One overall variance.** You give the kernel and the noise as multiples of it, and a prior for it. The model averages
-  over every value of that variance exactly. The predictions become Student t distributions, which have wider tails than
-  the normal distribution.
-- **A choice between kernels.** You list a few, for example one per length scale, with a prior probability for each. The
-  training data then weight them. This is an average, not a search for the best one.
+- **One overall variance.** Supply a prior for a positive multiplier common to the kernel, the noise and any trend
+  covariance. Averaging over the multiplier gives Student t predictions for each kernel. Compared with a normal
+  distribution of the same location and scale, a Student t distribution puts more probability in the tails.
+- **A choice of kernels.** Supply one or more kernels, for example one per length scale. Give each a positive
+  weight. The fit updates the probabilities using the training responses and averages the predictions.
 
 This example has six measurements, as differences from a known average. It predicts at 4, between two measurements, and
 at 12, beyond the last one.
 
 ```csharp
+using System;
+using System.Linq;
 using Axiotypic.MachineLearning.GaussianProcesses;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.GaussianProcesses;
@@ -384,40 +431,95 @@ let share =
 // About 0.62, the probability that the value at 12 is above the value at 4.
 ```
 
-**What scales together.** The overall variance multiplies the kernel, the noise and the covariance of a trend's
-coefficients. So `relativeNoiseVariance: 0.1` always means noise with a tenth of the curve's variance, whatever that
-turns out to be. The prior mean of a trend does not scale. If you know the noise variance itself, this model does not
-suit it.
+### Read a predictive interval
 
-**The prior matters with few data.** This table changes the prior in the example, which has six measurements. The mean
-at 4 stays between -0.302 and -0.293. The width of the 90% interval changes much more.
+In the preceding example, the 90% interval at 4 runs from the 5th to the 95th percentile. About 5% of the
+predictive probability lies below the lower endpoint and 5% above the upper endpoint. Continue that example to
+find the median and the probability of a positive value at 4. Index 0 selects the first query.
 
-| Prior degrees of freedom | Prior scale | Width of the interval at 4 | Probability of length scale 10 |
-| ---: | ---: | ---: | ---: |
-| 4 | 0.25 | 1.81 | 0.07 |
-| 4 | 1 | 2.18 | 0.19 |
-| 4 | 4 | 2.94 | 0.49 |
-| 1 | 1 | 2.14 | 0.18 |
-| 100 | 1 | 2.23 | 0.20 |
+```csharp
+double median = curve.Quantile(query: 0, probability: 0.5);
+double aboveZero = 1 - curve.CumulativeProbability(query: 0, value: 0);
+Console.WriteLine($"Median {median:F3}, probability above zero {aboveZero:P1}");
+```
+
+```fsharp
+let median = curve.Quantile(query = 0, probability = 0.5)
+let aboveZero = 1. - curve.CumulativeProbability(query = 0, value = 0.)
+printfn "Median %.3f, probability above zero %.1f%%" median (100. * aboveZero)
+```
+
+The median is about −0.302. The probability of a value above zero is about 30.4%. `CumulativeProbability`
+includes equality, so subtracting it from one gives the probability of a strictly larger value. The method
+averages probabilities using the updated kernel weights. The median is the first value where this average
+reaches at least one half. Averaging the separate medians can give a different answer.
+
+### What scales together
+
+Write `v` for the common variance. At an input where the kernel diagonal is 1, the process around the trend
+has variance `v`. Then `relativeNoiseVariance: 0.1` gives noise variance `0.1 × v`, a tenth as much.
+If the diagonal is 2, the same noise is only one twentieth of the process variance. A linear kernel's diagonal
+can even vary with the input. The covariance of the trend coefficients also scales by `v`. Their means stay fixed.
+
+In `new VarianceScalePrior(4, 1)`, the 4 controls the weight of the prior and the 1 is its scale in variance units.
+For degrees of freedom `d > 2`, the prior mean of `v` is `scale × d / (d − 2)`, which here gives 2. Each training
+row adds one degree of freedom. The example therefore uses `4 + 6 = 10` degrees of freedom for each kernel.
+
+### Check the sensitivity to the prior
+
+This table changes the prior in the example, keeping the same six measurements. The mean at 4 changes little
+compared with the width of the 90% interval.
+
+| Prior degrees of freedom | Prior scale | Mean at 4 | 90% interval width at 4 | Probability of length scale 10 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 0.25 | -0.293 | 1.81 | 0.065 |
+| 4 | 1 | -0.299 | 2.18 | 0.192 |
+| 4 | 4 | -0.294 | 2.94 | 0.491 |
+| 1 | 1 | -0.297 | 2.14 | 0.181 |
+| 100 | 1 | -0.302 | 2.23 | 0.201 |
 
 Run your own model with a few priors before you rely on an interval. Also check the list of kernels. The average covers
-only the kernels that you list, and a longer list costs one exact fit each.
+only the kernels that you list, and each additional kernel costs one more exact fit.
 
-**Choose what to read.** `PredictLatent` and `PredictObservations` return a distribution for each query, with `Mean`,
-`Variance`, `CumulativeProbability`, `Quantile` and `GetInterval`. `PredictJointLatent` and `PredictJointObservations`
-return the covariance between queries and whole draws. Use a joint draw for any quantity that combines queries. For new
-measurements, call `PredictJointObservations` instead of adding noise to latent draws, because the noise shares the
-unknown variance.
+### Keep queries together in a draw
 
-**Without a variance.** The degrees of freedom are the prior's plus the number of training rows. With two or fewer, a
-Student t distribution has no finite variance. `Variance` is then infinite and `Covariance` throws
-`InvalidOperationException`. Quantiles and draws still work.
+For a change between two places, take both values from the same draw. In the example, `draws.Draw(i)[1]` and
+`draws.Draw(i)[0]` share the kernel at `averaged.Candidates[draws.Candidates[i]]` and the sampled variance
+`draws.VarianceScales[i]`. Pairing values from different draws would lose that dependence. The share of draws
+with a rise estimates its probability. With 10,000 independent draws and a share near 0.62, the standard error
+of that estimate is about `sqrt(0.62 × 0.38 / 10000) ≈ 0.005`, or half a percentage point. More draws reduce
+this simulation error. They leave the model's predictive uncertainty unchanged.
+
+Use `PredictJointObservations` for new measurements. Given the common variance, the measurement errors are
+independent. They share that variance with the underlying curve. Two readings at the same place can differ
+even though they share the same function value.
+
+### When a variance is infinite
+
+With two or fewer updated degrees of freedom, a Student t component with positive spread has infinite variance.
+If even one such component has positive posterior probability, the marginal `Variance` reports positive infinity.
+You can still use quantiles and draws. The joint `Covariance` property throws `InvalidOperationException` whenever
+the degrees of freedom are at most two.
+
+Suppose you have one noiseless reading of 2 at `x = 1` and a prior with 0.5 degrees of freedom. The updated
+degrees of freedom are 1.5. At the training input, the function value is known. Its variance is zero and
+every central latent interval is `[2, 2]`.
+
+If each kernel predicts a single value at a query, `Variance` measures how much those values differ, weighted
+by their posterior probabilities. Give `Kernels.Constant(1)` and `Kernels.Linear(1)` equal weight in the noiseless
+example. Both kernels fit the reading equally well. At `x = 2`, the constant function must still be 2, while the
+line through the origin must reach 4. Each value has probability one half. The mean is 3 and the variance is
+`0.5 × (2 − 3)² + 0.5 × (4 − 3)² = 1`. The 90% interval is `[2, 4]`.
 
 ## Cancel a prediction
 
-Pass a `CancellationToken` as the last argument to a prediction method on the fitted `ExactGaussianProcessModel` or
-`UnknownScaleGaussianProcessModel`. The base `RegressionModel` and a pipeline do not expose these overloads. The call
-runs on the calling thread. In C#, request cancellation after two seconds.
+The fixed model accepts a `CancellationToken` for means, marginal predictions, joint predictions and calls that
+write to buffers. On the unknown-scale model, only `PredictLatent`, `PredictObservations`, `PredictJointLatent`
+and `PredictJointObservations` accept a token. The inherited `Predict` and `PredictInto` methods and the pipeline
+prediction methods have no token parameter.
+
+Return to the straight-line example and its buffers. The call runs on the calling thread. The following code
+requests cancellation after two seconds.
 
 ```csharp
 using var stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -435,7 +537,7 @@ let predictWithTimeout () =
 predictWithTimeout () |> ignore
 ```
 
-Each exact fit checks the token between blocks of queries, between pairs in a joint prediction and during the
+Each exact model checks the token between blocks of queries, between pairs in a joint prediction and during the
 high-precision corrections that even one query can need. A kernel call or a linear solve in progress can finish
 before the next check. The timeout requests cancellation. It does not set a strict time limit.
 
@@ -452,16 +554,16 @@ and a retry can reuse training covariances that the canceled call finished compu
 
 ## What the model assumes
 
-- **Fixed parameters.** You choose the kernel and the noise variance. For a noise standard deviation of 0.5,
-  pass `noiseVariance: 0.25`. An exact fit keeps these settings fixed, and its variances assume you know them.
+- **Kernel and noise settings.** For a fixed model, choose a kernel and a noise variance. For a noise standard
+  deviation of 0.5, pass `noiseVariance: 0.25`. The variances assume you know these settings.
   [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes the uncertainty about the overall
   variance and a short list of kernels.
 - **A prior mean of zero, unless you add a trend.** Before seeing data, the expected function value is zero. With a
   squared exponential or exponential kernel alone, predictions tend back toward zero far from all training rows.
   [Add a trend](#add-an-uncertain-trend) for a known baseline or an uncertain line. A constant kernel models an
   uncertain offset with prior mean zero, as in the line example.
-- **Independent Gaussian noise.** Errors have mean zero and the same variance in every row. With zero noise, the
-  function must pass through the training points. Some data and kernels make such a fit impossible.
+- **Gaussian noise.** Given the variance, errors are independent with mean zero and the same variance in every row.
+  With zero noise, the function must pass through the training points. Some data and kernels make this impossible.
 - **Feature units.** Each squared exponential or exponential term uses one length scale across the columns that it
   uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
   fitting, or you can [give each kernel its own columns](#use-different-kernels-for-space-and-time).
@@ -500,8 +602,9 @@ let variance = pipeline.Model.PredictLatent(standardized).Variance[0]
 
 ## Training data and saving
 
-A fitted model holds a copy of every training row and response for as long as the model lives. It needs them to predict.
-Treat a model in memory as you treat the data that it was fitted to.
+A fitted model keeps the training features and responses for as long as the model lives. With a trend it stores
+the responses after subtracting the prior mean. An unknown-scale model keeps one fit per kernel. Treat a fitted
+model as you treat the training data.
 
 No file format covers the model yet. `Save` on a pipeline that holds one throws `NotSupportedException` and writes
 nothing. To predict in another program, keep the training data and the parameters there, and fit again.
@@ -534,7 +637,9 @@ of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/ch
 For a fixed number of features, factoring the full matrix takes time proportional to n³ and storage proportional
 to n². At 10,000 rows, one matrix of doubles takes about 763 MiB, and a fit needs two.
 `GaussianProcessRegressors.EstimateExactFitBytes` estimates the main arrays, excluding temporary calculations
-and the caller's data. A joint prediction for q queries needs a q × q covariance matrix and a q × n workspace.
+and the caller's data. A fixed model needs a q × q covariance matrix and a q × n workspace for q joint queries.
+An unknown-scale joint prediction keeps a q × q matrix per kernel. Sampling can add a factor of the same size
+for each kernel selected by a draw.
 
 With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and
 prediction can then require extra work at higher precision. The model can reuse high-precision training
@@ -546,7 +651,7 @@ matrix is singular to working precision, for example with a repeated row and no 
 positive noise too small to resolve relative to any training diagonal entry. With a linear kernel, those
 entries depend on the squared feature values, so changing units can affect the check.
 
-A result outside the range of a `double` throws `OverflowException`. Methods that report uncertainty need the
+An exact prediction outside the range of a `double` throws `OverflowException`. Methods that report uncertainty need the
 prior variances or covariances too. These can overflow even when the final answers are finite and a call to
 `Predict` alone succeeds.
 

@@ -8,14 +8,46 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>The joint prior for the coefficients that follows from priors for probabilities.</summary>
 /// <remarks>
 /// <para>
-/// Each profile x has a linear predictor xᵀβ, and the link turns it into a probability. Drawing the probabilities and
-/// solving for β gives a draw from this prior. The coefficients are correlated even though the probabilities are
-/// independent. The same probabilities give a different prior for each link.
+/// For each profile x, the link converts its success probability to the linear predictor xᵀβ. For example,
+/// the logit link gives the log odds. Draw a probability for each profile and solve the resulting equations
+/// for β to get a draw from this prior. Even independent probabilities can give correlated coefficients.
 /// </para>
 /// <para>
 /// Pass this to <see cref="Model.Coefficients(string, InducedPrior)"/> to use it in a model.
 /// </para>
 /// </remarks>
+/// <example>
+/// At x = 0 and x = 1, suppose the probabilities are 0.25 and 0.75. Their log odds are −ln(3) and ln(3).
+/// The intercept is the first log odds and the slope is the difference, 2 ln(3). <see cref="Solve"/> uses
+/// the supplied probabilities. <see cref="Model.Coefficients(string, InducedPrior)"/> uses their full priors.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.Statistics.Bayesian;
+/// using Axiotypic.Statistics.Distributions;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// var rows = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1]).Build();
+/// var profiles = ProfileProbabilityPrior.Create(rows, new BetaDistribution(1, 3), new BetaDistribution(3, 1));
+/// var prior = InducedPrior.Logit(profiles);
+/// var coefficients = prior.Solve([0.25, 0.75]);
+/// var model = new Model();
+/// var beta = model.Coefficients("beta", prior);
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+/// open Axiotypic.Statistics.Distributions
+/// open Axiotypic.Statistics.Modeling
+///
+/// let rows = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
+/// let priors = [| BetaDistribution(1., 3.); BetaDistribution(3., 1.) |]
+/// let profiles = ProfileProbabilityPrior.Create(rows, ReadOnlySpan priors)
+/// let prior = InducedPrior.Logit(profiles)
+/// let coefficients = prior.Solve(ReadOnlySpan [| 0.25; 0.75 |])
+/// let model = Model()
+/// let beta = model.Coefficients("beta", prior)
+/// </code>
+/// </example>
 public sealed class InducedPrior
 {
     private readonly double[] _alpha;
@@ -33,8 +65,9 @@ public sealed class InducedPrior
 
     /// <summary>Uses the log odds of each probability as its linear predictor.</summary>
     /// <remarks>
-    /// Let η be the linear predictor of a profile with a Beta(a, b) prior. The change of variables turns the density of the
-    /// probability into p^a (1 − p)^b / B(a, b), with p = 1 / (1 + exp(−η)). As a function of β this has the form of a
+    /// Let η be the log odds and p = 1 / (1 + exp(−η)). To get the density of η, multiply the Beta(a, b) density
+    /// of p by the derivative dp/dη = p(1 − p). This gives p^a (1 − p)^b / B(a, b), where B is the beta function
+    /// that normalizes the density. As a function of the coefficients this has the form of a
     /// binomial likelihood with a successes and b failures at that profile, where a and b can be fractions. Another link
     /// has another change of variables, so this shortcut is exact for log odds only.
     /// </remarks>
@@ -49,7 +82,7 @@ public sealed class InducedPrior
     /// <param name="probabilities">One probability per profile, in row order.</param>
     /// <returns>The coefficients, in the order of the design columns.</returns>
     /// <exception cref="ArgumentException">The number of probabilities differs from the number of profiles.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A probability is not between 0 and 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A probability is outside the open interval (0, 1).</exception>
     /// <exception cref="ArithmeticException">A coefficient is not finite.</exception>
     public double[] Solve(ReadOnlySpan<double> probabilities)
     {
