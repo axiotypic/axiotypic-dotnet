@@ -43,7 +43,7 @@ let ``opposite corners are forced to zero although every pair total is positive`
 let ``margins alone give the same cells`` () =
     let margins = [| corners.Project(a, b); corners.Project(a, c); corners.Project(b, c) |]
 
-    match SupportAnalysis.FindFromMargins([| a; b; c |], margins) with
+    match SupportAnalysis.Find(MarginProblem.Create([| a; b; c |], margins)) with
     | :? SupportResult.Found as found -> Assert.Equal<int>([| 0; 7 |], found.ForcedZeros.ToArray())
     | other -> failwith $"Expected a proof for every cell, not {other}"
 
@@ -52,7 +52,7 @@ let ``margins that contradict each other have a proof`` () =
     let rows = CountTable.Create([| a |], [| 2L; 1L |])
     let columns = CountTable.Create([| b |], [| 2L; 2L |])
 
-    match SupportAnalysis.FindFromMargins([| a; b |], [| rows; columns |]) with
+    match SupportAnalysis.Find(MarginProblem.Create([| a; b |], [| rows; columns |])) with
     | :? SupportResult.Infeasible as infeasible ->
         Assert.True((weighted infeasible.Contradiction).Sign < 0)
 

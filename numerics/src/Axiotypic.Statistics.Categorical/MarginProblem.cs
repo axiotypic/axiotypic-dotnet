@@ -173,8 +173,7 @@ public sealed class MarginProblem
     /// <summary>Gets the position, in the order of a margin, of the total that a cell belongs to.</summary>
     internal int Locate(int margin, int cell) => Locate(_layouts[margin], cell);
 
-    /// <summary>Gets that position from the stride in the full table and the number of levels of each axis of the margin.</summary>
-    internal static int Locate((int Stride, int Levels)[] layout, int cell)
+    private static int Locate((int Stride, int Levels)[] layout, int cell)
     {
         var index = 0;
         foreach (var (stride, levels) in layout)

@@ -73,8 +73,8 @@ public closed class SupportResult
         /// <summary>Gets the weights that prove the contradiction.</summary>
         /// <remarks>
         /// The weighted sum of the totals is negative. The same weights give no possible cell a negative sum, so every table
-        /// of nonnegative numbers would make it zero or more. To check this, skip each cell that the given support or the
-        /// support of a margin excludes. It is always zero, so its sum can be negative.
+        /// of nonnegative numbers would make it zero or more. To check this, skip each cell that
+        /// <see cref="MarginProblem.Support"/> excludes. It is always zero, so its sum can be negative.
         /// </remarks>
         public IReadOnlyList<MarginWeight> Contradiction { get; }
     }

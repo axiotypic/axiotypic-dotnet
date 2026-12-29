@@ -21,6 +21,10 @@ namespace Axiotypic.Statistics.Categorical;
 /// </remarks>
 public static class SupportAnalysis
 {
+    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // Here the type of the first argument separates the overloads.
+#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+
     /// <summary>Searches with the default limits.</summary>
     /// <param name="spec">The table and the model. An offset has no effect on the answer.</param>
     public static SupportResult Find(LogLinearSpec spec) => Find(spec, new SupportOptions());
@@ -35,35 +39,34 @@ public static class SupportAnalysis
     public static SupportResult Find(LogLinearSpec spec, SupportOptions options, CancellationToken cancellationToken = default) =>
         Find(spec, options, new IntegerSimplex(), cancellationToken);
 
-    /// <summary>Searches with the default limits when only the margins can exclude cells.</summary>
-    /// <param name="axes">The axes of the full table.</param>
-    /// <param name="margins">The totals over some of the axes.</param>
-    public static SupportResult FindFromMargins(TableAxis[] axes, CountTable[] margins) =>
-        FindFromMargins(axes, margins, null, new SupportOptions());
+    /// <summary>Searches with the default limits when only the margins of a table are known.</summary>
+    /// <param name="problem">The margins and the support of the full table. An offset has no effect on the answer.</param>
+    public static SupportResult Find(MarginProblem problem) => Find(problem, new SupportOptions());
 
     /// <summary>Finds which cells of a table can be positive when only some of its margins are known.</summary>
-    /// <param name="axes">The axes of the full table.</param>
-    /// <param name="margins">
-    /// The totals over some of the axes, such as those from <see cref="CountTable.Project"/>. The model has one term for
-    /// each of them. If the support of a margin excludes a total, every cell that the total counts is impossible.
+    /// <param name="problem">
+    /// The margins and the support of the full table. The model has one term for each margin. An offset has no effect on
+    /// the answer.
     /// </param>
-    /// <param name="support">The possible cells of the full table, or null if only the margins exclude cells.</param>
     /// <param name="options">The limits on the search.</param>
     /// <param name="cancellationToken">A token that can stop the search.</param>
     /// <returns>A proof for every cell, a proof that the margins contradict each other, or the reason why there is neither.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// This can explain why <see cref="Ipf"/> returned <see cref="MarginFitError.NotConverged"/>. If the result is
+    /// <see cref="SupportResult.Found"/>, a finite fit exists exactly when there is no forced zero. If it is
+    /// <see cref="SupportResult.Infeasible"/>, no table has these margins.
+    /// </para>
+    /// <para>
     /// The search allows fractions. It can find a table for margins that no table of whole counts has, so finding one does
     /// not prove that the margins came from real counts.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">
-    /// There are no axes or no margins, an axis occurs twice, a margin has an axis with another name or other keys than the
-    /// table, or the support has the wrong length.
-    /// </exception>
     /// <exception cref="OperationCanceledException">The token was canceled. No partial result is returned.</exception>
-    public static SupportResult FindFromMargins(TableAxis[] axes, CountTable[] margins, CellMask? support, SupportOptions options,
-        CancellationToken cancellationToken = default) =>
-        FindFromMargins(axes, margins, support, options, new IntegerSimplex(), cancellationToken);
+    public static SupportResult Find(MarginProblem problem, SupportOptions options, CancellationToken cancellationToken = default) =>
+        Find(problem, options, new IntegerSimplex(), cancellationToken);
+#pragma warning restore RS0026
 
     internal static SupportResult Find(LogLinearSpec spec, SupportOptions options, IFeasibilitySolver solver,
         CancellationToken cancellationToken)
@@ -89,158 +92,32 @@ public static class SupportAnalysis
         return Classify(equations, spec.Table.Counts.Length, cells, counts, options, solver, cancellationToken);
     }
 
-    internal static SupportResult FindFromMargins(TableAxis[] axes, CountTable[] margins, CellMask? support,
-        SupportOptions options, IFeasibilitySolver solver, CancellationToken cancellationToken)
+    internal static SupportResult Find(MarginProblem problem, SupportOptions options, IFeasibilitySolver solver,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(axes);
-        ArgumentNullException.ThrowIfNull(margins);
+        ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
         options.Validate();
-        axes = (TableAxis[])axes.Clone();
-        margins = (CountTable[])margins.Clone();
-        var places = Locate(axes, margins, cancellationToken);
 
-        // Find the size before allocating anything for it.
-        long size = 1;
-        foreach (var axis in axes)
-            size = size > long.MaxValue / axis.LevelCount ? long.MaxValue : size * axis.LevelCount;
-        if (support is not null && support.Length != size)
-            throw new ArgumentException($"Expected {size} cells, one for each cell of the full table.", nameof(support));
-
-        // The result has an entry for every cell, so an array must be able to hold the full table.
-        var limit = Math.Min(options.MaxCells, Array.MaxLength);
-        if (size > Array.MaxLength)
-            return NotStarted(SupportError.CellLimit, limit, size);
-        var masks = Masks(axes, margins, places);
-        var possible = support is null && masks.Length == 0 ? size : CountPossible((int)size, IsPossible, cancellationToken);
-        if (possible > limit)
-            return NotStarted(SupportError.CellLimit, limit, possible);
-
-        var bits = MarginEquations.AxisBits(axes);
-        var sets = Array.ConvertAll(margins, margin => margin.Axes.Aggregate(0u, (set, axis) => set | bits[places[axis.Name]]));
-        var bytes = SupportWorkspace.Estimate(size, possible,
-            sets.Zip(margins).DistinctBy(pair => pair.First).Select(pair => (long)pair.Second.Counts.Length), options.MaxConstraints);
+        if (problem.PossibleCells > options.MaxCells)
+            return NotStarted(SupportError.CellLimit, options.MaxCells, problem.PossibleCells);
+        var sets = MarginEquations.AxisSets(problem);
+        var bytes = SupportWorkspace.Estimate(problem.Support.Length, problem.PossibleCells,
+            sets.Zip(problem.Margins).DistinctBy(pair => pair.First).Select(pair => (long)pair.Second.Counts.Length),
+            options.MaxConstraints);
         if (bytes > options.MaxWorkspaceBytes)
             return NotStarted(SupportError.WorkspaceLimit, options.MaxWorkspaceBytes, bytes);
 
-        var cells = new int[possible];
-        for (int cell = 0, next = 0; cell < size; cell++)
+        var cells = new int[problem.PossibleCells];
+        for (int cell = 0, next = 0; next < cells.Length; cell++)
         {
-            if (IsPossible(cell))
+            if (problem.Support[cell])
                 cells[next++] = cell;
         }
 
-        var equations = MarginEquations.FromMargins(axes, cells, margins, places, sets, cancellationToken);
-        return Classify(equations, (int)size, cells, null, options, solver, cancellationToken);
-
-        // A lambda over the masks would allocate for each cell.
-        bool IsPossible(int cell)
-        {
-            if (support?[cell] == false)
-                return false;
-            foreach (var (mask, layout) in masks)
-            {
-                if (!mask[MarginProblem.Locate(layout, cell)])
-                    return false;
-            }
-
-            return true;
-        }
-    }
-
-    // Get the support of each margin that excludes a total, with the layout that finds the total of a cell.
-    private static (CellMask Support, (int Stride, int Levels)[] Layout)[] Masks(TableAxis[] axes, CountTable[] margins,
-        Dictionary<string, int> places)
-    {
-        var strides = new int[axes.Length];
-        var stride = 1;
-        for (var i = strides.Length - 1; i >= 0; i--)
-        {
-            strides[i] = stride;
-            stride *= axes[i].LevelCount;
-        }
-
-        return
-        [
-            .. margins.Where(margin => HasExclusion(margin.Support))
-                .Select(margin => (margin.Support, margin.Axes.Where(axis => axis.LevelCount > 1)
-                    .Select(axis => (strides[places[axis.Name]], axis.LevelCount)).ToArray())),
-        ];
-
-        static bool HasExclusion(CellMask support)
-        {
-            for (var total = 0; total < support.Length; total++)
-            {
-                if (!support[total])
-                    return true;
-            }
-
-            return false;
-        }
-    }
-
-    // Get the position of each axis by name, after checking that each margin has only axes of the table.
-    private static Dictionary<string, int> Locate(TableAxis[] axes, CountTable[] margins, CancellationToken cancellationToken)
-    {
-        if (axes.Length == 0)
-            throw new ArgumentException("Expected at least one axis.", nameof(axes));
-        if (margins.Length == 0)
-            throw new ArgumentException("Expected at least one margin.", nameof(margins));
-
-        var places = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < axes.Length; i++)
-        {
-            ArgumentNullException.ThrowIfNull(axes[i], nameof(axes));
-            if (!places.TryAdd(axes[i].Name, i))
-                throw new ArgumentException("Expected axes with distinct names.", nameof(axes));
-        }
-
-        for (var i = 0; i < margins.Length; i++)
-        {
-            if (margins[i] is null)
-                throw new ArgumentException($"Margin {i} is missing.", nameof(margins));
-            foreach (var axis in margins[i].Axes)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!places.TryGetValue(axis.Name, out var place))
-                    throw new ArgumentException($"Margin {i} has an axis that the table does not have.", nameof(margins));
-                RequireSameKeys(axes[place], axis, i, nameof(margins));
-            }
-        }
-
-        // Comparing keys runs the caller's code, which can take long.
-        cancellationToken.ThrowIfCancellationRequested();
-        return places;
-    }
-
-    // Generator combines two axes that have the same name and keys, and refuses the same name with other keys.
-    private static void RequireSameKeys(TableAxis axis, TableAxis other, int margin, string parameter)
-    {
-        if (axis == other)
-            return;
-
-        try
-        {
-            _ = Generator.Of(axis, other);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new ArgumentException($"Margin {margin} has an axis with other keys than the table.", parameter, exception);
-        }
-    }
-
-    private static long CountPossible(int size, Predicate<int> isPossible, CancellationToken cancellationToken)
-    {
-        var possible = 0L;
-        for (var cell = 0; cell < size; cell++)
-        {
-            if (cell % 65_536 == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-            possible += isPossible(cell) ? 1 : 0;
-        }
-
-        return possible;
+        var equations = MarginEquations.FromMargins(problem, cells, sets, cancellationToken);
+        return Classify(equations, problem.Support.Length, cells, null, options, solver, cancellationToken);
     }
 
     private static SupportResult.Indeterminate NotStarted(SupportError error, long limit, long requested) =>

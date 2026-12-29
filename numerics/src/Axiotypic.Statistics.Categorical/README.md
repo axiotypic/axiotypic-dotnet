@@ -490,7 +490,7 @@ A failure has no fitted counts. `Error` gives the reason.
   other when every pair agrees. Or the margins can force a cell to zero, so that no finite fit exists. In the last case
   the margin errors become small, but the smallest fitted count goes on falling. The fit is accepted only if the
   smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
-  For a small table, `SupportAnalysis.FindFromMargins` [shows which cause it is](#find-forced-zeros).
+  For a small table, `SupportAnalysis.Find` [shows which cause it is](#find-forced-zeros).
 - Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
 - `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
   divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
@@ -561,13 +561,13 @@ Two numbers that are not negative and add up to zero are both zero.
 - Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
   change, and the usual large-sample results need not hold.
 
-If you have only the margins, such as those in a published report, use `FindFromMargins`. Pass one table for each term
+If you have only the margins, such as those in a published report, pass a `MarginProblem` with one table for each term
 of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
 `Contradiction` has the weights that prove it. The search allows fractions, so it can find a table for margins that no
 table of counts has. Finding one does not show that the margins came from real counts. A margin that you pass twice adds
-nothing, unless its totals differ. A cell is `Inactive` if the mask that you pass, or that of a margin, excludes it.
+nothing, unless its totals differ. A cell is `Inactive` if `MarginProblem.Support` excludes it.
 
-This also explains a fit that `Ipf.Fit` left open with `NotConverged`. Pass the same axes, margins and support:
+`Ipf.Fit` takes the same `MarginProblem`. If it returned `NotConverged`, the search can explain why:
 
 - `Infeasible` means that no table has these margins.
 - `Found` with a forced zero means that no finite fit exists.

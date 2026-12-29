@@ -6,7 +6,7 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Why a support search could not settle every cell.</summary>
 public enum SupportError
 {
-    /// <summary>The table has more possible cells than the request, or an array, allows.</summary>
+    /// <summary>The table has more possible cells than the request allows.</summary>
     CellLimit,
     /// <summary>The margins give more independent equations than the request allows.</summary>
     ConstraintLimit,

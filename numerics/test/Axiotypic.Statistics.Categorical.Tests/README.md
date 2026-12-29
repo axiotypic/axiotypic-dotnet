@@ -297,10 +297,10 @@ To check larger tables, compare with [HiGHS](https://highs.dev), a separate solv
 and both found a contradiction in 628. The other eight reached the limit of 128 equations. In 1,296 problems a forced
 zero had no empty margin. A second run repeated some of the margins in 2,000 problems. It gave the same cells for 1,755
 and a contradiction for 244, and one reached the limit. In another run, `LogLinear.Fit` returned a regular fit for all
-4,910 tables without a forced zero, and `Separated` for all 5,617 tables with one. `Ipf.Fit` has only the margins, as
-`FindFromMargins` does. In 3,000 random problems with up to 27 cells, it returned a fit for all 2,040 without a forced
-zero, and none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded
-cells. Those runs are not part of the test suite.
+4,910 tables without a forced zero, and `Separated` for all 5,617 tables with one. `Ipf.Fit` and the search can take the
+same margins. In 3,000 random problems with up to 27 cells, it returned a fit for all 2,040 without a forced zero, and
+none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
+Those runs are not part of the test suite.
 
 ## Outstanding source comparisons
 

@@ -18,7 +18,7 @@ public sealed record SupportOptions
     /// <summary>Default budget for the estimated storage of the search, in bytes.</summary>
     public const long DefaultMaxWorkspaceBytes = 256L * 1024 * 1024;
 
-    /// <summary>Gets the largest number of possible cells to accept. The length of an array also limits it.</summary>
+    /// <summary>Gets the largest number of possible cells to accept.</summary>
     public int MaxCells { get; init; } = DefaultMaxCells;
 
     /// <summary>Gets the largest number of independent equations to accept.</summary>
