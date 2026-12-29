@@ -47,7 +47,7 @@ public static partial class PermutationTest
     {
         ArgumentNullException.ThrowIfNull(rng);
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
-        return RunPearson(x, y, iterations, alternative, rng);
+        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts(x.Length, iterations), rng);
     }
 
     /// <inheritdoc cref="PearsonPairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, int, IRandomSource, AlternativeHypothesis)"/>
@@ -135,7 +135,8 @@ public static partial class PermutationTest
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
-        return RunPearson(x, y, iterations, alternative, null, seed, maxDegreeOfParallelism, progress, cancellationToken);
+        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts(x.Length, iterations), null,
+            seed, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="PearsonPairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, int, ulong, int, AlternativeHypothesis,
@@ -227,9 +228,15 @@ public static partial class PermutationTest
         Stats.ValidatePairs(xLength, yLength);
     }
 
-    private static PermutationTestResult RunPearson<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, int iterations,
-        AlternativeHypothesis alternative, IRandomSource? rng, ulong seed = 0, int maxDegreeOfParallelism = 1,
-        ResamplingProgress? progress = null, CancellationToken cancellationToken = default)
+    // Reducing a large sample for a few draws can cost more than the products save. An exhaustive
+    // test with so few orders has at most four pairs to convert. See the resampling benchmarks.
+    internal static bool ShouldReduceProducts(int length, int iterations) =>
+        iterations >= 64 || PairingCount(length, iterations).HasValue;
+
+    // The benchmarks can run the same assignments with the original, unrestricted arithmetic.
+    internal static PermutationTestResult RunPearson<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, int iterations,
+        AlternativeHypothesis alternative, bool tryReduce, IRandomSource? rng, ulong seed = 0,
+        int maxDegreeOfParallelism = 1, ResamplingProgress? progress = null, CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
         var correlation = Stats.PearsonCorrelation<T, T, double>(x, y);
@@ -241,6 +248,19 @@ public static partial class PermutationTest
 
         // Permuting y fixes both means and both sums of squared deviations. Only the sum of products changes.
         // Pairings compares the sign of that change with zero, so only equal sums tie.
+        BigInteger[]? left = null;
+        BigInteger[]? right = null;
+        if (tryReduce)
+        {
+            left = WholeUnits(x);
+            right = WholeUnits(y);
+            if (TryReduceProducts(left, right, out var u, out var v))
+            {
+                var original = SumProducts(u, v);
+                return Run<ulong>(u, v, (a, b) => SumProducts(a, b).CompareTo(original));
+            }
+        }
+
         if (typeof(T) == typeof(double))
         {
             var first = SpanViews.As<T, double>(x);
@@ -257,8 +277,8 @@ public static partial class PermutationTest
 
         // Convert once, before shuffling. Each sample can use its own unit because the product of the two
         // scales is positive and the same for every order. Even a single product can exceed the input type.
-        var left = WholeUnits(x);
-        var right = WholeUnits(y);
+        left ??= WholeUnits(x);
+        right ??= WholeUnits(y);
         var observed = SumProducts(left, right);
         return Run<BigInteger>(left, right, (a, b) => SumProducts(a, b).CompareTo(observed));
 
@@ -273,7 +293,7 @@ public static partial class PermutationTest
         }
     }
 
-    private static BigInteger[] WholeUnits<T>(ReadOnlySpan<T> sample)
+    internal static BigInteger[] WholeUnits<T>(ReadOnlySpan<T> sample)
         where T : struct, INumberBase<T>
     {
         var units = new ExactUnits<T>(sample);
@@ -284,6 +304,57 @@ public static partial class PermutationTest
         }
 
         return counts;
+    }
+
+    // Subtracting a constant from either sample adds the same constant to every sum of products.
+    // Dividing all the differences by a common positive divisor preserves both order and equality.
+    internal static bool TryReduceProducts(BigInteger[] x, BigInteger[] y, out ulong[] left, out ulong[] right)
+    {
+        left = [];
+        right = [];
+        var a = Scale(x);
+        var b = Scale(y);
+        if (a.Range > ulong.MaxValue || b.Range > ulong.MaxValue
+            || a.Range * b.Range * x.Length > (BigInteger)UInt128.MaxValue)
+        {
+            return false;
+        }
+
+        left = Array.ConvertAll(x, value => (ulong)((value - a.Min) / a.Step));
+        right = Array.ConvertAll(y, value => (ulong)((value - b.Min) / b.Step));
+        return true;
+
+        static (BigInteger Min, BigInteger Step, BigInteger Range) Scale(BigInteger[] values)
+        {
+            var min = values[0];
+            var max = min;
+            var step = BigInteger.Zero;
+            foreach (var value in values)
+            {
+                min = BigInteger.Min(min, value);
+                max = BigInteger.Max(max, value);
+                if (!step.IsOne)
+                {
+                    // A divisor of every difference from the first value also divides each difference from min.
+                    step = BigInteger.GreatestCommonDivisor(step, value - values[0]);
+                }
+            }
+
+            // A finite correlation rules out a constant sample.
+            return (min, step, (max - min) / step);
+        }
+    }
+
+    private static UInt128 SumProducts(ReadOnlySpan<ulong> x, ReadOnlySpan<ulong> y)
+    {
+        // All terms are nonnegative. The bound in TryReduceProducts covers every partial sum in every order.
+        UInt128 sum = 0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            sum += Math.BigMul(x[i], y[i]);
+        }
+
+        return sum;
     }
 
     private static BigInteger SumProducts(ReadOnlySpan<BigInteger> x, ReadOnlySpan<BigInteger> y)

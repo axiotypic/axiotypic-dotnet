@@ -135,6 +135,61 @@ public sealed class PearsonPairingsTests
         }
     }
 
+    [Fact]
+    public void TheBoundCoversEveryOrderAndRejectsTheFirstSumOutsideUInt128()
+    {
+        // Four times (2^63)^2 is one more than UInt128.MaxValue. The repeated values give real ties.
+        BigInteger limit = BigInteger.One << 63;
+        BigInteger[] below = [0, 1, 1, limit - 1];
+        BigInteger[] above = [0, 1, 1, limit];
+        Assert.True(PermutationTest.TryReduceProducts(below, below, out _, out _));
+        Assert.False(PermutationTest.TryReduceProducts(above, above, out _, out _));
+
+        // One count can exceed 64 bits even when every possible sum fits in 128 bits.
+        BigInteger[] wide = [0, 1, 1, BigInteger.One << 64];
+        BigInteger[] small = [0, 1, 1, 2];
+        Assert.False(PermutationTest.TryReduceProducts(wide, small, out _, out _));
+        Assert.False(PermutationTest.TryReduceProducts(small, wide, out _, out _));
+    }
+
+    [Fact]
+    public void EachSampleCanHaveItsOwnOffsetAndStep()
+    {
+        var offset = BigInteger.One << 200;
+        var step = BigInteger.Pow(10, 28);
+        BigInteger[] x = [-offset, 0, offset, 0];
+        BigInteger[] y = [offset + step, offset, offset + 3 * step, offset + step];
+        Assert.True(PermutationTest.TryReduceProducts(x, y, out var a, out var b));
+        Assert.Equal([0UL, 1, 2, 1], a);
+        Assert.Equal([1UL, 0, 3, 1], b);
+    }
+
+    [Fact]
+    public void WideProductsDistinguishATrueTieFromAnUnderflowingDifference()
+    {
+        // Swapping zero and epsilon reduces the sum by epsilon squared. The two epsilons can exchange places.
+        double[] x = [0, double.Epsilon, double.Epsilon, 1, 2, 3];
+        var units = PermutationTest.WholeUnits<double>(x);
+        Assert.False(PermutationTest.TryReduceProducts(units, units, out _, out _));
+        Assert.Equal((718, 2, 0), Enumerate(x, x));
+        var test = PermutationTest.PearsonPairings(x, x, 720, new Philox(42), Greater);
+        Assert.Equal(2.0 / 720, test.PValue);
+        Assert.Equal(test, PermutationTest.PearsonPairings(x, x, 720, 42, 3, Greater, Token));
+    }
+
+    [Fact]
+    public void ShortSampledTestsSkipConversionButExhaustiveTestsCanUseIt()
+    {
+        Assert.False(PermutationTest.ShouldReduceProducts(128, 63));
+        Assert.True(PermutationTest.ShouldReduceProducts(128, 64));
+        Assert.True(PermutationTest.ShouldReduceProducts(3, 6));
+
+        foreach (var budget in new[] { 63, 64 })
+        {
+            CheckAssignments<double>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, Greater);
+        }
+    }
+
     [Theory]
     [InlineData(719, Greater)]
     [InlineData(719, Less)]
@@ -145,8 +200,13 @@ public sealed class PearsonPairingsTests
         CheckAssignments<double>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, alternative);
         CheckAssignments<int>([int.MinValue, -2, 0, 1, 1, int.MaxValue],
             [0, int.MaxValue, 3, int.MinValue, 2, 1], budget, alternative);
-        CheckAssignments<long>([long.MinValue, -2, 0, 1, 1, long.MaxValue],
-            [0, long.MaxValue, 3, long.MinValue, 2, 1], budget, alternative);
+        const long high = 9007199254740992L;
+        CheckAssignments<long>([high, high + 1, high + 2, high + 3, high + 4, high + 5],
+            [-2, 1, 2, 1, 4, 5], budget, alternative);
+        CheckAssignments<long>([long.MinValue, long.MinValue + 1, -1, 0, long.MaxValue, long.MaxValue],
+            [long.MaxValue, 2, 1, 0, long.MaxValue, long.MinValue], budget, alternative);
+        CheckAssignments<decimal>([-0.001m, 0.012m, 0m, 0.01m, 0.010m, 0.025m],
+            [7.5m, 6.5m, -1m, 0m, 0.5m, -0.5m], budget, alternative);
         CheckAssignments<decimal>([decimal.MinValue, -0.1m, 0.01m, 0.010m, 1e-28m, decimal.MaxValue],
             [0m, decimal.MaxValue, 3.25m, decimal.MinValue, 2m, -1e-28m], budget, alternative);
     }

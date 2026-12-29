@@ -113,3 +113,138 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
     --iterationTime 150 --unrollFactor 1 --affinity 12288 `
     --artifacts BenchmarkDotNet.Artifacts/StatisticalResampling
 ```
+
+## Exact Pearson permutation tests
+
+[`PearsonPairings`](../Statistical-resampling.md#test-pearson-correlation) tries a 128-bit sum for exhaustive
+tests and for tests with at least 64 random draws. It first checks whether every possible sum fits. If the check
+fails, the test uses the original exact calculation for every order. The generic callback test stays the same.
+
+For 999 draws of 128 pairs, the change cut the time from 1.86 to 1.03 ms for uniform doubles, from 14.71 to
+0.98 ms for integers near 2⁵³ and from 13.99 to 1.06 ms for decimal scores. The decimal test allocated
+197,242 bytes per call, down from 12,468,336. The 720 orders of six distinct scores with a large last score
+took about 30 µs instead of 204 to 209 µs. The exact upper count stayed at one.
+
+### Why the comparison is exact
+
+Reordering the second sample leaves both means and both sums of squared deviations fixed. For nonconstant
+finite samples the larger sum of paired products therefore gives the larger Pearson correlation.
+The [calculation](../src/Axiotypic.Statistics/PermutationTest.Pearson.cs) expresses each sample in whole units
+that preserve every digit or bit. It subtracts that sample's minimum, then divides by the greatest common
+divisor of the differences. Both operations preserve all ties.
+
+To see why, write the original values as `x = a + s*u` and `y = b + t*v`. The steps `s` and `t` are positive.
+In the sum of products, `n*a*b + a*t*sum(v) + b*s*sum(u)` is the same for every order. Only
+`s*t*sum(u*v)` changes. Comparing the sums of the integer products gives the same order as comparing the
+original sums. The test reports the coefficient on the original inputs.
+
+Let `U` and `V` be the largest reduced counts. The test checks with `BigInteger` that each fits in `ulong` and
+that `n*U*V` fits in `UInt128`. All terms are nonnegative, so this bounds every partial sum in every order.
+The test multiplies into 128 bits and compares the sums directly. A tie needs no further calculation.
+The bound can reject inputs whose actual sums would fit. The original code handles them exactly with
+`ExactDotProduct` for doubles and `BigInteger` for the other types.
+
+### How to read the tables
+
+Each timing cell gives median microseconds and managed bytes per upper-tail call. **Callback** passes
+`Stats.PearsonCorrelation<T, T, double>` to `Pairings`. **Original** uses the exact calculation before the change.
+**Trial** includes the cost of reducing the samples and checking the bound. The last column shows what the
+public method used.
+
+- `128` uses the trial with 128-bit sums.
+- `wide` uses the trial with a failed range check and the original calculation.
+- `short` uses the original calculation. The trial column shows what trying the conversion would have cost.
+
+L and U count orders in the inclusive lower and upper tails. T counts ties, so `T = L + U - orders`.
+The two exact methods agreed on all three counts, the observed coefficient and all three p-values for every
+row with one and three workers. At zero correlation the callback counted one tie and 355 orders in the
+upper tail. The exact calculation counted 12 ties and 366 orders in that tail.
+
+### Exhaustive tests
+
+The budget equals the number of orders. The first six rows use 720, the limits row uses 120 and the remaining
+rows use six. No test here draws random numbers.
+
+- The first four rows pair `[0, 1, 2, 3, 4, M]` with itself. The row gives `M`. The repeated row changes 2 to 1
+  at `M = 1,000,000,000`. The zero row pairs `[0, 1, 2, 3, 4, 10]` with `[4, 1, 0, 3, 5, 2]`.
+- The limits row pairs `[-h, h, 0, e, -e]` with `[h, h, e, -e, 0]`, where `h = double.MaxValue` and
+  `e = double.Epsilon`.
+- The tenths rows pair `[0, 1, 2]` with `[1, 3, 2]`. The fractions rows use `[0.1, 0.30, 0.2]` for the second sample.
+  The adjacent integers start at 2⁵³. Both samples contain the same three consecutive integers.
+  Converting them to `double` in the rounded row merges the first two.
+
+| Inputs | Exact L/T/U | Callback L/U | Callback µs / B | Original µs / B | Trial µs / B | Used |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| double 100,000 | 720/1/1 | 720/1 | 61.61 / 832 | 207.22 / 110,456 | 30.66 / 1,608 | 128 |
+| double 1,000,000 | 720/1/1 | 720/120 | 60.09 / 4,032 | 208.79 / 110,456 | 30.40 / 1,608 | 128 |
+| double 10,000,000 | 720/1/1 | 720/120 | 60.37 / 4,000 | 204.25 / 114,680 | 30.05 / 1,608 | 128 |
+| double 1,000,000,000 | 720/1/1 | 720/120 | 59.87 / 832 | 203.53 / 115,064 | 30.39 / 1,608 | 128 |
+| double repeated | 720/2/2 | 720/120 | 59.39 / 832 | 204.30 / 115,016 | 30.01 / 1,608 | 128 |
+| double zero | 366/12/366 | 366/355 | 60.15 / 832 | 196.33 / 98,568 | 30.66 / 1,544 | 128 |
+| double limits | 60/8/68 | 84/84 | 8.60 / 808 | 88.35 / 163,584 | 90.64 / 168,864 | wide |
+| int tenths | 5/2/3 | 5/3 | 0.54 / 736 | 0.89 / 1,120 | 0.55 / 1,328 | 128 |
+| long tenths | 5/2/3 | 5/3 | 0.53 / 760 | 1.68 / 1,120 | 0.57 / 1,328 | 128 |
+| decimal tenths | 5/2/3 | 5/3 | 0.88 / 832 | 4.12 / 3,136 | 2.34 / 2,288 | 128 |
+| decimal fractions | 5/2/3 | 5/3 | 0.93 / 832 | 4.17 / 3,136 | 2.47 / 2,288 | 128 |
+| double fractions | 5/1/2 | 5/3 | 0.44 / 760 | 1.89 / 1,912 | 1.05 / 1,840 | 128 |
+| long adjacent | 6/1/1 | 6/1 | 0.64 / 760 | 3.51 / 3,232 | 1.13 / 1,520 | 128 |
+| double rounded | 6/2/2 | 6/2 | 0.52 / 760 | 1.91 / 1,808 | 1.13 / 1,520 | 128 |
+
+### Sampled tests
+
+Each sample has 128 observations. The first nine rows use 999 draws. The last four repeat the uniform case
+with the stated budget. Counts exclude the extra observation that adds one to each numerator and denominator
+when the test calculates a sampled p-value.
+
+- PCG64-DXSM with seed 438 fills both uniform samples in turn. The offset adds 10¹². The near-zero case
+  pairs the numbers from −63.5 to 63.5 in steps of one with their squares and adds 1/1024 to the first square.
+- For a uniform value `z`, binary uses `floor(2*z)` and scores use `floor(2000*z) - 1000`.
+  The long offset adds 2⁵³ to each score. Decimal scores divide each score by 1,000.
+- The long limits row replaces the first two scores of the first sample with the smallest and largest `long`
+  and pairs this sample with itself. The mixed decimal row replaces the first decimal score with `1e-28m`.
+
+| Inputs | Exact L/T/U | Callback L/U | Callback µs / B | Original µs / B | Trial µs / B | Used |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| double uniform | 769/0/230 | 769/230 | 1,481.19 / 139,624 | 1,855.08 / 283,898 | 1,030.80 / 189,674 | 128 |
+| double offset | 769/0/230 | 769/230 | 1,484.97 / 139,624 | 1,835.60 / 267,898 | 1,006.80 / 154,458 | 128 |
+| double near zero | 533/0/466 | 533/466 | 1,477.72 / 139,634 | 1,861.71 / 313,826 | 1,029.36 / 188,818 | 128 |
+| int binary | 495/129/633 | 495/633 | 2,887.47 / 138,088 | 1,614.53 / 146,994 | 968.58 / 146,192 | 128 |
+| int scores | 769/0/230 | 769/230 | 2,905.94 / 138,088 | 1,616.19 / 146,984 | 972.14 / 146,202 | 128 |
+| long offset | 769/0/230 | 769/230 | 3,406.06 / 139,624 | 14,712.88 / 10,405,836 | 981.24 / 154,394 | 128 |
+| decimal scores | 769/0/230 | 769/230 | 6,358.57 / 142,696 | 13,991.00 / 12,468,336 | 1,062.13 / 197,242 | 128 |
+| long limits | 999/0/0 | 999/0 | 2,947.99 / 139,624 | 8,956.02 / 5,428,692 | 9,016.55 / 5,429,188 | wide |
+| decimal mixed | 761/0/238 | 761/238 | 6,398.89 / 142,696 | 13,898.60 / 12,452,240 | 13,901.38 / 12,462,672 | wide |
+| double 4 draws | 3/0/1 | 3/1 | 5.58 / 4,304 | 9.01 / 5,288 | 46.22 / 54,346 | short |
+| double 16 draws | 13/0/3 | 13/3 | 19.71 / 5,936 | 27.69 / 8,648 | 54.39 / 55,978 | short |
+| double 32 draws | 24/0/8 | 24/8 | 38.83 / 8,112 | 52.72 / 13,128 | 65.90 / 58,154 | short |
+| double 64 draws | 51/0/13 | 51/13 | 76.90 / 12,464 | 102.41 / 22,089 | 87.51 / 62,506 | 128 |
+
+At 32 draws the trial took 65.90 µs against 52.72 µs for the original. At 64 draws it took 87.51 µs against
+102.41 µs, though it still allocated more. This is why the test skips conversion below 64 random draws.
+That cutoff is a timing choice. It cannot change the result. The six-order exhaustive tests benefited from
+conversion because each sample had only three values.
+
+Across the tables, 21 inputs used 128-bit sums. Three of the 24 inputs checked needed wider arithmetic,
+covering 2,118 of the 13,537 orders checked. For these rows, checking the range added up to 2.6% to elapsed
+time in this run. The three short tests skipped the check. These frequencies describe the chosen examples.
+
+### Repeat the Pearson measurements
+
+Run the [comparison](Axiotypic.Numerics.Benchmarks/PearsonPairingsComparison.cs) from the repository root.
+
+```shell
+dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --pearson-pairings
+```
+
+The tables show a single Release JIT process on a 16-core Apple M3 Max with 48 GiB of memory, macOS 27.3.1,
+.NET 11.0.1 Arm64 and SDK 11.0.101. Tiered compilation, dynamic PGO and ReadyToRun used their defaults.
+The timed calls use one worker on the calling thread. Every call starts with seed 729. Each sampled order
+has its own Philox stream, so all methods get the same assignments. The check outside the timer also runs
+both exact methods with three workers. A mismatch stops the run.
+
+The comparison excludes process startup, input generation, correctness checks and warmup. It includes the
+coefficient, arithmetic setup, shuffles or enumeration and counting. Each method warms up for at least 150 ms.
+During warmup the batch size doubles when a batch takes less than 30 ms. Nine measured rounds rotate which
+method goes first. The comparison divides the median batch time and median bytes allocated on that thread
+by the calls per batch. Machine load can affect the times. A separate run gave the same counts and also found
+the trial slower at 32 draws and faster at 64. These measurements cover one processor and runtime.
