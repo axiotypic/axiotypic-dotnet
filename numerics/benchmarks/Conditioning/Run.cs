@@ -9,6 +9,9 @@
 #:include ../../src/Axiotypic.Numerics/Conditioning/GaussianConditioning.cs
 #:include ../../src/Axiotypic.Numerics/Conditioning/GaussianConditioning.InnovationFactor.cs
 #:include ../../src/Axiotypic.Numerics/Conditioning/GaussianConditioning.Validation.cs
+#:include ../../src/Axiotypic.Numerics/Conditioning/GaussianConditioningResult.cs
+#:include ../../src/Axiotypic.Numerics/Conditioning/GaussianConditioningStatus.cs
+#:include ../../src/Axiotypic.Numerics/Conditioning/GaussianCovarianceResult.cs
 #:include ../../src/Axiotypic.Statistics.Forecasting/Forecast.cs
 #:include ../../src/Axiotypic.Statistics.Forecasting/Forecaster.cs
 #:include ../../src/Axiotypic.Statistics.Forecasting/ForecastModel.cs

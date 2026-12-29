@@ -46,7 +46,7 @@ internal static class Checks
     private static void HandResults()
     {
         var two = GaussianConditioning.Linear([0, 0], View([4, 1, 1, 2], 2), View([1, 0], 1), [0],
-            View([1], 1), [5]).Update!;
+            View([1], 1), [5]);
         Near(5, two.Residual[0], 0);
         Near(4, two.Mean[0], Small);
         Near(1, two.Mean[1], Small);
@@ -56,7 +56,7 @@ internal static class Checks
         Near(-4.223657489421723, two.LogDensity, Small);
 
         var block = GaussianConditioning.Linear([1], View([1], 1), View([1, 1], 2), [1, -1], View([4, 1, 1, 3], 2),
-            [3, -1]).Update!;
+            [3, -1]);
         Near(15.0 / 16, block.Mean[0], Small);
         Near(11.0 / 16, block.Covariance[0, 0], Small);
         Near(-3.630421427529236, block.LogDensity, Small);

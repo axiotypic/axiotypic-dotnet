@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics.LinearAlgebra;
 using MatrixView = System.Numerics.Tensors.ReadOnlyTensorSpan<double>;
-using Status = Axiotypic.Numerics.Conditioning.ConditioningStatus;
+using Status = Axiotypic.Numerics.Conditioning.GaussianConditioningStatus;
 
 namespace Axiotypic.Numerics.Conditioning;
 
@@ -19,17 +19,16 @@ internal enum Stage
 }
 
 // The study compiles the library's source, so this part can call its private methods.
-internal static partial class GaussianConditioning
+public static partial class GaussianConditioning
 {
-    // Repeats the linear path of Prepare as far as one stage. A stage overwrites the numbers of the one before, so
+    // Repeats LinearCovariance as far as one stage. A stage overwrites the numbers of the one before, so
     // its cost is the difference between two calls. The result escapes, or the JIT could keep it off the heap.
     internal static object? RunThrough(Stage last, in MatrixView prior, in MatrixView design, in MatrixView noise)
     {
-        if (!ValidShapes(prior, design, noise, linear: true) || !ValidEntries(prior, symmetric: true)
-            || !ValidEntries(noise, symmetric: true) || !ValidEntries(design, symmetric: false)
-            || CheckCovariance(prior) != Status.Success || CheckCovariance(noise) != Status.Success)
+        _ = CheckLinear(prior, design, noise);
+        if (CheckCovariance(prior) != Status.Success || CheckCovariance(noise) != Status.Success)
         {
-            throw new InvalidOperationException("The inputs must be valid.");
+            throw new InvalidOperationException("The covariances must be valid.");
         }
 
         if (last == Stage.Validation)

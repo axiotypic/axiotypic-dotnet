@@ -31,7 +31,6 @@
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.AutomaticDifferentiation" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.Benchmarks" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Plot" />
     <InternalsVisibleTo Include="Axiotypic.Statistics" />

@@ -74,25 +74,19 @@ internal sealed class ConditioningSequence
             }
 
             predicted?.Invoke(mean, covariance, _readings[i]);
-            ConditioningStatus status;
+            // The results throw if the update failed. They are read-only, so copy them for the next period to change.
             if (covarianceOnly)
             {
-                (status, covariance) = GaussianConditioning.LinearCovariance(covariance.AsTensorSpan(), design, noise);
+                GaussianConditioning.LinearCovariance(covariance.AsTensorSpan(), design, noise)
+                    .Covariance.CopyTo(covariance.AsTensorSpan());
             }
             else
             {
-                (status, var update) = GaussianConditioning.Linear(mean, covariance.AsTensorSpan(), design, [0], noise,
+                var update = GaussianConditioning.Linear(mean, covariance.AsTensorSpan(), design, [0], noise,
                     [_readings[i]]);
-                if (update is not null)
-                {
-                    (mean, covariance) = (update.Mean, update.Covariance);
-                    density += update.LogDensity;
-                }
-            }
-
-            if (status != ConditioningStatus.Success)
-            {
-                throw new InvalidOperationException($"Conditioning failed in period {i} ({status}).");
+                update.Mean.CopyTo(mean);
+                update.Covariance.CopyTo(covariance.AsTensorSpan());
+                density += update.LogDensity;
             }
         }
 

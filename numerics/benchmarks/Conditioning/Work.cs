@@ -82,7 +82,7 @@ internal static class Works
                 foreach (var (mean, prior, reading) in inputs)
                 {
                     last = GaussianConditioning.Linear(mean, prior.AsTensorSpan(), View(design), [0], View(noise),
-                        [reading]).Update;
+                        [reading]);
                 }
 
                 return last;
@@ -119,7 +119,7 @@ internal static class Works
         {
             var (mean, prior, reading) = inputs[i];
             var update = GaussianConditioning.Linear(mean, prior.AsTensorSpan(), View(design), [0], View(noise),
-                [reading]).Update!;
+                [reading]);
             BenchmarkCheck.Near(update.LogDensity, densities[i].LogDensity(), tolerance: 0);
             var posterior = GaussianConditioning.Posterior(prior.AsTensorSpan(), View(design), View(noise));
             for (var j = 0; j < states * states; j++)
@@ -292,11 +292,11 @@ internal sealed class ScalarUpdates
         return sum;
     }
 
-    private static GaussianUpdate Condition((double[] Prior, double[] Noise, double Residual) input)
+    private static GaussianConditioningResult Condition((double[] Prior, double[] Noise, double Residual) input)
     {
         ReadOnlySpan<double> loading = [1.0];
         return GaussianConditioning.Linear([0.0], new ReadOnlyTensorSpan<double>(input.Prior, [1, 1]),
             new ReadOnlyTensorSpan<double>(loading, [1, 1]), [0], new ReadOnlyTensorSpan<double>(input.Noise, [1, 1]),
-            [input.Residual]).Update ?? throw new InvalidOperationException("A recorded update failed.");
+            [input.Residual]);
     }
 }
