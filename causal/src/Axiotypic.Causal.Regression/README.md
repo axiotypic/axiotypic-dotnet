@@ -1,11 +1,18 @@
 # Estimate causal differences with regression
 
-`Axiotypic.Causal.Regression` fits a [checked outcome comparison](../Axiotypic.Causal.Modeling/README.md).
+`Axiotypic.Causal.Regression` fits a [checked outcome comparison][modeling].
 Use logistic regression for a probability or [least squares for an exam score](#estimate-a-difference-in-exam-scores).
-The library is in development and has no package yet.
+
+```shell
+dotnet add package Axiotypic.Causal.Regression
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
 
 How much would the chance of passing change if all 200 students received tutoring compared with none?
-In this [synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md),
+In this [synthetic example][reference],
 prior attainment affects both tutoring and passing. The model lets the effect of tutoring vary with prior attainment.
 
 | Prior attainment | Passed without tutoring | Passed with tutoring |
@@ -17,7 +24,7 @@ Most tutored students have lower prior attainment. Most students without tutorin
 `FitGlm` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
 paired differences across all 200 students. The treatment coefficient alone describes a conditional log odds ratio.
 
-[Run the TutoringEffect sample](../../samples/TutoringEffect/README.md) in C# or F# to check the estimate and its interval.
+[Run the TutoringEffect sample][sample] in C# or F# to check the estimate and its interval.
 
 ## C#
 
@@ -115,10 +122,9 @@ Each prior attainment group contributes 100 students, so the two changes, 0.20 a
 in `Lower` and `Upper`. The normal approximation assumes independent students and fixed target weights.
 Its limits can extend beyond the range of possible differences.
 
-For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The
-[delta method](../../../docs/causal-modeling.md#uncertainty-in-the-two-fits) averages the paired differences of these
-derivatives. Using that average in `Contrast.Linear` accounts for covariance between predictions. The contrast gives
-the standard error. The probability difference gives the center of the interval.
+For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The [delta method][uncertainty] averages the
+paired differences of these derivatives. Using that average in `Contrast.Linear` accounts for covariance between
+predictions. The contrast gives the standard error. The probability difference gives the center of the interval.
 
 ## Inspect a failed fit
 
@@ -129,10 +135,9 @@ formula remain available through `result.Comparison.Plan.Report`.
 
 ## Estimate a difference in exam scores
 
-What would the mean score be if all twelve students had tutoring, compared with none? In this
-[synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores),
-eight students have lower prior attainment and four have higher prior attainment. The model lets the effect
-of tutoring differ between those groups. Use the same imports as in the probability example.
+What would the mean score be if all twelve students had tutoring, compared with none? In this [synthetic
+example][scores], eight students have lower prior attainment and four have higher prior attainment. The model lets the
+effect of tutoring differ between those groups. Use the same imports as in the probability example.
 
 ### Gaussian outcomes in C\#
 
@@ -191,3 +196,10 @@ The calculation assumes independent Gaussian errors of common variance and fixed
 If there are no residual degrees of freedom, `result.Fit.GetFitOrThrow().HasResidualVariance` is false and the three
 point estimates have no standard error or interval. A failed fit, such as a rank-deficient design, gives an
 empty summary. Inspect `result.Fit.Value` for the diagnostic and `result.Comparison.Plan.Report` for the graph check.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
+[reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/TutoringEffect/README.md
+[scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores
+[uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#uncertainty-in-the-two-fits

@@ -2,9 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Directed acyclic graphs and conditional independence.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />

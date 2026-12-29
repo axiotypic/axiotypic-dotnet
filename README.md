@@ -83,9 +83,11 @@ values, with no error.
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
 
-CI runs small programs on CoreCLR in Node.js. They use the Content, DataFrames, DataFrames.FSharp, MachineLearning,
-MachineLearning.Explainability, MachineLearning.GaussianProcesses, Measurements, Numerics, Observations, Statistics,
-Statistics.FSharp, Statistics.GaussianProcesses, Statistics.Modeling and Statistics.Regression packages. The other
+CI runs small programs on CoreCLR in Node.js. They use the Causal, Causal.Modeling, Causal.Plot, Causal.Regression,
+Content, DataFrames, DataFrames.FSharp, Drawing, Drawing.Raster, Drawing.Text, MachineLearning,
+MachineLearning.Explainability, MachineLearning.GaussianProcesses, Measurements, Numerics, Observations, Plot,
+Plot.FSharp, Plot.Raster, Statistics, Statistics.FSharp, Statistics.GaussianProcesses, Statistics.Modeling,
+Statistics.Regression, Typography, Typography.Fonts.DejaVuSans and Typography.Fonts.NotoSansMath packages. The other
 packages are not tested for the browser.
 Microsoft [planned an early
 preview](https://github.com/dotnet/runtime/issues/121511) of CoreCLR in the browser for .NET 11, so test your app well
@@ -99,7 +101,7 @@ package yet, but you can build it from source.
 | Directory | Family |
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Statistics.Bayesian/README.md), [F# computation expressions](bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md), [figures](bayesian/src/Axiotypic.Statistics.Bayesian.Plot/README.md) (in development, no package yet) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
-| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md), [frequentist estimates](causal/src/Axiotypic.Causal.Regression/README.md) and [Bayesian estimates](causal/src/Axiotypic.Causal.Bayesian/README.md) (in development, no package yet) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md), [frequentist estimates](causal/src/Axiotypic.Causal.Regression/README.md) and [Bayesian estimates](causal/src/Axiotypic.Causal.Bayesian/README.md) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `content/` | [Values that describe themselves, written as text, Markdown or HTML](content/src/Axiotypic.Content/README.md) |
