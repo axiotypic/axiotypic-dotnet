@@ -2,12 +2,14 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.25.0",
 
-  // Only the core MachineLearning library and its three published extensions belong in this graph.
+  // Only the core MachineLearning library and its five published extensions belong in this graph.
   "releaseOrder": [
     "Axiotypic.MachineLearning",
     "Axiotypic.MachineLearning.Explainability",
     "Axiotypic.MachineLearning.GaussianProcesses",
-    "Axiotypic.MachineLearning.Modeling"
+    "Axiotypic.MachineLearning.Modeling",
+    "Axiotypic.MachineLearning.Bayesian",
+    "Axiotypic.MachineLearning.Explainability.Plot"
   ],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
@@ -41,15 +43,30 @@
       "Axiotypic.Statistics.Regression",
       "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
+    ],
+    "Axiotypic.MachineLearning.Bayesian": [
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Bayesian",
+      "Meziantou.Framework.Unicode",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.MachineLearning.Explainability.Plot": [
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Plot",
+      "Meziantou.Framework.Unicode",
+      "System.Numerics.Tensors"
     ]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
   // checkout at the shared version.
   "families": {
+    "bayesian": ["Axiotypic.Statistics.Bayesian"],
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
+    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
     "numerics": [
       "Axiotypic.Numerics",
       "Axiotypic.DataFrames",
@@ -57,7 +74,9 @@
       "Axiotypic.Statistics.GaussianProcesses",
       "Axiotypic.Statistics.Modeling",
       "Axiotypic.Statistics.Regression"
-    ]
+    ],
+    "plot": ["Axiotypic.Plot"],
+    "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"]
   },
 
   // The exchange file of the FramePredictors consumers. README.md says how it was written and when to add another.
@@ -66,6 +85,8 @@
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
   // shows that a C# program needs no FSharp.Core, and that MachineLearning does not bring in the Gaussian process packages.
   // The FramePredictors consumers show that Modeling brings in neither the import and CSV adapters nor Bayesian or Plot.
+  // The PosteriorShap consumers resolve nothing that draws, and the ShapPlots consumers nothing that samples, so either
+  // adapter installs without the other. The Explainability consumers resolve neither.
   "commonGraph": [
     "Axiotypic.MachineLearning",
     "Axiotypic.Statistics",
@@ -100,6 +121,52 @@
       "Axiotypic.MachineLearning.GaussianProcesses",
       "Axiotypic.Statistics.GaussianProcesses",
       "FSharp.Core"
+    ],
+    "PosteriorShap.Tests": [
+      "Axiotypic.MachineLearning.Bayesian",
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression"
+    ],
+    "PosteriorShap.FSharp.Tests": [
+      "Axiotypic.MachineLearning.Bayesian",
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "FSharp.Core"
+    ],
+    "ShapPlots.Tests": [
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Explainability.Plot",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "Axiotypic.Plot",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath"
+    ],
+    "ShapPlots.FSharp.Tests": [
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Explainability.Plot",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "Axiotypic.Plot",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath",
+      "FSharp.Core"
     ]
   },
 
@@ -112,7 +179,11 @@
     "FramePredictors.Tests",
     "FramePredictors.FSharp.Tests",
     "GaussianProcesses.Tests",
-    "GaussianProcesses.FSharp.Tests"
+    "GaussianProcesses.FSharp.Tests",
+    "PosteriorShap.Tests",
+    "PosteriorShap.FSharp.Tests",
+    "ShapPlots.Tests",
+    "ShapPlots.FSharp.Tests"
   ],
   // And as programs for the browser.
   "browserConsumers": [
@@ -123,7 +194,11 @@
     "FramePredictors.Tests",
     "FramePredictors.FSharp.Tests",
     "GaussianProcesses.Tests",
-    "GaussianProcesses.FSharp.Tests"
+    "GaussianProcesses.FSharp.Tests",
+    "PosteriorShap.Tests",
+    "PosteriorShap.FSharp.Tests",
+    "ShapPlots.Tests",
+    "ShapPlots.FSharp.Tests"
   ],
 
   // The check in Numerics must also reach a program that gets Numerics through this package.

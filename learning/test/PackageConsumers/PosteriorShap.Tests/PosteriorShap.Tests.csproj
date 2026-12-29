@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The adapter is the only reference, so inference, the formulas and the explanations must all come through it. -->
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.MachineLearning.Bayesian" />
+  </ItemGroup>
+</Project>

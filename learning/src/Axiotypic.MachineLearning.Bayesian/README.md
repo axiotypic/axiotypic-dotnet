@@ -8,9 +8,20 @@ Consider a 12-year-old in group B. In [one run][sample], the model predicted a 6
 on average. Group membership made a positive contribution in 71.8% of the draws. The first percentage
 describes the outcome. The second tells us how often the contribution pointed upward.
 
-Reference the draft `Axiotypic.MachineLearning.Bayesian` project. Use `PosteriorShap.Exact` with a named
-coefficient block from a Bayesian model, or `ExactFromCoefficients` if you already have a tensor of draws.
-Both methods work with fixed effects, where the same coefficients apply to every row within a draw.
+Install the package in a C# or F# project. Version 0.25.0 and earlier do not include it.
+
+```shell
+dotnet add package Axiotypic.MachineLearning.Bayesian
+```
+
+It brings in the inference library and the explanations of a formula, but no plotting package. Give every
+Axiotypic package in a program the same version. For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser].
+Sampling is slow there. A test program that samples the example below took about 35 seconds in Node.js, against one
+second as an ordinary program.
+
+Use `PosteriorShap.Exact` with a named coefficient block from a Bayesian model, or `ExactFromCoefficients` if you
+already have a tensor of draws. Both methods work with fixed effects, where the same coefficients apply to every
+row within a draw.
 
 ## How a prediction is divided among inputs
 
@@ -260,6 +271,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - The token lets you request cancellation between batches, draws and subsets. The call throws
   `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
 
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md
 [scales]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain

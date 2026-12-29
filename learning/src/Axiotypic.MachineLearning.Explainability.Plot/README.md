@@ -5,14 +5,22 @@ is 46.67%. The waterfall shows how the model gets from one to the other. Age add
 Group adds 5.05. For an 8-year-old in group A, both inputs reduce the prediction. The distribution plot
 puts these two rows on the same scale so you can see the change in direction.
 
-Reference the draft `Axiotypic.MachineLearning.Explainability.Plot` project to draw the figures. It takes a completed
-explanation and makes no model calls. Code that only calculates contributions can keep its existing references.
+Install the package in a C# or F# project to draw the figures. Version 0.25.0 and earlier do not include it.
+
+```shell
+dotnet add package Axiotypic.MachineLearning.Explainability.Plot
+```
+
+It takes a completed explanation and makes no model calls. It brings in Axiotypic.Plot and its fonts, but not the
+Bayesian packages. Code that only calculates contributions can keep its existing references, and then restores nothing
+that draws. Give every Axiotypic package in a program the same version. For a .NET 11 browser app,
+[set `UseMonoRuntime` to `false`][browser].
 
 ## Draw both figures in C# and F#
 
-[Run the ShapPlots sample](../../samples/ShapPlots/README.md) to write both SVG files from a checkout.
+[Run the ShapPlots sample][sample] to write both SVG files from a checkout.
 
-Use `fit` and `reference` from the [binomial example](../Axiotypic.MachineLearning.Modeling/README.md).
+Use `fit` and `reference` from the [binomial example][binomial].
 Keep the imports there and add the ones below. Explain both rows once. Give the reference population a name
 that tells readers which rows supplied the comparison.
 
@@ -89,3 +97,7 @@ input. A group of columns takes one name. For binary classifiers the title ident
 Probabilities appear as percentages and their changes as percentage points. Log odds stay on the log odds scale.
 For other outputs, use the optional `units` argument to name the scale, for example `"kg"` or `"events per year"`.
 It labels the values without converting them.
+
+[binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-and-explain-the-same-rows-in-c-and-f
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/README.md

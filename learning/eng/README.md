@@ -28,6 +28,10 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | FramePredictors.FSharp.Tests | The same checks and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |
+| PosteriorShap.Tests | Explain weighted posterior draws one at a time, summarize them and sample a posterior in C# |
+| PosteriorShap.FSharp.Tests | The same draws and expected values in F# |
+| ShapPlots.Tests | Draw waterfall and distribution plots and compare their data with the explanation in C# |
+| ShapPlots.FSharp.Tests | The same figures and expected values in F# |
 
 Both Pipelines consumers count words with accents, and predict from documents before and after a save. This checks that
 no form of the program changes the words. They also predict from other number types, cross-validate with two workers and
@@ -56,16 +60,46 @@ Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][refer
 case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
 refuses the model and writes nothing.
 
+Both PosteriorShap consumers explain the [age and group example](../../docs/shap-plan.md#formulas-and-posterior-draws) at
+six joint draws with unequal weights. They do so for probabilities, log odds and expected successes. The expected values
+come from the logistic function and from sorted lists, within 1e-12. In each draw, the starting value and the two
+contributions must sum to the prediction. Other checks cover:
+
+- **Small contributions.** A contribution of 1 must survive between predictions near 2^53, and a mean of 1e-40 must
+  survive between draws of ordinary size.
+- **Weighted intervals.** Each endpoint must be a draw. A last draw with a weight of 2^-53 must still be reached.
+- **A sampled posterior.** The chains have fixed seeds. Each mean must lie within four Monte Carlo standard errors of the
+  value from the [numerical integration](../samples/PosteriorShap/README.md#check-the-means-without-sampling).
+
+Both ShapPlots consumers draw the same example after a maximum likelihood fit. The starting value, changes and
+prediction must match means of the probabilities that R fitted, within 2e-10 percentage points. The numbers behind each
+figure must equal 100 times the explanation exactly, with their signs. The pictures must show the matching labels. A
+second example holds changes of +3 and -3, which must not cancel, and a remainder that must keep its sign. These programs
+do not read the positions of the dots in a distribution plot, because Plot keeps no table for them. The
+[unit tests](../test/Axiotypic.MachineLearning.Explainability.Plot.Tests/ShapPlotTests.cs) check those positions.
+
+The contract shows that either adapter installs without the other. PosteriorShap restores no Plot, Drawing or Typography
+package, and ShapPlots restores no Bayesian one. The Explainability consumers restore neither adapter.
+
 The second command publishes every consumer as ordinary, trimmed and Native AOT programs. Each form must print the same
 values to six decimals. They print no more digits, because the last bits of a sum can depend on the vector instructions
 that a form uses.
 
 The third command publishes the same consumers for the browser and runs them in Node.js. They must print the same
-values there too.
+values there too. The PosteriorShap programs sample there as well. In one run that took about 35 seconds, against one
+second as an ordinary program. The checks stop a program after five minutes.
 
-The contract leaves out MachineLearning.Bayesian, MachineLearning.Explainability.Plot, MachineLearning.MLNet,
-MachineLearning.Onnx and MachineLearning.Trees. These projects are unpublished, so the checks print a warning and skip
-them.
+The contract leaves out MachineLearning.MLNet, MachineLearning.Onnx and MachineLearning.Trees. These projects are
+unpublished, so the checks print a warning and skip them.
+
+The checks also leave out:
+
+- **An API comparison for three packages.** Version 0.25.0 has no MachineLearning.Modeling, MachineLearning.Bayesian or
+  MachineLearning.Explainability.Plot, so the checks print a warning and skip the comparison. Advance the baseline after
+  the first release that has them.
+- **Most of Statistics.Bayesian.** The PosteriorShap programs sample one logistic model, so they say nothing about other
+  models in the trimmed, Native AOT or browser forms.
+- **The look of the figures.** The ShapPlots programs check numbers and labels.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 
