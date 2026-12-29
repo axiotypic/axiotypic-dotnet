@@ -36,6 +36,25 @@ public sealed class SavedPlanTests
         AssertInvalid("MissingField", s_versionOne.Replace("\"version\": 1", "\"version\": 2", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void AFileSaysThatItHoldsAPlan()
+    {
+        // A plan has no field for training data.
+        Check(1, s_versionOne);
+        Check(2, s_current);
+        Check(3, Text(ReplicationStudy.Plan().WithPopulation(PopulationTarget.Create("rate", "Census 2025", "visit",
+            PopulationPrediction.ProbabilityPerTrial, new PopulationCell(Profile.Empty.With("age", 12d).With("group", "A"), 1)))));
+
+        static void Check(int version, string text)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            using var stream = new MemoryStream(bytes);
+            var info = SavedFileInfo.Read(stream);
+            Assert.Equal(("axiotypic.analysis-plan", version, null, bytes.Length),
+                (info.Format, info.Version, info.TrainingData, info.Length));
+        }
+    }
+
     [Theory]
     [InlineData("study.plan.v1.json")]
     [InlineData("study.plan.json")]
