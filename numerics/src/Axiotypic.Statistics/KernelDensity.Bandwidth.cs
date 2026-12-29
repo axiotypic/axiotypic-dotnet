@@ -39,8 +39,7 @@ public static partial class KernelDensity
     private static double GetScale(ReadOnlySpan<double> values, ReadOnlySpan<double> weights, double total, double range,
         double deviation, double divisor)
     {
-        var quartiles = GetQuantile(values, weights, total, range, 0.75)
-            - GetQuantile(values, weights, total, range, 0.25);
+        var quartiles = GetInterquartileRange(values, weights, total, range);
         return quartiles > 0 ? Math.Min(deviation, quartiles / divisor) : deviation;
     }
 
@@ -70,21 +69,31 @@ public static partial class KernelDensity
     /// https://arxiv.org/abs/2304.07265. Lay the values end to end, each as long as its weight. The quantile is their
     /// average over a stretch of length one. If every weight is one, that is the usual interpolation between two values.
     /// </remarks>
-    private static double GetQuantile(
-        ReadOnlySpan<double> values, ReadOnlySpan<double> weights, double total, double range, double probability)
+    private static double GetInterquartileRange(
+        ReadOnlySpan<double> values, ReadOnlySpan<double> weights, double total, double range)
     {
-        var start = (total - 1) * probability;
-        var (quantile, end, covered) = (0.0, 0.0, 0.0);
-        for (var i = 0; i < values.Length && covered < 1; i++)
+        // A quartile averages the values in one unit of weight starting at (total - 1) times its probability.
+        // Each gap contributes in proportion to how much more of the first unit lies below it than of the third.
+        // Subtracting two quartiles measured from a distant minimum would lose digits of a narrow spread.
+        var first = (total - 1) * 0.25;
+        var third = (total - 1) * 0.75;
+        var end = 0.0;
+        var spread = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (var i = 0; i < values.Length - 1; i++)
         {
-            // Measure from the start of the stretch, because start + 1 can round. The parts then add up to exactly one,
-            // so two quantiles inside the same value are equal.
             end += weights[i];
-            var next = Math.Clamp(end - start, 0, 1);
-            quantile += (next - covered) * ((values[i] - values[0]) / range);
-            covered = next;
+            if (end - third >= 1)
+            {
+                break;
+            }
+
+            if (end > first)
+            {
+                var share = Math.Min(end - first, 1) - Math.Max(end - third, 0);
+                spread.Add(share * ((values[i + 1] - values[i]) / range));
+            }
         }
 
-        return quantile;
+        return spread.GetSum();
     }
 }

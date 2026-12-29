@@ -191,6 +191,25 @@ public sealed class KernelDensityTests
     }
 
     [Theory]
+    [InlineData(-1e10)]
+    [InlineData(1e10)]
+    public void ADistantObservationDoesNotRoundAwayTheQuartileSpread(double extreme)
+    {
+        // The middle three values span two units, whichever end holds the outlier.
+        var curve = KernelDensity.Estimate([extreme, 0.0, 1, 2, 3]);
+        Assert.Equal(0.9 * 2 / 1.34 * Math.Pow(5, -0.2), curve.Bandwidth, 1e-14);
+    }
+
+    [Fact]
+    public void FractionalWeightsCanPutBothQuartilesInsideTheSameGap()
+    {
+        // The two units of weight split at 1.1. The first quartile takes 0.15 of the upper value,
+        // the third takes 0.65. Their difference is half of the gap.
+        var curve = KernelDensity.Estimate([0.0, 1], [1.1, 0.9]);
+        Assert.Equal(0.9 * 0.5 / 1.34 * Math.Pow(2, -0.2), curve.Bandwidth, 1e-14);
+    }
+
+    [Theory]
     [InlineData(2.0)]
     [InlineData(2.1)]
     [InlineData(4.2)]

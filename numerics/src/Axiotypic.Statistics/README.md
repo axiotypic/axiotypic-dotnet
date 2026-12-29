@@ -389,6 +389,8 @@ let mode = curve.Mode // 0.1975
 - **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
   treats the total weight as the sample size. For distinct values it needs a total of at least 2. A zero weight excludes
   the value even if it is missing or outside the limits.
+- **Fractional weights.** Give each sorted value a stretch as long as its weight, starting at zero. For total weight
+  `n`, the lower and upper quartiles average one unit of weight starting at `(n - 1) / 4` and `3(n - 1) / 4`.
 - **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
   So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
