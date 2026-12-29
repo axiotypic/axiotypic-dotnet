@@ -216,7 +216,9 @@ words:
   - exponentiated
   - exponentiates
   - exponentiating
+  - Fabrizi
   - fantomas
+  - fatol
   - fcluster
   - feedz
   - Fellingham
@@ -242,6 +244,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaln
   - Garbow
   - gdef
   - gelman
@@ -278,6 +281,7 @@ words:
   - Hauck
   - hazen
   - hbopen
+  - hermegauss
   - hermeval
   - hermitenorm
   - Hernán
@@ -401,6 +405,7 @@ words:
   - mathrm
   - matérn
   - mavro
+  - maxfev
   - Mayol
   - maxclust
   - maxdegree
@@ -443,6 +448,7 @@ words:
   - nbinom
   - ncdf
   - ndraws
+  - ndtr
   - nedev
   - Nelder
   - netcore
@@ -515,6 +521,7 @@ words:
   - pbkrtest
   - pchip
   - pdist
+  - pdtr
   - pearsonr
   - Pereyra
   - philox
@@ -696,6 +703,7 @@ words:
   - tril
   - trimmable
   - triu
+  - Trivisano
   - Tsang
   - tstutils
   - ttest

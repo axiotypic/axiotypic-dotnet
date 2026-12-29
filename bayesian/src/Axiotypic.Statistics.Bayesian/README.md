@@ -290,6 +290,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   last prediction with a fit that includes all the children.
 - **[Mediation][mediation]** follows a change in one input through two responses. The [guide][mediation-guide] explains
   the calculation.
+- **[CatchRates][catch-rates]** gives each angler a rate of their own and predicts the catch of a known angler and of a
+  new one. It compares three laws for counts that vary more than a Poisson.
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
@@ -332,6 +334,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [mediation-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#simulate-a-mediator-and-an-outcome
 [streams]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#random-streams
+[catch-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CatchRates/README.md
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
 [normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md

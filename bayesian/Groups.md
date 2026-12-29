@@ -112,6 +112,10 @@ trial a fresh group. With `Normal(0, 1.5)` for m and `HalfNormal(1)` for s, the 
 under the prior to 0.035 after fitting. See [prior sensitivity][prior-sensitivity] and
 [prediction for a held-out group][held-out-group] for related checks.
 
+The [CatchRates sample][catch-rates] reports the same four rates for counts with a log link. There the average over new
+groups has a formula. With a gamma prior on the precision, the posterior mean of that average does not exist, so the
+sample reports medians.
+
 In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new levels and choosing
 `sample_new_levels = "gaussian"` draws fresh effects from the fitted population. [Stan's mixed predictive
 replication][stan-mixed] also keeps each draw's population parameters, draws new group effects and simulates
@@ -242,6 +246,7 @@ an unused element. For example, let `both` be `z[codes]` with the codes 0 and 1.
 the first lookup, so the check passes even though only `z[0]` contributes to the result. You still need to check that
 the posterior is proper and the model is identifiable.
 
+[catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
 [group-prediction]: samples/QuickStart/GroupPrediction.cs
 [reference-population]: samples/QuickStart/ReferencePopulation.cs
