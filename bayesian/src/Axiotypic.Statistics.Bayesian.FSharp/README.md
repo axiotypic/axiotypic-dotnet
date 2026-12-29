@@ -249,8 +249,9 @@ To show names in a summary, give the dimension one name per element, such as
 shows the group keys. See [Name the elements in a summary][core-names].
 
 - If an input has the same element names as the new parameter in another order, building the model throws an
-  `ArgumentException`. Group keys count as names. To change the order, use `Functions.Gather`. `coefficients` pairs
-  inputs with the columns by position and compares no names. See [Pair the inputs of a distribution][core-pairs].
+  `ArgumentException`. Group keys count as names. To change the order, look up the elements in the new order, as in
+  `level[order]`. `coefficients` pairs inputs with the columns by position and compares no names. See
+  [Pair the inputs of a distribution][core-pairs].
 - A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
   For arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
   `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`.
@@ -643,9 +644,9 @@ let saveScored path (model: Model) (fit: Posterior) =
 let score path = (load path).LogLikelihood("y").Loo()
 ```
 
-Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][core-saving]. Saved group
-indices keep the fitted keys. Call `Map` on the typed index, such as a `GroupIndex<string>`, to associate new rows
-with those keys before calling `byRow`. Each new row must use a known key.
+Use `effect[groups]` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][core-saving].
+Saved group indices keep the fitted keys. Call `Map` on the typed index, such as a `GroupIndex<string>`, to associate
+new rows with those keys before using `effect[groups]` or `byRow groups effect`. Each new row must use a known key.
 
 You can also rebuild the model and use it with the reloaded draws. It must match the file.
 

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
@@ -227,18 +229,26 @@ public sealed class FrequentistComparisonTests
     [Fact]
     public void TheTextHasBothEstimatesTheChangeAndEachIssue()
     {
-        var original = Record(Plan(), Original, OriginalRequest, "a\u001bb", bound => ByHand(bound, 1.5, 3));
+        var original = Record(Plan(), Original, OriginalRequest, "a|b\n\u202Ec", bound => ByHand(bound, 1.5, 3));
         var second = Record(Plan(), Replication, Replicate(original), "replication", bound => ByHand(bound, 2.5, 4));
-        var change = Compare(original, second).Change!;
-        Assert.Equal(FormattableString.Invariant($"""
-            Estimand 'B-A-at-12', method 'wald'
-            Original 'a\u001Bb': 1.5, from 0 to 3 at level 0.95
-            Replication 'replication': 2.5, from 0 to 3 at level 0.95
-            Change: 1, from {change.Lower} to {change.Upper} at level 0.95
-            Why the studies are independent: Other schools
-            """).ReplaceLineEndings("\n"), Compare(original, second).ToString());
+        var comparison = Compare(original, second);
+        var change = comparison.Change!;
+        var table = Assert.IsType<TableBlock>(comparison.ToContent(new() { MaxDigits = null, MaxRows = 1 }).Blocks[0]);
+        Assert.Equal("Estimand 'B-A-at-12', method 'wald'", table.Title!.ToString());
+        Assert.Equal(["Original 'a|b\n\u202Ec'", "1.5", "0", "3", "0.95"], table.Rows[0].Select(cell => cell.ToString()));
+        Assert.Equal(["Replication 'replication'", "2.5", "0", "3", "0.95"], table.Rows[1].Select(cell => cell.ToString()));
+        Assert.Equal(["Change", "1", change.Lower.ToString(CultureInfo.InvariantCulture), change.Upper.ToString(CultureInfo.InvariantCulture), "0.95"],
+            table.Rows[2].Select(cell => cell.ToString()));
+        Assert.Contains("Why the studies are independent: Other schools", comparison.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"a|b\n\u202Ec", comparison.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(comparison), StringComparison.Ordinal);
+        Assert.Contains(@"a|b\n\u202Ec", HtmlContentWriter.Render(comparison), StringComparison.Ordinal);
         var none = Compare(original, Record(Plan(), Replication, ReplicationRequest, "replication"));
-        Assert.Contains("\nReplication 'replication': none\nChange: none\nNotAReplication: ", none.ToString(), StringComparison.Ordinal);
+        var missing = Assert.IsType<TableBlock>(none.ToContent(ContentOptions.Default).Blocks[0]);
+        Assert.Equal("none", missing.Rows[1][1].ToString());
+        Assert.Equal("none", missing.Rows[2][1].ToString());
+        Assert.Contains("NotAReplication", none.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Blocks comparison", none.ToString(), StringComparison.Ordinal);
     }
 
     private static FrequentistComparison Compare(RunRecord original, RunRecord replication) =>

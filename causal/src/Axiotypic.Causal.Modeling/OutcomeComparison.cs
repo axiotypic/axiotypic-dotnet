@@ -67,34 +67,60 @@ public sealed class OutcomeComparison
     public IReadOnlyList<EffectRow> Predict(CoefficientVector coefficients)
     {
         ArgumentNullException.ThrowIfNull(coefficients);
+        if (MeanDifferenceContrast is not { } contrast)
+        {
+            return PredictLogistic(coefficients, out _, out _);
+        }
+
         var specification = Plan.Specification;
         var treated = specification.PredictMean(TreatedRows, coefficients);
         var control = specification.PredictMean(ControlRows, coefficients);
-        if (MeanDifferenceContrast is { } contrast)
-        {
-            return [
-                new(EffectMeasure.ControlMean, Stats.Mean<double>(control), TreatedLabel, ControlLabel, Plan.Target),
-                new(EffectMeasure.TreatedMean, Stats.Mean<double>(treated), TreatedLabel, ControlLabel, Plan.Target),
-                new(EffectMeasure.MeanDifference, contrast.Evaluate(coefficients)[0], TreatedLabel, ControlLabel, Plan.Target)
-            ];
-        }
+        return [
+            new(EffectMeasure.ControlMean, Stats.Mean<double>(control), TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedMean, Stats.Mean<double>(treated), TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.MeanDifference, contrast.Evaluate(coefficients)[0], TreatedLabel, ControlLabel, Plan.Target)
+        ];
+    }
 
-        double treatedMean = Average(treated);
-        double controlMean = Average(control);
-        // Reuse the prediction buffer. Small contrasts can disappear when other strata have opposite effects.
-        for (int i = 0; i < treated.Length; i++)
+    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
+        out double[] treatedSlopes, out double[] controlSlopes)
+    {
+        var specification = Plan.Specification;
+        treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
+        controlSlopes = specification.LinearPredictor(ControlRows, coefficients);
+        int count = treatedSlopes.Length;
+        var treated = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var control = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var difference = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        for (int i = 0; i < count; i++)
         {
-            treated[i] -= control[i];
+            double a = treatedSlopes[i];
+            double b = controlSlopes[i];
+            var (p, q) = Tails(a);
+            var (r, s) = Tails(b);
+            treated.Add(p);
+            control.Add(r);
+
+            // p - r = ps - qr and ps / qr = exp(a - b). Use their sum and tanh to avoid
+            // subtracting nearly equal probabilities, even when both have rounded to one.
+            difference.Add((p * s + q * r) * Math.Tanh((a - b) / 2));
+            treatedSlopes[i] = p * q;
+            controlSlopes[i] = r * s;
         }
 
         return [
-            new(EffectMeasure.ControlProbability, controlMean, TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.TreatedProbability, treatedMean, TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.ProbabilityDifference, Average(treated), TreatedLabel, ControlLabel, Plan.Target)
+            new(EffectMeasure.ControlProbability, control.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedProbability, treated.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.ProbabilityDifference, difference.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target)
         ];
 
-        static double Average(ReadOnlySpan<double> values) =>
-            Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier) / values.Length;
+        static (double Success, double Failure) Tails(double logit)
+        {
+            double tail = Math.Exp(-Math.Abs(logit));
+            double small = tail / (1 + tail);
+            double large = 1 / (1 + tail);
+            return logit < 0 ? (small, large) : (large, small);
+        }
     }
 
     private static Contrast AverageDifference(DesignMatrix treated, DesignMatrix control)

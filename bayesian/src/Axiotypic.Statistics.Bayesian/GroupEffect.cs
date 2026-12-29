@@ -5,7 +5,12 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Deviations for a single bound block, evaluated on designated rows.</summary>
+/// <summary>Group-specific changes to one set of regression coefficients, applied to the specified rows.</summary>
+/// <remarks>
+/// For example, a school can have an intercept and slope that differ from the population line. If those
+/// differences are a and b, each row for that school adds a + b x to the linear predictor at input x.
+/// Rows from the same school share these differences.
+/// </remarks>
 public sealed partial class GroupEffect
 {
     private readonly Expr[] _scales;

@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Invocation;
+using System.Globalization;
 using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine;
@@ -108,6 +110,8 @@ public sealed class CommandLineRunner
         }
     } = TimeSpan.FromSeconds(15);
 
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// Whether an argument such as <c>@file</c> stands for the arguments in that file. The default is
     /// <see langword="false"/>, so an argument that starts with <c>@</c> stays as it is.
@@ -149,14 +153,17 @@ public sealed class CommandLineRunner
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        // The action can still be writing when the runner reports a cancellation.
+        var errors = TextWriter.Synchronized(error);
         var run = new RunConfiguration
         {
-            Output = output,
-            Error = error,
+            Output = ReferenceEquals(output, error) ? errors : output,
+            Error = errors,
             EnableDefaultExceptionHandler = false,
             // It then handles signals. The time limit is the one below, so that System.CommandLine never gives a code of its own.
             ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
             CancellationTimeout = CancellationTimeout,
+            Clock = Clock,
             CallerToken = cancellationToken,
         };
         ParseResult? parsed = null;
@@ -172,12 +179,17 @@ public sealed class CommandLineRunner
             var result = _root.Parse(args, configuration);
             if (result.Errors.Count > 0)
             {
-                await WriteErrorAsync(error, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
+                await WriteErrorAsync(errors, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
+                if (Suggestions(result) is { Length: > 0 } suggestions)
+                {
+                    await WriteErrorAsync(errors, suggestions).ConfigureAwait(false);
+                }
+
                 return ParseErrorExitCode;
             }
 
             parsed = result;
-            var invocation = parsed.InvokeAsync(run, cancellationToken);
+            var invocation = run.InvokeAsync(parsed);
             run.HasTask.SetResult();
             await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);
             if (run.Command is null && !run.IsOver.Task.IsCompleted)
@@ -192,26 +204,69 @@ public sealed class CommandLineRunner
                 return await (run.HasSignal ? run.Command! : invocation).ConfigureAwait(false);
             }
 
-            await WriteErrorAsync(error, "Canceled before the command had ended.").ConfigureAwait(false);
+            run.StopProgress(finished: true);
+            await WriteErrorAsync(errors, "Canceled before the command had ended.").ConfigureAwait(false);
             return CancellationExitCode;
         }
         catch (OperationCanceledException exception) when (run.Token.IsCancellationRequested || cancellationToken.IsCancellationRequested)
         {
-            await WriteErrorAsync(error, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
+            run.StopProgress(finished: true);
+            await WriteErrorAsync(errors, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
             return CancellationExitCode;
         }
 #pragma warning disable CA1031 // The process boundary: whatever escaped, the run failed.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
+            run.StopProgress(finished: true);
             var message = IsExpected(exception) ? exception.Message
                 : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
-            await WriteErrorAsync(error, message).ConfigureAwait(false);
+            await WriteErrorAsync(errors, message).ConfigureAwait(false);
             return FailureExitCode;
+        }
+        finally
+        {
+            run.StopProgress(finished: true);
         }
     }
 
-    private static async Task WriteErrorAsync(TextWriter error, string message)
+    private static string Suggestions(ParseResult result)
+    {
+        if (result.Action is not ParseErrorAction action)
+        {
+            return "";
+        }
+
+        // System.CommandLine sends suggestions to standard output and writes a blank line even without a match.
+        // Invoke just the error action so that no option or command runs. WriteErrorAsync escapes the names.
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        result.InvocationConfiguration.Output = output;
+        result.InvocationConfiguration.Error = TextWriter.Null;
+        action.ShowHelp = false;
+        action.ShowTypoCorrections = true;
+        action.Invoke(result);
+        return output.ToString().TrimEnd('\r', '\n');
+    }
+
+    private static string Suggestions(ParseResult result)
+    {
+        if (result.Action is not ParseErrorAction action)
+        {
+            return "";
+        }
+
+        // System.CommandLine sends suggestions to standard output and writes a blank line even without a match.
+        // Invoke just the error action so that no option or command runs. WriteErrorAsync escapes the names.
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        result.InvocationConfiguration.Output = output;
+        result.InvocationConfiguration.Error = TextWriter.Null;
+        action.ShowHelp = false;
+        action.ShowTypoCorrections = true;
+        action.Invoke(result);
+        return output.ToString().TrimEnd('\r', '\n');
+    }
+
+    internal static async Task WriteErrorAsync(TextWriter error, string message)
     {
         try
         {

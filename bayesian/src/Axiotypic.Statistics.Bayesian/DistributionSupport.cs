@@ -6,7 +6,9 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>The possible values of a <see cref="CustomDistribution"/> and the transformation for a prior.</summary>
 /// <remarks>
 /// Write the density and draw values on the original scale. The model transforms the sampler's coordinates and
-/// adds the log Jacobian to the target once per parameter element. Scores on the original scale omit this term.
+/// adds the log Jacobian to the target once per parameter element. This term accounts for how a change
+/// of scale stretches or shrinks a small interval. For x = exp(z), the adjustment to the log density is z.
+/// Scores on the original scale omit this term.
 /// </remarks>
 public sealed class DistributionSupport
 {

@@ -8,15 +8,15 @@ namespace Axiotypic.Content;
 /// <summary>Writes Markdown that GitHub and Quarto both read.</summary>
 /// <remarks>
 /// <para>
-/// <b>Text</b> shows as it is. The writer escapes each character that has a meaning in Markdown, so a value cannot add a heading, a
-/// link or a cell. A character that could act on a terminal, or that reverses the direction of the text, shows as an escape such as
-/// <c>\u001B</c>. A browser shows several spaces in a row as one.
+/// <b>Text</b> is escaped for its place in Markdown, such as a heading or table cell. A character that could act on a terminal,
+/// or that reverses the direction of the text, shows as an escape such as <c>\u001B</c>. A browser shows several spaces in a row
+/// as one. In a GitHub comment, an issue number can still become a link.
 /// </para>
 /// <para>
 /// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.
 /// </para>
 /// <para>
-/// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/markdown</c> is written as it is.
+/// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/markdown</c> is written without escaping. Use only trusted markup.
 /// </para>
 /// </remarks>
 public sealed class MarkdownContentWriter : ContentWriter
@@ -260,7 +260,7 @@ public sealed class MarkdownContentWriter : ContentWriter
     {
         if (!raw.IsOfType("text/markdown"))
         {
-            foreach (var other in raw.Otherwise.Blocks)
+            foreach (var other in raw.Alternatives("text/markdown"))
             {
                 WriteCore(other);
             }

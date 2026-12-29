@@ -7,19 +7,20 @@
 
 open System
 open Axiotypic.Content
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
 
 let y = [| -0.8; -0.4; 0.1; 0.5; -0.6; 0.2; 0.9; 0.3; -0.1; 0.3; 0.5; -0.3 |]
 let participant = [| 0; 0; 1; 1; 2; 2; 3; 3; 4; 4; 5; 5 |]
 let folds = [| 10; 10; 10; 10; 20; 20; 20; 20; 30; 30; 30; 30 |]
 
 let visits (model: Model) (ids: int array) =
-    let keys = Array.distinct ids
-    let indices = ids |> Array.map (fun id -> Array.IndexOf(keys, id))
+    let people = GroupIndex.Create(Series.Create(ids, name = "participant"), levels = Array.distinct ids)
     let mu = model.Parameter("mu", Normal(0., 1.))
-    let z = model.Parameter("z", Normal(0., 1.), Dimension("participant", keys.Length))
-    let mean = mu + 0.6 * Functions.Gather(z, ReadOnlySpan<int> indices)
+    let z = model.ParameterBy("z", Normal(0., 1.), people)
+    let mean = mu + 0.6 * z[people]
     Normal(mean, 1.)
 
 let rebuild (split: ValidationSplit) =

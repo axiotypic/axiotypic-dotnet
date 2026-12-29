@@ -7,9 +7,10 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent positive values whose logarithms are Gaussian.</summary>
 /// <remarks>
-/// With a log mean μ and a log standard deviation σ the median is exp(μ), the mean is exp(μ + σ² / 2) and the variance
-/// is (exp(σ²) − 1) exp(2 μ + σ²). As a prior, the unconstrained coordinate is the logarithm. An observed value cannot be
-/// 0, because a logarithm is never minus infinity.
+/// For X with this distribution, ln(X) has mean μ and standard deviation σ. For example,
+/// <c>new LogNormal(0, 1)</c> has median 1 and mean exp(1/2), about 1.65. Large values pull the mean upward.
+/// In general the median is exp(μ), the mean is exp(μ + σ² / 2) and the variance is (exp(σ²) − 1) exp(2 μ + σ²).
+/// A prior uses ln(X) as its coordinate. Observations must be strictly positive.
 /// </remarks>
 public sealed class LogNormal : RealDistribution
 {

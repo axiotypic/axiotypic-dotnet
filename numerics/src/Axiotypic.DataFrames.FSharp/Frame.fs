@@ -95,6 +95,15 @@ module Frame =
         =
         left.JoinWithPositions(right, leftKey, rightKey, kind, relationship, maxRows)
 
+    let private pairs (keys: (ColumnRef * ColumnRef) list) =
+        keys |> List.map (fun (a, b) -> struct (a, b)) |> List.toArray
+
+    let joinOn kind relationship maxRows keys (right: IReadOnlyDataFrame) (left: IReadOnlyDataFrame) =
+        left.Join(right, pairs keys, kind, relationship, maxRows)
+
+    let joinOnWithPositions kind relationship maxRows keys (right: IReadOnlyDataFrame) (left: IReadOnlyDataFrame) =
+        left.JoinWithPositions(right, pairs keys, kind, relationship, maxRows)
+
     let pivotLonger namesTo valuesTo (columns: ColumnRef<'T> list) (frame: IReadOnlyDataFrame) =
         frame.PivotLonger(namesTo, valuesTo, List.toArray columns)
 
