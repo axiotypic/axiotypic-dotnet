@@ -102,9 +102,9 @@ public class FormatTests
         foreach (int format in (int[])[SavBuilder.DateFormat, SavBuilder.DateTimeFormat])
         {
             var error = Assert.Throws<FrameImportException>(() =>
-                new SavBuilder { Rows = 1 }.Variable("D", format: format).EndOfDictionary().Double(seconds)
+                new SavBuilder { Rows = 2 }.Variable("D", format: format).EndOfDictionary().Double(LeapDay, seconds)
                     .Read(new() { DropTimeFromDates = true }));
-            Assert.Equal(FrameImportReason.OutOfRange, error.Issue.Reason);
+            Assert.Equal((1, "D", FrameImportReason.OutOfRange), (error.Issue.RecordIndex, error.Issue.Column, error.Issue.Reason));
         }
     }
 
