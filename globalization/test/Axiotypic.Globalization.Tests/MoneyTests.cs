@@ -859,6 +859,57 @@ public class MoneyTests
     }
 
     [Theory]
+    [InlineData(" ")]
+    [InlineData("\u00A0")]
+    [InlineData("\u202F")]
+    public void Parse_ChecksTheGroupsForEverySpaceThatDecimalAccepts(string separator)
+    {
+        var format = new NumberFormatInfo { NumberGroupSeparator = separator };
+
+        foreach (var space in " \u00A0\u202F")
+        {
+            Assert.Equal(Money.Euro(1250m), Money.Parse($"EUR 1{space}250", format));
+            Assert.False(Money.TryParse($"EUR 12{space}50", format, out var money));
+            Assert.True(money.IsDefault);
+        }
+    }
+
+    [Fact]
+    public void Parse_ExcludesDigitsInTheSignWhenCheckingGroups()
+    {
+        var format = new NumberFormatInfo { NegativeSign = "v2-" };
+
+        Assert.Equal(Money.Euro(-1250m), Money.Parse("EUR v2-1,250", format));
+        Assert.False(Money.TryParse("EUR v2-12,50", format, out _));
+    }
+
+    [Fact]
+    public void TryParse_ChecksTheGroupsWithTheSameFormatThatReadTheAmount()
+    {
+        // Only the first format takes a comma as a group separator.
+        Assert.False(Money.TryParse("EUR 12,50", new ChangingNumberFormatProvider(), out var money));
+        Assert.True(money.IsDefault);
+    }
+
+    private sealed class ChangingNumberFormatProvider : IFormatProvider
+    {
+        public int Requests { get; private set; }
+
+        public object? GetFormat(Type? formatType)
+        {
+            if (formatType != typeof(NumberFormatInfo))
+            {
+                return null;
+            }
+
+            Requests++;
+            return Requests == 1
+                ? NumberFormatInfo.InvariantInfo
+                : new NumberFormatInfo { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+        }
+    }
+
+    [Theory]
     [InlineData("3", ",")]
     [InlineData("3 2", ",")]
     [InlineData("3 0", ",")]

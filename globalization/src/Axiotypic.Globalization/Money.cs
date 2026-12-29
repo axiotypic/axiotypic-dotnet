@@ -807,8 +807,8 @@ public readonly struct Money
     /// <para>
     /// The number can have an exponent, or thousands separators where the culture writes them. With the invariant
     /// culture, <c>EUR 1,250</c> is 1250 euros, and <c>EUR 12,50</c> is refused because it probably has a decimal
-    /// comma. So is <c>EUR 0,125</c>, because a number with separators cannot start with a zero. Text such as
-    /// <c>KWD 1,234</c> can mean either, so give a culture that writes numbers in the same way.
+    /// comma. So is <c>EUR 0,125</c>, because a grouped number cannot start with a zero. <c>KWD 1,234</c> can mean
+    /// either 1234 or 1.234, so give a culture that writes numbers in the same way.
     /// </para>
     /// <para>
     /// A minus sign goes before the number. <c>USD 5-</c> and <c>USD (5)</c> are refused, even with a culture that
@@ -882,7 +882,10 @@ public readonly struct Money
             s = s[symbol.Length..].TrimStart();
         }
 
-        if (!decimal.TryParse(s, amountStyle, provider, out var amount) || !HasUsualSeparators(s, provider))
+        // Use the same separators for both checks, even if the provider can return different formats.
+        var format = NumberFormatInfo.GetInstance(provider);
+        if (!decimal.TryParse(s, amountStyle, format, out var amount)
+            || ((amountStyle & NumberStyles.AllowThousands) != 0 && !HasUsualSeparators(s, format)))
         {
             return false;
         }
@@ -896,12 +899,20 @@ public readonly struct Money
     /// where they are.
     /// </summary>
     /// <param name="number">A number that .NET can parse with thousands separators.</param>
-    /// <param name="provider">The culture, or <see langword="null"/> for the current culture.</param>
-    private static bool HasUsualSeparators(ReadOnlySpan<char> number, IFormatProvider? provider)
+    /// <param name="format">The number format used to parse the amount.</param>
+    private static bool HasUsualSeparators(ReadOnlySpan<char> number, NumberFormatInfo format)
     {
-        var format = NumberFormatInfo.GetInstance(provider);
+        // A custom sign can itself contain digits. As in decimal.TryParse, try the positive sign first.
+        if (StartsWithSymbol(number, format.PositiveSign))
+        {
+            number = number[format.PositiveSign.Length..];
+        }
+        else if (StartsWithSymbol(number, format.NegativeSign))
+        {
+            number = number[format.NegativeSign.Length..];
+        }
 
-        // Leave out the sign. .NET ignores NUL characters at the end, and white space before them.
+        // Skip any remaining sign or space. .NET ignores trailing NULs and white space before them.
         number = number[number.IndexOfAnyInRange('0', '9')..].TrimEnd('\0').TrimEnd();
 
         var (digits, separators) = CountIntegerPart(number, format);
@@ -981,8 +992,8 @@ public readonly struct Money
             }
 
             // As in .NET, text that can be either separator is the decimal separator.
-            else if (!StartsWithSeparator(number, format.NumberDecimalSeparator)
-                && StartsWithSeparator(number, format.NumberGroupSeparator))
+            else if (!StartsWithSymbol(number, format.NumberDecimalSeparator)
+                && StartsWithSymbol(number, format.NumberGroupSeparator))
             {
                 separators++;
                 number = number[format.NumberGroupSeparator.Length..];
@@ -997,24 +1008,26 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Returns whether text starts with a separator. As in .NET, a space matches the no-break spaces that some cultures
-    /// use, because few people can type those.
+    /// Matches signs and separators as the decimal parser does. It treats ordinary, no-break and narrow no-break spaces as
+    /// interchangeable, so the group sizes must be checked for all three.
     /// </summary>
-    private static bool StartsWithSeparator(ReadOnlySpan<char> text, string separator)
+    private static bool StartsWithSymbol(ReadOnlySpan<char> text, string symbol)
     {
-        if (separator.Length == 0 || text.Length < separator.Length)
+        if (symbol.Length == 0 || text.Length < symbol.Length)
         {
             return false;
         }
 
-        for (var i = 0; i < separator.Length; i++)
+        for (var i = 0; i < symbol.Length; i++)
         {
-            if (text[i] != separator[i] && !(text[i] == ' ' && separator[i] is '\u00A0' or '\u202F'))
+            if (text[i] != symbol[i] && !(IsSpace(text[i]) && IsSpace(symbol[i])))
             {
                 return false;
             }
         }
 
         return true;
+
+        static bool IsSpace(char c) => c is ' ' or '\u00A0' or '\u202F';
     }
 }
