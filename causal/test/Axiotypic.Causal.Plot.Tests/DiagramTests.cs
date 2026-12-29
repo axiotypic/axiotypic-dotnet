@@ -79,12 +79,25 @@ public sealed class DiagramTests
         var question = dag.TotalEffect(tutoring, passed);
         var original = CausalPlot.Diagram(dag);
         var adjusted = original.Highlight(question.CheckAdjustment(prior));
+
+        // The arrows of this graph cross in declaration order, and one of them skips a layer.
+        var course = new DagBuilder();
+        var ability = course.Observed("ability");
+        var support = course.Observed("support");
+        var homework = course.Observed("homework");
+        var attendance = course.Observed("attendance");
+        var grade = course.Observed("grade");
+        var reordered = CausalPlot.Diagram(course.Arrow(ability, attendance).Arrow(support, homework)
+            .Arrow(homework, grade).Arrow(attendance, grade).Arrow(ability, grade).Build());
+        var view = reordered.Layout(Page, Style);
+        Assert.Equal(0, CrossingOracle.Count(view));
         DagDiagram[] diagrams =
         [
             diagram.Highlight(trail),
             original.Highlight(question.CheckAdjustment()),
             adjusted.AdjustmentView(),
             adjusted.Intervene(tutoring, value: 1),
+            reordered,
         ];
 
         var script = Path.Combine(AppContext.BaseDirectory, "Diagram.fsx");
@@ -94,7 +107,8 @@ public sealed class DiagramTests
         };
         var output = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
         output.EnsureSuccess();
-        var expected = diagrams.Select(spec => Convert.ToBase64String(Svg(spec.Layout(Page, Style))));
+        var expected = diagrams.Select(spec => Convert.ToBase64String(Svg(spec.Layout(Page, Style))))
+            .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(view.Summary)));
         Assert.Equal(expected, output.StandardOutput.ReplaceLineEndings("\n").Split('\n'));
     }
 
