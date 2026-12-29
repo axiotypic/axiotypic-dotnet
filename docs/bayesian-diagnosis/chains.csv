@@ -1,0 +1,105 @@
+case,seed,passed,rhat,settled,gap,rowRhat,name,twinPassed,twinRhat,twinDivergences
+centered-weak,201,0,1.107,0,4.52,1.053,none,0,1.058,35
+centered-weak,202,0,1.024,0,1.013,1.004,none,0,1.033,13
+centered-weak,203,0,1.109,0,3.594,1.066,none,0,1.013,34
+centered-weak,204,0,1.038,0,1.172,1.017,none,0,1.019,47
+centered-weak,205,0,1.193,0,7.999,1.125,none,0,1.032,52
+centered-weak,206,0,1.344,0,9.83,1.186,none,0,1.011,27
+centered-weak,207,0,1.054,0,1.797,1.015,none,0,1.022,40
+centered-weak,208,0,1.026,0,2.298,1.01,none,0,1.023,58
+off-center,201,0,1.017,0,0.2485,1.015,none,0,1.013,0
+off-center,202,0,1.016,0,0.2676,1.012,none,0,1.017,0
+off-center,203,0,1.01,0,0.1297,1.009,none,0,1.021,0
+off-center,204,0,1.021,0,0.3567,1.021,none,0,1.016,0
+off-center,205,0,1.015,0,0.2581,1.009,none,0,1.013,0
+off-center,206,0,1.012,0,0.07809,1.01,none,0,1.018,0
+off-center,207,0,1.015,0,0.1204,1.022,none,0,1.009,0
+off-center,208,0,1.016,0,0.198,1.015,none,0,1.011,0
+unidentified,201,0,1.028,0,0.2365,1.001,none,0,1.008,0
+unidentified,202,0,1.023,0,0.1324,1.002,none,0,1.027,0
+unidentified,203,0,1.013,0,0.2278,1.002,none,0,1.008,0
+unidentified,204,0,1.036,0,0.3298,1.002,none,0,1.014,0
+unidentified,205,0,1.011,0,0.2927,1.001,none,0,1.012,0
+unidentified,206,0,1.011,0,0.09302,1.003,none,0,1.009,0
+unidentified,207,0,1.009,0,0.1552,1.001,none,0,1.018,0
+unidentified,208,0,1.021,0,0.1102,1.001,none,0,1.035,0
+separation,201,0,1.052,0,0.9843,1.048,none,0,1.062,90
+separation,202,0,1.052,0,1.305,1.058,none,0,1.052,944
+separation,203,0,1.061,0,1.645,1.053,none,0,1.061,199
+separation,204,0,1.018,0,0.879,1.013,none,0,1.018,148
+separation,205,0,1.021,0,0.4924,1.024,none,0,1.021,114
+separation,206,0,1.032,0,1.627,1.03,none,0,1.032,214
+separation,207,0,1.014,0,0.4726,1.011,none,0,1.014,679
+separation,208,0,1.031,0,1.573,1.033,none,0,1.031,410
+two-modes,201,0,1.736,1,0.1641,1.002,same predictions,NaN,NaN,NaN
+two-modes,202,0,1.531,1,0.09696,1.005,same predictions,NaN,NaN,NaN
+two-modes,203,0,1.531,1,0.05856,1.002,same predictions,NaN,NaN,NaN
+two-modes,204,0,1.734,1,0.07649,1.002,same predictions,NaN,NaN,NaN
+two-modes,205,0,1.529,1,0.1281,1.002,same predictions,NaN,NaN,NaN
+two-modes,206,0,1.529,1,0.1125,1.003,same predictions,NaN,NaN,NaN
+two-modes,207,0,1.53,1,0.1221,1.003,same predictions,NaN,NaN,NaN
+two-modes,208,0,1.735,1,0.1241,1.003,same predictions,NaN,NaN,NaN
+sign-flip,201,0,1.024,0,0.2035,1.002,none,NaN,NaN,NaN
+sign-flip,202,0,1.008,0,0.164,1.002,none,NaN,NaN,NaN
+sign-flip,203,0,1.74,0,0.06854,1.002,none,NaN,NaN,NaN
+sign-flip,204,0,1.535,0,0.07137,1.001,none,NaN,NaN,NaN
+sign-flip,205,0,1.752,0,0.4464,1.002,none,NaN,NaN,NaN
+sign-flip,206,0,1.761,0,0.08045,1.002,none,NaN,NaN,NaN
+sign-flip,207,0,1.007,0,0.2086,1.001,none,NaN,NaN,NaN
+sign-flip,208,0,1.544,0,0.2194,1.001,none,NaN,NaN,NaN
+golf-angle,201,1,1.002,0,0.08159,1.002,none,NaN,NaN,NaN
+golf-angle,202,1,1.004,0,0.09571,1.004,none,NaN,NaN,NaN
+golf-angle,203,1,1.003,0,0.1132,1.003,none,NaN,NaN,NaN
+golf-angle,204,1,1.003,0,0.07321,1.004,none,NaN,NaN,NaN
+golf-angle,205,1,1.001,0,0.07527,1.001,none,NaN,NaN,NaN
+golf-angle,206,1,1.005,0,0.1079,1.005,none,NaN,NaN,NaN
+golf-angle,207,1,1.004,0,0.1019,1.004,none,NaN,NaN,NaN
+golf-angle,208,1,1.005,0,0.09423,1.005,none,NaN,NaN,NaN
+planet,201,0,1.872,1,3.734E+05,2.292,stuck,0,1.567,0
+planet,202,0,3.199,1,3.732E+05,3.604,stuck,0,2.851,0
+planet,203,0,2.65,1,3.605E+05,2.9,stuck,0,2.646,0
+planet,204,0,1.879,0,3.607E+05,2.303,stuck,0,1.773,0
+planet,205,0,3.035,0,3.811E+05,3.405,stuck,0,3.026,0
+planet,206,0,2.527,1,4.012E+05,2.933,stuck,0,3.023,0
+planet,207,0,1.872,1,3.754E+05,2.287,stuck,0,1.873,0
+planet,208,0,2.215,1,3.673E+05,2.73,stuck,0,2.245,0
+exponentials-close,201,0,1.013,0,0.3915,1.004,none,0,1.007,3
+exponentials-close,202,0,1.021,0,0.2887,1.012,none,1,1.006,0
+exponentials-close,203,0,1.005,0,0.2051,1.005,none,1,1.004,0
+exponentials-close,204,0,1.003,0,0.05473,1.004,none,0,1.008,3
+exponentials-close,205,1,1.01,0,0.3813,1.004,none,NaN,NaN,NaN
+exponentials-close,206,1,1.007,0,0.236,1.006,none,NaN,NaN,NaN
+exponentials-close,207,0,1.004,0,0.3554,1.005,none,0,1.004,2
+exponentials-close,208,0,1.015,0,0.1521,1.007,none,0,1.007,2
+two-values,201,0,1.171,0,2.119,1.17,none,0,1.014,108
+two-values,202,0,1.137,0,1.461,1.128,none,1,1.005,0
+two-values,203,0,1.132,0,1.725,1.135,none,0,1.046,82
+two-values,204,0,1.193,0,1.278,1.202,none,0,1.135,185
+two-values,205,0,1.09,0,1.228,1.087,none,0,1.056,134
+two-values,206,0,1.045,0,0.912,1.045,none,0,1.018,119
+two-values,207,0,1.677,0,3.648,1.647,none,0,1.095,195
+two-values,208,0,1.074,0,1.192,1.075,none,0,1.016,64
+row-effects,201,0,1.042,0,10.73,1.035,none,0,1.054,0
+row-effects,202,0,1.099,0,23.93,1.07,none,0,1.156,5
+row-effects,203,0,1.102,0,15.28,1.037,none,0,1.201,3
+row-effects,204,0,1.146,0,24.77,1.074,stuck,0,1.093,0
+row-effects,205,0,1.119,0,16.51,1.069,none,0,1.034,0
+row-effects,206,0,1.233,0,40.23,1.214,stuck,0,1.155,0
+row-effects,207,0,1.11,0,28.71,1.044,stuck,0,1.392,1
+row-effects,208,0,1.13,0,21.01,1.117,stuck,0,1.142,1
+two-answers,201,0,1.737,1,1.705,1.739,two answers,1,1,0
+two-answers,202,0,1.529,1,2.458,1.529,two answers,1,1.002,0
+two-answers,203,0,1.531,1,1.165,1.533,two answers,1,1.003,0
+two-answers,204,0,1.534,1,0.3998,1.535,two answers,1,1.004,0
+two-answers,205,0,1.734,1,3.87,1.735,two answers,1,1.001,0
+two-answers,206,0,1.532,1,0.7529,1.532,two answers,1,1.004,0
+two-answers,207,0,1.736,1,3.717,1.736,two answers,1,1.002,0
+two-answers,208,0,1.528,1,1.133,1.532,two answers,1,1.005,0
+golf-distance,201,0,2.822,0,2.137E+05,2.846,stuck,1,1.004,0
+golf-distance,202,0,1.6,0,1.802E+05,1.6,stuck,1,1.005,0
+golf-distance,203,0,1.612,0,2.067E+05,1.6,stuck,1,1.002,0
+golf-distance,204,0,2.313,0,1.832E+05,3.046,stuck,1,1.005,0
+golf-distance,205,0,1.596,0,2.14E+05,1.593,stuck,1,1.004,0
+golf-distance,206,0,1.608,0,1.449E+05,1.611,stuck,1,1.002,0
+golf-distance,207,1,1.005,0,0.1138,1.005,none,NaN,NaN,NaN
+golf-distance,208,1,1.003,0,0.09245,1.002,none,NaN,NaN,NaN

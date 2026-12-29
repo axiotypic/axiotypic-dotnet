@@ -8,9 +8,11 @@ namespace DiagnosisTrial;
 /// <summary>Turns the CSV files into the tables of the README.</summary>
 internal static class Tables
 {
+    private static readonly string[] s_faults = ["known.csv", "unseen.csv", "published.csv"];
+
     internal static void Write(string folder, TextWriter output)
     {
-        foreach (var file in new[] { "known.csv", "unseen.csv" })
+        foreach (var file in s_faults)
         {
             output.WriteLine($"\n| {file} | Variant | Passed | ESS per 1,000 gradients | Causes named |\n| --- | --- | --- | --- | --- |");
             foreach (var g in Read(folder, file).GroupBy(r => (r["case"], r["variant"])))
@@ -50,6 +52,37 @@ internal static class Tables
             }
         }
 
+        // A pilot raises an alarm for any divergence or depth limit hit, or an R-hat above 1.1. Its few draws rule out the usual limits.
+        var full = s_faults.SelectMany(f => Read(folder, f)).ToDictionary(r => (r["case"], r["variant"], r["seed"]));
+        var joined = Read(folder, "pilot.csv").Select(p => (Pilot: p, Full: full[(p["case"], p["variant"], p["seed"])])).ToArray();
+        output.WriteLine("\n| pilot.csv: full fit | Fits | Pilot raised an alarm | Same causes named |\n| --- | --- | --- | --- |");
+        foreach (var g in joined.GroupBy(p => p.Full["passed"]))
+        {
+            output.WriteLine($"| {(g.Key == "1" ? "Passed" : "Failed")} | {g.Count()} | {g.Count(p => Alarm(p.Pilot))} | {(g.Key == "1" ? "" : g.Count(p => p.Pilot["causes"] == p.Full["causes"]))} |");
+        }
+
+        foreach (var g in joined.Where(p => p.Full["passed"] == "0" && !Alarm(p.Pilot) || p.Full["passed"] == "1" && Alarm(p.Pilot))
+            .GroupBy(p => (p.Full["passed"], p.Full["case"], p.Full["variant"])))
+        {
+            output.WriteLine($"{(g.Key.Item1 == "1" ? "False alarm" : "Missed")}: {g.Key.Item2} {g.Key.Item3} {g.Count()}");
+        }
+
+        output.WriteLine("\n| chains.csv | Failed | R-hat above 1.1 | Names | Lowest and highest gap | Passed on simulated data |\n| --- | --- | --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "chains.csv").GroupBy(r => r["case"]))
+        {
+            var apart = g.Where(r => Value(r, "rhat") >= 1.1).ToArray();
+            var names = apart.GroupBy(r => r["name"]).OrderByDescending(c => c.Count()).Select(c => $"{c.Key} {c.Count()}");
+            var twins = g.Where(r => r["twinPassed"] != "NaN").ToArray();
+            output.WriteLine($"| {g.Key} | {g.Count(r => r["passed"] == "0")} of {g.Count()} | {apart.Length} | {string.Join(", ", names)} | "
+                + (apart.Length == 0 ? "" : $"{Text(apart.Min(r => Value(r, "gap")))} to {Text(apart.Max(r => Value(r, "gap")))}") + $" | {(twins.Length == 0 ? "" : $"{twins.Count(r => r["twinPassed"] == "1")} of {twins.Length}")} |");
+        }
+
+        output.WriteLine("\n| golf.csv | Starts | Passed | Gap above 20 |\n| --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "golf.csv").GroupBy(r => (r["data"], r["starts"])))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {g.Count(r => Value(r, "gap") > 20)} |");
+        }
+
         output.WriteLine("\n| Rows per group | Form | Passed | Steps per draw |\n| --- | --- | --- | --- |");
         foreach (var g in Read(folder, "library.csv").GroupBy(r => (r["rowsPerGroup"], r["form"])))
         {
@@ -71,6 +104,8 @@ internal static class Tables
         var names = lines[0].Split(',');
         return [.. lines[1..].Select(l => names.Zip(l.Split(',')).ToDictionary(p => p.First, p => p.Second))];
     }
+
+    private static bool Alarm(Dictionary<string, string> row) => row["divergences"] != "0" || row["depthHits"] != "0" || Value(row, "rhat") > 1.1;
 
     private static double Value(Dictionary<string, string> row, string name) => double.Parse(row[name], CultureInfo.InvariantCulture);
     private static double Efficiency(Dictionary<string, string> row) => Value(row, "essPerThousandGradients");

@@ -45,10 +45,11 @@ internal sealed class Signals
 
     internal bool Passed => _passed;
 
-    internal static Signals Measure(Model model, NutsOptions options, string response)
+    internal static Signals Measure(Model model, NutsOptions options, string response,
+        Func<Model, CompiledModel, NutsOptions, double[][]>? starts = null)
     {
         var compiled = model.Compile();
-        var sample = NutsSampler.Sample(compiled, options);
+        var sample = NutsSampler.Sample(compiled, options, starts?.Invoke(model, compiled, options));
         var fit = sample.ToPosterior();
         int chains = options.Chains, draws = options.Draws;
         var check = fit.CheckSampling();
@@ -104,15 +105,18 @@ internal sealed class Signals
             _rhat = Math.Max(_rhat, ranks.RankNormalizedRHat);
             _bulk = Math.Min(_bulk, ranks.BulkEffectiveSampleSize);
             _tail = Math.Min(_tail, ranks.TailEffectiveSampleSize);
-
-            // Each chain looks settled alone, yet the chains disagree.
-            _separateModes |= ranks.RankNormalizedRHat > 1.1 && Enumerable.Range(0, chains).All(c =>
-            {
-                var own = ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(v[(c * draws)..((c + 1) * draws)], [1, draws]));
-                return own.RankNormalizedRHat < 1.05 && own.BulkEffectiveSampleSize > draws / 10.0;
-            });
+            _separateModes |= Separate(v, chains, draws);
         }
     }
+
+    // Each chain looks settled alone, yet the chains disagree.
+    internal static bool Separate(double[] v, int chains, int draws) =>
+        ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(v, [chains, draws])).RankNormalizedRHat > 1.1
+        && Enumerable.Range(0, chains).All(c =>
+        {
+            var own = ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(v[(c * draws)..((c + 1) * draws)], [1, draws]));
+            return own.RankNormalizedRHat < 1.05 && own.BulkEffectiveSampleSize > draws / 10.0;
+        });
 
     // The condition number of the correlations between coordinates, and how far the data narrowed the direction they
     // narrowed least.

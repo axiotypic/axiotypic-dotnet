@@ -8,23 +8,31 @@ record all of them.
 fixed advice that never looks at the model, so the same words serve a badly scaled predictor and a model with too many
 parameters.
 
-A [trial](bayesian-diagnosis/README.md) fitted models with known faults to find out what more is possible. Six results
+A [trial](bayesian-diagnosis/README.md) fitted models with known faults to find out what more is possible. Nine results
 shape this page:
 
-- **The usual first step rarely helped.** Raising target acceptance from 0.9 to 0.99 repaired 3 of 40 fits with
-  five faults. The intended change to the model or its coordinates repaired all 40.
+- **The usual first step rarely helped.** Raising target acceptance from 0.9 to 0.99 repaired 3 of 40 fits with five
+  faults. The intended change to the model or its coordinates repaired all 40. In published examples, 0.99 repaired none
+  of 28 failures.
 - **`GroupEffects` samples slowly when groups have many rows.** With 30 groups of 64 rows, all 6 fits failed the checks
   at the default settings. The same model in its other form passed all 6.
 - **Simple rules can name a cause, but less often on new models.** They were right for 86 of 88 fits with the faults
   used to set them. For models written later they were right for 30 of 56, and named a wrong cause for 7.
-- **False alarms were rare.** The rules raised one on 2 of 152 fits without a known fault.
+- **The rules did worst on published examples.** For faults from a well-known article and its book they were right for
+  33 of 88. They named the misfit in 33 of the 44 fits that passed the sampling checks. For the 44 that failed those
+  checks, they never gave the right advice.
+- **False alarms were rare.** The rules raised one on 2 of 232 fits without a known fault.
 - **Some faults leave no sign.** A straight line fitted to a curve passed every check. So did a mixture with two peaks
   when all four chains settled near the same one.
 - **Picking the best score misleads.** With 40 useless predictors to choose from, the best looked 2.3 points better
   than no predictor. On new rows it was 3.2 points worse.
+- **Chains disagree for three reasons, and each needs its own answer.** A chain can be stuck far away, two peaks can
+  mean the same thing, or the data can have two explanations. Two numbers told these apart in 30 of 30 fits.
+- **A fit on simulated data shows whether misfit is part of the trouble.** It passed after 14 of 14 failures with a
+  misfit and 3 of 62 without one.
 
-So start with the changes that need no diagnosis. Build the diagnosis next, and release it only if it does well on
-models that its author did not write.
+So start with the changes that need no diagnosis. Next add the two checks that work for any model. Add rules for single
+causes last, and release them only if they do well on models that their author did not write.
 
 ## Two problems that need different answers
 
@@ -64,7 +72,9 @@ Each row pairs a problem with the sign that separates it from the others. The tr
 | Predictor far from zero * | Strong correlation along a direction that the data narrowed | Center it and refit | Center the predictor and move the prior | Coordinates or model |
 | Data cannot separate two parameters * | Strong correlation along a direction that the data did not narrow | Tighten one prior and see the answer follow it | Combine them, drop one or give a stronger prior | Model |
 | Prior with very heavy tails * | A Student t prior with at most two degrees of freedom in the graph | Refit with a normal prior | Lighter tails, if they are plausible | Model |
-| Separate peaks * | Each chain settles, but the chains disagree. A product of two parameters whose signs can both flip | Start chains in each region | Order the parts, or fix a sign | Model |
+| Chains stuck far from the answer * | The mean log density of the chains differs by far more than it varies within one | Start near the best chain, and in other places | Better starts, or a prior that rules the region out | Settings or model |
+| Two peaks with the same meaning * | Chains disagree about parameters and agree about every row. A product whose signs can both flip | Swap the names or the signs | Order the parts, or fix a sign | Model |
+| Two explanations * | Chains disagree about the rows, at a similar log density | Start chains in each region | Report both, or add the missing structure | Model |
 | Run too short * | No other sign, and a good number of effective draws for each draw | Twice the draws give twice the ESS | Run longer | Settings |
 | Counts or values that vary too much * | The observed spread is outside nearly all simulated ones | A model with an extra spread parameter covers it | Negative binomial, or group effects | Model |
 | Outliers * | The largest or smallest value is outside nearly all simulated ones, but the spread is not | Read the rows behind it | Correct the data, or use a Student t | Model |
@@ -130,6 +140,8 @@ Raising target acceptance is unlikely to help.
   trial's rules guessed in that case, and guessed wrong in 4 of 8 fits.
 - Suggest a longer run only after looking for separate peaks. In 3 of 8 fits the rules said "run longer" for a model
   with two peaks, where more draws from one side would hide the other.
+- After a failure, offer to fit the same model to data simulated from it. If that fit passes, say that the data probably
+  do not suit the model. Better starts can still repair the sampling, and the misfit then remains.
 - When everything passes, list what was *not* checked. The missed curve shows why.
 - Return data as well as text, so that a report, a user interface or an assistant can read it.
 - Keep `CheckSampling` and its limits. `Diagnose` explains its findings and does not replace them.
@@ -150,6 +162,26 @@ for 100 of 108 new ones. It kept 97% of the best efficiency on average on the ne
 11%, so between 0.5 and 0.9 fit both forms briefly and keep the faster. Always using one form kept 49% or 70%.
 [Gorinova, Moore and Hoffman][reparam] automate this choice and also search between the two forms.
 
+### Use what the published examples taught
+
+[Gelman and colleagues][article] show models that fail and how they repaired them. The trial ran ten faults from the
+article and one from their [book][book]. Our [review of the article](bayesian-workflow.md) covers the rest of its
+advice.
+
+| Advice | What the trial found | What to do |
+| --- | --- | --- |
+| Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 131 of 156 fits that later failed, and for 1 of 308 that passed | Start the loop with a pilot, and never report from it |
+| Fit data simulated from the model | It showed misfit after 14 of 14 failures, and was wrong after 3 of 62 | Offer it after any failure |
+| Find out why chains disagree | Two numbers told three reasons apart in 30 of 30 fits | Give each reason its own advice |
+| Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior. Accept a function that gives starts, and try again where the model has no value |
+| Add prior information | It made one model slower, and 0 of 8 fits passed | Suggest it to answer the question, not to speed up sampling |
+| Check groups that the model leaves out | The rules missed them in 8 of 8 fits | Ask which groups and predictors matter, and check a statistic for each |
+| Weight chains that do not mix | Not tested | Leave it to the user. Weights cannot show that the chains found every peak |
+| Solve differential equations in a model | 400 fixed steps written as expressions fit one parameter | Decide on a solver in a task of its own |
+
+The golf example needs the normal probability, which the library lacks
+([#1431](https://github.com/axiotypic/axiotypic-dotnet/issues/1431)). The trial wrote its own.
+
 ### Keep what warm-up learned
 
 An ordinary fit drops its step sizes, scales and warm-up divergences. Keep them. They cost little memory, and without
@@ -161,7 +193,8 @@ The library can run this loop with a person at the marked steps:
 
 1. Read the model graph. Simulate data from the prior and check that they are plausible.
 2. Fit, then run `CheckSampling`.
-3. If sampling failed, diagnose. Apply an allowed change to settings or coordinates and return to step 2.
+3. If sampling failed, compare the chains, fit data simulated from the model, and diagnose. Apply an allowed change to
+   settings or coordinates and return to step 2.
 4. If no allowed change remains, stop and show the evidence. **A person decides.**
 5. When sampling passes, check the fit against the data.
 6. If the fit is poor, suggest changes to the model. **A person picks one and gives a reason.** Return to step 1.
@@ -214,7 +247,9 @@ model, so most of the help must come from a good explanation and not from the lo
 
 ## Limits of the evidence
 
-- One author wrote the faults, the fixes and the rules. Real models fail in ways that nobody planned.
+- One author wrote the rules, the code and most faults. The published faults come from others, but their authors chose
+  them to teach. Real models fail in ways that nobody planned.
+- The two new checks came from thinking about the published examples, so those examples favor them.
 - Each fault has 8 datasets. A count of 8 of 8 still allows a true rate as low as 63% (95% exact interval).
 - The models are small, with at most 32 parameters. There is no Gaussian process, time series, ordinal model or
   correlated group effect.
@@ -232,13 +267,16 @@ Each row can be a task of its own. The first three help users without a new conc
 | 2 | Better fixed advice: look at the form before raising target acceptance, and name centering a predictor for depth limit hits | Each text names a change that works in the trial |
 | 3 | A library of known faults as slow tests, each with its fix | Every fault is found and every fix passes on fixed seeds |
 | 4 | Step sizes, scales and warm-up divergences on every fit | They survive saving and loading |
-| 5 | `Diagnose` for the starred rows | Hit and false alarm rates on models that its author did not write |
-| 6 | Notes on the model before sampling | No note on the models in the samples, or a reason for each |
-| 7 | `Coordinates` for any normal or Student t prior with a location and scale | Log densities agree after the change of variables, and draws agree with the present form |
-| 8 | The loop for settings and coordinates, with a policy and a budget | A hierarchy in the slower form ends in a pass, and an unknown fault ends in "not solved" |
-| 9 | Policies and attempts in the replication records | After [#725](https://github.com/axiotypic/axiotypic-dotnet/issues/725) |
+| 5 | Two checks after a failure: why the chains disagree, and a fit to simulated data | Each names the reason on models that its author did not write |
+| 6 | A function that gives starting points, with new tries where the model has no value | The planet passes, and the record keeps every start |
+| 7 | `Diagnose` for the other starred rows | Hit and false alarm rates on models that its author did not write |
+| 8 | Notes on the model before sampling | No note on the models in the samples, or a reason for each |
+| 9 | `Coordinates` for any normal or Student t prior with a location and scale | Log densities agree after the change of variables, and draws agree with the present form |
+| 10 | The loop for settings and coordinates, with a policy and a budget | A hierarchy in the slower form ends in a pass, and an unknown fault ends in "not solved" |
+| 11 | Policies and attempts in the replication records | After [#725](https://github.com/axiotypic/axiotypic-dotnet/issues/725) |
 
-Stop after task 5 if the rules do poorly on models from other people. Tasks 1 to 4 keep their value.
+The published examples count against task 7. Do it only if new rules do better on models from other people. Tasks 1 to 6
+keep their value without it.
 
 ## Alternatives
 
@@ -249,6 +287,8 @@ Stop after task 5 if the rules do poorly on models from other people. Tasks 1 to
 | Diagnosis and a loop for the same posterior (proposed) | Repairs some sampling faults without help | A policy, a budget and records to design |
 | Automatic search over models | No work for the user | Biased scores, and a result that answers no stated question |
 
+[article]: https://arxiv.org/abs/2011.01808
+[book]: https://avehtari.github.io/Bayesian-Workflow/
 [boxlm]: https://proceedings.mlr.press/v235/li24v.html
 [pedantic]: https://mc-stan.org/docs/stan-users-guide/using-stanc.html
 [reparam]: https://proceedings.mlr.press/v119/gorinova20a.html

@@ -10,7 +10,9 @@ using static Axiotypic.Statistics.Bayesian.Functions;
 namespace DiagnosisTrial;
 
 /// <summary>One model for one fresh dataset, with the sampler settings to use. An empty response skips the predictive checks.</summary>
-internal sealed record Variant(string Name, Func<int, Model> Build, Func<NutsOptions, NutsOptions> Options, string Response);
+/// <remarks>Without starts, each chain starts at its own random point, as by default.</remarks>
+internal sealed record Variant(string Name, Func<int, Model> Build, Func<NutsOptions, NutsOptions> Options, string Response,
+    Func<Model, CompiledModel, NutsOptions, double[][]>? Starts = null);
 
 /// <summary>A model with one known fault, and the changes to try.</summary>
 internal sealed record Case(string Name, Variant[] Variants)
@@ -27,7 +29,7 @@ internal sealed record Case(string Name, Variant[] Variants)
     static Model Groups(int seed, int groups, double spread, double error, bool centered)
     {
         var r = Rng(seed);
-        var y = Fill(groups, _ => 2 + spread * Z(r) + error * Z(r));
+        var y = Twin.Or(Fill(groups, _ => 2 + spread * Z(r) + error * Z(r)));
         var m = new Model();
         var mu = m.Parameter("mu", new Normal(0, 5));
         var tau = m.Parameter("tau", new HalfNormal(5));
@@ -42,7 +44,7 @@ internal sealed record Case(string Name, Variant[] Variants)
     {
         var r = Rng(seed);
         var x = Fill(21, i => 2000 + i - (center ? 2010 : 0));
-        var y = Fill(21, i => 3 + 0.1 * (i - 10) + 0.5 * Z(r));
+        var y = Twin.Or(Fill(21, i => 3 + 0.1 * (i - 10) + 0.5 * Z(r)));
         var m = new Model();
         var a = m.Parameter("a", new Normal(0, center ? 10 : 1000));
         var b = m.Parameter("b", new Normal(0, 1));
@@ -54,7 +56,7 @@ internal sealed record Case(string Name, Variant[] Variants)
     static Model Sum(int seed, bool split)
     {
         var r = Rng(seed);
-        var y = Fill(30, _ => 1 + Z(r));
+        var y = Twin.Or(Fill(30, _ => 1 + Z(r)));
         var m = new Model();
         var a = m.Parameter("a", new Normal(0, 100));
         var mean = split ? a + m.Parameter("b", new Normal(0, 100)) : a;
@@ -66,7 +68,7 @@ internal sealed record Case(string Name, Variant[] Variants)
     {
         var r = Rng(seed);
         var x = Fill(20, i => (i < 10 ? -1 : 1) * (0.2 + Math.Abs(Z(r))));
-        int[] y = [.. x.Select(v => v > 0 ? 1 : 0)];
+        int[] y = Twin.Or([.. x.Select(v => v > 0 ? 1 : 0)]);
         var m = new Model();
         var a = m.Parameter("a", width > 10 ? new StudentT(1, 0, width) : new Normal(0, width));
         var b = m.Parameter("b", width > 10 ? new StudentT(1, 0, width) : new Normal(0, width));
