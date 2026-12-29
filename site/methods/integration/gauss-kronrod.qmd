@@ -1,0 +1,137 @@
+---
+title: Adaptive Gauss–Kronrod quadrature
+description: Integrate a function to a chosen tolerance, on a finite or infinite range.
+apis:
+  - Axiotypic.Numerics.Integration.Integrate.GaussKronrod(System.Func{System.Double,System.Double},System.Double,System.Double,Axiotypic.Numerics.Integration.IntegrationOptions)
+  - Axiotypic.Numerics.Integration.IntegrationOptions
+  - Axiotypic.Numerics.Integration.IntegrationResult
+---
+
+## Definition
+
+The method estimates
+
+$$ I = \int_a^b f(x)\, dx , $$ {#eq-kronrod-integral}
+
+where $a$, $b$ or both can be infinite. The caller gives an absolute tolerance $\tau_a$ and a relative tolerance
+$\tau_r$. The method divides the range into *panels* until its estimate of the total error is at most
+$\max(\tau_a, \tau_r \lvert I \rvert)$.
+
+The function must be deterministic. It can be infinite at $a$, at $b$ or at a point listed in `Breakpoints`, because the
+method never uses a value there.
+
+## Algorithm
+
+The rule and its error estimate follow the routine
+[`dqk15`](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/quadpack/dqk15.f) of QUADPACK, a Fortran library
+from 1983. The search follows the outline of
+[`dqagse`](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/quadpack/dqagse.f). We compared the code with the
+copies of these routines in SciPy 1.10.0. @gonnet2012 [sections 2.4 and 3.4] describes the methods and refers to
+@piessens1983, the book on QUADPACK. We have not read the book. We read a preprint of the paper by @gonnet2012 on arXiv.
+
+### The pair of rules
+
+A *Gauss rule* with 7 points, called nodes, is exact for polynomials of degree up to 13. [The page on Gauss–Legendre
+quadrature](gauss-legendre.qmd) describes it. Kronrod's idea was to add 8 nodes and choose new weights for all 15, so
+that the larger rule is exact for a degree as high as possible. The degree is at least 22 [@notaris2016, equation 1.3],
+and the symmetry of the rule makes it 23. @notaris2016 [section 1] traces the idea to Kronrod's work of 1964, which we
+have not read.
+
+The two rules share 7 nodes, so 15 values of $f$ give both estimates. Write $K$ for the 15-point estimate on a panel and
+$G$ for the 7-point estimate. The code reports $K$.
+
+The nodes and weights in the code agree with the values in `dqk15` to every digit that the code gives. The script for
+the reference values also derives them with 70 digits. The zeros of $P_7$ are the Gauss nodes. The other eight are the
+zeros of a polynomial $Q$ of degree 8 for which $P_7 Q$ integrates to zero against every polynomial of degree up to 7
+[@notaris2016, equation 1.4].
+
+### Error of one panel
+
+The difference $\lvert K - G \rvert$ is close to the error of the 7-point rule, so it is far too large for $K$. QUADPACK
+scales it. Let $A$ be the 15-point estimate of the integral of $\lvert f \rvert$ over the panel. Let $D$ be the estimate
+of the integral of $\lvert f - \bar f \rvert$, where $\bar f$ is the mean of $f$ over the panel. The error estimate is
+
+$$ E = \max(D \min(1, q),\; 50 \varepsilon A) , \qquad q = \left( 200\, \lvert K - G \rvert / D \right)^{3/2} , $$ {#eq-kronrod-error}
+
+where $\varepsilon = 2^{-52}$.
+
+The first part shrinks faster than $\lvert K - G \rvert$ as the two rules agree better. @gonnet2012 [section 2.4]
+reports that the power $3/2$ was found by experiment. The second part allows for rounding.
+
+### Search
+
+The code repeats these steps:
+
+1. Stop if the sum of the errors is within the tolerance.
+2. Take the panel with the largest error.
+3. Split it in the middle, and apply @eq-kronrod-error to each half.
+
+If $E = D$ on a first panel, the two rules disagree so much that $E$ says nothing about the error. The code then tries
+to split that panel even if the total error is within the tolerance. `dqagse` has the same check.
+
+The search also stops after 10 splits in a row that show only rounding error. In such a split, the integral changes by
+at most $10^{-5}$ of itself, the error keeps at least 0.99 of its size, and both halves are close to the rounding limit
+in @eq-kronrod-error. The numbers 10, $10^{-5}$ and 0.99 are those of `dqagse`.
+
+If a panel beside an infinite value is too narrow to split, the code can [extrapolate](endpoint-singularities.qmd).
+
+### Infinite ranges
+
+A range from $c$ to infinity is mapped to $0 < t < 1$:
+
+$$ \int_c^\infty f(x)\, dx = \int_0^1 f\!\left( c + \frac{t}{1 - t} \right) \frac{dt}{(1 - t)^2} . $$ {#eq-kronrod-tail}
+
+QUADPACK's [`dqk15i`](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/quadpack/dqk15i.f) uses the same map
+with $t$ and $1 - t$ exchanged. If both limits are infinite, the code splits the range at 0, or at the breakpoints, and
+maps each end separately.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code uses the 7-point and 15-point rules everywhere. `dqagse` uses 10 and 21 points on a finite range. | Not recorded in the source code. |
+| For the whole line, the code treats the two tails as separate panels. QUADPACK adds $f(x)$ and $f(-x)$ and integrates the sum. | Large values at $x$ and $-x$ can cancel in the sum and hide an integral that is infinite. |
+| At the first split of a tail, the half nearest infinity changes to the variable $1 - t$. | Both ends of the tail are then near zero in their own variable, where doubles are closest together. |
+| After a split, the code can raise the error of the half with the larger $D$. It adds up the changes that later splits are likely to make, as if each were a fixed fraction of the one before. | $E$ cannot exceed $D$. If $f$ grows almost as fast as $1/x$, most of the integral lies between the end and the nearest node, and $D$ is too small. |
+| The 10 splits that show only rounding must follow each other, with both halves close to the rounding limit. `dqagse` counts 10 in total without the second condition. It also stops after 20 splits that increase the error. | An oscillating function can change little in a split while its error is still far above rounding. |
+| `dqagse` starts to extrapolate as soon as it can, and splits large panels first for that purpose. The code extrapolates only if it would otherwise stop. | An early prediction can be wrong if $f$ changes its shape closer to the end. |
+| The code always applies the limit $50 \varepsilon A$. `dqk15` leaves it out if $A$ is below about $10^{-294}$. The code also raises the error to at least the smallest double if the result is that small. | Such a result has few correct digits, and can round to zero. |
+| Before it returns, the code adds up the remaining panels again. | The running total keeps rounding error from panels that were split. If one of them was much larger than the integral, that error can hide the result. |
+
+: Differences from QUADPACK {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The error is an estimate, not a bound.** @gonnet2012 [section 5] tested the same estimate with 10 and 21 points. It
+  accepted few wrong results for the main test functions, and rejected fewer good ones than the more cautious estimates
+  did. For an integral with many jumps, it failed in about three quarters of 1,000 cases. It usually missed a part of
+  the range with a jump in it.
+- **Narrow peaks.** If all the nodes miss a peak, both rules agree and the search stops. Give the position of a peak, a
+  jump or an infinite value as a breakpoint.
+- **Peaks far from zero on an infinite range.** The first nodes are mostly close to the finite limit, or to zero. Use a
+  breakpoint at the peak.
+- **Absolute tolerance.** A small integral can meet an absolute tolerance before the search has found its shape. Set the
+  absolute tolerance to 0 if the integral can be small.
+- **Two tails.** The method does not calculate a principal value, in which infinite parts of opposite sign cancel.
+
+Always check `Converged` or `Status` before using the result. [The
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Integration.md) has examples of each limit.
+
+## Validation
+
+The tests compare the results with known integrals and with SciPy 1.18.1, whose `quad` uses QUADPACK's methods.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Powers of $x$ up to degree 23 on $[0, 1]$, with one panel | The known integrals | $10^{-15}$ |
+| 20 integrals with peaks, corners, infinite values and infinite ranges, at tolerances of $10^{-11}$ | The known integrals | The tolerance, and four times the estimated error plus $10^{-14}$ |
+| The same integrals | SciPy's `quad` | The tolerance plus the error that `quad` reports |
+| Six integrals with breakpoints, at the same tolerances | The known integrals, and SciPy's `quad` with `points` | The same |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationReferenceTests.cs),
+the [tests of the search](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/AdaptiveIntegrationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/integration.py).
+
+## References {.unnumbered}

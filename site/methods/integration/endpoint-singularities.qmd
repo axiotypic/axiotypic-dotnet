@@ -1,0 +1,115 @@
+---
+title: Extrapolation beside an infinite value
+description: Predict the part of an integral that lies too close to an infinite value to calculate.
+apis:
+  - Axiotypic.Numerics.Integration.Integrate.GaussKronrod(System.Func{System.Double,System.Double},System.Double,System.Double,Axiotypic.Numerics.Integration.IntegrationOptions)
+---
+
+## Definition
+
+Some integrals are finite although the function is infinite at a point $c$. An example is $1/\sqrt{x - 1}$ on $[1, 2]$,
+with $c = 1$. The [adaptive method](gauss-kronrod.qmd) splits the panel beside $c$ again and again. Near $c = 1$ it soon
+reaches a panel so narrow that the doubles in it are too few for another split. The part of the integral in that panel
+can still be much larger than the tolerance.
+
+This page describes how the code predicts that part from the panels next to it.
+
+## Algorithm
+
+The prediction uses Wynn's epsilon algorithm, which @weniger1989 [section 4.2] attributes to @wynn1956. The code follows
+the recurrence of @olver2026 [equation 3.9.11]. QUADPACK also applies this algorithm to integrals, in
+[`dqagse`](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/quadpack/dqagse.f) and
+[`dqelg`](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/quadpack/dqelg.f). @gonnet2012 [section 3.4]
+attributes that use to @dedoncker1978, which we have not read.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @wynn1956 as its source. We could not open that paper, so nobody has yet compared the code with it
+for this page. The comparison here is with @olver2026, @weniger1989 and QUADPACK.
+:::
+
+### The series
+
+Each split beside $c$ leaves an outer half, which is half as wide as the one before. Let $t_0, t_1, \dots, t_m$ be the
+integrals over these outer halves, from the widest to the narrowest. If $f(x)$ is close to a constant times
+$\lvert x - c \rvert^p$, each integral is close to $r = 2^{-(p + 1)}$ times the one before. The integral over everything
+beyond $t_k$ is then close to $t_k\, r / (1 - r)$.
+
+A real function gives a sum of several such series, each with its own ratio. The epsilon algorithm finds the limit
+without knowing the ratios. Let $s_k$ be the sum of the terms up to $t_k$, and set $\varepsilon_{-1}^{(k)} = 0$ and
+$\varepsilon_0^{(k)} = s_k$. Then [@olver2026, equation 3.9.11]
+
+$$ \varepsilon_{j+1}^{(k)} = \varepsilon_{j-1}^{(k+1)} + \frac{1}{\varepsilon_j^{(k+1)} - \varepsilon_j^{(k)}} . $$ {#eq-singularity-epsilon}
+
+The values with an even $j$ are predictions of the limit, and the others are only steps on the way. For a sum of series
+with ratios between 0 and 1, each pass of two steps removes the slowest one that is left [@weniger1989, equations 4.2-6
+and 4.2-7]. The code makes at most five passes.
+
+The code counts the sums back from the last term, so $s_m = 0$ and the limit is the integral beyond $t_m$. The
+prediction then loses no digits to the large terms.
+
+### Choosing a prediction
+
+For each term and each pass, the code adds up the changes between the last four predictions of that pass. It adds an
+allowance for the rounding of $x$, and divides by $1 - \lvert r \rvert$, where $r$ is the ratio of the last two terms.
+The prediction with the smallest result is used, and that result is its error estimate. If the terms do not shrink, the
+code makes no prediction.
+
+The code then tests the prediction. For every term after the last one that it used, the sum so far plus
+$t_k\, r / (1 - r)$ must agree with the prediction. The comparison allows for the error of the prediction, the error of
+this simple formula and rounding. If one term disagrees, the code rejects the prediction.
+
+### When it runs
+
+The code tries this only if the search would otherwise stop, and only if the error beside $c$ matters.
+
+- **The panel is too narrow to split.** The code then needs at least 6 terms.
+- **A work limit is reached, or a value of $f$ is infinite.** The code then needs at least 200 terms, because it knows
+  less about what lies beyond the last one. It also compares the prediction with one made from the first quarter of the
+  series, and raises the error estimate to that difference. It uses the prediction only if the panels that it cannot
+  split then meet the tolerance.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| QUADPACK extrapolates as soon as a few estimates agree. The code does so only when it would otherwise stop, and tests the prediction against later terms. | A function such as $1/\sqrt{x + 10^{-8}}$ on $[0, 1]$ changes its shape after the early estimates agree. The early answer is then wrong. |
+| QUADPACK extrapolates estimates of the whole integral. The code uses only the outer halves on one side of $c$. | The panel that touches $c$ has a node so close to $c$ that the rounding of $x$ changes its estimate too much. |
+| The code corrects each sum if an outer half is not exactly half as wide as the one before. | The points where panels are split are rounded too. |
+| QUADPACK takes the error as the sum of the differences between the newest result and the three before it. The code adds the differences between neighboring results in one pass, allows for rounding and divides by $1 - \lvert r \rvert$. | If the terms shrink slowly, an error in one of them has a larger effect on the limit. |
+
+: Differences from QUADPACK {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The trend must go on.** The method assumes that the function keeps its shape up to $c$. It cannot check this closer
+  to $c$ than its last split.
+- **Slow series.** The epsilon algorithm does not speed up a series whose ratio tends to 1 [@weniger1989, equation
+  4.2-9]. The integral of $1/(x \log^2 x)$ beside zero gives such a series. In the tests, the solver does not report
+  `Converged` for integrals of this kind.
+- **Small infinite terms.** The integral of $1/\sqrt{x} + 10^{-14}/x$ on $[0, 1]$ is infinite because of the second
+  term. The solver misses that term, and returns 2 with the status `Converged`.
+- **Move the point to zero if you can.** Doubles are closest together near zero. With $u = x - c$ as the variable, the
+  search can often reach the tolerance without a prediction. Write the function in terms of $u$, and do not calculate
+  $u$ from $x$.
+
+## Validation
+
+The tests compare the results with known integrals and with SciPy 1.18.1, whose `quad` uses QUADPACK's methods.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Five integrals that are infinite at a limit other than zero, at the default tolerances | The known integrals | $10^{-10} \max(1, I)$ for an integral $I$ |
+| The same integrals | SciPy's `quad` | The same, plus the error that `quad` reports |
+| Powers of $\lvert x - c \rvert$ from $-0.3$ to $-0.9$, for six points $c$ from $-3$ to 10,000 | The known integrals | $10^{-10} \max(1, I)$ |
+| Integrals that are infinite, or that change their shape beside $c$ | The status | The solver must not report `Converged` |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationReferenceTests.cs),
+the [tests of the extrapolation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationExtrapolationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/integration.py).
+
+## References {.unnumbered}

@@ -158,6 +158,7 @@ words:
   - davison
   - dblquad
   - ddof
+  - dedoncker
   - Demmel
   - dendrogram
   - dendrograms
@@ -172,6 +173,7 @@ words:
   - docfx
   - dois
   - Dongarra
+  - DOPRI
   - dormand
   - doublings
   - dpocon
@@ -257,6 +259,7 @@ words:
   - golay
   - goldfarb
   - Golub
+  - gonnet
   - Gosset
   - gpos
   - gsub
@@ -264,6 +267,7 @@ words:
   - haemacytometer
   - Haenszel
   - Hager
+  - Hairer
   - halekoh
   - halfnorm
   - Hamiltonians
@@ -340,6 +344,7 @@ words:
   - kron
   - kronrod
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -476,6 +481,7 @@ words:
   - nonterminal
   - nonuniform
   - nonzeros
+  - notaris
   - noto
   - novakovic
   - npdf
@@ -488,6 +494,7 @@ words:
   - Ogita
   - Oijen
   - Olsson
+  - Olver
   - opset
   - opsets
   - optout
@@ -511,6 +518,7 @@ words:
   - Pereyra
   - philox
   - phipson
+  - piessens
   - pinheiro
   - pinv
   - Plackett
@@ -600,11 +608,13 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Silvapulle
   - Skaug
   - Starmer
+  - stepanov
   - subnamespace
   - Säilynoja
   - samp
@@ -680,6 +690,7 @@ words:
   - tril
   - trimmable
   - triu
+  - Trogdon
   - Tsang
   - tstutils
   - ttest
@@ -725,6 +736,7 @@ words:
   - webassembly
   - Wedderburn
   - weibull
+  - weniger
   - Wermuth
   - wilk
   - winkler

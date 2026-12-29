@@ -4,7 +4,11 @@
 namespace Axiotypic.Numerics.Integration;
 
 /// <summary>Immutable Gauss–Legendre nodes and weights on [-1, 1].</summary>
-/// <remarks>An order n rule integrates polynomials through degree 2n − 1 exactly in real arithmetic.</remarks>
+/// <remarks>
+/// An order n rule integrates polynomials through degree 2n − 1 exactly in real arithmetic. The nodes come from Newton's
+/// method on the three-term recurrence, one of the methods that
+/// <see href="https://doi.org/10.1137/120889873">Hale and Townsend (2013), section 2</see>, review.
+/// </remarks>
 public sealed class GaussLegendreRule
 {
     private static readonly GaussLegendreRule?[] s_rules = new GaussLegendreRule[256];

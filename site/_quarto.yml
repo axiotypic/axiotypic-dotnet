@@ -11,6 +11,19 @@ book:
       chapters:
         - methods/optimization/lbfgs.qmd
         - methods/optimization/levenberg-marquardt.qmd
+    - part: Integration
+      chapters:
+        - methods/integration/trapezoid-simpson.qmd
+        - methods/integration/gauss-legendre.qmd
+        - methods/integration/gauss-hermite.qmd
+        - methods/integration/gauss-kronrod.qmd
+        - methods/integration/endpoint-singularities.qmd
+    - part: Differential equations
+      chapters:
+        - methods/differential-equations/fixed-steps.qmd
+        - methods/differential-equations/bogacki-shampine.qmd
+        - methods/differential-equations/dormand-prince.qmd
+        - methods/differential-equations/step-size.qmd
     - part: Linear algebra
       chapters:
         - methods/linear-algebra/lu.qmd

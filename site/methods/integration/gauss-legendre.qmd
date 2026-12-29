@@ -1,0 +1,102 @@
+---
+title: Gauss–Legendre quadrature
+description: Integrate a smooth function on a finite interval with a fixed number of calls.
+apis:
+  - Axiotypic.Numerics.Integration.GaussLegendreRule
+  - Axiotypic.Numerics.Integration.Integrate.GaussLegendre(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+  - Axiotypic.Numerics.Integration.Integrate.EstimateGaussLegendre(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+---
+
+## Definition
+
+A *quadrature rule* estimates an integral by a weighted sum of function values. The points are called *nodes*. The
+Gauss–Legendre rule of order $n$ has $n$ nodes $x_k$ and positive weights $w_k$:
+
+$$ \int_{-1}^{1} f(x)\, dx \approx \sum_{k=1}^n w_k f(x_k) . $$ {#eq-legendre-rule}
+
+The nodes are the zeros of the Legendre polynomial $P_n$. This choice makes the sum exact for every polynomial of degree
+up to $2n - 1$ [@olver2026, section 3.5(v)]. Another interval $[a, b]$ needs only a change of variable:
+
+$$ \int_a^b f(x)\, dx \approx \tfrac12 (b - a) \sum_{k=1}^n w_k\, f(c + \tfrac12 (b - a) x_k) , $$ {#eq-legendre-interval}
+
+where $c = \tfrac12 (a + b)$ is the middle.
+
+## Algorithm
+
+The definition comes from @olver2026. The calculation of the nodes is one of the existing methods that @hale2013
+[section 2] review, which they call REC. It finds each zero of $P_n$ with Newton's method. We have not traced the first
+publication of the rule.
+
+### Nodes
+
+The code calculates $P_n$ from the recurrence [@olver2026, Table 18.9.1]
+
+$$ k P_k(x) = (2k - 1)\, x P_{k-1}(x) - (k - 1) P_{k-2}(x) , \qquad P_0 = 1, \quad P_1 = x , $$ {#eq-legendre-recurrence}
+
+and its derivative from the last two values:
+
+$$ P_n'(x) = \frac{n \left( P_{n-1}(x) - x P_n(x) \right)}{(1 - x)(1 + x)} . $$ {#eq-legendre-derivative}
+
+For the $k$th zero from the right, the search starts at
+
+$$ x = \cos \frac{\pi (k - \tfrac14)}{n + \tfrac12} . $$ {#eq-legendre-start}
+
+This is the leading term of two approximations that @hale2013 [equations 3.4 and 3.5] give. Each Newton step subtracts
+$P_n(x) / P_n'(x)$. The search stops when a step is at most $2^{-52}$.
+
+The code calculates only the nodes that are zero or positive. It copies them with the opposite sign, so the rule is
+exactly symmetric.
+
+### Weights
+
+The weights are [@hale2013, equation 3.2, with $\alpha = \beta = 0$]
+
+$$ w_k = \frac{2}{(1 - x_k)(1 + x_k)\, P_n'(x_k)^2} . $$ {#eq-legendre-weights}
+
+### Error estimate
+
+`EstimateGaussLegendre` applies the rules of order $n$ and $\lfloor n/2 \rfloor$ and reports the absolute difference.
+@notaris2016 [equation 1.2] describes this kind of estimate, in which the rule with more nodes stands in for the true
+value.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @hale2013 replace the recurrence with formulas for large $n$. The code does not. | Not recorded in the source code. The orders stop at 256, and @hale2013 [section 3.1 and figure 2.1] develop their method for large $n$. |
+| @hale2013 search for the angle $\theta = \arccos x$. The code searches for $x$, and writes $1 - x^2$ as $(1 - x)(1 + x)$. | Not recorded in the source code. The product avoids the cancellation in $1 - x^2$ near the ends, which is one reason they give for using $\theta$. |
+| The code starts from the leading term alone. | Not recorded in the source code. We checked every order up to 256. Each start lies between the neighboring zeros. |
+
+: Differences from Hale and Townsend {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Smooth functions.** The rule is accurate if a polynomial of degree $2n - 1$ follows $f$ closely over the whole
+  interval. It converges slowly for a function with a corner, a jump or a narrow peak.
+- **Rounding.** @hale2013 [section 2] observe that this method finds the nodes to about the precision of a `double` for
+  every $n$. They see a relative error in the weights that grows in proportion to $n$.
+- **The error estimate is not a bound.** For a smooth function it is about the error of the smaller rule, which is
+  usually much larger than the error of the result. Both rules can miss the same peak, and the estimate is then too
+  small. @notaris2016 [section 1] warns that a difference between two Gauss rules can be unreliable when their orders
+  are close.
+- **Extra calls.** The two rules do not generally share nodes, so the estimate costs $\lfloor n/2 \rfloor$ more calls.
+  The [Gauss–Kronrod rule](gauss-kronrod.qmd) avoids this.
+
+## Validation
+
+The tests compare the results with SciPy 1.18.1.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Nodes of 16 rules with orders from 1 to 256 | SciPy's `roots_legendre` | $5 \times 10^{-16}$ |
+| Weights of the same rules | SciPy's `roots_legendre` | $5 \times 10^{-14}$ |
+| $e^{-x^2} \cos 3x$ on $[-2, 3]$ with each rule | SciPy's `fixed_quad` | $7 \times 10^{-14}$ |
+| Every power of $x$ up to degree $2n - 1$ on $[0, 1]$, for seven orders up to 32 | The known integrals | $2 \times 10^{-15}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationReferenceTests.cs),
+the [tests with known integrals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/FixedIntegrationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/integration.py).
+
+## References {.unnumbered}

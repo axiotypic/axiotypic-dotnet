@@ -7,7 +7,9 @@ namespace Axiotypic.Numerics.Integration;
 /// <remarks>
 /// The sum of <c>Weights[i] * f(Nodes[i])</c> approximates the mean of f(Z), where Z is standard normal. The weights add
 /// up to 1. An order n rule is exact for polynomials through degree 2n − 1 in real arithmetic. For the integral of
-/// exp(−x²) f(x) over the real line, divide the nodes by √2 and multiply the weights by √π.
+/// exp(−x²) f(x) over the real line, divide the nodes by √2 and multiply the weights by √π. The nodes come from Newton's
+/// method on the three-term recurrence, as in
+/// <see href="https://doi.org/10.1093/imanum/drv002">Townsend, Trogdon and Olver (2015), section 2</see>.
 /// </remarks>
 public sealed class GaussHermiteRule
 {

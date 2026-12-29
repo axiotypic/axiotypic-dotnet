@@ -1,0 +1,116 @@
+---
+title: Trapezoidal and Simpson rules
+description: Integrate a function on an even grid, or integrate measured samples.
+apis:
+  - Axiotypic.Numerics.Integration.Integrate.Trapezoid(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+  - Axiotypic.Numerics.Integration.Integrate.Simpson(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+  - Axiotypic.Numerics.Integration.Integrate.Trapezoid(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+  - Axiotypic.Numerics.Integration.Integrate.Simpson(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+  - Axiotypic.Numerics.Integration.Integrate.CumulativeTrapezoid(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+  - Axiotypic.Numerics.Integration.Integrate.CumulativeSimpson(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+---
+
+## Definition
+
+Both rules estimate the integral
+
+$$ I = \int_a^b f(x)\, dx $$ {#eq-trapezoid-integral}
+
+from values of $f$ at points in $[a, b]$. The trapezoidal rule joins neighboring values with straight lines and adds up
+the areas under them. Simpson's rule puts a parabola through three neighboring values and adds up the areas under the
+parabolas.
+
+There are two kinds of method. One kind takes a function and chooses the points. The other takes samples that you
+already have.
+
+## Algorithm
+
+The formulas for a function follow @olver2026 [sections 3.5(i) to 3.5(iii)]. We have not traced the first publication of
+either rule.
+
+### Integrating a function
+
+Divide $[a, b]$ into $n$ equal intervals of width $h = (b - a)/n$, and write $f_k = f(a + kh)$. The two sums are
+[@olver2026, equations 3.5.2 and 3.5.7]
+
+$$ T_n = h \left( \tfrac12 f_0 + f_1 + \dots + f_{n-1} + \tfrac12 f_n \right) , $$ {#eq-trapezoid-sum}
+
+$$ S_n = \tfrac13 h \left( f_0 + 4 f_1 + 2 f_2 + 4 f_3 + \dots + 4 f_{n-1} + f_n \right) . $$ {#eq-simpson-sum}
+
+If $f$ is smooth, the error of $T_n$ is close to a constant times $h^2$, and the error of $S_n$ is close to a constant
+times $h^4$ [@olver2026, equations 3.5.3 and 3.5.8].
+
+The code uses this to estimate the error. It calculates the sum on the full grid, and also on the grid that keeps every
+second point. Halving the width divides the error by about 4 for the trapezoidal rule and 16 for Simpson's rule. The
+change between the two sums is therefore about 3 or 15 times the error that is left:
+
+$$ \lvert I - T_n \rvert \approx \tfrac13 \lvert T_n - T_{n/2} \rvert , $$ {#eq-trapezoid-error}
+
+$$ \lvert I - S_n \rvert \approx \tfrac1{15} \lvert S_n - S_{n/2} \rvert . $$ {#eq-simpson-error}
+
+The same divisors, $4^k - 1$ for $k = 1$ and $k = 2$, appear in Romberg integration [@olver2026, section 3.5(iii)]. Both
+sums use the same $n + 1$ function values. That is why $n$ must be even for the trapezoidal rule, and a multiple of four
+for Simpson's rule.
+
+### Integrating samples
+
+For samples $(x_i, y_i)$, the trapezoidal rule adds $\tfrac12 (x_{i+1} - x_i)(y_i + y_{i+1})$ for each interval. The
+points can go backward or repeat.
+
+Simpson's rule needs points that only increase or only decrease. Take three neighbors with values $y_0, y_1, y_2$ and
+spacings $h$ and $k$. The integral of the parabola through them is
+
+$$ (h + k) \left( y_1 + \tfrac16 (2 - k/h) (y_0 - y_1) + \tfrac16 (2 - h/k) (y_2 - y_1) \right) , $$ {#eq-simpson-uneven}
+
+and the part of it over the first interval is
+
+$$ \tfrac12 h (y_0 + y_1) - \tfrac16 h^3 \frac{(y_2 - y_1)/k - (y_1 - y_0)/h}{h + k} . $$ {#eq-simpson-part}
+
+Both formulas follow from integrating the parabola, so they need no source. With $h = k$, @eq-simpson-uneven becomes the
+usual rule.
+
+If the number of samples is even, one interval is left at the end. The code integrates the parabola through the last
+three samples over that interval, using @eq-simpson-part. With two samples it uses the trapezoidal rule. The cumulative
+methods use the same lines and parabolas, and return the running total at each sample.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code does not improve the result with the error estimate. Romberg integration would use the estimate as a correction. | Not recorded in the source code. The estimate stays available as a check. |
+| Sums carry their rounding error along. If terms are very large or very small, the code scales them, or adds them exactly as integers. | A small term must survive when large terms cancel. A sum can also overflow when the integral does not. |
+
+: Differences from the Digital Library of Mathematical Functions {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Exact cases.** In exact arithmetic the trapezoidal rule is exact for straight lines. Simpson's rule for a function
+  is exact for cubics, because the error depends on the fourth derivative [@olver2026, equation 3.5.8].
+- **The error estimate is not a bound.** It assumes that $f$ is smooth and that the grid already follows its shape. A
+  peak between the points changes neither sum.
+- **Corners and infinite slopes.** The error can then shrink more slowly than $h^2$ or $h^4$, and the estimate can be
+  too small.
+- **Periodic functions.** Over a whole period of a smooth periodic function, the trapezoidal rule is far more accurate
+  than $h^2$ suggests [@olver2026, equation 3.5.4]. The estimate is then too large.
+- **Samples give no error estimate.** The code cannot know what happens between them.
+- **Running totals.** The total at the middle of a parabola depends on the sample after it. It can differ from the
+  integral of the shorter list of samples.
+
+## Validation
+
+The tests compare the methods for samples with SciPy 1.18.1 and NumPy 2.6.0. They check the methods for functions
+against known integrals.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 18 sets of 1 to 65 samples, half of them with uneven spacing, as totals and as running totals | NumPy's `trapezoid`, and SciPy's `simpson`, `cumulative_trapezoid` and `cumulative_simpson` | $2 \times 10^{-13}$ |
+| $x^2$ and $x^4$ on $[0, 1]$, for which @eq-trapezoid-error and @eq-simpson-error are exact | The known integral and error | $2 \times 10^{-16}$ |
+| $\sin x$ on $[0, \pi]$ with 32 and 64 intervals | The ratios 4 and 16 between the errors | 0.01 and 0.1 |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationReferenceTests.cs),
+the [tests with known integrals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/FixedIntegrationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/integration.py).
+
+## References {.unnumbered}

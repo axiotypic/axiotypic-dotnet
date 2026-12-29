@@ -1,0 +1,116 @@
+---
+title: Gauss–Hermite quadrature
+description: Average a smooth function over a normal distribution with a fixed number of calls.
+apis:
+  - Axiotypic.Numerics.Integration.GaussHermiteRule
+  - Axiotypic.Numerics.Integration.Integrate.GaussHermite(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+  - Axiotypic.Numerics.Integration.Integrate.EstimateGaussHermite(System.Func{System.Double,System.Double},System.Double,System.Double,System.Int32)
+---
+
+## Definition
+
+Let $Z$ have a standard normal distribution. The rule of order $n$ estimates the mean of $f(Z)$ by a weighted sum of $n$
+values of $f$:
+
+$$ \frac{1}{\sqrt{2\pi}} \int_{-\infty}^{\infty} f(z)\, e^{-z^2/2}\, dz \approx \sum_{k=1}^n w_k f(z_k) . $$ {#eq-hermite-rule}
+
+The points $z_k$ are called *nodes*. They are the zeros of the Hermite polynomial $\mathit{He}_n$. The sum is exact for
+every polynomial of degree up to $2n - 1$. For a normal distribution with mean $\mu$ and standard deviation $\sigma$,
+the code uses the values $f(\mu + \sigma z_k)$.
+
+Books often define the rule for the integral of $e^{-x^2} f(x)$ instead [@olver2026, section 3.5(v), equation 3.5.28].
+The substitution $z = \sqrt2\, x$ turns one form into the other. That rule has nodes $z_k / \sqrt2$ and weights
+$\sqrt\pi\, w_k$.
+
+## Algorithm
+
+The code finds each zero of $\mathit{He}_n$ with Newton's method and a recurrence. @townsend2015 [section 2] recommend
+this for orders below 200, and give faster methods for larger ones. We read the version of that paper on arXiv. The
+scaling, the starting points and the stopping rule below are the library's own. They follow from standard formulas in
+@olver2026. We have not traced the first publication of the rule.
+
+### Scaled polynomials
+
+The code scales each polynomial to $h_k = \mathit{He}_k / \sqrt{k!}$, so that the mean of $h_k(Z)^2$ is 1. The
+recurrence for $\mathit{He}_k$ [@olver2026, Table 18.9.1] becomes
+
+$$ \sqrt{k}\, h_k(z) = z\, h_{k-1}(z) - \sqrt{k-1}\, h_{k-2}(z) , \qquad h_0 = 1, \quad h_1 = z . $$ {#eq-hermite-recurrence}
+
+The derivative is $h_n' = \sqrt{n}\, h_{n-1}$, because $\mathit{He}_n' = n \mathit{He}_{n-1}$ [@olver2026, section
+18.9(iii)].
+
+### Nodes
+
+The function $y(z) = h_n(z)\, e^{-z^2/4}$ has the same zeros as $h_n$. It satisfies
+
+$$ y'' = - \left( n + \tfrac12 - \tfrac14 z^2 \right) y . $$ {#eq-hermite-wave}
+
+This follows from the differential equation for $\mathit{He}_n$ [@olver2026, Table 18.8.1]. It is the equation of a wave
+whose length grows with $\lvert z \rvert$. Zeros of a wave are half a wavelength apart. So from one zero $z$, the code
+starts the search for the next at
+
+$$ z + \frac{\pi}{\sqrt{n + \tfrac12 - \tfrac14 z^2}} . $$ {#eq-hermite-start}
+
+The true gap is a little longer, because the wavelength grows on the way. For an odd $n$ the first zero is 0. For an
+even $n$, the wave has a peak or a trough at 0, and the first step from 0 is half as long.
+
+Newton's method applied to $y$ subtracts
+
+$$ \frac{y}{y'} = \frac{h_n(z)}{\sqrt{n}\, h_{n-1}(z) - \tfrac12 z\, h_n(z)} . $$ {#eq-hermite-newton}
+
+At a zero of $y$, @eq-hermite-wave gives $y'' = 0$. The number of correct digits then about triples in each step, where
+Newton's method usually doubles it. The search stops after a step of at most $10^{-6}$, because the error that remains
+is of the order of the cube of that step.
+
+The code calculates only the nodes that are zero or positive, and copies them with the opposite sign.
+
+### Weights
+
+The general formula for the weights of a Gauss rule [@olver2026, equation 3.5.18] becomes, with this scaling,
+
+$$ w_k = \frac{1}{n\, h_{n-1}(z_k)^2} . $$ {#eq-hermite-weights}
+
+The weights add up to 1.
+
+### Error estimate
+
+`EstimateGaussHermite` applies the rules of order $n$ and $\lfloor n/2 \rfloor$ and reports the absolute difference, as
+[the Gauss–Legendre method](gauss-legendre.qmd#error-estimate) does.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @townsend2015 use formulas for large $n$ from an order of 200. The code uses the recurrence for every order, up to 256. | Not recorded in the source code. The largest order is just above their limit. |
+| For very small orders, they suggest starting points from an eigenvalue problem. The code uses @eq-hermite-start for every order. | The start is close enough. We checked every order from 2 to 256. Each start lies between the zero before and the zero that it should find. |
+| The code clamps the average to the range of the values of $f$. | Rounding could otherwise put it slightly outside, although the exact weights are positive and add up to 1. |
+
+: Differences from Townsend, Trogdon and Olver {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Smooth functions.** The rule is accurate if a polynomial of degree $2n - 1$ follows $f$ closely over a few standard
+  deviations. It does not suit steps, corners or narrow peaks. Use the [adaptive method](gauss-kronrod.qmd) for those.
+- **Tiny outer weights.** At order 256, the outermost weight is about $3 \times 10^{-211}$. Values of $f$ there have no
+  visible effect unless $f$ grows very fast.
+- **The error estimate is not a bound.** Both rules can miss the same feature.
+
+## Validation
+
+The tests compare the results with values from mpmath 1.4.1, calculated with 40 digits.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Nodes of 13 rules with orders from 1 to 256 | Zeros of the polynomial in mpmath | $4 \times 10^{-16} \max(1, \lvert z_k \rvert)$ |
+| Weights of the same rules | The same calculation | $10^{-12}$, relative |
+| The mean of $e^{-z^2} \cos(3z + 1)$ with each rule | The same rule in mpmath | $10^{-14}$ |
+| The sum of the weights and the variance of $Z$, for every order from 2 to 256 | 1 | $5 \times 10^{-15}$ and $10^{-14}$ |
+| Every power of $z$ up to degree $2n - 1$, for seven orders up to 32 | The known moments | $2 \times 10^{-13}$, relative |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+See the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/IntegrationReferenceTests.cs),
+the [tests with known averages](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Integration/FixedIntegrationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/integration.py).
+
+## References {.unnumbered}
