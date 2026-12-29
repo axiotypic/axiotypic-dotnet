@@ -83,6 +83,25 @@ public sealed class RegressionPermutationTest : IContentSource
     /// draws permutations at random, it adds one to both counts. The estimate can be above or below the exact value.
     /// See <see href="https://doi.org/10.2202/1544-6115.1585">Phipson and Smyth (2010)</see>.
     /// </remarks>
+    /// <example>
+    /// In F#, give the random seed the <c>UL</c> suffix. Here the budget covers all 720 orders of
+    /// the six rows, so the seed is unused. Under exchangeability, 72 of those orders separate the
+    /// groups as completely as the observed data do, counting either direction.
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.Statistics.Regression
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let treated = Series.Create([| 0.; 0.; 0.; 1.; 1.; 1. |], name = "treated")
+    /// let hit = Series.Create([| 0; 0; 0; 1; 1; 1 |], name = "hit")
+    /// let full = Binomial(hit, 1).On(Intercept + Effect treated)
+    /// let nullSpec = full.Without(full.Design.Schema.Term "treated")
+    /// let reduced = GeneralizedLinearModel.Fit(nullSpec).GetFitOrThrow()
+    /// let test = RegressionPermutationTest.Compare(reduced, full, permutations = 999, seed = 17UL)
+    /// let p = test.PValue // 72/720 = 0.1
+    /// </code>
+    /// </example>
     public double PValue => Failed == 0 ? LowerBound : double.NaN;
     /// <summary>Gets the probability if no failed comparisons were extreme.</summary>
     public double LowerBound => Probability(Extreme);

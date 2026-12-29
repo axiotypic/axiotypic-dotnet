@@ -22,6 +22,24 @@ namespace Axiotypic.Statistics.Regression;
 /// <see cref="RegressionFit.WithErrors"/> creates it. The covariance, the degrees of freedom and the name always belong to
 /// the same method. The object holds no training rows, apart from those that the fit itself holds.
 /// </remarks>
+/// <example>
+/// In F#, unpack the two limits with a struct tuple. HC3 allows unequal variances across independent
+/// rows. The estimated slope is still 1.7. Only its uncertainty and the tests based on it change.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let x = Series.Create([| 1.; 2.; 3.; 4.; 5. |], name = "x")
+/// let y = Series.Create([| 2.; 2.; 4.; 5.; 9. |], name = "score")
+/// let spec = Gaussian(y).On(Intercept + Effect x)
+/// let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+/// let robust = fit.WithErrors(ErrorMethod.UnequalVariance())
+/// let slope = robust.GetCoefficientTest 1
+/// let struct (low, high) = slope.GetConfidenceInterval(level = 0.95)
+/// </code>
+/// </example>
 public sealed class RobustInference : IContentSource
 {
     private readonly RegressionFit _fit;
