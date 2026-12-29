@@ -279,6 +279,24 @@ public sealed class ModelEvidenceTests
     }
 
     [Fact]
+    public void EvidenceChecksCustomCountsOnlyForObservedOutcomes()
+    {
+        var model = new Model();
+        var rate = model.Parameter("rate", new Gamma(2, 1));
+        var custom = new CustomCountDistribution("Poisson", [rate],
+            (counts, inputs) => new Poisson(inputs[0]).LogProbabilities(counts), mean: rate);
+        model.Outcome("next", custom, 1);
+        model.Observe("first", new Poisson(rate), Response.Poisson([1]));
+        model.IdentifyObservations(new("first", ["a"], "count", "baseline"));
+        Assert.Single(Estimate(model).Batches);
+
+        model.Outcome("later", new Normal(rate, 1), 1);
+        model.Observe("second", custom, Response.Poisson([2]));
+        model.IdentifyObservations(new("second", ["b"], "count", "baseline"));
+        Assert.Throws<InvalidOperationException>(() => Estimate(model));
+    }
+
+    [Fact]
     public void ConcentrationWithholdsOddsAndDoesNotEraseTheDiagnostics()
     {
         var narrow = NormalModel(10, 4, 1e-8).EstimateEvidence(4096, 82204, "identity", cancellationToken: Token);

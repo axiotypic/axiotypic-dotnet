@@ -478,6 +478,30 @@ public class RedeclaredModelTests
     }
 
     [Fact]
+    public void ReorderedResponsesStillMatchByNameAfterAnOmission()
+    {
+        var original = new Model();
+        var rate = original.Parameter("rate", new Gamma(2, 1));
+        original.Observe("first", new Normal(rate, 1), [0.0]);
+        original.Observe("omitted", new Normal(rate, 1), [1.0]);
+        original.Observe("last", new Poisson(rate), Response.Poisson([2]));
+        var loaded = Reload(Fit(original));
+
+        var model = new Model();
+        rate = model.Parameter("rate", new Gamma(2, 1));
+        model.Observe("last", new Poisson(rate), Response.Poisson([2]));
+        model.Observe("first", new Normal(rate, 1), [0.0]);
+        Assert.Equal(loaded["rate"].Draws(), model.PredictExpectedResponse(loaded, Token)["last"].Draws());
+
+        var changed = new Model();
+        rate = changed.Parameter("rate", new Gamma(2, 1));
+        changed.Observe("last", new Normal(rate, 1), [2.0]);
+        changed.Observe("first", new Normal(rate, 1), [0.0]);
+        AssertMismatch("The response 'last' has the distribution 'Normal' in the model and the distribution 'Poisson' in the file.",
+            () => changed.PredictExpectedResponse(loaded, Token));
+    }
+
+    [Fact]
     public void AModelWithAnotherOffsetFails()
     {
         var offsets = new (string Text, Offset? Value)[]

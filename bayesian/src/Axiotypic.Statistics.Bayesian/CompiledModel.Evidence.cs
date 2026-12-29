@@ -152,11 +152,18 @@ public sealed partial class CompiledModel
         }
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
+        var nextOutcome = 0;
         return Array.ConvertAll(_observations, observed =>
         {
+            // Observations occur in declaration order among any prediction-only outcomes.
+            while (_outcomes[nextOutcome].Name != observed.Name)
+            {
+                nextOutcome++;
+            }
+
+            var outcome = _outcomes[nextOutcome++];
             // The caller chooses the name of a custom distribution, so look at its type.
-            if (observed.Distribution == "Custom" || observed.Continuous is CustomDistribution ||
-                Array.Exists(_outcomes, outcome => outcome.Name == observed.Name && outcome.Counts is CustomCountDistribution))
+            if (observed.ScoresOnly || observed.Continuous is CustomDistribution || outcome.Counts is CustomCountDistribution)
             {
                 throw new InvalidOperationException("Evidence requires normalized built-in likelihoods.");
             }

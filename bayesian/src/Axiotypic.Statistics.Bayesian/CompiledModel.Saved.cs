@@ -78,12 +78,19 @@ public sealed partial class CompiledModel
     // write the likelihood of a regression by hand, so compare only what both have.
     private void CheckSavedResponses(ParameterDraws source)
     {
-        foreach (var saved in source.Responses)
+        // A redeclared model usually keeps the order. Index by name only if a response moved or was omitted.
+        Dictionary<string, ObservedFactor>? byName = null;
+        for (var i = 0; i < source.Responses.Length && _observations.Length != 0; i++)
         {
-            var observed = Array.Find(_observations, item => item.Name == saved.Name);
-            if (observed is null)
+            var saved = source.Responses[i];
+            var observed = i < _observations.Length ? _observations[i] : null;
+            if (observed?.Name != saved.Name)
             {
-                continue;
+                byName ??= _observations.ToDictionary(item => item.Name, StringComparer.Ordinal);
+                if (!byName.TryGetValue(saved.Name, out observed))
+                {
+                    continue;
+                }
             }
 
             var response = ResponseRecord.From(observed);
