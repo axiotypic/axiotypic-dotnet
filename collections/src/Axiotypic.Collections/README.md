@@ -153,7 +153,9 @@ interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupported
 System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
 The converters build the collection before returning it. For a keyed collection, register the converter described
 above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
-each custom key or item type. A converter on a collection hides those types from the source generator.
+each custom key, value or item type. A converter on a collection hides those types from the source generator.
+Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
+`Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
 
 With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
 `ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
