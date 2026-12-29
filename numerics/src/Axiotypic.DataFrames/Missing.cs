@@ -3,11 +3,11 @@
 
 namespace Axiotypic.DataFrames;
 
-/// <summary>How a grouped mean treats missing values. Neither choice removes rows from another summary.</summary>
+/// <summary>How a group summary treats missing values. Neither choice removes rows from another summary.</summary>
 public enum Missing
 {
-    /// <summary>Return a missing mean if any member is missing.</summary>
+    /// <summary>Return a missing result if any member is missing.</summary>
     Propagate,
-    /// <summary>Use only present values. An all-missing group still has a missing mean.</summary>
+    /// <summary>Use only present values. An all-missing group still has a missing result.</summary>
     Omit,
 }
