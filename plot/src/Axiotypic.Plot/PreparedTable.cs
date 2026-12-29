@@ -26,16 +26,30 @@ public sealed class PreparedTable
     /// <summary>The name of the column that holds the outliers of each box.</summary>
     internal const string Outliers = "outliers";
 
+    // Drawing already has the runs. Allocate one array per observation only if a reader asks for the row numbers.
+    private readonly Lazy<ImmutableArray<ImmutableArray<int>>>? _observations;
+
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)
     {
         Columns = columns;
     }
 
-    /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
+    internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows)
+        : this(columns)
+    {
+        _observations = new(rows.Sources);
+        OmittedRows = rows.Omitted();
+    }
+
+    /// <summary>Gets the column names in table order.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
     /// <summary>Gets the original zero-based row indices contributing to each prepared row, when available.</summary>
-    public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
+    public ImmutableArray<ImmutableArray<int>> SourceRows
+    {
+        get => _observations?.Value ?? field;
+        internal init;
+    } = [];
 
     /// <summary>Gets the supplied interval description for an uncertainty band, or null for all other tables.</summary>
     public BandInterval? Interval { get; internal init; }
@@ -55,7 +69,8 @@ public sealed class PreparedTable
     /// <summary>Gets the indices of observations above the last edge.</summary>
     public ImmutableArray<int> OverflowRows { get; internal init; } = [];
 
-    /// <summary>Gets a column by name. Read density, probability and box positions as double or use ExactValues.</summary>
+    /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
     public ImmutableArray<T> Values<T>(string name)
         where T : notnull
@@ -75,6 +90,7 @@ public sealed class PreparedTable
     }
 
     /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
     {
