@@ -212,23 +212,27 @@ public sealed class RegressionSpec
         var result = new double[rows.RowCount];
         for (var i = 0; i < result.Length; i++)
         {
-            var row = rows.RowSpan(i);
-            var product = NumericInput.Dot(row, coefficients.AsReadOnlySpan());
-            result[i] = offset is null ? product : product + offset.Values[i];
-            if (!double.IsFinite(result[i]) && !row.Contains(double.NaN)
-                && (offset is null || !double.IsNaN(offset.Values[i])))
-            {
-                throw new OverflowException($"The predictor overflowed at row {i}.");
-            }
-
-            result[i] = Mean(link, result[i]);
-            if (double.IsInfinity(result[i]))
-            {
-                throw new OverflowException($"The expected count overflowed at row {i}.");
-            }
+            result[i] = PredictMean(rows, i, coefficients.AsReadOnlySpan(), link, offset);
         }
 
         return result;
+    }
+
+    /// <summary>Predicts the mean of one row, and names the row if it overflows.</summary>
+    internal static double PredictMean(DesignMatrix rows, int index, ReadOnlySpan<double> coefficients, Link link,
+        Offset? offset)
+    {
+        var row = rows.RowSpan(index);
+        var product = NumericInput.Dot(row, coefficients);
+        var predictor = offset is null ? product : product + offset.Values[index];
+        if (!double.IsFinite(predictor) && !row.Contains(double.NaN)
+            && (offset is null || !double.IsNaN(offset.Values[index])))
+        {
+            throw new OverflowException($"The predictor overflowed at row {index}.");
+        }
+
+        var mean = Mean(link, predictor);
+        return double.IsInfinity(mean) ? throw new OverflowException($"The expected count overflowed at row {index}.") : mean;
     }
 
     /// <summary>Applies the inverse link. An expected count can overflow to infinity.</summary>

@@ -92,7 +92,9 @@ public sealed class ExtendedGlmFit
         : _weighted is null ? Ordinary!.Covariance : new(_weighted.Covariance, [Rank, Rank]);
 
     /// <summary>Gets the fitted mean of each design row, with any offset. For binomial data it is a probability per trial.</summary>
-    /// <remarks>A row with a frequency of zero has a fitted mean, although it had no part in the estimates.</remarks>
+    /// <remarks>
+    /// A row with a frequency of zero has no part in the estimates. Its fitted mean comes from <see cref="PredictMean"/>.
+    /// </remarks>
     public ReadOnlySpan<double> FittedValues => _weighted is null ? Ordinary!.FittedValues : _weighted.Means;
 
     /// <summary>Gets the observed response minus the fitted mean of each design row, without its weight.</summary>
@@ -115,14 +117,14 @@ public sealed class ExtendedGlmFit
     /// </remarks>
     public double? LogLikelihood { get; }
 
-    /// <summary>Gets the number of solver steps. A Gaussian model without weights needs none.</summary>
+    /// <summary>Gets the number of solver steps. A Gaussian model without weights, or with only an intercept, needs none.</summary>
     public int Iterations { get; }
 
     /// <summary>Predicts the mean of one observation for each new row. It is a probability per trial for binomial data.</summary>
     /// <remarks>
     /// A model with weights uses the rounded coefficients. Predictors that are close together for their size, such as clock
     /// ticks, then lose digits. Subtract the first value from each before you build the design. <see cref="FittedValues"/>
-    /// has no such loss.
+    /// has no such loss for a row with observations.
     /// </remarks>
     /// <param name="rows">New rows, encoded with <see cref="Schema"/>.</param>
     /// <param name="offset">One offset per row of the same kind as in the model, or null if it has none.</param>

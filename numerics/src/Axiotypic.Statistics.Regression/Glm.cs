@@ -15,7 +15,8 @@ namespace Axiotypic.Statistics.Regression;
 /// With weights, all three families use iteratively reweighted least squares. Each step solves a least-squares problem in
 /// which row i has the weight <c>f ω (dμ/dη)² / V(μ)</c>. Here f is its frequency, ω its precision, μ its mean, η its linear
 /// predictor and V the variance law. For grouped binomial data μ is the expected number of successes, so the trials are in μ
-/// and V. See section 2.1 of <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.
+/// and V. See section 2.1 of <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>. The weight in a
+/// Gaussian model does not depend on the mean, so there each further step only removes rounding.
 /// </para>
 /// </remarks>
 public static class Glm

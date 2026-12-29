@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
@@ -24,12 +23,15 @@ internal sealed record WeightedSolution(double[] Coefficients, double[] Covarian
 /// <summary>Prepares the rows of a model with weights for <see cref="CountSolver"/>, and converts the solution back.</summary>
 internal static class WeightedGlm
 {
+    // The largest adjusted response is at most two to this power. That leaves room for the sum of the weights times the responses.
+    private const int LargestExponent = 900;
+
     // The rows that the solver sees. Their weights are the products of frequency and precision divided by 4^Exponent.
     // The root of that power is a power of two, so it leaves every digit of the solution as it was.
-    private sealed record Active(RegressionSpec Spec, int[] Rows, double[] Weights, int Exponent, long Observations);
+    private sealed record Active(RegressionSpec Spec, int[] Rows, RowWeights Weights, int Exponent, long Observations);
 
     // A Gaussian response in units of 2^Unit, less any offset and then less Center.
-    private sealed record Standard(double[] Values, double Center, int CenterUnit, int Unit);
+    private sealed record Standard(DoublePair[] Values, DoublePair Center, int Unit);
 
     internal static FitResult<WeightedSolution> Fit(GlmSpec spec, ObservationWeights weights, CountFitOptions options,
         FitCancellation cancellation)
@@ -49,10 +51,19 @@ internal static class WeightedGlm
         var rows = new List<int>(spec.Design.RowCount);
         for (var i = 0; i < weights.Count; i++)
         {
-            if (frequencies.IsEmpty || frequencies[i] != 0)
+            if (!frequencies.IsEmpty && frequencies[i] == 0)
             {
-                rows.Add(i);
+                continue;
             }
+
+            // Check this here, because the solver numbers only the rows that it sees.
+            if (spec.Response is BinomialResponse binomial && binomial.Trials[i] == 0)
+            {
+                throw new ArgumentException($"Row {i} has no trials. Give it a frequency of zero, or leave it out.",
+                    nameof(spec));
+            }
+
+            rows.Add(i);
         }
 
         // Only the ratios of the precisions matter to the coefficients. Bring the largest into [1, 4), so that the solver
@@ -70,23 +81,36 @@ internal static class WeightedGlm
         }
 
         var products = new double[rows.Count];
+        var repeats = new double[frequencies.IsEmpty ? 0 : rows.Count];
+        var hasEqualPrecisions = true;
         var observations = 0L;
         for (var k = 0; k < products.Length; k++)
         {
             var frequency = frequencies.IsEmpty ? 1 : frequencies[rows[k]];
             observations += frequency;
             products[k] = precisions.IsEmpty ? frequency : frequency * Math.ScaleB(precisions[rows[k]], -2 * exponent);
+            hasEqualPrecisions &= precisions.IsEmpty || precisions[rows[k]] == precisions[rows[0]];
+            if (repeats.Length != 0)
+            {
+                repeats[k] = frequency;
+            }
         }
 
         var selected = rows.ToArray();
         var regression = selected.Length == weights.Count ? spec.Regression : spec.Regression.SelectRows(selected);
-        return new Active(regression, selected, products, exponent, observations);
+        return new Active(regression, selected, new RowWeights(products, repeats, hasEqualPrecisions), exponent, observations);
     }
 
     private static FitResult<WeightedSolution> FromCounts(GlmSpec spec, ObservationWeights weights, Active active,
         CountSolution solution)
     {
-        var means = spec.Regression.PredictMean(spec.Design.Schema.BindCoefficients(solution.Coefficients));
+        var means = PredictOmitted(spec, active, solution.Coefficients);
+        for (var k = 0; k < active.Rows.Length; k++)
+        {
+            var row = active.Rows[k];
+            means[row] = RegressionSpec.Mean(spec.Regression.Link, solution.Predictors[k] + spec.Regression.OffsetAt(row));
+        }
+
         var residuals = new double[means.Length];
         for (var i = 0; i < means.Length; i++)
         {
@@ -95,7 +119,9 @@ internal static class WeightedGlm
                 : ((PoissonResponse)spec.Response).Counts[i] - means[i];
         }
 
-        return new WeightedSolution(solution.Coefficients, GetCovariance(solution, 1, -active.Exponent), means, residuals)
+        var factor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value, -active.Exponent));
+        return new WeightedSolution(solution.Coefficients, CoefficientFactor.GetCovariance(factor, spec.Design.ColumnCount), means,
+            residuals)
         {
             Observations = active.Observations,
             Iterations = solution.Iterations,
@@ -103,6 +129,27 @@ internal static class WeightedGlm
             Dispersion = 1,
             LogLikelihood = weights.Precisions.IsEmpty ? solution.LogLikelihood : null,
         };
+    }
+
+    // The mean of each row that has no observations, from the coefficients. The solver knows the means of the other rows more
+    // exactly than the rounded coefficients do, so this leaves them at zero.
+    private static double[] PredictOmitted(GlmSpec spec, Active active, double[] coefficients)
+    {
+        var means = new double[spec.Design.RowCount];
+        var next = 0;
+        for (var i = 0; i < means.Length; i++)
+        {
+            if (next < active.Rows.Length && active.Rows[next] == i)
+            {
+                next++;
+            }
+            else
+            {
+                means[i] = RegressionSpec.PredictMean(spec.Design, i, coefficients, spec.Regression.Link, spec.Offset);
+            }
+        }
+
+        return means;
     }
 
     private static FitResult<WeightedSolution> FitGaussian(GlmSpec spec, ObservationWeights weights, GaussianResponse response,
@@ -114,107 +161,138 @@ internal static class WeightedGlm
             return new RankDeficient();
         }
 
-        // Positive weights do not change which columns are combinations of others. So use the rule for models without weights.
-        if (DesignRank.Find(design).AliasedColumns is [var column, ..])
+        // A precision does not change which columns are combinations of others. So use the rule for models without weights.
+        var rank = DesignRank.FindWithRoots(design, DesignRank.DefaultTolerance, active.Weights.FrequencyRoots);
+        if (rank.AliasedColumns is [var column, ..])
         {
             return new RankDeficient { AliasedColumn = column };
         }
 
         cancellation.Check();
-        var standard = Standardize(spec, response, active);
-        var scaled = active.Spec.WithResponse(new GaussianResponse(response.Name, standard.Values, nameof(spec)), offset: null);
-        return CountSolver.Fit(scaled, options.MaxIterations, options.Tolerance, null, cancellation, active.Weights)
-            .Then<WeightedSolution>(solution => FromGaussian(spec, weights, active, standard, solution));
+        var hasIntercept = design.Schema.Terms[0].Kind == TermKind.Intercept;
+        var standard = Standardize(spec, response, active, hasIntercept);
+        var result = hasIntercept && design.ColumnCount == 1
+            ? GetMeanSolution(active, standard)
+            : CountSolver.FitGaussian(active.Spec, standard.Values, active.Weights, options.MaxIterations, cancellation);
+        return result.Then<WeightedSolution>(solution => FromGaussian(spec, weights, active, standard, solution));
     }
 
-    // The solver stops at an absolute change in the linear predictor, and rounds each residual relative to the response. So
-    // bring the response close to one. If there is an intercept, first remove the mean, which can hide small differences.
-    private static Standard Standardize(GlmSpec spec, GaussianResponse response, Active active)
+    // With only an intercept, the center of the response is the solution.
+    private static FitResult<LinearSolution> GetMeanSolution(Active active, Standard standard) => new LinearSolution(0)
     {
-        var values = new double[active.Rows.Length];
-        var removed = new double[values.Length];
+        Coefficients = new DoublePair[1],
+        Predictors = new DoublePair[active.Rows.Length],
+        Residuals = standard.Values,
+        Factor = [1 / Math.Sqrt(GetTotal(active.Weights.Values))],
+        ColumnExponents = [0],
+    };
+
+    // If there is an intercept, first remove the mean, which can hide small differences.
+    private static Standard Standardize(GlmSpec spec, GaussianResponse response, Active active, bool hasIntercept)
+    {
+        var values = new DoublePair[active.Rows.Length];
+        var largest = 0.0;
         for (var k = 0; k < values.Length; k++)
         {
             var row = active.Rows[k];
-            (values[k], removed[k]) =
+            var (difference, removed) =
                 GeneralizedLinearModel.SubtractOffset(response.Values[row], spec.Regression.OffsetAt(row));
-            if (!double.IsFinite(values[k]))
+            if (!double.IsFinite(difference))
             {
                 throw new OverflowException($"The adjusted response overflowed at row {row}.");
             }
+
+            values[k] = new DoublePair(difference, removed);
+            largest = Math.Max(largest, Math.Abs(difference));
         }
 
-        var first = Normalize(values, removed);
-        var center = 0.0;
-        if (spec.Design.Schema.Terms[0].Kind == TermKind.Intercept)
+        // Most responses need no change of unit. It would round the smallest values if the largest is near the end of the range.
+        var unit = largest == 0 ? 0 : Math.Max(0, Math.ILogB(largest) - LargestExponent);
+        for (var k = 0; unit != 0 && k < values.Length; k++)
         {
-            var total = 0.0;
-            for (var k = 0; k < values.Length; k++)
-            {
-                center += active.Weights[k] * values[k];
-                total += active.Weights[k];
-            }
-
-            center /= total;
+            values[k] = values[k].Scale(-unit);
         }
 
+        var center = hasIntercept ? GetMean(values, active.Weights.Values) : default;
         for (var k = 0; k < values.Length; k++)
         {
-            var (difference, lost) = GeneralizedLinearModel.SubtractOffset(values[k], center);
-            values[k] = difference + (lost + removed[k]);
+            values[k] -= center;
         }
 
-        return new Standard(values, center, first, first + Normalize(values, []));
+        return new Standard(values, center, unit);
     }
 
-    // Divides by the power of two that brings the largest magnitude into [1, 2), and returns its exponent.
-    private static int Normalize(double[] values, double[] removed)
+    // The mean of large values of both signs can be smaller than their rounding. So round it once, and then add the mean of what
+    // is left.
+    private static DoublePair GetMean(DoublePair[] values, double[] weights)
     {
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(values));
-        if (largest == 0)
+        var total = GetTotal(weights);
+        var mean = default(DoublePair);
+        for (var pass = 0; pass < 2; pass++)
         {
-            return 0;
+            var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+            for (var k = 0; k < values.Length; k++)
+            {
+                var difference = values[k] - mean;
+                var product = weights[k] * difference.High;
+                sum.Add(product);
+                sum.Add(Math.FusedMultiplyAdd(weights[k], difference.High, -product) + weights[k] * difference.Low);
+            }
+
+            mean += new DoublePair(sum.GetSum() / total);
         }
 
-        var exponent = Math.ILogB(largest);
-        Scale(values, -exponent);
-        Scale(removed, -exponent);
-        return exponent;
+        return mean;
     }
 
-    private static void Scale(double[] values, int exponent)
+    private static double GetTotal(double[] weights)
     {
-        for (var i = 0; i < values.Length; i++)
+        var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        foreach (var weight in weights)
         {
-            values[i] = Math.ScaleB(values[i], exponent);
+            sum.Add(weight);
         }
+
+        return sum.GetSum();
     }
 
     private static FitResult<WeightedSolution> FromGaussian(GlmSpec spec, ObservationWeights weights, Active active,
-        Standard standard, CountSolution solution)
+        Standard standard, LinearSolution solution)
     {
-        var coefficients = Array.ConvertAll(solution.Coefficients, value => Math.ScaleB(value, standard.Unit));
-        if (standard.Center != 0)
+        var (_, center, unit) = standard;
+        var fitted = new double[active.Rows.Length];
+        for (var k = 0; k < fitted.Length; k++)
         {
-            coefficients[0] = Restore(solution.Coefficients[0]);
+            // A large offset can cancel the center or the predictor, so round only the sum.
+            var row = active.Rows[k];
+            var offset = new DoublePair(Math.ScaleB(spec.Regression.OffsetAt(row), -unit));
+            fitted[k] = Math.ScaleB((offset + center + solution.Predictors[k]).High, unit);
+            if (!double.IsFinite(fitted[k]))
+            {
+                throw new OverflowException($"The fitted mean overflowed at row {row}.");
+            }
         }
 
-        if (!TensorPrimitives.IsFiniteAll<double>(coefficients))
+        var coefficients = new double[solution.Coefficients.Length];
+        for (var j = 0; j < coefficients.Length; j++)
         {
-            throw new OverflowException("A coefficient overflowed.");
+            coefficients[j] = Math.ScaleB((j == 0 ? center + solution.Coefficients[0] : solution.Coefficients[j]).High, unit);
+            if (!double.IsFinite(coefficients[j]))
+            {
+                throw new OverflowException("A coefficient overflowed.");
+            }
         }
 
-        // The solver knows the means of its own rows more exactly than their rounded coefficients do.
-        var response = (GaussianResponse)spec.Response;
-        var means = spec.Regression.PredictMean(spec.Design.Schema.BindCoefficients(coefficients));
+        var response = ((GaussianResponse)spec.Response).Values;
+        var means = PredictOmitted(spec, active, coefficients);
         var residuals = new double[means.Length];
-        PinnedPrimitives.Subtract(response.Values, means, residuals);
+        PinnedPrimitives.Subtract(response, means, residuals);
         var logPrecision = 0.0;
         for (var k = 0; k < active.Rows.Length; k++)
         {
             var row = active.Rows[k];
-            means[row] = Restore(solution.Predictors[k]) + spec.Regression.OffsetAt(row);
-            residuals[row] = Math.ScaleB(standard.Values[k] - solution.Predictors[k], standard.Unit);
+            means[row] = fitted[k];
+            residuals[row] = Math.ScaleB(solution.Residuals[k].High, unit);
             if (!weights.Precisions.IsEmpty)
             {
                 var frequency = weights.Frequencies.IsEmpty ? 1 : weights.Frequencies[row];
@@ -225,27 +303,36 @@ internal static class WeightedGlm
         // The deviance is in units of the response squared and of the weights.
         var n = active.Observations;
         var df = n - coefficients.Length;
-        var exponent = 2 * (standard.Unit + active.Exponent);
-        var logVariance = Math.Log(solution.Deviance / n) + exponent * Math.Log(2);
+        var squares = CountSolver.GetSumOfSquares(solution.Residuals, active.Weights.Roots);
+        var exponent = squares.Exponent + 2 * (unit + active.Exponent);
+        var logVariance = Math.Log(squares.Value / n) + exponent * Math.Log(2);
         var isEstimated = df > 0;
-        return new WeightedSolution(coefficients,
-            isEstimated ? GetCovariance(solution, Math.Sqrt(solution.Deviance / df), standard.Unit) : [], means, residuals)
+        return new WeightedSolution(coefficients, isEstimated ? GetCovariance() : [], means, residuals)
         {
             Observations = n,
             Iterations = solution.Iterations,
-            Deviance = Math.ScaleB(solution.Deviance, exponent),
-            Dispersion = isEstimated ? Math.ScaleB(solution.Deviance / df, exponent) : null,
+            Deviance = Math.ScaleB(squares.Value, exponent),
+            Dispersion = isEstimated ? Math.ScaleB(squares.Value / df, exponent) : null,
             LogLikelihood = (logPrecision - n * (Math.Log(2 * Math.PI) + 1 + logVariance)) / 2,
         };
 
-        double Restore(double value) =>
-            Math.ScaleB(standard.Center + Math.ScaleB(value, standard.Unit - standard.CenterUnit), standard.CenterUnit);
-    }
+        // The common factor of the weights is in the deviance and in the factor, and cancels. Combine every other power of two
+        // before the entries of the covariance are formed, because each part alone can leave the range of a double.
+        double[] GetCovariance()
+        {
+            var p = coefficients.Length;
+            var scale = Math.Sqrt(squares.Value / df);
+            var factor = new double[solution.Factor.Length];
+            for (var j = 0; j < p; j++)
+            {
+                for (var k = 0; k < p; k++)
+                {
+                    factor[j * p + k] = Math.ScaleB(solution.Factor[j * p + k] * scale,
+                        squares.Exponent / 2 + unit - solution.ColumnExponents[j]);
+                }
+            }
 
-    // Scales the factor rather than the covariance, whose entries can leave the range of a double before the scaling.
-    private static double[] GetCovariance(CountSolution solution, double scale, int exponent)
-    {
-        var factor = Array.ConvertAll(solution.Factor, value => Math.ScaleB(value * scale, exponent));
-        return CoefficientFactor.GetCovariance(factor, solution.Coefficients.Length);
+            return CoefficientFactor.GetCovariance(factor, p);
+        }
     }
 }

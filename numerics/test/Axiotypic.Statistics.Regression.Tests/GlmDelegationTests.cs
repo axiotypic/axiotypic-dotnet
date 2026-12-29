@@ -79,8 +79,9 @@ public sealed class GlmDelegationTests
             var fit = Glm.Fit(GlmSpec.From(spec, weights)).GetFitOrThrow();
             Assert.Null(fit.Ordinary);
             Assert.Equal(expected.Coefficients.AsReadOnlySpan(), fit.Coefficients.AsReadOnlySpan());
-            Assert.Equal(expected.FittedValues, fit.FittedValues);
-            Assert.Equal(expected.Residuals, fit.Residuals);
+            // An ordinary fit predicts its means from the rounded coefficients. This one takes them from the solver.
+            Near(expected.FittedValues, fit.FittedValues);
+            Near(expected.Residuals, fit.Residuals);
             Assert.Equal((expected.Deviance, expected.Iterations), (fit.Deviance, fit.Iterations));
             Assert.Equal(weights.Precisions.IsEmpty ? expected.LogLikelihood : null, fit.LogLikelihood);
             for (var i = 0; i < fit.Rank; i++)
