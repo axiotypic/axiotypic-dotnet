@@ -7,6 +7,7 @@
   "releaseOrder": [
     "Axiotypic.Numerics",
     "Axiotypic.DataFrames",
+    "Axiotypic.DataFrames.Arrow",
     "Axiotypic.DataFrames.FSharp",
     "Axiotypic.DataFrames.Import",
     "Axiotypic.DataFrames.Csv",
@@ -22,6 +23,7 @@
   "packages": {
     "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Arrow": ["Apache.Arrow", "Apache.Arrow.Scalars", "Axiotypic.DataFrames", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.FSharp": ["Axiotypic.DataFrames", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Import": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.Csv": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
@@ -66,6 +68,7 @@
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
     "DataFrames.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "Arrow.Tests": ["Apache.Arrow", "Apache.Arrow.Scalars", "Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Arrow"],
     "Import.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import"],
     "Import.FSharp.Tests": [
       "Axiotypic.Content",
@@ -113,7 +116,7 @@
 
   // The date and na_date tags must survive source-generated JSON without reflection.
   // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
-  "trimmedConsumers": ["DataFrames.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+  "trimmedConsumers": ["DataFrames.Tests", "Arrow.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
