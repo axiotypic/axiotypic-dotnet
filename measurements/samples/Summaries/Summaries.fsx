@@ -5,10 +5,13 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open Axiotypic.DataFrames
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Statistics
+
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // Bind an existing column of survey codes.
 let frequency =

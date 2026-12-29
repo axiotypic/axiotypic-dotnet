@@ -5,6 +5,7 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
@@ -13,6 +14,8 @@ open Axiotypic.Statistics
 open Axiotypic.Statistics.FSharp
 open Axiotypic.Values.FSharp
 open Axiotypic.Values.Units
+
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let duration =
     Variable.Quantity(

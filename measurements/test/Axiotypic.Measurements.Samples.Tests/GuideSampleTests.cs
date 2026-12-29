@@ -16,11 +16,19 @@ public sealed class GuideSampleTests
     [InlineData("CompleteCases")]
     public async Task BothProgramsPrintTheOutputOnThePage(string sample)
     {
-        var path = Path.Combine(SampleProgram.DirectoryFor(sample), $"{sample}.txt");
+        var directory = SampleProgram.DirectoryFor(sample);
+        var path = Path.Combine(directory, $"{sample}.txt");
         var expected = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(expected);
         Assert.Equal(expected, await SampleProgram.OutputAsync($"{sample}.cs"));
-        Assert.Equal(expected, await SampleProgram.OutputAsync($"{sample}.fsx"));
+
+        // The output in the guide must be the same on machines that use a decimal comma.
+        var setup = Path.Combine(AppContext.BaseDirectory, "DecimalComma.fsx");
+        var script = Path.Combine(directory, $"{sample}.fsx");
+        var result = await SampleProgram.RunAsync("dotnet", SampleProgram.DefaultLimit,
+            TestContext.Current.CancellationToken, "fsi", "--warnaserror+", $"--use:{setup}", "--exec", script);
+        result.EnsureSuccess();
+        Assert.Equal(expected, result.StandardOutput.Split('\n'));
     }
 }
