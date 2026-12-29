@@ -6,8 +6,7 @@ using Axiotypic.Text.Json.Serialization;
 namespace Axiotypic.Globalization.Text.Json;
 
 /// <summary>
-/// A <see cref="System.Text.Json.Serialization.JsonConverter"/> that serializes
-/// <see cref="CountryCode"/> values as JSON strings.
+/// Reads and writes a <see cref="CountryCode"/> as a JSON string or property name.
 /// </summary>
 public class JsonStringCountryCodeConverter : SpanParsableCharWritingJsonConverter<CountryCode>
 {

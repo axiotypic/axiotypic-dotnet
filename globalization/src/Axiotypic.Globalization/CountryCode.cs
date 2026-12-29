@@ -52,27 +52,27 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     }
 
     /// <summary>
-    /// Determines if the specified value is equal to this value. Country code comparisons are case-insensitive.
+    /// Returns whether this code matches the text, ignoring ASCII case. An uninitialized code never matches.
     /// </summary>
     public bool Equals(string? other)
     {
-        return other is not null && _value.EqualsIgnoreCase(other);
+        return Equals(other.AsSpan());
     }
 
     /// <summary>
-    /// Determines if the specified value is equal to this value. Country code comparisons are case-insensitive.
+    /// Returns whether this code matches the text, ignoring ASCII case. An uninitialized code never matches.
     /// </summary>
     public bool Equals(ReadOnlyMemory<char> other)
     {
-        return _value.EqualsIgnoreCase(other.Span);
+        return Equals(other.Span);
     }
 
     /// <summary>
-    /// Determines if the specified value is equal to this value. Country code comparisons are case-insensitive.
+    /// Returns whether this code matches the text, ignoring ASCII case. An uninitialized code never matches.
     /// </summary>
     public bool Equals(ReadOnlySpan<char> other)
     {
-        return _value.EqualsIgnoreCase(other);
+        return this != default && _value.EqualsIgnoreCase(other);
     }
 
     /// <summary>
@@ -134,7 +134,8 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     /// <exception cref="FormatException"><paramref name="code"/> is not an assigned code.</exception>
     public static CountryCode FromString(string code)
     {
-        return Parse(code, CultureInfo.InvariantCulture);
+        ArgumentNullException.ThrowIfNull(code);
+        return Parse(code.AsSpan(), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -269,7 +270,7 @@ public readonly partial struct CountryCode : IComparableValue<CountryCode, Ascii
     public static readonly CountryCode Ukraine = new(new('U', 'A'), true);
     /// <summary>The country code for the United States (US).</summary>
     public static readonly CountryCode UnitedStates = new(new('U', 'S'), true);
-    /// <summary>The country code for Kosovo (XK).</summary>
+    /// <summary>The user-assigned code for Kosovo (XK).</summary>
     public static readonly CountryCode Kosovo = new(new('X', 'K'), true);
     /// <summary>The country code for South Africa (ZA).</summary>
     public static readonly CountryCode SouthAfrica = new(new('Z', 'A'), true);
