@@ -220,14 +220,18 @@ up each proof again from the public members of the result and the original margi
 | Fractions | In a 2⁴ table of five observations, no other table of counts has the same totals of two factors. A list of tables of counts would therefore call all 11 zeros forced. With fractions, every cell can be positive. |
 
 Other tests replace the solver with one that returns false proofs, and require `Indeterminate` where nothing else
-proves a cell. The limits of 256 cells and 128 equations are tested at the limit and one above it. A small problem is
-stopped after every possible number of pivots.
+proves a cell. The limits of 256 cells and 128 equations are tested at the limit and one above it. So is the storage
+budget, at the estimate and one byte below it. A small problem is stopped after every possible number of pivots. A
+margin that is passed again, with its axes in any order, must leave the proof as it was. If one of its totals differs,
+the proof of the contradiction must use both margins.
 
 To check larger tables, compare with [HiGHS](https://highs.dev), a separate solver for linear programs, through SciPy
 1.18.1. One run had 12,127 random problems with up to 256 cells. The two solvers gave the same cells for 11,491 of them
 and both found a contradiction in 628. The other eight reached the limit of 128 equations. In 1,296 problems a forced
-zero had no empty margin. In another run, `LogLinear.Fit` returned a regular fit for all 4,910 tables without a forced
-zero, and `Separated` for all 5,617 tables with one. Those runs are not part of the test suite.
+zero had no empty margin. A second run repeated some of the margins in 2,000 problems. It gave the same cells for 1,755
+and a contradiction for 244, and one reached the limit. In another run, `LogLinear.Fit` returned a regular fit for all
+4,910 tables without a forced zero, and `Separated` for all 5,617 tables with one. Those runs are not part of the test
+suite.
 
 ## Outstanding source comparisons
 

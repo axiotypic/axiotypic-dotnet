@@ -461,7 +461,8 @@ Two numbers that are not negative and add up to zero are both zero.
 - `Witness` is a table that proves which cells can be positive. Divided by `WitnessScale`, it has the same margin totals
   as the data. It is not an estimate.
 - The search uses whole numbers and no tolerance. Separate code checks each proof before you see it. `MarginWeight`
-  also gives the axes and position of each total, so you can check a proof yourself.
+  also gives the axes and position of each total, so you can check a proof yourself. Skip the cells that are `Inactive`
+  or that the support mask excludes. They are always zero, so the weights can give them any sum.
 - An offset multiplies each fitted count by a positive number, so it does not change the result.
 - Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
   change, and the usual large-sample results need not hold.
@@ -469,11 +470,13 @@ Two numbers that are not negative and add up to zero are both zero.
 If you have only the margins, such as those in a published report, use `FindFromMargins`. Pass one table for each term
 of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
 `Contradiction` has the weights that prove it. The search allows fractions, so it can find a table for margins that no
-table of counts has. Finding one does not show that the margins came from real counts.
+table of counts has. Finding one does not show that the margins came from real counts. A margin that you pass twice adds
+nothing, unless its totals differ.
 
 `Indeterminate` means that the search did not finish or that a proof failed its check. It is not evidence for or against
 a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
-the defaults are 256 possible cells, 128 independent equations and 100,000 pivots. A pivot is one step of the search.
+the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
+step of the search.
 
 ## Workspace
 
@@ -494,3 +497,13 @@ once. That is below the estimate for the fit, so it has no limit of its own. It 
 `SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
 total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
 Int64, the search starts again with `BigInteger`, which needs more memory and time.
+
+`SupportOptions.MaxWorkspaceBytes` limits an estimate of what the search holds at once, not the total that it allocates.
+[SupportWorkspace](SupportWorkspace.cs) makes the estimate before the search stores an equation. It adds these parts:
+
+- 64 bytes for each possible cell and each margin with different axes
+- 384 bytes for each equation, 256 for each possible cell and 40 for each cell of the full table
+- the rows and columns above, once as Int64 and once as `BigInteger`
+
+A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
+full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.

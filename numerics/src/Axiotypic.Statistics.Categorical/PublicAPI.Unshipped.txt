@@ -74,7 +74,8 @@ Axiotypic.Statistics.Categorical.SupportError
 Axiotypic.Statistics.Categorical.SupportError.CellLimit = 0 -> Axiotypic.Statistics.Categorical.SupportError
 Axiotypic.Statistics.Categorical.SupportError.ConstraintLimit = 1 -> Axiotypic.Statistics.Categorical.SupportError
 Axiotypic.Statistics.Categorical.SupportError.PivotLimit = 2 -> Axiotypic.Statistics.Categorical.SupportError
-Axiotypic.Statistics.Categorical.SupportError.UnverifiedCertificate = 3 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.UnverifiedCertificate = 4 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.WorkspaceLimit = 3 -> Axiotypic.Statistics.Categorical.SupportError
 Axiotypic.Statistics.Categorical.SupportOptions
 Axiotypic.Statistics.Categorical.SupportOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.SupportOptions!
 Axiotypic.Statistics.Categorical.SupportOptions.Equals(Axiotypic.Statistics.Categorical.SupportOptions? other) -> bool
@@ -84,6 +85,8 @@ Axiotypic.Statistics.Categorical.SupportOptions.MaxConstraints.get -> int
 Axiotypic.Statistics.Categorical.SupportOptions.MaxConstraints.init -> void
 Axiotypic.Statistics.Categorical.SupportOptions.MaxPivots.get -> int
 Axiotypic.Statistics.Categorical.SupportOptions.MaxPivots.init -> void
+Axiotypic.Statistics.Categorical.SupportOptions.MaxWorkspaceBytes.get -> long
+Axiotypic.Statistics.Categorical.SupportOptions.MaxWorkspaceBytes.init -> void
 Axiotypic.Statistics.Categorical.SupportOptions.SupportOptions() -> void
 Axiotypic.Statistics.Categorical.SupportResult
 Axiotypic.Statistics.Categorical.SupportResult.Found
@@ -161,6 +164,7 @@ const Axiotypic.Statistics.Categorical.ModelGraph.DefaultMaxSearchNodes = 10000 
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxCells = 256 -> int
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxConstraints = 128 -> int
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxPivots = 100000 -> int
+const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!

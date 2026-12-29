@@ -16,7 +16,8 @@ internal sealed class MarginEquations
     private readonly List<(IReadOnlyList<TableAxis> Axes, int Cell)> _origins = [];
     private readonly List<long> _targets = [];
 
-    private MarginEquations(IReadOnlyList<TableAxis> axes, int[] cells)
+    // The number of margins is known, so that each list of coefficients gets its final size at once.
+    private MarginEquations(IReadOnlyList<TableAxis> axes, int[] cells, int margins)
     {
         _cells = cells;
         _levels = [.. axes.Select(axis => axis.LevelCount)];
@@ -30,25 +31,34 @@ internal sealed class MarginEquations
 
         _coefficients = new List<(int, long)>[cells.Length];
         for (var i = 0; i < cells.Length; i++)
-            _coefficients[i] = [];
+            _coefficients[i] = new List<(int, long)>(margins + 1);
         Problem = null!;
     }
 
     internal FeasibilityProblem Problem { get; private set; }
 
-    /// <summary>Uses the largest terms of a model. Their totals determine those of every smaller term.</summary>
-    internal static MarginEquations FromModel(LogLinearSpec spec, CancellationToken cancellationToken)
+    /// <summary>Gets one bit for each axis with several levels, and zero for an axis with one, which divides no total.</summary>
+    /// <remarks>At most 30 axes with several levels fit in an array.</remarks>
+    internal static uint[] AxisBits(IReadOnlyList<TableAxis> axes)
     {
-        var equations = new MarginEquations(spec.Table.Axes, spec.Sample.ActiveCells.ToArray());
-        // An axis with one level does not divide a margin. At most 30 others fit in an array.
-        var bits = new Dictionary<int, uint>();
-        for (var i = 0; i < spec.Table.Axes.Count; i++)
+        var bits = new uint[axes.Count];
+        var next = 1u;
+        for (var i = 0; i < bits.Length; i++)
         {
-            if (spec.Table.Axes[i].LevelCount > 1)
-                bits.Add(i, 1u << bits.Count);
+            if (axes[i].LevelCount == 1)
+                continue;
+            bits[i] = next;
+            next <<= 1;
         }
 
+        return bits;
+    }
+
+    /// <summary>Gets the largest terms of a model. Their totals determine those of every smaller term.</summary>
+    internal static TableTerm[] LargestTerms(LogLinearSpec spec)
+    {
         // The terms include every part of each term, so a smaller term has a larger one with exactly one more axis.
+        var bits = AxisBits(spec.Table.Axes);
         var terms = spec.Terms.Where(term => term.ColumnCount > 0).ToArray();
         var sets = Array.ConvertAll(terms, term => term.AxisIndices.Aggregate(0u, (set, axis) => set | bits[axis]));
         var smaller = new HashSet<uint>();
@@ -58,15 +68,18 @@ internal sealed class MarginEquations
                 smaller.Add(sets[i] & ~bits[axis]);
         }
 
-        for (var i = 0; i < terms.Length; i++)
+        return [.. terms.Where((_, i) => !smaller.Contains(sets[i]))];
+    }
+
+    /// <summary>Uses the totals of the counts for each of the given terms.</summary>
+    internal static MarginEquations FromModel(LogLinearSpec spec, TableTerm[] terms, CancellationToken cancellationToken)
+    {
+        var equations = new MarginEquations(spec.Table.Axes, spec.Sample.ActiveCells.ToArray(), terms.Length);
+        foreach (var term in terms)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (smaller.Contains(sets[i]))
-                continue;
-
-            var rows = equations.Add(terms[i].Axes, [.. terms[i].AxisIndices]);
-            for (var cell = 0; cell < rows.Length; cell++)
-                equations._targets[rows[cell]] += spec.Table.Counts[equations._cells[cell]];
+            equations.Add(term.Axes, [.. term.AxisIndices]);
+            equations.AddCounts(spec.Table.Counts);
         }
 
         return equations.Complete();
@@ -76,34 +89,42 @@ internal sealed class MarginEquations
     /// <param name="axes">The axes of the full table.</param>
     /// <param name="cells">The possible cells of the full table.</param>
     /// <param name="margins">The tables of totals.</param>
-    /// <param name="positions">The positions of the axes of each margin among <paramref name="axes"/>.</param>
+    /// <param name="places">The positions of the axes of the full table by name.</param>
+    /// <param name="sets">The axes of each margin, as the bits from <see cref="AxisBits"/>.</param>
     /// <param name="cancellationToken">A token that can stop the work.</param>
-    internal static MarginEquations FromMargins(TableAxis[] axes, int[] cells, CountTable[] margins, int[][] positions,
-        CancellationToken cancellationToken)
+    internal static MarginEquations FromMargins(TableAxis[] axes, int[] cells, CountTable[] margins,
+        Dictionary<string, int> places, uint[] sets, CancellationToken cancellationToken)
     {
-        var equations = new MarginEquations(axes, cells);
+        // Margins over the same axes count the same cells, so only the first of them adds equations.
+        var known = new Dictionary<uint, int>();
+        foreach (var set in sets)
+            known.TryAdd(set, known.Count);
+        var equations = new MarginEquations(axes, cells, known.Count);
+        var counted = new HashSet<int>();
+        var added = 0;
         for (var i = 0; i < margins.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var margin = margins[i];
-            var first = equations._targets.Count;
-            equations.Add(margin.Axes, positions[i]);
-            var counted = new HashSet<int>();
-            for (var row = first; row < equations._targets.Count; row++)
+            var positions = new int[BitOperations.PopCount(sets[i])];
+            for (int axis = 0, next = 0; axis < margin.Axes.Count; axis++)
             {
-                var cell = equations._origins[row].Cell;
-                equations._targets[row] = margin.Counts[cell];
-                counted.Add(cell);
+                if (margin.Axes[axis].LevelCount > 1)
+                    positions[next++] = places[margin.Axes[axis].Name];
             }
 
-            // A positive total that counts no possible cell is an equation that nothing can satisfy.
-            for (var cell = 0; cell < margin.Counts.Length; cell++)
+            if (known[sets[i]] == added)
             {
-                if (margin.Counts[cell] == 0 || counted.Contains(cell))
-                    continue;
-                equations._origins.Add((margin.Axes, cell));
-                equations._targets.Add(margin.Counts[cell]);
+                added++;
+                var first = equations._targets.Count;
+                equations.Add(margin.Axes, positions);
+                for (var row = first; row < equations._targets.Count; row++)
+                    equations._targets[row] = margin.Counts[equations._origins[row].Cell];
             }
+
+            // One contradiction settles the answer, so the other margins are not needed.
+            if (equations.AddContradiction(margin, positions, known[sets[i]], counted))
+                break;
         }
 
         return equations.Complete();
@@ -125,29 +146,74 @@ internal sealed class MarginEquations
         return [.. described];
     }
 
-    // Add an equation for each total that counts at least one possible cell. Return the equation for each cell.
-    private int[] Add(IReadOnlyList<TableAxis> axes, int[] positions)
+    // Add an equation for each total that counts at least one possible cell.
+    private void Add(IReadOnlyList<TableAxis> axes, int[] positions)
     {
         var equations = new Dictionary<int, int>();
-        var result = new int[_cells.Length];
         for (var i = 0; i < _cells.Length; i++)
         {
-            var key = 0;
-            foreach (var axis in positions)
-                key = (key * _levels[axis]) + (_cells[i] / _strides[axis] % _levels[axis]);
-            if (!equations.TryGetValue(key, out var equation))
+            var total = IndexOn(_cells[i], positions);
+            if (!equations.TryGetValue(total, out var equation))
             {
                 equation = _targets.Count;
-                equations.Add(key, equation);
-                _origins.Add((axes, key));
+                equations.Add(total, equation);
+                _origins.Add((axes, total));
                 _targets.Add(0);
             }
 
             _coefficients[i].Add((equation, 1));
-            result[i] = equation;
+        }
+    }
+
+    // Add the counts of the cells to the totals of the last margin.
+    private void AddCounts(ReadOnlySpan<long> counts)
+    {
+        for (var i = 0; i < _cells.Length; i++)
+            _targets[_coefficients[i][^1].Equation] += counts[_cells[i]];
+    }
+
+    // Look for a total that nothing can satisfy: it differs from an earlier one for the same cells, or it is positive and
+    // counts no possible cell. Add the first one that there is.
+    private bool AddContradiction(CountTable margin, int[] positions, int place, HashSet<int> counted)
+    {
+        counted.Clear();
+        for (var i = 0; i < _cells.Length; i++)
+        {
+            var total = IndexOn(_cells[i], positions);
+            counted.Add(total);
+            if (margin.Counts[total] == _targets[_coefficients[i][place].Equation])
+                continue;
+
+            for (var j = i; j < _cells.Length; j++)
+            {
+                if (IndexOn(_cells[j], positions) == total)
+                    _coefficients[j].Add((_targets.Count, 1));
+            }
+
+            _origins.Add((margin.Axes, total));
+            _targets.Add(margin.Counts[total]);
+            return true;
         }
 
-        return result;
+        for (var total = 0; total < margin.Counts.Length; total++)
+        {
+            if (margin.Counts[total] == 0 || counted.Contains(total))
+                continue;
+            _origins.Add((margin.Axes, total));
+            _targets.Add(margin.Counts[total]);
+            return true;
+        }
+
+        return false;
+    }
+
+    // Get the position of the total that counts a cell. The last of the axes varies fastest.
+    private int IndexOn(int cell, int[] positions)
+    {
+        var index = 0;
+        foreach (var axis in positions)
+            index = (index * _levels[axis]) + (cell / _strides[axis] % _levels[axis]);
+        return index;
     }
 
     private MarginEquations Complete()

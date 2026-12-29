@@ -15,7 +15,10 @@ public sealed record SupportOptions
     /// <summary>Default limit on the pivots, including those that find the independent equations.</summary>
     public const int DefaultMaxPivots = 100_000;
 
-    /// <summary>Gets the largest number of possible cells to accept.</summary>
+    /// <summary>Default budget for the estimated storage of the search, in bytes.</summary>
+    public const long DefaultMaxWorkspaceBytes = 256L * 1024 * 1024;
+
+    /// <summary>Gets the largest number of possible cells to accept. The length of an array also limits it.</summary>
     public int MaxCells { get; init; } = DefaultMaxCells;
 
     /// <summary>Gets the largest number of independent equations to accept.</summary>
@@ -24,10 +27,19 @@ public sealed record SupportOptions
     /// <summary>Gets the largest number of pivots to make.</summary>
     public int MaxPivots { get; init; } = DefaultMaxPivots;
 
+    /// <summary>Gets the budget in bytes for the equations, the search and the proof.</summary>
+    /// <remarks>
+    /// The search estimates them before it stores any equation. The estimate leaves out the digits of numbers that do not
+    /// fit in the structure of a <see cref="System.Numerics.BigInteger"/>. It grows with the possible cells, with the
+    /// number of margins that have different axes, and with the cells of the full table, including impossible ones.
+    /// </remarks>
+    public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxCells);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxConstraints);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxPivots);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
     }
 }

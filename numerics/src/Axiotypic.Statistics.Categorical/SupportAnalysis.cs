@@ -75,12 +75,17 @@ public static class SupportAnalysis
 
         var cells = spec.Sample.ActiveCells;
         if (cells.Length > options.MaxCells)
-            return TooManyCells(options, cells.Length);
+            return NotStarted(SupportError.CellLimit, options.MaxCells, cells.Length);
+        var terms = MarginEquations.LargestTerms(spec);
+        var bytes = SupportWorkspace.Estimate(spec.Table.Counts.Length, cells.Length,
+            terms.Select(term => term.Axes.Aggregate(1L, (size, axis) => size * axis.LevelCount)), options.MaxConstraints);
+        if (bytes > options.MaxWorkspaceBytes)
+            return NotStarted(SupportError.WorkspaceLimit, options.MaxWorkspaceBytes, bytes);
 
         var counts = new long[cells.Length];
         for (var i = 0; i < counts.Length; i++)
             counts[i] = spec.Table.Counts[cells[i]];
-        var equations = MarginEquations.FromModel(spec, cancellationToken);
+        var equations = MarginEquations.FromModel(spec, terms, cancellationToken);
         return Classify(equations, spec.Table.Counts.Length, cells, counts, options, solver, cancellationToken);
     }
 
@@ -94,7 +99,7 @@ public static class SupportAnalysis
         options.Validate();
         axes = (TableAxis[])axes.Clone();
         margins = (CountTable[])margins.Clone();
-        var positions = Resolve(axes, margins);
+        var places = Locate(axes, margins, cancellationToken);
 
         // Find the size before allocating anything for it.
         long size = 1;
@@ -102,14 +107,19 @@ public static class SupportAnalysis
             size = size > long.MaxValue / axis.LevelCount ? long.MaxValue : size * axis.LevelCount;
         if (support is not null && support.Length != size)
             throw new ArgumentException($"Expected {size} cells, one for each cell of the full table.", nameof(support));
-        if (support is null && size > options.MaxCells)
-            return TooManyCells(options, size);
 
-        var possible = 0;
-        for (var cell = 0; cell < size; cell++)
-            possible += support?[cell] == false ? 0 : 1;
-        if (possible > options.MaxCells)
-            return TooManyCells(options, possible);
+        // A mask is an array itself, so only a table without one can be larger than an array.
+        var limit = Math.Min(options.MaxCells, Array.MaxLength);
+        var possible = support is null ? size : CountPossible(support, cancellationToken);
+        if (possible > limit)
+            return NotStarted(SupportError.CellLimit, limit, possible);
+
+        var bits = MarginEquations.AxisBits(axes);
+        var sets = Array.ConvertAll(margins, margin => margin.Axes.Aggregate(0u, (set, axis) => set | bits[places[axis.Name]]));
+        var bytes = SupportWorkspace.Estimate(size, possible,
+            sets.Zip(margins).DistinctBy(pair => pair.First).Select(pair => (long)pair.Second.Counts.Length), options.MaxConstraints);
+        if (bytes > options.MaxWorkspaceBytes)
+            return NotStarted(SupportError.WorkspaceLimit, options.MaxWorkspaceBytes, bytes);
 
         var cells = new int[possible];
         for (int cell = 0, next = 0; cell < size; cell++)
@@ -118,53 +128,75 @@ public static class SupportAnalysis
                 cells[next++] = cell;
         }
 
-        var equations = MarginEquations.FromMargins(axes, cells, margins, positions, cancellationToken);
+        var equations = MarginEquations.FromMargins(axes, cells, margins, places, sets, cancellationToken);
         return Classify(equations, (int)size, cells, null, options, solver, cancellationToken);
     }
 
-    // Get the position of each axis of each margin.
-    private static int[][] Resolve(TableAxis[] axes, CountTable[] margins)
+    // Get the position of each axis by name, after checking that each margin has only axes of the table.
+    private static Dictionary<string, int> Locate(TableAxis[] axes, CountTable[] margins, CancellationToken cancellationToken)
     {
         if (axes.Length == 0)
             throw new ArgumentException("Expected at least one axis.", nameof(axes));
         if (margins.Length == 0)
             throw new ArgumentException("Expected at least one margin.", nameof(margins));
-        if (Generator.Of(axes).Axes.Count != axes.Length)
-            throw new ArgumentException("Expected axes with distinct names.", nameof(axes));
 
-        var names = new Dictionary<string, int>(StringComparer.Ordinal);
+        var places = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < axes.Length; i++)
-            names.Add(axes[i].Name, i);
-        var positions = new int[margins.Length][];
+        {
+            ArgumentNullException.ThrowIfNull(axes[i], nameof(axes));
+            if (!places.TryAdd(axes[i].Name, i))
+                throw new ArgumentException("Expected axes with distinct names.", nameof(axes));
+        }
+
         for (var i = 0; i < margins.Length; i++)
         {
             if (margins[i] is null)
                 throw new ArgumentException($"Margin {i} is missing.", nameof(margins));
-            if (!HasAxesOf(axes, margins, i))
-                throw new ArgumentException($"Margin {i} has an axis that the table does not have.", nameof(margins));
-
-            positions[i] = [.. margins[i].Axes.Select(axis => names[axis.Name])];
+            foreach (var axis in margins[i].Axes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!places.TryGetValue(axis.Name, out var place))
+                    throw new ArgumentException($"Margin {i} has an axis that the table does not have.", nameof(margins));
+                RequireSameKeys(axes[place], axis, i, nameof(margins));
+            }
         }
 
-        return positions;
+        // Comparing keys runs the caller's code, which can take long.
+        cancellationToken.ThrowIfCancellationRequested();
+        return places;
     }
 
-    // Generator combines axes that have the same name and keys, and refuses the same name with other keys.
-    private static bool HasAxesOf(TableAxis[] axes, CountTable[] margins, int index)
+    // Generator combines two axes that have the same name and keys, and refuses the same name with other keys.
+    private static void RequireSameKeys(TableAxis axis, TableAxis other, int margin, string parameter)
     {
+        if (axis == other)
+            return;
+
         try
         {
-            return Generator.Of([.. axes, .. margins[index].Axes]).Axes.Count == axes.Length;
+            _ = Generator.Of(axis, other);
         }
         catch (ArgumentException exception)
         {
-            throw new ArgumentException($"Margin {index} has an axis with other keys than the table.",
-                nameof(margins), exception);
+            throw new ArgumentException($"Margin {margin} has an axis with other keys than the table.", parameter, exception);
         }
     }
 
-    private static SupportResult.Indeterminate TooManyCells(SupportOptions options, long cells) =>
-        new(SupportError.CellLimit, [], 0, options.MaxCells, cells);
+    private static long CountPossible(CellMask support, CancellationToken cancellationToken)
+    {
+        var possible = 0L;
+        for (var cell = 0; cell < support.Length; cell++)
+        {
+            if (cell % 65_536 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            possible += support[cell] ? 1 : 0;
+        }
+
+        return possible;
+    }
+
+    private static SupportResult.Indeterminate NotStarted(SupportError error, long limit, long requested) =>
+        new(error, [], 0, limit, requested);
 
     private static SupportResult Classify(MarginEquations equations, int size, ReadOnlySpan<int> cells, long[]? counts,
         SupportOptions options, IFeasibilitySolver solver, CancellationToken cancellationToken)

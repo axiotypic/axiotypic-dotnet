@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
 
@@ -495,6 +497,185 @@ public sealed class SupportAnalysisTests
     }
 
     [Fact]
+    public void CallersCannotChangeAProof()
+    {
+        var axes = Axes(2, 2, 2);
+        var found = Find(CountTable.Create(axes, [0, 1, 1, 1, 1, 1, 1, 0]), "AB AC BC");
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(SupportAnalysis.FindFromMargins(axes,
+            [CountTable.Create([axes[0]], [2, 1]), CountTable.Create([axes[1]], [2, 2])]));
+        foreach (var proof in new[] { found.Exclusion, infeasible.Contradiction })
+        {
+            Assert.NotEmpty(proof);
+            // A read-only wrapper would expose the writable array here.
+            Assert.Throws<NotSupportedException>(() => ((ICollection)proof).SyncRoot);
+            Assert.Throws<NotSupportedException>(() => ((IList<MarginWeight>)proof)[0] = proof[^1]);
+            Assert.All(proof, item => Assert.Throws<NotSupportedException>(() => ((ICollection)item.Axes).SyncRoot));
+        }
+    }
+
+    [Fact]
+    public void AProofCanGiveAnImpossibleCellAnyWeight()
+    {
+        // The first level of B has a total of one, but both of its cells are impossible.
+        var axes = Axes(2, 2);
+        CountTable[] margins = [CountTable.Create([axes[1]], [1, 0])];
+        var mask = CellMask.Create([false, true, false, true]);
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(
+            SupportAnalysis.FindFromMargins(axes, margins, mask, Options, Token));
+        SupportProof.Check(infeasible, axes, [1, 3], margins);
+        var item = Assert.Single(infeasible.Contradiction);
+        Assert.Equal((0, 1L, BigInteger.MinusOne), (item.Cell, item.Total, item.Weight));
+
+        // The first level of A has a total of zero, which excludes cell 0. It also counts cell 1, which is impossible.
+        margins = [CountTable.Create([axes[0]], [0, 3])];
+        mask = CellMask.Create([true, false, true, true]);
+        var found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, margins, mask, Options, Token));
+        SupportProof.Check(found, axes, [0, 2, 3], margins);
+        Assert.Equal([0], found.ForcedZeros.ToArray());
+        Assert.Equal(CellSupport.Inactive, found.Cells[1]);
+        item = Assert.Single(found.Exclusion);
+        Assert.Equal((0, 0L, BigInteger.One), (item.Cell, item.Total, item.Weight));
+    }
+
+    [Fact]
+    public void ARepeatedMarginAddsNothing()
+    {
+        var axes = Axes(256);
+        var margin = CountTable.Create(axes, new long[256]);
+        var found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, Repeat(1024)));
+        Assert.Equal(256, found.ForcedZeros.Length);
+        Assert.Equal(256, found.Exclusion.Count);
+        Assert.Equal(0, found.Pivots);
+        // A repeat costs a few small objects, however many cells there are. One more proof entry per cell would cost far more.
+        Assert.InRange(Bytes(1024) - Bytes(1), 0, 1023 * 160);
+
+        // An axis with one level does not divide a total, so each of these margins has only the grand total.
+        TableAxis[] single = [.. Enumerable.Range(0, 512).Select(i => TableAxis.Create<int>($"z{i}", [0]))];
+        CountTable[] totals = Array.ConvertAll(single, axis => CountTable.Create([axis], [3]));
+        found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(single, totals));
+        Assert.Equal(1, found.Pivots);
+        // Twice as many axes and margins need about twice the memory, not four times.
+        var half = AllocationCounter.Allocated(() => SupportAnalysis.FindFromMargins(single[..256], totals[..256]));
+        var all = AllocationCounter.Allocated(() => SupportAnalysis.FindFromMargins(single, totals));
+        Assert.InRange(all / (double)half, 1, 2.5);
+
+        CountTable[] Repeat(int copies) => [.. Enumerable.Repeat(margin, copies)];
+        long Bytes(int copies)
+        {
+            var margins = Repeat(copies);
+            return AllocationCounter.Allocated(() => SupportAnalysis.FindFromMargins(axes, margins));
+        }
+    }
+
+    [Fact]
+    public void RepeatedMarginsMustAgree()
+    {
+        TableAxis[] axes = [.. Axes(2, 3), TableAxis.Create<int>("Z", [0])];
+        var table = CountTable.Create(axes, [0, 2, 0, 4, 0, 0]);
+        var plain = SupportAnalysis.FindFromMargins(axes, [table.Project(axes[0], axes[1])]);
+        CountTable[] agreeing = [table.Project(axes[0], axes[1]), table.Project(axes[1], axes[2], axes[0]), table];
+        var found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, agreeing));
+        SupportProof.Check(found, axes, [.. Enumerable.Range(0, 6)], agreeing);
+        Assert.Equal(Assert.IsType<SupportResult.Found>(plain).Exclusion.Count, found.Exclusion.Count);
+        Assert.Equal(plain.Pivots, found.Pivots);
+
+        // B varies slowest in the second margin. The first case moves one observation between two positive cells. The second
+        // puts one in a cell that the first margin gives a zero. A zero total can have any weight in a proof.
+        Check([0, 3, 3, 0, 0, 0], [2, 3]);
+        Check([1, 3, 2, 0, 0, 0], [1]);
+        void Check(long[] counts, long[] totals)
+        {
+            CountTable[] margins = [table.Project(axes[0], axes[1]), CountTable.Create([axes[1], axes[0]], counts), table];
+            var result = Assert.IsType<SupportResult.Infeasible>(SupportAnalysis.FindFromMargins(axes, margins));
+            SupportProof.Check(result, axes, [.. Enumerable.Range(0, 6)], margins);
+            Assert.Equal(totals, result.Contradiction.Select(item => item.Total).Where(total => total != 0).Order());
+        }
+
+        // The margins agree about every possible cell. The second also has observations in an impossible one.
+        CountTable[] conflict = [CountTable.Create([axes[0]], [5, 0]), CountTable.Create([axes[0]], [5, 1])];
+        var mask = CellMask.Create([true, true, true, false, false, false]);
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(
+            SupportAnalysis.FindFromMargins(axes, conflict, mask, Options, Token));
+        SupportProof.Check(infeasible, axes, [0, 1, 2], conflict);
+        Assert.Equal(1, Assert.Single(infeasible.Contradiction).Total);
+    }
+
+    [Fact]
+    public void AnArrayLimitsTheCellsToo()
+    {
+        // The product is 2,147,483,646. An Int32 can hold it, but the longest array has 2,147,483,591 elements.
+        var axes = Axes(2, 3, 3, 7, 11, 31, 151, 331);
+        CountTable[] margins = [CountTable.Create([axes[0]], [1, 2])];
+        var options = Options with { MaxCells = int.MaxValue, MaxWorkspaceBytes = long.MaxValue };
+        var stopped = Assert.IsType<SupportResult.Indeterminate>(
+            SupportAnalysis.FindFromMargins(axes, margins, null, options, Token));
+        Assert.Equal((SupportError.CellLimit, (long?)Array.MaxLength, (long?)2_147_483_646),
+            (stopped.Error, stopped.Limit, stopped.Requested));
+        Assert.True(stopped.Cells.IsEmpty);
+    }
+
+    [Fact]
+    public void AWorkspaceBudgetStopsTheSearchBeforeItStarts()
+    {
+        var table = CountTable.Create(Axes(2, 2, 2), [0, 1, 1, 1, 1, 1, 1, 0]);
+        var spec = Model(table, "AB AC BC", SamplingPlan.Poisson);
+        CheckBudget(options => SupportAnalysis.Find(spec, options, Token));
+        CheckBudget(options => SupportAnalysis.FindFromMargins([.. table.Axes], Margins(table, "AB AC BC"), null, options, Token));
+
+        // Only one cell of a large table is possible. The size of the table and the number of margins then set the storage.
+        var axes = Axes([.. Enumerable.Repeat(2, 16)]);
+        var mask = new bool[1 << 16];
+        mask[0] = true;
+        CountTable[] margins = [.. Enumerable.Range(1, 4095).Select(set =>
+        {
+            TableAxis[] some = [.. axes.Where((_, i) => (set >> i & 1) == 1)];
+            var counts = new long[1 << some.Length];
+            counts[0] = 1;
+            return CountTable.Create(some, counts);
+        })];
+        var one = CellMask.Create(mask);
+        var many = CheckBudget(options => SupportAnalysis.FindFromMargins(axes, margins, one, options, Token));
+        var single = CheckBudget(options => SupportAnalysis.FindFromMargins(axes, margins[..1], one, options, Token));
+        Assert.InRange(many - single, 4094 * 64, long.MaxValue);
+        // With one pivot, the search allocates little that it does not still hold at the end.
+        Assert.InRange(AllocationCounter.Allocated(() => SupportAnalysis.FindFromMargins(axes, margins[..1], one, Options, Token)),
+            36 << 16, single);
+
+        static long CheckBudget(Func<SupportOptions, SupportResult> find)
+        {
+            var stopped = Assert.IsType<SupportResult.Indeterminate>(find(Options with { MaxWorkspaceBytes = 1 }));
+            Assert.Equal((SupportError.WorkspaceLimit, (long?)1), (stopped.Error, stopped.Limit));
+            Assert.True(stopped.Cells.IsEmpty);
+            Assert.Equal(0, stopped.Pivots);
+            var bytes = Assert.NotNull(stopped.Requested);
+            Assert.IsType<SupportResult.Found>(find(Options with { MaxWorkspaceBytes = bytes }));
+            stopped = Assert.IsType<SupportResult.Indeterminate>(find(Options with { MaxWorkspaceBytes = bytes - 1 }));
+            Assert.Equal(bytes, stopped.Requested);
+            return bytes;
+        }
+    }
+
+    [Fact]
+    public void CancellationDuringTheKeyComparisonComesBeforeALimit()
+    {
+        using var source = new CancellationTokenSource();
+        var isArmed = false;
+        TableAxis Axis() => TableAxis.Create<Key>("A", [new Key(0, Compared), new Key(1, Compared)]);
+        void Compared()
+        {
+            if (isArmed)
+                source.Cancel();
+        }
+
+        var margin = CountTable.Create([Axis()], [1, 2]);
+        TableAxis[] axes = [Axis()];
+        isArmed = true;
+        var stopped = Assert.Throws<OperationCanceledException>(() =>
+            SupportAnalysis.FindFromMargins(axes, [margin], null, Options with { MaxCells = 1 }, source.Token));
+        Assert.Equal(source.Token, stopped.CancellationToken);
+    }
+
+    [Fact]
     public void ArgumentErrorsNameTheParameterOfTheCaller()
     {
         var axes = Axes(2, 3);
@@ -506,6 +687,8 @@ public sealed class SupportAnalysisTests
         Assert.Throws<ArgumentOutOfRangeException>("MaxConstraints", () =>
             SupportAnalysis.Find(spec, Options with { MaxConstraints = 0 }, Token));
         Assert.Throws<ArgumentOutOfRangeException>("MaxPivots", () => SupportAnalysis.Find(spec, Options with { MaxPivots = -1 }, Token));
+        Assert.Throws<ArgumentOutOfRangeException>("MaxWorkspaceBytes", () =>
+            SupportAnalysis.Find(spec, Options with { MaxWorkspaceBytes = 0 }, Token));
 
         Assert.Throws<ArgumentNullException>("axes", () => SupportAnalysis.FindFromMargins(null!, [margin]));
         Assert.Throws<ArgumentNullException>("margins", () => SupportAnalysis.FindFromMargins(axes, null!));
@@ -553,6 +736,21 @@ public sealed class SupportAnalysisTests
         Assert.Equal(cells - rank, fit.DegreesOfFreedom);
         for (var cell = 0; cell < found.Cells.Length; cell++)
             Assert.Equal(found.Cells[cell] == CellSupport.Supported, fit.FittedCounts[cell] > 0);
+    }
+
+    private sealed class Key(int value, Action compared) : IEquatable<Key>
+    {
+        private readonly int _value = value;
+
+        public bool Equals(Key? other)
+        {
+            compared();
+            return other is not null && _value == other._value;
+        }
+
+        public override bool Equals(object? obj) => Equals(obj as Key);
+
+        public override int GetHashCode() => _value;
     }
 
     private sealed class Altered(Func<FeasibilityAnswer, FeasibilityAnswer> change) : IFeasibilitySolver
