@@ -33,7 +33,7 @@ public static class FormulaShap
     /// <exception cref="ArithmeticException">A prediction or contribution is outside the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static FormulaShapResult Exact(RegressionFit fit, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows,
-        FormulaShapOutput output, double[]? offsets = null, double[]? exposure = null, int[]? trials = null,
+        PredictionScale output, double[]? offsets = null, double[]? exposure = null, int[]? trials = null,
         ShapLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fit);
@@ -54,7 +54,7 @@ public static class FormulaShap
             BinomialFit => Family.Binomial,
             PoissonFit => Family.Poisson,
         };
-        var scale = new PredictionScale(family, output, n, offsets, exposure, trials);
+        var scale = new QueryScale(family, output, n, offsets, exposure, trials);
         var subsets = 1 << inputs;
         var batch = CheckSize(data, fit.Schema, subsets, scale.SharedBase, limits ?? new ShapLimits());
         var values = new double[n * inputs];
@@ -119,7 +119,7 @@ public static class FormulaShap
         return batch;
     }
 
-    private readonly record struct Query(RegressionFit Fit, PredictionScale Scale)
+    private readonly record struct Query(RegressionFit Fit, QueryScale Scale)
     {
         internal double Mean(FormulaRows data, int query, int mask, int count, int batch, ref long batches,
             CancellationToken token)
@@ -152,7 +152,7 @@ public static class FormulaShap
         private double[] Predict(DesignMatrix design, int query)
         {
             var offset = Scale.BatchOffset(query, design.RowCount);
-            if (Scale.Output == FormulaShapOutput.LinearPredictor && Fit is CountFit)
+            if (Scale.Output == PredictionScale.LinearPredictor && Fit is CountFit)
             {
                 return Fit.Specification.LinearPredictor(design, Fit.Coefficients, offset);
             }

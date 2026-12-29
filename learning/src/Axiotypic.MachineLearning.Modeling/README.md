@@ -276,7 +276,7 @@ ReadOnlyDataFrame query =
     ReadOnlySeries.Create(["B"], name: "group"),
     ReadOnlySeries.Create([12d], name: "age"),
 ];
-var result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability);
+var result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability);
 var values = result.GetValues(0);
 for (var i = 0; i < values.Length; i++)
 {
@@ -303,7 +303,7 @@ let fit = GeneralizedLinearModel.FitBinomial(spec, tolerance = 1e-13).GetFitOrTh
 let query = DataFrame()
 query.Add(Series.Create([| "B" |], name = "group"))
 query.Add(Series.Create([| 12. |], name = "age"))
-let result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability)
+let result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
 for i in 0 .. result.InputNames.Length - 1 do
     printfn "%s %.2f percentage points" result.InputNames[i] (100. * result.GetValues(0)[i])
 ```

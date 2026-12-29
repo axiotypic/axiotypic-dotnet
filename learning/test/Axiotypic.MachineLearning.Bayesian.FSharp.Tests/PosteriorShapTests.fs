@@ -6,7 +6,6 @@ module Axiotypic.MachineLearning.Bayesian.FSharp.Tests.PosteriorShapTests
 open System
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -29,7 +28,7 @@ let AgeAndGroupExplainTheProbabilityAtEachJointDraw () =
     let query = DataFrame()
     query.Add(Series.Create([| "B" |], name = "group"))
     query.Add(Series.Create([| 12. |], name = "age"))
-    let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability)
+    let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
     Assert.Equal("age", result.InputNames[0])
     Assert.Equal("group", result.InputNames[1])
 

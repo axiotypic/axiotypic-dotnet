@@ -37,7 +37,7 @@ public static class PosteriorShap
     /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source, string coefficients,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, FormulaShapOutput output, double[]? offsets = null,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output, double[]? offsets = null,
         double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
@@ -64,7 +64,7 @@ public static class PosteriorShap
     /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult ExactFromCoefficients(RegressionSpec spec, Tensor<double> coefficients,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, FormulaShapOutput output, Tensor<double>? weights = null,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output, Tensor<double>? weights = null,
         double[]? offsets = null, double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
@@ -74,7 +74,7 @@ public static class PosteriorShap
     }
 
     private static PosteriorShapResult Explain(RegressionSpec spec, CoefficientDraws draws,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, FormulaShapOutput output,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output,
         double[]? offsets, double[]? exposure, int[]? trials, ShapLimits? limits, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(reference);
@@ -93,7 +93,7 @@ public static class PosteriorShap
         }
 
         var data = new FormulaRows(schema, reference, rows, token);
-        var scale = new PredictionScale(spec.Response.Family, output, data.QueryCount, offsets, exposure, trials);
+        var scale = new QueryScale(spec.Response.Family, output, data.QueryCount, offsets, exposure, trials);
         if ((spec.Offset?.IsLogExposure == false) != (offsets is not null))
         {
             throw new ArgumentException("Supply one finite offset per query only for a fixed offset.", nameof(offsets));

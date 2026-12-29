@@ -24,7 +24,7 @@ let AgeAndGroupHaveTheSameContributionsAsInCSharp () =
     let query = DataFrame()
     query.Add(Series.Create([| "B" |], name = "group"))
     query.Add(Series.Create([| 12. |], name = "age"))
-    let result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability)
+    let result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
     let values = result.GetValues(0)
     Assert.Equal("age", result.InputNames[0])
     Assert.Equal("group", result.InputNames[1])

@@ -55,12 +55,12 @@ public sealed class FormulaShapTests
 
         var fit = Fit(sum ? Coding.Sum() : Coding.Treatment("A"));
         var query = Rows([12], ["B"]);
-        var result = FormulaShap.Exact(fit, Training(), query, FormulaShapOutput.Probability,
+        var result = FormulaShap.Exact(fit, Training(), query, PredictionScale.Probability,
             limits: new ShapLimits { MaxBatchRows = 2 }, cancellationToken: Token);
         var atTwelve = FormulaShap.Exact(fit, Rows([12, 12, 12], ["A", "B", "C"]), query,
-            FormulaShapOutput.Probability, cancellationToken: Token);
+            PredictionScale.Probability, cancellationToken: Token);
         var inB = FormulaShap.Exact(fit, Rows([8, 10, 12], ["B", "B", "B"]), query,
-            FormulaShapOutput.Probability, cancellationToken: Token);
+            PredictionScale.Probability, cancellationToken: Token);
         Assert.Equal(empty, result.BaseValues[0], MeanTolerance);
         Assert.Equal(age, atTwelve.BaseValues[0], MeanTolerance);
         Assert.Equal(group, inB.BaseValues[0], MeanTolerance);
@@ -74,7 +74,7 @@ public sealed class FormulaShapTests
         Assert.Equal(((group - empty) + (both - age)) / 2, contributions[1], ContributionTolerance);
         Assert.Equal(18.28, 100 * contributions[0], 2);
         Assert.Equal(5.05, 100 * contributions[1], 2);
-        Assert.Equal(FormulaShapOutput.Probability, result.Output);
+        Assert.Equal(PredictionScale.Probability, result.Output);
         Assert.Equal(ShapMethod.Exact, result.Method);
         Assert.Equal(9, result.ReferenceCount);
         Assert.Equal(28, result.EvaluationCount);
@@ -88,9 +88,9 @@ public sealed class FormulaShapTests
         var reference = Training();
         var queries = Rows([12, 12, 12], ["B", "B", "B"]);
         int[] trials = [1, 25, 0];
-        var successes = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.ExpectedSuccesses, trials: trials, cancellationToken: Token);
-        var probability = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.Probability, cancellationToken: Token);
-        var logOdds = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.LinearPredictor, cancellationToken: Token);
+        var successes = FormulaShap.Exact(fit, reference, queries, PredictionScale.ExpectedSuccesses, trials: trials, cancellationToken: Token);
+        var probability = FormulaShap.Exact(fit, reference, queries, PredictionScale.Probability, cancellationToken: Token);
+        var logOdds = FormulaShap.Exact(fit, reference, queries, PredictionScale.LinearPredictor, cancellationToken: Token);
         var direct = fit.PredictMean(fit.Schema.Transform(queries));
         var baseline = fit.PredictMean(fit.Schema.Transform(reference)).Average();
         Assert.Equal(66, probability.EvaluationCount);
@@ -120,12 +120,12 @@ public sealed class FormulaShapTests
         var loaded = GeneralizedLinearModel.Load<BinomialFit>(stream);
         var reference = Training();
         var query = Rows([12], ["B"]);
-        var result = FormulaShap.Exact(loaded, reference, query, FormulaShapOutput.Probability, cancellationToken: Token);
-        var expected = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability, cancellationToken: Token);
+        var result = FormulaShap.Exact(loaded, reference, query, PredictionScale.Probability, cancellationToken: Token);
+        var expected = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability, cancellationToken: Token);
         Assert.Equal(expected.BaseValues[0], result.BaseValues[0]);
         Assert.Equal(expected.GetValues(0).ToArray(), result.GetValues(0).ToArray());
         Assert.Throws<InvalidOperationException>(() => FormulaShap.Exact(loaded, reference, query,
-            FormulaShapOutput.LinearPredictor, cancellationToken: Token));
+            PredictionScale.LinearPredictor, cancellationToken: Token));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class FormulaShapTests
         var missing = Rows([double.NaN], ["A"]);
         ReadOnlyDataFrame wrongType = [ReadOnlySeries.Create([12], name: "age"), query[0]];
         ReadOnlyDataFrame wrongName = [ReadOnlySeries.Create([12d], name: "Age"), query[0]];
-        const FormulaShapOutput probability = FormulaShapOutput.Probability;
+        const PredictionScale probability = PredictionScale.Probability;
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, unknown,
             probability, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, unknown, query,
@@ -154,13 +154,13 @@ public sealed class FormulaShapTests
         Assert.Throws<ArgumentException>("reference", () => FormulaShap.Exact(fit, wrongType, query,
             probability, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
-            FormulaShapOutput.Mean, cancellationToken: Token));
+            PredictionScale.Mean, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
             probability, trials: [5], cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
-            FormulaShapOutput.ExpectedSuccesses, cancellationToken: Token));
+            PredictionScale.ExpectedSuccesses, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
-            FormulaShapOutput.ExpectedSuccesses, trials: [-1], cancellationToken: Token));
+            PredictionScale.ExpectedSuccesses, trials: [-1], cancellationToken: Token));
     }
 
     [Fact]
@@ -171,12 +171,12 @@ public sealed class FormulaShapTests
         var queries = Rows([12, 10], ["B", "A"]);
         var limits = new ShapLimits { MaxEvaluations = 55 };
         Assert.Throws<NotSupportedException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.ExpectedSuccesses, trials: [5, 20], limits: limits, cancellationToken: Token));
+            PredictionScale.ExpectedSuccesses, trials: [5, 20], limits: limits, cancellationToken: Token));
         Assert.Throws<NotSupportedException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Probability, limits: limits with { MaxBytes = 1 }, cancellationToken: Token));
+            PredictionScale.Probability, limits: limits with { MaxBytes = 1 }, cancellationToken: Token));
         Assert.Throws<ArgumentOutOfRangeException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Probability, limits: limits with { MaxBatchRows = 0 }, cancellationToken: Token));
+            PredictionScale.Probability, limits: limits with { MaxBatchRows = 0 }, cancellationToken: Token));
         Assert.Throws<OperationCanceledException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Probability, cancellationToken: new CancellationToken(true)));
+            PredictionScale.Probability, cancellationToken: new CancellationToken(true)));
     }
 }

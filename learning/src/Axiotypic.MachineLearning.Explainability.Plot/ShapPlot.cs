@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
@@ -85,15 +86,15 @@ public sealed class ShapPlot
         ArgumentNullException.ThrowIfNull(result);
         var output = result.Output switch
         {
-            FormulaShapOutput.Mean => "Response mean",
-            FormulaShapOutput.Probability => "Probability of success",
-            FormulaShapOutput.ExpectedSuccesses => "Expected successes",
-            FormulaShapOutput.ExpectedCount => "Expected count",
-            FormulaShapOutput.Rate => "Rate per unit of exposure",
+            PredictionScale.Mean => "Response mean",
+            PredictionScale.Probability => "Probability of success",
+            PredictionScale.ExpectedSuccesses => "Expected successes",
+            PredictionScale.ExpectedCount => "Expected count",
+            PredictionScale.Rate => "Rate per unit of exposure",
             _ => "Linear predictor",
         };
         return new(result.InputNames.ToArray(), result.GetValues, row => result.BaseValues[row], row => result.Predictions[row],
-            result.Predictions.Length, population, result.ReferenceCount, output, units, result.Output == FormulaShapOutput.Probability);
+            result.Predictions.Length, population, result.ReferenceCount, output, units, result.Output == PredictionScale.Probability);
     }
 
     /// <summary>Orders the changes for a query by decreasing magnitude, breaking ties in input order.</summary>

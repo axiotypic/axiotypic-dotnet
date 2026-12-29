@@ -853,6 +853,21 @@ exposure to predict the rate. Use `Offset.Fixed` for contributions already on th
 `LinearPredictor` includes the log exposure once. `InverseLink` exponentiates its argument and can return
 positive infinity on overflow. `PredictMean` checks the result and throws `OverflowException` with the row number.
 
+## Name the scale of a prediction
+
+The same coefficients can give a probability, a number of successes or log odds. `PredictionScale` names each one, so
+that a method can take the scale as an argument and its result can state it.
+
+| Family | Scale of `PredictMean` | Other scales |
+| --- | --- | --- |
+| Gaussian | `Mean` | `LinearPredictor`, which equals the mean |
+| Binomial | `Probability`, for one trial | `LinearPredictor`, the log odds, and `ExpectedSuccesses`, the probability times the trials |
+| Poisson | `ExpectedCount`, with the exposure of the row | `LinearPredictor`, the log of the count, and `Rate`, for an exposure of one |
+
+`PredictMean` has no scale argument. [Shapley explanations of a formula][formula-shap] take one.
+
+[formula-shap]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain
+
 ## Contrasts and reduced specifications
 
 ```csharp

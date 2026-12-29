@@ -227,7 +227,7 @@ let neither = Array.average probabilities
 let ageOnly = (probabilities[2] + probabilities[5] + probabilities[8]) / 3.
 let groupOnly = (probabilities[3] + probabilities[4] + probabilities[5]) / 3.
 let both = probabilities[5]
-let explanation = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability)
+let explanation = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
 require (explanation.InputNames.ToArray() = [| "age"; "group" |]) "The inputs must follow the formula."
 near "mean probability" neither explanation.BaseValues[0]
 near "contribution of age" ((ageOnly - neither + both - groupOnly) / 2.) (explanation.GetValues(0)[0])

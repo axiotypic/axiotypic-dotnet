@@ -22,7 +22,6 @@ Changing the prior can change both the mean contribution and its uncertainty.
 ```csharp
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.MachineLearning.Bayesian;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
@@ -46,7 +45,7 @@ ReadOnlyDataFrame query =
     ReadOnlySeries.Create(["B"], name: "group"),
     ReadOnlySeries.Create([12d], name: "age"),
 ];
-var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability);
+var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability);
 for (var i = 0; i < result.InputNames.Length; i++)
 {
     var s = result.SummarizeContribution(0, i, 0.95);
@@ -57,7 +56,6 @@ for (var i = 0; i < result.InputNames.Length; i++)
 ```fsharp
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -77,7 +75,7 @@ let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws =
 let query = DataFrame()
 query.Add(Series.Create([| "B" |], name = "group"))
 query.Add(Series.Create([| 12. |], name = "age"))
-let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability)
+let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
 for i in 0 .. result.InputNames.Length - 1 do
     let s = result.SummarizeContribution(0, i, 0.95)
     printfn "%s %.2f (%.2f to %.2f)" result.InputNames[i] (100. * s.Mean) (100. * s.Lower) (100. * s.Upper)

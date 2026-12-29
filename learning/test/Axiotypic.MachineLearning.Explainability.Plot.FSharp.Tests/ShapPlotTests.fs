@@ -27,7 +27,7 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     let query = DataFrame()
     query.Add(Series.Create([| "B"; "A" |], name = "group"))
     query.Add(Series.Create([| 12.; 8. |], name = "age"))
-    let result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability)
+    let result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
 
     let plots = ShapPlot.FromFormula(result, "Training rows")
     let waterfall = plots.Waterfall(0)

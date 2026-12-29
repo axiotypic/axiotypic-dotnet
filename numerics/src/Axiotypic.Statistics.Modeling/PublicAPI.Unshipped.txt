@@ -1,1 +1,8 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.ExpectedCount = 4 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.ExpectedSuccesses = 2 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.LinearPredictor = 5 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Mean = 0 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Probability = 1 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Rate = 3 -> Axiotypic.Statistics.Modeling.PredictionScale

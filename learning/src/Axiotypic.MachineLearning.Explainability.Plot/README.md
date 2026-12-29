@@ -25,7 +25,7 @@ ReadOnlyDataFrame rows =
     ReadOnlySeries.Create(["B", "A"], name: "group"),
     ReadOnlySeries.Create([12d, 8], name: "age"),
 ];
-var result = FormulaShap.Exact(fit, reference, rows, FormulaShapOutput.Probability);
+var result = FormulaShap.Exact(fit, reference, rows, PredictionScale.Probability);
 var plots = ShapPlot.FromFormula(result, "Training rows");
 var waterfall = plots.Waterfall(0);
 var distribution = plots.Distribution();
@@ -43,7 +43,7 @@ open Axiotypic.MachineLearning.Explainability.Plot
 let rows = DataFrame()
 rows.Add(Series.Create([| "B"; "A" |], name = "group"))
 rows.Add(Series.Create([| 12.; 8. |], name = "age"))
-let result = FormulaShap.Exact(fit, reference, rows, FormulaShapOutput.Probability)
+let result = FormulaShap.Exact(fit, reference, rows, PredictionScale.Probability)
 let plots = ShapPlot.FromFormula(result, "Training rows")
 let waterfall = plots.Waterfall(0)
 let distribution = plots.Distribution()

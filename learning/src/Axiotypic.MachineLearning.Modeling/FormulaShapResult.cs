@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.MachineLearning.Explainability;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
@@ -14,7 +15,7 @@ public sealed class FormulaShapResult
     private readonly double[] _predictions;
     private readonly double[] _values;
 
-    internal FormulaShapResult(FormulaShapOutput output, string[] names, double[] baseValues,
+    internal FormulaShapResult(PredictionScale output, string[] names, double[] baseValues,
         double[] predictions, double[] values, int referenceCount, long evaluationCount, long batchCount)
     {
         Output = output;
@@ -28,7 +29,7 @@ public sealed class FormulaShapResult
     }
 
     /// <summary>The scale of the base values, predictions and contributions.</summary>
-    public FormulaShapOutput Output { get; }
+    public PredictionScale Output { get; }
 
     /// <summary>The method used for every query.</summary>
     public ShapMethod Method { get; } = ShapMethod.Exact;

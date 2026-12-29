@@ -13,14 +13,14 @@ internal sealed class PosteriorBatch
 {
     private readonly FormulaRows _data;
     private readonly RegressionSpec _spec;
-    private readonly PredictionScale _scale;
+    private readonly QueryScale _scale;
     private readonly int _rows;
     private readonly int _subsets;
     private readonly double[] _means;
     private readonly double[] _remainders;
     private readonly CompensatedTotal[] _totals;
 
-    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec,
+    private PosteriorBatch(FormulaRows data, QueryScale scale, RegressionSpec spec,
         int rows, int draws, int subsets, bool keepRemainders)
     {
         _data = data;
@@ -39,7 +39,7 @@ internal sealed class PosteriorBatch
     internal ReadOnlySpan<double> Remainders(int draw) =>
         _remainders.Length == 0 ? default : _remainders.AsSpan(draw * _subsets, _subsets);
 
-    internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
+    internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, QueryScale scale,
         RegressionSpec spec, ShapLimits limits)
     {
         limits.CheckPositive(nameof(limits));
@@ -101,7 +101,7 @@ internal sealed class PosteriorBatch
                     token.ThrowIfCancellationRequested();
                     if (vectors[i] is { } coefficients)
                     {
-                        var scores = _scale.Output == FormulaShapOutput.LinearPredictor
+                        var scores = _scale.Output == PredictionScale.LinearPredictor
                             ? _spec.LinearPredictor(design, coefficients, offset)
                             : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query,
                                 design, coefficients, offset);

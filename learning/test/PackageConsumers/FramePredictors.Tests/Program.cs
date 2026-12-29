@@ -176,7 +176,7 @@ void CheckExplanation()
     var groupOnly = (probabilities[3] + probabilities[4] + probabilities[5]) / 3;
     var both = probabilities[5];
 
-    var explanation = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Probability);
+    var explanation = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability);
     Require(explanation.InputNames.SequenceEqual(["age", "group"]), "The inputs must follow the formula.");
     Near("mean probability", neither, explanation.BaseValues[0]);
     Near("contribution of age", (ageOnly - neither + both - groupOnly) / 2, explanation.GetValues(0)[0]);

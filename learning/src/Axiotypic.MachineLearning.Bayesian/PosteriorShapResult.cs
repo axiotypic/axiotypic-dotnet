@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.MachineLearning.Explainability;
-using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
@@ -21,7 +21,7 @@ public sealed class PosteriorShapResult
     private readonly double[] _predictions;
     private readonly double[] _values;
 
-    internal PosteriorShapResult(FormulaShapOutput output, string[] names, int chains, int draws,
+    internal PosteriorShapResult(PredictionScale output, string[] names, int chains, int draws,
         int referenceCount, int queryCount, long evaluations, double[] weights,
         double[] baseValues, double[] predictions, double[] values)
     {
@@ -39,7 +39,7 @@ public sealed class PosteriorShapResult
     }
 
     /// <summary>The scale of every prediction and contribution.</summary>
-    public FormulaShapOutput Output { get; }
+    public PredictionScale Output { get; }
 
     /// <summary>The method used within each draw.</summary>
     public ShapMethod Method { get; } = ShapMethod.Exact;
