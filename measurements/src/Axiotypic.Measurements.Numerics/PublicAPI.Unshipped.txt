@@ -1,13 +1,1 @@
 #nullable enable
-*REMOVED*Axiotypic.Measurements.Numerics.ColumnProjection.Output.get -> Axiotypic.Numerics.ReadOnlySeries!
-*REMOVED*Axiotypic.Measurements.Numerics.ColumnProjection.Present.get -> Axiotypic.Numerics.ReadOnlySeries<bool>?
-*REMOVED*Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.Numerics.IReadOnlySeries<T>!
-*REMOVED*Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
-*REMOVED*Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Series.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
-*REMOVED*Axiotypic.Measurements.Numerics.MeasuredFrame.Data.get -> Axiotypic.Numerics.ReadOnlyDataFrame!
-Axiotypic.Measurements.Numerics.ColumnProjection.Output.get -> Axiotypic.DataFrames.ReadOnlySeries!
-Axiotypic.Measurements.Numerics.ColumnProjection.Present.get -> Axiotypic.DataFrames.ReadOnlySeries<bool>?
-Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.DataFrames.IReadOnlySeries<T>!
-Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.DataFrames.IReadOnlySeries<T>!
-Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Series.get -> Axiotypic.DataFrames.IReadOnlySeries<T>!
-Axiotypic.Measurements.Numerics.MeasuredFrame.Data.get -> Axiotypic.DataFrames.ReadOnlyDataFrame!
