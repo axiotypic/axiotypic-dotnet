@@ -69,8 +69,15 @@ list.SetAction(async (parsed, cancellationToken) =>
 var wait = new Command("wait", "Wait until it is canceled.");
 wait.SetAction((_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
 
+var progress = new Command("progress");
+progress.SetAction(async (parsed, _) =>
+{
+    await using var display = ProgressDisplay.Start(parsed, () => [new ProgressStep("Files", 1, 2)], writeToLog: false);
+    display.WriteLine("One file left.");
+});
+
 var trace = new Option<bool>("--trace") { Description = "Show the stack trace of an unexpected error.", Recursive = true };
-var root = new RootCommand("Counts what is in files.") { count, list, wait, trace };
+var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress };
 root.HelpName = "counter";
 var tool = new CommandLineRunner(root)
 {
@@ -99,6 +106,7 @@ finally
     File.Delete(path);
 }
 
+await RequireAsync(["progress"], 0, "", "One file left.");
 await RequireAsync(["list"], 0, "There are no files.*", "");
 await RequireAsync(["list", "-o", "csv"], 2, "", "Argument 'csv' not recognized. Must be one of:*");
 await RequireAsync(["count", path], 3, "", $"Could not find file '{path}'.");

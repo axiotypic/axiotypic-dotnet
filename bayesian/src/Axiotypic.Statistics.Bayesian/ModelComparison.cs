@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
@@ -70,7 +72,7 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 }
 
 /// <summary>Paired differences in expected log predictive density across the same sampling units.</summary>
-public sealed class ModelComparison
+public sealed class ModelComparison : IContentSource
 {
     private readonly IReadOnlyList<PairedScore>? _pairs;
 
@@ -108,6 +110,30 @@ public sealed class ModelComparison
     public PredictiveCriterion Criterion { get; }
     /// <summary>Gets the shared prediction target, or null for a comparison without row keys.</summary>
     public ObservationTarget? Target { get; }
+
+    /// <summary>Describes the paired difference in ELPD and how to read its sign.</summary>
+    /// <param name="options">The culture for numbers.</param>
+    /// <returns>The comparison and a warning if either score has one.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var table = new TableBlock(
+            [new("Criterion"), new("Difference", CellAlignment.End), new("Paired SE", CellAlignment.End)],
+            [[Criterion == PredictiveCriterion.Waic ? "WAIC" : "PSIS-LOO",
+                ContentNumbers.Score(ElpdDifference, options), ContentNumbers.Score(StandardError, options)]])
+        {
+            Title = "ELPD difference (candidate minus reference). A positive difference favors the candidate.",
+            Notes = double.IsNaN(StandardError) ? ["A single unit gives no paired standard error."] : [],
+        };
+        return HasWarnings
+            ? RichContent.Create(table, new CalloutBlock(CalloutKind.Warning,
+                "At least one score has unreliable estimates. Inspect the flagged units before interpreting the difference."))
+            : RichContent.Create(table);
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Returns paired contributions in first-appearance order with both local unit keys.</summary>
     /// <exception cref="InvalidOperationException">The scores lack observation keys.</exception>

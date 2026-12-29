@@ -120,6 +120,48 @@ public sealed class ProcessTests
         Assert.Equal((0, "", 3), (exitCode, error, output.Split('\n').Length));
     }
 
+    [Fact]
+    public async Task Progress_reaches_a_log_even_when_the_only_worker_is_blocked()
+    {
+        using var tool = Start("progress", "--busy");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            var line = await tool.StandardError.ReadLineAsync(token).AsTask().WaitAsync(s_limit, token);
+            Assert.NotNull(line);
+            Assert.StartsWith("Free workers  0  ", line, StringComparison.Ordinal);
+            Assert.DoesNotContain('\u001B', line);
+            await tool.StandardInput.WriteLineAsync("finish".AsMemory(), token);
+            Assert.Equal((3, ""), await EndAsync(tool));
+            Assert.Empty(await tool.StandardOutput.ReadToEndAsync(token));
+        }
+        finally
+        {
+            tool.Kill();
+        }
+    }
+
+    [Fact]
+    public async Task Progress_uses_the_window_of_standard_error_when_both_other_streams_are_redirected()
+    {
+        const string Script = "/usr/bin/script";
+        Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux.");
+        using var terminal = Process.Start(new ProcessStartInfo(Script,
+            ["-qec", "stty cols 22 rows 2; \"$TEST_TOOL\" progress </dev/null >/dev/null", "/dev/null"])
+        {
+            Environment = { ["TEST_TOOL"] = Path.Combine(AppContext.BaseDirectory, Name), ["TERM"] = "xterm" },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((3, ""), await EndAsync(terminal));
+        var text = await output;
+        Assert.StartsWith("A very", text, StringComparison.Ordinal);
+        Assert.InRange(text.IndexOf('\r', StringComparison.Ordinal), 1, 21);
+        Assert.EndsWith("\r\u001B[2K", text, StringComparison.Ordinal);
+    }
+
     // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.
     [Theory]
     [InlineData("", 15)]
@@ -199,7 +241,7 @@ public sealed class ProcessTests
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
         {
-            RedirectStandardInput = args is ["block", ..],
+            RedirectStandardInput = args is ["block" or "progress", ..],
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // On Windows this gives it a console of its own.

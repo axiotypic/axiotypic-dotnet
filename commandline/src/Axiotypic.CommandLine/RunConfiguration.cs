@@ -8,6 +8,13 @@ namespace Axiotypic.CommandLine;
 /// <summary>What one run is given, and what <see cref="ObservedAction"/> sees of it.</summary>
 internal sealed class RunConfiguration : InvocationConfiguration
 {
+    // A result writer gets the output, not the parsed command. Keep the run with the action across awaits,
+    // without wrapping Console.Out or changing how results detect a terminal.
+    private static readonly AsyncLocal<RunConfiguration?> s_current = new();
+    private readonly Lock _gate = new();
+    private ProgressDisplay? _display;
+    private bool _finished;
+
     /// <summary>How long the command has to end after a cancellation.</summary>
     public required TimeSpan CancellationTimeout { get; init; }
 
@@ -38,4 +45,56 @@ internal sealed class RunConfiguration : InvocationConfiguration
 
     /// <summary>Whether a signal canceled the command, and not the caller.</summary>
     public bool HasSignal { get; set; }
+
+    public Task<int> InvokeAsync(ParseResult parsed)
+    {
+        var previous = s_current.Value;
+        try
+        {
+            s_current.Value = this;
+            return parsed.InvokeAsync(this, CallerToken);
+        }
+        finally
+        {
+            s_current.Value = previous;
+        }
+    }
+
+    public static void BeforeResult(TextWriter output)
+    {
+        if (s_current.Value is { } run && ReferenceEquals(run.Output, output))
+        {
+            run.StopProgress();
+        }
+    }
+
+    public void StartProgress(ProgressDisplay display)
+    {
+        lock (_gate)
+        {
+            if (_display is not null)
+            {
+                throw new InvalidOperationException("This command already has a progress display.");
+            }
+
+            if (!_finished)
+            {
+                _display = display;
+                display.Begin();
+            }
+        }
+    }
+
+    public void StopProgress(ProgressDisplay? display = null, bool finished = false)
+    {
+        lock (_gate)
+        {
+            _finished |= finished;
+            if (display is null || display == _display)
+            {
+                _display?.Stop();
+                _display = null;
+            }
+        }
+    }
 }

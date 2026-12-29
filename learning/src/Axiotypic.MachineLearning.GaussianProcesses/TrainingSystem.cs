@@ -8,8 +8,9 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// The training rows in factor order, with the covariance matrix A of their responses. A includes the noise. The factor
-// of A is rounded. Its solutions are refined with covariances that are accurate to more than a thousand bits.
+// Keeps the training rows in pivot order and the rounded Cholesky factor of their response
+// covariance A. To refine a solution, reconstruct entries of A at higher precision from the kernel
+// and the noise variance. This avoids retaining a second dense matrix from the fit.
 internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double[] rows, int featureCount,
     CholeskyFactorization factor)
 {
@@ -42,7 +43,8 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
         return result;
     }
 
-    // Returns bᵀA⁻¹y for the covariances b of a query, rounded once. The norm yᵀA⁻¹y must be below 2^targetNormPower.
+    // Refine the mean bᵀA⁻¹y by solving Aw = b for the query weights and accumulating wᵀy.
+    // targetNormPower estimates the binary scale of yᵀA⁻¹y from half the quadratic used in the log density.
     internal double RefineMean(in ReadOnlyTensorSpan<double> queries, int row, ReadOnlySpan<double> targets,
         int targetNormPower, CancellationToken cancellationToken)
     {
@@ -80,8 +82,8 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
         return AddWeightedTargets(sum, remainder, Covariances.AtLeast(0), targets, -0.5, 1024, cancellationToken);
     }
 
-    // Solves A w = b, where the remainder starts at b, and returns the sum plus factor × wᵀy. The squared norm
-    // factor² × yᵀA⁻¹y must be below 2^normPower.
+    // Solve Aw = b starting with w = 0 and remainder b. Accumulate sum + factor × wᵀy as w improves.
+    // normPower gives the binary scale of factor² × yᵀA⁻¹y for the stopping test.
     private double AddWeightedTargets(ExactProductSum sum, ExactProductSum[] remainder,
         TrainingCovariances.Table covariances, ReadOnlySpan<double> targets, double factor, int normPower,
         CancellationToken cancellationToken)

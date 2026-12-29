@@ -1,2 +1,7 @@
 #nullable enable
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Modeling.Plans.ReplayComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Modeling.Plans.RunRecord.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToString() -> string!
+override Axiotypic.Statistics.Modeling.Plans.RunRecord.ToString() -> string!

@@ -7,9 +7,9 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// Refining a prediction needs the training covariances to more than a thousand
-// bits. Evaluating them takes most of the time, so the fitted model keeps them
-// for later queries. Concurrent predictions can share an instance.
+// Refinement can need more than a thousand bits of precision. Cache the expensive kernel values
+// between training rows for later queries, including concurrent calls. TrainingSystem adds the
+// observation noise separately when it uses a diagonal entry.
 internal sealed class TrainingCovariances(Kernel kernel, double[] training, int order, int featureCount)
 {
     // Holds every pair of about 750 rows for one squared exponential, which takes
