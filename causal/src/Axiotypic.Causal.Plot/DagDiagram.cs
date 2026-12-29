@@ -12,14 +12,14 @@ namespace Axiotypic.Causal.Plot;
 public sealed class DagDiagram
 {
     private readonly DagLayout _layout;
-    private readonly ImmutableDictionary<DagVariable, string> _labels;
+    private readonly DiagramLabels _labels;
     private readonly DiagramView _view;
 
-    internal DagDiagram(DagLayout layout) : this(layout, ImmutableDictionary<DagVariable, string>.Empty, new())
+    internal DagDiagram(DagLayout layout) : this(layout, new(), new())
     {
     }
 
-    private DagDiagram(DagLayout layout, ImmutableDictionary<DagVariable, string> labels, DiagramView view)
+    private DagDiagram(DagLayout layout, DiagramLabels labels, DiagramView view)
     {
         _layout = layout;
         _labels = labels;
@@ -39,13 +39,29 @@ public sealed class DagDiagram
         return new(layout, _labels, _view);
     }
 
-    /// <summary>Returns a diagram with a new label. <see cref="Layout"/> checks that it can be set on one line.</summary>
+    /// <summary>Returns a diagram with a new label. Each line break in the label starts a new line.</summary>
     /// <exception cref="ArgumentException">The variable is foreign or the label is blank.</exception>
     public DagDiagram WithLabel(DagVariable variable, string label)
     {
         _layout.Graph.Parents(variable);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        return new(_layout, _labels.SetItem(variable, label), _view);
+        return new(_layout, _labels with { Names = _labels.Names.SetItem(variable, label) }, _view);
+    }
+
+    /// <summary>Returns a diagram that breaks a label at spaces where a line would be wider than this.</summary>
+    /// <remarks>
+    /// The width is for the text, without the space around it, in page units. It applies to every label, including the IDs
+    /// of variables that have no other label. A word that is wider keeps its full width.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The width is not a positive finite number.</exception>
+    public DagDiagram WithMaximumLabelWidth(double width)
+    {
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "The width must be a positive finite number.");
+        }
+
+        return new(_layout, _labels with { MaximumWidth = width }, _view);
     }
 
     /// <summary>Emphasizes one open trail with thicker arrows. Each arrow still points from cause to effect.</summary>
@@ -191,10 +207,31 @@ public sealed class DagDiagram
         });
     }
 
-    /// <summary>Measures the labels in the supplied style and returns the picture, geometry and text summary.</summary>
+    /// <summary>Chooses the page size, and returns the picture, geometry and text summary.</summary>
+    /// <remarks>
+    /// The page has the smallest whole width and height that hold the variables, including the pinned ones, and their arrows.
+    /// If the view has a caption, the page also has room for it at its normal size. Views with different captions can have
+    /// different pages, which moves the variables. To keep them in place, pass the same page size to each view.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The text style is null.</exception>
-    /// <exception cref="TypographyException">A label cannot be set on one line in this style.</exception>
-    /// <exception cref="InvalidOperationException">Nodes overlap, pins conflict with the layers or the page is too small.</exception>
+    /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The pins overlap or conflict with the layers on a page of any size, or this font leaves too little room in an outline
+    /// for the treatment or outcome label.
+    /// </exception>
+    public DiagramLayout Layout(TextStyle textStyle)
+    {
+        ArgumentNullException.ThrowIfNull(textStyle);
+        return LayeredLayout.Draw(_layout, _labels, _view, null, textStyle);
+    }
+
+    /// <summary>Lays the diagram out on a page of this size, and returns the picture, geometry and text summary.</summary>
+    /// <exception cref="ArgumentNullException">The text style is null.</exception>
+    /// <exception cref="TypographyException">A label cannot be set in this style.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is too small, the pins overlap or conflict with the layers, or this font leaves too little room in an outline
+    /// for the treatment or outcome label. If a larger page would help, the message gives a width and height that work.
+    /// </exception>
     public DiagramLayout Layout(SizeD size, TextStyle textStyle)
     {
         ArgumentNullException.ThrowIfNull(textStyle);

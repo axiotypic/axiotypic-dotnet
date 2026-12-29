@@ -8,9 +8,20 @@ Consider a 12-year-old in group B. In [one run][sample], the model predicted a 6
 on average. Group membership made a positive contribution in 71.8% of the draws. The first percentage
 describes the outcome. The second tells us how often the contribution pointed upward.
 
-Reference the draft `Axiotypic.MachineLearning.Bayesian` project. Use `PosteriorShap.Exact` with a named
-coefficient block from a Bayesian model, or `ExactFromCoefficients` if you already have a tensor of draws.
-Both methods work with fixed effects, where the same coefficients apply to every row within a draw.
+Reference the draft [Axiotypic.MachineLearning.Bayesian project][project]. Choose a method based on how you store the
+draws. Both require fixed effects, where the same coefficients apply to every row within a draw.
+
+- Use [`PosteriorShap.Exact`](#fit-and-explain-the-same-model-in-c-and-f) with a named block of coefficients
+  from a Bayesian model.
+- Use [`PosteriorShap.ExactFromCoefficients`](#check-the-arithmetic-with-two-weighted-draws) if you have
+  an array of draws. Start here to check the arithmetic without running a sampler.
+
+## Using the library from F#
+
+Reference the same project from your F# application and `open Axiotypic.MachineLearning.Bayesian`. To try
+the fitted model in F# Interactive, run `dotnet fsi learning/samples/PosteriorShap/PosteriorShap.fsx` from the
+repository root. The [script][script] builds and loads the local libraries. The [sample guide][paired] shows
+how to compare the contributions of age and group within each draw.
 
 ## How a prediction is divided among inputs
 
@@ -24,24 +35,36 @@ reference group you choose. In the [age and group example][example], take one dr
    age in this second step.
 4. Average the two changes due to age. This is its **Shapley value**. Do the same for group.
 
-The starting value plus both contributions gives the prediction at age 12 in group B. With more inputs the
-same idea applies to all possible orders. The implementation visits every subset of original inputs and
-rebuilds the formula's derived columns. A group can have several indicator columns and interactions but
-still gets just one contribution. These comparisons explain the model and do not establish causation.
-For background, see [Lundberg and Lee on SHAP](https://arxiv.org/abs/1705.07874).
+For example, suppose one draw gives the following averages. Both orders start at 30% and end at 70%.
+
+| Order | After the first change | Age adds | Group adds |
+| --- | ---: | ---: | ---: |
+| Age, then group | 50% | 50 − 30 = 20 points | 70 − 50 = 20 points |
+| Group, then age | 40% | 70 − 40 = 30 points | 40 − 30 = 10 points |
+
+Age contributes an average of 25 percentage points and group contributes 15. Together they account for the full
+difference of 40 percentage points. Repeat this calculation for each draw to see how the contributions vary.
+
+With more inputs the same idea applies to all possible orders. The code visits every subset of original inputs. It takes
+the remaining inputs together from each reference row and rebuilds the formula's derived columns. A group can have
+several indicator columns and interactions but still gets one contribution. Replacing inputs can create combinations
+absent from the training data. Check that these comparisons make sense for your question. They explain the model and do
+not establish causation. For background, see [Lundberg and Lee on SHAP](https://arxiv.org/abs/1705.07874).
 
 ## Fit and explain the same model in C# and F#
 
 [Run the PosteriorShap sample][sample] to see the estimates and sampling diagnostics.
 
-The nine rows record successes out of ten trials. The formula centers age at the training mean (10) and
-uses group A as the comparison group for the coefficients. It allows a different intercept and age slope
-for each group. The six coefficients have independent normal priors with mean zero and standard deviation
-two. The probability we explain is the chance of success on **one trial**.
+Each of the nine rows gives a count of successes in ten trials. We explain the chance of success on **one trial**. For
+probability p, the log odds are `ln(p / (1 − p))`. The formula centers age at the training mean (10) and uses group A as
+the comparison category. The intercept gives the log odds of success in A at age 10. The age coefficient gives the
+change in log odds per year in A. The other four coefficients give the differences in intercept and slope for B and C
+relative to A. Each coefficient has an independent normal prior with mean zero and standard deviation two.
 
-`Bind` records how the formula turns the input columns into numbers. Keep that same bound specification for
-declaring the coefficient block, fitting and explaining. Here the sampler runs four chains (sequences of
-draws), each with 500 warmup steps followed by 1,000 retained draws.
+`Bind` records how the formula turns the input columns into numbers. Keep that same bound specification for declaring
+the coefficient block, fitting and explaining. Here the sampler runs four chains (sequences of draws), each with 500
+warmup steps followed by 1,000 retained draws. Each draw keeps its six coefficients together. Mixing the intercept from
+one draw with the slope from another can lose a relationship the model learned from the data.
 
 ```csharp
 using System;
@@ -71,6 +94,10 @@ ReadOnlyDataFrame query =
     ReadOnlySeries.Create([12d], name: "age"),
 ];
 var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability);
+var baseline = result.SummarizeBaseValue(row: 0);
+var prediction = result.SummarizePrediction(row: 0);
+Console.WriteLine($"Reference mean {baseline.Mean:P2}");
+Console.WriteLine($"Prediction {prediction.Mean:P2} (95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
 for (var i = 0; i < result.InputNames.Length; i++)
 {
     var s = result.SummarizeContribution(0, i, 0.95);
@@ -103,6 +130,11 @@ let query = DataFrame()
 query.Add(Series.Create([| "B" |], name = "group"))
 query.Add(Series.Create([| 12. |], name = "age"))
 let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
+let baseline = result.SummarizeBaseValue(0)
+let prediction = result.SummarizePrediction(0)
+printfn "Reference mean %.2f%%" (100. * baseline.Mean)
+printfn "Prediction %.2f%% (95%% interval %.2f%% to %.2f%%)"
+    (100. * prediction.Mean) (100. * prediction.Lower) (100. * prediction.Upper)
 for i in 0 .. result.InputNames.Length - 1 do
     let s = result.SummarizeContribution(0, i, 0.95)
     printfn "%s %.2f (%.2f to %.2f)" result.InputNames[i] (100. * s.Mean) (100. * s.Lower) (100. * s.Upper)
@@ -121,10 +153,15 @@ A contribution of 0.04 on the probability scale adds four percentage points.
 | Age | +18.25 | +3.28 to +31.03 | 99.2% |
 | Group | +4.13 | −11.50 to +18.13 | 71.8% |
 
-The average starting probability was 46.87%. Adding both mean contributions gives the average predicted
-probability of 69.24%, up to rounding. Group could increase or decrease the prediction. The endpoints of
-the two intervals can come from different draws, so adding them does not give an interval for the prediction.
-Use `SummarizePrediction` for that interval and `SummarizeBaseValue` for the starting value.
+The average starting probability was 46.87%. Adding both mean contributions gives the average predicted probability of
+69.24%, up to rounding. The interval for group includes both negative and positive values. The endpoints of the two
+intervals can come from different draws, so adding them does not give an interval for the prediction. In this run,
+`SummarizePrediction` gave a central 95% interval of 41.90% to 90.05% for the probability of success.
+`SummarizeBaseValue` describes the uncertainty in the starting value.
+
+`ProbabilityPositive` depends on what you summarize. For group, it estimates the probability that the contribution is
+strictly above zero. An exact zero counts toward the total weight only. For the prediction, it measures how often the
+predicted probability exceeds zero. Use `prediction.Mean` for the estimated chance of success.
 
 The reference group defines the comparison. Here the starting value gives equal weight to all nine rows,
 including A, B and C. If the reference contains only rows in B, group already matches the query and contributes
@@ -177,8 +214,14 @@ var weights = Tensor.Create<double>([1, 3], [1, 2]);
 var result = PosteriorShap.ExactFromCoefficients(
     spec, beta, reference, query, PredictionScale.Mean, weights);
 var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
+System.Console.WriteLine($"Mean {effect.Mean}, interval [{effect.Lower}, {effect.Upper}]");
+System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0]); // Second draw, 3 + 4 = 7.
 System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
 ```
+
+In F#, `[| 1n; 2n; 2n |]` gives the tensor dimensions as native integers. It describes one chain, two draws
+and two coefficients per draw. To read a value, pass all its indices in a single `ReadOnlySpan<nativeint>`.
+For example, `[| 0n; 1n; 0n; 0n |]` selects the first chain, second draw, first query and first input.
 
 ```fsharp
 open System
@@ -199,6 +242,10 @@ let beta = Tensor.Create([| 4.; -1.; 1.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2
 let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
 let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
 let effect = result.SummarizeContribution(0, 0, level = 0.5)
+printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper
+let start = result.BaseValues[ReadOnlySpan<nativeint>([| 0n; 1n; 0n |])]
+let change = result.Values[ReadOnlySpan<nativeint>([| 0n; 1n; 0n; 0n |])]
+printfn "%g" (start + change) // Second draw, 3 + 4 = 7.
 printfn "%O" result // Mean absolute contribution of x is 3.5.
 ```
 
@@ -210,9 +257,10 @@ interval contains all the weight even though the requested level is 50%.
 
 - `Exact` requires the same schema instance used to declare the coefficients. Rebinding the formula creates
   a different instance. The named block must contain the full fixed-effect predictor apart from any offset.
-- `ExactFromCoefficients` expects a tensor indexed by chain, draw and design column in the bound formula's
-  column order. Optional weights have shape `[chains, draws]`. They must be finite and nonnegative, with
-  at least one positive weight. The method normalizes them across all chains. By default, draws count equally.
+- `ExactFromCoefficients` expects a tensor indexed by chain, draw and design column in the bound formula's column order.
+  Check that order before passing the tensor. Swapping two coefficients leaves the shape unchanged but can change every
+  prediction. Optional weights have shape `[chains, draws]`. They must be finite and nonnegative, with at least one
+  positive weight. The method normalizes them across all chains. By default, draws count equally.
 - A draw supplied with weight zero may contain a nonfinite coefficient. It then keeps its position with
   `NaN` results. Draws with finite coefficients still get predictions, even with zero weight.
 - `Weights[chain, draw]` gives the normalized draw weight. `BaseValues` and `Predictions` add a query index.
@@ -231,13 +279,15 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 
 ## Choose the inputs and limits
 
-- Both frames need at least one row. Match the original input names and types. Column order can differ.
+- Both frames need at least one row. Supply each original input once with its training name and type,
+  no missing values and only categories the formula recognizes. Neither frame needs the response.
   Keep the frames, tensors and measurement arrays unchanged until the call returns. The result owns its data.
 - A fixed offset adds a known amount to the linear predictor. Supply one finite value per query for a model
   with a fixed offset. A model with log exposure instead needs a positive, finite exposure per query, even
   for rates. Leave both arguments out for a model without an offset.
 - For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other scales.
-  Each comparison uses the query's measurements. Rates always use one unit of exposure.
+  Each comparison uses the query's measurements. For example, at 20 trials a contribution of 0.04 on
+  the probability scale becomes 0.8 expected successes. Rates always use one unit of exposure.
 - Choose the [scale][scales] before averaging predictions. For example, the average of several
   probabilities can differ from the probability calculated from the average log odds.
 
@@ -257,9 +307,16 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
   The defaults are 256 per batch, ten million scores and 64 MiB. Budget for every draw, including those
   with zero weight. With multiple reference rows and at least one input, each draw in a batch needs 16 bytes per
   subset for the mean and its rounding remainder. A single reference row needs 8 bytes per subset.
+- For the age and group example, each draw needs nine predictions for the starting value, nine for age
+  alone, nine for group alone and one for the query. That gives `4 × 1,000 × 28 = 112,000` row predictions.
+  Read `result.EvaluationCount` for the actual count. Several queries can share the starting value when
+  there are no query measurements or the scale is `Rate`.
 - The token lets you request cancellation between batches, draws and subsets. The call throws
   `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
 
+[project]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
+[script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/PosteriorShap.fsx
+[paired]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md#compare-two-contributions-in-f
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md
 [scales]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain

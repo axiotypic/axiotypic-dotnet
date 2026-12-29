@@ -6,8 +6,14 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
-/// <summary>A scientific question as data: a model, its units, what each study must supply, and what to estimate.</summary>
+/// <summary>A reusable description of a study's model, data requirements and quantities to estimate.</summary>
 /// <remarks>
+/// <para>
+/// To bind a study, give each numeric predictor a unit, choose a sample rule and specify
+/// at least one quantity to estimate or a reference population. Use <see cref="Check"/> to
+/// inspect problems before <see cref="Bind"/> prepares the model. Add a method if you want
+/// to record its results with <see cref="BoundAnalysis.StartRun"/>.
+/// </para>
 /// <para>
 /// Write the plan once and save it. Each study then loads the same file and binds its own rows, in C# or F#. The plan holds
 /// no data from a study and no estimates.
@@ -18,6 +24,59 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// and categorical predictors and their interactions. It cannot hold an offset or effects that vary by group.
 /// </para>
 /// </remarks>
+/// <example>
+/// Compare group B with A. With A as the reference, the contrast has weights 0 for the
+/// intercept and 1 for the group coefficient. The counts below let us construct that contrast.
+/// Estimating its value requires a separate fit.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics.Modeling;
+/// using Axiotypic.Statistics.Modeling.Plans;
+///
+/// var arm = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B"]);
+/// var model = Formula.Binomial("successes", "trials").On(Formula.Intercept + arm);
+/// var a = Profile.Empty.With("group", "A");
+/// var b = Profile.Empty.With("group", "B");
+/// var plan = AnalysisPlan.Create("comparison", model)
+///     .WithSample(SampleRule.RequireComplete("id"))
+///     .WithEstimand(Estimand.LogOddsRatio("B-A", b, a));
+///
+/// DataFrame frame =
+/// [
+///     Series.Create([1, 2], name: "id"),
+///     Series.Create(["A", "B"], name: "group"),
+///     Series.Create([4, 6], name: "successes"),
+///     Series.Create([10, 10], name: "trials")
+/// ];
+/// var data = StudyData.FromFrame("study", "v1", frame);
+/// var bound = plan.Bind(data, RunRequest.Original(42));
+/// var effect = bound.Resolve("B-A");
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Modeling.Plans
+///
+/// let arm = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B" |])
+/// let model = Formula.Binomial("successes", "trials").On(Formula.Intercept + arm)
+/// let a = Profile.Empty.With("group", "A")
+/// let b = Profile.Empty.With("group", "B")
+/// let plan =
+///     AnalysisPlan
+///         .Create("comparison", model)
+///         .WithSample(SampleRule.RequireComplete "id")
+///         .WithEstimand(Estimand.LogOddsRatio("B-A", b, a))
+///
+/// let frame = DataFrame()
+/// frame.Add(Series.Create([| 1; 2 |], name = "id"))
+/// frame.Add(Series.Create([| "A"; "B" |], name = "group"))
+/// frame.Add(Series.Create([| 4; 6 |], name = "successes"))
+/// frame.Add(Series.Create([| 10; 10 |], name = "trials"))
+/// let data = StudyData.FromFrame("study", "v1", frame)
+/// let bound = plan.Bind(data, RunRequest.Original 42UL)
+/// let effect = bound.Resolve "B-A"
+/// </code>
+/// </example>
 public sealed class AnalysisPlan
 {
     private readonly ImmutableSortedDictionary<string, string> _units;
@@ -234,7 +293,13 @@ public sealed class AnalysisPlan
 
     /// <summary>Checks the rows of a study, and fits nothing.</summary>
     /// <remarks>
-    /// The check compares the study with its planned grid before it looks at the design. If it finds a blocking issue by then, it
+    /// <para>
+    /// A contrast is estimable if any two sets of coefficients that give the same linear
+    /// predictors on the study rows also give the same contrast. Only rows with positive trial counts
+    /// contribute to this check. Allowing extrapolation cannot make an unidentifiable contrast
+    /// estimable.
+    /// </para>
+    /// The check compares the study with its planned grid before it looks at the design. If an issue stops binding by then, it
     /// stops, because the later answers would depend on rows that need correction. Otherwise it also decides whether the rows
     /// determine each contrast and the logit of each population cell, and whether each profile lies within the observed
     /// ranges. A method can need more than this, such as a design of full rank.
@@ -247,7 +312,7 @@ public sealed class AnalysisPlan
     /// <param name="request">The seed, and the grid if the plan needs one.</param>
     public PlanCheck Check(StudyData data, RunRequest request) => PlanBinder.Evaluate(this, data, request).Check;
 
-    /// <summary>Makes the same check, and gives the design and the counts of the study to fit.</summary>
+    /// <summary>Checks the study and prepares the design, counts and requested comparisons without fitting a model.</summary>
     /// <param name="data">The rows and units of the study.</param>
     /// <param name="request">The seed, and the grid if the plan needs one.</param>
     /// <exception cref="InvalidOperationException">The check found an issue that stops the binding. The message can quote the

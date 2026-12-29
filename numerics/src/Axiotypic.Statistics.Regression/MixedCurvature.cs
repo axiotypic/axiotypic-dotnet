@@ -134,5 +134,58 @@ internal sealed partial class MixedDesign
         return result;
     }
 
+    // Turn the local columns of each block to the principal axes of its covariance S = L L', where the factor is diagonal.
+    // This overwrites the parameters with those of the same model in the new columns. RestoreFactors and Effects no longer
+    // apply. The result has a unit for a change of each parameter, or zero to hold it. With one unit, an entry of the factor
+    // contributes about as much to the linear predictor as the standard deviation of its column. An axis without variance
+    // has no column of its own, but the other columns can turn toward it.
+    internal double[] Diagonalize(Span<double> point)
+    {
+        var units = new double[ParameterCount];
+        foreach (var (first, order) in FactorBlocks)
+        {
+            if (order > 1)
+            {
+                var factor = new double[order * order];
+                for (var j = 0; j < order; j++)
+                {
+                    point.Slice(first + Packed(j, 0), j + 1).CopyTo(factor.AsSpan(j * order));
+                }
+
+                var decomposition = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(factor, [order, order]));
+                var axes = decomposition.CopyU();
+                var columns = Enumerable.Range(0, order).Select(j => _entries[first + Packed(j, 0)].Values).ToArray();
+                for (var j = 0; j < order; j++)
+                {
+                    var turned = new double[_rows.Length];
+                    for (var k = 0; k < order; k++)
+                    {
+                        PinnedPrimitives.MultiplyAdd<double>(columns[k], axes[k * order + j], turned, turned);
+                    }
+
+                    for (var k = 0; k <= j; k++)
+                    {
+                        var t = first + Packed(j, k);
+                        _entries[t] = _entries[t] with { Values = turned };
+                        point[t] = j == k ? decomposition.SingularValues[j] : 0;
+                    }
+                }
+            }
+
+            for (var k = 0; k < order; k++)
+            {
+                var diagonal = first + Packed(k, k);
+                var contribution = point[diagonal] * ColumnMagnitude(diagonal);
+                for (var j = k; j < order && contribution >= SingularFactor; j++)
+                {
+                    var t = first + Packed(j, k);
+                    units[t] = contribution / ColumnMagnitude(t);
+                }
+            }
+        }
+
+        return units;
+    }
+
     internal int GroupEntry(int row, int column) => _groupPattern!.Entry(row, column);
 }

@@ -101,9 +101,14 @@ release rented buffers, dispose an enumerator and leave caller-owned readers and
 
 Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
 Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
-and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Test one real
-driver, SQLite, which needs no server. Only the test projects reference it. Test any other provider in the optional
-adapter that needs it.
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass.
+
+Test real drivers too, because each one chooses its own .NET types. Only test projects reference a driver. Run SQLite in
+every build, because it needs no server. Put drivers that need a server in
+[a project of their own](../numerics/test/Axiotypic.DataFrames.Import.Providers.Tests/DatabaseTests.cs), and skip their
+tests unless a variable [names the server](development.md#tests-that-need-a-database-server). Keep DuckDB out of the
+solution because of its size. Check it with [a script](data-frames-sources.cs). Every source must give the five visits
+and the grouped results of the worked example. The [guide to sources](data-frames-sources.md) has a recipe for each one.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,

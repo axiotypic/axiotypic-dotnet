@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A linear equality Lβ = r. Evaluation of Lβ is independent of r.</summary>
+/// <remarks>
+/// Each row of the contrast L specifies a weighted sum of coefficients β. The matching entry
+/// in r is the value proposed under the null hypothesis. For example, <c>slope.EqualTo()</c>
+/// asks whether the slope is zero. Testing the hypothesis requires a fitted model.
+/// </remarks>
 public sealed class LinearHypothesis
 {
     private readonly double[] _target;

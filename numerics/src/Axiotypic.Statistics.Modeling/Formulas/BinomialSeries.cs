@@ -5,7 +5,12 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.Modeling.Formulas;
 
-/// <summary>A binomial response read when the predictors are bound.</summary>
+/// <summary>A series specifying successes out of a known number of trials.</summary>
+/// <remarks>
+/// The model uses the logit link. <c>On</c> copies the observations and builds a specification.
+/// Passing one series directly as the predictor omits the intercept. For a line with an intercept
+/// use <c>Intercept + Effect(x)</c> in C# or <c>Intercept + Effect x</c> in F#.
+/// </remarks>
 public sealed class BinomialSeries
 {
     private readonly Func<BinomialResponse> _read;

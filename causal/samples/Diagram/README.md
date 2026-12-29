@@ -1,8 +1,8 @@
 # Draw a common cause, an adjustment and an intervention
 
 Why might students who study more get higher exam scores? Interest in the subject could affect both study time
-and exam results. The first diagram shows that link. The other three use tutoring to show what changes when
-we account for a common cause or give everyone the same treatment.
+and exam results. The first diagram shows that link. The next three use tutoring to show what changes when
+we account for a common cause or give everyone the same treatment. The last one draws the tutoring graph across the page.
 
 ## Run the sample
 
@@ -14,7 +14,7 @@ dotnet run --file causal/samples/Diagram/Diagram.cs -c Release --
 dotnet fsi causal/samples/Diagram/Diagram.fsx
 ```
 
-Each program writes four SVG files to `artifacts/causal` and prints a description of each. It also prints why the
+Each program writes five SVG files to `artifacts/causal` and prints a description of each. It also prints why the
 second graph fails the adjustment check. To choose another directory, pass its path after `--` in the C# command or
 after the script name in the F# command.
 
@@ -32,6 +32,10 @@ We can measure prior attainment. Compare the three views with the nodes in the s
 | `unadjusted.svg` | The highlighted path `tutoring <- prior -> passed` connects tutoring and passing through prior attainment. |
 | `adjustment.svg` | The check hides `tutoring -> passed` to look for other paths. The double outline marks prior attainment, which blocks the remaining path. |
 | `intervention.svg` | Giving everyone tutoring removes the influence of prior attainment on who gets tutoring. The arrow `prior -> tutoring` disappears. |
+
+Those three views all have the same page size, which keeps their nodes in place. The layout chose the page for
+`across.svg`. That diagram runs from left to right and has longer labels. The label for tutoring has a line break, and
+the label for prior attainment breaks at spaces to stay within 110 units.
 
 The adjustment check hides an arrow only for the check. It leaves the model of how tutoring affects passing
 intact. The [TutoringEffect sample](../TutoringEffect/README.md) uses this graph to estimate the change in

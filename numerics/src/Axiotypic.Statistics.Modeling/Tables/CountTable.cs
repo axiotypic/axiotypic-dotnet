@@ -4,7 +4,37 @@
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>An immutable rectangular table of nonnegative counts, including unobserved and excluded cells.</summary>
-/// <remarks>The last axis varies fastest. All positions and level indices are zero-based.</remarks>
+/// <remarks>
+/// <para>
+/// Each axis lists the levels of one variable. A cell counts observations with one particular
+/// combination of levels. In a table with two rows and three columns, cell (1, 0) has flat index 3.
+/// An unobserved combination and an impossible one both have count zero. Use <see cref="Support"/>
+/// to distinguish them.
+/// </para>
+/// The last axis varies fastest. All positions and level indices are zero-based.
+/// </remarks>
+/// <example>
+/// All five observations at site B were successes. Summing across sites gives
+/// three failures and twelve successes.
+/// <code language="csharp">
+/// using Axiotypic.Statistics.Modeling.Tables;
+///
+/// var site = TableAxis.Create("site", new[] { "A", "B" });
+/// var result = TableAxis.Create("result", new[] { "fail", "pass" });
+/// var table = CountTable.Create([site, result], [3, 7, 0, 5]);
+/// int cell = table.GetIndex(1, 0);  // Index 2 holds the zero count of failures at B
+/// long[] totals = table.Margin(result);  // [3, 12]
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.Statistics.Modeling.Tables
+///
+/// let site = TableAxis.Create("site", [| "A"; "B" |])
+/// let result = TableAxis.Create("result", [| "fail"; "pass" |])
+/// let table = CountTable.Create([| site; result |], [| 3L; 7L; 0L; 5L |])
+/// let cell = table.GetIndex(1, 0)  // 2
+/// let totals = table.Margin(result)  // [| 3L; 12L |]
+/// </code>
+/// </example>
 public sealed partial class CountTable
 {
     /// <summary>The default limit on the full rectangular shape, before structural exclusions.</summary>

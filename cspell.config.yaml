@@ -164,6 +164,7 @@ words:
   - DACPAC
   - DACPACs
   - DAGitty
+  - datacite
   - datatree
   - davison
   - dblquad
@@ -213,6 +214,7 @@ words:
   - epsabs
   - epsrel
   - erfinv
+  - Eshof
   - estimability
   - estimand
   - estimands
@@ -241,6 +243,7 @@ words:
   - fontconfig
   - Forney
   - Fournier
+  - fprod
   - frequentist
   - Fritsch
   - Frobenius
@@ -275,6 +278,7 @@ words:
   - Gosset
   - gough
   - gpos
+  - größe
   - gsub
   - gtol
   - haemacytometer
@@ -336,7 +340,9 @@ words:
   - isneginf
   - isokinetic
   - isposinf
+  - isready
   - itemsize
+  - IVXLCDM
   - jacobians
   - Jarratt
   - Joffrain
@@ -409,6 +415,7 @@ words:
   - lotka
   - lstsq
   - Lundberg
+  - LXXVI
   - mackinnon
   - majumdar
   - Mandel
@@ -501,8 +508,10 @@ words:
   - nonmonotone
   - nonnegative
   - nonnested
+  - nonnullable
   - nonpositive
   - nonregular
+  - nonseekable
   - nonsingular
   - nonstationary
   - nonstiff
@@ -512,6 +521,7 @@ words:
   - noto
   - novakovic
   - npdf
+  - Npgsql
   - nrank
   - nstr
   - nullability
@@ -576,9 +586,11 @@ words:
   - pshome
   - psislw
   - psmdcp
+  - pspp
   - ptgp
   - pvalue
   - pwrss
+  - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
@@ -644,6 +656,7 @@ words:
   - Silvapulle
   - Skaug
   - SLATEC
+  - spss
   - Starmer
   - Stigler
   - subnamespace
@@ -724,6 +737,7 @@ words:
   - tril
   - trimmable
   - triu
+  - trixie
   - Tsang
   - tstutils
   - ttest

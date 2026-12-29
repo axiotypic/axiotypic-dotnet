@@ -8,8 +8,25 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>Builds figures from calculated contributions without retaining or calling a fitted model.</summary>
-/// <remarks>Probability levels are percentages. Their changes are percentage points. Other scales stay unchanged.</remarks>
+/// <summary>Draws Shapley contributions for one prediction or compares them across rows.</summary>
+/// <remarks>
+/// <para>
+/// A query is a row whose prediction you want to explain. The starting value is the mean score over
+/// the reference rows for that comparison. Each input receives a share of the difference between
+/// the prediction and that mean. Its Shapley value is the change in mean score when the input takes
+/// its query value, averaged over the possible orders of replacing the inputs.
+/// </para>
+/// <para>
+/// Use <see cref="FromDense"/> for a <see cref="ShapResult"/> or <see cref="FromFormula"/> for a
+/// <see cref="FormulaShapResult"/>. The plot keeps the result without retaining or calling the fitted model.
+/// Use <see cref="Waterfall"/> for one query and <see cref="Distribution"/> to compare all queries.
+/// </para>
+/// <para>
+/// For probabilities, the charts multiply both levels and contributions by 100. A probability of 0.70
+/// appears as 70% and a contribution of 0.05 adds five percentage points. Other scales keep their
+/// original values. For example, a change in log odds stays in log odds.
+/// </para>
+/// </remarks>
 public sealed class ShapPlot
 {
     private readonly string[] _names;
@@ -46,11 +63,40 @@ public sealed class ShapPlot
         _units = probability ? "percentage points" : units ?? output;
     }
 
-    /// <summary>Uses one name per explained input, in result order. A group of columns has one name.</summary>
-    /// <param name="result">Calculated contributions for one or more rows.</param>
-    /// <param name="inputNames">Distinct, nonblank input names. The adapter copies them.</param>
-    /// <param name="population">A name for the reference rows used in the calculation.</param>
-    /// <param name="units">Optional response units, such as kilograms. Omit for probabilities.</param>
+    /// <summary>Prepares charts from an explanation of a model that takes a matrix of features.</summary>
+    /// <param name="result">The completed explanation, with one reference mean shared by all queries.</param>
+    /// <param name="inputNames">One distinct, nonblank name per input in result order. A group of columns
+    /// takes one name. The method copies the names and compares them using case-sensitive ordinal equality.</param>
+    /// <param name="population">A nonblank label for the reference rows, such as "Training rows".</param>
+    /// <param name="units">Optional axis label, such as "kg". Leave null for probabilities.</param>
+    /// <returns>A plot that can draw either chart from the same explanation.</returns>
+    /// <remarks>
+    /// The title includes the reference label and row count. For a binary classifier it also identifies
+    /// the positive class. Changing the labels leaves the comparison and numerical values unchanged.
+    /// See <see cref="ShapResult.GetColumns"/> to check which columns belong to an input.
+    /// </remarks>
+    /// <example>
+    /// Combine two contributions in one step, then inspect the original changes.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    /// using Axiotypic.MachineLearning.Explainability.Plot;
+    ///
+    /// var training = Tensor.Create&lt;double&gt;([0, 0, 0, 2, 2, 0, 2, 2], [4, 2]);
+    /// var queries = Tensor.Create&lt;double&gt;([2, 2, 0, 0], [2, 2]);
+    /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
+    /// var result = Shap.Linear(model, training, queries);
+    /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
+    /// var chart = plots.Waterfall(0, maxInputs: 1);
+    /// var net = chart.Steps[0].Change; // +1 kg
+    /// var first = chart.Steps[0].Members[0].Value; // +3 kg
+    /// var second = chart.Steps[0].Members[1].Value; // -2 kg
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The result, name list or population label is null.</exception>
+    /// <exception cref="ArgumentException">The name count differs from <see cref="ShapResult.InputCount"/>,
+    /// a name is blank, null or repeated, a label is blank, or units were supplied for probabilities.</exception>
     public static ShapPlot FromDense(ShapResult result, IReadOnlyList<string> inputNames, string population, string? units = null)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -77,10 +123,20 @@ public sealed class ShapPlot
             result.Predictions.Length, population, result.ReferenceCount, output, units, result.Output == ShapOutput.Probability);
     }
 
-    /// <summary>Uses the formula's original input names and each query's own starting value.</summary>
-    /// <param name="result">Calculated contributions for one or more rows.</param>
-    /// <param name="population">A name for the reference rows used in the calculation.</param>
-    /// <param name="units">Optional units, such as events per year or log odds. Omit for probabilities.</param>
+    /// <summary>Prepares charts using the original inputs of a fitted regression formula.</summary>
+    /// <param name="result">The completed explanation on the scale selected for the formula.</param>
+    /// <param name="population">A nonblank label for the reference rows, such as "Training rows".</param>
+    /// <param name="units">Optional axis label, such as "events per year". Leave null for probabilities.</param>
+    /// <returns>A plot with the input names and query order from <paramref name="result"/>.</returns>
+    /// <remarks>
+    /// A formula with age, group and their interaction gives two contributions, one for age and one for
+    /// group. Each waterfall uses that query's entry in <see cref="FormulaShapResult.BaseValues"/>.
+    /// The starting value can depend on the query's trial count, exposure or offset. For example, a mean
+    /// probability of 0.4 gives a starting value of 10 expected successes for a query with 25 trials.
+    /// The population and units labels describe the supplied values without changing them.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The result or population label is null.</exception>
+    /// <exception cref="ArgumentException">A label is blank or units were supplied for probabilities.</exception>
     public static ShapPlot FromFormula(FormulaShapResult result, string population, string? units = null)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -97,9 +153,25 @@ public sealed class ShapPlot
             result.Predictions.Length, population, result.ReferenceCount, output, units, result.Scale == PredictionScale.Probability);
     }
 
-    /// <summary>Orders the changes for a query by decreasing magnitude, breaking ties in input order.</summary>
-    /// <param name="row">Zero-based query row.</param>
-    /// <param name="maxInputs">Maximum number of steps, including a final sum of any remaining changes.</param>
+    /// <summary>Shows how the contributions for one query add to its reference mean to give its prediction.</summary>
+    /// <param name="row">Zero-based index in the query rows of the explanation.</param>
+    /// <param name="maxInputs">Maximum number of steps, including any combined final step.
+    /// Supply a positive integer or leave null to show every input separately.</param>
+    /// <returns>The reference mean, prediction and steps in display order.
+    /// An intercept-only formula has no steps.</returns>
+    /// <remarks>
+    /// <para>
+    /// The chart shows the largest absolute contributions first. Ties keep the original input order.
+    /// Each intermediate level adds another contribution to the running total. Because the contributions
+    /// average changes across input orders, these levels can differ from predictions made by changing the
+    /// inputs in display order. On a probability chart, a running total can even fall outside 0% to 100%.
+    /// </para>
+    /// <para>
+    /// If four contributions are +8, -5, +2 and 0, a limit of two shows +8 followed by a single change of
+    /// -3. The last step keeps all three remaining contributions in <see cref="ShapStep.Members"/>.
+    /// This limit only affects the display.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The row is out of range or the step limit is less than one.</exception>
     /// <exception cref="OverflowException">An intermediate level or a group total exceeds the range of a double.</exception>
     public ShapWaterfall Waterfall(int row, int? maxInputs = null)
@@ -129,6 +201,8 @@ public sealed class ShapPlot
         {
             var members = i == count - 1 ? ordered[i..] : [ordered[i]];
             var sum = new CompensatedTotal();
+            // Add members directly to the running total as well as the step. Rounding a combined
+            // step first can lose a small change that matters when large terms cancel.
             foreach (var member in members)
             {
                 sum.Add(member.Value);
@@ -151,7 +225,14 @@ public sealed class ShapPlot
         return new(_title, _units, _probability, baseline, _prediction(row) * Scale, steps.MoveToImmutable());
     }
 
-    /// <summary>Plots all signed contributions, ranked by decreasing mean magnitude with ties in input order.</summary>
+    /// <summary>Compares the signed contribution of each input across all query rows.</summary>
+    /// <returns>One series per input, with one point per query in each series.</returns>
+    /// <remarks>
+    /// Inputs with larger mean absolute contributions appear first. Ties keep the original input order.
+    /// A contribution of +3 for one query and -3 for another places points on opposite sides of zero.
+    /// Their signed mean is zero, but their mean magnitude is 3. Each query has equal weight.
+    /// For sampled explanations the points show estimates. The chart omits the sampling standard errors.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">An intercept-only result has no inputs to rank.</exception>
     public ShapDistribution Distribution()
     {

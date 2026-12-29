@@ -1,0 +1,12 @@
+--- a/learning/src/Axiotypic.MachineLearning.GaussianProcesses/JointStudentTPrediction.cs
++++ b/learning/src/Axiotypic.MachineLearning.GaussianProcesses/JointStudentTPrediction.cs
+@@ -128,2 +128,3 @@
+     {
++        (AppContext.GetData("Joint.Start") as Action)?.Invoke();
+         var n = _mean.Length;
+--- a/learning/src/Axiotypic.MachineLearning.GaussianProcesses/UnknownScaleGaussianProcessModel.cs
++++ b/learning/src/Axiotypic.MachineLearning.GaussianProcesses/UnknownScaleGaussianProcessModel.cs
+@@ -186,2 +186,3 @@
+         var result = sum.GetSum();
++        (AppContext.GetData("Joint.Pair") as Action)?.Invoke();
+         return double.IsFinite(result) ? result

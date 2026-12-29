@@ -1,8 +1,8 @@
 # Documentation site
 
 This directory holds the sources of the documentation site. The [plan](../docs/documentation-site.md) describes its
-design. The site has two halves. [Quarto](https://quarto.org/) builds the method pages and the bibliography, and
-[docfx](https://dotnet.github.io/docfx/) builds the API reference in `/api/`.
+design. The site has two halves. [Quarto](https://quarto.org/) builds the guides, the method pages and the bibliography,
+and [docfx](https://dotnet.github.io/docfx/) builds the API reference in `/api/`.
 
 Build the site from the root of the repository:
 
@@ -50,7 +50,7 @@ build fails when:
 - a method page lists an API that is not in the API reference, or whose page cannot link back
 - a link or an image in the finished site points to a file in the site that does not exist
 
-The last check does not look at the part of a link after `#`, and nothing here checks links to other sites.
+The last check does not look at the part of a link after `#`. A [weekly run](#weekly-checks) checks links to other sites.
 
 The C# compiler checks the names in comments, but the F# compiler does not. docfx shows an unknown name as plain text,
 without a warning. The check does not cover names from .NET or from other packages.
@@ -63,6 +63,43 @@ The script allows three things:
 - **Links to method pages.** docfx does not know the pages that Quarto builds, so it reports each link to one. The check
   of the finished site covers these links.
 
+## Weekly checks
+
+A [workflow](../.github/workflows/site-links.yml) runs two checks each Monday. They need other servers, so they are not
+part of the build and never run on a pull request. You can start the workflow by hand on GitHub, or run the checks
+yourself:
+
+```shell
+dotnet run --file site/CheckWeb.cs
+```
+
+- **Links to other sites.** The script asks for each address in the pages, the settings and the README files of this
+  directory, and in the entries of `references.bib`. It looks for links to files on `main` in the checkout instead. It
+  leaves out the part of a link after `#`, and the links in the comments of source files.
+- **Works with a DOI.** The script reads the record of each DOI in `references.bib` from Crossref or, if Crossref has
+  none, from DataCite. It compares the title, the year and the authors.
+
+The report is in the log and in the summary of the run. It has two kinds of result:
+
+- **Failed** means that something is certainly wrong, and it fails the run. A page does not exist (404 or 410), or the
+  name of its server does not. A DOI does not exist, or its record gives another title, year or author.
+- **Uncertain** means that the script could not find out. Some publishers refuse programs (403), and a server can be busy
+  or slow. A record can lack a detail, or belong to an agency other than those two. These results do not fail the run,
+  but look at one that returns each week.
+
+The script pauses for a second between requests to the same server. After a fault that can pass, it tries up to three
+more times. It gives up on a server when three requests in a row fail like that, or when the server asks for a pause of
+more than a minute.
+
+The comparison ignores case, accents, punctuation, Greek letters and markup. It accepts the year online, the year in
+print or the year of any version of a preprint. For each person it compares the family name and the first initial.
+
+A server can send an old address to an unrelated page, or say "not found" without the status 404. The script cannot tell,
+so such a link passes.
+
+Records contain mistakes too. If the record is wrong and the entry is right, copy the line from the report into
+`accepted` in `CheckWeb.cs`. The report then lists it without failing, until the entry or the record changes.
+
 ## Add a method page
 
 1. Write `methods/<area>/<method>.qmd` with the sections that the
@@ -73,6 +110,23 @@ The script allows three things:
 3. Add each new work to `references.bib`. Copy the details from the publisher or from Crossref, not from memory.
 4. Write a numbered equation on one line, as in `$$ y = x $$ {#eq-name}`. The Markdown lint reads the longer form as an
    equation that never ends and then skips the rest of the page.
+
+## Add a guide
+
+A guide shows how to do one task with a library. A method page explains the statistics instead.
+
+1. Write the example as a sample in `<family>/samples/<Sample>/`, in C# and F#, with the output of both in
+   `<Sample>.txt`. A test project such as
+   [Axiotypic.Measurements.Samples.Tests](../measurements/test/Axiotypic.Measurements.Samples.Tests/GuideSampleTests.cs)
+   builds and runs both programs, and compares what they print with that file.
+2. Write `guides/<family>/<task>.qmd` with a `title` and a `description`, and add it to `_quarto.yml`. Include the
+   programs and their output with `{{< include >}}`, as [this page](guides/measurements/define-variables.qmd) does. Say
+   in the text when a code block cannot compile alone. Do not end a heading with "F#", because Quarto drops the `#`.
+3. Do not list APIs in the front matter. The script would label the link from the API page "Method".
+4. If the library has no package, show a notice, as the
+   [model comparison](methods/bayesian-model-comparison/_package.qmd) pages do.
+5. When you move text from a README, delete it there and link to the page. A package README needs full addresses, because
+   NuGet shows it. Then search the repository for links to the headings that you moved, and correct them.
 
 ## Add a library
 

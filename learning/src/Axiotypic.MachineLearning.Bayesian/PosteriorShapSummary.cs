@@ -9,9 +9,10 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <summary>Summarizes how a starting value, prediction or contribution varies across posterior draws.</summary>
 /// <remarks>
 /// <para>
-/// Each draw supplies one value and a weight. A central credible interval uses two cutoffs that leave
-/// the same target probability in each tail. For example, a 90% interval uses the 5th and 95th percentiles.
-/// These estimates describe uncertainty given the data, model and prior.
+/// Each draw supplies one value and a weight. A central credible interval aims to leave the same
+/// probability below and above the interval. For example, a 90% interval targets
+/// 5% below and 5% above, so its endpoints are the 5th and 95th percentiles. The interval describes
+/// uncertainty given the data, model and prior. With discrete draws the actual tails can be smaller.
 /// </para>
 /// <para>
 /// To find a percentile, ignore zero weights, sort the values from smallest to largest and add their
@@ -21,8 +22,10 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// the upper endpoint is the largest value with positive weight.
 /// </para>
 /// <para>
-/// For example, contributions of −2 and 4 with weights of 25% and 75% have mean 2.5. The 25th percentile
-/// is −2 and the 75th is 4. This central 50% interval includes both draws, so it contains all the weight.
+/// For example, suppose a contribution is −2 in a draw with weight 0.25 and 4 in a draw with weight
+/// 0.75. The mean is 0.25 × (−2) + 0.75 × 4 = 2.5. The cumulative weight reaches 0.25 at −2 and 1 at 4.
+/// The central 50% interval therefore runs from −2 to 4 and includes all the weight. Only the second
+/// draw is positive, so <see cref="ProbabilityPositive"/> is 0.75.
 /// </para>
 /// </remarks>
 public sealed class PosteriorShapSummary
@@ -44,8 +47,9 @@ public sealed class PosteriorShapSummary
     /// consists of individual draws, the interval can include more weight than requested.</summary>
     public double Level { get; }
 
-    /// <summary>Always <see cref="QuantileMethod.InvertedCdf"/>. Each endpoint is an observed draw
-    /// value selected by cumulative weight.</summary>
+    /// <summary>Always <see cref="QuantileMethod.InvertedCdf"/>. The cumulative distribution function
+    /// (CDF) gives the fraction of weight at or below a value. Inverting it finds the first value that
+    /// reaches a given fraction.</summary>
     public QuantileMethod QuantileMethod { get; } = QuantileMethod.InvertedCdf;
 
     /// <summary>The lower endpoint at probability (1 − <see cref="Level"/>) / 2.</summary>
@@ -56,6 +60,9 @@ public sealed class PosteriorShapSummary
 
     /// <summary>The fraction of posterior weight on values strictly greater than zero. A value
     /// of zero contributes to the denominator only.</summary>
+    /// <remarks>For a contribution, this measures how often the input raised the prediction, allowing
+    /// for weights. For a predicted probability, it measures how often the probability itself was above
+    /// zero. Use <see cref="Mean"/> on that scale to estimate the chance of success.</remarks>
     public double ProbabilityPositive { get; }
 
     // Read the same query (and input, for a contribution) in each draw. The stride skips all

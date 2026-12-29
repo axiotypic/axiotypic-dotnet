@@ -87,8 +87,8 @@ followed by one of two labels.
 
 1. Open a pull request titled `chore: release <version>`. In it, set `AxiotypicVersion` in `eng/Version.props`,
    and run `dotnet run --project eng/src/Axiotypic.Engineering -- ship-api` to move every published library's API
-   changes to its shipped list. Move any rules in the generators' `AnalyzerReleases.Unshipped.md` files to
-   `AnalyzerReleases.Shipped.md`, under a heading for the release. Merge it into `main`.
+   changes to its shipped list. Move any rules in the `AnalyzerReleases.Unshipped.md` files of the published generators
+   and analyzers to `AnalyzerReleases.Shipped.md`, under a heading for the release. Merge it into `main`.
 2. Optionally, rehearse the release. In Actions, run **Publish** from `main`. The run makes every check, packs
    every package and compares them with the feed, but pushes nothing.
 3. Tag the merge commit `v<version>` and push the tag:

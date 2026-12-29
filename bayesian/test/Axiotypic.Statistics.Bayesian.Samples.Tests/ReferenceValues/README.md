@@ -148,6 +148,46 @@ The exact shares show that both richer models often produce the observed spread,
 routinely produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list
 of candidates for averaging.
 
+## Calibration
+
+[`CalibrationTests`](../CalibrationTests.cs) checks the [sample](../../../samples/Calibration/README.md) against answers
+that use neither its code nor the libraries. All the data are invented.
+
+| Quantity | Reference in the test | Limit |
+| --- | --- | --- |
+| Supplier probabilities | Exact fractions in whole numbers | √(p(1 − p)) / 8 |
+| Faulty rate, mean and SD | Beta(8, 22) and Beta(12, 28) | Exact SD / 8 |
+| Mean noise for each prior | Midpoint sum over the log of the noise, 20,000 cells from −5 to 3 | Exact SD / 8 |
+| Average error in 200 datasets | 0.8 × 3 − 3 = −0.6 and 0.8 × 5.5 − 3 = 1.4 | 5 × 0.8 / √200 = 0.283 |
+| Coverage in 200 datasets | 0.8571108327 and 0.5352939706 | 5 × √(p(1 − p) / 200), 0.124 and 0.176 |
+| Error of the sampler alone | The exact posteriors of the same 200 datasets | 5 × 0.8944 / √(400 × 200) = 0.0158 |
+| Average interval width | 2 × 1.6449 × 0.8944 = 2.9424 | 3 × 0.0158 = 0.0474 |
+| Rank counts in 500 datasets | Binomial with probability 1/5 | 65 to 139 |
+
+- **One fit.** One eighth of the SD is five standard errors at an effective sample size of 1,600. The tests require that
+  size in the second and third tables. The conditional probabilities of a supplier vary less than a yes or no answer
+  would, so √(p(1 − p)) is an upper bound for their SD.
+- **Many fits.** The sampling check asks for an effective sample size of 400, so use that for each of the 200 fits. A 5%
+  or 95% quantile of a normal posterior has about 2.1 times the error of its mean. The difference between two of them has
+  about 3 times.
+- **Closed form.** With four readings, sum of squares q and the change of variables, the mean variance is q / (√q + 1),
+  a ratio of modified Bessel functions. For q = 4 it is 4/3. The midpoint sum agrees to 1e−10 for q = 1, 4 and 9.
+- **Coverage.** In SciPy 1.18.1, use `norm.cdf` for the chance that a normal posterior mean with SD 0.8 falls within
+  1.4712 of the truth.
+- **Ranks.** The limits are `binom(500, 0.2).ppf` at 0.001 / 60 and one minus that, for two tails, five ranks, two
+  quantities and three priors. A separate integration over the truth and the data puts the chances of ranks 0 to 4 at
+  0.344, 0.238, 0.179, 0.138 and 0.102 without the term. The check then finds the error with probability 0.999 or more.
+- **No posterior.** The chance of four zero readings is (2Φ(1) − 1)⁴ = 0.2172. Every such dataset must fail its check.
+
+These limits, seeds and numbers of datasets were set before the first run. Two choices followed it.
+
+1. With the default target acceptance of 0.9, between 107 and 148 of the 500 calibration fits for each prior had a
+   warning, nearly always for divergences. A study with 300 other datasets and other seeds compared targets. At 0.99 the
+   fits with a divergence fell from 69 to 1 for the prior on the standard deviation, and from 88 to 6 for the prior on
+   the variance without the term. The noise models use 0.99. Every row of ranks gave the same verdict with both targets.
+2. The study left 2% to 4% of fits with a warning, mostly an R-hat just above 1.01. The tests allow warnings in 5% of the
+   fits with the normal model, in 10% of the calibration fits and in three of the rounded datasets that have a posterior.
+
 ## QuickStart
 
 ### Origin
