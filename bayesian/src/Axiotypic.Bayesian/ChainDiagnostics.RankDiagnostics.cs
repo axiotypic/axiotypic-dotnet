@@ -18,8 +18,9 @@ public static partial class ChainDiagnostics
     /// draws share the lowest or the highest value, the tail ESS uses the other tail alone.</remarks>
     public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) => EvaluateRanks(chains, null);
 
-    internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace) =>
-        RankEstimates(chains, rHat: true, bulk: true, tail: true, workspace);
+    internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace,
+        SummaryCancellation cancellation = default) =>
+        RankEstimates(chains, rHat: true, bulk: true, tail: true, workspace, cancellation);
 
     /// <summary>Computes all three rank diagnostics for equal-length chains.</summary>
     public static RankDiagnostics EvaluateRanks(IReadOnlyList<double[]> chains) => EvaluateRanks(Pack(chains));
@@ -28,7 +29,10 @@ public static partial class ChainDiagnostics
     /// <remarks>Chains stuck at different constants give positive infinity. An undefined R-hat
     /// does not establish convergence.</remarks>
     public static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains) =>
-        RankEstimates(chains, rHat: true, bulk: false, tail: false).RankNormalizedRHat;
+        RankNormalizedRHat(chains, default);
+
+    internal static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains, SummaryCancellation cancellation) =>
+        RankEstimates(chains, rHat: true, bulk: false, tail: false, cancellation: cancellation).RankNormalizedRHat;
 
     /// <summary>Returns rank-normalized split R-hat for equal-length chains.</summary>
     public static double RankNormalizedRHat(IReadOnlyList<double[]> chains) => RankNormalizedRHat(Pack(chains));
@@ -49,8 +53,9 @@ public static partial class ChainDiagnostics
     public static double TailEffectiveSampleSize(IReadOnlyList<double[]> chains) => TailEffectiveSampleSize(Pack(chains));
 
     private static RankDiagnostics RankEstimates(ReadOnlyTensorSpan<double> chains, bool rHat, bool bulk, bool tail,
-        RankWorkspace? workspace = null)
+        RankWorkspace? workspace = null, SummaryCancellation cancellation = default)
     {
+        cancellation.Start(SummaryPhase.PrepareRanks);
         var (count, draws) = Shape(chains);
         workspace ??= new RankWorkspace(count, draws);
         workspace.IsSorted = false;
@@ -72,13 +77,16 @@ public static partial class ChainDiagnostics
             indices[i] = i;
         }
 
+        cancellation.Start(SummaryPhase.SortRanks);
         Array.Sort(sorted, indices);
         workspace.IsSorted = true;
+        cancellation.Check();
         var transformed = workspace.Transformed;
         var matrix = new ReadOnlyTensorSpan<double>(transformed, [count, draws]);
         var tailSize = double.NaN;
         if (tail && draws >= 6)
         {
+            cancellation.Start(SummaryPhase.LowerTail);
             // For inclusive comparisons to linearly interpolated quantiles, the
             // two outer order statistics suffice, even with repeated values.
             var offset = (sorted.Length - 1) / 20;
@@ -90,6 +98,7 @@ public static partial class ChainDiagnostics
             }
 
             var left = Calculate(matrix, true, Truncation.Posterior, workspace.Centered).EffectiveSampleSize;
+            cancellation.Start(SummaryPhase.UpperTail);
             for (var i = 0; i < sorted.Length; i++)
             {
                 transformed[indices[i]] = sorted[i] >= upper ? 1 : 0;
@@ -105,6 +114,7 @@ public static partial class ChainDiagnostics
             return RankDiagnostics.Undefined with { TailEffectiveSampleSize = tailSize };
         }
 
+        cancellation.Start(SummaryPhase.Scores);
         var lowerMedian = sorted[(sorted.Length - 1) / 2];
         var upperMedian = sorted[sorted.Length / 2];
         // Rank only retained draws, preserving their original locations for Calculate.
@@ -128,10 +138,12 @@ public static partial class ChainDiagnostics
         }
 
         NormalScores(retained, indices, transformed, known);
+        cancellation.Start(SummaryPhase.Bulk);
         var scores = Calculate(matrix, bulk, Truncation.Posterior, workspace.Centered);
         var maximum = double.NaN;
         if (rHat)
         {
+            cancellation.Start(SummaryPhase.Fold);
             // No draw lies between the two central order statistics. The distance
             // to the nearer endpoint differs from the absolute deviation by the
             // same half-gap for every draw. This keeps the order and exact ties
@@ -144,6 +156,7 @@ public static partial class ChainDiagnostics
             }
 
             FoldedScores(retained, indices, transformed, known);
+            cancellation.Start(SummaryPhase.Folded);
             // Constant folded scores must not mask disagreement in the ranked chains.
             maximum = double.MaxNumber(scores.RHat, Calculate(matrix, false, centered: workspace.Centered).RHat);
         }
