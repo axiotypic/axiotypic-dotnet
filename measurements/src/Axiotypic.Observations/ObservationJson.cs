@@ -34,7 +34,11 @@ public static partial class ObservationJson
         WriteBatch(writer, batch, standalone: true);
     }
 
-    /// <summary>Reads one batch against an existing catalog, resolving the exact ID and stored type.</summary>
+    /// <summary>Reads one batch against an existing catalog and leaves the stream open.</summary>
+    /// <remarks>
+    /// A standalone batch identifies the definition by key and revision only. Both sides must agree on the
+    /// representation. The reader checks that the catalog's stored type matches <typeparamref name="T"/>.
+    /// </remarks>
     /// <exception cref="JsonException">The document is invalid, incompatible or exceeds a reader limit.</exception>
     /// <exception cref="NotSupportedException">A domain or stored type has no portable codec.</exception>
     public static ObservationBatch<T> ReadBatch<T>(Stream source, VariableCatalog catalog, ObservationJsonLimits limits)
@@ -87,12 +91,9 @@ public static partial class ObservationJson
         Func<JsonField, T> read, int maxRows) where T : notnull
     {
         int count = rows.Count(maxRows);
-        return new ObservationBatch<T>(definition, EnumerateRows(rows, definition, read), count);
-    }
+        var observations = new List<Observation<T>>(count);
+        if (count == 0) return ObservationBatch<T>.FromDecodedRows(definition, observations);
 
-    private static IEnumerable<Observation<T>> EnumerateRows<T>(JsonField rows, VariableDefinition<T> definition,
-        Func<JsonField, T> read) where T : notnull
-    {
         var row = new JsonRecord("case", "record", "source", "target", "procedure", "effective",
             "resultAt", "recordedAt", "value", "missing");
         foreach (var item in rows.Items())
@@ -111,7 +112,7 @@ public static partial class ObservationJson
                 ReadOptionalTime(row.Optional("resultAt")), ReadOptionalTime(row.Optional("recordedAt")));
             if (missing is { } reason)
             {
-                yield return Observation.Missing(definition, context, ReadReason(reason));
+                observations.Add(Observation.Missing(definition, context, ReadReason(reason)));
                 continue;
             }
 
@@ -122,8 +123,10 @@ public static partial class ObservationJson
                 throw Error(field.Path, issue.Code);
             }
 
-            yield return observation;
+            observations.Add(observation);
         }
+
+        return ObservationBatch<T>.FromDecodedRows(definition, observations);
     }
 
     private static MissingReason ReadReason(JsonField reason) => reason.Text() switch

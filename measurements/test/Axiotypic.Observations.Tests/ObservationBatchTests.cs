@@ -35,6 +35,19 @@ public class ObservationBatchTests
     }
 
     [Fact]
+    public void ACallerOwnedListIsValidatedAndCopied()
+    {
+        var row = Observation.RecordStored(Item, Context, (byte)40);
+        var rows = new List<Observation<byte>> { row };
+        var batch = ObservationBatch.Create(Item, rows);
+        var reversed = Variable.Categorical(Id, MeasurementScale.Ordinal, Often, Never);
+        rows[0] = Observation.Missing(reversed, Context, MissingReason.Unknown);
+
+        Assert.Same(row, Assert.Single(batch));
+        Assert.Throws<ObservationBatchException>(() => ObservationBatch.Create(Item, rows));
+    }
+
+    [Fact]
     public void AnInvalidFirstRowFailsBeforeReservingSpaceForALazySequence()
     {
         var reversed = Variable.Categorical(Id, MeasurementScale.Ordinal, Often, Never);
