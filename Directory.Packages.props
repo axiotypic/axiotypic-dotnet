@@ -6,6 +6,8 @@
   </PropertyGroup>
 
   <ItemGroup Label="Libraries">
+    <PackageVersion Include="Apache.Arrow" Version="23.0.0" />
+    <PackageVersion Include="Apache.Arrow.Scalars" Version="23.0.0" />
     <PackageVersion Include="CommunityToolkit.Diagnostics" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
     <!-- The minimum for library consumers. It matches the implicit reference in the F# SDK 11.0.101. -->

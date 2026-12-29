@@ -57,6 +57,8 @@ internal sealed class CoefficientDraws
     internal int Chains { get; }
     internal int Draws { get; }
 
+    // All chains share one total weight. Normalizing each chain separately would give chains
+    // equal influence even if, for example, one chain holds most of the high-weight draws.
     internal double[] Weights(CancellationToken token)
     {
         if (_source is not null)

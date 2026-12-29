@@ -30,6 +30,10 @@ public sealed class DiagramSampleTests
             var intervention = await Check("intervention.svg", "Give everyone tutoring",
                 "Hidden arrows\nprior -> tutoring", "Intervention at 1 hides arrows into the treatment.");
 
+            var across = await Check("across.svg", "Tutoring from left to right",
+                "tutoring (Weekly\\u000Atutoring) [observed]", "attainment in", hasChosenPage: true);
+            Assert.True((double)across.Attribute("width")! > (double)across.Attribute("height")!);
+
             Assert.Contains("Failed. The report has 1 failure.", csharp, StringComparison.Ordinal);
             Assert.Contains("Variable: prior. Path: tutoring <- prior -> passed.", csharp, StringComparison.Ordinal);
 
@@ -55,7 +59,7 @@ public sealed class DiagramSampleTests
                 return result.StandardOutput;
             }
 
-            async Task<XElement> Check(string name, string title, string detail, string label)
+            async Task<XElement> Check(string name, string title, string detail, string label, bool hasChosenPage = false)
             {
                 var token = TestContext.Current.CancellationToken;
                 var bytes = await File.ReadAllBytesAsync(Path.Combine(root.FullName, "cs", name), token);
@@ -63,7 +67,7 @@ public sealed class DiagramSampleTests
                 using var stream = new MemoryStream(bytes);
                 var diagram = XElement.Load(stream);
                 Assert.Equal(svg + "svg", diagram.Name);
-                Assert.Equal("0 0 320 180", (string?)diagram.Attribute("viewBox"));
+                Assert.Equal(hasChosenPage, (string?)diagram.Attribute("viewBox") != "0 0 320 180");
                 Assert.Equal(title, diagram.Element(svg + "title")!.Value);
                 Assert.Contains(detail, diagram.Element(svg + "desc")!.Value, StringComparison.Ordinal);
                 Assert.Contains(label, diagram.Descendants(svg + "title").Select(node => node.Value));

@@ -5,6 +5,7 @@ module Axiotypic.Statistics.Regression.FSharp.Tests.MixedQuadratureTests
 
 open System
 open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.Numerics.Integration
@@ -44,25 +45,29 @@ let ``yes or no answers of small groups accept a quadrature order`` () =
 
 [<Fact>]
 let ``a caller can choose the formula of the standard errors`` () =
-    let answers = [| 1; 1; 1; 0; 0; 0; 1; 1; 0; 0; 1; 1; 0; 1; 0; 0 |]
-    let people = Array.init 16 (fun row -> row / 2)
-    let ones = DesignMatrixBuilder(16).Intercept().Build()
-    let person = GroupIndex.Create(Series.Create(people, name = "person"), Array.init 8 id)
-    let spec = RegressionSpec(ones, Response.Binomial(ReadOnlySpan answers, 1), Link.Logit).WithVarying(person, ones)
+    // The example of the package's guide. Its C# test compares the values with lme4.
+    let people = [| 1..25 |]
+    let hard = Array.append (Array.create 14 0) (Array.create 11 1)
+    let easy = Array.concat [ Array.create 5 0; Array.create 9 1; Array.create 2 0; Array.create 9 1 ]
+    let answer = Series.Create(Array.append hard easy, name = "answer")
+    let isEasy = Series.Create(Array.append (Array.create 25 0.) (Array.create 25 1.), name = "easy")
+    let who = Series.Create(Array.append people people, name = "person", categories = CategorySet<int>(people))
+    let answers = Bernoulli(answer).On(Intercept + Effect isEasy + Varying(Intercept, who))
+    let easyError (fit: MixedModelFit) = sqrt fit.Covariance[ReadOnlySpan<nativeint> [| 1n; 1n |]]
 
-    let fit (options: MixedFitOptions) = GeneralizedLinearMixedModel.Fit(spec, options).GetFitOrThrow()
-    let variance (fit: MixedModelFit) = fit.Covariance[ReadOnlySpan<nativeint> [| 0n; 0n |]]
+    let options = MixedFitOptions(Method = MixedModelMethod.AdaptiveQuadrature)
+    let usual = GeneralizedLinearMixedModel.Fit(answers, options).GetFitOrThrow()
 
-    let usual = MixedFitOptions(Method = MixedModelMethod.AdaptiveQuadrature) |> fit
-
-    let known =
+    let faster =
         MixedFitOptions(
             Method = MixedModelMethod.AdaptiveQuadrature,
             CovarianceMethod = MixedCovarianceMethod.KnownVariances
         )
-        |> fit
+
+    let known = GeneralizedLinearMixedModel.Fit(answers, faster).GetFitOrThrow()
 
     Assert.Equal(MixedCovarianceMethod.Curvature, usual.CovarianceMethod)
     Assert.Equal(MixedCovarianceMethod.KnownVariances, known.CovarianceMethod)
     Assert.Equal(known.Coefficients[0], usual.Coefficients[0])
-    Assert.NotEqual(variance known, variance usual)
+    Assert.Equal(0.78174, easyError usual, 1e-5)
+    Assert.Equal(0.64337, easyError known, 1e-5)

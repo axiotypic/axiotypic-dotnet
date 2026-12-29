@@ -10,7 +10,7 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// Reads and writes a <see cref="ReadOnlyValueSet{T}"/> as a JSON array.
 /// </summary>
-public sealed class JsonReadOnlyValueSetConverter<T> : JsonConverter<ReadOnlyValueSet<T>>
+public sealed class JsonReadOnlyValueSetConverter<T> : JsonConverter<ReadOnlyValueSet<T>>, ICollectionJsonConverter
 {
     private static readonly CollectionJsonInfo<ReadOnlyValueSet<T>> s_info = new(static options =>
         JsonMetadataServices.CreateImmutableEnumerableInfo<ReadOnlyValueSet<T>, T>(
@@ -27,5 +27,10 @@ public sealed class JsonReadOnlyValueSetConverter<T> : JsonConverter<ReadOnlyVal
     public override void Write(Utf8JsonWriter writer, ReadOnlyValueSet<T> value, JsonSerializerOptions options)
     {
         JsonSerializer.Serialize(writer, value, s_info.Get(options));
+    }
+
+    JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
+    {
+        return s_info.Create(options);
     }
 }

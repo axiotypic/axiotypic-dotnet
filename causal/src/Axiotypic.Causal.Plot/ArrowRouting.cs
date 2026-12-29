@@ -8,8 +8,8 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class ArrowRouting
 {
-    internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<DagVariable> path,
-        LayerPlan plan, Dictionary<DagVariable, DiagramNode> nodes, double em)
+    internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<DagVariable> path, LayerPlan plan,
+        DiagramDirection direction, double em)
     {
         HashSet<(DagVariable, DagVariable)> highlighted = [];
         for (int i = 1; i < path.Count; i++)
@@ -22,7 +22,7 @@ internal static class ArrowRouting
         var tips = new Dictionary<(DagVariable, DagVariable), PointD>();
         foreach (var variable in graph.Variables)
         {
-            var box = nodes[variable].Bounds;
+            var box = plan.Outline(variable);
             var children = graph.Children(variable);
             var parents = graph.Parents(variable);
             int index = 0;
@@ -69,7 +69,8 @@ internal static class ArrowRouting
                     points = [start, tip];
                 }
 
-                arrows.Add(new(from, to, [.. points], highlighted.Contains((from, to)) || highlighted.Contains((to, from))));
+                arrows.Add(new(from, to, [.. points.Select(point => direction.Turn(point))],
+                    highlighted.Contains((from, to)) || highlighted.Contains((to, from))));
             }
         }
 

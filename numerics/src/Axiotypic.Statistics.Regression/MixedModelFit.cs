@@ -20,6 +20,28 @@ internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<dou
 /// adds a deviation for the row's group. For a random intercept, for example, all pupils in one school
 /// share an adjustment to the population intercept.
 /// </remarks>
+/// <example>
+/// In F#, give the school identifiers a set of categories. Their numbers label groups.
+/// The first school's average is 1. Its fitted mean is closer to the shared mean of 4 because
+/// the schools provide information about each other.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let scores = Series.Create([| 0.; 1.; 2.; 2.; 3.; 4.; 4.; 5.; 6.; 6.; 7.; 8. |], name = "score")
+/// let ids = Array.init 12 (fun i -&gt; 1 + i / 3)
+/// let levels = CategorySet&lt;int&gt;([| 1; 2; 3; 4 |])
+/// let school = Series.Create(ids, name = "school", categories = levels)
+/// let spec = Gaussian(scores).On(Intercept + Varying(Intercept, school))
+/// let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
+/// let shared = fit.Coefficients[0]     // 4
+/// let first = fit.FittedValues[0]      // About 1.15
+/// let test = fit.GetCoefficientTest 0 // About 3 degrees of freedom for four schools
+/// </code>
+/// </example>
 public sealed partial class MixedModelFit : IContentSource
 {
     // A loaded fit has none of these. The arrays have one entry for each training row.

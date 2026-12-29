@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -23,6 +24,18 @@ public sealed class FitRecordTests
         using var changed = new MemoryStream(SavedFitFile.Wrap(content, [], trainingData));
 
         Assert.Throws<FormatException>(() => FitRecord.Load(changed));
+    }
+
+    [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var spec = FitExamples.All["poisson"]().Specification;
+        using var stream = new MemoryStream();
+        GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions(), Token).Record.Save(stream);
+        stream.Position = 0;
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.fit-record", 2, SavedTrainingData.None, stream.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
     [Fact]

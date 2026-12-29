@@ -24,6 +24,11 @@ public static class RootFinding
     /// Convergence requires a bracket no wider than <c>AbsoluteTolerance + RelativeTolerance * abs(X)</c>
     /// or adjacent representable endpoints. This is a position test and assumes continuity.
     /// Each interior evaluation counts as one iteration. Exceptions from the function propagate.
+    /// <para>
+    /// <see cref="Brent"/> follows <see href="https://doi.org/10.1093/comjnl/14.4.422">Brent (1971)</see>.
+    /// <see cref="Bisection"/> halves the bracket as in
+    /// <see href="https://maths-people.anu.edu.au/~brent/pub/pub011.html">Brent (1973), section 4.3</see>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">The function is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The interval or options are invalid.</exception>

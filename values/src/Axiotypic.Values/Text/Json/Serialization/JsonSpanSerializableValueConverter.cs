@@ -12,6 +12,10 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// Reads and writes <typeparamref name="TValue"/> as a JSON string or property name using the invariant culture.
 /// Text must be well-formed UTF-16 and fit within <see cref="ISpanSerializable{TSelf}.MaxSerializedCharLength"/>.
 /// </summary>
+/// <remarks>
+/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, writing an uninitialized instance
+/// throws <see cref="InvalidOperationException"/>, even if the type has its own formatter.
+/// </remarks>
 public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverter<TValue>
     where T : IEquatable<T>, ISpanParsable<T>, ISpanFormattable
     where TValue : struct, IValue<TValue, T>, ISpanSerializable<TValue>
@@ -54,6 +58,9 @@ public sealed class JsonSpanSerializableValueConverter<TValue, T> : JsonConverte
 
         protected override int GetMaxCharCountToWrite(TValue value)
         {
+            // A custom formatter can accept a default that the wrapper rejects. The conversion checks it.
+            _ = TValue.ConvertTo(value);
+
             var length = TValue.MaxSerializedCharLength;
             // The base class writes an empty string without calling the formatter for a zero-sized buffer.
             // A wrapper still needs to validate the value, for example if it rejects its default.

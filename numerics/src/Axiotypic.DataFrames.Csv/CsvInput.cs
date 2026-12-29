@@ -71,12 +71,17 @@ internal sealed class CsvInput
             // A custom converter sees the original input and decides what the frame keeps.
             return input switch
             {
-                FieldInput<string, T> text when !field.HasConversion =>
-                    new CsvColumn<string, T>(text, new CsvTextPool().Parse, tokens, options.Culture),
+                FieldInput<string, T> text when !field.HasConversion => Pooled(text, new CsvTextPool().Parse),
                 FieldInput<NaValue<string>, T> optional when !field.HasConversion =>
-                    new CsvColumn<NaValue<string>, T>(optional, new CsvTextPool().ParseOptional, tokens, options.Culture),
+                    Pooled(optional, new CsvTextPool().ParseOptional),
                 _ => new CsvColumn<TSource, T>(input, CsvCodecs.Get<TSource>().Parse, tokens, options.Culture),
             };
+
+            CsvColumn Pooled<TText>(FieldInput<TText, T> text, Func<ReadOnlySpan<char>, CultureInfo, TText> parse)
+            {
+                text.Buffer.GrowInBlocks();
+                return new CsvColumn<TText, T>(text, parse, tokens, options.Culture);
+            }
         }
     }
 

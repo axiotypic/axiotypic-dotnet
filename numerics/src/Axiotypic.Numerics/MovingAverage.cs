@@ -6,7 +6,12 @@ using static Axiotypic.Numerics.ExactDouble;
 namespace Axiotypic.Numerics;
 
 /// <summary>Simple and exponentially weighted moving averages of one-dimensional samples.</summary>
-/// <remarks>Each method writes only its results. The destination may start at the same address as the input.</remarks>
+/// <remarks>
+/// Each method writes only its results. The destination may start at the same address as the input. See the
+/// <see href="https://doi.org/10.18434/M32189">NIST/SEMATECH e-Handbook</see>, section 6.4.2.1 for the simple average
+/// and section 6.3.2.4 for the exponential one, which it credits to
+/// <see href="https://doi.org/10.1080/00401706.1959.10489860">Roberts (1959)</see>.
+/// </remarks>
 public static class MovingAverage
 {
     /// <summary>Returns the arithmetic mean of each complete window of consecutive observations.</summary>
