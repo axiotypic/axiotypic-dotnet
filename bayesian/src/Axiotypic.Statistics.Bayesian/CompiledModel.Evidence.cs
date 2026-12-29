@@ -110,7 +110,9 @@ public sealed partial class CompiledModel
         var keys = new HashSet<string>(StringComparer.Ordinal);
         return Array.ConvertAll(_observations, observed =>
         {
-            if (observed.Distribution == "Custom" || observed.Continuous is CustomDistribution)
+            // The caller chooses the name of a custom distribution, so look at its type.
+            if (observed.Distribution == "Custom" || observed.Continuous is CustomDistribution ||
+                Array.Exists(_outcomes, outcome => outcome.Name == observed.Name && outcome.Counts is CustomCountDistribution))
             {
                 throw new InvalidOperationException("Evidence requires normalized built-in likelihoods.");
             }
