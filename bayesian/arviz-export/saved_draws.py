@@ -191,7 +191,7 @@ def _read_format(manifest):
     manifest = _parse(manifest, "manifest")
     _fields(manifest, "the manifest", {"trainingData", "content"})
     content = manifest["content"]
-    _check_format(content, "axiotypic.posterior", newest=2)
+    version = _check_format(content, "axiotypic.posterior", newest=3)
     if manifest["trainingData"] not in ("none", "derived", "rows"):
         raise SavedDrawsError("UnknownType", "The value of trainingData is unknown.")
     kind = content.get("kind")
@@ -210,7 +210,9 @@ def _read_format(manifest):
     if not isinstance(kind, str) or kind not in PARTS:
         raise SavedDrawsError("UnknownType", "The kind of draws is unknown.")
     required, optional = PARTS[kind]
-    _fields(content, "content", COMMON_FIELDS | required, {"schemas", "dimensions"} | optional)
+    # The likelihood of each response, which the tree leaves out. Draws from the prior do not depend on it.
+    added = {"responses"} if version >= 3 and kind != "prior" else set()
+    _fields(content, "content", COMMON_FIELDS | required, {"schemas", "dimensions"} | optional | added)
     return content, manifest["trainingData"]
 
 

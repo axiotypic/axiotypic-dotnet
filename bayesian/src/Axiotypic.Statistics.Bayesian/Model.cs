@@ -192,7 +192,10 @@ public sealed partial class Model
 
         PointwiseLogLikelihood.CheckObservations(kind, observed, trials);
         var factor = new ObservedFactor(name, "Custom", kind, logLikelihoods, observed.ToArray(),
-            trials.IsEmpty ? null : trials.ToArray());
+            trials.IsEmpty ? null : trials.ToArray())
+        {
+            ScoresOnly = true,
+        };
         Reserve(name);
         _observations.Add(factor);
         _outcomes.Add(new(name, observed.Length, null, ScoresOnly: true));
@@ -362,6 +365,10 @@ public sealed partial class Model
         }
 
         _outcomes[^1] = _outcomes[^1] with { Offset = spec.Offset };
+        _observations[^1] = _observations[^1] with
+        {
+            Regression = new(spec, coefficients, effects, standardDeviation, additionalPredictor),
+        };
     }
 
     private static void CheckScale([NotNull] Expr? standardDeviation)

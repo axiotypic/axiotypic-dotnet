@@ -618,10 +618,10 @@ def test_the_checksum_comes_before_everything_else(path):
 
 def test_the_versions_come_before_the_other_fields(path):
     file = SavedFile("weighted")
-    file.content["version"] = 3
+    file.content["version"] = 4
     del file.content["draws"]
     file.content["unknown"] = 1
-    assert "has 3" in assert_refused(file.write(path), "UnknownVersion")
+    assert "has 4" in assert_refused(file.write(path), "UnknownVersion")
     file.content["format"] = "axiotypic.regression-fit"
     assert "axiotypic.regression-fit" in assert_refused(file.write(path), "UnknownFormat")
     file.metadata = {"axiotypic": "2"}
@@ -630,20 +630,52 @@ def test_the_versions_come_before_the_other_fields(path):
     assert_refused(file.write(path), "UnknownFormat")
 
 
-@pytest.mark.parametrize("version", [True, 1.0, 2.0, "1", 0, 3, [1]])
-def test_only_the_numbers_1_and_2_are_versions(path, version):
+@pytest.mark.parametrize("version", [True, 1.0, 3.0, "1", 0, 4, [1]])
+def test_only_the_numbers_1_to_3_are_versions(path, version):
     file = SavedFile("prior")
     file.content["version"] = version
     assert_refused(file.write(path), "UnknownVersion")
 
 
-# Version 2 only adds bounds, blocks with several transforms and the settings of a curve.
-@pytest.mark.parametrize("name", [name for name in ACCEPTED if name not in ("bounded", "curve")])
-def test_a_file_without_the_new_fields_reads_the_same_in_both_versions(path, name):
+# Version 2 only adds bounds, blocks with several transforms and the settings of a curve. Version 3 only adds responses.
+@pytest.mark.parametrize("name", ACCEPTED)
+def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    assert file.content["version"] == 1
-    file.content["version"] = 2
-    assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(file.write(path)))
+    first = {"bounded": 2, "curve": 2, "counts": 3}.get(name, 1)
+    assert file.content["version"] == first
+    for version in range(first, 4):
+        file.content["version"] = version
+        assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(file.write(path)))
+
+
+def test_the_likelihood_of_a_response_does_not_change_the_tree(path):
+    file = SavedFile("counts")
+    assert file.content.pop("responses") == [
+        {"name": "visits", "distribution": "Poisson", "link": "log", "offset": "logExposure"},
+        {"name": "returns", "distribution": "Binomial"},
+        {"name": "first"},
+    ]
+    for version in (1, 2, 3):
+        file.content["version"] = version
+        assert_same_bits(read_draws(FILES / "counts.axiotypic"), read_draws(file.write(path)))
+
+
+@pytest.mark.parametrize(("name", "version", "word"), [
+    ("counts", 1, "UnknownField"),
+    ("counts", 2, "UnknownField"),
+    ("prior", 3, "UnknownField"),
+    ("resampled", 2, "UnknownField"),
+    ("resampled", 3, None),
+])  # fmt: skip
+def test_only_version_3_has_responses_and_never_for_the_prior(path, name, version, word):
+    file = SavedFile(name)
+    file.content["version"] = version
+    file.content["responses"] = [{"name": "y", "distribution": "Normal"}]
+    file.write(path)
+    if word is None:
+        assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(path))
+    else:
+        assert_refused(path, word)
 
 
 def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
