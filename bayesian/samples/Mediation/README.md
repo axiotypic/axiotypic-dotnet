@@ -3,7 +3,7 @@
 In this example, changing the input `A` can affect the outcome `D` directly and through a third variable, `M`. The
 program fits a model to 12 simulated observations. It then compares the mean outcome at `A = 0` and `A = 1`.
 
-Read the `change` column. In the first row, `M` responds to the input. In the second, the program holds `M` at 1 for
+Read the `Change` column. In the first row, `M` responds to the input. In the second, the program holds `M` at 1 for
 both inputs. The changes have opposite signs. See [Scenario.cs](Scenario.cs) for how the C# version sets up the two
 comparisons.
 

@@ -6,11 +6,10 @@
 #load "../References.fsx"
 
 open System
-open System.Globalization
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let x = [| -2.; -1.; 0.; 1.; 2.; 3. |]
 let noise = [| 1.; 1.; 1.; 1.; 1.; 0.35 |]
 let keys = [| "a"; "b"; "c"; "d"; "e"; "f" |]
@@ -30,7 +29,7 @@ let rebuild (split: RefitSplit) =
     let heldOut = law intercept (split.HeldOut x) (split.HeldOut noise) center
     split.Prepare(model, training, heldOut)
 
-let run last =
+let run (page: ContentWriter) last =
     let model =
         bayes {
             let! intercept = parameter "intercept" (Normal(0., 1.))
@@ -39,30 +38,33 @@ let run last =
         |> build
     model.IdentifyObservations(ObservationTarget("y", ReadOnlySpan keys, "measurement", "known x"))
     let fit = model.Sample(options 7140UL)
-    if not (fit.CheckSampling().Passed) then failwith "Check the original fit before interpreting its scores."
+    let original = fit.CheckSampling()
+    if not original.Passed then
+        page.Write original
+        failwith "Check the original fit before interpreting its scores."
 
     let loo = model.LogLikelihood(fit, "y").Loo()
     let report = loo.RefitFlagged(options 7150UL, rebuild, workers = 2)
-    printfn "Response | %.2f | warnings %d | unresolved %d" last loo.WarningCount report.Score.WarningCount
+    page.WriteHeading(1, page.Options.Format $"Response {last:F2}")
+    page.WriteLineFormat $"Warnings: {loo.WarningCount}. Unresolved: {report.Score.WarningCount}."
+    page.WriteTable(
+        report.Attempts,
+        ContentColumn("Row", fun attempt -> keys[attempt.Original.Unit]),
+        ContentColumn("Seed", fun attempt -> attempt.Options.Seed),
+        ContentColumn("Status", _.Status),
+        ContentColumn("Pareto k", (fun attempt -> attempt.Original.ParetoK), Format = "F3"),
+        ContentColumn("Original", (fun attempt -> attempt.Original.Elpd), Format = "F5"),
+        ContentColumn("Replacement", _.Elpd, Format = "F5")
+    )
     for attempt in report.Attempts do
-        let original = attempt.Original
-        let replacement = if attempt.Elpd.HasValue then sprintf "%.5f" attempt.Elpd.Value else ""
-        printfn
-            "Refit | %s | %d | %O | k %.3f | original %.5f | replacement %s"
-            keys[original.Unit]
-            attempt.Options.Seed
-            attempt.Status
-            original.ParetoK.Value
-            original.Elpd
-            replacement
         match attempt.Failure with
         | null -> ()
-        | failure -> printfn "%s" (failure.GetType().Name)
+        | failure -> page.WriteLine(failure.GetType().Name)
         match attempt.Check with
         | null -> ()
-        | check ->
-            check.Findings |> Seq.iter (printfn "%O")
-            check.Unavailable |> Seq.iter (printfn "%O")
+        | check -> page.Write check
 
-run 2.25
-run 2.5
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    run page 2.25
+    run page 2.5

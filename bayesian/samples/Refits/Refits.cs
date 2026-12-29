@@ -3,15 +3,15 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.Bayesian;
+using Axiotypic.Content;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 double[] x = [-2, -1, 0, 1, 2, 3];
 double[] noise = [1, 1, 1, 1, 1, 0.35];
 string[] keys = ["a", "b", "c", "d", "e", "f"];
 var options = new NutsOptions(7140) { Chains = 4, Warmup = 500, Draws = 2000 };
 
+using var page = new ConsoleContentWriter(Console.Out);
 Run(2.25);
 Run(2.5);
 
@@ -22,35 +22,34 @@ void Run(double last)
     model.Observe("y", Law(intercept, x, noise, x.Average()), [-1, -0.5, 0, 0.5, 1, last]);
     model.IdentifyObservations(new ObservationTarget("y", keys, "measurement", "known x"));
     var fit = model.Sample(options);
-    if (!fit.CheckSampling().Passed)
+    var original = fit.CheckSampling();
+    if (!original.Passed)
     {
+        page.Write(original);
         throw new InvalidOperationException("Check the original fit before interpreting its scores.");
     }
 
     var loo = model.LogLikelihood(fit, "y").Loo();
     var report = loo.RefitFlagged(options with { Seed = 7150 }, Rebuild, workers: 2);
-    Console.WriteLine($"Response | {last:F2} | warnings {loo.WarningCount} | unresolved {report.Score.WarningCount}");
+    page.WriteHeading(1, $"Response {last:F2}");
+    page.WriteLine($"Warnings: {loo.WarningCount}. Unresolved: {report.Score.WarningCount}.");
+    page.WriteTable(report.Attempts,
+        new("Row", attempt => keys[attempt.Original.Unit]),
+        new("Seed", attempt => attempt.Options.Seed),
+        new("Status", attempt => attempt.Status),
+        new("Pareto k", attempt => attempt.Original.ParetoK) { Format = "F3" },
+        new("Original", attempt => attempt.Original.Elpd) { Format = "F5" },
+        new("Replacement", attempt => attempt.Elpd) { Format = "F5" });
     foreach (var attempt in report.Attempts)
     {
-        var original = attempt.Original;
-        Console.WriteLine($"Refit | {keys[original.Unit]} | {attempt.Options.Seed} | {attempt.Status} | " +
-            $"k {original.ParetoK:F3} | original {original.Elpd:F5} | replacement {attempt.Elpd:F5}");
         if (attempt.Failure is { } failure)
         {
-            Console.WriteLine(failure.GetType().Name);
+            page.WriteLine(failure.GetType().Name);
         }
 
         if (attempt.Check is { } check)
         {
-            foreach (var finding in check.Findings)
-            {
-                Console.WriteLine(finding);
-            }
-
-            foreach (var missing in check.Unavailable)
-            {
-                Console.WriteLine(missing);
-            }
+            page.Write(check);
         }
     }
 }

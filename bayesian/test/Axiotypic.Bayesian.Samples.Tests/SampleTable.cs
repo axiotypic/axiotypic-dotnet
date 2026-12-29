@@ -37,6 +37,22 @@ internal sealed class SampleTable
         }
     }
 
+    /// <summary>Returns the lines under one heading, up to the next heading at the same level.</summary>
+    public static string[] Section(string[] lines, string heading, char underline = '=')
+    {
+        var start = Assert.Single(Enumerable.Range(0, lines.Length - 1), i =>
+            lines[i] == heading && lines[i + 1] == new string(underline, heading.Length));
+        var end = Array.FindIndex(lines, start + 2, line => line.Length > 0 && line.All(c => c == underline));
+        return lines[(start + 2)..(end < 0 ? lines.Length : end - 1)];
+    }
+
+    /// <summary>Reads a single value from a sentence such as "Mean precise fraction: 0.5109".</summary>
+    public static double Value(string[] lines, string prefix)
+    {
+        var line = Assert.Single(lines, text => text.StartsWith(prefix, StringComparison.Ordinal));
+        return double.Parse(line.AsSpan(prefix.Length), CultureInfo.InvariantCulture);
+    }
+
     public IEnumerable<string> Labels => _rows.Keys;
 
     public string this[string row, string column] => _rows[row][column];
