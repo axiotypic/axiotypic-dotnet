@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.DataFrames.PeriodSequence
+Axiotypic.DataFrames.PeriodSequence.Count.get -> int
+Axiotypic.DataFrames.PeriodSequence.Frequency.get -> Axiotypic.DataFrames.ResamplingFrequency
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!

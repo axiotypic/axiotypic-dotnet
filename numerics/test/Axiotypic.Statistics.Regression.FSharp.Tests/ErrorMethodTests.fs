@@ -49,3 +49,17 @@ let ``A fit and its other errors print as tables`` () =
 
     let slope: string = (table.Rows[1]).[1].Runs[0].Text
     Assert.Equal(line.Coefficients[1], Double.Parse(slope, Globalization.CultureInfo.InvariantCulture))
+
+[<Fact>]
+let ``Nearby periods need one row for each month`` () =
+    let dates = Array.init 10 (fun month -> DateTime(2024, 1, 1).AddMonths month)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+    let drift = line.WithErrors(ErrorMethod.NearbyPeriods months).GetCoefficientTest 1
+    Assert.Equal("Equal-weighted cosine", drift.Method)
+    Assert.Equal(Nullable 1, drift.DegreesOfFreedom)
+
+    dates[3] <- dates[4]
+
+    Assert.Throws<ArgumentException>(fun () ->
+        PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly) |> ignore)
+    |> ignore
