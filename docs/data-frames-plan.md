@@ -134,6 +134,13 @@ For the original fees, [select the present values](data-frames-decimal.md#what-w
 ordinary decimal mean is 5.00. With the inserted bad row, the missing fee belongs to source index 3, case 003.
 Keep that row in the duration summary. Removing all incomplete rows fails this check.
 
+**Keep one result per visit.** Reuse `GroupByColumns` for lags, differences, ranks and means in input row order.
+Sort by date before grouping. With participants `[1, 2, 1, 2]` and scores `[10, 50, 11, 52]`, check that the previous
+scores are `[NaN, NaN, 10, 50]`. Check that ties share the average rank, missing scores take no rank and missing
+keys stay together. Repeat each group's mean on every row under both missing value rules. Compare a single group's
+lags and differences bit for bit with the series methods in the
+[visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
+
 ## Stage 3. Fit and reuse a model
 
 **7. Fit a feature plan.** Start with the [two branches](data-frames.md#fit-a-recipe-on-training-rows).

@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.DataFrames.FrameGroups.Difference<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
+Axiotypic.DataFrames.FrameGroups.Difference<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+Axiotypic.DataFrames.FrameGroups.Lag<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
+Axiotypic.DataFrames.FrameGroups.Lag<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Rank<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
