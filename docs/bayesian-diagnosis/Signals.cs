@@ -222,7 +222,9 @@ internal sealed class Signals
     private void CheckData(Model model, Posterior fit, string response)
     {
         var replicated = model.CheckPredictions(fit, response, 5);
-        _spread = replicated.Statistic(StandardDeviation).AtLeastObserved;
+        // Ties count on both sides. For counts of zero, the observed spread is zero and so is that of many simulated datasets.
+        var spread = replicated.Statistic(StandardDeviation);
+        _spread = Math.Min(spread.AtLeastObserved, spread.AtMostObserved);
         _largest = replicated.Statistic(v => TensorPrimitives.Max(v)).AtLeastObserved;
         _smallest = replicated.Statistic(v => TensorPrimitives.Min(v)).AtMostObserved;
         var before = model.CheckPredictions(model.SamplePrior(4000, 9), response, 6).Statistic(v => TensorPrimitives.Sum(v) / v.Length);
@@ -261,7 +263,7 @@ internal sealed class Signals
         }
 
         Add(_priorMean < 0.005 && _priorSensitivity > 0.05 && _likelihoodSensitivity > 0.05, "prior conflict");
-        Add(found.Count == 0 && Math.Min(_spread, 1 - _spread) < 0.01, "wrong spread");
+        Add(found.Count == 0 && _spread < 0.01, "wrong spread");
         Add(found.Count == 0 && (_largest < 0.01 || _smallest < 0.01), "extreme values");
         Add(found.Count == 0, "none");
         return found;

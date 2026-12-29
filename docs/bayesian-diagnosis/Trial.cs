@@ -34,7 +34,7 @@ if (args is [_, _, _, var path])
 
 if (args is not [var name, var from, var datasets, ..])
 {
-    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, chains, golf, forms, library or selection), the first dataset and how many. "
+    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, chains, golf, forms, refits, library or selection), the first dataset and how many. "
         + "Or give tables and a folder.");
 }
 
@@ -48,6 +48,7 @@ var (header, lines) = name switch
     "chains" => (Checks.ChainsHeader, Checks.Chains(first, count)),
     "golf" => (Checks.GolfHeader, Checks.Golf(first, count)),
     "forms" => (Hierarchies.FormsHeader, Hierarchies.Forms(first, count)),
+    "refits" => (Hierarchies.RefitsHeader, Hierarchies.Refits(first, count)),
     "library" => (Hierarchies.LibraryHeader, Hierarchies.Library(first, count)),
     "selection" => (Selection.Header, Selection.Search(first, count)),
     _ => throw new ArgumentException($"There is no experiment '{name}'."),

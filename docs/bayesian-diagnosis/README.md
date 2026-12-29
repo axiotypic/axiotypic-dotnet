@@ -5,9 +5,9 @@ signals from each fit and its model graph, and applies a fixed set of rules. It 
 fault, whether the usual first step repairs it, and whether the intended fix does.
 
 **Result.** The rules named the cause in 86 of 88 faulty fits of the kind used to set them. On models written later they
-named it in 30 of 56. On examples from a published article they were right for 33 of 88, and for none of the 44 that
+named it in 30 of 56. On examples from a published article they were right for 33 of 88, and for none of the 45 that
 failed the sampling checks. The rules are good enough to show that the signals exist. They are not good enough to ship.
-Two checks that need no rule for the kind of model did better.
+Two checks that need no rule for the kind of model gave useful evidence, but neither names a cause by itself.
 
 ## Run it
 
@@ -15,8 +15,8 @@ Two checks that need no rule for the kind of model did better.
 dotnet run --file docs/bayesian-diagnosis/Trial.cs -c Release -- known 201 8
 ```
 
-Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables
-on this page. Most commands take one to four minutes on four cores. `published`, `chains` and `pilot` take longer.
+Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables on
+this page. Most commands take one to four minutes on four cores. `published`, `chains` and `pilot` take longer.
 
 | Arguments | File |
 | --- | --- |
@@ -27,6 +27,7 @@ on this page. Most commands take one to four minutes on four cores. `published`,
 | `chains 201 8 golf_data_new.txt` | [chains.csv](chains.csv) |
 | `pilot 201 8 golf_data_new.txt` | [pilot.csv](pilot.csv) |
 | `forms 1 6` and `forms 101 6` | [forms-first.csv](forms-first.csv) and [forms-fresh.csv](forms-fresh.csv) |
+| `refits 101 6` | [refits.csv](refits.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
@@ -37,8 +38,13 @@ first. Without the path the golf experiment stops, and the others leave out the 
 Each fit uses four chains, 500 warm-up steps, 1,000 draws for each chain and the default target acceptance of 0.9,
 unless its row says otherwise. *Passed* means that `CheckSampling` found nothing at its default limits. *ESS per 1,000
 gradients* is the lowest bulk effective sample size over all quantities, divided by the number of leapfrog steps after
-warm-up. It measures the information that each unit of work buys, and does not depend on the speed of the
-computer. The tables show the median over the fits of a row.
+warm-up. It measures the information that each unit of work buys, and does not depend on the speed of the computer. The
+tables show the median over the fits of a row.
+
+The files come from .NET 11.0.1, Release build, on Linux x64 with an Intel Xeon processor. Another platform rounds
+differently, so a fit near a limit can pass on one and fail on the other. A reviewer ran one dataset on Windows x64. The
+fit with a Cauchy prior on dataset 201 passed there and failed here. Compare totals across datasets, and not single
+fits.
 
 The trial reads the model graph through library internals, because no public call returns it.
 
@@ -54,6 +60,10 @@ The trial reads the model graph through library internals, because no public cal
 
 The unseen models are therefore no longer unseen for that one signal. The rules were not tuned further, because each
 repair would fit them to these models.
+
+A review later found an error in the check for a wrong spread. With discrete data it did not count simulated spreads
+equal to the observed one, so a set of zeros looked wrong even when almost every simulated set was also zeros. The files
+here come from the corrected check. No named cause changed.
 
 ## Known faults
 
@@ -92,8 +102,16 @@ repair would fit them to these models.
 | Prior ten standard deviations from the data | | 8 of 8 | 106 | prior conflict 8 |
 | | Prior near the data | 8 of 8 | 108 | none 8 |
 
-Raising target acceptance made 3 of 40 fits pass. All three had a Cauchy prior and little data. Running four times
-longer made none of 16 pass. The intended fix made 88 of 88 pass.
+A repair needs a fit that failed before. Pairing each change with the original fit on the same dataset gives:
+
+| Change | Failed first | Repaired |
+| --- | --- | --- |
+| Target 0.99, five faults | 39 | 2 |
+| The intended fix, same five faults | 39 | 39 |
+| Four times longer, two faults | 16 | 0 |
+| The intended fix, all faults | 63 | 63 |
+
+Both repairs by target acceptance had a Cauchy prior and little data. No fit that passed before failed after a change.
 
 The mixture shows a danger. In the first evaluation all four chains of one fit settled near the same peak. The fit
 passed every check, and running longer could not show the other peak.
@@ -135,7 +153,8 @@ the rules found nothing.
 - **Two faults.** After the groups were fixed, three fits led to the advice "center", which undoes the fix.
 
 Over both tables 152 fits had no known fault. The rules raised two alarms, both for success rates in small groups. One
-fit failed `CheckSampling` for no known reason. The other had a spread that only 0.7% of simulated datasets fell below.
+fit failed `CheckSampling` for no known reason. In the other, only 0.8% of simulated datasets had a spread as small as
+the observed one.
 
 [Power-scaling sensitivity](../../bayesian/Priors.md) alone would not find a conflict between prior and data. Both of
 its numbers were above 0.05 in 49 of the 143 sound fits that had them, because many small models depend on their priors.
@@ -144,7 +163,7 @@ The rule also asks whether the observed mean is extreme under the prior.
 ## Examples from "Bayesian workflow"
 
 [Gelman and colleagues][article] describe models that fail and say why. We wrote these models after the rules were
-fixed, and we changed no rule. The faults come from people who never saw the rules, but we chose which to include and
+fixed, and we changed no limit. The faults come from people who never saw the rules, but we chose which to include and
 wrote the code. We also changed one case after a first look. Data simulated from the article's last golf model had two
 real peaks, unlike the published data, so that case reads the published file instead.
 
@@ -163,10 +182,10 @@ real peaks, unlike the published data, so that case reads the published file ins
 | Planet's orbit, default starts (11.2) | | 0 of 8 | 0.812 | separate modes 6, unknown 2 |
 | | Starts from the prior | 0 of 8 | 1.08 | unknown 4, separate modes 4 |
 | | Starts within ±0.5 on the log scale | 8 of 8 | 116 | none 8 |
-| None: two exponentials with rates 0.1 and 2 (5.9) | | 8 of 8 | 21.9 | none 8 |
-| Rates 0.1 and 0.2, wide priors (5.9) | | 2 of 8 | 17.8 | unknown 6, none 2 |
-| | Target 0.99 | 0 of 8 | 1.35 | unknown 7, run longer 1 |
-| | Normal(0, 1) priors | 0 of 8 | 0.139 | unknown 6, run longer 2 |
+| None: two exponentials with rates 0.1 and 2 (5.9) | | 8 of 8 | 22.4 | none 8 |
+| Rates 0.1 and 0.2, wide priors (5.9) | | 1 of 8 | 8.55 | unknown 7, none 1 |
+| | Target 0.99 | 1 of 8 | 1.32 | unknown 7, none 1 |
+| | Normal(0, 1) priors | 0 of 8 | 0.225 | unknown 7, run longer 1 |
 | Two values for a mean and a spread (5.10) | | 0 of 8 | 0.421 | unknown 8 |
 | | Target 0.99 | 0 of 8 | 0.0732 | unknown 8 |
 | | Eight values | 8 of 8 | 68.6 | none 8 |
@@ -181,21 +200,24 @@ real peaks, unlike the published data, so that case reads the published file ins
 | | A rate for each group | 8 of 8 | 162 | none 8 |
 | Two clusters and a Student t (book) | | 0 of 8 | 0.536 | separate modes 8 |
 
-The faulty originals make 88 fits. The rules were right for 33 of them. For 14 they said "separate modes", which is true,
-but their advice to order the parts or fix a sign does not suit those models. They said "unknown" for 24, named a wrong
-cause for 6 and found nothing in 11. The 80 sound fits raised no alarm.
+The faulty originals make 88 fits. The rules were right for 33 of them. For 14 they said "separate modes", which is
+true, but their advice to order the parts or fix a sign does not suit those models. They said "unknown" for 25, named a
+wrong cause for 6 and found nothing in 10. The 80 sound fits raised no alarm.
 
-The kind of fault matters more than the total. The rules named the misfit in 33 of the 44 faulty fits that passed the
-sampling checks. We counted "extreme values" as right for the skewed data. In the 44 that failed the sampling checks,
+The kind of fault matters more than the total. The rules named the misfit in 33 of the 43 faulty fits that passed the
+sampling checks. We counted "extreme values" as right for the skewed data. In the 45 that failed the sampling checks,
 they gave the right advice in none.
+
+Paired with the original fits, target 0.99 repaired 1 of 29 failures, and 2 of the 3 fits that had passed then failed.
 
 - **Groups that the model leaves out.** The article uses this example to show that a check must look at each group. The
   rules look only at the whole, so they missed it every time.
 - **An effect for each row.** The rules twice advised the noncentered form. A separate check found that it fails too, in
   8 of 8 fits.
-- **Normal(0, 1) priors did not repair the exponentials.** The book's own output for that model shows an R-hat of 1.05
-  and an ESS of 113, which our checks would also fail. The priors keep the rates in a sensible range, and the data still
-  do not separate the two curves.
+- **Normal(0, 1) priors did not repair the exponentials.** All 7 fits that failed with wide priors failed again, and so
+  did the one that had passed. As in the book, the prior applies to both ordered rates. The book's own output for that
+  model shows an R-hat of 1.05 and an ESS of 113, which our checks would also fail. The priors keep the rates in a
+  sensible range, and the data still do not separate the two curves.
 
 ### Is it the misfit or the starting points?
 
@@ -203,8 +225,9 @@ The article fits putts by distance with a model of the golfer's angle and distan
 badly. The article blames misfit, and adds an error term for each distance. The [book of the same name][book] says that
 the chains find several peaks, and starts them near the answer instead.
 
-We changed one thing at a time. *Simulated* data come from the fitted model, with the same distances and numbers of
-putts, so they have no misfit. *Near* starts lie within a factor of 1.6 of a rough guess.
+We changed one thing at a time. There is one published dataset, so the 20 fits in a row for it differ only in the
+sampler's random numbers. *Simulated* data come from the fitted model, with the same distances and numbers of putts, so
+they have no misfit. *Near* starts lie within a factor of 1.6 of a rough guess.
 
 | Data | Starts | Passed |
 | --- | --- | --- |
@@ -218,68 +241,92 @@ putts, so they have no misfit. *Near* starts lie within a factor of 1.6 of a rou
 Both explanations are half right. The fit fails often only when the data do not suit the model *and* the chains start
 far away. Better starts repair the sampling and leave the misfit in place, so a pass here is not the end of the work.
 
-The book also suggests drawing starts from the prior. That did not help much here. The prior allows angle errors near
-1 radian, and the answer is near 0.013.
+The book also suggests drawing starts from the prior. That did not help much here. The prior allows angle errors near 1
+radian, and the answer is near 0.013.
 
-Our fits agree with the published estimates. The binomial model gives an angle error of 0.76 degrees, as in the book. The
-model with the extra error gives 1.02 degrees, a distance error of 0.08 and an extra error of 0.003, as in the article.
+Our fits agree with the published estimates. The binomial model gives an angle error of 0.76 degrees, as in the book.
+The model with the extra error gives 1.02 degrees, a distance error of 0.08 and an extra error of 0.003, as in the
+article.
 
 That extra error has a weakness of its own. If every putt from some distance goes in, the error can shrink toward zero
-without limit, and the density keeps rising. A separate check, not in these files, fitted four simulated datasets of that
-kind. The error fell below 1e-14 in each, and no fit passed. The published data have misses at every distance.
+without limit, and the density keeps rising. A separate check, not in these files, fitted four simulated datasets of
+that kind. The error fell below 1e-14 in each, and no fit passed. The published data have misses at every distance.
 
 ### Which kind of disagreement?
 
 When chains disagree, the present rules say "separate modes" and suggest an order or a sign. That is wrong for a chain
-that is stuck far from the answer. Two numbers separate the cases:
+that is stuck far from the answer. Two numbers help to separate the cases:
 
 - **The gap** between the highest and lowest mean log density of the chains.
-- **The row R-hat**, the largest R-hat over the log likelihoods of the rows. It is near 1 when all chains predict the
-  same data.
+- **The row R-hat**, the largest R-hat over the log likelihoods of the observed rows. It is near 1 when all chains fit
+  the observed rows equally well.
 
-We set the limits before the first run of this experiment, but had already seen the gaps of one planet fit and some
-golf fits. For an R-hat above 1.1, a gap above 20 means *stuck*. If each chain has settled, a row R-hat below 1.05 means
-*same predictions* and a higher one means *two answers*.
+We set the limits before the first run of this experiment, but had already seen the gaps of one planet fit and some golf
+fits. For an R-hat above 1.1, a gap above 20 means *stuck*. If each chain has settled, a row R-hat below 1.05 means
+*rows agree* and a higher one means *rows differ*.
 
 | Fault | Failed | R-hat above 1.1 | Named | Gap in log density | Row R-hat | Passed on simulated data |
 | --- | --- | --- | --- | --- | --- | --- |
-| Mixture with free labels | 8 of 8 | 8 | same predictions 8 | 0.0586 to 0.164 | 1.002 to 1.005 | Not run |
+| Mixture with free labels | 8 of 8 | 8 | rows agree 8 | 0.0586 to 0.164 | 1.002 to 1.005 | Not run |
 | Product whose signs can flip | 8 of 8 | 5 | none 5 | 0.0685 to 0.446 | 1.001 to 1.002 | Not run |
-| Two clusters and a Student t | 8 of 8 | 8 | two answers 8 | 0.4 to 3.87 | 1.529 to 1.739 | 8 of 8 |
+| Two clusters and a Student t | 8 of 8 | 8 | rows differ 8 | 0.4 to 3.87 | 1.529 to 1.739 | 8 of 8 |
 | Planet's orbit | 8 of 8 | 8 | stuck 8 | 360,500 to 401,200 | 2.287 to 3.604 | 0 of 8 |
 | Golf, angle and distance | 6 of 8 | 6 | stuck 6 | 144,900 to 214,000 | 1.593 to 3.046 | 6 of 6 |
 | An effect for each row | 8 of 8 | 6 | stuck 4, none 2 | 15.3 to 40.2 | 1.037 to 1.214 | 0 of 8 |
 | Two values | 8 of 8 | 5 | none 5 | 1.28 to 3.65 | 1.128 to 1.647 | 1 of 8 |
-| Exponentials with close rates | 6 of 8 | 0 | | | | 2 of 6 |
+| A prior with a peak on each side | 6 of 8 | 6 | rows agree 6 | 0.0539 to 0.196 | 1.002 to 1.004 | 0 of 6 |
+| Exponentials with close rates | 7 of 8 | 1 | none 1 | 0.347 | 1.317 | 2 of 7 |
 | Centered groups, weak data | 8 of 8 | 4 | none 4 | 3.59 to 9.83 | 1.053 to 1.186 | 0 of 8 |
 | Year not centered | 8 of 8 | 0 | | | | 0 of 8 |
 | Only a sum matters | 8 of 8 | 0 | | | | 0 of 8 |
 | A predictor separates all outcomes | 8 of 8 | 0 | | | | 0 of 8 |
 
-- **The three kinds separated in all 30 fits of the four cases they were meant for.** The gaps were below 4 for real
-  peaks and above 100,000 for stuck chains.
+In 57 fits the largest R-hat was above 1.1.
+
+| Result | Fits |
+| --- | --- |
+| Named as intended, in the four cases that the check was meant for | 30 of 30 |
+| Called stuck, but the fault was an effect for each row | 4 |
+| Said that the rows agree, which was true but would mislead | 6 |
+| No name | 17 |
+
+- **The four intended cases separated.** The gaps were below 4 for real peaks and above 100,000 for stuck chains.
 - **The limit of 20 is too low.** It called four fits with an effect for each row stuck. Their gaps were 21 to 40. That
   model has 53 parameters, and its log density varies more. We report this and did not move the limit.
+- **Agreement about the observed rows is not agreement about new ones.** A reviewer proposed the case with a prior peak
+  on each side. It has one observation, of zero. Chains near -4 and near 4 fit that row equally well, but expect
+  opposite values for the next one. Fixing the sign would discard a real answer. So *rows agree* justifies an order or a
+  sign only if the model has a known symmetry, or if the chains also agree about new data.
 - **The row R-hat finds the flipped signs that the first rules missed.** It was at most 1.002 in all five fits, although
   their chains had not settled. We saw this only afterwards, so it needs a new test.
 
 ### Does the trouble need the real data?
 
-After a failed fit, take one draw from the chain with the highest log density. Simulate a dataset from it, and fit the
-same model with the same settings and starts. If that fit passes, misfit is part of the cause. If it fails, look at the
-form, the priors or the starts. The last column above shows the result.
+After a failed fit, take the last draw of the chain with the highest log density. Simulate a dataset from it, and fit
+the same model with the same settings and starts. The model suits these data by design.
 
-This fit passed after all 14 failures where the data did not suit the model. It passed after 3 of 62 failures with
-another cause. The check costs one more fit and needs no rule for the kind of model. The golf example gave us the idea,
-so only the 8 failures with two answers are a fair test of the first number.
+If that fit also fails, the model has trouble without any misfit. Look at the form, the priors or the starts. If it
+passes, the failure did not recur. That can point to a misfit, or to a dataset that happens to be easier. The last
+column above shows one test. The table below adds a second, with data drawn from the hierarchy under [Which form suits a
+hierarchy](#which-form-suits-a-hierarchy). The model is right there, so no failure comes from a misfit.
+
+| Failed fits | Passed on simulated data |
+| --- | --- |
+| The data do not suit the model, 14 fits of two models | 14 |
+| Another cause, 69 fits of the faults above | 3 |
+| The model is right, 78 fits of a hierarchy | 19 |
+
+So a pass alone does not show a misfit. In the hierarchy, 17 of the 19 passes came from settings where the same form
+passes for some datasets and fails for others. Use a pass as a reason to check the fit against the data. The golf
+example gave us the idea, so only the 8 failures with two answers are a fair test of the first row.
 
 ### Is a short pilot enough?
 
 The article advises to fit fast and fail fast. A pilot here has 200 warm-up steps and 200 draws for each chain. It
 raises an alarm for any divergence or depth limit hit, or an R-hat above 1.1.
 
-Over all three tables, the pilot raised an alarm for 131 of the 156 full fits that failed, and for 1 of the 308 that
-passed. It named the same causes as the full fit in 125 of the 156. It uses 27% of the steps and draws, and the article
+Over all three tables, the pilot raised an alarm for 132 of the 157 full fits that failed, and for 1 of the 307 that
+passed. It named the same causes as the full fit in 124 of the 157. It uses 27% of the steps and draws, and the article
 notes that bad fits also take the longest.
 
 The pilot missed 25. Ten came from the product of two parameters and seven from the exponentials with close rates. So a
@@ -288,70 +335,102 @@ quiet pilot is a reason to go on, and not a reason to stop checking.
 ## Which form suits a hierarchy
 
 Each of 8 or 30 groups has a mean drawn from a normal distribution with standard deviation 1. Rows have variance 1.
-The *data share* is one minus the variance left in each group effect, divided by the variance between groups. It
-is near 1 when a group's own rows settle its effect.
+*Centered* samples the group means themselves, from a normal distribution around the population mean. *Noncentered*
+samples standard normal values and turns them into group means. The *data share* is one minus the variance left in each
+group effect, divided by the variance between groups. It is near 1 when a group's own rows settle its effect.
 
 This table shows the new datasets, numbered 101 to 106. The [first set](forms-first.csv) looks much the same.
 
 | Groups | Rows per group | Data share | Centered passed | Noncentered passed | Centered ESS / noncentered ESS |
 | --- | --- | --- | --- | --- | --- |
-| 8 | 0.25 | 0.451 | 0 of 6 | 6 of 6 | 0.0487 |
-| 8 | 0.5 | 0.52 | 1 of 6 | 6 of 6 | 0.0817 |
-| 8 | 1 | 0.615 | 1 of 6 | 6 of 6 | 0.289 |
-| 8 | 2 | 0.722 | 1 of 6 | 5 of 6 | 0.425 |
-| 8 | 4 | 0.839 | 2 of 6 | 4 of 6 | 1.97 |
-| 8 | 8 | 0.903 | 5 of 6 | 5 of 6 | 4.73 |
-| 8 | 16 | 0.946 | 6 of 6 | 3 of 6 | 12.6 |
-| 8 | 64 | 0.986 | 6 of 6 | 0 of 6 | 39.7 |
-| 8 | 256 | 0.996 | 6 of 6 | 0 of 6 | 95.7 |
-| 30 | 0.25 | 0.253 | 0 of 6 | 5 of 6 | 0.0464 |
-| 30 | 0.5 | 0.315 | 0 of 6 | 6 of 6 | 0.146 |
-| 30 | 1 | 0.487 | 2 of 6 | 6 of 6 | 0.368 |
-| 30 | 2 | 0.67 | 6 of 6 | 6 of 6 | 1.3 |
-| 30 | 4 | 0.819 | 6 of 6 | 6 of 6 | 2.96 |
-| 30 | 8 | 0.898 | 6 of 6 | 5 of 6 | 8.12 |
-| 30 | 16 | 0.944 | 6 of 6 | 1 of 6 | 19.7 |
-| 30 | 64 | 0.985 | 6 of 6 | 0 of 6 | 78 |
-| 30 | 256 | 0.996 | 6 of 6 | 0 of 6 | 360 |
+| 8 | 0.25 | 0.451 | 0 of 6 | 6 of 6 | 0.0457 |
+| 8 | 0.5 | 0.52 | 1 of 6 | 6 of 6 | 0.111 |
+| 8 | 1 | 0.615 | 1 of 6 | 6 of 6 | 0.261 |
+| 8 | 2 | 0.722 | 1 of 6 | 5 of 6 | 0.792 |
+| 8 | 4 | 0.839 | 2 of 6 | 4 of 6 | 1.51 |
+| 8 | 8 | 0.903 | 5 of 6 | 5 of 6 | 5.22 |
+| 8 | 16 | 0.946 | 6 of 6 | 3 of 6 | 13 |
+| 8 | 64 | 0.986 | 6 of 6 | 0 of 6 | 33.4 |
+| 8 | 256 | 0.996 | 6 of 6 | 0 of 6 | 58 |
+| 30 | 0.25 | 0.253 | 0 of 6 | 5 of 6 | 0.0388 |
+| 30 | 0.5 | 0.315 | 1 of 6 | 6 of 6 | 0.119 |
+| 30 | 1 | 0.487 | 3 of 6 | 6 of 6 | 0.469 |
+| 30 | 2 | 0.67 | 6 of 6 | 6 of 6 | 1.24 |
+| 30 | 4 | 0.819 | 6 of 6 | 6 of 6 | 3.34 |
+| 30 | 8 | 0.898 | 6 of 6 | 5 of 6 | 8.46 |
+| 30 | 16 | 0.944 | 6 of 6 | 1 of 6 | 21.8 |
+| 30 | 64 | 0.985 | 6 of 6 | 0 of 6 | 79.4 |
+| 30 | 256 | 0.996 | 6 of 6 | 0 of 6 | 357 |
 
-A quarter of a row stands for a group mean with variance 4. Suppose a rule centers above a limit on the data share. On
-the first set a limit of 0.7 chose the faster form most often. On the new set:
+A quarter of a row stands for a group mean with variance 4. Suppose a rule samples the group means above a limit on the
+data share. A choice is good only if its fit passes, so the table counts passes first. It compares speed only in the 33
+of 108 pairs where both forms passed. Neither passed in 3 pairs.
 
-| Center above a share of | Faster form chosen | Mean efficiency kept | Lowest efficiency kept |
-| --- | --- | --- | --- |
-| 0, always centered | 67 of 108 | 0.703 | 0.00227 |
-| 0.5 | 89 of 108 | 0.881 | 0.0101 |
-| 0.7 | 100 of 108 | 0.97 | 0.11 |
-| 0.8 | 97 of 108 | 0.958 | 0.11 |
-| 0.9 | 85 of 108 | 0.879 | 0.125 |
-| Never centered | 41 of 108 | 0.492 | 0.00181 |
+| Sample the means above a share of | Chosen form passed | It failed and the other passed | Faster, where both passed | Mean efficiency kept | Lowest |
+| --- | --- | --- | --- | --- | --- |
+| 0, always | 68 of 108 | 37 | 29 of 33 | 0.94 | 0.155 |
+| 0.5 | 87 of 108 | 18 | 31 of 33 | 0.977 | 0.617 |
+| 0.7 | 99 of 108 | 6 | 29 of 33 | 0.982 | 0.783 |
+| 0.8 | 102 of 108 | 3 | 24 of 33 | 0.904 | 0.409 |
+| 0.9 | 104 of 108 | 1 | 14 of 33 | 0.679 | 0.126 |
+| Never | 70 of 108 | 35 | 4 of 33 | 0.408 | 0.0578 |
 
-*Efficiency kept* divides the ESS per gradient of the chosen form by that of the faster one. The rules above used a
-limit of 0.5 and were not changed.
+*Efficiency kept* divides the ESS per gradient of the chosen form by that of the faster one. The two aims favor
+different limits. A limit of 0.9 gave the most fits that passed, on both sets. A limit near 0.7 kept the most efficiency
+where both passed, but chose 6 fits that failed while the other form passed. Three ranges show why:
 
-Both forms have the same posterior. In the 65 pairs where both passed, the gap between their means of `τ` had a root
-mean square of 1.0 standard errors, and the largest was 2.4. Chance predicts about that.
+| Data share | First set: centered passed | Noncentered passed | New set: centered passed | Noncentered passed |
+| --- | --- | --- | --- | --- |
+| Below 0.5 | 0 of 18 | 18 of 18 | 2 of 22 | 21 of 22 |
+| 0.5 to 0.9 | 23 of 46 | 44 of 46 | 22 of 42 | 39 of 42 |
+| Above 0.9 | 44 of 44 | 12 of 44 | 44 of 44 | 10 of 44 |
+
+The ranges were chosen after seeing both sets, so they need a new test. The rules above used a limit of 0.5 and were not
+changed.
+
+Both forms have the same posterior. In the 68 pairs of both sets where both passed, we compared their means of `τ`. The
+gap had a root mean square of 0.89 Monte Carlo standard errors, and the largest was 2.4. Chance predicts about 1. The
+two fits of a pair share the data and not the sampler's random numbers.
 
 ## `GroupEffects`
 
-The library's `GroupEffects` always uses the noncentered form. This test has 30 groups with a random intercept, and
-default settings.
+A group effect can be sampled in three ways, and the choice of words matters here. Call the population intercept β and
+the group scale `τ`.
+
+- **`GroupEffects`** samples standard normal values and multiplies them by `τ`.
+- **Deviations** samples the deviation of each group from β, around zero.
+- **Group means** samples the mean of each group, around β.
+
+This test has 30 groups with a random intercept, and default settings.
 
 | Rows per group | Form | Passed | Steps per draw |
 | --- | --- | --- | --- |
 | 1 | `GroupEffects` | 6 of 6 | 16 |
-| 1 | Centered | 1 of 6 | 18.9 |
+| 1 | Deviations | 1 of 6 | 18.9 |
+| 1 | Group means | 1 of 6 | 18.9 |
 | 4 | `GroupEffects` | 6 of 6 | 14.8 |
-| 4 | Centered | 6 of 6 | 9.55 |
+| 4 | Deviations | 6 of 6 | 14.3 |
+| 4 | Group means | 6 of 6 | 9.55 |
 | 16 | `GroupEffects` | 1 of 6 | 16.1 |
 | 16 | `GroupEffects`, four times longer | 6 of 6 | 15.9 |
-| 16 | Centered | 6 of 6 | 8.85 |
+| 16 | Deviations | 1 of 6 | 15.1 |
+| 16 | Group means | 6 of 6 | 8.85 |
 | 64 | `GroupEffects` | 0 of 6 | 23.8 |
 | 64 | `GroupEffects`, four times longer | 4 of 6 | 23.1 |
-| 64 | Centered | 6 of 6 | 8.5 |
+| 64 | Deviations | 0 of 6 | 21.5 |
+| 64 | Group means | 6 of 6 | 8.5 |
 
-Here the present advice to run longer does help. At 64 rows it costs about 11 times as many gradients after
-warm-up as the centered form, and two of six fits still fail.
+- **Sampling the deviations does not help.** With many rows the data fix each group mean closely, but not how it splits
+  into β and a deviation. So β and all the deviations must move together, which is slow.
+- **The group means need the population coefficient.** `GroupEffects` does not take it today. A fourth form in the
+  [file](library.csv), *group means around beta*, shows that this can work inside a regression. It keeps the intercept
+  of the regression, samples the means around it, and passes each mean minus the intercept as the effect. It passed as
+  many fits as the group means in every row.
+- **Running longer helps, at a cost.** At 64 rows it takes about 11 times as many gradients after warm-up as the group
+  means, and two of six fits still fail.
+
+An earlier version of this page compared `GroupEffects` with the group means and called the second form "centered". It
+then proposed to sample the deviations, which it had not tested. A review found the gap.
 
 ## Search with a useless predictor
 
@@ -376,8 +455,8 @@ tries, the better the winner looks and the worse it is.
 - One author wrote the rules, the code and most faults. That favors the rules.
 - The two new checks came from the published examples, which favors them there.
 - Eight datasets for each case give wide ranges. A count of 8 of 8 allows a true rate as low as 63% (95% exact
-  interval).
-- The models have at most 32 parameters.
+  interval). The published golf fits share one dataset, so their counts show only how the sampler varies.
+- The models are small. The largest has 53 parameters, the one with an effect for each row. No other has more than 32.
 - Two fixes, for the year and for the mixture, also change a prior. They do not show that new coordinates alone suffice.
 
 [article]: https://arxiv.org/abs/2011.01808

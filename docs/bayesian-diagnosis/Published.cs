@@ -112,6 +112,30 @@ internal static class Published
         return m;
     }
 
+    // The book puts the same half-normal prior on both rates and orders them. So the lower rate and the gap get the densities of the two
+    // rates. Neither is a normalized prior alone. Together they are, up to a factor of two, and the draw functions sample that pair.
+    static (Expr Slow, Expr Fast) OrderedRates(Model m, double width)
+    {
+        double Rate(IRandomSource rng) => width * Math.Abs(NormalDistribution.Standard.Sample(rng));
+        double Above(double least, IRandomSource rng)
+        {
+            var rate = Rate(rng);
+            while (rate <= least)
+            {
+                rate = Rate(rng);
+            }
+
+            return rate - least;
+        }
+
+        Expr LogDensity(Expr rate) => 0.5 * Math.Log(2 / Math.PI) - Math.Log(width) - 0.5 / (width * width) * rate * rate;
+        var slow = m.Parameter("b1", new CustomDistribution("Lower rate", DistributionSupport.Positive, [],
+            (x, _) => LogDensity(x), (_, rng) => Math.Min(Rate(rng), Rate(rng))));
+        var gap = m.Parameter("gap", new CustomDistribution("Gap to the higher rate", DistributionSupport.Positive, [slow],
+            (x, inputs) => LogDensity(inputs[0] + x), (inputs, rng) => Above(inputs[0], rng)));
+        return (slow, m.Deterministic("b2", slow + gap));
+    }
+
     // Section 5.9. A sum of two declining exponentials whose rates differ by a factor of 20 or of 2.
     static Model Exponentials(int seed, double fastRate, double priorWidth)
     {
@@ -120,8 +144,7 @@ internal static class Published
         var y = Twin.Or(Fill(1000, i => Math.Log(Math.Exp(-0.1 * x[i]) + 0.8 * Math.Exp(-fastRate * x[i])) + 0.2 * Z(r)));
         var m = new Model();
         var minusX = Expr.Constant(Fill(1000, i => -x[i]));
-        var slow = m.Parameter("b1", new HalfNormal(priorWidth));
-        var fast = m.Deterministic("b2", slow + m.Parameter("gap", new HalfNormal(priorWidth)));
+        var (slow, fast) = OrderedRates(m, priorWidth);
         var curve = m.Parameter("a1", new HalfNormal(priorWidth)) * Exp(slow * minusX) + m.Parameter("a2", new HalfNormal(priorWidth)) * Exp(fast * minusX);
         m.Observe("y", new Normal(Log(curve), m.Parameter("s", new HalfNormal(priorWidth))), y);
         return m;

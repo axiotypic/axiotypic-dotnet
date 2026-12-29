@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Distributions;
 
 namespace DiagnosisTrial;
 
@@ -43,11 +44,23 @@ internal static class Checks
     private const double RowsAgree = 1.05;
 
     private static readonly string[] s_cases = ["two-modes", "sign-flip", "two-answers", "planet", "golf-distance", "golf-angle", "exponentials-close",
-        "two-values", "row-effects", "centered-weak", "off-center", "unidentified", "separation"];
+        "two-values", "row-effects", "centered-weak", "off-center", "unidentified", "separation", "opposite-peaks"];
 
-    // Do the chains disagree about the data, or only about names and signs? Is the trouble still there without misfit?
+    // One observation of zero, and a prior with a peak on each side of it. Both peaks give the observed row the same log likelihood,
+    // and they predict opposite signs for the next one.
+    private static readonly Case s_opposite = new("opposite-peaks", [new("original", seed =>
+    {
+        var peaks = new CustomDistribution("Two peaks", DistributionSupport.Real, [],
+            (x, _) => Functions.LogAddExp(-2 * (x + 4) * (x + 4), -2 * (x - 4) * (x - 4)) - 0.5 * Math.Log(2 * Math.PI),
+            (_, rng) => (NormalDistribution.Standard.Sample(rng) < 0 ? -4 : 4) + 0.5 * NormalDistribution.Standard.Sample(rng));
+        var m = new Model();
+        m.Observe("y", new Normal(m.Parameter("mu", peaks), 2), Twin.Or([0.0]));
+        return m;
+    }, o => o, "y")]);
+
+    // Do the chains disagree about the observed rows? Does the trouble come back with data that the model made?
     internal static string[] Chains(int first, int count) => Trial.Run(
-        from c in (Case[])[.. Case.All, .. Unseen.All, .. Published.All, .. Published.Golf]
+        from c in (Case[])[.. Case.All, .. Unseen.All, .. Published.All, .. Published.Golf, s_opposite]
         where s_cases.Contains(c.Name)
         from seed in Enumerable.Range(first, count)
         select (Case: c, seed), j =>
@@ -56,23 +69,29 @@ internal static class Checks
             var (model, fit) = Fit(v.Build(j.seed), v, j.seed);
             var rhat = Largest(fit);
             var settled = fit.Quantities.Any(q => Signals.Separate(q.Draws(), fit.Chains, fit.Draws));
-            var gap = Gap(fit, out var best);
+            var gap = Gap(fit, out _);
             var rows = model.LogLikelihood(fit, "y");
             var rowRhat = Enumerable.Range(0, rows.Units.Count).Max(i => RankRHat(Row(rows, i), fit.Chains, fit.Draws));
-            var name = rhat < 1.1 ? "none" : gap > LargeGap ? "stuck" : !settled ? "none" : rowRhat < RowsAgree ? "same predictions" : "two answers";
+            var name = rhat < 1.1 ? "none" : gap > LargeGap ? "stuck" : !settled ? "none" : rowRhat < RowsAgree ? "rows agree" : "rows differ";
 
-            // One dataset from the last draw of the chain with the highest density.
             var twin = "NaN,NaN,NaN";
             if (!fit.CheckSampling().Passed && j.Case.Name is not "two-modes" and not "sign-flip")
             {
-                var made = model.Simulate(fit, (ulong)(3000 + j.seed))["y"];
-                var data = Enumerable.Range(0, made.Length).Select(e => made.Draws(e)[(best + 1) * fit.Draws - 1]).ToArray();
-                var (_, again) = Fit(Twin.Build(v.Build, j.seed, data), v, j.seed);
-                twin = $"{(again.CheckSampling().Passed ? 1 : 0)},{F(Largest(again))},{again.Divergences}";
+                twin = Describe(Fit(Twin.Build(v.Build, j.seed, Simulated(model, fit, j.seed)), v, j.seed).Fit);
             }
 
             return $"{j.Case.Name},{j.seed},{(fit.CheckSampling().Passed ? 1 : 0)},{F(rhat)},{(settled ? 1 : 0)},{F(gap)},{F(rowRhat)},{name},{twin}";
         });
+
+    // One dataset from the last draw of the chain with the highest density.
+    internal static double[] Simulated(Model model, Posterior fit, int seed)
+    {
+        _ = Gap(fit, out var best);
+        var made = model.Simulate(fit, (ulong)(3000 + seed))["y"];
+        return [.. Enumerable.Range(0, made.Length).Select(e => made.Draws(e)[(best + 1) * fit.Draws - 1])];
+    }
+
+    internal static string Describe(Posterior fit) => $"{(fit.CheckSampling().Passed ? 1 : 0)},{F(Largest(fit))},{fit.Divergences}";
 
     // The article says that misfit slows the binomial golf model. The book says that the starting points do. Change one at a time.
     internal static string[] Golf(int first, int count) => Trial.Run(

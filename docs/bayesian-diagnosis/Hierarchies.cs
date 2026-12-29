@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian;
@@ -10,17 +9,18 @@ using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace DiagnosisTrial;
 
-/// <summary>The same hierarchical model in two sets of coordinates.</summary>
+/// <summary>The same hierarchical model in different coordinates.</summary>
 internal static class Hierarchies
 {
     internal const string FormsHeader = "groups,rowsPerGroup,seed,form," + Signals.Header + ",scaleMean,scaleError";
+    internal const string RefitsHeader = "groups,rowsPerGroup,seed,form,twinPassed,twinRhat,twinDivergences";
     internal const string LibraryHeader = "rowsPerGroup,seed,form,passed,findings,stepsPerDraw";
 
     private static readonly int[] s_groups = [8, 30];
     private static readonly double[] s_rowsPerGroup = [0.25, 0.5, 1, 2, 4, 8, 16, 64, 256];
     private static readonly bool[] s_centered = [false, true];
     private static readonly int[] s_libraryRows = [1, 4, 16, 64];
-    private static readonly string[] s_forms = ["GroupEffects", "GroupEffects four times longer", "centered"];
+    private static readonly string[] s_forms = ["GroupEffects", "GroupEffects four times longer", "deviations", "group means", "group means around beta"];
 
     // The spread between groups is 1 and each row has variance 1, so n rows give a group mean with variance 1 / n.
     internal static string[] Forms(int first, int count) => Trial.Run(
@@ -30,31 +30,60 @@ internal static class Hierarchies
         from centered in s_centered
         select (groups, rows, seed, centered), j =>
         {
-            var r = new Philox((ulong)(9_000_000 + 1000 * j.seed + j.groups));
-            var y = new double[j.groups];
-            for (var i = 0; i < y.Length; i++)
-            {
-                y[i] = NormalDistribution.Standard.Sample(r) + NormalDistribution.Standard.Sample(r) / Math.Sqrt(j.rows);
-            }
-
-            var m = new Model();
-            var mu = m.Parameter("mu", new Normal(0, 2));
-            var tau = m.Parameter("tau", new HalfNormal(2));
-            var g = new Dimension("group", j.groups);
-            var theta = j.centered ? m.Parameter("theta", new Normal(mu, tau), g)
-                : m.Deterministic("theta", mu + tau * m.Parameter("z", new Normal(0, 1), g));
-            m.Observe("y", new Normal(theta, 1 / Math.Sqrt(j.rows)), y);
-            var options = new NutsOptions((ulong)j.seed) { MaxDegreeOfParallelism = 1 };
+            var y = Data(j.groups, j.rows, j.seed);
+            var m = Groups(y, j.rows, j.centered);
+            var options = Options(j.seed, j.centered);
             var signals = Signals.Measure(m, options, "");
-            var t = m.Sample(options)["tau"].Draws();
-            var mean = t.Average();
-            var ess = ChainDiagnostics.EvaluateRanks(new ReadOnlyTensorSpan<double>(t, [4, t.Length / 4])).BulkEffectiveSampleSize;
-            var error = Math.Sqrt(t.Sum(v => (v - mean) * (v - mean)) / (t.Length - 1) / ess);
+            var tau = m.Sample(options).Summary().Single(s => s.Name == "tau");
             return FormattableString.Invariant(
-                $"{j.groups},{j.rows},{j.seed},{(j.centered ? "centered" : "noncentered")},{signals},{mean:G6},{error:G4}");
+                $"{j.groups},{j.rows},{j.seed},{(j.centered ? "centered" : "noncentered")},{signals},{tau.Mean:G6},{tau.MonteCarloStandardError:G4}");
         });
 
-    // A random intercept through GroupEffects, against the same model with the group means as parameters.
+    // The data come from the model, so no failure here comes from a misfit. Fits each failure again to data simulated from it.
+    internal static string[] Refits(int first, int count) => Trial.Run(
+        from groups in s_groups
+        from rows in s_rowsPerGroup
+        from seed in Enumerable.Range(first, count)
+        from centered in s_centered
+        select (groups, rows, seed, centered), j =>
+        {
+            var m = Groups(Data(j.groups, j.rows, j.seed), j.rows, j.centered);
+            var options = Options(j.seed, j.centered);
+            var fit = m.Sample(options);
+            var twin = fit.CheckSampling().Passed ? "NaN,NaN,NaN"
+                : Checks.Describe(Groups(Checks.Simulated(m, fit, j.seed), j.rows, j.centered).Sample(options));
+            return FormattableString.Invariant($"{j.groups},{j.rows},{j.seed},{(j.centered ? "centered" : "noncentered")},{twin}");
+        });
+
+    // The two forms share a dataset and not the sampler's random numbers, so their Monte Carlo errors are independent.
+    private static NutsOptions Options(int seed, bool centered) => new((ulong)(seed + (centered ? 500_000 : 0))) { MaxDegreeOfParallelism = 1 };
+
+    private static double[] Data(int groups, double rows, int seed)
+    {
+        var r = new Philox((ulong)(9_000_000 + 1000 * seed + groups));
+        var y = new double[groups];
+        for (var i = 0; i < y.Length; i++)
+        {
+            y[i] = NormalDistribution.Standard.Sample(r) + NormalDistribution.Standard.Sample(r) / Math.Sqrt(rows);
+        }
+
+        return y;
+    }
+
+    private static Model Groups(double[] y, double rows, bool centered)
+    {
+        var m = new Model();
+        var mu = m.Parameter("mu", new Normal(0, 2));
+        var tau = m.Parameter("tau", new HalfNormal(2));
+        var g = new Dimension("group", y.Length);
+        var theta = centered ? m.Parameter("theta", new Normal(mu, tau), g)
+            : m.Deterministic("theta", mu + tau * m.Parameter("z", new Normal(0, 1), g));
+        m.Observe("y", new Normal(theta, 1 / Math.Sqrt(rows)), y);
+        return m;
+    }
+
+    // A random intercept through GroupEffects, against the same model with the deviations or the group means as parameters.
+    // The last form keeps the intercept of the regression. Its effect is a sampled group mean minus that intercept.
     internal static string[] Library(int first, int count) => Trial.Run(
         from rows in s_libraryRows
         from seed in Enumerable.Range(first, count)
@@ -68,11 +97,22 @@ internal static class Hierarchies
             int[] id = [.. Enumerable.Range(0, Groups * j.rows).Select(i => i % Groups)];
             double[] y = [.. id.Select(g => truth[g] + NormalDistribution.Standard.Sample(r))];
             var m = new Model();
-            if (j.form == "centered")
+            var groups = new Dimension("group", Groups);
+            if (j.form is "deviations" or "group means")
             {
                 var mean = m.Parameter("mu", new Normal(0, 5));
                 var tau = m.Parameter("tau", new HalfNormal(2));
-                m.Observe("y", new Normal(m.Parameter("theta", new Normal(mean, tau), new Dimension("group", Groups))[id], 1), y);
+                m.Observe("y", new Normal(j.form == "deviations" ? mean + m.Parameter("u", new Normal(0, tau), groups)[id]
+                    : m.Parameter("theta", new Normal(mean, tau), groups)[id], 1), y);
+            }
+            else if (j.form == "group means around beta")
+            {
+                var spec = Gaussian(Series.Create(y, name: "y")).On(Intercept);
+                var beta = m.Coefficients("beta", spec.Design.Schema, new Normal(0, 5));
+                var intercept = beta.Values[0];
+                var tau = m.Parameter("tau", new HalfNormal(2));
+                var effect = m.Deterministic("effect", m.Parameter("theta", new Normal(intercept, tau), groups) - intercept);
+                m.Observe("y", spec, beta, standardDeviation: 1, additionalPredictor: effect[id]);
             }
             else
             {

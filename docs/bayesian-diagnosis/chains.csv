@@ -31,14 +31,14 @@ separation,205,0,1.021,0,0.4924,1.024,none,0,1.021,114
 separation,206,0,1.032,0,1.627,1.03,none,0,1.032,214
 separation,207,0,1.014,0,0.4726,1.011,none,0,1.014,679
 separation,208,0,1.031,0,1.573,1.033,none,0,1.031,410
-two-modes,201,0,1.736,1,0.1641,1.002,same predictions,NaN,NaN,NaN
-two-modes,202,0,1.531,1,0.09696,1.005,same predictions,NaN,NaN,NaN
-two-modes,203,0,1.531,1,0.05856,1.002,same predictions,NaN,NaN,NaN
-two-modes,204,0,1.734,1,0.07649,1.002,same predictions,NaN,NaN,NaN
-two-modes,205,0,1.529,1,0.1281,1.002,same predictions,NaN,NaN,NaN
-two-modes,206,0,1.529,1,0.1125,1.003,same predictions,NaN,NaN,NaN
-two-modes,207,0,1.53,1,0.1221,1.003,same predictions,NaN,NaN,NaN
-two-modes,208,0,1.735,1,0.1241,1.003,same predictions,NaN,NaN,NaN
+two-modes,201,0,1.736,1,0.1641,1.002,rows agree,NaN,NaN,NaN
+two-modes,202,0,1.531,1,0.09696,1.005,rows agree,NaN,NaN,NaN
+two-modes,203,0,1.531,1,0.05856,1.002,rows agree,NaN,NaN,NaN
+two-modes,204,0,1.734,1,0.07649,1.002,rows agree,NaN,NaN,NaN
+two-modes,205,0,1.529,1,0.1281,1.002,rows agree,NaN,NaN,NaN
+two-modes,206,0,1.529,1,0.1125,1.003,rows agree,NaN,NaN,NaN
+two-modes,207,0,1.53,1,0.1221,1.003,rows agree,NaN,NaN,NaN
+two-modes,208,0,1.735,1,0.1241,1.003,rows agree,NaN,NaN,NaN
 sign-flip,201,0,1.024,0,0.2035,1.002,none,NaN,NaN,NaN
 sign-flip,202,0,1.008,0,0.164,1.002,none,NaN,NaN,NaN
 sign-flip,203,0,1.74,0,0.06854,1.002,none,NaN,NaN,NaN
@@ -63,14 +63,14 @@ planet,205,0,3.035,0,3.811E+05,3.405,stuck,0,3.026,0
 planet,206,0,2.527,1,4.012E+05,2.933,stuck,0,3.023,0
 planet,207,0,1.872,1,3.754E+05,2.287,stuck,0,1.873,0
 planet,208,0,2.215,1,3.673E+05,2.73,stuck,0,2.245,0
-exponentials-close,201,0,1.013,0,0.3915,1.004,none,0,1.007,3
-exponentials-close,202,0,1.021,0,0.2887,1.012,none,1,1.006,0
-exponentials-close,203,0,1.005,0,0.2051,1.005,none,1,1.004,0
-exponentials-close,204,0,1.003,0,0.05473,1.004,none,0,1.008,3
-exponentials-close,205,1,1.01,0,0.3813,1.004,none,NaN,NaN,NaN
-exponentials-close,206,1,1.007,0,0.236,1.006,none,NaN,NaN,NaN
-exponentials-close,207,0,1.004,0,0.3554,1.005,none,0,1.004,2
-exponentials-close,208,0,1.015,0,0.1521,1.007,none,0,1.007,2
+exponentials-close,201,0,1.025,0,0.3526,1.01,none,1,1.002,0
+exponentials-close,202,0,1.457,0,0.3475,1.317,none,0,1.006,2
+exponentials-close,203,0,1.003,0,0.3039,1.004,none,0,1.003,1
+exponentials-close,204,0,1.014,0,0.3864,1.005,none,0,1.006,1
+exponentials-close,205,0,1.007,0,0.2848,1.006,none,0,1.048,47
+exponentials-close,206,1,1.005,0,0.2667,1.005,none,NaN,NaN,NaN
+exponentials-close,207,0,1.003,0,0.1947,1.003,none,1,1.006,0
+exponentials-close,208,0,1.006,0,0.4665,1.004,none,0,1.004,4
 two-values,201,0,1.171,0,2.119,1.17,none,0,1.014,108
 two-values,202,0,1.137,0,1.461,1.128,none,1,1.005,0
 two-values,203,0,1.132,0,1.725,1.135,none,0,1.046,82
@@ -87,14 +87,14 @@ row-effects,205,0,1.119,0,16.51,1.069,none,0,1.034,0
 row-effects,206,0,1.233,0,40.23,1.214,stuck,0,1.155,0
 row-effects,207,0,1.11,0,28.71,1.044,stuck,0,1.392,1
 row-effects,208,0,1.13,0,21.01,1.117,stuck,0,1.142,1
-two-answers,201,0,1.737,1,1.705,1.739,two answers,1,1,0
-two-answers,202,0,1.529,1,2.458,1.529,two answers,1,1.002,0
-two-answers,203,0,1.531,1,1.165,1.533,two answers,1,1.003,0
-two-answers,204,0,1.534,1,0.3998,1.535,two answers,1,1.004,0
-two-answers,205,0,1.734,1,3.87,1.735,two answers,1,1.001,0
-two-answers,206,0,1.532,1,0.7529,1.532,two answers,1,1.004,0
-two-answers,207,0,1.736,1,3.717,1.736,two answers,1,1.002,0
-two-answers,208,0,1.528,1,1.133,1.532,two answers,1,1.005,0
+two-answers,201,0,1.737,1,1.705,1.739,rows differ,1,1,0
+two-answers,202,0,1.529,1,2.458,1.529,rows differ,1,1.002,0
+two-answers,203,0,1.531,1,1.165,1.533,rows differ,1,1.003,0
+two-answers,204,0,1.534,1,0.3998,1.535,rows differ,1,1.004,0
+two-answers,205,0,1.734,1,3.87,1.735,rows differ,1,1.001,0
+two-answers,206,0,1.532,1,0.7529,1.532,rows differ,1,1.004,0
+two-answers,207,0,1.736,1,3.717,1.736,rows differ,1,1.002,0
+two-answers,208,0,1.528,1,1.133,1.532,rows differ,1,1.005,0
 golf-distance,201,0,2.822,0,2.137E+05,2.846,stuck,1,1.004,0
 golf-distance,202,0,1.6,0,1.802E+05,1.6,stuck,1,1.005,0
 golf-distance,203,0,1.612,0,2.067E+05,1.6,stuck,1,1.002,0
@@ -103,3 +103,11 @@ golf-distance,205,0,1.596,0,2.14E+05,1.593,stuck,1,1.004,0
 golf-distance,206,0,1.608,0,1.449E+05,1.611,stuck,1,1.002,0
 golf-distance,207,1,1.005,0,0.1138,1.005,none,NaN,NaN,NaN
 golf-distance,208,1,1.003,0,0.09245,1.002,none,NaN,NaN,NaN
+opposite-peaks,201,0,1.735,1,0.09101,1.004,rows agree,0,1.532,0
+opposite-peaks,202,0,1.734,1,0.1963,1.004,rows agree,0,1.734,0
+opposite-peaks,203,1,1.001,0,0.06687,1.001,none,NaN,NaN,NaN
+opposite-peaks,204,0,1.528,1,0.1421,1.002,rows agree,0,1.737,0
+opposite-peaks,205,0,1.739,1,0.1082,1.004,rows agree,0,1.74,0
+opposite-peaks,206,0,1.737,1,0.05387,1.002,rows agree,0,1.735,0
+opposite-peaks,207,1,1.002,0,0.07472,1.002,none,NaN,NaN,NaN
+opposite-peaks,208,0,1.53,1,0.1199,1.003,rows agree,0,1.529,0
