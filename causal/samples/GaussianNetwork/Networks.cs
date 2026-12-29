@@ -24,9 +24,10 @@ internal sealed class Network
     // The equations declare the arrows too, so the graph and the numbers cannot disagree.
     public Network(params Equation[] equations)
     {
-        _equations = equations;
+        // A caller can reuse both arrays. The numbers must keep matching the arrows after the build.
+        _equations = Array.ConvertAll(equations, equation => equation with { Terms = [.. equation.Terms] });
         var builder = new DagBuilder();
-        foreach (var equation in equations)
+        foreach (var equation in _equations)
         {
             var variable = builder.Observed(equation.Name);
             foreach (var (parent, _) in equation.Terms)
@@ -89,8 +90,16 @@ internal sealed class Network
     }
 
     /// <summary>Sets a variable by intervention. Its arrows from parents and its error no longer apply.</summary>
-    public Network Set(string name, double value) => new(Array.ConvertAll(_equations, equation =>
-        equation.Name == name ? new Equation(name, value) { Variance = 0 } : equation));
+    public Network Set(string name, double value)
+    {
+        if (!_variables.ContainsKey(name))
+        {
+            throw new ArgumentException("The network has no such variable.", nameof(name));
+        }
+
+        return new(Array.ConvertAll(_equations, equation =>
+            equation.Name == name ? new Equation(name, value) { Variance = 0 } : equation));
+    }
 
     /// <summary>Draws every variable after its parents. The result has one array per variable.</summary>
     public double[][] Draw(int count, int seed)
@@ -98,15 +107,19 @@ internal sealed class Network
         var random = new Philox(seed);
         var names = Array.ConvertAll(_equations, equation => equation.Name);
         var draws = Array.ConvertAll(_equations, _ => new double[count]);
+        // Resolve the parent names once, in the same order as the equations.
+        var steps = Array.ConvertAll(_equations, equation => (
+            equation.Intercept, Scale: Math.Sqrt(equation.Variance),
+            Terms: Array.ConvertAll(equation.Terms, term => (draws[Array.IndexOf(names, term.Parent)], term.Slope))));
         for (var i = 0; i < count; i++)
         {
             for (var j = 0; j < draws.Length; j++)
             {
-                var equation = _equations[j];
-                var value = equation.Intercept + Math.Sqrt(equation.Variance) * NormalDistribution.Standard.Sample(random);
-                foreach (var (parent, slope) in equation.Terms)
+                var (intercept, scale, terms) = steps[j];
+                var value = intercept + scale * NormalDistribution.Standard.Sample(random);
+                foreach (var (parent, slope) in terms)
                 {
-                    value += slope * draws[Array.IndexOf(names, parent)][i];
+                    value += slope * parent[i];
                 }
 
                 draws[j][i] = value;

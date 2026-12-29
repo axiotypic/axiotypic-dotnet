@@ -57,7 +57,8 @@ Set X to 3             5             10
 
 X has mean 1, so observing 3 suggests that M is high too. The estimate of Y rises by 6/5 for each unit of X, from 5 to
 7.4. When we set X to 3 ourselves, its value no longer depends on M. We learn nothing about M or Y. `Set` removes the
-arrow from M to X and the error of X, and keeps every other equation.
+arrow from M to X and the error of X, and keeps every other equation. Both samples reject an unknown variable name.
+Names are case sensitive.
 
 In the chain X has no parents, so observing it and setting it give the same answer.
 
@@ -80,8 +81,10 @@ amount of data can tell the two networks apart. The direction of the arrows has 
 | Condition on a variable | Subtract what it explains from the covariance | Invert a block of the precision matrix |
 | Recover the equations | Solve one regression at a time | Read them all from one Cholesky factor |
 
-Both files also have `Observe`, which calls `GaussianConditioning.Joint` from `Axiotypic.Numerics` and takes several
-observations at once. Use the library in your own work. Its [guide](../../../numerics/Gaussian-conditioning.md) explains
+The examples of conditioning start with a nonsingular covariance. An intervention fixes a variable, so the full
+covariance after an intervention is singular. To condition on other variables, leave the fixed one out of the
+observations. The C# `Observe` and F# `observe` functions call `GaussianConditioning.Joint` from `Axiotypic.Numerics`
+and take several observations at once. Its [guide](../../../numerics/Gaussian-conditioning.md) explains
 the inputs and what to do when it cannot give an answer.
 
 The [C# tests](../../test/Axiotypic.Causal.Tests/GaussianNetworkTests.cs) and

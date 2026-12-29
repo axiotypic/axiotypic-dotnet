@@ -85,6 +85,9 @@ let joint equations =
 
 /// Sets a variable by intervention. Its arrows from parents and its error no longer apply.
 let set name value equations =
+    if not (equations |> List.exists (fun other -> other.Name = name)) then
+        invalidArg (nameof name) "The network has no such variable."
+
     equations
     |> List.map (fun other -> if other.Name = name then { equation name value [] with Variance = 0. } else other)
 
