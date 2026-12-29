@@ -223,6 +223,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var emitImplicitDowncast = true;
         var emitAsciiStringConversion = false;
         var rejectDefault = false;
+        var tryFormatDefault = false;
         var jsonForm = JsonForm.None;
 
         foreach (var namedArg in primaryAttribute.NamedArguments)
@@ -240,6 +241,9 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                     break;
                 case "RejectDefault" when namedArg.Value.Value is bool reject:
                     rejectDefault = reject;
+                    break;
+                case "TryFormatDefault" when namedArg.Value.Value is bool formatDefault:
+                    tryFormatDefault = formatDefault;
                     break;
                 case "Json" when namedArg.Value.Value is int json:
                     jsonForm = (JsonForm)json;
@@ -418,6 +422,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.EmitImplicitConversionToContainedTypeMethod = emitImplicitDowncast;
         spec.EmitAsciiStringConversion = emitAsciiStringConversion;
         spec.RejectDefault = rejectDefault;
+        spec.TryFormatDefault = tryFormatDefault;
         // C# cannot overload on ref versus out, return type or static versus instance.
         spec.EmitTryGetValue = rejectDefault && namedTypeSymbol.Name != "TryGetValue"
             && !namedTypeSymbol.GetMembers("TryGetValue").Any(member => member is not IMethodSymbol method
