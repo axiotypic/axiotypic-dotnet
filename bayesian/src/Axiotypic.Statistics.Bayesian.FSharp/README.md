@@ -205,6 +205,32 @@ let counts =
     }
 ```
 
+### Repeat a declaration and use the results after the fit
+
+Use `for` inside `bayes` to repeat a body that returns nothing. End the body with `do!` or `return ()`. Use
+`Step.traverse` to run a component for each item and get an array of the results. Both run the items in order, so the
+model is the same as one written out in full.
+
+```fsharp
+let struct (model, (usual, noise)) =
+    bayes {
+        let! usual = parameter "usual" (normal 0. 2.)
+        let! noise = parameter "noise" (halfNormal 1.)
+        let! shifts = Step.traverse (fun name -> parameter name (normal 0. 1.)) [ "left"; "right" ]
+        for i, observed in [ 0, [| 0.3; 0.1 |]; 1, [| -0.4; 0.2 |] ] do
+            do! observeValues $"sensor {i}" (normal (usual + shifts[i]) noise) observed
+        return usual, noise
+    }
+    |> buildWith
+
+let fit = model.Sample(NutsOptions 7UL)
+model.Outcome("usual reading", normal usual noise, 1)
+let expected = model.PredictExpectedResponse(fit).["usual reading"].Draws()
+```
+
+`build` takes a program that returns nothing. `buildWith` also returns the result of the program. Here that is two
+expressions, which `Outcome` uses after the fit. See an [example in both languages][loops].
+
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The built-in distributions are `Normal`, `HalfNormal`,
@@ -229,14 +255,34 @@ shows the group keys. See [Name the elements in a summary][core-names].
   `ArgumentException`. Group keys count as names. To change the order, look up the elements in the new order, as in
   `level[order]`. `coefficients` pairs inputs with the columns by position and compares no names. See
   [Pair the inputs of a distribution][core-pairs].
-- A `DistributionInput` is a number or an expression. Use `Normal(0., scale)` or `Normal(mean, 1.)` directly.
-  For arithmetic or an overloaded method, bind the result first. For example, use `let mean = a + b` followed by
-  `Normal(mean, 1.)`. F# can otherwise try to resolve the calculation as a `DistributionInput`.
-  With `let spread scale = HalfNormal scale`, F# infers `DistributionInput` and warns at `spread 1.` (FS3391).
-  Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
 - A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+
+### Use arithmetic in a distribution
+
+The distributions that take floats or expressions also have functions with lowercase names, such as `normal`,
+`halfNormal` and `poisson`. Each argument can be a float, an expression or a calculation, in any mix.
+
+```fsharp
+let line (x: float array) (y: float array) =
+    bayes {
+        let! a = parameter "a" (normal 0. 1.)
+        let! b = parameter "b" (normal 0. 1.)
+        let! sd = parameter "sd" (halfNormal 1.)
+        do! observeValues "y" (normal (a + b * x) (2. * sd)) y
+    }
+```
+
+- The constructors take a float or an expression, as in `Normal(mean, 1.)`, but not a calculation. `Normal(a + b, 1.)`
+  does not compile, because F# looks for an addition that returns a `DistributionInput`.
+- Write a whole number as a float, `0.` and not `0`.
+- To pass a calculation to another method that takes a `DistributionInput`, convert it, as in
+  `Beta.FromMeanAndConcentration(DistributionInput.FromExpr(a / b), 8.)`.
+- A helper such as `let spread scale = halfNormal scale` takes either floats or expressions, whichever its first call
+  uses. Write `let inline spread scale = halfNormal scale` to accept both.
+- A parameter that you name `beta` or `gamma` hides the function of that name for the rest of the block. Write
+  `ModelDistributions.beta 2. 8.` to reach it.
 
 ## Define a distribution
 
@@ -325,7 +371,8 @@ The core README explains the [limits at 0 and 1][core-probability].
 The [formula factories][modeling] `Formula` and `SeriesFormula` also have a `Binomial` and a `Poisson`, which make a
 response from counts. F# uses the ones that you open last:
 
-- If you open the factory last, write `new Binomial(p)` or `new Poisson(rate)` for the distribution.
+- If you open the factory last, write `binomial p` or `poisson rate` for the distribution. `new Binomial(p)` and
+  `new Poisson(rate)` also work.
 - If you open `Axiotypic.Statistics.Bayesian` last, write `SeriesFormula.Binomial(successes, trials)` or
   `SeriesFormula.Poisson(counts)` for the response.
 
@@ -339,8 +386,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        let rate = background + gain * strength
-        do! observeCounts "events" (Poisson rate) counts
+        do! observeCounts "events" (poisson (background + gain * strength)) counts
     }
 ```
 
@@ -383,8 +429,7 @@ open Axiotypic.Statistics.GaussianProcesses
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
 let curve =
     bayes {
-        let logLength = log 4.
-        let! length = parameter "length" (LogNormal(logLength, 0.25))
+        let! length = parameter "length" (logNormal (log 4.) 0.25)
         let! sd = parameter "sd" (HalfNormal 1.)
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
@@ -421,6 +466,23 @@ name the type `RealDistribution array`, as above. An array written inside a call
 For Gaussian responses bind an observation scale with `parameter` and call
 `observeGaussianMixed "y" spec beta sd [| school |]`. For a hand-built contribution, use a population-only specification
 and `observeWithEffects` or `observeGaussianWithEffects`. The core adds any fixed offset once.
+
+To use group effects and your own contribution together, call `observeWith` with an `ObservationOptions` record. It also
+holds the standard deviation of a Gaussian response.
+
+```fsharp
+let schoolsWithDose (spec: RegressionSpec) (dose: float array) =
+    bayes {
+        let! coefficients = coefficients "beta" spec.Design.Schema (normal 0. 1.)
+        let! slope = parameter "dose" (normal 0. 1.)
+        let! school = groupEffects "school" spec.Varying[0] (GaussianGroupPrior.Diagonal(halfNormal 1.))
+        let options =
+            { ObservationOptions.Default with
+                AdditionalPredictor = Some(slope * dose)
+                Varying = [| school |] }
+        do! observeWith "y" spec coefficients options
+    }
+```
 
 See the [full school example][schools], [public signatures][signatures] and [executable checks][tests]. Use
 `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
@@ -625,6 +687,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-rate
 [core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#predict-and-update-from-a-fitted-curve
 [core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#choose-the-interval-and-the-number-of-functions
+[loops]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-fsharp-api.md#loop-over-predictors-and-predict-after-the-fit
 [schools]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-fsharp-api.md
 [signatures]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Bayes.fsi
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs

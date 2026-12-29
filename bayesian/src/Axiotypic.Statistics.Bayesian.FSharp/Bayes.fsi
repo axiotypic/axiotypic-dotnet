@@ -19,6 +19,8 @@ module Step =
     val ofFunc: componentFn: Func<ModelScope, 'T> -> Step<'T>
     /// Expose a component which a caller can invoke in its own scope.
     val toFunc: step: Step<'T> -> Func<ModelScope, 'T>
+    /// Declare a component for each item, in order, and return the results in that order. Copies the items.
+    val traverse: declare: ('T -> Step<'U>) -> items: 'T seq -> Step<'U array>
 
 /// Sequential construction of a graph. Each bind evaluates its declaration once.
 [<Sealed>]
@@ -29,6 +31,23 @@ type BayesBuilder =
     member Zero: unit -> Step<unit>
     member Delay: (unit -> Step<'T>) -> Step<'T>
     member Combine: Step<unit> * Step<'T> -> Step<'T>
+    /// Run the body for each item, in order. Use Step.traverse to keep the results.
+    member For: items: 'T seq * body: ('T -> Step<unit>) -> Step<unit>
+
+/// Options for the likelihood of a regression. The observation step copies the array when created.
+[<NoEquality; NoComparison>]
+type ObservationOptions =
+    {
+        /// The standard deviation of a Gaussian response. Counts have none.
+        StandardDeviation: Expr option
+        /// Deviations of your own to add to the linear predictor, one for all rows or one for each.
+        AdditionalPredictor: Expr option
+        /// One group effect for each varying block of the specification, in the same order.
+        Varying: GroupEffect array
+    }
+
+    /// No Gaussian scale, extra predictor or group effects.
+    static member Default: ObservationOptions
 
 /// Options for one set of regression prediction rows. The outcome step copies the arrays when created.
 [<NoEquality; NoComparison>]
@@ -51,6 +70,8 @@ module ModelProgram =
     val bayes: BayesBuilder
     /// Construct a fresh graph and run a complete program at its root.
     val build: program: Step<unit> -> Model
+    /// Construct a fresh graph and return it with the result of the program, such as expressions for a later prediction.
+    val buildWith: program: Step<'T> -> struct (Model * 'T)
     /// Qualify a component's declarations with one name segment.
     val scope: name: string -> program: Step<'T> -> Step<'T>
 
@@ -143,6 +164,11 @@ module ModelProgram =
         sd: Expr ->
         varying: GroupEffect array ->
             Step<unit>
+
+    /// Register the likelihood of a regression with any of the options together. A Gaussian response needs a standard
+    /// deviation, and a specification with varying blocks needs its group effects.
+    val observeWith:
+        name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> options: ObservationOptions -> Step<unit>
 
     /// Predict continuous values without adding observations.
     val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
