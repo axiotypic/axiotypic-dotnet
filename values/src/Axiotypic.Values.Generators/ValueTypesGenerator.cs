@@ -145,7 +145,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
             syntax, type, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null, out var diagnostic, ct);
-        if (spec is AddableValueTypeSpec { SupportsUnaryNegation: false }
+        if (spec is AddableValueTypeSpec && IsUnsigned(valueInterface.TypeArguments[1])
             && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
         {
             diagnostic ??= EquatableDiagnostic.Create(Diagnostics.UnsupportedNegation, syntax.Identifier.GetLocation(), type.Name);
@@ -344,12 +344,6 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
 
         ct.ThrowIfCancellationRequested();
 
-        // The unsigned types implement negation, but its result is not a negative number.
-        var supportsUnaryNegation = containedTypeSymbol.SpecialType is not (SpecialType.System_Byte
-            or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64
-            or SpecialType.System_UIntPtr or SpecialType.System_Char)
-            && containedTypeFullName is not "global::System.UInt128";
-
         ValueTypeSpec spec = valueTypeKind switch
         {
             ValueTypeKind.Equatable => new EquatableValueTypeSpec(),
@@ -360,12 +354,10 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             ValueTypeKind.Addable => new AddableValueTypeSpec
             {
                 CompareToMethod = compareToMethod,
-                SupportsUnaryNegation = supportsUnaryNegation,
             },
             ValueTypeKind.Divisible => new DivisibleValueTypeSpec
             {
                 CompareToMethod = compareToMethod,
-                SupportsUnaryNegation = supportsUnaryNegation,
                 UseGenericMultiply = UseGenericOperator(containedTypeSymbol, "Multiply"),
                 // sbyte and short have no checked division of their own, so generic math would wrap MinValue / -1.
                 UseGenericDivision = containedTypeSymbol.SpecialType is not (SpecialType.System_SByte or SpecialType.System_Int16)
@@ -590,6 +582,13 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         }
 
         return hint.Append('_').Append(HintDigest.Compute(identity.ToString())).Append(".g.cs").ToString();
+    }
+
+    private static bool IsUnsigned(ITypeSymbol type)
+    {
+        return type.SpecialType is SpecialType.System_Byte or SpecialType.System_UInt16 or SpecialType.System_UInt32
+            or SpecialType.System_UInt64 or SpecialType.System_UIntPtr or SpecialType.System_Char
+            || type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) is "global::System.UInt128";
     }
 
     private static bool UseGenericOperator(ITypeSymbol type, string name)
