@@ -97,6 +97,35 @@ public sealed class RefitCancellationTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AStopInsideARefitToBlocksStartsNoOtherRefit(int workers)
+    {
+        var fit = FitExamples.All["binomial offset"]();
+        var months = CosineErrorTests.Months(fit.ObservationCount);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        // Hold each first trial until all workers are inside a refit.
+        using var ready = new Barrier(workers, _ => stop.Cancel());
+        var trials = 0;
+        void Start(FitTrial trial)
+        {
+            Interlocked.Increment(ref trials);
+            Assert.True(ready.SignalAndWait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        }
+
+        var error = Assert.Throws<OperationCanceledException>(() => BlockBootstrap.ConfidenceIntervalsCore(
+            fit, months, 2, 16, 55, null, 0.95, BootstrapIntervalMethod.Percentile, AlternativeHypothesis.TwoSided,
+            workers, stop.Token, Start));
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.Equal(workers, trials);
+
+        var canceled = new CancellationToken(canceled: true);
+        var before = Assert.Throws<OperationCanceledException>(
+            () => BlockBootstrap.ConfidenceIntervals(fit, months, 2, 16, 55, cancellationToken: canceled));
+        Assert.Equal(canceled, before.CancellationToken);
+    }
+
+    [Theory]
     [InlineData(65_536, 256, 1)]
     [InlineData(1_024, 2, 2)]
     [InlineData(1_024, 1_024, 1)]
@@ -190,6 +219,9 @@ public sealed class RefitCancellationTests
         Assert.Throws<InsufficientMemoryException>(() => PairsBootstrap.ConfidenceIntervalsCore(
             full, 16, 14, null, 0.95, BootstrapIntervalMethod.Percentile, AlternativeHypothesis.TwoSided, workers, null,
             token, _ => Fail()));
+        Assert.Throws<InsufficientMemoryException>(() => BlockBootstrap.ConfidenceIntervalsCore(
+            full, CosineErrorTests.Months(6), 2, 16, 14, null, 0.95, BootstrapIntervalMethod.Percentile,
+            AlternativeHypothesis.TwoSided, workers, token, _ => Fail()));
 
         var values = new RegressionSpec(design, Response.Gaussian([1, 2, 3, 4, 5, 6]), Link.Identity);
         var line = GeneralizedLinearModel.FitGaussian(values.Without(design.Schema.Term("x"))).GetFitOrThrow();

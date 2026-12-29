@@ -48,7 +48,8 @@ public sealed class PairsBootstrap
 
     /// <summary>Refits the sampled rows once for all coefficients or for the supplied contrast rows.</summary>
     /// <remarks>
-    /// Keeps training transformations and levels fixed. Use only with independent sampling units.
+    /// Keeps training transformations and levels fixed. Use only with independent sampling units. Use
+    /// <see cref="BlockBootstrap"/> if nearby rows depend on each other.
     /// Cancellation applies to both resampled and delete-one fits. The method waits for the workers to stop before it throws.
     /// A failed bootstrap replicate gives NaN limits and standard errors. A failed delete-one refit
     /// invalidates the BCa limits. See section 3.5 of
@@ -151,6 +152,20 @@ public sealed class PairsBootstrap
                 Refit(spec, indices, contrast, restore, estimates, capture, omitted, cancellation, deleteOne: true);
         }, finish: null, progress: null, cancellationToken);
 
+        var intervals = GetIntervals(fit, contrast, labels, estimates, original, samples, sampleDifferences, jackknife,
+            jackknifeDifferences, level, method, alternative, cancellation);
+        cancellation.Check();
+        return new PairsBootstrap(seed, labels, intervals, samples, jackknife) { Refits = capture };
+    }
+
+    /// <summary>Finds the intervals, and refuses one that rounding could change. The delete-one refits are empty unless the
+    /// method is BCa.</summary>
+    internal static BootstrapResult[] GetIntervals(RegressionFit fit, Contrast? contrast, IReadOnlyList<string> labels,
+        double[] estimates, Differences original, PairsBootstrapReplicate[] samples, Differences?[] sampleDifferences,
+        PairsBootstrapReplicate[] jackknife, Differences?[] jackknifeDifferences, double level,
+        BootstrapIntervalMethod method, AlternativeHypothesis alternative, FitCancellation cancellation)
+    {
+        var bca = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
         var intervals = new BootstrapResult[estimates.Length];
         var column = new double[samples.Length];
         var deleted = new double[jackknife.Length];
@@ -249,8 +264,7 @@ public sealed class PairsBootstrap
             ReplaceColumn(jackknife, j, deletedDifferences, origin);
         }
 
-        cancellation.Check();
-        return new PairsBootstrap(seed, labels, intervals, samples, jackknife) { Refits = capture };
+        return intervals;
     }
 
     private static void CopyColumn(PairsBootstrapReplicate[] samples, int j, Span<double> destination)
@@ -282,10 +296,10 @@ public sealed class PairsBootstrap
         }
     }
 
-    private static double[] Evaluate(CoefficientVector coefficients, Contrast? contrast) =>
+    internal static double[] Evaluate(CoefficientVector coefficients, Contrast? contrast) =>
         contrast is null ? coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(coefficients);
 
-    private static Differences GetDifferences(RegressionFit fit, RegressionSpec spec, Contrast? contrast, bool restore,
+    internal static Differences GetDifferences(RegressionFit fit, RegressionSpec spec, Contrast? contrast, bool restore,
         double[] origins, FitCancellation cancellation)
     {
         // If the columns nearly depend on each other, a fit can need the correction although one number for each coefficient has
@@ -387,7 +401,7 @@ public sealed class PairsBootstrap
             a.Equals(b) || Math.Abs(a - b) <= RegressionFit.LargestMovement * accurate.StandardError + allowance;
     }
 
-    private static (PairsBootstrapReplicate Replicate, Differences? Differences) Refit(RegressionSpec spec,
+    internal static (PairsBootstrapReplicate Replicate, Differences? Differences) Refit(RegressionSpec spec,
         ReadOnlySpan<int> indices, Contrast? contrast, bool restore, double[] origins,
         BootstrapRefits? capture, int index, FitCancellation cancellation, bool deleteOne = false)
     {
@@ -415,5 +429,5 @@ public sealed class PairsBootstrap
     }
 
     // How far each estimate is from the reported one, and the most that rounding could have changed that.
-    private sealed record Differences(double[] Values, double[] Errors);
+    internal sealed record Differences(double[] Values, double[] Errors);
 }
