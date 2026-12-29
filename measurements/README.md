@@ -10,8 +10,12 @@ packages target .NET 11 and, like every Axiotypic package, share [one version](.
 | Analyze an existing survey column or array | [Axiotypic.Measurements.Numerics](src/Axiotypic.Measurements.Numerics/README.md) |
 | Project recorded observations into series and frames | `Axiotypic.Observations` and `Axiotypic.Measurements.Numerics` |
 
-Both recording and analysis bring in the definitions package. Recording works without DataFrames.
-Analyzing existing columns works without the recording package. The same .NET APIs serve C# and F#.
+Recording and analysis both bring in the definitions package. Recording works without DataFrames. Analyzing existing
+columns works without the recording package. The same .NET APIs serve C# and F#.
+
+Before combining observations, check the case and attempt keys in the original batches.
+[`CreateCompleteCases`](samples/CompleteCases/README.md) matches rows by source position. Keep the original batches
+to recover context and missing reasons from the source indices.
 
 ## Install
 

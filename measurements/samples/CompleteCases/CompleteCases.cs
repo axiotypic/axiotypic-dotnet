@@ -8,15 +8,14 @@ using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
 using Axiotypic.Observations;
 
-var count = Variable.Numeric(
-    new DefinitionId("count", 1), MeasurementScale.Absolute, new NumericDomain<int>(0, 10));
-var predictor = Record(1, null, 4, 9);
-var response = Record(2, 5, null, 10);
+var predictor = Record("predictor", ("a", 1), ("b", null), ("c", 4), ("d", 9));
+var response = Record("response", ("a", 2), ("b", 5), ("c", null), ("d", 10));
 
-// Check that each position holds the same attempt of the same case in both batches.
-if (!predictor.Select(Key).SequenceEqual(response.Select(Key)))
+// Match the recorded keys before projection removes rows.
+var keys = predictor.Select(Key).ToArray();
+if (keys.Distinct().Count() != keys.Length || !keys.SequenceEqual(response.Select(Key)))
 {
-    throw new InvalidOperationException("Case or attempt order differs.");
+    throw new InvalidOperationException("Case and attempt keys must be unique and in the same order.");
 }
 
 // Keep the rows with a value in both columns.
@@ -30,10 +29,14 @@ Console.WriteLine($"Rows kept: {string.Join(", ", indices)}");
 static (string, string) Key(Observation<int> row) =>
     (row.Context.CaseKey, row.Context.RecordKey ?? throw new InvalidOperationException("Missing attempt key."));
 
-ObservationBatch<int> Record(params int?[] values) => ObservationBatch.Create(count, values.Select((value, index) =>
+static ObservationBatch<int> Record(string key, params (string Attempt, int? Value)[] rows)
 {
-    var context = new ObservationContext("case-7", recordKey: $"attempt-{index + 1}");
-    return value is { } present
-        ? Observation.RecordStored(count, context, present)
-        : Observation.Missing(count, context, MissingReason.Unknown);
-}));
+    var count = Variable.Numeric(new DefinitionId(key, 1), MeasurementScale.Absolute, new NumericDomain<int>(0, 10));
+    return ObservationBatch.Create(count, rows.Select(row =>
+    {
+        var context = new ObservationContext("case-7", recordKey: row.Attempt);
+        return row.Value is { } present
+            ? Observation.RecordStored(count, context, present)
+            : Observation.Missing(count, context, MissingReason.Unknown);
+    }));
+}
