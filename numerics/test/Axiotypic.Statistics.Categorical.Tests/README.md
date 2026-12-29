@@ -240,6 +240,36 @@ The failure checks need no numerical reference. Each one follows from the totals
 - A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
 - A limit of one sweep, and offsets so far apart that their difference is not finite.
 
+## Maps of two-way tables
+
+[CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
+tolerances. A map has no single answer: the signs of a dimension can be reversed, and dimensions with equal singular values
+can be turned. The tests therefore compare products and sums that do not change, over all dimensions with one singular value.
+
+[ExactMap](ExactMap.cs) builds tables from their own decomposition, without an SVD. Take integer vectors for the rows, all
+of one length and at right angles to each other, and the same for the columns. If a and b are the first two, x and y a later
+pair and σ its singular value, the count is proportional to ab(ab + Σ σxy). The masses are then proportional to a² and b²,
+and the standard coordinates are x/a and y/b. So every number in the map is a fraction.
+
+| Case | Independent reference |
+| --- | --- |
+| C49 | A 3 × 4 table of 1,575 observations has singular values 3/7 and 2/7, inertia 13/49 and a squared distance of 90/49 between its first and third rows. Two dimensions keep all the inertia. |
+| C49, equal values | A 3 × 4 table of 675 has 1/3 twice. A 4 × 4 table of 1,875 has 2/3 and then 1/3 twice. |
+| C49, rank | A 3 × 4 table of 900 has 1/4 and an exact zero. A table of products has no dimensions and an inertia of exactly zero. |
+| C49, omitted dimensions | The squared error of the residual map is the sum of the omitted squared singular values. For the 4 × 4 table, the first singular value leaves 1875 × 2/9. |
+| Guide | For 750 observations, the squared singular values are the roots of a quadratic with rational coefficients. Arithmetic with 50 digits gives them and the vectors. |
+
+The tests also calculate the distances between profiles, and each point as a weighted average of the other side, from the
+counts of the guide's table.
+
+Four tests protect the precision. In one, a level differs from the average by one count in 2 × 10¹². In another, counts
+near 10¹⁷ have a singular value of 5 × 10⁻¹⁸, from (ad − bc)/√(product of the margins). The third has the largest
+possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹³, with the vectors (1, −1, 0)/√2 and
+(1, 1, −2)/√6. The smaller value is close to the rounding of the residuals, but the weighted means stay at zero.
+
+A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
+rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -266,5 +296,7 @@ two independent readings by key and have another reviewer check the measurements
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
+  [worked check](../../../docs/categorical-models-checks.md#c49).
 
 Boundary estimates remain separate from the regular fit.
