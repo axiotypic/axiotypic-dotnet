@@ -23,6 +23,7 @@ On macOS and Linux, you can also run `./content/samples/EveryBlock/EveryBlock.cs
 - **In a file.** Add `> output.txt` to the command. The file has no escape sequences, no line wraps, and the second table
   has all 40 columns.
 - **In both.** The note holds an escape sequence for red text. It shows as `\u001B[31m`, and the text is not red.
-- **The image.** A terminal cannot show it, so the sample saves a web page and shows its path. Open the page to see the
-  image, its description and the two points behind it. The file stays until you delete it. In a file, the image is only
-  its title and description, and the sample saves no page.
+- **The image.** A terminal cannot show it, so the sample saves a web page and shows its path. Open the page in a browser
+  to see the image, its description and the two points behind it. In Visual Studio Code, the link shows the HTML source
+  instead, so choose **Open in Integrated Browser** there. The file stays until you delete it. In a file, the image is
+  only its title and description, and the sample saves no page.

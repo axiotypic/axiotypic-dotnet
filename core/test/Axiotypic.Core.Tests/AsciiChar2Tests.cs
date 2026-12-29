@@ -123,6 +123,26 @@ public class AsciiChar2Tests
         _ = Assert.Throws<FormatException>(() => value.ToString("x", null));
     }
 
+    [Theory]
+    [InlineData("G")]
+    [InlineData("g")]
+    public void GeneralFormat_KeepsTheOriginalCase(string format)
+    {
+        var value = new AsciiChar2("aB");
+        Span<char> chars = stackalloc char[2];
+        Span<byte> bytes = stackalloc byte[2];
+
+        Assert.Equal("aB", value.ToString(format, null));
+
+        Assert.True(value.TryFormat(chars, out var written, format, null));
+        Assert.Equal(2, written);
+        Assert.Equal("aB", chars.ToString());
+
+        Assert.True(value.TryFormat(bytes, out written, format, null));
+        Assert.Equal(2, written);
+        Assert.True(bytes.SequenceEqual("aB"u8));
+    }
+
     [Fact]
     public void Casing_ChangesLettersOnly()
     {
