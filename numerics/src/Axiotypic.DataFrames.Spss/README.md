@@ -1,10 +1,15 @@
 # Axiotypic.DataFrames.Spss
 
-Read SPSS data files (`.sav`) into typed data frames. The reader is our own code, so it works with Native AOT.
-It does not write files.
+Read SPSS data files (`.sav`) into typed data frames, with the questions, the labels and the reasons for missing answers.
+The package works with trimming, with Native AOT and in a browser. It does not write files.
 
-**No release has this package yet.** [Issue 1392](https://github.com/axiotypic/axiotypic-dotnet/issues/1392) lists what
-is left to do.
+```shell
+dotnet add package Axiotypic.DataFrames.Spss
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app) shows how.
 
 ## Read a survey
 
@@ -70,7 +75,11 @@ let run () =
 run ()
 ```
 
-`SpssFrames.ReadAsync(stream, ct)` reads a stream that cannot seek, such as an upload.
+`SpssFrames.ReadAsync(stream, ct)` reads a stream asynchronously, such as an upload. Neither method needs a stream that
+can seek.
+
+**Weights.** If the survey weights its replies, `WeightColumn` names the column that holds the weights. The reader does
+not apply them, so the mean of a column in the frame has no weights.
 
 ## Types of the columns
 

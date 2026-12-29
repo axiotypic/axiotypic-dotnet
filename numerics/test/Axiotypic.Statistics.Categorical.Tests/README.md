@@ -371,6 +371,8 @@ two independent readings by key and have another reviewer check the measurements
 - C05 needs the original exercise, knee and college tables and their level orders.
 - C04 needs a source review of Example 2.1.1 and its rounding. The test takes its counts from the worked check.
 - C06 needs the original paired tables of Exercises 2.7.10 to 2.7.12 and 10.8.6.
+- C07 needs the temperatures and failures of the 23 flights in Table 2.1, and a resolution of the two standard errors of
+  the slope, .1073 and .10823652. The Regression tests use invented readings.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.

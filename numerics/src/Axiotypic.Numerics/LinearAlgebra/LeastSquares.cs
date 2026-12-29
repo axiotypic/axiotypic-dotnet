@@ -424,10 +424,11 @@ public sealed class LeastSquares
         var centered = Solve(ones, values);
         var fitted = centered.FittedValues.ToArray();
         PinnedPrimitives.Add(fitted, origin, fitted);
-        return new LeastSquaresResult([origin + centered.Coefficients[0]], fitted, centered.Residuals.ToArray(), rank: 1,
-            centered.ScaledResidualNorm)
+        var mean = origin + centered.Coefficients[0];
+        return new LeastSquaresResult([mean], fitted, centered.Residuals.ToArray(), rank: 1, centered.ScaledResidualNorm)
         {
             IsComplete = true,
+            MeanRounding = FloatingPointSummation<double>.RoundingError(origin, centered.Coefficients[0], mean),
             ExceptionalResiduals = centered.ExceptionalResiduals,
         };
     }
