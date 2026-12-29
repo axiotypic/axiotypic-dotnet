@@ -67,7 +67,8 @@ def small_tree(weights=None, **parameters):
     features, labels = np.array([[1.0], [2.0], [3.0], [4.0]]), np.array([0.0, 0.0, 1.0, 1.0])
     limits = DEFAULTS | {"learning_rate": 1, "num_leaves": 2, "min_data_in_leaf": 1, "lambda_l2": 0}
     model = lightgbm.train(limits | parameters, lightgbm.Dataset(features, labels, weight=weights), 1)
-    return {"log_odds": model.predict(features, raw_score=True).tolist(), "probabilities": model.predict(features).tolist()}
+    return {"log_odds": model.predict(features, raw_score=True).tolist(),
+            "probabilities": model.predict(features).tolist()}
 
 
 def early_stopping(seed):
@@ -78,7 +79,8 @@ def early_stopping(seed):
     history = {}
     model = lightgbm.train(
         DEFAULTS | {"min_data_in_leaf": 20, "metric": ["binary_logloss", "average_precision"]}, training, 500,
-        valid_sets=[held_out], callbacks=[lightgbm.early_stopping(10, verbose=False), lightgbm.record_evaluation(history)])
+        valid_sets=[held_out],
+        callbacks=[lightgbm.early_stopping(10, verbose=False), lightgbm.record_evaluation(history)])
     scores = history["valid_0"]
     return {"log_loss": scores["binary_logloss"], "average_precision": scores["average_precision"],
             "best_trees": model.best_iteration}

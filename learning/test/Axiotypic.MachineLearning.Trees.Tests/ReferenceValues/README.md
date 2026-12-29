@@ -66,7 +66,22 @@ learning rate of 0.1. One case uses all rows and columns. The other uses a sampl
 - Our mean log loss over the 30 seeds can be at most 1% above that of LightGBM.
 
 Both are shares of LightGBM's mean. With 100 positive rows in each held-out sample, average precision varies far more
-from seed to seed than log loss does, so its margin is wider.
+from seed to seed than log loss does, so its margin is wider. Both means are inside the margins:
+
+| Case | Score | Our mean | LightGBM | Difference | Standard error |
+| --- | --- | ---: | ---: | ---: | ---: |
+| All rows | Average precision | 0.01707 | 0.01741 | -2.0% | 2.6% |
+| All rows | Log loss | 0.006506 | 0.006502 | 0.1% | 0.1% |
+| Samples | Average precision | 0.01725 | 0.01684 | 2.4% | 2.8% |
+| Samples | Log loss | 0.006543 | 0.006559 | -0.3% | 0.2% |
+
+A higher average precision is better, and so is a lower log loss. The last two columns are shares of LightGBM's mean. The
+standard error is that of the mean difference between the programs over the 30 seeds. Each difference is less than 1.3
+standard errors, so none is clear. For average precision that also limits what the test can show. With 30 seeds
+it would often miss a true gap of 2% or 3%.
+
+The task is hard. A model without trees scores 0.001 for average precision, which is the share of positive rows, and
+0.007907 for log loss. The test checks that such a model is outside both margins.
 
 **Early stopping.** LightGBM watches log loss and average precision together with a patience of 10. It stops when either
 one runs out of patience, and keeps the best number of trees for that one. The test gives the same scores to our plan,
