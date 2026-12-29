@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -72,6 +73,29 @@ internal sealed class SavedFileInput
             // Enlarge only after the stream has supplied as much as before.
             Array.Resize(ref values, (int)Math.Min(count, 2L * values.Length));
         }
+    }
+
+    /// <summary>Reads text to the end of the stream, and enlarges its storage only as bytes arrive.</summary>
+    /// <param name="start">The bytes that the caller has already read.</param>
+    /// <param name="limit">The maximum length of the text, with its start.</param>
+    public ReadOnlySpan<byte> ReadText(ReadOnlySpan<byte> start, int limit)
+    {
+        var text = new ArrayBufferWriter<byte>(FirstBytes);
+        text.Write(start);
+        while (text.WrittenCount <= limit)
+        {
+            // Ask for one byte more than the limit, to tell a text of exactly that length from a longer one.
+            var space = text.GetSpan();
+            var count = _source.Read(space[..(int)Math.Min(space.Length, limit + 1L - text.WrittenCount)]);
+            if (count == 0)
+            {
+                return text.WrittenSpan;
+            }
+
+            text.Advance(count);
+        }
+
+        throw SavedFileError.Load(SavedFileError.LimitExceeded, "The file is too long.");
     }
 
     /// <summary>Reads the checksum and compares it with the hash of every earlier byte.</summary>

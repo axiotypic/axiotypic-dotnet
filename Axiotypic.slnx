@@ -123,6 +123,7 @@
     <Project Path="measurements/src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Tests/Axiotypic.Measurements.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.FSharp.Tests/Axiotypic.Measurements.FSharp.Tests.fsproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.Samples.Tests/Axiotypic.Measurements.Samples.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Numerics.Tests/Axiotypic.Measurements.Numerics.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Numerics.FSharp.Tests/Axiotypic.Measurements.Numerics.FSharp.Tests.fsproj" />
     <Project Path="measurements/test/Axiotypic.Observations.Tests/Axiotypic.Observations.Tests.csproj" />

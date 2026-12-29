@@ -9,7 +9,12 @@ using Axiotypic.Plot;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>A single query's prediction and the steps from its reference mean.</summary>
+/// <summary>A chart that adds signed contributions to a reference mean to explain one prediction.</summary>
+/// <remarks>
+/// Read from top to bottom. A bar to the right increases the running total and a bar to the left
+/// decreases it. A zero change keeps its label but has no bar. The final marker shows the prediction
+/// from the explanation, which can differ slightly from the running total because of rounding.
+/// </remarks>
 public sealed class ShapWaterfall : ShapChart
 {
     internal ShapWaterfall(string title, string units, bool probability, double baseValue, double prediction,
@@ -21,13 +26,18 @@ public sealed class ShapWaterfall : ShapChart
         Steps = steps;
     }
 
-    /// <summary>The starting value in the displayed units.</summary>
+    /// <summary>Mean score for the reference rows in this query's comparison, in chart units.</summary>
+    /// <remarks>On the probability scale, a mean of 0.40 gives a starting value of 40.</remarks>
     public double BaseValue { get; }
 
-    /// <summary>The prediction from the result in the displayed units.</summary>
+    /// <summary>The query's predicted score in chart units. Probabilities are percentages.</summary>
     public double Prediction { get; }
 
-    /// <summary>Unrounded steps in display order.</summary>
+    /// <summary>Steps between the reference and prediction markers, before label rounding.</summary>
+    /// <remarks>
+    /// Steps follow display order. A final step can include several inputs. Inspect <see cref="ShapStep.Members"/>
+    /// to see their individual changes. For an intercept-only formula the array is empty.
+    /// </remarks>
     public ImmutableArray<ShapStep> Steps { get; }
 
     private static Panel Draw(double baseValue, double prediction, ImmutableArray<ShapStep> steps,

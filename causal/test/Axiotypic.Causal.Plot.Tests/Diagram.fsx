@@ -27,13 +27,16 @@ let mutable trail: OpenTrail | null = null
 
 if graph.IsDSeparated(study, result, [||], &trail) then failwith "Expected an open trail through interest."
 
-let render (spec: DagDiagram) =
-    let view = spec.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.)
+let write (bytes: byte array) = printfn "%s" (Convert.ToBase64String bytes)
+
+let draw (view: DiagramLayout) =
     if view.ToString() <> Axiotypic.Content.TextContentWriter.Render(view) then
         failwith "Different diagram descriptions."
     use stream = new MemoryStream()
     SvgWriter.Write(view.Picture, stream)
-    printfn "%s" (Convert.ToBase64String(stream.ToArray()))
+    write (stream.ToArray())
+
+let render (spec: DagDiagram) = draw (spec.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.))
 
 render (diagram.Highlight(nonNull trail))
 
@@ -69,6 +72,18 @@ let school =
 let reordered = CausalPlot.Diagram school
 render reordered
 
-let summary = reordered.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.).Summary
+// The layout chooses the page here. One label breaks at a line break and the other at a space.
+let sideways =
+    adjusted
+        .WithLayout(DagLayout.Layered(dag).WithDirection DiagramDirection.LeftToRight)
+        .WithLabel(tutoring, "Weekly\ntutoring")
+        .WithLabel(prior, "Prior attainment")
+        .WithMaximumLabelWidth(80.)
 
-printfn "%s" (Convert.ToBase64String(Text.Encoding.UTF8.GetBytes summary))
+let intervention = sideways.Intervene(tutoring, value = 1.).Layout(Figure.DefaultTextStyle 14.)
+
+draw (sideways.Layout(Figure.DefaultTextStyle 14.))
+draw intervention
+
+for view in [ reordered.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.); intervention ] do
+    write (Text.Encoding.UTF8.GetBytes view.Summary)

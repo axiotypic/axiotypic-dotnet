@@ -12,6 +12,15 @@ Axiotypic.Statistics.Categorical.CategoricalWlsFit.Residuals.get -> System.ReadO
 Axiotypic.Statistics.Categorical.CategoricalWlsFit.Response.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Categorical.CategoricalWlsFit.SumOfSquares.get -> double
 Axiotypic.Statistics.Categorical.CategoricalWlsFit.Weights.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.CollapsePlan
+Axiotypic.Statistics.Categorical.CollapsePlan.Boundary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.CollapsePlan.Effect.get -> Axiotypic.Statistics.Modeling.Tables.Generator?
+Axiotypic.Statistics.Categorical.CollapsePlan.Reason.get -> string!
+Axiotypic.Statistics.Categorical.CollapsePlan.Status.get -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.NotGuaranteed = 2 -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.Preserved = 1 -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.Unknown = 0 -> Axiotypic.Statistics.Categorical.CollapseStatus
 Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Deviance = 1 -> Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Pearson = 0 -> Axiotypic.Statistics.Categorical.DispersionEstimator
@@ -42,6 +51,18 @@ Axiotypic.Statistics.Categorical.ModelCriteria.Fit.get -> Axiotypic.Statistics.C
 Axiotypic.Statistics.Categorical.ModelCriteria.Largest.get -> Axiotypic.Statistics.Categorical.TableFit?
 Axiotypic.Statistics.Categorical.ModelCriteria.RSquared.get -> double
 Axiotypic.Statistics.Categorical.ModelCriteria.Smallest.get -> Axiotypic.Statistics.Categorical.TableFit!
+Axiotypic.Statistics.Categorical.ModelGraph
+Axiotypic.Statistics.Categorical.ModelGraph.ChordlessCycle.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.ModelGraph.IsChordal.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.IsDecomposable.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.IsGraphical.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.MaximalCliques.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.Generator!>!
+Axiotypic.Statistics.Categorical.ModelGraph.MaximalGenerators.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.Generator!>!
+Axiotypic.Statistics.Categorical.ModelGraph.PerfectOrder.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.ModelGraph.PlanCollapse(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! retain, params Axiotypic.Statistics.Modeling.Tables.Generator![]! effects) -> Axiotypic.Statistics.Categorical.CollapsePlan!
+Axiotypic.Statistics.Categorical.ModelGraph.Separates(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! left, Axiotypic.Statistics.Modeling.Tables.TableAxis![]! right, params Axiotypic.Statistics.Modeling.Tables.TableAxis![]! given) -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.Separators.get -> System.Collections.Generic.IReadOnlyList<(System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>! Axes, int Multiplicity)>!
+Axiotypic.Statistics.Categorical.ModelGraph.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.LikelihoodRatio = 0 -> Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.Pearson = 1 -> Axiotypic.Statistics.Categorical.NestedStatistic
@@ -122,6 +143,7 @@ Axiotypic.Statistics.Categorical.WlsReference.LargerModel = 3 -> Axiotypic.Stati
 Axiotypic.Statistics.Categorical.WlsReference.ObservedCounts = 1 -> Axiotypic.Statistics.Categorical.WlsReference
 Axiotypic.Statistics.Categorical.WlsReference.OneStep = 4 -> Axiotypic.Statistics.Categorical.WlsReference
 const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+const Axiotypic.Statistics.Categorical.ModelGraph.DefaultMaxSearchNodes = 10000 -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
@@ -142,5 +164,6 @@ static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.S
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest) -> Axiotypic.Statistics.Categorical.ModelCriteria!
 static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest, Axiotypic.Statistics.Categorical.TableFit! largest, Axiotypic.Statistics.Categorical.DispersionEstimator estimator) -> Axiotypic.Statistics.Categorical.ModelCriteria!
+static Axiotypic.Statistics.Categorical.ModelGraph.Analyze(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, int maxSearchNodes = 10000) -> Axiotypic.Statistics.Categorical.ModelGraph!
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
 static Axiotypic.Statistics.Categorical.TableComparison.Nested(Axiotypic.Statistics.Categorical.TableFit! reduced, Axiotypic.Statistics.Categorical.TableFit! full, Axiotypic.Statistics.Categorical.NestedStatistic statistic) -> Axiotypic.Statistics.ChiSquaredTestResult

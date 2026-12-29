@@ -1,8 +1,8 @@
 # Documentation site
 
 This directory holds the sources of the documentation site. The [plan](../docs/documentation-site.md) describes its
-design. The site has two halves. [Quarto](https://quarto.org/) builds the method pages and the bibliography, and
-[docfx](https://dotnet.github.io/docfx/) builds the API reference in `/api/`.
+design. The site has two halves. [Quarto](https://quarto.org/) builds the guides, the method pages and the bibliography,
+and [docfx](https://dotnet.github.io/docfx/) builds the API reference in `/api/`.
 
 Build the site from the root of the repository:
 
@@ -73,6 +73,23 @@ The script allows three things:
 3. Add each new work to `references.bib`. Copy the details from the publisher or from Crossref, not from memory.
 4. Write a numbered equation on one line, as in `$$ y = x $$ {#eq-name}`. The Markdown lint reads the longer form as an
    equation that never ends and then skips the rest of the page.
+
+## Add a guide
+
+A guide shows how to do one task with a library. A method page explains the statistics instead.
+
+1. Write the example as a sample in `<family>/samples/<Sample>/`, in C# and F#, with the output of both in
+   `<Sample>.txt`. A test project such as
+   [Axiotypic.Measurements.Samples.Tests](../measurements/test/Axiotypic.Measurements.Samples.Tests/GuideSampleTests.cs)
+   builds and runs both programs, and compares what they print with that file.
+2. Write `guides/<family>/<task>.qmd` with a `title` and a `description`, and add it to `_quarto.yml`. Include the
+   programs and their output with `{{< include >}}`, as [this page](guides/measurements/define-variables.qmd) does. Say
+   in the text when a code block cannot compile alone. Do not end a heading with "F#", because Quarto drops the `#`.
+3. Do not list APIs in the front matter. The script would label the link from the API page "Method".
+4. If the library has no package, show a notice, as the
+   [model comparison](methods/bayesian-model-comparison/_package.qmd) pages do.
+5. When you move text from a README, delete it there and link to the page. A package README needs full addresses, because
+   NuGet shows it. Then search the repository for links to the headings that you moved, and correct them.
 
 ## Add a library
 

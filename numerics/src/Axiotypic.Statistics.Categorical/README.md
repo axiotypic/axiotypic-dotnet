@@ -1,4 +1,4 @@
-# Regular log-linear fits
+# Log-linear models
 
 `Axiotypic.Statistics.Categorical` is an unpublished project. Use a
 [table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
@@ -65,6 +65,73 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Read the model graph
+
+`ModelGraph.Analyze` uses the terms of the specification. It needs no fit. Each axis is a vertex. An edge joins
+two axes if a term contains both. A clique is a set of vertices with every pair joined. A maximal clique cannot
+grow by one more vertex. The maximal cliques generate the smallest graphical model that contains the terms.
+
+In the examples above, the requested interactions are AC and BC. Fixing the AB totals adds AB. All three pairs
+are present, so the graph has one maximal clique, ABC. The model has no ABC interaction. The graph therefore
+allows more than the model does. Compare that experiment with fixing just the grand total.
+
+```csharp
+var profiles = ModelGraph.Analyze(spec);
+var joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+Console.WriteLine(profiles.IsGraphical);              // False
+Console.WriteLine(joint.IsDecomposable);              // True
+Console.WriteLine(joint.Separates([a], [b], c));     // True
+var ac = joint.PlanCollapse([a, c], Generator.Of(a, c));
+Console.WriteLine(ac.Status);                         // Preserved
+```
+
+```fsharp
+let profiles = ModelGraph.Analyze(spec)
+let joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+printfn "%b" profiles.IsGraphical                   // false
+printfn "%b" joint.IsDecomposable                   // true
+printfn "%b" (joint.Separates([| a |], [| b |], c)) // true
+let ac = joint.PlanCollapse([| a; c |], Generator.Of(a, c))
+printfn "%A" ac.Status                              // Preserved
+```
+
+Use the original axis objects. `Separates` asks whether removing the given axes cuts every path between the
+two sets. The graph describes the terms. A varying offset or impossible cells can change the associations.
+
+- `IsGraphical` means that the maximal generators and maximal cliques agree. An axis without a main effect
+  still appears in the graph as an isolated vertex.
+- `IsChordal` means that every cycle of four or more vertices has a shortcut between two nonconsecutive vertices.
+  `PerfectOrder` lists the vertices to remove in turn. At each step the remaining neighbors of the vertex form
+  a clique. If no such order exists, `ChordlessCycle` shows why.
+- `IsDecomposable` requires both properties. In a chordal graph, `MaximalCliques` orders the cliques so that one
+  earlier clique contains all the axes a new clique shares with its predecessors. `Separators` counts each shared
+  set, including the empty set at the start of each new connected component.
+
+The number of maximal cliques can grow exponentially. The search counts the empty set and each partial clique
+it visits. The default limit is 10,000 visits. Set `maxSearchNodes` to change it. The analysis accepts up to
+4,096 axes and throws `ArgumentOutOfRangeException` if either limit is exceeded.
+
+### Check before pooling
+
+`PlanCollapse` checks a proposed margin. It leaves the counts alone. Give the axes to keep and, optionally,
+one or more effects. Each connected group of dropped axes can change the log means through its boundary, the
+retained axes adjacent to the group.
+
+- With only the axes to keep, the check asks whether the marginal means still follow the model restricted to
+  those axes. Each boundary must fit inside a single generator.
+- With effects, the check asks whether each specified contrast of log means stays the same after pooling.
+  For a pair this means the odds ratio, with the other retained axes held fixed. Each boundary must miss at
+  least one axis of each effect. A change depending on only one side of an odds ratio cancels out.
+
+For example, in the AC and BC model above, dropping B leaves only C on the boundary. The AC odds ratio stays
+the same. The ratio of two C levels alone can change. Under a model with all three pairs, the AB margin can
+follow the restricted model even when pooling over C reverses the AB association.
+
+`Preserved` is a guarantee for positive means in the model. `NotGuaranteed` means the model allows a change.
+Inspect `Boundary` and, for an effect check, `Effect`. `Unknown` flags a varying offset, a single-level axis,
+incomplete support, an empty fixed profile or a request to pool across separately fixed totals. `Reason`
+explains the decision. These checks say nothing about whether the observed table fits the model.
 
 ## Reading a fit
 
