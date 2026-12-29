@@ -9,5 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <!-- The logistic fit also needs the slopes at both interventions for its confidence interval. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
   </ItemGroup>
 </Project>
