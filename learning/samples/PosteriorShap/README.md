@@ -33,16 +33,62 @@ in C# or `Console.Write(result)` in F#. For each draw it takes the mean absolute
 one. The posterior mean and central 95% interval describe that magnitude. Use the signed contributions above to see
 which way an input moved the prediction.
 
+## Compare two contributions in F#
+
+How often does age make a larger **signed** contribution than group? Compare the two changes within each draw. For
+example, if age adds three percentage points and group subtracts five, age has the larger signed contribution and group
+has the larger magnitude. The two credible intervals alone cannot tell you how often one change exceeds the other.
+
+From the repository root, start F# Interactive with the sample. The script builds and loads the libraries,
+fits the model and leaves `result` available at the prompt.
+
+```shell
+dotnet fsi --use:learning/samples/PosteriorShap/PosteriorShap.fsx
+```
+
+Paste the following code and enter `;;` on a new line.
+
+```fsharp
+let share =
+    let names = result.InputNames.ToArray()
+    let age = names |> Array.findIndex ((=) "age")
+    let group = names |> Array.findIndex ((=) "group")
+
+    // One query per draw. Each block contains the contributions of all its inputs.
+    let values = Array.zeroCreate<float> (result.Chains * result.Draws * names.Length)
+    result.Values.FlattenTo(Span values)
+    values
+    |> Array.chunkBySize names.Length
+    |> Array.averageBy (fun draw -> if draw[age] > draw[group] then 1. else 0.)
+
+printfn "Age contribution larger in %.1f%% of draws" (100. * share)
+```
+
+In one run, age contributed more in 3,809 of 4,000 draws, or about 95.2%. This compares two contributions
+to the prediction for this query. It does not measure the probability of success.
+
+`FlattenTo` copies the contributions in chain, draw, query and input order. This example has one query,
+so each block contains the contributions for a single draw. The comparison scores one when age contributes
+more and zero otherwise. Averaging those scores estimates the probability because all draws here have equal
+weight. For reweighted draws, sum the weights of the draws that meet the condition instead.
+
 ## Check the draws
 
 Look for zero divergences, zero hits on the depth limit and a pass from the sampling checks on the whole fit.
-The program also checks the draws of each contribution in chain order.
+The program also checks each contribution separately. Keep the draws in order within each chain. Sorting
+them would hide how strongly each draw depends on the preceding draws.
 
 - Rank R-hat compares variation within and between chains. Look for a value near 1 and at most 1.01.
 - Effective sample size (ESS) accounts for dependence between draws. Look for at least 400 effective draws
   in the center of the distribution (bulk) and 400 in the tails.
-- The Monte Carlo standard error measures the precision of the estimated mean. The credible interval describes
-  uncertainty about the contribution under the model and prior.
+- The Monte Carlo standard error estimates how much the mean would vary across repeated sampling runs.
+  It is the standard deviation of the contribution draws divided by the square root of the effective sample size
+  for the mean. More effective draws reduce this error. The credible interval describes uncertainty about the
+  contribution under the fitted model and can stay wide even with many draws.
+
+For example, in the run above the mean age contribution was 18.25 percentage points. Its Monte Carlo standard
+error was about 0.09 percentage points, while the central 95% credible interval ran from 3.28 to 31.03 points.
+The simulation estimated the mean precisely even though many different age contributions fit the data.
 
 ## Check the means without sampling
 

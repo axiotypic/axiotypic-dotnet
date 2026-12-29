@@ -93,6 +93,23 @@ public sealed class SavedFitTests
         Assert.Equal((12, 1, 4), (fit.OverallTest!.Value.Statistic, fit.OverallTest.Value.NumeratorDegreesOfFreedom, fit.OverallTest.Value.DenominatorDegreesOfFreedom));
     }
 
+    [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        // Only a Gaussian mixed fit keeps values from its rows.
+        Check(1, SavedTrainingData.None, File.ReadAllBytes(Path.Combine("SavedFits", "gaussian.v1.fit")));
+        Check(2, SavedTrainingData.Derived, File.ReadAllBytes(Path.Combine("SavedFits", "mixed.v2.fit")));
+        Check(3, SavedTrainingData.None, Save(FitExamples.All["poisson"]()));
+
+        static void Check(int version, SavedTrainingData trainingData, byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            var info = SavedFileInfo.Read(stream);
+            Assert.Equal(("axiotypic.regression-fit", version, trainingData, bytes.Length),
+                (info.Format, info.Version, info.TrainingData, info.Length));
+        }
+    }
+
     // The library wrote these files while version 1 was the newest. Every later version of the library must read them.
     [Fact]
     public void FilesOfVersionOneStillLoad()

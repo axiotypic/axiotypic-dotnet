@@ -90,12 +90,20 @@ your commits, compare with the commit where your branch left `main`:
 dotnet run --project eng/src/Axiotypic.Engineering -- select-tests artifacts/tests.slnf --since "$(git merge-base origin/main HEAD)"
 ```
 
-## Tests that need a SQL Server
+## Tests that need a database server
 
-The deployment tests in `sql/` that need a SQL Server are skipped unless `AXIOTYPIC_SQL_TESTS_CONNECTION` holds a
-connection string. Use a local server and a login that may create databases. The tests also need `sqlpackage` on the
-path. They create databases whose names start with `axiotypic-sql-test-` and drop each one. The
-[SQL Server workflow](../.github/workflows/sql-server.yml) runs them all, and shows how to start a server in a container.
+Some tests need a server. Each of them is skipped unless a variable holds a connection string, and the skipped test names
+the variable. Use a local server.
+
+| Tests | Variable | Login and workflow |
+| --- | --- | --- |
+| Deployment of SQL databases, in `sql/` | `AXIOTYPIC_SQL_TESTS_CONNECTION` | May create databases. [SQL Server](../.github/workflows/sql-server.yml) |
+| Import from SQL Server, in `numerics/` | `AXIOTYPIC_SQL_TESTS_CONNECTION` | May connect. [SQL Server](../.github/workflows/sql-server.yml) |
+| Import from PostgreSQL, in `numerics/` | `AXIOTYPIC_POSTGRESQL_TESTS_CONNECTION` | May connect and create temporary tables. [PostgreSQL](../.github/workflows/postgresql.yml) |
+
+The deployment tests also need `sqlpackage` on the path. They create databases whose names start with
+`axiotypic-sql-test-` and drop each one. The import tests create only temporary tables. Each workflow shows how to start
+its server in a container.
 
 ## Write a script
 
