@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -67,7 +68,15 @@ public sealed class ValueTypeSchemaOptions
 
     internal void AddConverter(Type converterType, Func<Type, OpenApiSchema> createSchema)
     {
-        _ = _converters.TryAdd(converterType, new(createSchema, IsExplicit: false));
+        AddConverter(converterType, createSchema, constrain: null);
+    }
+
+    internal void AddConverter(
+        Type converterType,
+        Func<Type, OpenApiSchema> createSchema,
+        Action<JsonPropertyInfo, OpenApiSchema>? constrain)
+    {
+        _ = _converters.TryAdd(converterType, new(createSchema, IsExplicit: false, constrain));
     }
 
     // A family can describe a particular use of another family's converter when that adapter is absent.
@@ -171,7 +180,10 @@ public sealed class ValueTypeSchemaOptions
         return _fallbackConverters.TryGetValue(converterType, out var fallback) ? fallback : null;
     }
 
-    internal sealed record Mapping(Func<Type, OpenApiSchema> Factory, bool IsExplicit)
+    internal sealed record Mapping(
+        Func<Type, OpenApiSchema> Factory,
+        bool IsExplicit,
+        Action<JsonPropertyInfo, OpenApiSchema>? Constrain = null)
     {
         internal OpenApiSchema Create(Type type)
         {

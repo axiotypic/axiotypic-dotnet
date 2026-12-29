@@ -36,9 +36,15 @@ public static class NotificationsOpenApiExtensions
             Type = JsonSchemaType.String,
             Format = "diagnostic-code",
             Examples = ["ABC123456"],
-            Pattern = "^[A-Z]{3,4}[0-9]{6,8}$",
-            MinLength = DiagnosticCode.MinLength,
+            Pattern = "^([A-Z]{3,4}[0-9]{6,8})?$",
             MaxLength = DiagnosticCode.MaxLength,
+        }, static (property, schema) =>
+        {
+            // The converter round-trips an empty code, but a notification requires a nonempty one.
+            if (property.DeclaringType == typeof(Notification) && property.Name == "code")
+            {
+                schema.MinLength = Math.Max(schema.MinLength ?? 0, DiagnosticCode.MinLength);
+            }
         });
 
         // The framework lists an enum's values only for its own string converter. A test checks this list.

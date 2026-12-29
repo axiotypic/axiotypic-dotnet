@@ -70,6 +70,11 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         }
         else if (known is not null)
         {
+            if (mapping?.Constrain is { } constrain && context.JsonPropertyInfo is { } property)
+            {
+                constrain(property, schema);
+            }
+
             Apply(schema, known, isNullable);
         }
         else if (!TryApplyConvertedCollection(schema, context))
