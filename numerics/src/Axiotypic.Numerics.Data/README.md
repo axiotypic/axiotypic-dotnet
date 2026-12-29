@@ -104,6 +104,46 @@ let readVisits (command: DbCommand) (ct: CancellationToken) =
 Start before the first row. The importer leaves the reader open and never calls `NextResult`. After success,
 the caller can advance to the next result. After failure, the reader's position depends on the provider.
 
+## Read in batches
+
+Use `ReadBatchesAsync` to process a large input without storing every row. For asynchronous records use
+`mapping.ReadBatchesAsync(records, 1024, ct)`. For a query, start before the first row as above.
+Here `consume` processes one frame before requesting the next.
+
+### C# batches
+
+```csharp
+await foreach (var batch in reader.ReadBatchesAsync(schema, 1024, ct))
+{
+    consume(batch);
+}
+```
+
+### F# batches
+
+```fsharp
+let read (reader: System.Data.Common.DbDataReader) (schema: FrameSchema)
+         (ct: System.Threading.CancellationToken) (consume: ReadOnlyDataFrame -> unit) =
+    task {
+        use batches = reader.ReadBatchesAsync(schema, 1024, ct).GetAsyncEnumerator(ct)
+        while! batches.MoveNextAsync() do
+            consume batches.Current
+    }
+```
+
+Choose a batch size from 1 through `Array.MaxLength`. Validation and reading start when enumeration starts.
+The importer binds once, keeps source order and yields no empty frames. It reads no further record until
+the caller requests another batch. The last batch can be shorter. Each frame owns its arrays and stays valid
+when the next one arrives. Keeping all the frames also keeps all their values in memory.
+
+Pass `FrameImportOptions` before the token to change limits. `MaxRows` applies to the whole input.
+The first invalid field stops enumeration with a `FrameImportException`. Its zero-based `RecordIndex` counts
+from the start of the read. Failure or cancellation discards the unfinished batch. Frames already delivered
+stay valid. Use `ReadWithReportAsync` for a single frame with rejected rows and diagnostics.
+
+Stopping early disposes the record enumerator. A database reader stays open on its current result set.
+The importer passes the token to asynchronous reads and checks it before requesting the next batch.
+
 ## Bind and check the fields
 
 - Names match exactly, including case and spaces. Use `From("cost")` for an alias or `From(2)` for the third

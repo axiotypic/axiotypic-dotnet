@@ -138,6 +138,20 @@ public sealed class TriangularDistributionTests
     }
 
     [Fact]
+    public void ASubnormalWidth_RoundsOnlyTheFinalQuantile()
+    {
+        // The falling triangle has quantile width × (1 - √(1 - p)). At p = 3/8 this is about
+        // 0.419 times the smallest positive double. At p = 1/2 it is about 0.586 times that value.
+        var falling = new TriangularDistribution(0, 0, 2 * double.Epsilon);
+        var rising = new TriangularDistribution(-2 * double.Epsilon, 0, 0);
+
+        Assert.Equal(0.0, falling.Quantile(0.375));
+        Assert.Equal(0.0, rising.UpperQuantile(0.375));
+        Assert.Equal(double.Epsilon, falling.Quantile(0.5));
+        Assert.Equal(-double.Epsilon, rising.UpperQuantile(0.5));
+    }
+
+    [Fact]
     public void Quantiles_NearAnEndAtZero_KeepTheirDigits()
     {
         // Here the quantile is p / 2 with a relative error of p / 4, which 1 minus a square root would lose.
@@ -243,6 +257,7 @@ public sealed class TriangularDistributionTests
         // Adding the low and the high value rounds, by as much as the whole sum of the three.
         var belowHalf = Math.BitDecrement(0.5);
         Assert.Equal(-Math.ScaleB(1, -53) / 3, new TriangularDistribution(-1, belowHalf, belowHalf).Mean);
+        Assert.Equal(double.Epsilon, new TriangularDistribution(-double.MaxValue, 2 * double.Epsilon, double.MaxValue).Mean);
 
         // These are too large to add.
         Assert.Equal(double.MaxValue, new TriangularDistribution(

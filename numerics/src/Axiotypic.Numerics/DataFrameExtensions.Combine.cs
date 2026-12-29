@@ -33,7 +33,7 @@ public static partial class DataFrameExtensions
             var (name, series) = left[i];
             if (!right.TryFind(name!, out var match))
             {
-                throw new ArgumentException($"Missing column '{name}'.", nameof(second));
+                throw new ArgumentException($"Missing column '{MessageText.Describe(name)}'.", nameof(second));
             }
 
             sources[i] = right[match.First].Series;
@@ -90,7 +90,7 @@ public static partial class DataFrameExtensions
         {
             if (i != omit && a.TryFind(b[i].Name!, out _))
             {
-                throw new ArgumentException($"Rename or drop overlapping column '{b[i].Name}' before joining.", nameof(right));
+                throw new ArgumentException($"Rename or drop overlapping column '{MessageText.Describe(b[i].Name)}' before joining.", nameof(right));
             }
         }
 
@@ -172,7 +172,7 @@ public static partial class DataFrameExtensions
             {
                 if (!first.TryAdd(key, i))
                 {
-                    throw new ArgumentException($"Duplicate key in '{right.Name}' at rows {i} and {first[key]}.", nameof(right));
+                    throw new ArgumentException($"Duplicate key in '{MessageText.Describe(right.Name)}' at rows {i} and {first[key]}.", nameof(right));
                 }
 
                 continue;
@@ -206,7 +206,7 @@ public static partial class DataFrameExtensions
                 CheckCategory(a, key, i, nameof(left));
                 if (seen is not null && !seen.TryAdd(key, i))
                 {
-                    throw new ArgumentException($"Duplicate key in '{left.Name}' at rows {seen[key]} and {i}.", nameof(left));
+                    throw new ArgumentException($"Duplicate key in '{MessageText.Describe(left.Name)}' at rows {seen[key]} and {i}.", nameof(left));
                 }
 
                 if (first.TryGetValue(key, out var match))

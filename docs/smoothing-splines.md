@@ -415,5 +415,4 @@ These were agreed on 26 December 2026.
 3. **The fit lives in `Axiotypic.Numerics`, beside `Interpolation`.** The input is two arrays and the result is a curve.
    `Axiotypic.Numerics.Regression` works with design matrices, which this does not need.
 4. **Building it waits for a user with a concrete need.** The [plotting plan](plotting-plan.md#feature-priorities) lists
-   smoothers for later, and nothing else here needs them yet. The [workplan](workplan.md#why-this-order) puts the release
-   of existing libraries first.
+   smoothers for later, and nothing else here needs them yet.

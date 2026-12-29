@@ -7,10 +7,10 @@
 
 // Can a model predict the spread of batch counts and still miss the difference between processes?
 open System
-open System.Globalization
 open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Modeling
 
 type Batch = { Key: string; Successes: int; Trials: int; Original: string; Balanced: string }
@@ -28,27 +28,34 @@ let batches =
             Balanced = fields[4]
         })
 
-let compareScores predictors pair (reference: PredictiveScore option) (candidate: PredictiveScore option) =
+let compareScores
+    (page: ContentWriter)
+    predictors
+    (pair: string)
+    (reference: PredictiveScore option)
+    (candidate: PredictiveScore option)
+    =
+    page.WriteHeading(2, RichText.FromString pair)
     match reference, candidate with
     | Some first, Some second ->
         let comparison = ModelComparison.Compare(first, second)
-        printfn "%s | %.5f | %.5f" pair comparison.ElpdDifference comparison.StandardError
-        if comparison.HasWarnings then printfn "Inspect the flagged units before interpreting this comparison."
-        printfn "Batch | Process | Count | Reference ELPD | Candidate ELPD | Change | Reference k | Candidate k"
-        for struct (row, (processName, count)) in comparison.ByUnit<string * int>(predictors) do
-            printfn
-                "%s | %s | %d | %.5f | %.5f | %.5f | %.4f | %.4f"
-                row.RowKeys[0]
-                processName
-                count
-                row.Reference.Elpd
-                row.Candidate.Elpd
-                row.ElpdDifference
-                row.Reference.ParetoK.Value
-                row.Candidate.ParetoK.Value
-    | _ -> printfn "%s | unavailable" pair
+        page.WriteLineFormat $"ELPD change: {comparison.ElpdDifference:F5}"
+        page.WriteLineFormat $"Standard error: {comparison.StandardError:F5}"
+        if comparison.HasWarnings then page.WriteLine "Inspect the flagged units before interpreting this comparison."
+        page.WriteTable(
+            comparison.ByUnit<string * int>(predictors),
+            ContentColumn("Batch", fun struct (row, _) -> row.RowKeys[0]),
+            ContentColumn("Process", fun struct (_, (processName, _)) -> processName),
+            ContentColumn("Count", fun struct (_, (_, count)) -> count),
+            ContentColumn("Reference ELPD", (fun struct (row, _) -> row.Reference.Elpd), Format = "F5"),
+            ContentColumn("Candidate ELPD", (fun struct (row, _) -> row.Candidate.Elpd), Format = "F5"),
+            ContentColumn("Change", (fun struct (row, _) -> row.ElpdDifference), Format = "F5"),
+            ContentColumn("Reference k", (fun struct (row, _) -> row.Reference.ParetoK), Format = "F4"),
+            ContentColumn("Candidate k", (fun struct (row, _) -> row.Candidate.ParetoK), Format = "F4")
+        )
+    | _ -> page.WriteLine "Comparison unavailable."
 
-let run assignment label =
+let run (page: ContentWriter) assignment label =
     let group = batches |> Array.map (fun row -> if label row = "A" then 0 else 1)
     let successes = batches |> Array.map _.Successes
     let trials = batches |> Array.map _.Trials
@@ -61,10 +68,9 @@ let run assignment label =
     let observedGap =
         batches |> Array.sumBy (fun row -> if label row = "B" then row.Successes else -row.Successes) |> abs
     let keys = batches |> Array.filter (fun row -> label row = "A") |> Array.map _.Key
-    printfn ""
-    printfn "%s | observed gap %.1f | A batches %s" assignment (float observedGap / 10.) (String.concat " " keys)
-    printfn
-        "Model | Purpose | Priors | Seed | Prior spread gap-high gap-low | Divergences Depth E-BFMI R-hat Bulk Tail | Posterior spread gap-high gap-low | Expected B-A | LOO ELPD | Warnings"
+    page.WriteHeading(1, RichText.FromString assignment)
+    page.WriteLineFormat $"Observed gap: {float observedGap / 10.:F1}"
+    page.WriteLine("A batches: " + String.concat " " keys)
 
     // Integer multiples of variance and gap keep ties exact.
     let spread =
@@ -80,10 +86,19 @@ let run assignment label =
             for x in values do
                 result <- result + x
             result)
-    let check (spread: PredictiveStatistic) (totals: GroupedStatistics) =
+    let check stage (spread: PredictiveStatistic) (totals: GroupedStatistics) =
         // Equal group sizes let us compare totals within each draw.
         let gap = totals.Contrast("B", "A", fun b a -> abs (b - a))
-        sprintf "%.5f %.5f %.5f" spread.AtLeastObserved gap.AtLeastObserved gap.AtMostObserved
+        {| Stage = stage; Spread = spread.AtLeastObserved; High = gap.AtLeastObserved; Low = gap.AtMostObserved |}
+
+    let writeShares (shares: {| Stage: string; Spread: float; High: float; Low: float |} list) =
+        page.WriteTable(
+            shares,
+            ContentColumn("Stage", _.Stage),
+            ContentColumn("Spread", _.Spread, Format = "F5"),
+            ContentColumn("Gap high", _.High, Format = "F5"),
+            ContentColumn("Gap low", _.Low, Format = "F5")
+        )
 
     let separatePrior () =
         let model = Model()
@@ -102,31 +117,30 @@ let run assignment label =
         let quantity = InfluenceTarget(target, "difference", "expected B-A per ten trials", groups)
         let options = NutsOptions(7150UL, Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8)
         let report = score.Influence(fit, quantity, ReadOnlySpan [| "09"; "11" |], options, rebuild, workers = 2)
-        printfn "Influence | %s | seed | status | original k | warning | full | omitted | change" quantity.Scale
-        for row in report.Rows do
-            let attempt = row.Attempt
-            let original = attempt.Original
-            let result =
-                match row.Omitted with
-                | null -> "unavailable | unavailable"
-                | estimate -> sprintf "%.5f | %.5f" estimate.Mean row.Change.Value
-            printfn
-                "Omit %s | %s | %d | %O | %.4f | %O | %.5f | %s"
-                row.RowKey
-                (label batches[original.Unit])
-                attempt.Options.Seed
-                attempt.Status
-                original.ParetoK.Value
-                original.HasWarning
-                report.Full.Mean
-                result
+        page.WriteHeading(2, page.Options.Format $"Influence on {quantity.Scale}")
+        page.WriteTable(
+            report.Rows,
+            ContentColumn("Omit", _.RowKey),
+            ContentColumn("Process", fun row -> label batches[row.Attempt.Original.Unit]),
+            ContentColumn("Seed", fun row -> row.Attempt.Options.Seed),
+            ContentColumn("Status", fun row -> row.Attempt.Status),
+            ContentColumn("Original k", (fun row -> row.Attempt.Original.ParetoK), Format = "F4"),
+            ContentColumn("Warning", fun row -> row.Attempt.Original.HasWarning),
+            ContentColumn("Full", (fun _ -> report.Full.Mean), Format = "F5"),
+            ContentColumn(
+                "Omitted",
+                (fun row -> if isNull row.Omitted then null else box row.Omitted.Mean),
+                Format = "F5"
+            ),
+            ContentColumn("Change", _.Change, Format = "F5")
+        )
 
     let examine name purpose priors seed maxDepth (builder: Model) =
         builder.IdentifyObservations target
         let model = builder.Compile()
         let draws = model.SamplePrior(8000, seed)
         let statistics = model.CheckStatistics(draws, "y", seed + 1UL, spread, groups, total)
-        let prior = check statistics.Pooled statistics.Grouped
+        let prior = check "Prior" statistics.Pooled statistics.Grouped
         let options =
             NutsOptions(seed + 2UL, Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8, MaxDepth = maxDepth)
         let fit = model.Sample options
@@ -135,49 +149,48 @@ let run assignment label =
         let rHat = rows |> Array.map _.RankNormalizedRHat |> Array.max
         let bulk = rows |> Array.map _.BulkEffectiveSampleSize |> Array.min
         let tail = rows |> Array.map _.TailEffectiveSampleSize |> Array.min
-        printf
-            "%s | %s | %s | %d | %s | %d %d %.3f %.4f %.0f %.0f | "
-            name
-            purpose
-            priors
-            seed
-            prior
-            fit.Divergences
-            fit.MaximumDepthHits
-            energy
-            rHat
-            bulk
-            tail
-
-        if not (fit.CheckSampling().Passed) then
-            printfn "unavailable | unavailable | unavailable | failed sampling check"
+        page.WriteHeading(2, page.Options.Format $"{name} ({purpose})")
+        page.WriteLineFormat $"Priors: {priors}"
+        page.WriteTable(
+            [ fit ],
+            ContentColumn("Model", fun _ -> name),
+            ContentColumn("Seed", fun _ -> seed),
+            ContentColumn("Divergences", _.Divergences),
+            ContentColumn("Depth hits", _.MaximumDepthHits),
+            ContentColumn("E-BFMI", (fun _ -> energy), Format = "F3"),
+            ContentColumn("R-hat", (fun _ -> rHat), Format = "F4"),
+            ContentColumn("Bulk ESS", (fun _ -> bulk), Format = "F0"),
+            ContentColumn("Tail ESS", (fun _ -> tail), Format = "F0")
+        )
+        let sampling = fit.CheckSampling()
+        page.Write sampling
+        if not sampling.Passed then
+            writeShares [ prior ]
+            page.WriteLine "Posterior predictions and scores are unavailable."
             None
         else
             // The posterior interval and PIT below need the replicated counts.
             let predictions = model.CheckPredictions(fit, "y", seed + 3UL, groups)
-            let posterior = check (predictions.Statistic spread) (predictions.ByGroup total)
-            let expected =
-                if name = "separate" then sprintf "%.5f" (fit["difference"].Summary().Mean) else "0 structural"
+            let posterior = check "Posterior" (predictions.Statistic spread) (predictions.ByGroup total)
+            writeShares [ prior; posterior ]
+            if name = "separate" then
+                let difference = fit["difference"].Summary()
+                page.WriteLineFormat $"Expected B-A: {difference.Mean:F5}"
+            else
+                page.WriteLine "Expected B-A: 0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
-            printfn "%s | %s | %.5f | %d" posterior expected score.Elpd score.WarningCount
+            page.WriteLineFormat $"LOO ELPD: {score.Elpd:F5}"
+            page.WriteLineFormat $"Warnings: {score.WarningCount}"
             if name = "common" then
                 // A precise mean for p can coexist with poor predictions of both spread and gap.
                 let rate = fit["p"].Summary()
                 let precision = if rate.MeetsMeanTolerance 0.002 then "met" else "unmet"
-                printfn
-                    "Common rate | sampling passed | mean MCSE %.6f | tolerance 0.002 %s"
-                    rate.MonteCarloStandardError
-                    precision
+                page.WriteLineFormat $"Common rate mean MCSE: {rate.MonteCarloStandardError:F6}"
+                page.WriteLineFormat $"Tolerance 0.002 {precision}."
             let first = predictions.Intervals()[0]
             let pit = predictions.Pit(seed + 4UL)
-            printfn
-                "Batch %s | %s | observed %.0f | 90%% interval [%.0f, %.0f] | PIT %.5f"
-                batches[0].Key
-                name
-                predictions.Observed[0]
-                first.Lower
-                first.Upper
-                pit[0]
+            page.WriteLineFormat
+                $"Batch {batches[0].Key} observed {predictions.Observed[0]:F0}, 90%% interval [{first.Lower:F0}, {first.Upper:F0}], PIT {pit[0]:F5}."
             if name = "separate" && purpose = "candidate" then showInfluence fit score
             Some score
 
@@ -209,8 +222,8 @@ let run assignment label =
     let separate = separateModel () |> examine "separate" "candidate" "2 x Beta(2,2)" 30UL 10
 
     let predictors = batches |> Array.map (fun row -> row.Key, (label row, row.Successes)) |> readOnlyDict
-    compareScores predictors "varying - common" baseline flexible
-    compareScores predictors "separate - varying" flexible separate
+    compareScores page predictors "varying - common" baseline flexible
+    compareScores page predictors "separate - varying" flexible separate
 
     // The baseline helps explain the change. Only the two candidates are considered for averaging.
     let eligible =
@@ -220,15 +233,18 @@ let run assignment label =
             | _ -> None)
         |> List.sortByDescending snd
         |> List.map fst
-    printfn "Candidates for averaging in ELPD order | %s" (String.concat " " eligible)
+    page.WriteLine("Candidates for averaging in ELPD order: " + String.concat " " eligible)
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
-printfn "Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails)."
-printfn "Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions."
-printfn "Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time."
-printfn "4 chains, 500 warm-up steps, 2000 draws per chain, target acceptance 0.8."
-printfn "R-hat is the maximum. E-BFMI and effective sample sizes are minima."
-printfn "Expected B-A is signed. The observed gap is absolute. Structural means zero by construction."
-printfn "ELPD changes are candidate minus reference with paired standard errors."
-run "original" _.Original
-run "balanced" _.Balanced
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLine
+        "Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails)."
+    page.WriteLine
+        "Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions."
+    page.WriteLine "Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time."
+    page.WriteLine "4 chains, 500 warm-up steps, 2000 draws per chain, target acceptance 0.8."
+    page.WriteLine "R-hat is the maximum. E-BFMI and effective sample sizes are minima."
+    page.WriteLine "Expected B-A is signed. The observed gap is absolute. Structural means zero by construction."
+    page.WriteLine "ELPD changes are candidate minus reference with paired standard errors."
+    run page "original" _.Original
+    run page "balanced" _.Balanced

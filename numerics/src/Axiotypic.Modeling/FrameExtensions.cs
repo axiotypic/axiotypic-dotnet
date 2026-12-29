@@ -17,9 +17,12 @@ public static class FrameExtensions
 
     internal static IReadOnlySeries<T> RequireType<T>(this IReadOnlySeries series, string name, string parameter)
         where T : IEquatable<T> =>
-        series as IReadOnlySeries<T> ?? throw new ArgumentException($"Input '{name}' requires {typeof(T).Name} values.", parameter);
+        series as IReadOnlySeries<T> ?? throw new ArgumentException(
+            $"Input '{MessageText.Describe(name)}' requires {typeof(T).Name} values.", parameter);
 
-    internal static ArgumentException Ambiguous(string name, string parameter) => new($"Ambiguous input '{name}'.", parameter);
+    internal static ArgumentException Ambiguous(string name, string parameter) =>
+        new($"Ambiguous input '{MessageText.Describe(name)}'.", parameter);
 
-    internal static ArgumentException Missing(string name, string parameter) => new($"Missing input '{name}'.", parameter);
+    internal static ArgumentException Missing(string name, string parameter) =>
+        new($"Missing input '{MessageText.Describe(name)}'.", parameter);
 }

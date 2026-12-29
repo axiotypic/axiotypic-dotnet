@@ -17,7 +17,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 {
     private readonly BetaFunction _function;
 
-    // Only quantiles need this.
+    // Quantiles alone need the mirror distribution and the tails at 0.5.
     private Halves? _halves;
 
     /// <summary>Initializes a beta distribution from its two shapes.</summary>
@@ -69,7 +69,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 
         var tail = 0.5 * (1.0 - level);
 
-        // The log odds are close to normal, with a mean of ln(α / β) and a variance of 1 / α + 1 / β.
+        // For large shapes the log odds are approximately normal with mean ln(α / β) and variance 1 / α + 1 / β.
         var (lowerLogit, upperLogit) = (GetLogit(lower), GetLogit(upper));
         var spread = IntervalFit.GetSpread(upperLogit - lowerLogit, level);
         var odds = Math.Exp(0.5 * (lowerLogit + upperLogit));
@@ -152,10 +152,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
-        return x <= 0.0 ? (0.0, whole)
-            : x >= 1.0 ? (whole, 0.0)
-            : IsNearZero(x) ? _function.TailsAtEnd(Math.Log(x), isLower: true, whole)
-            : _function.Tails(x, 1.0 - x, BetaDensity.ValueExcess(x, Alpha, Beta), whole);
+        return _function.Tails(x, whole);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -165,18 +162,18 @@ public sealed class BetaDistribution : ContinuousDistribution
             return upper ? 1.0 : 0.0;
         }
 
-        // The log odds are close to normal, as for the F distribution.
+        // For large shapes the log odds are approximately normal, as is the logarithm of an F value.
         var p = 0.5 / Alpha;
         var q = 0.5 / Beta;
         var z = NormalFunctions.UpperQuantile(probability);
         var logit = Math.Log(Alpha / Beta) + q - p + ((upper ? z : -z) * Math.Sqrt(2.0 * (p + q)));
 
-        // Close to 1, a double can not hold a value as finely as its distance from 1. So solve for the smaller of the two.
+        // Close to 1, the distance from 1 has more precision than the value. Solve for the smaller of the two.
         var halves = _halves ??= new Halves(this);
         var isAboveHalf = upper ? probability < halves.Tails.Upper : probability > halves.Tails.Lower;
         return isAboveHalf
-            ? 1.0 - halves.Mirror.SolvePositive(probability, !upper, GetLogOfShare(-logit))
-            : SolvePositive(probability, upper, GetLogOfShare(logit));
+            ? 1.0 - halves.Mirror.SolvePositive(probability, !upper, BetaDensity.LogProbability(-logit))
+            : SolvePositive(probability, upper, BetaDensity.LogProbability(logit));
     }
 
     /// <summary>
@@ -191,12 +188,6 @@ public sealed class BetaDistribution : ContinuousDistribution
     private static double GetLogit(double x)
     {
         return Math.Log(x) - GammaFunctions.LogOnePlus(-x);
-    }
-
-    /// <summary>Gets the logarithm of the share with the given log odds.</summary>
-    private static double GetLogOfShare(double logit)
-    {
-        return Math.Min(logit, 0.0) - GammaFunctions.LogOnePlus(Math.Exp(-Math.Abs(logit)));
     }
 
     /// <summary>Gets <c>xᵅ (1 - x)ᵝ / B(α, β)</c> times a factor and over a divisor.</summary>

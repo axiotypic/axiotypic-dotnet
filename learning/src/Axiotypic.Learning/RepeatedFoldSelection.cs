@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The choice made using only the training rows of one outer split.</summary>
@@ -12,7 +14,7 @@ public sealed class RepeatedFoldSelection
         Split = split;
         Seed = seed;
         BestIndex = bestIndex;
-        Scores = Array.AsReadOnly(scores);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
     }
 
     /// <summary>Gets the zero-based outer repetition.</summary>

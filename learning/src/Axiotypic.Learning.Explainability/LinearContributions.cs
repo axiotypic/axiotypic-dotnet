@@ -57,7 +57,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
                 {
                     var group = columns[offsets[input]..offsets[input + 1]];
                     double value;
-                    if (group.Length == 1)
+                    if (group.Length == 1 && double.IsNormal(slopes[group[0]]))
                     {
                         var column = group[0];
                         var (center, remainder) = means[column];
@@ -89,7 +89,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         return baseline;
     }
 
-    private static double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
+    private double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
         ReadOnlySpan<double> slopes, ReadOnlySpan<(double Center, double Remainder)> means)
     {
         // Individual products can overflow even when the group's effect is small. Leave room for the
@@ -97,6 +97,20 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         var shift = 0;
         foreach (var column in columns)
         {
+            // A large input can make even a slope that rounded to zero significant.
+            if (!double.IsNormal(slopes[column]))
+            {
+                if (predictor.Ridge is { RequiresRefinement: true } coefficients)
+                {
+                    return coefficients.GroupEffect(features, row, columns, means);
+                }
+
+                if (predictor.LeastSquares is { } fit && fit.HasNonzeroSlope(column))
+                {
+                    return fit.GroupEffect(features, row, columns, means);
+                }
+            }
+
             var largest = Math.Max(Math.Abs(features[row, column]), Math.Abs(means[column].Center));
             if (largest != 0 && slopes[column] != 0)
             {
@@ -104,6 +118,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
             }
         }
 
+        var magnitude = 0.0;
         var sum = new CompensatedTotal();
         // The product errors can themselves be large enough to hide the offset until they cancel.
         var errors = new CompensatedTotal();
@@ -111,6 +126,11 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         {
             var slope = shift == 0 ? slopes[column] : Math.ScaleB(slopes[column], -shift);
             var (center, remainder) = means[column];
+            if (predictor.Ridge is not null && slope != 0)
+            {
+                magnitude += Math.Abs(slope * ((features[row, column] - center) - remainder));
+            }
+
             // Subtracting first could lose the entire reference offset when another column cancels x.
             AddProduct(ref sum, ref errors, slope, features[row, column]);
             AddProduct(ref sum, ref errors, slope, -center);
@@ -118,7 +138,11 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         }
 
         sum.Add(errors.DivideBy(1));
-        return Math.ScaleB(sum.DivideBy(1), shift);
+        var effect = sum.DivideBy(1);
+        // A rounded slope can dominate the result after cancellation. Retry when about half
+        // the significand is lost, as in the ridge predictor.
+        return predictor.Ridge is { } ridge && magnitude > 0 && Math.Abs(effect) <= magnitude * (1.0 / (1 << 26))
+            ? ridge.GroupEffect(features, row, columns, means) : Math.ScaleB(effect, shift);
     }
 
     private static void AddProduct(ref CompensatedTotal sum, ref CompensatedTotal errors, double slope, double value)

@@ -19,7 +19,7 @@ namespace Axiotypic.Numerics.Distributions;
 /// </remarks>
 public sealed class TriangularDistribution : ContinuousDistribution
 {
-    // Each distance is in units of _unit, which is one, or two if the whole width does not fit in a double.
+    // Scale all three widths together so that even a subnormal width keeps its digits in the quantile.
     private readonly double _unit;
     private readonly double _width;
     private readonly double _below;
@@ -52,7 +52,8 @@ public sealed class TriangularDistribution : ContinuousDistribution
         Mode = mode;
         High = high;
 
-        _unit = double.IsInfinity(high - low) ? 2.0 : 1.0;
+        var width = high - low;
+        _unit = double.IsInfinity(width) ? 2.0 : width < DoubleConstants.SmallestNormal ? 1.0 / (1L << 60) : 1.0;
         _width = GetDistance(low, high);
         _below = GetDistance(low, mode);
         _above = GetDistance(mode, high);
@@ -72,6 +73,12 @@ public sealed class TriangularDistribution : ContinuousDistribution
     {
         get
         {
+            // Scaling large opposite ends down would lose a subnormal mode.
+            if (Low == -High)
+            {
+                return Mode / 3.0;
+            }
+
             // The sum of large values can overflow, and their rounding errors matter when they nearly cancel.
             var scale = Math.Max(Math.Abs(Low), Math.Abs(High)) > 1e307 ? 0.25 : 1.0;
             var (low, mode, high) = (scale * Low, scale * Mode, scale * High);
@@ -213,7 +220,7 @@ public sealed class TriangularDistribution : ContinuousDistribution
     /// <summary>Gets how far <paramref name="to"/> is above <paramref name="from"/>, with one rounding.</summary>
     private double GetDistance(double from, double to)
     {
-        return _unit == 1.0 ? to - from : (0.5 * to) - (0.5 * from);
+        return _unit == 1.0 ? to - from : (to / _unit) - (from / _unit);
     }
 
     private static void ValidateFinite(double value, string name)

@@ -93,6 +93,8 @@ public sealed class PinnedPrimitivesTests
             (x, _, _, d) => TensorPrimitives.ScaleB(x, 5, d));
         AssertWrites((x, _, z, d) => PinnedPrimitives.MultiplyAddEstimate(x, 1.7, z, d),
             (x, _, z, d) => TensorPrimitives.MultiplyAddEstimate(x, 1.7, z, d));
+        AssertWrites((x, y, _, d) => PinnedPrimitives.BitwiseOr(x, y, d),
+            (x, y, _, d) => TensorPrimitives.BitwiseOr(x, y, d));
     }
 
     [Fact]

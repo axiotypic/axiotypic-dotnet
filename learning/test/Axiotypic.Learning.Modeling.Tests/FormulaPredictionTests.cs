@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Learning.Explainability;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
@@ -60,7 +61,7 @@ public sealed class FormulaPredictionTests
         var counts = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.ExpectedCount,
             exposure: exposure, cancellationToken: Token);
         var rates = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.Rate,
-            exposure: exposure, cancellationToken: Token);
+            exposure: exposure, limits: new ShapLimits { MaxEvaluations = 4 }, cancellationToken: Token);
         var logs = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.LinearPredictor,
             exposure: exposure, cancellationToken: Token);
         var predicted = fit.PredictMean(fit.Schema.Transform(queries), Offset.LogExposure(exposure));
@@ -78,6 +79,10 @@ public sealed class FormulaPredictionTests
         }
 
         Assert.Equal(rates.BaseValues[0], rates.BaseValues[1]);
+        // Both rates use the same two unit-exposure reference rows. Counts need a pass per exposure.
+        Assert.Equal(4, rates.EvaluationCount);
+        Assert.Equal(3, rates.BatchCount);
+        Assert.Equal(6, counts.EvaluationCount);
         Assert.Equal(logs.Values[0, 0], logs.Values[1, 0], 1e-12);
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
             FormulaShapOutput.ExpectedCount, cancellationToken: Token));

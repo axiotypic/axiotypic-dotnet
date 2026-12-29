@@ -4,9 +4,9 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// The regularized incomplete gamma function, and the parts of it that the beta function shares. It is written for a
-/// chi-squared distribution, so it takes twice the shape and twice the argument. Halving the smallest numbers would
-/// round them.
+/// The regularized incomplete gamma function, the log gamma and digamma functions, and the parts that the beta function
+/// shares. A method for the incomplete function takes twice the shape, as degrees of freedom, and twice the argument,
+/// because halving the smallest numbers would round them. The other methods take the argument itself.
 /// </summary>
 internal static class GammaFunctions
 {
@@ -194,6 +194,19 @@ internal static class GammaFunctions
         return 0.5 * (difference - (mean * logRatio));
     }
 
+    /// <summary>Gets the log density at the peak of a unit-rate gamma distribution with a shape above one.</summary>
+    public static double LogPeak(double shape, double stirlingError)
+    {
+        // At the peak s = shape - 1, combine the logarithm of sˢ exp(-s) with Stirling's formula for Γ(shape)
+        // before evaluating either. Otherwise the two large terms nearly cancel.
+        var s = shape - 1.0;
+        return 1.0
+            - (s * LogOnePlus(1.0 / s))
+            - (0.5 * Math.Log(shape))
+            - stirlingError
+            - NormalFunctions.LogSqrtTwoPi;
+    }
+
     /// <summary>Gets <c>ln(1 + x)</c>, with full accuracy for an <paramref name="x"/> near zero.</summary>
     public static double LogOnePlus(double x)
     {
@@ -219,10 +232,17 @@ internal static class GammaFunctions
     public static double Front(
         double degreesOfFreedom, double x, double stirlingError, double factor, double divisor = 1.0)
     {
+        return FrontWithExcess(degreesOfFreedom, x, x - degreesOfFreedom, stirlingError, factor, divisor);
+    }
+
+    /// <summary>Gets <see cref="Front"/> with x minus the degrees of freedom computed separately.</summary>
+    public static double FrontWithExcess(
+        double degreesOfFreedom, double x, double excess, double stirlingError, double factor, double divisor = 1.0)
+    {
         var a = 0.5 * degreesOfFreedom;
 
         return ScaledExp(
-            -(a * DevianceOf(x, degreesOfFreedom)) - stirlingError,
+            -(a * DevianceOf(x, degreesOfFreedom, excess)) - stirlingError,
             factor / (NormalFunctions.SqrtTwoPi * Math.Sqrt(a)),
             divisor);
     }
@@ -310,9 +330,16 @@ internal static class GammaFunctions
     public static (double Lower, double Upper) Tails(
         double degreesOfFreedom, double x, double stirlingError, double whole)
     {
+        return TailsWithExcess(degreesOfFreedom, x, x - degreesOfFreedom, stirlingError, whole);
+    }
+
+    /// <summary>Gets <see cref="Tails"/> with x minus the degrees of freedom computed separately.</summary>
+    public static (double Lower, double Upper) TailsWithExcess(
+        double degreesOfFreedom, double x, double excess, double stirlingError, double whole)
+    {
         var a = 0.5 * degreesOfFreedom;
         var z = 0.5 * x;
-        var mu = (x - degreesOfFreedom) / degreesOfFreedom;
+        var mu = excess / degreesOfFreedom;
 
         if (a >= SmallestExpandedShape && Math.Abs(mu) < 1.5)
         {
@@ -325,7 +352,7 @@ internal static class GammaFunctions
             }
         }
 
-        var front = Front(degreesOfFreedom, x, stirlingError, whole);
+        var front = FrontWithExcess(degreesOfFreedom, x, excess, stirlingError, whole);
 
         // The fraction is slow near zero. With a shape under a half the upper tail is small well before one, so 1
         // minus the lower tail would lose digits.
@@ -342,9 +369,9 @@ internal static class GammaFunctions
     /// <summary>
     /// Gets the <see cref="Deviance"/> of a positive value from a mean, also when their ratio is out of range.
     /// </summary>
-    private static double DevianceOf(double x, double mean)
+    private static double DevianceOf(double x, double mean, double excess)
     {
-        var mu = (x - mean) / mean;
+        var mu = excess / mean;
         var ratio = x / mean;
 
         return double.IsInfinity(ratio) ? double.PositiveInfinity

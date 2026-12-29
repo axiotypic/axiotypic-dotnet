@@ -6,6 +6,42 @@ namespace Axiotypic.Numerics.Optimization;
 public sealed class LbfgsBTests
 {
     [Fact]
+    public void ReusingTheBoundArraysInTheCallbackCannotChangeTheBox()
+    {
+        double[] lower = [0, 0];
+        double[] upper = [1, 1];
+        var fit = LbfgsB.Minimize(Loss, [0.5, 0.5], lower, upper);
+        Assert.True(fit.Converged);
+        Assert.Equal([0, 1], fit.Point.ToArray());
+        Assert.Equal(-1, fit.Value);
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            lower[0] = upper[1] = 0.5;
+            gradient[0] = 1;
+            gradient[1] = -1;
+            return point[0] - point[1];
+        }
+    }
+
+    [Fact]
+    public void LargeDisplacementsCanOverflowTheSlopeEvenWithUnitGradients()
+    {
+        var fit = LbfgsB.Minimize(Quadratic, [1e308, 1e308], [0, 0], [1e308, 1e308],
+            new() { MaxEvaluations = 2 });
+        Assert.True(fit.Converged);
+        Assert.Equal(0, fit.Value);
+        Assert.Equal(1, fit.Iterations);
+
+        static double Quadratic(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            gradient[0] = point[0] / 1e308;
+            gradient[1] = point[1] / 1e308;
+            return 0.5 * gradient[0] * point[0] + 0.5 * gradient[1] * point[1];
+        }
+    }
+
+    [Fact]
     public void ProjectionPrecedesTheFirstCallAndDoesNotChangeUserBuffers()
     {
         double[] start = [-8, 10, -9];
@@ -415,8 +451,8 @@ public sealed class LbfgsBTests
     {
         Assert.Throws<ArgumentNullException>(() => LbfgsB.Minimize(null!, [0], [0], [1]));
         Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [], [], []));
-        Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [0], [], [1]));
-        Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [0], [0], [1, 1]));
+        Assert.Throws<ArgumentException>("lowerBounds", () => LbfgsB.Minimize(Sphere, [0], [], [1]));
+        Assert.Throws<ArgumentException>("upperBounds", () => LbfgsB.Minimize(Sphere, [0], [0], [1, 1]));
         Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [double.NaN], [0], [1]));
         Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [double.NegativeInfinity], [0], [1]));
         Assert.Throws<ArgumentException>(() => LbfgsB.Minimize(Sphere, [0], [double.NaN], [1]));

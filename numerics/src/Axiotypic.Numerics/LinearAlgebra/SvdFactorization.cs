@@ -59,6 +59,7 @@ public sealed class SvdFactorization
     public int Rank => GetRank();
 
     /// <summary>Copies and decomposes a nonempty, real, finite rectangular matrix in double precision.</summary>
+    /// <exception cref="NumericsArgumentException">The input is not a nonempty matrix of finite real numbers.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SvdFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
@@ -72,6 +73,7 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Computes descending singular values without accumulating singular vectors.</summary>
+    /// <exception cref="NumericsArgumentException">The input is not a nonempty matrix of finite real numbers.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static double[] ComputeSingularValues<T>(in ReadOnlyTensorSpan<T> matrix) where T : struct, INumberBase<T>
@@ -168,6 +170,7 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Returns the minimum-norm least-squares solution using the cutoff in <see cref="GetRank"/>.</summary>
+    /// <exception cref="NumericsArgumentException">The right-hand side has the wrong length or a nonfinite entry.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
 #pragma warning disable RS0026 // Only the other overload takes a destination.
@@ -180,6 +183,8 @@ public sealed class SvdFactorization
     }
 
     /// <summary>Writes the minimum-norm solution. Input and destination may overlap.</summary>
+    /// <exception cref="NumericsArgumentException">The right-hand side has the wrong length or a nonfinite entry,
+    /// or the destination is too short.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="relativeTolerance"/> is negative or not finite.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
 #pragma warning disable RS0026 // Only this overload takes a destination.
@@ -192,6 +197,12 @@ public sealed class SvdFactorization
 
     internal void SolveWithRank(ReadOnlySpan<double> rightHandSide, Span<double> destination, int rank)
     {
+        if (rank == 0)
+        {
+            destination[..ColumnCount].Clear();
+            return;
+        }
+
         Scaled[]? rented = null;
         Span<Scaled> weights = rank <= 128 ? stackalloc Scaled[rank]
             : (rented = ArrayPool<Scaled>.Shared.Rent(rank)).AsSpan(0, rank);
@@ -224,6 +235,11 @@ public sealed class SvdFactorization
     {
         var rank = GetRank(relativeTolerance);
         var result = new double[checked(ColumnCount * RowCount)];
+        if (rank == 0)
+        {
+            return new(result, ColumnCount, RowCount);
+        }
+
         if (CompensatedLanes.IsHardwareAccelerated)
         {
             CombineRows(rank, result);
@@ -269,12 +285,13 @@ public sealed class SvdFactorization
             {
                 var row = weights.Slice(k * RowCount, RowCount);
                 Divide(_u.AsSpan(k * RowCount, RowCount), _norms[k], row, scaledColumns);
-                smallest[k] = SmallestNonzero(row);
+                smallest[k] = DenseMatrix.SmallestNonzero(row);
             }
 
-            // The weights, with their exponents, of each column that SpectralProduct.Combine evaluates.
-            Scaled[]? columns = null;
-            bool[]? stored = null;
+            // Even one incomplete vector needs the scalar calculation. Reuse one column of weights
+            // and repeat the division only for columns that need separate exponents.
+            using var buffer = new PooledBuffer<Scaled>(rank);
+            var column = buffer.Values;
             for (var i = 0; i < ColumnCount; i++)
             {
                 for (var k = 0; k < rank; k++)
@@ -293,17 +310,12 @@ public sealed class SvdFactorization
                         continue;
                     }
 
-                    columns ??= new Scaled[count];
-                    stored ??= new bool[RowCount];
-                    var column = columns.AsSpan(j * rank, rank);
-                    if (!stored[j])
+                    for (var k = 0; k < rank; k++)
                     {
-                        for (var k = 0; k < rank; k++)
-                        {
-                            column[k] = Divide(new Scaled(_u[k * RowCount + j], 0), _norms[k]);
-                        }
-
-                        stored[j] = true;
+                        var index = k * RowCount + j;
+                        column[k] = scaledColumns[j]
+                            ? Divide(new Scaled(_u[index], 0), _norms[k])
+                            : new Scaled(weights[index], 0);
                     }
 
                     row[j] = SpectralProduct.Combine(_v, i, ColumnCount, column);
@@ -342,20 +354,6 @@ public sealed class SvdFactorization
             quotients[j] = quotient.Value;
             scaled[j] |= quotient.Exponent != 0;
         }
-    }
-
-    private static double SmallestNonzero(ReadOnlySpan<double> values)
-    {
-        var smallest = double.PositiveInfinity;
-        foreach (var value in values)
-        {
-            if (value != 0)
-            {
-                smallest = Math.Min(smallest, Math.Abs(value));
-            }
-        }
-
-        return double.IsPositiveInfinity(smallest) ? 0 : smallest;
     }
 
     // Ordinarily each projection fits directly in a double. Keep the exponent

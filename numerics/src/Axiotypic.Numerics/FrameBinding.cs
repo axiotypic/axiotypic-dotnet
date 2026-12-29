@@ -28,12 +28,14 @@ public sealed class FrameBinding
         ArgumentNullException.ThrowIfNull(reference);
         if (!_schema.TryGetPosition(reference.Name, out var position))
         {
-            throw new ArgumentException($"Column '{reference.Name}' was not bound.", nameof(reference));
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(reference.Name)}' was not bound.", nameof(reference));
         }
 
         return _schema.Fields[position].ItemType == typeof(T) && _columns[position] is IReadOnlySeries<T> series
             ? series
             : throw new ArgumentException(
-                $"Column '{reference.Name}' holds {_columns[position].ItemType}. Expected {typeof(T)}.", nameof(reference));
+                $"Column '{MessageText.Describe(reference.Name)}' holds {_columns[position].ItemType}. Expected {typeof(T)}.",
+                nameof(reference));
     }
 }

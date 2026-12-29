@@ -10,6 +10,21 @@ public sealed class LinearTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void AGroupKeepsTheRemainderOfProductsWithSubnormalSlopes()
+    {
+        // Both slopes are 3 times the smallest subnormal, to within the tolerance. The two columns
+        // cancel except for one unit in the last place at 2^600, or 2^548.
+        var large = Math.ScaleB(1, 600);
+        var y = Math.ScaleB(3, -474);
+        var x = Tensor.Create<double>([large, 0, -large, 0, 0, large, 0, -large], [4, 2]);
+        var model = Regressors.Ridge(1).Fit(x, [y, -y, y, -y], cancellationToken: Token);
+        var reference = Tensor.Create<double>([0, 0], [1, 2]);
+        var rows = Tensor.Create<double>([Math.BitIncrement(large), -large], [1, 2]);
+        var result = Shap.Linear(model, reference, rows, [[0, 1]], cancellationToken: Token);
+        Assert.Equal(3, Math.ScaleB(result.Values[0, 0], 526), 1e-12);
+    }
+
+    [Fact]
     public void LeastSquaresSplitsTheChangeFromFourToThirteen()
     {
         // Fit f(x, y) = 5 + 2x - 3y on four corners. The reference is a different population.
@@ -49,6 +64,36 @@ public sealed class LinearTests
             Assert.Equal(3, result.Values[0, 0], 1e-12);
             Assert.Equal(-1, result.Values[1, 0], 1e-12);
             Check(Shap.Exact(model, reference, rows, cancellationToken: Token), result);
+        }
+    }
+
+    [Theory]
+    [InlineData(-600, 1.0)]
+    [InlineData(-460, 1.0000152587890625)]
+    public void SlopesThatLosePrecisionStillContributeIndividuallyAndInGroups(int exponent, double factor)
+    {
+        // The orthogonal columns give slopes small/large and twice that, to within the tolerance even
+        // with a unit penalty. They round to zero or lose the 2^-16 part of the significand.
+        var large = Math.ScaleB(1, 600);
+        var small = Math.ScaleB(factor, exponent);
+        var x = Tensor.Create<double>([large, 0, -large, 0, 0, large, 0, -large], [4, 2]);
+        double[] y = [small, -small, 2 * small, -2 * small];
+        var reference = Tensor.Create<double>([0, 0], [1, 2]);
+        var rows = Tensor.Create<double>([large, -large], [1, 2]);
+        IRegressionModel[] models =
+        [
+            Regressors.OrdinaryLeastSquares().Fit(x, y, cancellationToken: Token),
+            Regressors.Ridge(1).Fit(x, y, cancellationToken: Token),
+        ];
+
+        foreach (var model in models)
+        {
+            var result = Shap.Linear(model, reference, rows, cancellationToken: Token);
+            Assert.Equal(-1, result.Predictions[0] / small, 1e-12);
+            Assert.Equal(1, result.Values[0, 0] / small, 1e-12);
+            Assert.Equal(-2, result.Values[0, 1] / small, 1e-12);
+            var grouped = Shap.Linear(model, reference, rows, [[1, 0]], cancellationToken: Token);
+            Assert.Equal(-1, grouped.Values[0, 0] / small, 1e-12);
         }
     }
 
@@ -197,6 +242,22 @@ public sealed class LinearTests
         var result = Shap.Linear(model, reference, rows, cancellationToken: Token);
         Assert.Equal(0.5, result.Values[0, 0] / double.MaxValue, 1e-12);
         Assert.Equal(0.25, (result.BaseValue + result.Values[0, 0]) / double.MaxValue, 1e-12);
+    }
+
+    [Fact]
+    public void AGroupUsesTheRidgeSolutionBeforeItsSlopesWereRounded()
+    {
+        // The slopes are 2 and 2/3. Multiplying the rounded second slope by a large value
+        // leaves an error much larger than the entire change from the reference.
+        var x = Tensor.Create<double>([-1, 0, 1, 0, 0, -1, 0, 1], [4, 2]);
+        var model = Regressors.Ridge(1).Fit(x, [-3, 3, -1, 1], cancellationToken: Token);
+        var large = Math.ScaleB(1, 100);
+        var reference = Tensor.Create<double>([1, 0], [1, 2]);
+        var rows = Tensor.Create<double>([large, -3 * large], [1, 2]);
+        int[][] groups = [[0, 1]];
+        var result = Shap.Linear(model, reference, rows, groups, cancellationToken: Token);
+        Assert.Equal(-2, result.Values[0, 0]);
+        Check(Shap.Exact(model, reference, rows, groups, cancellationToken: Token), result);
     }
 
     [Fact]

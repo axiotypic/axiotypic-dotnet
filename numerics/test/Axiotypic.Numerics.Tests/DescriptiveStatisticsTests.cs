@@ -141,6 +141,25 @@ public sealed class DescriptiveStatisticsTests
             Series.Create(present).PopulationKurtosis<NaInt<int>, double>());
     }
 
+    [Fact]
+    public void SkewnessAndKurtosis_InDecimal128_KeepItsDigits()
+    {
+        // From mpmath with 50 digits.
+        var skewness = Decimal128.Parse("1.442435931794013399332417184471908", CultureInfo.InvariantCulture);
+        var kurtosis = Decimal128.Parse("2.132142990922598609047434728864139", CultureInfo.InvariantCulture);
+        var tolerance = Decimal128.Parse("1e-31", CultureInfo.InvariantCulture);
+        Decimal128[] values = [1, 2, 4, 9, 17, 18, 40];
+        var summary = Stats.Describe<Decimal128>(values);
+
+        AssertClose(skewness, Stats.Skewness<Decimal128>(values));
+        AssertClose(skewness, summary.Skewness);
+        AssertClose(kurtosis, Stats.Kurtosis<Decimal128>(values));
+        AssertClose(kurtosis, summary.Kurtosis);
+
+        void AssertClose(Decimal128 expected, Decimal128 actual) =>
+            Assert.InRange(Decimal128.Abs(actual - expected), Decimal128.Zero, tolerance);
+    }
+
     [Theory]
     [InlineData(0.1)]
     [InlineData(0.0)]

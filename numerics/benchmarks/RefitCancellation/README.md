@@ -143,11 +143,12 @@ study times whole batches on the wall clock.
 
 ### What to change
 
-The Gaussian solve is the first place to try a further check. With one worker, median time to exit rose from 15.1
-microseconds before evaluation to 2.11 ms inside the solve. A check before refinement could save that remaining work.
-Measure its cost inside the shared least-squares code before changing the library. The count score took about 0.33 ms to
-stop at the median with one worker. Try a check every 256 rows if larger scores make the delay material. Another check
-between fits would leave the active solve and the wait after the last body unchanged.
+With one worker, median time to exit rose from 15.1 microseconds before Gaussian evaluation to 2.11 ms inside the solve.
+The [follow-up trial](Refinement.md) tested a check before refinement. It saved work when the request came after QR but
+missed requests during refinement. The cost to other callers remains uncertain.
+
+The count score took about 0.33 ms to stop at the median with one worker. Try a check every 256 rows if larger scores make
+the delay material. Another check between fits would leave the active solve and the wait after the last body unchanged.
 
 ## Checks
 

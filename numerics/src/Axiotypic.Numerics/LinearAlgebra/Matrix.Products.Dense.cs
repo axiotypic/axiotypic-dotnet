@@ -32,7 +32,7 @@ public static partial class Matrix
         int rows, int columns, int inner, T alpha, T beta, int rowStride, int step, int rightStride)
         where T : struct, IFloatingPointIeee754<T>
     {
-        if (rows < MinPackedRows || inner < MinPackedTerms || (long)rows * inner * columns < MinPackedProducts)
+        if (rows < MinPackedRows || inner < MinPackedTerms || FewerProductsThan(rows, inner, columns, MinPackedProducts))
         {
             var covered = columns - columns % Vector<T>.Count;
             MultiplyTiles(left, right, destination, rows, covered, inner, alpha, beta, rowStride, step, rightStride);
@@ -68,21 +68,21 @@ public static partial class Matrix
         var mostVectors = (mostColumns + width - 1) / width;
         var mostTerms = Math.Min(inner, BlockTerms);
         using var panel = new PooledBuffer<TVector>(mostVectors * mostTerms);
-        using var sums = new PooledBuffer<TVector>(Math.Min(RoundUp(rows), BlockSumRows) * mostVectors);
-        var mostCopies = Math.Min(RoundUp(rows), BlockRows) * mostTerms;
+        using var sums = new PooledBuffer<TVector>(RoundUp(Math.Min(rows, BlockSumRows)) * mostVectors);
+        var mostCopies = RoundUp(Math.Min(rows, BlockRows)) * mostTerms;
         using var scratch = new PooledBuffer<T>(mostCopies + width);
         var copies = scratch.Values[..mostCopies];
         var partial = scratch.Values[mostCopies..];
-        for (var column = 0; column < columns; column += mostColumns)
+        // Use the actual size of each block so that the last step never goes past int.MaxValue.
+        for (int column = 0, count; column < columns; column += count)
         {
-            var count = Math.Min(mostColumns, columns - column);
+            count = Math.Min(mostColumns, columns - column);
             var vectors = (count + width - 1) / width;
-            for (var top = 0; top < rows; top += BlockSumRows)
+            for (int top = 0, height; top < rows; top += height)
             {
-                var height = Math.Min(BlockSumRows, rows - top);
+                height = Math.Min(BlockSumRows, rows - top);
                 var blockSums = sums.Values[..(RoundUp(height) * vectors)];
                 blockSums.Clear();
-                // Repeated values can give a sum as many terms as an int can count, so never step past the last one.
                 for (int first = 0, terms; first < inner; first += terms)
                 {
                     terms = Math.Min(BlockTerms, inner - first);

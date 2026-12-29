@@ -24,10 +24,13 @@ jobs:
   # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
   # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     outputs:
       prose-only: ${{ steps.compare.outputs.prose-only }}
+      tests: ${{ steps.select.outputs.tests }}
+      samples: ${{ steps.select.outputs.samples }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +41,6 @@ jobs:
       # TestSelection.cs in eng/src/Axiotypic.Engineering leaves out the same prose.
       - name: Compare a pull request with its base
         id: compare
-        if: github.event_name == 'pull_request'
         run: |
           git diff --stat HEAD^1 HEAD
           if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!site/references.bib' ':!cspell.config.yaml' &&
@@ -46,30 +48,81 @@ jobs:
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.compare.outputs.prose-only != 'true'
+        with:
+          global-json-file: global.json
+
+      # Share one solution filter across all five builds. The sample tests name the libraries their programs use.
+      - name: Select test projects and sample families
+        id: select
+        if: steps.compare.outputs.prose-only != 'true'
+        run: |
+          dotnet run --project eng/src/Axiotypic.Engineering -p:RunAnalyzers=false -- \
+            select-tests artifacts/tests.slnf --since HEAD^1
+          tests=$(jq -ce . artifacts/tests.slnf)
+          samples=$(jq -ce '[.solution.projects[] | select(endswith(".Samples.Tests.csproj")) | split("/")[0]]' \
+            artifacts/tests.slnf)
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "samples=$samples" >> "$GITHUB_OUTPUT"
+
+  # The x64 build and the clean sample runs used to run in series. Keep the required check name on their joint result.
+  linux-x64:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      runner: ubuntu-26.04
+      analyzers: false
+      tests: ${{ needs.changes.outputs.tests }}
+
+  samples:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' && needs.changes.outputs.samples != '[]' }}
+    uses: ./.github/workflows/samples.yml
+    with:
+      families: ${{ needs.changes.outputs.samples }}
+
+  ubuntu:
+    name: build (ubuntu-26.04) / build
+    needs: [changes, linux-x64, samples]
+    if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Check test selection, the x64 build and every selected sample
+        env:
+          SELECTION: ${{ needs.changes.result }}
+          BUILD: ${{ needs.linux-x64.result }}
+          SAMPLES: ${{ needs.samples.result }}
+          EXPECTED: ${{ needs.changes.outputs.samples == '[]' && 'skipped' || 'success' }}
+        run: |
+          echo "Selection $SELECTION, build $BUILD, samples $SAMPLES (expected $EXPECTED)"
+          [[ ( "$GITHUB_EVENT_NAME" != pull_request || "$SELECTION" == success ) &&
+             "$BUILD" == success && "$SAMPLES" == "$EXPECTED" ]]
+
   build:
     needs: changes
-    # Without this, a failure above would skip the builds, and GitHub counts a skipped check as passed.
+    # A skipped or failed comparison leaves the filter empty. Run everything unless the run was canceled.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         runner:
-          - ubuntu-26.04
           - ubuntu-26.04-arm
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # The analyzers run once, on the runner that was the fastest with them. That makes it one of the two slowest jobs,
-    # so it does not run the F# scripts. Windows Arm64 covers them on Arm64. The published posteriors use seven to
-    # eight minutes of processor time, so the two slowest jobs leave them out. The other two cover both architectures
-    # and both operating systems. An extra matrix value would change the names of the checks that the rules for main
-    # require.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. Ubuntu x64 and Windows Arm64 run the
+    # published posteriors, which take seven to eight minutes of processor time. Keep the runner as the only
+    # matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
-      changed-since: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      tests: ${{ needs.changes.outputs.tests }}
       test-filter: >-
-        ${{ contains(fromJson('["ubuntu-26.04-arm", "windows-2025-vs2026"]'), matrix.runner)
+        ${{ matrix.runner != 'windows-11-vs2026-arm'
         && '--filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
@@ -85,6 +138,6 @@ jobs:
       runner: ubuntu-26.04-arm
       hardware-intrinsics: false
       analyzers: false
-      changed-since: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      tests: ${{ needs.changes.outputs.tests }}
       test-filter: --filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

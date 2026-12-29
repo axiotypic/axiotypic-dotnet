@@ -16,5 +16,5 @@ dotnet run --file plot/samples/StyledLines/StyledLines.cs -c Release --
 dotnet fsi plot/samples/StyledLines/StyledLines.fsx
 ```
 
-Both commands write `artifacts/plots/StyledLines.svg` and print its path. Open the file in a browser.
-To choose another directory, pass its path after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/StyledLines.svg` and print its description and path. Open the file in a browser. To
+choose another directory, pass its path after `--` in C# or after the script name in F#.

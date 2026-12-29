@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Text;
 using Axiotypic.Modeling.Plans;
 using static Axiotypic.Modeling.ReplicationStudy;
@@ -27,6 +28,7 @@ public sealed class PopulationTargetTests
         Assert.Equal(2L * int.MaxValue, target.TotalTrials);
         Assert.Equal(0.5, target.Multiplier(0));
         Assert.Equal(0, target.Multiplier(2));
+        Assert.Throws<NotSupportedException>(() => ((ICollection)target.Cells).SyncRoot);
     }
 
     [Fact]

@@ -5,8 +5,10 @@ namespace Axiotypic.Numerics.RandomNumbers;
 
 /// <summary>Supplies uniformly distributed random words to samplers.</summary>
 /// <remarks>
-/// Pass the same instance through a sequence of calls to continue its stream. To replay it,
-/// start a fresh instance with the same algorithm, seed and stream and repeat the calls in order.
+/// Reuse an instance to continue its stream. For a seeded generator, replay the same calls in order
+/// with the same algorithm, seed and stream. Implementations must supply fresh uniform words even
+/// when callers mix the two widths. Rejection samplers can retry indefinitely if a source repeats
+/// a rejected value.
 /// </remarks>
 public interface IRandomSource
 {

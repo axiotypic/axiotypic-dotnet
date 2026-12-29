@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.Modeling.Plans;
 
 /// <summary>A reference population and the quantity to predict for it in every study.</summary>
@@ -53,7 +55,7 @@ public sealed class PopulationTarget
         }
 
         ArgumentNullException.ThrowIfNull(cells);
-        var copy = Array.AsReadOnly(cells.ToArray());
+        var copy = ImmutableArray.Create(cells); // Array.AsReadOnly would expose the array through ICollection.SyncRoot.
         long total = 0;
         foreach (var cell in copy)
         {

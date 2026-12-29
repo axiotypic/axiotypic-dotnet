@@ -23,7 +23,7 @@ public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel
     protected override FittedPipeline<TModel> FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
     {
-        var (transform, data) = Standardize(features, [], cancellationToken);
+        var (transform, data) = _standardizer.FitAndTransformValidated(features, [], cancellationToken);
         var model = _regressor is Regressor<TModel> estimator
             ? estimator.FitSpan(data.AsReadOnlyTensorSpan(features.Lengths), targets, options, cancellationToken)
             : _regressor.Fit(Tensor.Create(data, features.Lengths), targets.ToArray(), options, cancellationToken);
@@ -45,21 +45,11 @@ public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel
         ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         // The caller has checked AcceptsWeights.
-        var (transform, data) = Standardize(features, weights, cancellationToken);
+        var (transform, data) = _standardizer.FitAndTransformValidated(features, weights, cancellationToken);
         var model = _regressor is Regressor<TModel> estimator
             ? estimator.FitWeightedSpan(data.AsReadOnlyTensorSpan(features.Lengths), targets, weights, options, cancellationToken)
             : ((IWeightedRegressor<TModel>)_regressor).FitWeighted(Tensor.Create(data, features.Lengths), targets.ToArray(),
                 weights.ToArray(), options, cancellationToken);
         return new FittedPipeline<TModel>(transform, model);
-    }
-
-    private (FittedStandardizer Transform, double[] Data) Standardize(in ReadOnlyTensorSpan<double> features,
-        ReadOnlySpan<double> weights, CancellationToken cancellationToken)
-    {
-        var transform = _standardizer.FitValidated(features, weights);
-        cancellationToken.ThrowIfCancellationRequested();
-        var data = new double[checked((int)features.FlattenedLength)];
-        transform.TransformValidated(features, data);
-        return (transform, data);
     }
 }

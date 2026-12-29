@@ -3,7 +3,6 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Statistics;
 
@@ -146,14 +145,8 @@ public static class UniformityTest
     private static double GetTerm(double value, int rank, int count)
     {
         // Among independent values with an even spread, the value of this rank has a beta distribution.
-        var distribution = new BetaDistribution(rank, count + 1.0 - rank);
-        var tail = value < distribution.Mean
-            ? distribution.CumulativeProbability(value)
-            : distribution.UpperProbability(value);
-
-        // The tail beyond the mean can hold more than half, and then the other one is the smaller. Both hold at least 1/e,
-        // because the density is log-concave, so the p-value from the other one would be above 0.5 too.
-        var probability = 2.0 * tail;
+        var (lower, upper) = new BetaFunction(rank, count + 1.0 - rank).Tails(value, 1.0);
+        var probability = 2.0 * Math.Min(lower, upper);
         return probability >= 0.5 ? 0.0 : 1.0 / double.TanPi(Math.Max(probability, SmallestProbability));
     }
 }

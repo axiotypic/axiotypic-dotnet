@@ -26,6 +26,8 @@ book:
         - methods/regression/separation.qmd
         - methods/regression/estimable-contrasts.qmd
         - methods/regression/tests.qmd
+        - methods/regression/mixed-models.qmd
+        - methods/regression/logistic-poisson-mixed-models.qmd
         - methods/regression/satterthwaite.qmd
         - methods/regression/kenward-roger.qmd
         - methods/regression/robust-standard-errors.qmd

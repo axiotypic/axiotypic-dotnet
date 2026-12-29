@@ -38,6 +38,9 @@ public class ValidationSplit
     // The number of labels, or null for a split that suits any number of rows.
     internal int? RowCount { get; }
 
+    // A learning curve must sample whole groups even after the rows have been assigned to folds.
+    internal RowLabels? Groups { get; init; }
+
     // Group and class holdouts must be drawn afresh from the rows of the current fit.
     internal ValidationSplit HoldoutForRows(int sourceCount, int[] rows)
     {

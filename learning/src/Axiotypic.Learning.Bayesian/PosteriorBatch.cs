@@ -12,15 +12,17 @@ namespace Axiotypic.Learning.Bayesian;
 internal sealed class PosteriorBatch
 {
     private readonly FormulaRows _data;
+    private readonly RegressionSpec _spec;
     private readonly PredictionScale _scale;
     private readonly int _rows;
     private readonly int _subsets;
     private readonly double[] _means;
     private readonly CompensatedTotal[] _totals;
 
-    private PosteriorBatch(FormulaRows data, PredictionScale scale, int rows, int draws, int subsets)
+    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec, int rows, int draws, int subsets)
     {
         _data = data;
+        _spec = spec;
         _scale = scale;
         _rows = rows;
         _subsets = subsets;
@@ -33,10 +35,11 @@ internal sealed class PosteriorBatch
     internal ReadOnlySpan<double> Means(int draw) => _means.AsSpan(draw * _subsets, _subsets);
 
     internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
-        DesignSchema schema, ShapLimits limits)
+        RegressionSpec spec, ShapLimits limits)
     {
         limits.CheckPositive(nameof(limits));
 
+        var schema = spec.Design.Schema;
         var inputs = schema.Inputs.Count;
         var subsets = 1 << inputs;
         var n = data.QueryCount;
@@ -58,7 +61,8 @@ internal sealed class PosteriorBatch
         // Reserve the result and the larger of the scoring workspace and one summary's two sorted arrays.
         var result = sizeof(double) * (cells * (inputs + 2) + count) + IntPtr.Size * inputs;
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
-        var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (inputs + (long)schema.ColumnCount) + 3L * IntPtr.Size * inputs;
+        var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (long)schema.ColumnCount +
+            ExactContributions.Bytes(inputs) + 3L * IntPtr.Size * inputs;
         var drawBytes = sizeof(double) * (subsets + (long)schema.ColumnCount) + Unsafe.SizeOf<CompensatedTotal>() + IntPtr.Size;
         var required = result + Int128.Max(fixedBytes + drawBytes, 2L * sizeof(double) * count);
         if (required > limits.MaxBytes)
@@ -68,7 +72,7 @@ internal sealed class PosteriorBatch
 
         var capacity = (long)((limits.MaxBytes - result - fixedBytes) / drawBytes);
         var draws = Math.Min(Math.Min(count, capacity), Math.Min(limits.MaxBatchRows, Array.MaxLength / subsets));
-        return new PosteriorBatch(data, scale, rows, (int)draws, subsets);
+        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets);
     }
 
     internal void Calculate(int query, ReadOnlySpan<CoefficientVector?> vectors, CancellationToken token)
@@ -90,7 +94,9 @@ internal sealed class PosteriorBatch
                     token.ThrowIfCancellationRequested();
                     if (vectors[i] is { } coefficients)
                     {
-                        var scores = _scale.Predict(design, coefficients, offset, query);
+                        var scores = _scale.Output == FormulaShapOutput.LinearPredictor
+                            ? _spec.LinearPredictor(design, coefficients, offset)
+                            : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query);
                         foreach (var score in scores)
                         {
                             if (!double.IsFinite(score))

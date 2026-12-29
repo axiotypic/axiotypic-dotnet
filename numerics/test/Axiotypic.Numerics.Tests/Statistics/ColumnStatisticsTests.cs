@@ -650,6 +650,21 @@ public sealed class ColumnStatisticsTests
     }
 
     [Fact]
+    public void AnOversizedResult_IsRejectedBeforeAllocatingColumnBuffers()
+    {
+        // The exception costs the same however many columns could have been read.
+        Assert.Equal(Allocated(46_341), Allocated(92_682));
+
+        static long Allocated(int count)
+        {
+            var series = Series.Create([1.0, 2.0]);
+            var columns = Enumerable.Repeat(series, count).ToArray();
+            return AllocationCounter.Allocated(
+                () => Assert.Throws<OverflowException>(() => ColumnStatistics.CovarianceMatrix(columns)));
+        }
+    }
+
+    [Fact]
     public void InvalidArguments_AreNamed()
     {
         Assert.Throws<NumericsArgumentException>(

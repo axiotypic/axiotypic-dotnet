@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 public static partial class DataFrameExtensions
@@ -94,7 +96,8 @@ public static partial class DataFrameExtensions
             columns[i] = new(i, FrameColumnIndex.Read(frame, i, ref length));
         }
 
-        return Array.AsReadOnly(columns);
+        // Array.AsReadOnly would expose the array through ICollection.SyncRoot.
+        return ImmutableCollectionsMarshal.AsImmutableArray(columns);
     }
 
     /// <summary>Reports every missing, ambiguous or mistyped requirement without reading cells.</summary>

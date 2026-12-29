@@ -175,14 +175,15 @@ public sealed class DesignSchema
     /// <summary>Looks up a main effect by its literal input name.</summary>
     public Term Term(string name) =>
         Terms.FirstOrDefault(term => term.Inputs.Count == 1 && term.Name == name)
-            ?? throw new ArgumentException($"Unknown main effect '{name}'.", nameof(name));
+            ?? throw new ArgumentException($"Unknown main effect '{MessageText.Describe(name)}'.", nameof(name));
 
     /// <summary>Looks up a product by its operands in either order.</summary>
     public Term Interaction(string left, string right) =>
         Terms.FirstOrDefault(term => term.Kind == TermKind.Interaction &&
             ((term.Inputs[0].Name == left && term.Inputs[1].Name == right)
             || (term.Inputs[0].Name == right && term.Inputs[1].Name == left)))
-            ?? throw new ArgumentException($"Unknown interaction between '{left}' and '{right}'.");
+            ?? throw new ArgumentException(
+                $"Unknown interaction between '{MessageText.Describe(left)}' and '{MessageText.Describe(right)}'.");
 
     /// <summary>Creates an intercept-only prediction design.</summary>
     public DesignMatrix Transform(int rowCount)
@@ -278,7 +279,7 @@ public sealed class DesignSchema
             values[i] = _inputs[i].Read(series[i] ?? throw FrameExtensions.Missing(name, nameof(data)));
             if (values[i].Length == 0 || values[i].Length != values[0].Length)
             {
-                throw new ArgumentException($"Invalid row count for '{name}'.", nameof(data));
+                throw new ArgumentException($"Invalid row count for '{MessageText.Describe(name)}'.", nameof(data));
             }
         }
 
@@ -316,7 +317,7 @@ public sealed class DesignSchema
 
             if (!input.TryEncode(value, columns.Slice(_starts[i], input.ColumnCount)))
             {
-                throw new OverflowException($"Encoding '{input.Name}' overflowed at row {row}.");
+                throw new OverflowException($"Encoding '{MessageText.Describe(input.Name)}' overflowed at row {row}.");
             }
         }
 

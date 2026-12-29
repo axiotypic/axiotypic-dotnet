@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -99,11 +100,7 @@ public sealed class RegressionPermutationTest
             throw new ArgumentException("Supply a complete full specification.", nameof(full));
         }
 
-        var options = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = maxDegreeOfParallelism,
-            CancellationToken = cancellationToken,
-        };
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         var cancellation = new FitCancellation(cancellationToken);
         cancellation.Check();
         var residuals = scheme == PermutationScheme.FreedmanLane;
@@ -177,9 +174,8 @@ public sealed class RegressionPermutationTest
         var total = EnumerationSize(groups, permutations);
         var statistics = new double[total ?? permutations];
         var identity = Enumerable.Range(0, n).ToArray();
-        Parallel.For(0, statistics.Length, options, () => new int[n], (index, _, order) =>
+        ReplicateLoop.Run(statistics.Length, maxDegreeOfParallelism, () => new int[n], (index, order) =>
         {
-            cancellation.Check();
             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
             var rng = total.HasValue ? null : PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPermutation, job: index);
             var rank = index;
@@ -207,11 +203,8 @@ public sealed class RegressionPermutationTest
             {
                 statistics[index] = double.NaN;
             }
+        }, finish: null, progress: null, cancellationToken);
 
-            return order;
-        }, static _ => { });
-
-        cancellation.Check();
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics)
         {
             RequestedPermutations = permutations,
@@ -287,7 +280,7 @@ public sealed class RegressionPermutationTest
 
         // Perfect decimal lines can leave a few ulps of residual error. Compare norms
         // before squaring so that rounding noise cannot order two such fits by F.
-        var roundoff = 8 * (Math.BitIncrement(1) - 1);
+        var roundoff = 8 * DoubleConstants.MachineEpsilon;
         if (large.LogResidualNorm - small.LogResidualNorm <= Math.Log(roundoff))
         {
             return double.PositiveInfinity;

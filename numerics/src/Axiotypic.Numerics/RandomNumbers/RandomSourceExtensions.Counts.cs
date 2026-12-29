@@ -79,7 +79,7 @@ public static partial class RandomSourceExtensions
             var count = 0;
             while (mean > 0 && (mean += Math.Log(rng.NextOpenDouble())) > 0)
             {
-                count++;
+                count = checked(count + 1);
             }
 
             return count;

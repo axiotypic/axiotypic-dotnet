@@ -98,6 +98,9 @@ public static partial class Validation
 
         internal bool KeepModels => Scores?.KeepModels == true;
 
+        // A curve reports each score, even if it is undefined. It never ranks candidates.
+        internal bool IsCurve { get; init; }
+
         // Describe settings only on failure. ForRows keeps the same candidate order and description.
         internal Func<int, string>? DescribeSettings { get; init; }
 
@@ -122,8 +125,16 @@ public static partial class Validation
         }
 
         // Scores some rows. If the run compares several plans, a failure or a score of NaN names the plan.
-        internal double Score(int? planIndex, string place, Func<double> score, CancellationToken cancellationToken) =>
-            planIndex is { } plan ? CheckScore(plan, place, NameFailure(plan, place, score, cancellationToken)) : score();
+        internal double Score(int? planIndex, string place, Func<double> score, CancellationToken cancellationToken)
+        {
+            if (planIndex is not { } plan)
+            {
+                return score();
+            }
+
+            var value = NameFailure(plan, place, score, cancellationToken);
+            return IsCurve ? value : CheckScore(plan, place, value);
+        }
 
         internal double CheckScore(int plan, string place, double score) => !double.IsNaN(score) ? score
             : throw new InvalidOperationException($"The score of the plan at index {DescribePlan(plan)} is not a number {place}.");
@@ -142,10 +153,10 @@ public static partial class Validation
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
+    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing, bool curve = false)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
-        private readonly ScoreValue[][]? _training = scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
+        private readonly ScoreValue[][]? _training = curve || scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
         private ScoreValue[]? _pooled;
 
         internal FoldTiming[]? Timings { get; } = scores.IncludeTimings ? new FoldTiming[folds] : null;

@@ -77,10 +77,11 @@ public static partial class Stats
     }
 
     /// <summary>Gets the sample skewness from the population skewness of at least three values.</summary>
-    private static TResult AdjustSkewness<TResult>(TResult population, double n)
+    private static TResult AdjustSkewness<TResult>(TResult population, int count)
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        return TResult.CreateChecked(Math.Sqrt(n * (n - 1.0)) / (n - 2.0)) * population;
+        var n = TResult.CreateChecked(count);
+        return TResult.Sqrt(n * (n - TResult.One)) / (n - TResult.CreateChecked(2)) * population;
     }
 
     /// <summary>
@@ -193,12 +194,13 @@ public static partial class Stats
     }
 
     /// <summary>Gets the sample excess kurtosis from the population excess kurtosis of at least four values.</summary>
-    private static TResult AdjustKurtosis<TResult>(TResult population, double n)
+    private static TResult AdjustKurtosis<TResult>(TResult population, int count)
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
-        var divisor = (n - 2.0) * (n - 3.0);
-        var slope = TResult.CreateChecked((n + 1.0) * (n - 1.0) / divisor);
-        var offset = TResult.CreateChecked(6.0 * (n - 1.0) / divisor);
+        var n = TResult.CreateChecked(count);
+        var divisor = (n - TResult.CreateChecked(2)) * (n - TResult.CreateChecked(3));
+        var slope = (n + TResult.One) * (n - TResult.One) / divisor;
+        var offset = TResult.CreateChecked(6) * (n - TResult.One) / divisor;
         return (slope * population) + offset;
     }
 }

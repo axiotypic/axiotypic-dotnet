@@ -335,6 +335,129 @@ public sealed class BatchedSolveTests
         }
     }
 
+    [Theory]
+    [InlineData(Triangle.Lower, false)]
+    [InlineData(Triangle.Lower, true)]
+    [InlineData(Triangle.Upper, false)]
+    [InlineData(Triangle.Upper, true)]
+    public void AZeroSumIsRecoveredOnlyIfAProductHasNoZeroFactor(Triangle triangle, bool transpose)
+    {
+        // Only the last equation has terms. Its diagonal is -2⁻¹⁰⁰⁰. In double precision each of its sums is zero.
+        const int order = 5;
+        const int count = 5;
+        var tiny = Math.ScaleB(1, -600);
+        double[] last = [-0.0, tiny, 1, 1, Math.ScaleB(-1, -1000)];
+        double[][] columns =
+        [
+            [3, 0, 0, 0, 0], // Every product has a zero factor.
+            [0, tiny, 0, 0, 0], // The product 2⁻¹²⁰⁰ underflows.
+            [3, tiny, 1, -1, 0], // The same product is beside two that cancel.
+            [0, 0, 1, -1, Math.ScaleB(1, -80)], // The right-hand side is lost when one is subtracted from it.
+            [3, 0, 1, -1, 0], // The exact sum is zero.
+        ];
+        double[] expected = [0, Math.ScaleB(1, -200), Math.ScaleB(1, -200), Math.ScaleB(-1, 920), 0];
+
+        var forward = (triangle == Triangle.Lower) != transpose;
+        var data = new double[order * order];
+        var rhs = new double[order * count];
+        for (var i = 0; i < order; i++)
+        {
+            var (row, final) = forward ? (i, order - 1) : (order - 1 - i, 0);
+            data[row * (order + 1)] = 1;
+            data[transpose ? row * order + final : final * order + row] = last[i];
+            for (var j = 0; j < count; j++)
+            {
+                rhs[row * count + j] = columns[j][i];
+            }
+        }
+
+        var b = new TensorSpan<double>(rhs, [order, count]);
+        Triangular.SolveMany(new ReadOnlyTensorSpan<double>(data, [order, order]), b, b, triangle, transpose);
+        for (var j = 0; j < count; j++)
+        {
+            Assert.Equal(expected[j], b[forward ? order - 1 : 0, j]);
+            Assert.False(double.IsNegative(expected[j] == 0 ? b[forward ? order - 1 : 0, j] : 0));
+        }
+    }
+
+    [Theory]
+    [InlineData(Triangle.Lower, false)]
+    [InlineData(Triangle.Lower, true)]
+    [InlineData(Triangle.Upper, false)]
+    [InlineData(Triangle.Upper, true)]
+    public void ASparsePanelMatchesTheSolvesOfItsColumns(Triangle triangle, bool transpose)
+    {
+        // A panel of one column has no shortcut for zeros. Small whole numbers often cancel exactly, and the powers of
+        // two put many products and quotients outside the range of a double.
+        var random = new Pcg64Dxsm(20262);
+        double[] scales = [1, 1, 1, 1, Math.ScaleB(1, -600), Math.ScaleB(1, 500)];
+        var (solved, overflowed, lost) = (0, 0, 0);
+        for (var trial = 0; trial < 400; trial++)
+        {
+            var order = random.NextInt32(2, 40);
+            var width = random.NextInt32(2, SolvePanels.MaxWidth + 1);
+            var matrix = new double[order * order];
+            for (var i = 0; i < matrix.Length; i++)
+            {
+                matrix[i] = CreateEntry(i % (order + 1) == 0 ? 1 : 0.1);
+            }
+
+            var rhs = Enumerable.Range(0, order * width).Select(_ => CreateEntry(0.1)).ToArray();
+            var view = new ReadOnlyTensorSpan<double>(matrix, [order, order]);
+            var expected = new double[rhs.Length];
+            var expectedLost = new bool[width];
+            var column = new double[order];
+            var overflows = false;
+            for (var j = 0; j < width && !overflows; j++)
+            {
+                for (var i = 0; i < order; i++)
+                {
+                    column[i] = rhs[i * width + j];
+                }
+
+                try
+                {
+                    Triangular.SubstitutePanel(view, column, 1, triangle, transpose,
+                        underflowed: expectedLost.AsSpan(j, 1));
+                }
+                catch (OverflowException)
+                {
+                    overflows = true;
+                }
+
+                for (var i = 0; i < order; i++)
+                {
+                    expected[i * width + j] = column[i];
+                }
+            }
+
+            if (overflows)
+            {
+                overflowed++;
+                Assert.Throws<OverflowException>(() => Triangular.SubstitutePanel(
+                    new ReadOnlyTensorSpan<double>(matrix, [order, order]), rhs, width, triangle, transpose));
+                continue;
+            }
+
+            solved++;
+            var actualLost = new bool[width];
+            Triangular.SubstitutePanel(view, rhs, width, triangle, transpose, underflowed: actualLost);
+            Assert.Equal(expectedLost, actualLost);
+            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), rhs.Select(BitConverter.DoubleToInt64Bits));
+            lost += actualLost.Count(value => value);
+        }
+
+        Assert.True(solved >= 40 && overflowed >= 40 && lost >= 40, $"{solved} solved, {overflowed} not, {lost} lost");
+
+        double CreateEntry(double density)
+        {
+            // The sign of a zero is random too.
+            var sign = random.NextInt32(2) == 0 ? -1.0 : 1.0;
+            var isZero = random.NextDouble() >= density;
+            return isZero ? 0 * sign : sign * random.NextInt32(1, 3) * scales[random.NextInt32(scales.Length)];
+        }
+    }
+
     [Fact]
     public void EqualColumnsUseTheSameArithmeticAcrossPanelBoundaries()
     {

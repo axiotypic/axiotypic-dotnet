@@ -45,7 +45,11 @@ The test also checks that it can fail: the error of a model without trees is mor
 
 ## Update the values
 
-Install [uv](https://docs.astral.sh/uv/), then run the script from this directory:
+The script trains each model on generated data and requests ordinary predictions. Do not load untrusted models
+with LightGBM 4.7.0. Computing SHAP values for a malicious model file can
+[corrupt memory](https://github.com/advisories/GHSA-fhjh-xqqj-cjf5).
+
+Install [uv](https://docs.astral.sh/uv/) and run the script from this directory.
 
 ```shell
 uv run --locked boosting.py

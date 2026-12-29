@@ -246,6 +246,22 @@ public sealed class BinomialDistributionTests
     }
 
     [Theory]
+    [InlineData(5141)]
+    [InlineData(5147)]
+    public void TheSmallerTailAtTheMiddleRoundsOnlyOnce(int trials)
+    {
+        // Summing C(n, j) 3^(n − j) for j > n/2 as integers and dividing by 4^n gives 1.364 and 0.575
+        // times double.Epsilon, respectively. One count earlier these upper tails exceed 4 and 1.7 times it.
+        var middle = trials / 2;
+        var fewer = new BinomialDistribution(trials, 0.25);
+        var more = new BinomialDistribution(trials, 0.75);
+        Assert.Equal(double.Epsilon, fewer.UpperProbability(middle));
+        Assert.Equal(double.Epsilon, more.CumulativeProbability(middle));
+        Assert.Equal(middle, fewer.UpperQuantile(double.Epsilon));
+        Assert.Equal(middle, more.Quantile(double.Epsilon));
+    }
+
+    [Theory]
     [InlineData(1000)]
     [InlineData(1_000_000)]
     [InlineData(1_687_310_042)]

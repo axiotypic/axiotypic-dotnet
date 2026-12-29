@@ -1,0 +1,74 @@
+name: Samples
+
+# Each C# and F# sample must build its own libraries and run from a clean checkout.
+
+on:
+  workflow_call:
+    inputs:
+      families:
+        description: JSON array of families with selected sample tests. An empty string runs all families.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # The programs go to the parts in turn. To split them further, add a part. The analyzers would more than double the
+  # time, and the build of the solution runs them on the same code.
+  samples:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Each program must build its own libraries. Run it directly to check the executable bit and shebang.
+      # As in the sample tests, pair each F# script with the C# file of the same name to skip helper files.
+      - name: Run each C# and F# sample from a clean checkout
+        env:
+          Configuration: Release
+          RunAnalyzers: false
+          FAMILIES: ${{ inputs.families }}
+          PART: ${{ strategy.job-index }}
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          count=0
+          for fsharp in */samples/*/*.fsx; do
+            family=${fsharp%%/*}
+            if [[ -n "$FAMILIES" && "$FAMILIES" != *\"$family\"* ]]; then
+              continue
+            fi
+            args=()
+            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
+              args=(count README.md)
+            fi
+            for script in "$fsharp" "${fsharp%.fsx}.cs"; do
+              if (( count++ % PARTS != PART )); then
+                continue
+              fi
+              echo "Running $script"
+              checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
+              git worktree add --quiet --detach "$checkout" HEAD
+              (cd "$checkout" && "./$script" "${args[@]}")
+              git worktree remove "$checkout"
+            done
+          done

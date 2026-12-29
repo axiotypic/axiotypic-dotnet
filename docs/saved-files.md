@@ -83,7 +83,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 2,
+    "version": 3,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
@@ -944,7 +944,7 @@ these fields:
 | `kind` | `prior`, `posterior`, `updated`, `resampled` or `imported` |
 | `chains`, `draws` | The number of chains, and the number of draws in each |
 | `seed` | The seed of the first draws. A later step uses the same seed with its own update number, unless the caller gives another. |
-| `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) that turns a seed into random numbers |
+| `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/Sampling.md#random-streams) that turns a seed into random numbers |
 | `moveCount` | How often each draw has moved, over all updates |
 | `schemas` | Optional. Each item is an `axiotypic.design-schema`, and holds either columns or one set of groups. |
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
@@ -1072,7 +1072,7 @@ saved either, because it does not change the draws. After a reload, `MaxDegreeOf
 
 | Field | Content |
 | --- | --- |
-| `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) describes this format. |
+| `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/Move-from-NetMC.md#import-a-fit-from-netmc) describes this format. |
 | `updates` | The number of updates before the import. The next one has the number after it. |
 | `moves` | How often the last of those updates moved each draw, or 0. Above 0, each chain selected from its own draws, so R-hat can compare the chains. |
 | `originalDraws` | The number of draws of the original run in each chain. `draws` can be a multiple of it, because an update can make several draws from each one. |
@@ -1147,7 +1147,7 @@ likelihood above 0 for the kind `probability`.
 - **The draws before an update.** The file holds only the updated draws. `OriginalFit` is null after a reload, and `Sampler`
   still gives the settings and transitions of the original run.
 - **The model.** The priors, the likelihood and the data are not saved. See
-  [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
+  [Save and reload draws](../bayesian/Saved-draws.md) for what works without them.
 - **The responses.** LOO and WAIC work after a reload only if the caller added `logLikelihoods`. Otherwise they fail with
   `TrainingDataRequired`. A comparison of two models checks that they have the same responses, so it always fails that
   way for a reloaded score.
@@ -1259,7 +1259,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **A plan can be incomplete.** Binding requires a `sample`, units for every numeric input and at least one estimand or
   a population. A study can be bound to a plan with no methods, but it cannot start a run.
 - **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
-  method must check them, and refuse a kind, a version or a setting that it does not know.
+  method must check them, and refuse a kind, a version or a setting that it does not know. The method in this example is
+  shortened, and `BayesianLogit` would refuse it. The [guide to analysis plans](../bayesian/Analysis-plans.md#settings-in-the-plan)
+  lists the settings that it needs.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,

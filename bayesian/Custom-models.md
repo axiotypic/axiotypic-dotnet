@@ -1,0 +1,300 @@
+# Write your own distributions and expressions
+
+Use this guide if the library has no [distribution](Likelihoods.md) for your data or prior, or if you want to add terms
+to the density yourself. The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+
+## Define a distribution
+
+The [sensor sample][custom-sample] defines a normal distribution for measurement errors and an exponential prior
+for their standard deviation. Run [CustomDistribution.cs][custom-csharp] or [CustomDistribution.fsx][custom-fsharp]
+from the repository root. Compare the spread of expected errors with the spread of simulated errors, then check
+the leave-one-out log score for each of the twelve readings.
+
+```shell
+dotnet run --file bayesian/samples/CustomDistribution/CustomDistribution.cs -c Release --
+dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
+```
+
+`CustomDistribution` takes a name, a support, an array of inputs and a formula for the log density of **one value**.
+You can also give it a function to draw that value and an expression for its mean. These shorter examples use the
+sample's normal distribution with a known standard deviation of 1. The draw function uses `NormalDistribution`
+from `Axiotypic.Numerics.Distributions`.
+
+```csharp
+static CustomDistribution Gaussian(Expr mu, Expr sd) =>
+    new("My normal", DistributionSupport.Real, [mu, sd], (x, p) =>
+    {
+        var z = (x - p[0]) / p[1];
+        return -0.5 * z * z - Functions.Log(p[1]) - (0.5 * Math.Log(2 * Math.PI));
+    }, draw: (p, rng) => Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0]),
+        mean: mu);
+
+var model = new Model();
+var center = model.Parameter("center", Gaussian(0, 2));
+model.Observe("y", Gaussian(center, 1), [0.2, -0.3, 0.9]);
+```
+
+```fsharp
+let gaussian (mu: Expr) (sd: Expr) =
+    CustomDistribution(
+        "My normal",
+        DistributionSupport.Real,
+        [| mu; sd |],
+        (fun x p ->
+            let z = (x - p[0]) / p[1]
+            -0.5 * z * z - Functions.Log(p[1]) - (0.5 * log (2. * Math.PI))),
+        draw = (fun p rng -> Math.FusedMultiplyAdd(p[1], NormalDistribution.Standard.Sample(rng), p[0])),
+        mean = mu
+    )
+
+let model =
+    bayes {
+        let! center = parameter "center" (gaussian (Expr.FromDouble 0.) (Expr.FromDouble 2.))
+        do! observeValues "y" (gaussian center (Expr.FromDouble 1.)) [| 0.2; -0.3; 0.9 |]
+    }
+    |> build
+```
+
+The constructor calls the formula once with symbolic scalars. Use the entries of `p` for all model inputs in
+the formula. Each input can be one value or a vector with one value per row. The model applies the same arithmetic
+to every row and differentiates it. Include all constants so that `model.LogLikelihood(fit, "y").Loo()` scores
+the normalized density. You are responsible for checking the formula, its input domain and the matching generator.
+For example, supply a positive standard deviation above.
+
+Write both the formula and the draw on the original scale. The model chooses the sampler coordinate and adds its
+log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report densities on the original scale.
+
+| Support | Observations | Sampler coordinate |
+| --- | --- | --- |
+| `DistributionSupport.Real` | Any finite value | The value |
+| `DistributionSupport.Positive` | Greater than zero | Natural logarithm |
+| `DistributionSupport.Unit` | Strictly between zero and one | Log odds |
+| `DistributionSupport.Between(a, b)` | From a to b, inclusive | Log odds of the fraction along the interval |
+
+The generator receives one number per input, in the same order, and the model's random stream. Use the stream only
+during the call. Return a finite value strictly inside the support. A draw at a bound has no finite coordinate.
+For fixed bounds, allow observed endpoints only if your log density is finite there.
+
+- Fitting, prior scoring and pointwise scoring need only the density.
+- `SamplePrior` needs a generator for each prior, as does `Update` for each new parameter. An observation without a
+  generator leaves prior sampling available.
+- For observed and future outcomes, `Simulate` needs a generator and `PredictExpectedResponse` needs a mean.
+  Each operation reports the distribution and declaration if the required part is missing.
+
+### Supply log likelihoods directly
+
+If you already have an expression for each row, for example after summing over mixture components, give the model
+those terms and the responses they describe. For two tosses, a success and a failure, use the following calls.
+
+```csharp
+var terms = Functions.Concat(Functions.Log(p), Functions.Log(1 - p));
+model.ObserveLogLikelihoods("toss", terms, LikelihoodKind.Probability, [1, 0]);
+```
+
+```fsharp
+let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
+do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
+```
+
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
+The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
+compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
+Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+
+## Calculate with model expressions
+
+The first seven functions below work element by element. Each argument can be a single value or a vector. A single
+value pairs with every element of a vector. Vectors must have the same length.
+
+| Function | Result |
+| --- | --- |
+| `Functions.Max(x, y)` | The larger value |
+| `Functions.Min(x, y)` | The smaller value |
+| `Functions.Clip(x, lower, upper)` | The nearer limit if x is outside the range, otherwise x |
+| `Functions.Sqrt(x)` | The nonnegative square root. A negative value rejects the position |
+| `Functions.Softplus(x)` | ln(1 + exp(x)), even when exp(x) would overflow |
+| `Functions.Log1mExp(x)` | ln(1 − exp(x)) for x ≤ 0. A positive value rejects the position |
+| `Functions.Expm1(x)` | exp(x) − 1, even when exp(x) would round to 1 |
+| `Functions.Concat(x, y, …)` | One vector with all the elements in order. The lengths can differ |
+| `Functions.CumulativeSum(x)` | One total per element, from the first through that element |
+
+For example, start a trend at zero and add one change per year. If the changes in a draw are 2, −1 and 3,
+the four levels are 0, 2, 1 and 4.
+
+```csharp
+var trend = new Model();
+var changes = trend.Parameter("changes", new Normal(0, 1), new Dimension("year", 3));
+var levels = Functions.CumulativeSum(Functions.Concat(0, changes));
+trend.Deterministic("levels", levels);
+```
+
+```fsharp
+let trend = Model()
+let changes = trend.Parameter("changes", Normal(0., 1.), Dimension("year", 3))
+let levels = Functions.CumulativeSum(Functions.Concat(Expr.FromDouble 0., changes))
+trend.Deterministic("levels", levels) |> ignore
+```
+
+`Max` and `Min` split the gradient equally at a tie. `Clip` computes `Min(Max(x, lower), upper)`, so the upper limit
+wins if the limits cross. At a single limit the value and that limit get half each. If all three are equal, x and
+the lower limit each get a quarter and the upper limit gets half. **Outside the limits the slope with respect to x
+is zero.** The No-U-Turn Sampler (NUTS) can get stuck there. At zero the slope of the square root from the right is
+infinite. The model uses zero for the gradient there.
+
+If x is the logarithm of a probability, `-Functions.Expm1(x)` gives the probability of the opposite outcome.
+`Functions.Log1mExp(x)` gives its logarithm. For example, at x = −40 the probability of the opposite outcome
+rounds to 1, but its logarithm is about −4.25 × 10⁻¹⁸. At x = 0 the logarithm is minus infinity.
+
+## Add up probabilities stored as logarithms
+
+A model works with the logarithms of probabilities. Sometimes you need the logarithm of a sum of probabilities, for
+example when a value can come from one of two sources. `Functions.Log(Functions.Sum(Functions.Exp(x)))` fails for small
+probabilities, because exp(−800) rounds to zero in a `double`. A few hundred observations can give a log probability of
+that size. Use these functions instead:
+
+| Function | Result |
+| --- | --- |
+| `Functions.LogSumExp(x)` | ln(exp(x₁) + exp(x₂) + …), one value for the whole vector |
+| `Functions.LogAddExp(x, y)` | ln(exp(x) + exp(y)) for each pair of elements. A single value pairs with every element |
+
+A distribution can return an expression with one term per observation. `LogDensities` gives log densities for real
+values and `LogProbabilities` gives log probabilities for counts, including successes, ranges and category counts.
+For multivariate normal data or category counts, one row gives one joint term. The methods copy the data and include
+the same constants and checks as `Observe`. They add no evidence. Combine the terms, then call `AddLogDensity` once.
+Calling `Observe` as well would count the data twice.
+
+**Which sum comes first?** If all rows share one unknown, add the row log probabilities for each possible value, add
+its log prior probability once, then use `LogSumExp`. If each row makes its own choice, use `LogAddExp` within each row
+before summing the rows. NUTS samples only the continuous parameters in both cases.
+
+### When did the rate change?
+
+The [ChangeYear sample][change-year] fits two accident rates with one change year shared by all observations.
+The [C# model][change-csharp] and [F# script][change-fsharp] use `Poisson.LogProbabilities` twice to score each
+observed year at both rates. A running total gives the log likelihood for each possible split. Add the log prior
+probability of each year to get `joint`, then combine years.
+
+```csharp
+var total = Functions.LogSumExp(joint);
+model.AddLogDensity(total);
+model.Deterministic("year", Functions.Exp(joint - total));
+```
+
+```fsharp
+let total = Functions.LogSumExp joint
+do! addLogDensity total
+let! _ = deterministic "year" (Functions.Exp(joint - total))
+```
+
+At each draw, subtracting `total` and exponentiating gives the conditional probabilities of all 111 years.
+They sum to one. After fitting, `fit["year"].Summaries()` averages each probability with the draw weights, which
+are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
+
+### Which instrument gave each reading?
+
+In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
+independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+combine the two sources within each row.
+
+```csharp
+var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
+var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
+var rows = LogAddExp(precise, coarse);
+model.AddLogDensity(Sum(rows));
+model.Deterministic("precise", Exp(precise - rows));
+```
+
+```fsharp
+let precise = Log p + Normal(0., 1.).LogDensities(readings)
+let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
+let rows = LogAddExp(precise, coarse)
+do! addLogDensity (Sum rows)
+let! _ = deterministic "precise" (Exp(precise - rows))
+```
+
+Here `fit["precise"].Summary(i).Mean` is the chance that the precise instrument gave reading `i`. The chance for
+the coarse instrument is one minus that value. Each row has its own denominator. The probabilities across rows need
+not sum to one. [Check convergence](Convergence.md) before using either fit.
+
+`AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
+prediction, simulation or leave-one-out scoring.
+
+### Limits of sums on the log scale
+
+- **More than two sources.** Add the next one to the result, as in `LogAddExp(LogAddExp(x, y), z)`.
+- **Derivatives.** The derivative for each term is its share of the total. The shares add up to one, and equal terms
+  have equal shares.
+- **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
+  value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
+  term must come from `Functions.Log` or `Functions.Log1mExp` of zero or from a count likelihood. It can pass through
+  `Functions.Sum`, `Functions.Gather`, `Functions.Concat`, an addition, or a subtraction of a finite value.
+  If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
+  rules and throw an `ArithmeticException` where a fit would reject.
+- **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,
+  so the fit rejects the position.
+- **Derivatives at zero.** The derivative through an impossible term is zero. If a probability is exactly zero but still
+  changes with a parameter, the gradient leaves out that change. For example, `LogAddExp(Log(x), 0)` is ln(x + 1), with
+  a derivative of 1 at x = 0, but the gradient there is 0.
+- **Outputs.** `Deterministic` cannot store minus infinity. If a term is impossible at a draw, `Sample` throws an
+  `ArithmeticException`. Record the probability, `Functions.Exp(term)`, instead of its logarithm.
+- Plus infinity and NaN reject the position. `Expr.Constant` still takes finite values only.
+
+A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The total then
+leaves it out without a warning. Never leave the logarithms on the way to a term:
+
+| | Code | Result for x = −800 and y = −900 |
+| --- | --- | --- |
+| Wrong | `LogAddExp(Log(0.5 * Exp(x)), y)` | −900, because `0.5 * Exp(x)` rounds to zero |
+| Right | `LogAddExp(Math.Log(0.5) + x, y)` | −800.69 |
+
+## Execution and validation
+
+[Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
+[functions][functions] for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
+design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+parameters in the same model and connect each to the target.
+
+Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
+recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))` and `Log(Exp(x))` directly. This keeps log values
+and gradients finite even when a separately computed probability would round to zero or one.
+
+[Compilation][compiled-model] walks the graph iteratively and gives each distinct node one slice of
+storage. It evaluates nodes in dependency order and propagates derivatives in reverse order, as described
+by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs over its whole slice
+with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
+units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
+
+A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
+in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values are still in
+the processor's cache. The model alone decides the blocks and the order in which their results are added, so the number
+of threads does not change the result. The [measurements][row-block-timings] compare blocks with whole vectors. Other
+calculations run as a whole, among them:
+
+- a Gaussian process
+- a binomial likelihood of a probability that is not [converted to log odds](Likelihoods.md#fit-counts-with-any-probability)
+- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
+  element
+- a multivariate normal likelihood
+- a vector of rows that two sums use, before the blocks of each sum read it
+
+The two-span call rents private workspace. It and the call below run on the calling thread.
+For repeated calls, allocate `new double[target.WorkspaceLength]` once and pass it as a third argument.
+Each simultaneous evaluation needs its own gradient and scratch space. A non-finite graph value or final gradient
+rejects the position with negative infinity and a NaN gradient. The one exception is
+[the logarithm of zero](#add-up-probabilities-stored-as-logarithms). Check for rejection before using the derivative.
+
+[change-year]: samples/ChangeYear/README.md
+[change-csharp]: samples/ChangeYear/ChangeYearModel.cs
+[change-fsharp]: samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: samples/NormalMixture/README.md
+[mixture-csharp]: samples/NormalMixture/NormalMixtureModel.cs
+[mixture-fsharp]: samples/NormalMixture/NormalMixture.fsx
+[custom-sample]: samples/CustomDistribution/README.md
+[custom-csharp]: samples/CustomDistribution/CustomDistribution.cs
+[custom-fsharp]: samples/CustomDistribution/CustomDistribution.fsx
+[expr]: src/Axiotypic.Bayesian/Expr.cs
+[functions]: src/Axiotypic.Bayesian/Functions.cs
+[compiled-model]: src/Axiotypic.Bayesian/CompiledModel.cs
+[row-blocks]: src/Axiotypic.Bayesian/CompiledModel.RowBlocks.cs
+[row-block-timings]: benchmarks/Row-blocks-performance.md

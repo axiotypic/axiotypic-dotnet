@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# Stop superseded pull requests. A nightly check, a rehearsal and a release must never cancel each other.
+concurrency:
+  group: full-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The same five builds as ci.yml, but each one runs the analyzers, every test and the F# scripts. The job is not
   # called build, because the rules for main require checks with the names that ci.yml gives.
@@ -39,11 +44,17 @@ jobs:
       runner: ${{ matrix.runner }}
       hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
 
+  # A change to full.yml already selects every sample in CI and every family in Packages.
+  samples:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/samples.yml
+
   sql-server:
     name: SQL Server
     uses: ./.github/workflows/sql-server.yml
 
   packages:
+    if: github.event_name != 'pull_request'
     name: Packages
     uses: ./.github/workflows/packages.yml
     with:

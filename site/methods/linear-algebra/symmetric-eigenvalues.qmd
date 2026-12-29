@@ -40,9 +40,9 @@ through the entries above the diagonal row by row. For the entry $a_{pq}$, it ap
 
 $$ t^2 + 2 \theta t - 1 = 0 , \qquad \theta = \frac{a_{qq} - a_{pp}}{2 a_{pq}} , $$ {#eq-eigen-tangent}
 
-and the code uses the smaller root [@rutishauser1966, p. 6]. The entries on the diagonal become $a_{pp} - t\, a_{pq}$
-and $a_{qq} + t\, a_{pq}$. The same rotation of the columns of $Q$, which starts as the identity matrix, gives the
-eigenvectors.
+and the code uses a root with $\lvert t \rvert \le 1$ [@rutishauser1966, p. 6]. The diagonal entries become
+$a_{pp} - t\, a_{pq}$ and $a_{qq} + t\, a_{pq}$. The same rotation of the columns of $Q$, which starts as the identity
+matrix, gives the eigenvectors.
 
 A rotation can make an entry nonzero again, so the code repeats the sweep through all the entries. It leaves out an
 entry if

@@ -9,6 +9,57 @@ public sealed class RequestTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void ASubsetMeanBetweenAdjacentDoublesCanChangeBothContributions(int pairs)
+    {
+        // Only the second column alone gives a mean above the baseline, by one at 2^53.
+        var origin = Math.ScaleB(1, 53);
+        var model = new TestRegressor(2, x => origin + 2 * x[0] * x[1]);
+        var reference = Tensor.Create<double>([1, 0, 0, 0], [2, 2]);
+        var rows = Tensor.Create<double>([0, 1], [1, 2]);
+        var limits = new ShapLimits { MaxBatchRows = 1 };
+        var result = pairs == 0
+            ? Shap.Exact(model, reference, rows, limits: limits, cancellationToken: Token)
+            : Shap.Permutation(model, reference, rows, pairs, 42, limits: limits,
+                maxDegreeOfParallelism: 2, cancellationToken: Token);
+        Assert.Equal(origin, result.BaseValue);
+        Assert.Equal(origin, result.Predictions[0]);
+        Assert.Equal<double>([-0.5, 0.5], result.GetValues(0));
+        if (pairs > 0)
+        {
+            Assert.Equal<double>([0, 0], result.GetStandardErrors(0));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public void OneGroupNeedsOnlyTheScoresAndKeepsTheReferenceRemainder(int pairs)
+    {
+        var origin = Math.ScaleB(1, 53);
+        var model = new TestRegressor(2, x => x[0]);
+        var reference = Tensor.Create<double>([origin, 0, origin + 2, 1], [2, 2]);
+        var rows = Tensor.Create<double>([origin + 4, 1], [1, 2]);
+        int[][] groups = [[1, 0]];
+        // Six integers for the partition, two reference scores, a prediction, a value and possibly an error.
+        var bytes = 56 + (pairs == 0 ? 0 : 8);
+        var result = Run(bytes);
+        Assert.Equal(3, result.Values[0, 0]);
+        Assert.Equal([2, 1], model.Batches);
+        Assert.Throws<NotSupportedException>(() => Run(bytes - 1));
+        Assert.Equal([2, 1], model.Batches);
+
+        ShapResult Run(int budget)
+        {
+            var limits = new ShapLimits { MaxBytes = budget };
+            return pairs == 0
+                ? Shap.Exact(model, reference, rows, groups, limits, Token)
+                : Shap.Permutation(model, reference, rows, pairs, 42, groups, limits, 3, Token);
+        }
+    }
+
     [Fact]
     public void LimitsAreInclusiveAndCountTheSharedReferenceAndShortFinalBatches()
     {
@@ -16,14 +67,14 @@ public sealed class RequestTests
         var reference = Tensor.Create<double>([0, 0, 1, 2, 3, 4], [3, 2]);
         var rows = Tensor.Create<double>([1, 2, 3, 7], [2, 2]);
         // 3 reference scores + 2 queries * (1 full score + 2 partial subsets * 3 reference scores).
-        // 7 integers (two maps and three offsets) and 18 doubles (6 batch, 4 subset, 6 output, 2 weights).
-        var limits = new ShapLimits { MaxBatchRows = 2, MaxEvaluations = 17, MaxBytes = 172 };
+        // 7 integers for the partition, 12 doubles for batches and output, and 4 compensated totals.
+        var limits = new ShapLimits { MaxBatchRows = 2, MaxEvaluations = 17, MaxBytes = 220 };
         var work = Assert.Throws<NotSupportedException>(() =>
             Shap.Exact(model, reference, rows, limits: limits with { MaxEvaluations = 16 }, cancellationToken: Token));
         Assert.Contains("17", work.Message, StringComparison.Ordinal);
         var memory = Assert.Throws<NotSupportedException>(() =>
-            Shap.Exact(model, reference, rows, limits: limits with { MaxBytes = 171 }, cancellationToken: Token));
-        Assert.Contains("172", memory.Message, StringComparison.Ordinal);
+            Shap.Exact(model, reference, rows, limits: limits with { MaxBytes = 219 }, cancellationToken: Token));
+        Assert.Contains("220", memory.Message, StringComparison.Ordinal);
         Assert.Empty(model.Batches);
 
         var result = Shap.Exact(model, reference, rows, limits: limits, cancellationToken: Token);
@@ -32,6 +83,22 @@ public sealed class RequestTests
         Assert.Equal([2, 1, 2, 1, 2, 1, 1, 2, 1, 2, 1, 1], model.Batches);
         Assert.Equal(-1, result.Predictions[0]);
         Assert.Equal(-4, result.Predictions[1]);
+    }
+
+    [Fact]
+    public void ExactScoringDoesNotNeedToStoreEverySubset()
+    {
+        // A table of all 4,096 scores alone would need 32 KiB. Only input 11 changes the prediction.
+        const int width = 12;
+        var model = new TestRegressor(width, x => x[11]);
+        var reference = Tensor.Create(new double[width], [1, width]);
+        var rows = Tensor.Create(new double[width], [1, width]);
+        rows[0, 11] = 3;
+        var result = Shap.Exact(model, reference, rows, limits: new ShapLimits { MaxBytes = 7_000 },
+            cancellationToken: Token);
+        Assert.Equal(4096, result.EvaluationCount);
+        Assert.Equal(3, result.Values[0, 11]);
+        Assert.Equal<double>(new double[11], result.GetValues(0)[..11]);
     }
 
     [Fact]
@@ -51,7 +118,7 @@ public sealed class RequestTests
     }
 
     [Fact]
-    public void AnEvaluationCountLargerThanALongFailsBeforeAllocatingTheSubsetTable()
+    public void AnEvaluationCountLargerThanALongFailsBeforeScoring()
     {
         var model = new TestRegressor(30, x => x[0]);
         var matrix = Tensor.Create(new double[30], [100_000, 30], [0, 1]);

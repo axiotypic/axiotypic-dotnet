@@ -9,6 +9,10 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Numerics.Statistics;
 
 /// <summary>Nonparametric bootstrap replicates and confidence intervals for sample statistics.</summary>
+/// <remarks>
+/// Use a deterministic statistic that leaves the observations unchanged. Resamples reuse temporary storage.
+/// Exceptions from the statistic propagate to the caller. A tensor sample must have rank one.
+/// </remarks>
 public static partial class Bootstrap
 {
     /// <summary>
@@ -25,8 +29,7 @@ public static partial class Bootstrap
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(rng);
-        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
-        EmptySequenceException.ThrowIfEmpty(sample);
+        ValidateSample(sample.Length, iterations);
 
         var results = new double[iterations];
         for (var i = 0; i < iterations; i++)
@@ -43,6 +46,12 @@ public static partial class Bootstrap
     public static double[] Mean<T>(ReadOnlyTensorSpan<T> sample, int iterations, IRandomSource rng)
         where T : struct, INumberBase<T>
     {
+        ArgumentNullException.ThrowIfNull(rng);
+        if (SkipTensor(sample, iterations))
+        {
+            return [];
+        }
+
         using var values = new TensorSample<T>(sample);
         return Mean(values.Values, iterations, rng);
     }
@@ -53,6 +62,28 @@ public static partial class Bootstrap
     {
         ArgumentNullException.ThrowIfNull(sample);
         return Mean(sample.AsReadOnlySpan(), iterations, rng);
+    }
+
+    private static void ValidateSample(int length, int iterations, int minimum = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, minimum);
+        if (length == 0)
+        {
+            EmptySequenceException.Throw();
+        }
+    }
+
+    // A broadcast view can have more observations than an array can hold. Validate it even for zero draws.
+    private static bool SkipTensor<T>(ReadOnlyTensorSpan<T> sample, int iterations, ResamplingProgress? progress = null)
+    {
+        ValidateSample(TensorViews.VectorLength(sample), iterations);
+        if (iterations != 0)
+        {
+            return false;
+        }
+
+        progress?.Begin(0);
+        return true;
     }
 
     private static double DrawMean<T>(ReadOnlySpan<T> sample, IRandomSource rng)

@@ -266,7 +266,9 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
         var type = SavedKeyType.Of<T>(name);
         if (levels is null)
         {
-            throw new ArgumentException($"A plan needs the levels of '{name}'. Supply them to Formula.Categorical.", nameof(levels));
+            throw new ArgumentException(
+                $"A plan needs the levels of '{MessageText.Describe(name)}'. Supply them to Formula.Categorical.",
+                nameof(levels));
         }
 
         var input = new CategoricalInput<T>(name, DesignMatrixBuilder.Lookup<T>(name, levels, null, null), coding);

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Learning;
@@ -24,6 +25,25 @@ public sealed class OrdinaryLeastSquaresRegressionModel : RegressionModel
 
     /// <summary>Slopes in input column order, on the transformed scale when fitted after a transform.</summary>
     public ReadOnlySpan<double> Slopes => _predictor.Slopes;
+
+    internal bool HasNonzeroSlope(int column) => _predictor.ExactSlope(column).Sign != 0;
+
+    // When a slope rounds to zero or a subnormal, keep the scaled weights through the entire group.
+    internal double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
+        ReadOnlySpan<(double Center, double Remainder)> means)
+    {
+        var sum = new ExactProductSum();
+        foreach (var column in columns)
+        {
+            var (center, remainder) = means[column];
+            var delta = ExactProductSum.Difference(features[row, column], center);
+            delta.AddProduct(-1, remainder);
+            delta.Multiply(_predictor.ExactSlope(column));
+            sum.Add(delta);
+        }
+
+        return sum.GetSum();
+    }
 
     /// <inheritdoc/>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)

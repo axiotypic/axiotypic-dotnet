@@ -25,7 +25,9 @@ and transposed designs are read in logical row and column order.
 
 The coefficients minimize the Euclidean norm of the residual vector. `Residuals` contains observed minus fitted
 responses, in observation order. Compensated arithmetic can preserve residuals that would be lost by subtracting rounded
-fitted values. `ResidualNorm` can remain finite when `ResidualSumOfSquares` overflows.
+fitted values. `ResidualNorm` can remain finite when `ResidualSumOfSquares` overflows. A fit also keeps the scale of
+any residual that would overflow or lose digits in the subnormal range. `RelativeResidualDifference(other)` uses that
+scale to compare two fits with aligned rows, even if individual entries of `Residuals` round to zero or infinity.
 
 ## Minimum-norm solutions
 
@@ -97,8 +99,7 @@ For a design schema, Gaussian response, fixed offsets or term tests, use the
 Use `EstimateLinearCombination(weights)` to include an arbitrary intercept weight in a linear
 function of the coefficients. The solver applies that weight to both the predictor translations and
 the response origin. This avoids cancellation in the rounded intercept for large predictor origins.
-`LogResidualNorm` and `RelativeResidualDifference(other)` use scaled norms so that a finite logarithm
-or ratio can survive overflow of the norm itself. Supply fits with aligned rows for the ratio.
+`LogResidualNorm` uses the scaled norm, so the logarithm can stay finite when the norm overflows.
 
 `ApplyCovarianceFactor(weights, destination)` transforms a row of coefficient weights into scaled QR coordinates,
 including the estimated residual standard deviation. Supply one element per fitted coefficient in both spans. The
@@ -126,8 +127,10 @@ other. `Coefficients`, `StandardErrors` and `Covariance` are still available, bu
 
 The residual standard deviation uses n minus the number of estimated coefficients. Adjusted R² uses the ratio of
 residual to total mean squares. A square design has no residual degrees of freedom, so inference and adjusted R² are
-undefined (NaN). Zero total variation makes R² undefined. With positive model variation and exactly zero residual
-variance the F statistic is infinite and its upper-tail probability is zero.
+undefined. The coefficient estimates remain available, but standard errors, test statistics, p-values, interval limits
+and adjusted R² are NaN. `ApplyCovarianceFactor` throws `InvalidOperationException`. Zero total variation makes R²
+undefined. With positive model variation and exactly zero residual variance the F statistic is infinite and its
+upper-tail probability is zero.
 
 ## Numerical behavior of QR and regression
 
@@ -142,41 +145,22 @@ variance the F statistic is infinite and its upper-tail probability is zero.
   response and predictor scales before rounding coefficients, standard errors and test statistics. A reported sum
   of squares can be infinite even when R² is finite. A residual standard deviation can round to zero while a slope's
   standard error remains finite and nonzero.
-- For A P = Q R and residual r, a refinement step accumulates Aᵀr with compensated sums and products. It solves
-  Rᵀz = PᵀAᵀr and Rδ = z and applies the correction in the original column order. This avoids building AᵀA.
-  Inference uses triangular solves for the columns of P R⁻¹, with the same scale and origin transformations
-  as the coefficient estimates.
 - Without an intercept, a steep slope over a predictor far from zero has large terms that cancel. Rounding a coefficient
-  to a `double` can then move the fitted values by more than the residuals. A regression with inference limits that
-  movement by 2⁻⁵³ Σ |wⱼ| ‖aⱼ‖ / s, for the weight wⱼ and the length of each scaled column aⱼ and the residual standard
-  deviation s. If this is more than 0.01, the solver repeats the refinement with residuals from both the weights and
-  a second `double` for each, which holds the lost digits. It stops when the last step moves the fitted values by
-  less than 0.01/16 residual standard deviations. The residuals are compensated sums, and for p columns their total
-  rounding is at most (4p 2⁻⁵³)² Σ |wⱼ| ‖aⱼ‖. If this is more than 0.01/16 residual standard deviations, the solver
-  keeps the first solution and its tests are refused. The terms are then about 3 × 10²⁷ / p² times the standard
-  deviation. Predictions, linear combinations, residuals and tests use both parts. `FitPredictor` and `LeastSquares`
-  do not do this. Neither does a regression whose responses reach about 10⁷⁷ or are all below about 10⁻⁷⁷. Its tests
-  are refused if the movement is too large.
-- The second part cannot correct P R⁻¹, whose relative error is about 2⁻⁵³ times the condition number of the
-  scaled design. Tests are refused if that product is more than 0.01. The condition number is ‖A‖ ‖P R⁻¹‖ in
-  the Frobenius norm. In 2,103 simulated designs that were nearly dependent, no accepted standard error was
-  wrong by more than 0.7%. Of the 327 refused fits, 237 had standard errors within 1%.
-- The error of P R⁻¹ does not grow with the number of rows. In a column that repeats a value, every rounding can go the
-  same way. A plain sum over 100,000 rows can then lose hundreds of times as much as one rounding, or thousands without
-  vector instructions. The factorization therefore adds up the products of two columns in groups of eight vectors, and
-  the total carries its rounding error.
-- The rounding of each product remains, and it also goes the same way in every row. In simulations of short designs with
-  such columns, it changed a standard error by up to 4.1 times 2⁻⁵³ times the condition number. If that product is more
-  than 0.01/8, the solver therefore corrects P R⁻¹. With the right factor F, the columns of W = A F have length one and
-  are at right angles to each other. The solver calculates W with compensated sums. For WᵀW = L Lᵀ, F L⁻ᵀ is the right
-  factor. In 3.4 million of those designs, no accepted standard error was then wrong by more than 0.46%.
+  to a `double` can then move the fitted values by more than the residuals. If this movement could exceed 0.01 residual
+  standard deviations, a regression with inference stores each coefficient as two numbers. Predictions, linear
+  combinations, residuals and tests use both. `FitPredictor` and `LeastSquares` do not do this, and neither does a
+  regression whose responses reach about 10⁷⁷ or are all below about 10⁻⁷⁷.
+- Tests are refused if that movement stays above 0.01. They are also refused if the condition number of the scaled
+  design, in the Frobenius norm, is more than about 9 × 10¹³. Rounding could then change a standard error by about 1%.
 - For ridge with an unpenalized intercept, the internal fitting path computes origins from observations alone. The added
   penalty rows have zero response and zero intercept entries. Each slope's scale includes its own penalty entry, so
   shifting the observations leaves the penalty in the original feature units. The caller can supply a different square
   root of the penalty for each column to account for proportional features. After the rank check, ridge estimates the
   1-norm condition number of the scaled R. It solves Rᵀx = s, choosing each sign in s to maximize the magnitude of
   the next entry of x. The estimate ‖R‖₁ ‖x‖∞ captures growth from off-diagonal entries and can underestimate the true
-  condition number. An estimate of at least 2²⁶ triggers higher-precision refinement of all slopes.
+  condition number. An estimate of at least 2²⁶ triggers higher-precision refinement of all slopes. A weighted fit with
+  fewer than 32 groups of varying predictors uses 2¹⁰ instead, because multiplying the rows by the square roots of
+  the weights rounds the entries.
 - Very ill-conditioned designs can lose precision even at full numerical rank.
   Rescale predictors or choose a better-conditioned basis where possible.
 

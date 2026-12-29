@@ -12,10 +12,10 @@ companion.
 - The [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term are still a proposal. The
-[plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
-The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
-Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
+You can set a [prior for each column](#assign-a-prior-to-a-design-column), but not for a whole term at once. The
+[plan](statistical-modelling-plan.md#what-exists-and-what-remains) links to the open tasks. All data are synthetic. The
+starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md). Run the two analysis
+examples separately with the common setup and the indicated namespaces in scope.
 
 ## Design goals
 
@@ -142,8 +142,8 @@ predictions or paired predictions from each bootstrap fit.
 
 ### Bayesian analysis
 
-The graph and [named posterior draws](../bayesian/src/Axiotypic.Bayesian/README.md#inspect-named-posterior-draws)
-are available from source. Register derived quantities before compiling or sampling.
+The graph gives [named posterior draws](../bayesian/Posterior-draws.md#inspect-named-posterior-draws).
+Register derived quantities before compiling or sampling.
 
 ```csharp
 // Also import Axiotypic.Bayesian.
@@ -351,7 +351,6 @@ the same `On` and `Bind` operations. Preserve the population design and bind the
 
 Place the common contracts in a small `Axiotypic.Modeling` project in the [Numerics family](../README.md#families).
 This lets the regression package and the Bayesian family depend on one representation.
-All of these projects are available from source.
 
 | Project directory | Modeling dependencies | Responsibility |
 | --- | --- | --- |
@@ -642,7 +641,7 @@ var after = PriorMeans("B");
 A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots the ordered
 keys and one zero-based code per row using the same category rules. All levels have coordinates, including the level
 that would serve as a treatment reference in a fixed design. In a model graph, pass the codes to `Functions.Gather`,
-as in the [varying intercept example](../bayesian/src/Axiotypic.Bayesian/README.md#compose-a-varying-intercept). Keep
+as in the [varying intercept example](../bayesian/Groups.md#compose-a-varying-intercept). Keep
 this index separate from the encoded design columns. A grouping variable only contributes fixed effects when explicitly
 included as a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership).
 
@@ -701,7 +700,7 @@ counts for a grouped response. One row of ten trials gives one likelihood contri
 | --- | --- | --- | --- |
 | `Response.Gaussian(y)` | Finite real value | `Link.Identity` | Expected value |
 | `Response.Bernoulli(y)` | Zero or one | `Link.Logit` | Probability of success |
-| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials` | `Link.Logit` | Probability per trial |
+| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials`. A count shared by all rows must be positive | `Link.Logit` | Probability per trial |
 | `Response.Poisson(counts)` | Non-negative integer count | `Link.Log` | Expected count including any exposure |
 
 `RegressionSpec` exposes `Design`, `Response`, `Link` and optional `Offset`. `Varying` holds the ordered group blocks.
@@ -812,7 +811,7 @@ public Bayesian graph owns the group dimension, gather and observation operation
 can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
 components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
-Use the [prediction methods](../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes)
+Use the [prediction methods](../bayesian/Predictions.md#predict-means-and-simulate-outcomes)
 on the model or compiled graph. `PredictExpectedResponse` returns conditional means of outcomes and named calculations.
 `Simulate` generates replicated outcomes at the same chain and draw indices. Declare `Outcome` for new rows without
 adding evidence. This makes the distinction between
@@ -963,7 +962,7 @@ For `LogNormal(μ, σ)` it is `exp(μ + σ²/2)`.
 Start a new batch with `posterior.BeginUpdate()`. Use `FittedCoefficients` with the training schema,
 retain the variables needed later, and add only the new likelihood. Alternatively, call `Reweight` with a function
 of each joint draw or `ReweightLogRatios` with a tensor of log increments in `[chain, draw]` order.
-The [update API](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence)
+The [update API](../bayesian/Updates.md)
 keeps raw log ratios for subsequent updates and normalized weights for summaries and predictions.
 New conditional parameters may expand each source draw. Sampler trajectories belong to the original fit.
 
@@ -976,7 +975,7 @@ question, so use identical units for both fits.
 
 Use `ModelComparison.Compare(reference, candidate)` for the paired ELPD difference and its
 standard error. Positive values favor the candidate. Inspect the pointwise warnings before
-interpreting the comparison. See the [worked example and diagnostics](../bayesian/src/Axiotypic.Bayesian/README.md#compare-predictive-accuracy).
+interpreting the comparison. See the [worked example and diagnostics](../bayesian/Model-comparison.md#compare-predictive-accuracy).
 
 ## Delivery and checks
 
