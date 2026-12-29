@@ -50,6 +50,8 @@ public static partial class Stats
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
     /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
+    /// Another type that can hold fractions, such as <see cref="decimal"/>, is corrected for the rounding of a computed
+    /// mean. A <see cref="Complex"/> result adds the squares of the deviations, not of their absolute values.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -87,7 +89,12 @@ public static partial class Stats
         // Unsigned types saturate -1 to zero. Subtract the smaller value from
         // the larger for these types so a negative deviation can still be squared.
         var unsigned = TResult.CreateSaturating(-1) == TResult.Zero;
+
+        // The deviations add up to zero, except for the rounding of the mean. An integer type drops the whole fraction
+        // of its mean instead, and has none to correct with.
+        var corrected = !mean.HasValue && !NumericsNumberHelper.IsIntegerType<TResult>();
         var sumSquaredDeviations = TResult.AdditiveIdentity;
+        var sumDeviations = TResult.AdditiveIdentity;
         foreach (var item in span)
         {
             var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(item);
@@ -97,6 +104,27 @@ public static partial class Stats
                     ? center - value
                     : value - center;
                 sumSquaredDeviations += diff * diff;
+                if (corrected)
+                {
+                    sumDeviations += diff;
+                }
+            }
+        }
+
+        if (corrected)
+        {
+            var correction = sumDeviations * (sumDeviations / TResult.CreateChecked(span.Length));
+
+            // The correction is not finite if a value is missing or the total for the mean overflowed.
+            if (TResult.IsFinite(correction))
+            {
+                sumSquaredDeviations -= correction;
+
+                // Rounding can leave less than zero. A sum of complex squares can be negative without it.
+                if (default(TResult) is IComparable<TResult> && TResult.IsNegative(sumSquaredDeviations))
+                {
+                    return TResult.Zero;
+                }
             }
         }
 
@@ -140,6 +168,8 @@ public static partial class Stats
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
     /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
+    /// Another type that can hold fractions, such as <see cref="decimal"/>, is corrected for the rounding of a computed
+    /// mean. A <see cref="Complex"/> result adds the squares of the deviations, not of their absolute values.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>

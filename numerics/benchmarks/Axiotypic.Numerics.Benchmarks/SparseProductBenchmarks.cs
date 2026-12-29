@@ -55,10 +55,7 @@ public class SparseProductBenchmarks
         Sparse();
         for (var i = 0; i < expected.Length; i++)
         {
-            if (!(Math.Abs(_output[i] - expected[i]) <= 1e-12))
-            {
-                throw new InvalidOperationException("The sparse and dense products differ.");
-            }
+            BenchmarkCheck.Near(expected[i], _output[i], 1e-12);
         }
     }
 

@@ -71,7 +71,7 @@ public class GeneralizedLinearModelBenchmarks
 
         _logistic = new RegressionSpec(design, Response.Bernoulli(outcomes), Link.Logit);
         _poisson = new RegressionSpec(design, Response.Poisson(counts), Link.Log);
-        // Both count fits must succeed.
+        // Both fits must succeed.
         _ = Logistic();
         _ = Poisson();
     }

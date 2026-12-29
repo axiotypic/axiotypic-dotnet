@@ -39,12 +39,12 @@ public class SignalBenchmarks
             middle += _x[i] * _y[Length - 1 - i];
         }
 
-        Check(_x[0] * _y[0], _destination[0]);
-        Check(middle, _destination[Length - 1]);
-        Check(_x[^1] * _y[^1], _destination[^1]);
+        BenchmarkCheck.Near(_x[0] * _y[0], _destination[0], 1e-9);
+        BenchmarkCheck.Near(middle, _destination[Length - 1], 1e-9);
+        BenchmarkCheck.Near(_x[^1] * _y[^1], _destination[^1], 1e-9);
         CorrelateShortKernel();
-        Check(_x[0] * _y[16], _destination[0]);
-        Check(_x[^1] * _y[0], _destination[Length + 15]);
+        BenchmarkCheck.Near(_x[0] * _y[16], _destination[0], 1e-9);
+        BenchmarkCheck.Near(_x[^1] * _y[0], _destination[Length + 15], 1e-9);
     }
 
     [Benchmark]
@@ -52,12 +52,4 @@ public class SignalBenchmarks
 
     [Benchmark]
     public void CorrelateShortKernel() => Signal.Correlate(_x, _y.AsSpan(0, 17), _destination, method: Algorithm);
-
-    private static void Check(double expected, double actual)
-    {
-        if (!(Math.Abs(expected - actual) < 1e-9))
-        {
-            throw new InvalidOperationException("Incorrect product or alignment.");
-        }
-    }
 }

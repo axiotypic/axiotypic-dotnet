@@ -32,7 +32,7 @@ public class ReadOnlyDataFrameCollection : IReadOnlyList<ReadOnlyDataFrame>
         ArgumentNullException.ThrowIfNull(dataFrames);
         foreach (var frame in dataFrames.AsSpan())
         {
-            ArgumentNullException.ThrowIfNull(frame);
+            ArgumentNullException.ThrowIfNull(frame, nameof(dataFrames));
         }
 
         _dataFrames = dataFrames;

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 
 namespace Axiotypic.Numerics.Data.Csv;
@@ -23,6 +24,24 @@ public sealed class StreamTests
         await Csv.WriteAsync(output, frame, schema, token);
         Assert.True(output.CanWrite);
         Assert.Equal("b,a,c\r\n\"A\r\nB,\"\"β\"\"🌿\",標本,\"\"\r\nNA,#keep,\" \"\r\n", output.Text);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(1000)]
+    public void ARecordLongerThanSeveralBlocksKeepsEveryField(int length)
+    {
+        // Each record has 200 fields. The longest record has about 220,000 characters. A short record follows it.
+        string[] names = [.. Enumerable.Range(0, 200).Select(i => $"c{i}")];
+        string[] cells = [.. names.Select((_, i) => new string((char)('a' + (i % 26)), length + i))];
+        string text = $"{string.Join(',', names)}\n{string.Join(',', cells)}\n{string.Join(',', names)}\n";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var frame = Csv.ReadFrame(input, FrameSchema.Create([.. names.Select(name => Col.Named<string>(name))]));
+        for (int i = 0; i < names.Length; i++)
+        {
+            Assert.Equal([cells[i], names[i]], frame.Column<string>(names[i]).ToArray());
+        }
     }
 
     [Theory]
@@ -146,6 +165,28 @@ public sealed class StreamTests
         Assert.True(stream.CanRead);
         using var all = new MemoryStream(Encoding.UTF8.GetBytes(csv));
         Assert.True(Csv.Preview(all, 3, options).Columns[1].HasConflicts);
+    }
+
+    [Theory]
+    [InlineData("001", typeof(string))]
+    [InlineData("-001", typeof(string))]
+    [InlineData("+001", typeof(string))]
+    [InlineData("\u2212001", typeof(string))]
+    [InlineData("00.5", typeof(string))]
+    [InlineData("-00.5", typeof(string))]
+    [InlineData("-0", typeof(long))]
+    [InlineData("+15", typeof(long))]
+    [InlineData("-100", typeof(long))]
+    [InlineData("-0.05", typeof(decimal))]
+    [InlineData("1.001", typeof(decimal))]
+    [InlineData("1e05", typeof(decimal))]
+    public void PreviewKeepsACodeWithLeadingZerosAsText(string value, Type expected)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes($"code\n{value}\n"));
+        var preview = Csv.Preview(input, 1, new CsvOptions { Culture = culture });
+        Assert.Equal(expected, preview.Columns[0].SuggestedType);
     }
 
     [Fact]

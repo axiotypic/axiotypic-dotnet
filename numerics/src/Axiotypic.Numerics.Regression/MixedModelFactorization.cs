@@ -9,6 +9,8 @@ public enum MixedModelFactorization
     /// <summary>Use sparse elimination when group coordinates outnumber population coefficients, otherwise the dense system.</summary>
     Automatic,
     /// <summary>Use the full symmetric positive definite system.</summary>
+    /// <remarks>With more than 46,340 group coordinates the matrix does not fit in an array, and the fit returns
+    /// <see cref="NotConverged"/> with zero iterations.</remarks>
     Dense,
     /// <summary>Use minimum-degree elimination and a sparse Cholesky factor.</summary>
     /// <remarks>

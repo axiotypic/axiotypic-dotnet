@@ -61,11 +61,11 @@ for every pair. `StationaryCovariance` requires a strictly positive variance.
 ## One model, several questions
 
 Reference the [Axiotypic.Learning.GaussianProcesses](../learning/src/Axiotypic.Learning.GaussianProcesses/README.md)
-package. The [kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It
-provides constant, linear and squared exponential kernels and their sums. The estimator uses a zero
-prior mean, fixed parameters and no jitter. Further kernels, fitting and approximations remain proposals.
-The example reproduces the [executable reference](machine-learning-reference.fsx)
-using the same `x`, `y` and `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
+package. The [kernel package](../numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md) comes with it. It provides
+the constant, linear and squared exponential kernels and the sums that this estimator accepts. The estimator uses a zero
+prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for it remain proposals.
+The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and `query` as
+the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
 using Axiotypic.Learning.GaussianProcesses;
@@ -227,10 +227,11 @@ integration over hyperparameter draws. Plug-in predictions condition on a single
    from sampling a transformed density, which needs the change-of-variable Jacobian. Start with full-batch
    [L-BFGS](../numerics/Optimization.md#l-bfgs), then bounded [L-BFGS-B](../numerics/Optimization.md#l-bfgs-b), fixed
    parameter groups and seeded restarts. A failed line search must leave a diagnostic result.
-3. For Bayesian inference expose the marginal likelihood as a density contribution and bind priors in Bayesian. With
-   draws of hyperparameters, average conditional variances and add the variance of conditional means, respecting
-   weights. Preserve draw identity across predictions. Add [Cholesky derivatives](https://arxiv.org/abs/1602.07527) when
-   models genuinely need the factor itself differentiated. Validate them separately from correlation-factor transforms.
+3. For Bayesian inference use the [marginal likelihood in
+   Bayesian](../bayesian/Curves.md#integrate-out-a-gaussian-curve) and bind the priors there. With draws of
+   hyperparameters, average conditional variances and add the variance of conditional means, respecting weights.
+   Preserve draw identity across predictions. Add [Cholesky derivatives](https://arxiv.org/abs/1602.07527) when models
+   genuinely need the factor itself differentiated. Validate them separately from correlation-factor transforms.
 
 ## Bayesian curves
 
@@ -244,9 +245,9 @@ for a non-Gaussian likelihood. `Model.ApproximateGaussianProcess` in Bayesian ad
   once, gather back to rows and sum adjoints for repeated ages. Keep one likelihood contribution per observation. Check
   domain boundaries and refuse unsupported extrapolation. Reconstruct predictions at new ages from saved joint draws.
 * Exercise a trend plus latent departure, logistic link and beta-binomial observations as in
-  [GrowthCurve](https://github.com/frankbuckley/netmc/blob/main/samples/GrowthCurve/Program.cs). Compare latent curves,
-  expected scores and simulated outcomes separately. Vary the domain extension and basis count and compare implied
-  covariance with the exact kernel across the stated length-scale range.
+  [GrowthCurve](../bayesian/samples/GrowthCurve/README.md). Compare latent curves, expected scores and simulated
+  outcomes separately. Vary the domain extension and basis count and compare implied covariance with the exact kernel
+  across the stated length-scale range.
 * `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and spectral scaling.
   Bayesian supplies the curve, priors, likelihood and posterior state directly over that numerical library. Compare the
   implied covariance against the shared exact kernel. `Axiotypic.Learning.Bayesian` could later pass the predictive

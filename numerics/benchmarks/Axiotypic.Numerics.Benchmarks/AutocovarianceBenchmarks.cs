@@ -31,10 +31,7 @@ public class AutocovarianceBenchmarks
         for (var lag = 0; lag <= MaxLag; lag++)
         {
             var expected = ((lag & 1) == 0 ? 1 : -1) * 0.0625 * (Length - lag) / Length;
-            if (!(Math.Abs(_destination[lag] - expected) < 1e-12))
-            {
-                throw new InvalidOperationException("Incorrect lag product or divisor.");
-            }
+            BenchmarkCheck.Near(expected, _destination[lag], 1e-12);
         }
     }
 

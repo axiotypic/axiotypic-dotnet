@@ -12,10 +12,10 @@ companion.
 - The [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term are still a proposal. The
-[plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
-The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
-Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
+You can set a [prior for each column](#assign-a-prior-to-a-design-column), but not for a whole term at once. The
+[plan](statistical-modelling-plan.md#what-exists-and-what-remains) links to the open tasks. All data are synthetic. The
+starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md). Run the two analysis
+examples separately with the common setup and the indicated namespaces in scope.
 
 ## Design goals
 
@@ -142,8 +142,8 @@ predictions or paired predictions from each bootstrap fit.
 
 ### Bayesian analysis
 
-The graph and [named posterior draws](../bayesian/Posterior-draws.md#inspect-named-posterior-draws)
-are available from source. Register derived quantities before compiling or sampling.
+The graph gives [named posterior draws](../bayesian/Posterior-draws.md#inspect-named-posterior-draws).
+Register derived quantities before compiling or sampling.
 
 ```csharp
 // Also import Axiotypic.Bayesian.
@@ -351,7 +351,6 @@ the same `On` and `Bind` operations. Preserve the population design and bind the
 
 Place the common contracts in a small `Axiotypic.Modeling` project in the [Numerics family](../README.md#families).
 This lets the regression package and the Bayesian family depend on one representation.
-All of these projects are available from source.
 
 | Project directory | Modeling dependencies | Responsibility |
 | --- | --- | --- |
@@ -701,7 +700,7 @@ counts for a grouped response. One row of ten trials gives one likelihood contri
 | --- | --- | --- | --- |
 | `Response.Gaussian(y)` | Finite real value | `Link.Identity` | Expected value |
 | `Response.Bernoulli(y)` | Zero or one | `Link.Logit` | Probability of success |
-| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials` | `Link.Logit` | Probability per trial |
+| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials`. A count shared by all rows must be positive | `Link.Logit` | Probability per trial |
 | `Response.Poisson(counts)` | Non-negative integer count | `Link.Log` | Expected count including any exposure |
 
 `RegressionSpec` exposes `Design`, `Response`, `Link` and optional `Offset`. `Varying` holds the ordered group blocks.

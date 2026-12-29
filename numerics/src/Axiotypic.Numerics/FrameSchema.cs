@@ -29,7 +29,9 @@ public sealed class FrameSchema
 
             if (!_positions.TryAdd(name, i))
             {
-                throw new ArgumentException($"Fields {_positions[name]} and {i} have the same name '{name}'.", nameof(fields));
+                throw new ArgumentException(
+                    $"Fields {_positions[name]} and {i} have the same name '{MessageText.Describe(name)}'.",
+                    nameof(fields));
             }
 
             // A field from another library can change after this call.

@@ -292,6 +292,13 @@ public sealed partial class Interpolation
         {
             var first = Locate(from, 0, fromRemainder);
             var last = Locate(to, first, toRemainder);
+            // A limit on a knot takes nothing from the interval on its right. If the value there is zero, finding that
+            // out would need the exact calculation.
+            if (last > first && to == _x[last] / _xScale && toRemainder == 0)
+            {
+                last--;
+            }
+
             for (var i = first; i <= last; i++)
             {
                 var right = i == last ? to : _x[i + 1] / _xScale;

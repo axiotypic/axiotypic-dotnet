@@ -20,8 +20,8 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
     }
 
     /// <summary>
-    /// Gets the comparer, or <see langword="null"/> if default equality ignores nothing in
-    /// <typeparamref name="T"/>.
+    /// Gets the comparer. If default equality ignores nothing in <typeparamref name="T"/>, this is
+    /// <see cref="SeededEqualityComparer{T}.Instance"/>, which is <see langword="null"/> for text.
     /// </summary>
     public static IEqualityComparer<T>? Instance { get; } =
         typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>)
@@ -31,7 +31,7 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
         || typeof(T) == typeof(DateTime) || typeof(T) == typeof(NaValue<DateTime>)
         || typeof(T) == typeof(DateTimeOffset) || typeof(T) == typeof(NaValue<DateTimeOffset>)
             ? new ExactEqualityComparer<T>()
-            : null;
+            : SeededEqualityComparer<T>.Instance;
 
     public bool Equals(T? x, T? y)
     {
@@ -40,7 +40,9 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
 
     public int GetHashCode(T value)
     {
-        return HashCode.Combine(value, GetDetail(value));
+        // HashCode takes the 32-bit hash of each argument, and many numbers share that hash whatever its seed is.
+        var hash = (uint)SeededEqualityComparer<T>.Instance!.GetHashCode(value);
+        return SeededHash.Compute(new UInt128((ulong)GetDetail(value), hash));
     }
 
     // Values that are equal by default and have the same detail are the same value.

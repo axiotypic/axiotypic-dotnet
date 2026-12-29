@@ -26,6 +26,7 @@ public sealed partial class Interpolation
     // The coefficients of a cubic are its slopes at the knots, or its curvatures there divided by six.
     private readonly bool _storesSlopes;
     private readonly bool _preserveShape;
+    private readonly bool _isSpline;
 
     private enum Method
     {
@@ -76,6 +77,7 @@ public sealed partial class Interpolation
 
         _storesSlopes = method != Method.Spline;
         _preserveShape = method == Method.Pchip;
+        _isSpline = method == Method.Spline;
         _xScale = ScaleSamples(_x, Math.Max(Math.Abs(x[0]), Math.Abs(x[^1])));
         _yScale = ScaleSamples(_y, magnitude);
         _coefficients = new double[x.Length];

@@ -146,6 +146,7 @@ public static partial class Triangular
         var forward = (triangle == Triangle.Lower) != transpose;
         Span<double> sums = stackalloc double[width];
         Span<bool> nonzero = stackalloc bool[width];
+        Span<double> factors = stackalloc double[width];
         nonzero.Clear();
         underflowed.Clear();
         for (var k = 0; k < order; k++)
@@ -172,21 +173,52 @@ public static partial class Triangular
 
             // Keep the original right-hand side in the panel until this row has been solved.
             // Each column independently reuses the exact recovery path of the vector solve.
+            var hasFactors = false;
             for (var j = 0; j < width; j++)
             {
                 var result = sums[j] / diagonal;
                 if (NeedsExactRow(nonzero[j], sums[j], result))
                 {
-                    var exact = SumExtremeRow(matrix, panel[j..], i, start, end, transpose, width);
-                    result = DivideExactRow(exact, diagonal, out var lostRange);
-                    if (!underflowed.IsEmpty)
+                    if (sums[j] == 0 && !hasFactors)
                     {
-                        underflowed[j] |= lostRange;
+                        CombineFactors(matrix, panel, i, start, end, transpose, entries, factors);
+                        hasFactors = true;
+                    }
+
+                    if (sums[j] == 0 && factors[j] == 0)
+                    {
+                        // Every product has a zero factor, which is usual in a sparse matrix, so the sum is exact.
+                        // Recovery would also give a positive zero, whatever the sign of the diagonal.
+                        result = 0;
+                    }
+                    else
+                    {
+                        var exact = SumExtremeRow(matrix, entries, panel[j..], i, start, end, transpose, width);
+                        result = DivideExactRow(exact, diagonal, out var lostRange);
+                        if (!underflowed.IsEmpty)
+                        {
+                            underflowed[j] |= lostRange;
+                        }
                     }
                 }
 
                 row[j] = DenseMatrix.CheckResult(result);
                 nonzero[j] |= result != 0;
+            }
+        }
+    }
+
+    // Combines the bits of the components that nonzero entries multiply, for each column. The result is zero only if
+    // all of them are. A sum of the products could also underflow or cancel.
+    private static void CombineFactors<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> panel, int i, int start,
+        int end, bool transpose, ReadOnlySpan<double> entries, Span<double> factors) where T : struct, INumberBase<T>
+    {
+        factors.Clear();
+        for (var j = start; j < end; j++)
+        {
+            if (ReadEntry(matrix, entries, i, j, start, transpose) != 0)
+            {
+                PinnedPrimitives.BitwiseOr(panel.Slice(j * factors.Length, factors.Length), factors, factors);
             }
         }
     }

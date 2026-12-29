@@ -12,6 +12,7 @@ internal sealed class CsvOutput
     private readonly ArrayBufferWriter<byte> _buffer = new();
     private readonly CsvOptions _options;
     private readonly string _delimiter;
+    private readonly FrameSchema _schema;
     private readonly string[] _header;
     private readonly Func<int, string>[] _columns;
     private readonly int _rows;
@@ -24,6 +25,7 @@ internal sealed class CsvOutput
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(schema);
         _options = options.Validate(schema);
+        _schema = schema;
         _remaining = _options.MaxBytes;
         _delimiter = _options.Delimiter.ToString();
         var binding = frame.Bind(schema);
@@ -44,12 +46,16 @@ internal sealed class CsvOutput
             _header[i] = field.SourceName ?? column.Name;
             if (field.Ordinal is { } ordinal && ordinal != i)
             {
-                throw new ArgumentException($"Field '{column.Name}' requests ordinal {ordinal} but would be written at {i}.", nameof(schema));
+                throw new ArgumentException(
+                    $"Field '{MessageText.Describe(column.Name)}' requests ordinal {ordinal} "
+                    + $"but would be written at {i}.",
+                    nameof(schema));
             }
 
             if (!names.Add(_header[i]))
             {
-                throw new ArgumentException($"Duplicate output header '{_header[i]}'.", nameof(schema));
+                throw new ArgumentException(
+                    $"Duplicate output header '{MessageText.Describe(_header[i])}'.", nameof(schema));
             }
 
             _columns[i] = field.Accept(visitor);
@@ -88,7 +94,7 @@ internal sealed class CsvOutput
     {
         if (text.Length > _options.Limits.MaxFieldLength)
         {
-            throw new InvalidOperationException($"A field at record {_row} exceeds the CSV length limit.");
+            throw new InvalidOperationException($"{Place()} exceeds the CSV length limit.");
         }
 
         if (text.Length > 0 && !char.IsWhiteSpace(text[0]) && !char.IsWhiteSpace(text[^1]) && text[0] != '\uFEFF'
@@ -114,7 +120,17 @@ internal sealed class CsvOutput
 
     private void Encode(ReadOnlySpan<char> text)
     {
-        int length = s_utf8.GetByteCount(text);
+        int length;
+        try
+        {
+            length = s_utf8.GetByteCount(text);
+        }
+        catch (EncoderFallbackException error)
+        {
+            throw new InvalidOperationException(
+                $"{Place()} has a lone surrogate character, which UTF-8 cannot hold.", error);
+        }
+
         if (length > _remaining)
         {
             throw new InvalidOperationException("The output exceeds the CSV byte limit.");
@@ -124,13 +140,21 @@ internal sealed class CsvOutput
         _buffer.Advance(s_utf8.GetBytes(text, _buffer.GetSpan(length)));
     }
 
+    private string Place()
+    {
+        string name = MessageText.Describe(_schema.Fields[_column].Name);
+        return _row < 0 ? $"The header of column '{name}'" : $"Record {_row}, column '{name}'";
+    }
+
     private sealed class ColumnWriter(FrameBinding binding, CsvOptions options) : IFieldVisitor<Func<int, string>>
     {
         public Func<int, string> Visit<TSource, T>(ImportField<TSource, T> field) where T : IEquatable<T>
         {
             if (field.HasConversion)
             {
-                throw new ArgumentException($"Use an output field without a read conversion for '{field.Name}'.", nameof(field));
+                throw new ArgumentException(
+                    $"Use an output field without a read conversion for '{MessageText.Describe(field.Name)}'.",
+                    nameof(field));
             }
 
             var rules = field.Rules;
@@ -144,7 +168,9 @@ internal sealed class CsvOutput
                 {
                     if (tokens.IsEmpty || !rules.AllowsNull || !CategorySet.IsMissing(rules.Missing))
                     {
-                        throw new InvalidOperationException($"Record {row}, column '{field.Name}' requires a missing token and a rule that preserves missing values.");
+                        throw new InvalidOperationException(
+                            $"Record {row}, column '{MessageText.Describe(field.Name)}' requires a missing token "
+                            + "and a rule that preserves missing values.");
                     }
 
                     return tokens[0];
@@ -152,13 +178,16 @@ internal sealed class CsvOutput
 
                 if (rules.Categories is { } levels && !levels.Contains(value))
                 {
-                    throw new InvalidOperationException($"Record {row}, column '{field.Name}' is outside the declared categories.");
+                    throw new InvalidOperationException(
+                        $"Record {row}, column '{MessageText.Describe(field.Name)}' is outside the declared "
+                        + "categories.");
                 }
 
                 string text = codec.Format(value, options.Culture);
                 if (tokens.Contains(text))
                 {
-                    throw new InvalidOperationException($"Record {row}, column '{field.Name}' collides with a missing token.");
+                    throw new InvalidOperationException(
+                        $"Record {row}, column '{MessageText.Describe(field.Name)}' collides with a missing token.");
                 }
 
                 return text;

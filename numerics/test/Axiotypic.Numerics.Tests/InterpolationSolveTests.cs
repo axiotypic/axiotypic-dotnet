@@ -103,6 +103,78 @@ public sealed class InterpolationSolveTests
         }
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1e-200, 1e-6)]
+    [InlineData(1e-6, 1e200)]
+    [InlineData(1e6, 1e-200)]
+    [InlineData(1e200, 1e6)]
+    public void Solve_FindsATurnOfASplineAtAKnotOnce(double width, double height)
+    {
+        // The samples are the same on both sides of zero, so the curve turns there.
+        var rng = new Pcg64Dxsm(953);
+        for (var repeat = 0; repeat < 100; repeat++)
+        {
+            double[] right = [.. Enumerable.Range(0, 4).Select(i => width * (i + 0.1 + 0.9 * rng.NextDouble()))];
+            double[] heights = [.. right.Select(_ => height * (0.2 + rng.NextDouble()))];
+            double[] x = [.. right.Reverse().Select(knot => -knot), 0, .. right];
+            double[] y = [.. heights.Reverse(), 0, .. heights];
+            var slope = height / width;
+            foreach (var curve in new[]
+            {
+                Interpolation.CubicSpline(x, y), Interpolation.CubicSpline(x, y, SplineBoundaryCondition.Natural),
+                Interpolation.CubicSpline(x, y, SplineBoundaryCondition.Periodic),
+                Interpolation.CubicSpline(x, y, slope, -slope),
+            })
+            {
+                Assert.Equal([new(0, 0)], curve.Solve(0).Where(point => Math.Abs(point.Start) < 1e-6 * width));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 3000)]
+    [InlineData(3, 30)]
+    public void Solve_FindsAFlatKnotOfAPowerOnce(int power, int widest)
+    {
+        // The spline through whole powers of whole numbers is the power itself, which is zero only at zero.
+        var rng = new Pcg64Dxsm(954);
+        for (var repeat = 0; repeat < 200; repeat++)
+        {
+            var knots = new SortedSet<int> { 0 };
+            while (knots.Count < 8 || knots.Min == 0 || knots.Max == 0)
+            {
+                var distance = (int)Math.Pow(widest, rng.NextDouble());
+                knots.Add(rng.NextDouble() < 0.5 ? distance : -distance);
+            }
+
+            double[] x = [.. knots.Select(knot => (double)knot)];
+            double[] y = [.. x.Select(knot => Math.Pow(knot, power))];
+            Assert.Equal([new(0, 0)], Interpolation.CubicSpline(x, y).Solve(0));
+            Assert.Equal([new(0, 0)], Interpolation.CubicSpline(x, y, power * Math.Pow(x[0], power - 1),
+                power * Math.Pow(x[^1], power - 1)).Solve(0));
+        }
+    }
+
+    [Fact]
+    public void Solve_KeepsACrossingCloseToAKnot()
+    {
+        // x(x - d) is exact at whole numbers. Its slope at zero is thousands of times the rounding error there.
+        var d = Math.ScaleB(1, -40);
+        double[] x = [-3, -2, 0, 1, 3, 5];
+        double[] y = [.. x.Select(knot => knot * (knot - d))];
+        foreach (var curve in new[]
+        {
+            Interpolation.CubicSpline(x, y), Interpolation.CubicSpline(x, y, -6 - d, 10 - d),
+        })
+        {
+            var found = curve.Solve(0);
+            Assert.Equal(2, found.Length);
+            Assert.Equal(new(0, 0), found[0]);
+            Assert.Equal(d, found[1].Start, 1e-3 * d);
+        }
+    }
+
     [Fact]
     public void Solve_GivesAFlatPartOnce()
     {

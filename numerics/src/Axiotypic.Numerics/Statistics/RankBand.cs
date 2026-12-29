@@ -112,10 +112,7 @@ public sealed class RankBand
         ArgumentOutOfRangeException.ThrowIfLessThan(sampleCount, 2);
         ArgumentOutOfRangeException.ThrowIfLessThan(sampleSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(sampleSize, Array.MaxLength / sampleCount);
-        if (!(level > 0.0 && level < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        StudentTInference.ValidateLevel(level);
 
         var total = sampleCount * sampleSize;
         var points = pointCount ?? Math.Clamp(sampleSize, 2, MostDefaultPoints);

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.Statistics;
+
 namespace Axiotypic.Modeling.Plans;
 
 /// <summary>The estimate that a method gave for one estimand, with its interval. It never changes.</summary>
@@ -62,10 +64,7 @@ public sealed class ReportedEffect
         RequireFinite(estimate, nameof(estimate));
         RequireFinite(lower, nameof(lower));
         RequireFinite(upper, nameof(upper));
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        StudentTInference.ValidateLevel(level);
 
         return lower <= upper
             ? new ReportedEffect(estimandId, kind, estimate, level, lower, upper, details ?? MethodValues.Empty)

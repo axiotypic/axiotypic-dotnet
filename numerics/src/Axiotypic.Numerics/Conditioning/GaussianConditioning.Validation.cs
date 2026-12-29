@@ -48,24 +48,11 @@ internal static partial class GaussianConditioning
         return true;
     }
 
-    private static bool Finite(ReadOnlySpan<double> values)
-    {
-        foreach (var value in values)
-        {
-            if (!double.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static bool Finite(NumericMatrix<double> matrix)
     {
         for (var i = 0; i < matrix.RowCount; i++)
         {
-            if (!Finite(matrix.RowSpan(i)))
+            if (!VectorKernels.AllFinite(matrix.RowSpan(i)))
             {
                 return false;
             }

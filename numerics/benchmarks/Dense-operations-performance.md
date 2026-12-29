@@ -1,10 +1,10 @@
 # Dense matrix operations and batched solves
 
-On this Windows x64 machine the 256 by 256 matrix product took 2.00 ms in double precision and 1.07 ms in single
-precision, with an earlier product kernel. For a lower triangular factor of order 128, batching 128 columns took 212 µs
-compared with 501 µs for individual columns. For a single column use the vector API. The timings below are the mean ±
-standard deviation in microseconds per call. All 50 cases measured zero managed bytes allocated per call after warm-up.
-Renting workspace on a cold call or recovering from extreme arithmetic can allocate.
+On one thread of an Intel Xeon at 2.10 GHz with 512-bit vectors, a 256 by 256 matrix product took 0.61 ms in double
+precision and 0.30 ms in single precision. On a Windows computer, batching 128 columns for a lower triangular factor of
+order 128 took 212 µs, compared with 501 µs for individual columns. For a single column use the vector API. The timings
+below are the mean ± standard deviation in microseconds per call. All 50 cases measured zero managed bytes allocated per
+call after warm-up. Renting workspace on a cold call or recovering from extreme arithmetic can allocate.
 
 ## Matrix products
 

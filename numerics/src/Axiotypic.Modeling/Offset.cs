@@ -52,7 +52,8 @@ public sealed class Offset
         {
             if (!(values[i] > 0) || !double.IsFinite(values[i]))
             {
-                throw new ArgumentException($"Expected positive finite exposure for '{name}' at row {i}.", parameter);
+                throw new ArgumentException(
+                    $"Expected positive finite exposure for '{MessageText.Describe(name)}' at row {i}.", parameter);
             }
 
             values[i] = Math.Log(values[i]);

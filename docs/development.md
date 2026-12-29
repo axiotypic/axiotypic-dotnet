@@ -149,7 +149,7 @@ writes and the uv commands to run.
 ## Run benchmarks
 
 Run the Numerics benchmarks in Release mode from the repository root.
-See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of boxed cells and F# copies.
+See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of decimals and boxed cells.
 
 ```shell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*"
@@ -174,6 +174,5 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
-[differential equations](../numerics/benchmarks/Differential-equations-performance.md),
-[missing values](../numerics/benchmarks/NA-performance.md) and
+[differential equations](../numerics/benchmarks/Differential-equations-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).

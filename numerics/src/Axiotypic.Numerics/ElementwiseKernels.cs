@@ -5,20 +5,21 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>, and the extremes of
-/// <see cref="NaInt{T}"/> of int.
+/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>, the sums of
+/// <see cref="NaInt{T}"/>, and for int and long also its extremes and the addition of two spans.
 /// </summary>
 /// <remarks>
 /// TensorPrimitives vectorizes only primitive element types and loops over any other type one element
 /// at a time. <see cref="NaFloat{T}"/> is a sequential struct whose one field is its IEEE value, and its
 /// operators apply the same operation to that value, with NaN as NA. Running the kernel on the wrapped
 /// double or float values gives the same results several values at a time. The type tests fold away
-/// for a concrete value type. The extremes of <see cref="NaInt{T}"/> of long keep its operators, because a vector of
-/// 128 bits holds only two of its elements and saves no time for a long span.
+/// for a concrete value type. The extremes of <see cref="NaInt{T}"/> of long keep its operators unless the hardware has
+/// vectors of 256 bits, because a vector of 128 bits holds only two of its elements and takes longer for a long span.
 /// </remarks>
 internal static class ElementwiseKernels
 {
@@ -138,6 +139,12 @@ internal static class ElementwiseKernels
             return Wrap<T, int>(values.Contains(int.MaxValue) ? int.MaxValue : TensorPrimitives.Max(values));
         }
 
+        if (typeof(T) == typeof(NaInt<long>) && Vector256.IsHardwareAccelerated)
+        {
+            var values = SpanViews.As<T, long>(x);
+            return Wrap<T, long>(values.Contains(long.MaxValue) ? long.MaxValue : TensorPrimitives.Max(values));
+        }
+
         return TensorPrimitives.Max(x);
     }
 
@@ -158,6 +165,12 @@ internal static class ElementwiseKernels
         {
             var values = SpanViews.As<T, int>(x);
             return Wrap<T, int>(values.Contains(int.MaxValue) ? int.MaxValue : TensorPrimitives.Min(values));
+        }
+
+        if (typeof(T) == typeof(NaInt<long>) && Vector256.IsHardwareAccelerated)
+        {
+            var values = SpanViews.As<T, long>(x);
+            return Wrap<T, long>(values.Contains(long.MaxValue) ? long.MaxValue : TensorPrimitives.Min(values));
         }
 
         return TensorPrimitives.Min(x);
@@ -182,7 +195,25 @@ internal static class ElementwiseKernels
             return Wrap<T, Half>(SumValues(SpanViews.As<T, Half>(x)));
         }
 
-        return PinnedPrimitives.Sum(x);
+        // The + operator throws for a partial sum that equals the sentinel, even if the total does not. These are the
+        // types that a series holds, apart from DateTime64, whose own addition checks its range.
+        return typeof(T) == typeof(NaInt<int>) ? SumNaInt<T, int>(x)
+            : typeof(T) == typeof(NaInt<long>) ? SumNaInt<T, long>(x)
+            : typeof(T) == typeof(NaInt<short>) ? SumNaInt<T, short>(x)
+            : typeof(T) == typeof(NaInt<sbyte>) ? SumNaInt<T, sbyte>(x)
+            : typeof(T) == typeof(NaInt<Int128>) ? SumNaInt<T, Int128>(x)
+            : typeof(T) == typeof(NaInt<uint>) ? SumNaInt<T, uint>(x)
+            : typeof(T) == typeof(NaInt<ulong>) ? SumNaInt<T, ulong>(x)
+            : typeof(T) == typeof(NaInt<ushort>) ? SumNaInt<T, ushort>(x)
+            : typeof(T) == typeof(NaInt<byte>) ? SumNaInt<T, byte>(x)
+            : typeof(T) == typeof(NaInt<UInt128>) ? SumNaInt<T, UInt128>(x)
+            : PinnedPrimitives.Sum(x);
+    }
+
+    private static T SumNaInt<T, TValue>(ReadOnlySpan<T> x)
+        where TValue : struct, IBinaryInteger<TValue>, IMinMaxValue<TValue>
+    {
+        return Wrap<T, NaInt<TValue>>(NaNumberPrimitives.Sum(SpanViews.As<T, NaInt<TValue>>(x)));
     }
 
     // TensorPrimitives adds every nth value separately. One of those sums can overflow although the whole sum fits, and
@@ -219,7 +250,8 @@ internal static class ElementwiseKernels
             || (typeof(T) == typeof(NaFloat<double>) && typeof(TValue) == typeof(double))
             || (typeof(T) == typeof(NaFloat<float>) && typeof(TValue) == typeof(float))
             || (typeof(T) == typeof(NaFloat<Half>) && typeof(TValue) == typeof(Half))
-            || (typeof(T) == typeof(NaInt<int>) && typeof(TValue) == typeof(int)));
+            || (typeof(T) == typeof(NaInt<int>) && typeof(TValue) == typeof(int))
+            || (typeof(T) == typeof(NaInt<long>) && typeof(TValue) == typeof(long)));
         // SAFETY: T is TValue, NaFloat<TValue> or NaInt<TValue>. The last two are sequential structs whose one field is
         // a TValue, so they have the same size and layout as it, and any TValue is a valid T.
         unsafe
@@ -231,10 +263,31 @@ internal static class ElementwiseKernels
     internal readonly struct Add : IBinary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
-            where T : INumber<T> => PinnedPrimitives.Add(x, y, destination);
+            where T : INumber<T>
+        {
+            if (typeof(T) == typeof(NaInt<int>))
+            {
+                AddNaInt<T, int>(x, y, destination);
+            }
+            else if (typeof(T) == typeof(NaInt<long>))
+            {
+                AddNaInt<T, long>(x, y, destination);
+            }
+            else
+            {
+                PinnedPrimitives.Add(x, y, destination);
+            }
+        }
 
         public static void Invoke<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
             where T : INumber<T> => PinnedPrimitives.Add(x, y, destination);
+
+        private static void AddNaInt<T, TValue>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+            where TValue : struct, IBinaryInteger<TValue>, IMinMaxValue<TValue> =>
+            NaNumberPrimitives.Add(
+                SpanViews.As<T, NaInt<TValue>>(x),
+                SpanViews.As<T, NaInt<TValue>>(y),
+                SpanViews.As<T, NaInt<TValue>>(destination));
     }
 
     internal readonly struct Subtract : IBinary

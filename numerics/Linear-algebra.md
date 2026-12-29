@@ -165,8 +165,8 @@ let standardError = sqrt covariance[1, 1] // 0.5
 
 - **To solve A x = b, call `Solve`.** It takes less time than an inverse. It is also safer if A is nearly singular. Take
   the matrix of order 10 with entries 1 / (i + j + 1) for i and j from 0, a vector b of ones, and a Cholesky
-  factorization. After `Solve`, the largest entry of b − A x is about 6e-11. With the product of the inverse and b, it is
-  about 1e-4.
+  factorization. After `Solve`, the largest entry of b − A x is about 1e-10 or less. With the product of the inverse and
+  b, it is more than 1e-4. The digits depend on the processor.
 - **For a symmetric positive definite matrix, use Cholesky.** The two triangles of the result are exactly equal. At order
   1,024 it takes about [half the time of LU](benchmarks/Linear-algebra-performance.md#inverses).
 - **The inverse can be inaccurate.** `GetInverse` does not check for a [nearly singular matrix](#nearly-singular-systems).
@@ -333,9 +333,10 @@ matrix with dependent columns. Tests on random matrices found errors of up to ab
 U diag(σ) Vᵀ.
 
 Within each column the entries still share the precision and exponent range of a double. Very small components can
-disappear during scaling or cancellation. The solver uses compensated products and sums for projections and can
-recompute exceptional sums using integer products. This permits a projection to exceed the double range before division
-by its singular value. It cannot recover precision already lost in the input or factors.
+disappear during scaling or cancellation. A sweep uses compensated sums for the lengths and correlations of columns, so
+their error does not grow with the number of rows, even if many rows are equal. The solver uses compensated products and
+sums for projections and can recompute exceptional sums using integer products. This permits a projection to exceed the
+double range before division by its singular value. It cannot recover precision already lost in the input or factors.
 
 ## Symmetric eigenproblems
 
@@ -476,8 +477,7 @@ multiplier can underflow. L then loses precision, and a nonsingular matrix can h
 
 For Cholesky, `GetLDiagonal(i)` reads one diagonal entry directly. Like `LogDeterminant()`
 and the [batched solves](#multiple-right-hand-sides), it avoids a copy of L. A normal input
-can give a subnormal or zero output after division by a large pivot. The Gaussian process
-predictor checks for that loss of range separately for each query in a batch.
+can give a subnormal or zero output after division by a large pivot.
 
 Scaled diagonal pivoting selects the largest remaining diagonal of the Schur complement relative to the corresponding
 original diagonal. The ratio measures the fraction of that variable's variance left after conditioning on earlier
@@ -519,7 +519,8 @@ vector width. If the numerator overflows or becomes zero or subnormal after a no
 solver recomputes that row with exact integer products. It also retries if dividing a nonzero numerator by the diagonal
 gives zero, a subnormal value or an overflow. The retry rounds the quotient once to the nearest double, breaking ties
 to even. It can allocate memory and uses the already rounded solution components from earlier rows. In a batch, each
-right-hand side is checked independently.
+right-hand side is checked independently. A batch skips the retry of a zero numerator if a zero entry or component makes
+every product zero, as in most rows of a sparse matrix.
 
 For a Cholesky solve used in a dot product, `factor.SolveScaled(rhs).Dot(vector)` retains a separate binary exponent
 for each component when needed. This keeps a representable dot product even when a solution entry would round to zero or

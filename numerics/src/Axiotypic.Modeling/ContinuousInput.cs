@@ -16,7 +16,8 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
         Center = center.Learn ? Stats.Mean<double>(values) : center.Value;
         if (!double.IsFinite(Center))
         {
-            throw new ArgumentException($"The center for '{name}' must be finite.", nameof(center));
+            throw new ArgumentException($"The center for '{MessageText.Describe(name)}' must be finite.",
+                nameof(center));
         }
 
         if (scale.Learn && values.Length < 2)
@@ -28,7 +29,8 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
             : scale.Divisor;
         if (!double.IsFinite(Divisor) || Divisor <= 0)
         {
-            throw new ArgumentException($"The divisor for '{name}' must be finite and positive.", nameof(scale));
+            throw new ArgumentException($"The divisor for '{MessageText.Describe(name)}' must be finite and positive.",
+                nameof(scale));
         }
     }
 

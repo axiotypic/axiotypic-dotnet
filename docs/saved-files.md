@@ -83,7 +83,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 2,
+    "version": 3,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
