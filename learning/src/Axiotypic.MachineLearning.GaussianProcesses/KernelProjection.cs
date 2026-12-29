@@ -6,7 +6,8 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// A projection for any kernel. It keeps b, r and -w.
+// For any kernel, store the query's covariances b with the training rows, the negative prediction
+// weights −w and the remainder r = b − Aw. A is the covariance of the training responses y.
 internal sealed class KernelProjection : QueryProjection
 {
     private readonly double[] _query;
@@ -31,7 +32,8 @@ internal sealed class KernelProjection : QueryProjection
         _covariances = system.Covariances.AtLeast(0);
     }
 
-    // k(x,z) - wₓᵀb_z - rₓᵀw_z.
+    // Expand the covariance of the errors f(x) − wₓᵀy and f(z) − w_zᵀy.
+    // Combining the last two terms gives k(x,z) − wₓᵀb_z − (bₓ − Awₓ)ᵀw_z.
     protected override ExactProductSum InnerProduct(QueryProjection other)
     {
         var second = (KernelProjection)other;

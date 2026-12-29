@@ -110,6 +110,7 @@ let ``Two saved records give the change and its interval`` () =
     // The seed does not matter, because the method draws no random numbers.
     for seed in [ 9203UL; 4101UL ] do
         let comparison = FrequentistComparison.Independent(original, replicate seed, "wald", "B-A-at-12")
+        Assert.Contains("Why the studies are independent", string comparison)
         Assert.Empty comparison.Issues
 
         match Option.ofObj comparison.Change with

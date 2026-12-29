@@ -204,11 +204,17 @@ files must still load. Keep a compatibility fixture under the rules for each for
 
 ## Stage 4. Combine sources and grow beyond one frame
 
-**10. Combine and reshape.** Start with an inner join and a left join on one typed key. Check the expected
-relationship before producing output. Count matches with checked arithmetic and stop at a caller-supplied row
-limit. Return both source positions on request. Test unmatched keys, missing keys, conflicting category comparers,
-overlapping column names and repeated right keys. Require an explicit resolution for each collision. Verify an
-append preserves the selected order and that a long-to-wide-to-long round trip preserves unique observations.
+**10. Combine and reshape.** Support inner and left joins on one or more pairs of typed columns. Check types
+and comparison rules within each pair before reading any values. Match and check uniqueness on the whole key,
+including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
+a duplicate. Keep the left keys and omit the right keys. Count matches with checked arithmetic and stop at a
+caller-supplied row limit. Keep left order, then right order, and return both source positions on request.
+
+Keep column types unchanged. Require a missing representation only for right columns that must store a gap.
+Offer an explicit conversion that keeps unused levels, their order, comparison rules and value labels. Reject
+a present integer reserved for NA, including in metadata. Test participant and visit together, conflicting
+comparers, overlapping names and duplicate pairs. Require an explicit resolution for each name collision.
+Verify an append preserves the selected order and a long-to-wide-to-long round trip preserves unique observations.
 
 **11. Stream batches.** Bind once per enumeration and yield owned frames through
 `IAsyncEnumerable<ReadOnlyDataFrame>`. Stop at the first error. Keep limits and source positions relative to
