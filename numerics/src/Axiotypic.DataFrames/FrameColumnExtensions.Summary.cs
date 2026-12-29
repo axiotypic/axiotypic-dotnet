@@ -61,6 +61,8 @@ public static partial class FrameColumnExtensions
         NumericSummary(column, "_mean", missing,
             static values => (NaValue<decimal>)Reduction.Mean<decimal, decimal>(values));
 
+    // NaValue<decimal> does not implement INumberBase, so the column type selects exactly one Sum overload.
+#pragma warning disable RS0026
     /// <summary>Sums each group in input order. A missing value propagates by default. An all-missing group stays missing.</summary>
     /// <remarks>Integers use checked <c>NaInt&lt;long&gt;</c> arithmetic, decimals use <c>NaValue&lt;decimal&gt;</c>
     /// and floating-point numbers use <see cref="double"/>. Category codes are rejected.</remarks>
@@ -88,6 +90,7 @@ public static partial class FrameColumnExtensions
     public static GroupSummary Sum(this ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
         NumericSummary(column, "_sum", missing,
             static values => (NaValue<decimal>)Reduction.SumChecked<decimal, decimal>(values));
+#pragma warning restore RS0026
 
     internal static GroupSummary NumericSummary<T, TResult>(ColumnRef<T> column, string suffix, Missing missing,
         Func<ReadOnlySpan<T>, TResult> calculate) where T : struct, INumberBase<T> where TResult : IEquatable<TResult>

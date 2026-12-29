@@ -11,6 +11,8 @@ namespace Axiotypic.Statistics;
 /// An all-missing group gives NaN. Categorical columns are rejected, even when their codes are numbers.</remarks>
 public static class GroupStatistics
 {
+    // NaValue<decimal> does not implement INumberBase, so no column can match both overloads of a statistic.
+#pragma warning disable RS0026
     /// <summary>Computes sample variance with divisor <c>n - 1</c>. Fewer than two values give NaN.</summary>
     /// <exception cref="ArgumentException">The column is not numeric.</exception>
     public static GroupSummary Variance<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
@@ -56,6 +58,7 @@ public static class GroupStatistics
     public static GroupSummary Quantile(this ColumnRef<NaValue<decimal>> column, double probability,
         QuantileMethod method = QuantileMethod.Linear, Missing missing = Missing.Propagate) =>
         FrameColumnExtensions.NumericSummary(column, "_quantile", missing, QuantileOf<decimal>(probability, method));
+#pragma warning restore RS0026
 
     private static double SampleVarianceOf<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T> =>
         values.Length < 2 ? double.NaN : Stats.Variance<T, double>(values);
