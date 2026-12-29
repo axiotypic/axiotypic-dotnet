@@ -6,7 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
-    <!-- The logistic fit also needs the slopes at both interventions for its confidence interval. -->
+    <!-- Both estimators share the effect table. Regression also uses the logistic slopes for its confidence interval. -->
     <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
   </ItemGroup>
 </Project>

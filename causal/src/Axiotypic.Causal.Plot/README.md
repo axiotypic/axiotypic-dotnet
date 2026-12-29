@@ -230,7 +230,20 @@ treated and difference rows for each fit, including the unrounded values and bou
 and intervention labels exactly, including case and order. Check that the fits use the same population, outcome
 and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
 
-Use `effects.Summary` for a text version. To draw the two pictures on another surface, call
+Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
+caption. The effect plot uses the default layout of its figure. Printing text draws no new picture.
+
+```csharp
+Console.Write(effects);
+var html = Axiotypic.Content.HtmlContentWriter.Render(diagram);
+```
+
+```fsharp
+System.Console.Write(effects)
+let html = Axiotypic.Content.HtmlContentWriter.Render(diagram)
+```
+
+Use `effects.Summary` for just the description. To draw the two pictures on another surface, call
 `effects.Compose(diagram, plotSize, style)`. The size applies to the figure alone. The diagram keeps its own size on the
 left. The [F# test program][effects-script] runs both fits and writes both SVGs to a stream.
 

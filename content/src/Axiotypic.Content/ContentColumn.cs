@@ -25,8 +25,8 @@ public sealed class ContentColumn<TRow>
     public Func<TRow, object?> Value { get; }
 
     /// <summary>
-    /// Where the heading and the values go. If it is <see langword="null"/>, a column goes to the end when every value in it is a
-    /// number, and to the start otherwise.
+    /// Where the heading and the values go. By default, a column goes to the end if it has at least one number and all its
+    /// other values are numbers or null. Other columns go to the start.
     /// </summary>
     public CellAlignment? Alignment { get; init; }
 

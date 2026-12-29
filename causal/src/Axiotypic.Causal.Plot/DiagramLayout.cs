@@ -3,12 +3,13 @@
 
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Causal.Plot;
 
 /// <summary>A diagram at one page size, including its accessible description.</summary>
-public sealed class DiagramLayout
+public sealed class DiagramLayout : IContentSource
 {
     internal DiagramLayout(Picture picture, ImmutableArray<DiagramNode> nodes, ImmutableArray<DiagramArrow> arrows,
         ImmutableArray<DiagramArrow> hiddenArrows, string? caption, string summary)
@@ -45,4 +46,22 @@ public sealed class DiagramLayout
     /// <remarks>Backslashes are doubled. Control characters, line separators, direction controls and characters
     /// forbidden in XML appear as Unicode escapes. The original IDs are the keys in <see cref="Positions"/>.</remarks>
     public string Summary { get; }
+
+    /// <summary>Describes the existing picture as an SVG image with its summary and optional caption.</summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        // Summary already distinguishes literal backslashes from escapes. Only the writer quotes the markup.
+        var source = ImageSource.Svg(stream => SvgWriter.Write(Picture, stream,
+            new SvgOptions { Title = Caption, Description = Summary }));
+        return RichContent.Create(new ImageBlock(Summary, source) { Title = Caption });
+    }
+
+    /// <summary>Writes the caption, if any, and the summary as invariant text without writing the picture.</summary>
+    public override string ToString()
+    {
+        // Rendering the blocks directly keeps the image writers out of a text-only program.
+        var title = Caption is null ? "" : new ParagraphBlock(Caption).ToString();
+        return title + new ParagraphBlock(Summary).ToString();
+    }
 }

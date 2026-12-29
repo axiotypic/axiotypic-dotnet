@@ -34,7 +34,7 @@ public readonly ref struct OptionsTextHandler
     /// <param name="value">The value.</param>
     /// <param name="alignment">The least number of characters. A negative one puts the spaces after the value.</param>
     /// <param name="format">The format of a number or a date.</param>
-    /// <exception cref="ArgumentException">The content of the value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of the value does not fit on one line of a paragraph.</exception>
     public void AppendFormatted<T>(T value, int alignment = 0, string? format = null) =>
         _runs.AddRange(_options.InLine(value, alignment, format).Runs);
 
