@@ -58,7 +58,10 @@ public sealed class CustomCountDistribution : CountDistribution
     private readonly HashSet<Expr> _sources;
 
     /// <summary>Defines a distribution from the log probability of each observed count.</summary>
-    /// <param name="name">The distribution name for scores and errors.</param>
+    /// <param name="name">
+    /// The distribution name for scores and errors. If an observed response has this distribution, a saved fit also holds
+    /// the name. Do not change it later, because a reloaded fit then does not match the model.
+    /// </param>
     /// <param name="inputs">
     /// Expressions such as a rate, each shared or one per row. The constructor copies the array.
     /// </param>

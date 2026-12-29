@@ -58,6 +58,20 @@ public sealed class SavedClassifierTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("dense")]
+    [InlineData("sparse")]
+    [InlineData("alone")]
+    [InlineData("share")]
+    public void TheStartOfAFileSaysWhatItHolds(string name)
+    {
+        var bytes = File(name);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.binary-classifier", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
     [Fact]
     public void ADensePipelineHasTheDocumentedText()
     {

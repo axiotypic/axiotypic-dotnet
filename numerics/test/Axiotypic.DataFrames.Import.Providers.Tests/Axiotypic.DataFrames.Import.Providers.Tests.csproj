@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+  <!-- The drivers of the servers are here only, so Import and its other tests do not need them. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
+  </ItemGroup>
+</Project>

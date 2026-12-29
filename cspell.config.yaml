@@ -271,6 +271,7 @@ words:
   - Gosset
   - gough
   - gpos
+  - größe
   - gsub
   - gtol
   - haemacytometer
@@ -330,6 +331,7 @@ words:
   - isneginf
   - isokinetic
   - isposinf
+  - isready
   - itemsize
   - jacobians
   - Jarratt
@@ -503,6 +505,7 @@ words:
   - noto
   - novakovic
   - npdf
+  - Npgsql
   - nrank
   - nstr
   - nullability
@@ -567,9 +570,11 @@ words:
   - pshome
   - psislw
   - psmdcp
+  - pspp
   - ptgp
   - pvalue
   - pwrss
+  - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
@@ -635,6 +640,7 @@ words:
   - Silvapulle
   - Skaug
   - SLATEC
+  - spss
   - Starmer
   - Stigler
   - subnamespace
@@ -715,6 +721,7 @@ words:
   - tril
   - trimmable
   - triu
+  - trixie
   - Tsang
   - tstutils
   - ttest
