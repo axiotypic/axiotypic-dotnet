@@ -55,19 +55,47 @@ internal static class PearsonPairingsComparison
         var u = Array.ConvertAll(a, v => (int)(v * 2000) - 1000);
         var v = Array.ConvertAll(b, v => (int)(v * 2000) - 1000);
         Compare("int scores", u, v, 999);
-        Compare("long offset", Array.ConvertAll(u, i => 9007199254740992L + i),
-            Array.ConvertAll(v, i => 9007199254740992L + i), 999);
-        Compare("decimal scores", Array.ConvertAll(u, i => i / 1000m), Array.ConvertAll(v, i => i / 1000m), 999);
+        var offsetX = Array.ConvertAll(u, i => 9007199254740992L + i);
+        var offsetY = Array.ConvertAll(v, i => 9007199254740992L + i);
+        var decimalX = Array.ConvertAll(u, i => i / 1000m);
+        var decimalY = Array.ConvertAll(v, i => i / 1000m);
+        Compare("long offset", offsetX, offsetY, 999);
+        Compare("decimal scores", decimalX, decimalY, 999);
         var wide = Array.ConvertAll(u, i => (long)i);
         wide[0] = long.MinValue;
         wide[1] = long.MaxValue;
         Compare("long limits", wide, wide, 999);
-        var mixed = Array.ConvertAll(u, i => i / 1000m);
+        var mixed = (decimal[])decimalX.Clone();
         mixed[0] = 1e-28m;
-        Compare("decimal mixed", mixed, Array.ConvertAll(v, i => i / 1000m), 999);
-        foreach (var budget in new[] { 4, 16, 32, 64 })
+        Compare("decimal mixed", mixed, decimalY, 999);
+
+        CompareBudgets("double uniform", a, b, 4, 16, 32, 64);
+        CompareBudgets("int scores", u, v, 1, 4, 8, 16, 32);
+        CompareBudgets("long offset", offsetX, offsetY, 1, 4, 8, 16, 32);
+        CompareBudgets("decimal scores", decimalX, decimalY, 1, 4, 8, 16, 32);
+
+        foreach (var length in new[] { 1_024, 4_096, 65_536 })
         {
-            Compare($"double {budget} draws", a, b, budget);
+            var uniform = new Pcg64Dxsm(438);
+            var first = new double[length];
+            var second = new double[length];
+            uniform.Fill(first);
+            uniform.Fill(second);
+            CompareBudgets($"uniform, {length} pairs", first, second, 64, 128);
+            if (length == 65_536)
+            {
+                first[0] = double.Epsilon;
+                CompareBudgets($"wide, {length} pairs", first, second, 64, 128);
+            }
+        }
+    }
+
+    private static void CompareBudgets<T>(string name, T[] x, T[] y, params int[] budgets)
+        where T : struct, INumberBase<T>
+    {
+        foreach (var budget in budgets)
+        {
+            Compare($"{name}, {budget} {(budget == 1 ? "draw" : "draws")}", x, y, budget);
         }
     }
 
@@ -78,7 +106,7 @@ internal static class PearsonPairingsComparison
             PermutationTest.Pairings(x, y, Stats.PearsonCorrelation<T, T, double>, budget, Seed, 1, tail);
 
         // Time the public call for the method it selects. Force the other method on the same inputs.
-        var reduce = PermutationTest.ShouldReduceProducts(x.Length, budget);
+        var reduce = PermutationTest.ShouldReduceProducts<T>(x.Length, budget);
         PermutationTestResult Test(AlternativeHypothesis tail, bool tryReduce, int workers = 1) =>
             tryReduce == reduce
                 ? PermutationTest.PearsonPairings(x, y, budget, Seed, workers, tail)
@@ -104,8 +132,7 @@ internal static class PearsonPairingsComparison
             }
         }
 
-        var fits = PermutationTest.TryReduceProducts(PermutationTest.WholeUnits<T>(x),
-            PermutationTest.WholeUnits<T>(y), out _, out _);
+        var fits = PermutationTest.ReduceProducts(x, y, out _, out _).HasValue;
         var callbackLower = Count(Callback(Lower));
         var callbackUpper = Count(Callback(Upper));
         var measurements = Measure(() => Callback(Upper), () => Test(Upper, false), () => Test(Upper, true));

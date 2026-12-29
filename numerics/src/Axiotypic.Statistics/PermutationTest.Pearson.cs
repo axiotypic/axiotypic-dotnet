@@ -47,7 +47,7 @@ public static partial class PermutationTest
     {
         ArgumentNullException.ThrowIfNull(rng);
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
-        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts(x.Length, iterations), rng);
+        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts<T>(x.Length, iterations), rng);
     }
 
     /// <inheritdoc cref="PearsonPairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, int, IRandomSource, AlternativeHypothesis)"/>
@@ -135,7 +135,7 @@ public static partial class PermutationTest
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
-        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts(x.Length, iterations), null,
+        return RunPearson(x, y, iterations, alternative, ShouldReduceProducts<T>(x.Length, iterations), null,
             seed, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
@@ -228,10 +228,15 @@ public static partial class PermutationTest
         Stats.ValidatePairs(xLength, yLength);
     }
 
-    // Reducing a large sample for a few draws can cost more than the products save. An exhaustive
-    // test with so few orders has at most four pairs to convert. See the resampling benchmarks.
-    internal static bool ShouldReduceProducts(int length, int iterations) =>
-        iterations >= 64 || PairingCount(length, iterations).HasValue;
+    // Doubles can skip both BigInteger arrays. Integers and decimals need them either way.
+    // The resampling benchmarks measure when the extra setup pays for itself.
+    internal static bool ShouldReduceProducts<T>(int length, int iterations)
+    {
+        var minimum = typeof(T) == typeof(double)
+            ? (length >= 4_096 ? 128 : 64)
+            : (typeof(T) == typeof(int) ? 16 : 8);
+        return iterations >= minimum || PairingCount(length, iterations).HasValue;
+    }
 
     // The benchmarks can run the same assignments with the original, unrestricted arithmetic.
     internal static PermutationTestResult RunPearson<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, int iterations,
@@ -250,15 +255,10 @@ public static partial class PermutationTest
         // Pairings compares the sign of that change with zero, so only equal sums tie.
         BigInteger[]? left = null;
         BigInteger[]? right = null;
-        if (tryReduce)
+        if (tryReduce && ReduceProducts(x, y, out left, out right) is { } reduced)
         {
-            left = WholeUnits(x);
-            right = WholeUnits(y);
-            if (TryReduceProducts(left, right, out var u, out var v))
-            {
-                var original = SumProducts(u, v);
-                return Run<ulong>(u, v, (a, b) => SumProducts(a, b).CompareTo(original));
-            }
+            var original = SumProducts(reduced.X, reduced.Y);
+            return Run<ulong>(reduced.X, reduced.Y, (a, b) => SumProducts(a, b).CompareTo(original));
         }
 
         if (typeof(T) == typeof(double))
@@ -293,7 +293,7 @@ public static partial class PermutationTest
         }
     }
 
-    internal static BigInteger[] WholeUnits<T>(ReadOnlySpan<T> sample)
+    private static BigInteger[] WholeUnits<T>(ReadOnlySpan<T> sample)
         where T : struct, INumberBase<T>
     {
         var units = new ExactUnits<T>(sample);
@@ -308,21 +308,28 @@ public static partial class PermutationTest
 
     // Subtracting a constant from either sample adds the same constant to every sum of products.
     // Dividing all the differences by a common positive divisor preserves both order and equality.
-    internal static bool TryReduceProducts(BigInteger[] x, BigInteger[] y, out ulong[] left, out ulong[] right)
+    internal static (ulong[] X, ulong[] Y)? ReduceProducts<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+        out BigInteger[] left, out BigInteger[]? right)
+        where T : struct, INumberBase<T>
     {
-        left = [];
-        right = [];
-        var a = Scale(x);
-        var b = Scale(y);
-        if (a.Range > ulong.MaxValue || b.Range > ulong.MaxValue
-            || a.Range * b.Range * x.Length > (BigInteger)UInt128.MaxValue)
+        // Keep the counts for the BigInteger fallback. Doubles can fall back without converting y.
+        left = WholeUnits(x);
+        var a = Scale(left);
+        if (a.Range > ulong.MaxValue)
         {
-            return false;
+            right = null;
+            return null;
         }
 
-        left = Array.ConvertAll(x, value => (ulong)((value - a.Min) / a.Step));
-        right = Array.ConvertAll(y, value => (ulong)((value - b.Min) / b.Step));
-        return true;
+        right = WholeUnits(y);
+        var b = Scale(right);
+        if (b.Range > ulong.MaxValue || a.Range * b.Range * x.Length > (BigInteger)UInt128.MaxValue)
+        {
+            return null;
+        }
+
+        return (Array.ConvertAll(left, value => (ulong)((value - a.Min) / a.Step)),
+            Array.ConvertAll(right, value => (ulong)((value - b.Min) / b.Step)));
 
         static (BigInteger Min, BigInteger Step, BigInteger Range) Scale(BigInteger[] values)
         {
@@ -347,7 +354,7 @@ public static partial class PermutationTest
 
     private static UInt128 SumProducts(ReadOnlySpan<ulong> x, ReadOnlySpan<ulong> y)
     {
-        // All terms are nonnegative. The bound in TryReduceProducts covers every partial sum in every order.
+        // All terms are nonnegative. The bound in ReduceProducts covers every partial sum in every order.
         UInt128 sum = 0;
         for (var i = 0; i < x.Length; i++)
         {

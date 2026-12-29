@@ -142,14 +142,14 @@ public sealed class PearsonPairingsTests
         BigInteger limit = BigInteger.One << 63;
         BigInteger[] below = [0, 1, 1, limit - 1];
         BigInteger[] above = [0, 1, 1, limit];
-        Assert.True(PermutationTest.TryReduceProducts(below, below, out _, out _));
-        Assert.False(PermutationTest.TryReduceProducts(above, above, out _, out _));
+        Assert.NotNull(PermutationTest.ReduceProducts(below, below, out _, out _));
+        Assert.Null(PermutationTest.ReduceProducts(above, above, out _, out _));
 
         // One count can exceed 64 bits even when every possible sum fits in 128 bits.
         BigInteger[] wide = [0, 1, 1, BigInteger.One << 64];
         BigInteger[] small = [0, 1, 1, 2];
-        Assert.False(PermutationTest.TryReduceProducts(wide, small, out _, out _));
-        Assert.False(PermutationTest.TryReduceProducts(small, wide, out _, out _));
+        Assert.Null(PermutationTest.ReduceProducts(wide, small, out _, out _));
+        Assert.Null(PermutationTest.ReduceProducts(small, wide, out _, out _));
     }
 
     [Fact]
@@ -159,9 +159,9 @@ public sealed class PearsonPairingsTests
         var step = BigInteger.Pow(10, 28);
         BigInteger[] x = [-offset, 0, offset, 0];
         BigInteger[] y = [offset + step, offset, offset + 3 * step, offset + step];
-        Assert.True(PermutationTest.TryReduceProducts(x, y, out var a, out var b));
-        Assert.Equal([0UL, 1, 2, 1], a);
-        Assert.Equal([1UL, 0, 3, 1], b);
+        var reduced = Assert.NotNull(PermutationTest.ReduceProducts(x, y, out _, out _));
+        Assert.Equal([0UL, 1, 2, 1], reduced.X);
+        Assert.Equal([1UL, 0, 3, 1], reduced.Y);
     }
 
     [Fact]
@@ -169,8 +169,8 @@ public sealed class PearsonPairingsTests
     {
         // Swapping zero and epsilon reduces the sum by epsilon squared. The two epsilons can exchange places.
         double[] x = [0, double.Epsilon, double.Epsilon, 1, 2, 3];
-        var units = PermutationTest.WholeUnits<double>(x);
-        Assert.False(PermutationTest.TryReduceProducts(units, units, out _, out _));
+        Assert.Null(PermutationTest.ReduceProducts(x, x, out _, out var second));
+        Assert.Null(second);
         Assert.Equal((718, 2, 0), Enumerate(x, x));
         var test = PermutationTest.PearsonPairings(x, x, 720, new Philox(42), Greater);
         Assert.Equal(2.0 / 720, test.PValue);
@@ -178,15 +178,33 @@ public sealed class PearsonPairingsTests
     }
 
     [Fact]
-    public void ShortSampledTestsSkipConversionButExhaustiveTestsCanUseIt()
+    public void ReductionDependsOnTypeAndSampleSizeForSampledTests()
     {
-        Assert.False(PermutationTest.ShouldReduceProducts(128, 63));
-        Assert.True(PermutationTest.ShouldReduceProducts(128, 64));
-        Assert.True(PermutationTest.ShouldReduceProducts(3, 6));
+        CheckCutoff<double>(128, 64);
+        CheckCutoff<double>(4_095, 64);
+        CheckCutoff<double>(4_096, 128);
+        CheckCutoff<double>(65_536, 128);
+        CheckCutoff<int>(128, 16);
+        CheckCutoff<long>(128, 8);
+        CheckCutoff<decimal>(128, 8);
 
-        foreach (var budget in new[] { 63, 64 })
+        static void CheckCutoff<T>(int length, int minimum)
+        {
+            Assert.False(PermutationTest.ShouldReduceProducts<T>(length, minimum - 1));
+            Assert.True(PermutationTest.ShouldReduceProducts<T>(length, minimum));
+            Assert.True(PermutationTest.ShouldReduceProducts<T>(3, 6));
+        }
+    }
+
+    [Fact]
+    public void ShortRunsFollowTheSameAssignmentRulesWithAndWithoutReduction()
+    {
+        foreach (var budget in new[] { 7, 8, 15, 16, 63, 64 })
         {
             CheckAssignments<double>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, Greater);
+            CheckAssignments<int>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, Greater);
+            CheckAssignments<long>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, Greater);
+            CheckAssignments<decimal>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, Greater);
         }
     }
 
