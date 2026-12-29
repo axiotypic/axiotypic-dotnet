@@ -96,6 +96,32 @@ public sealed class SummaryTests
     }
 
     [Fact]
+    public async Task A_closed_output_does_not_hide_the_failure_on_standard_error()
+    {
+        await using var closed = new ClosedWriter();
+        await using var error = new StringWriter();
+        var verdict = Verdict(DeploymentOutcome.Failed) with { Failure = "Check the journal." };
+
+        var code = await Summary.WriteAsync(verdict, "out", new InvocationConfiguration { Output = closed, Error = error });
+
+        Assert.Equal(2, code);
+        Assert.Equal($"Failure: Check the journal.{Environment.NewLine}", error.ToString());
+    }
+
+    [Fact]
+    public async Task A_closed_error_stream_does_not_hide_the_verdict_path()
+    {
+        await using var output = new StringWriter();
+        await using var closed = new ClosedWriter();
+        var verdict = Verdict(DeploymentOutcome.Failed) with { Failure = "Check the journal." };
+
+        var code = await Summary.WriteAsync(verdict, "out", new InvocationConfiguration { Output = output, Error = closed });
+
+        Assert.Equal(2, code);
+        Assert.EndsWith(VerdictLine + Environment.NewLine, output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_summary_that_nobody_reads_leaves_the_exit_code()
     {
         await using var closed = new ClosedWriter();
