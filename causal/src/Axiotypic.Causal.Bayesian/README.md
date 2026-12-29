@@ -14,6 +14,9 @@ dotnet add package Axiotypic.Causal.Bayesian
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide][browser] shows how.
 
+Sampling is slow in the browser. A test program that fits this study took about four minutes in Node.js, against two
+seconds as an ordinary program on the same computer. CI does not test this package in the browser.
+
 [Run the BayesianTutoring sample][sample] in C# or F# to see the estimates and sampling diagnostics.
 
 ## C#
@@ -134,6 +137,13 @@ Use `Posterior.GetDraw(chain, draw)` to inspect coefficients and predictions tog
 for divergences and trajectories reaching the depth limit. Check the rank-normalized R-hat and effective sample
 size of `Posterior["difference"].Summary()` before interpreting the result. The seed fixes the streams, though
 rounding can change draws across processors.
+
+## Cancel a comparison
+
+Pass a `CancellationToken` to `SampleLogistic` to stop sampling or the calculation of the estimates. After sampling,
+the call checks the token before and during the summary of the paired difference, before each probability mean
+and before returning the result. A sort or a mean already in progress can finish. If the call observes cancellation,
+it throws `OperationCanceledException` with your token. You get no partial estimates or posterior draws.
 
 ## Check the observation
 

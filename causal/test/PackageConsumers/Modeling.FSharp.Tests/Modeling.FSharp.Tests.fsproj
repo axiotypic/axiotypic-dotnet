@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="../../../samples/TutoringStudy.fs" Link="TutoringStudy.fs" />
+    <Compile Include="Program.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Axiotypic.Causal.Modeling" />
+  </ItemGroup>
+</Project>

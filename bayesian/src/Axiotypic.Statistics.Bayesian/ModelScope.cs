@@ -38,6 +38,11 @@ public sealed partial class ModelScope
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         _model.Parameter(Qualify(name), prior, dimension);
 
+    /// <summary>Declares one independent value per group in this scope, with any continuous prior.</summary>
+    /// <inheritdoc cref="Model.ParameterBy" path="/param|/returns|/remarks|/exception"/>
+    public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
+        _model.ParameterBy(Qualify(name), prior, groups);
+
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);

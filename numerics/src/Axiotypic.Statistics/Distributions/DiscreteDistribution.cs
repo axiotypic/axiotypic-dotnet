@@ -13,6 +13,9 @@ namespace Axiotypic.Statistics.Distributions;
 /// and shared between threads.
 /// </summary>
 /// <remarks>
+/// For a random count X, <see cref="Probability"/> gives P(X = k), <see cref="CumulativeProbability"/> gives P(X ≤
+/// k), and <see cref="UpperProbability"/> gives P(X &gt; k). Only the first gives the probability of one specific
+/// count.
 /// Use <see cref="UpperProbability"/> for the upper tail. Subtracting <see cref="CumulativeProbability"/> from 1
 /// loses precision when the tail is small.
 /// </remarks>
@@ -100,8 +103,8 @@ public abstract class DiscreteDistribution
     }
 
     /// <summary>
-    /// Gets the natural logarithm of the probability of exactly <paramref name="k"/>. It stays finite where
-    /// <see cref="Probability"/> is too small for a <see cref="double"/>.
+    /// Returns the natural logarithm of the probability of exactly <paramref name="k"/>. It can stay finite when
+    /// <see cref="Probability"/> rounds to zero.
     /// </summary>
     /// <remarks>
     /// Add these to get the log likelihood of independent counts. The result is minus infinity for a count that is not
@@ -131,7 +134,10 @@ public abstract class DiscreteDistribution
     /// Gets the smallest count whose <see cref="CumulativeProbability"/> is at least <paramref name="probability"/>.
     /// </summary>
     /// <remarks>
-    /// The quantile of 0 is 0, the smallest count. The quantile of 1 is the largest count that is possible.
+    /// The cumulative probability increases in steps, so it can jump past the requested probability. For two fair coin
+    /// tosses the chance of at most one head is 0.75, making 1 the quantile for both 0.5 and 0.75.
+    /// The quantile of 0 is 0 by convention. The quantile of 1 is the largest possible count
+    /// if there is one.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1.</exception>
     /// <exception cref="OverflowException">
@@ -150,7 +156,8 @@ public abstract class DiscreteDistribution
     /// small p it is more precise than the quantile of 1 - p.
     /// </summary>
     /// <remarks>
-    /// The upper quantile of 1 is 0, the smallest count. The upper quantile of 0 is the largest count that is possible.
+    /// The upper quantile of 1 is 0 by convention. The upper quantile of 0 is the largest possible count
+    /// if there is one.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1.</exception>
     /// <exception cref="OverflowException">

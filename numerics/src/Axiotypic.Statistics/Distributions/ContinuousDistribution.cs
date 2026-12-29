@@ -12,6 +12,9 @@ namespace Axiotypic.Statistics.Distributions;
 /// A continuous probability distribution. Each instance is immutable, so it can be reused and shared between threads.
 /// </summary>
 /// <remarks>
+/// For a random value X, <see cref="Density"/> gives the height of the curve. The area under the curve up to x
+/// gives <see cref="CumulativeProbability"/>, or P(X ≤ x). <see cref="Quantile"/> works backward from a
+/// probability to a value of x. For example, the 0.5 quantile is the median.
 /// Use <see cref="UpperProbability"/> for a small upper tail. Subtracting <see cref="CumulativeProbability"/> from
 /// one can lose all its digits. A NaN value or quantile probability gives NaN. An interval level must be finite.
 /// </remarks>
@@ -116,14 +119,18 @@ public abstract class ContinuousDistribution
     }
 
     /// <summary>Gets the probability density at <paramref name="x"/>.</summary>
+    /// <remarks>
+    /// Density is probability per unit of x and can exceed one. The probability of any one exact value is zero. Use
+    /// <see cref="ProbabilityBetween"/> to find the area under the curve over an interval.
+    /// </remarks>
     public double Density(double x)
     {
         return double.IsNaN(x) ? double.NaN : GetDensity(x);
     }
 
     /// <summary>
-    /// Gets the natural logarithm of the probability density at <paramref name="x"/>, with every constant. It stays
-    /// finite where <see cref="Density"/> is too small or too large for a <see cref="double"/>.
+    /// Returns the natural logarithm of the density at <paramref name="x"/>, including the normalization constant. It
+    /// can remain finite when <see cref="Density"/> underflows or overflows.
     /// </summary>
     /// <remarks>
     /// Add these to get the log likelihood of independent values. The result is minus infinity where the density is
@@ -177,13 +184,14 @@ public abstract class ContinuousDistribution
     /// on each side.
     /// </summary>
     /// <remarks>
-    /// Half of what is left is below the range and half is above it. For a distribution that leans to one side, another
-    /// range with the same probability is shorter. A level near zero gives a range so close to the median that few
-    /// digits of its width are left. If none are left, both ends are the median.
+    /// For example, a central 95% interval runs from the 2.5th percentile to the 97.5th percentile. It describes draws
+    /// from this distribution. A confidence interval for an estimated parameter answers a different question.
+    /// For an asymmetric distribution a shorter interval may contain the same probability. A level near zero gives a
+    /// range so close to the median that few digits of its width are left. If none are left, both ends are the median.
     /// </remarks>
     /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it. It must be between
-    /// 0 and 1.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// 0 and 1, exclusive.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside the open interval (0, 1).</exception>
     public (double Lower, double Upper) GetInterval(double level)
     {
         StudentTInference.ValidateLevel(level);
@@ -209,8 +217,8 @@ public abstract class ContinuousDistribution
     }
 
     /// <summary>
-    /// Gets the value whose <see cref="UpperProbability"/> is <paramref name="probability"/>. This is the critical
-    /// value of a one-sided test at that level. For a small p it is more precise than the quantile of 1 - p.
+    /// Gets the value with probability <paramref name="probability"/> above it. This is the critical value for an
+    /// upper-tail test. For small p this is more precise than computing the quantile of <c>1 - p</c>.
     /// </summary>
     /// <remarks>
     /// A quantile too close to zero for a normal number can be zero, and one too large for a <see cref="double"/> is

@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian;
@@ -13,14 +13,14 @@ using static Axiotypic.Statistics.Bayesian.Functions;
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.
 // Adapted from the Julia version by Max Lapan, under the MIT license. See THIRD-PARTY-NOTICES.txt.
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+using var page = new ConsoleContentWriter(Console.Out);
 Legs();
 Admissions();
 Ponds();
 Monks();
 
 // m6.1: predict height from two legs that are almost the same length.
-static void Legs()
+void Legs()
 {
     var rng = new Philox(61);
     double[] height = [.. Repeat(100, () => new NormalDistribution(10, 2).Sample(rng))];
@@ -42,7 +42,7 @@ static void Legs()
 }
 
 // m11.7 and m11.8: compare admission by gender, first overall and then within departments. The counts are invented.
-static void Admissions()
+void Admissions()
 {
     string[] genders = ["male", "female", "male", "female", "male", "female"];
     string[] departments = ["A", "A", "B", "B", "C", "C"];
@@ -68,7 +68,7 @@ static void Admissions()
 }
 
 // m13.3: estimate survival in 60 ponds, and compare the estimates with the truth.
-static void Ponds()
+void Ponds()
 {
     var rng = new Philox(133);
     int[] sizes = [5, 10, 25, 35];
@@ -90,14 +90,12 @@ static void Ponds()
     {
         var raw = ponds.Average(i => Math.Abs(((double)survived[i] / tadpoles[i]) - truth[i]));
         var partial = ponds.Average(i => Math.Abs(pooled[i].Mean - truth[i]));
-        Console.WriteLine($"Mean error in ponds of {ponds.Key}: {raw:F3} from the raw share, {partial:F3} from the model");
+        page.WriteLine($"Mean error in ponds of {ponds.Key}: {raw:F3} from the raw share, {partial:F3} from the model");
     }
-
-    Console.WriteLine();
 }
 
 // m12.3: count finished manuscripts. A zero comes from a day of drinking, or from a day of work that finished none.
-static void Monks()
+void Monks()
 {
     var rng = new Philox(123);
     int[] y = [.. Repeat(365, () => rng.NextDouble() < 0.2 ? 0 : new PoissonDistribution(1).Sample(rng))];
@@ -114,20 +112,16 @@ static void Monks()
     var rate = model.Deterministic("rate", Exp(al));
     model.Deterministic("zeros", drink + ((1 - drink) * Exp(-rate)));
     Precis("m12.3", model.Sample(new NutsOptions(123)));
-    Console.WriteLine($"Observed share of zeros: {isZero.Average():F3}");
+    page.WriteLine($"Observed share of zeros: {isZero.Average():F3}");
 }
 
 // The book prints 89% intervals.
-static void Precis(string name, Posterior fit, params string[] shown)
+void Precis(string name, Posterior fit, params string[] shown)
 {
-    Console.WriteLine($"{name}, {fit.Divergences} divergences");
-    Console.WriteLine((shown.Length == 0 ? fit : fit.Keep(shown)).Summary(0.89));
-    foreach (var finding in fit.CheckSampling().Findings)
-    {
-        Console.WriteLine($"Check: {finding}");
-    }
-
-    Console.WriteLine();
+    page.WriteHeading(1, name);
+    page.WriteLine($"Divergences: {fit.Divergences}");
+    page.Write((shown.Length == 0 ? fit : fit.Keep(shown)).Summary(0.89));
+    page.Write(fit.CheckSampling());
 }
 
 static IEnumerable<T> Repeat<T>(int count, Func<T> next) => Enumerable.Range(0, count).Select(_ => next());

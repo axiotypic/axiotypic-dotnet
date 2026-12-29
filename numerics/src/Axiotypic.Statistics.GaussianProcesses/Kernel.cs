@@ -20,17 +20,50 @@ internal enum CrossRefinement : byte
     Covariance,
 }
 
-/// <summary>Immutable covariance function over rows of finite, real-valued features.</summary>
+/// <summary>An immutable covariance function for inputs described by rows of features.</summary>
 /// <remarks>
-/// The matrix operations accept rank-two tensors with at least one feature column and write
-/// row-major results. The destination must have exactly the required length and cannot overlap
-/// any logical input element. Zero rows are allowed.
+/// <para>
+/// A row is one input to a Gaussian process. Its columns are features, such as the height and width of
+/// an object. A kernel gives the covariance of the outputs at two inputs before seeing any observations.
+/// With positive covariance the outputs tend to be above or below their respective means together.
+/// With negative covariance they tend to deviate in opposite directions.
+/// The covariance at a row paired with itself is the variance there. Observation noise is excluded.
+/// </para>
+/// <para>
+/// Create a kernel with <see cref="Kernels"/>. Use <see cref="Symmetric"/> for one set of rows,
+/// <see cref="Cross"/> for two sets, or <see cref="Diagonal"/> for variances alone. For a single real
+/// input you can also use <see cref="StationaryCovariance"/>, which supports Matérn kernels.
+/// </para>
+/// <para>
+/// Supply a two-dimensional tensor with at least one feature column and finite values. Zero rows are allowed.
+/// Matrices are stored in row-major order, so each row occupies consecutive elements in the result.
+/// The destination must have exactly the required length and share no elements with the inputs.
+/// The methods check the shape, values and storage before writing and retain no buffers after the call.
+/// </para>
 /// </remarks>
+/// <example>
+/// For a random intercept with variance 2 and an independent random slope with variance 0.5,
+/// the covariance is 2 + 0.5 × x × y. The two rows below give inputs 1 and 3.
+/// <code>
+/// using System.Numerics.Tensors;
+/// using Axiotypic.Statistics.GaussianProcesses;
+///
+/// var kernel = Kernels.Constant(variance: 2) + Kernels.Linear(variance: 0.5);
+/// var rows = new ReadOnlyTensorSpan&lt;double&gt;([1, 3], [2, 1]);
+/// var matrix = new double[4];
+/// kernel.Symmetric(rows, matrix); // [2.5, 3.5, 3.5, 6.5]
+/// var variances = new double[2];
+/// kernel.Diagonal(rows, variances); // [2.5, 6.5]
+/// </code>
+/// </example>
 public abstract class Kernel
 {
     private protected Kernel() { }
 
-    /// <summary>Returns a kernel that adds the two covariances.</summary>
+    /// <summary>Combines independent contributions to a random function by adding their kernels.</summary>
+    /// <param name="left">The first kernel.</param>
+    /// <param name="right">The second kernel, applied to the same features.</param>
+    /// <returns>The sum of the two kernels, as given by <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
@@ -72,7 +105,10 @@ public abstract class Kernel
     // rounding error of the positive terms can then be a much greater part of the sum.
     internal virtual bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance) => false;
 
-    /// <summary>Returns a kernel that adds this covariance and <paramref name="other"/>.</summary>
+    /// <summary>Adds another kernel on the same features.</summary>
+    /// <param name="other">The kernel to add to this one.</param>
+    /// <returns>A new kernel that adds the two covariances for each pair of rows.
+    /// See <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     public Kernel Add(Kernel other)
     {
@@ -80,11 +116,15 @@ public abstract class Kernel
         return Kernels.Sum(this, other);
     }
 
-    /// <summary>Writes the symmetric covariance matrix of all pairs of feature rows.</summary>
+    /// <summary>Writes the covariance matrix for every pair of rows in one set of inputs.</summary>
+    /// <param name="features">A matrix of n inputs, each with the same feature columns.</param>
+    /// <param name="destination">Exactly n × n elements. Element <c>i * n + j</c> holds the covariance for
+    /// rows i and j. Exchanging i and j gives the same value.</param>
     /// <exception cref="ArgumentException">The features are not a matrix with at least one column or are not all
     /// finite, or the destination has the wrong length or overlaps them.</exception>
-    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
-    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
+    /// <exception cref="OverflowException">An input dimension or the result length exceeds <see cref="int.MaxValue"/>,
+    /// or a covariance overflows a <see cref="double"/>. A covariance overflow can leave the destination
+    /// partly written.</exception>
     public void Symmetric(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));
@@ -107,14 +147,16 @@ public abstract class Kernel
         }
     }
 
-    /// <summary>
-    /// Writes the rectangular covariance matrix with one row per row of <paramref name="x"/>
-    /// and one column per row of <paramref name="y"/>. Both inputs must have the same feature count.
-    /// </summary>
+    /// <summary>Writes the covariances between two sets of rows, such as prediction and training inputs.</summary>
+    /// <param name="x">A matrix of m inputs, one for each row of the result.</param>
+    /// <param name="y">A matrix of n inputs with the same feature columns, one input per column of the result.</param>
+    /// <param name="destination">Exactly m × n elements. Element <c>i * n + j</c> holds the covariance
+    /// between row i of <paramref name="x"/> and row j of <paramref name="y"/>.</param>
     /// <exception cref="ArgumentException">An input is not a matrix with at least one column or is not all finite, the
     /// feature counts differ, or the destination has the wrong length or overlaps an input.</exception>
-    /// <exception cref="OverflowException">A covariance exceeds the range of double precision, and the destination
-    /// may be partly written. Or the matrix would have more than <see cref="int.MaxValue"/> elements.</exception>
+    /// <exception cref="OverflowException">An input dimension or the result length exceeds <see cref="int.MaxValue"/>,
+    /// or a covariance overflows a <see cref="double"/>. A covariance overflow can leave the destination
+    /// partly written.</exception>
     public void Cross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y, Span<double> destination)
     {
         ValidateCross(x, y, destination);
@@ -392,11 +434,14 @@ public abstract class Kernel
         return sum.GetSum();
     }
 
-    /// <summary>Writes one prior variance per row without constructing a square matrix.</summary>
+    /// <summary>Writes just the diagonal of the matrix that <see cref="Symmetric"/> would produce.</summary>
+    /// <param name="features">A matrix of n inputs, one per row.</param>
+    /// <param name="destination">Exactly n elements. Element i receives the variance at row i.</param>
+    /// <remarks>Use this when you need only the variance at each input. It avoids storing n × n entries.</remarks>
     /// <exception cref="ArgumentException">The features are not a matrix with at least one column or are not all
     /// finite, or the destination has the wrong length or overlaps them.</exception>
-    /// <exception cref="OverflowException">A variance exceeds the range of double precision. The destination may be
-    /// partly written.</exception>
+    /// <exception cref="OverflowException">An input dimension exceeds <see cref="int.MaxValue"/>, or a variance
+    /// overflows a <see cref="double"/>. A variance overflow can leave the destination partly written.</exception>
     public void Diagonal(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         var rows = RowCount(features, nameof(features));

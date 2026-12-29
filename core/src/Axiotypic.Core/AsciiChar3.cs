@@ -273,8 +273,8 @@ public readonly struct AsciiChar3
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
@@ -296,8 +296,8 @@ public readonly struct AsciiChar3
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
@@ -406,8 +406,8 @@ public readonly struct AsciiChar3
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or
-    /// <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>L</c> or <c>l</c> for lowercase, or
+    /// <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(

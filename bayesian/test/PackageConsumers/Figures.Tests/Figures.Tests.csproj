@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The figures are the only reference, so inference, Plot and the bundled fonts must all come through them. -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.Statistics.Bayesian.Plot" />
+    <!-- The gallery of the guide, unchanged. -->
+    <Compile Include="../../../samples/Gallery/GalleryFigures.cs" Link="GalleryFigures.cs" />
+    <EmbeddedResource Include="../../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json"
+                      LogicalName="shifted.json" />
+  </ItemGroup>
+</Project>

@@ -23,26 +23,57 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
 
 public sealed partial class Model
 {
-    /// <summary>Draws independent joint priors in declaration order, ignoring observed likelihoods.</summary>
+    /// <summary>Draws parameter values from the prior, ignoring the observations.</summary>
+    /// <remarks>
+    /// Each draw follows declaration order so a later parameter can depend on earlier ones. Use
+    /// <see cref="Simulate"/> on these draws to check what data the model predicts before fitting.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The draw count is less than one.</exception>
     /// <exception cref="InvalidOperationException">
     /// A parameter lacks a prior or draw function, or the model includes an unclassified log factor.
     /// </exception>
     public PriorDraws SamplePrior(int draws, ulong seed, CancellationToken cancellationToken = default)
         => Compile().SamplePrior(draws, seed, cancellationToken);
 
-    /// <summary>Returns named calculations and expected responses, including expected successes, per joint draw.</summary>
+    /// <summary>Returns named calculations and the mean response at each joint parameter draw.</summary>
+    /// <remarks>
+    /// For a binomial row with n trials and success probability p, the expected count n p can be fractional.
+    /// It varies across draws because p is uncertain. <see cref="Simulate"/> also includes variation in the
+    /// outcome at a fixed p.
+    /// </remarks>
+    /// <example>
+    /// Compare the expected number of hits with a simulated count in ten future trials. Both have mean 7
+    /// under this prior, but only the simulated counts are restricted to whole numbers.
+    /// <code>
+    /// using Axiotypic.Statistics.Bayesian;
+    /// var model = new Model();
+    /// var p = model.Parameter("p", new Beta(7, 3));
+    /// model.Outcome("hits", new Binomial(p), trials: [10]);
+    /// var prior = model.SamplePrior(2000, 42);
+    /// var expected = model.PredictExpectedResponse(prior)["hits"];
+    /// var simulated = model.Simulate(prior, 43)["hits"];
+    /// System.Console.WriteLine(expected.Summary().StandardDeviation);
+    /// System.Console.WriteLine(simulated.Summary().StandardDeviation);
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
-    /// <exception cref="InvalidOperationException">An observation or outcome has no mean.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// There is nothing to predict, a mean function is missing or a new group needs a seed.
+    /// For new groups use <see cref="PredictExpectedResponseWithNewGroups"/>.
+    /// </exception>
+    /// <exception cref="ArithmeticException">A draw gives invalid inputs or an undefined or nonfinite mean.</exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Compile().PredictExpectedResponse(source, cancellationToken);
 
     /// <summary>Replicates observations and future outcomes once per joint parameter draw.</summary>
+    /// <remarks>Each simulated response uses the parameter values at the matching chain and draw index.</remarks>
     /// <exception cref="ArgumentException">
     /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
-    /// <exception cref="InvalidOperationException">An observation or outcome has no draw function.</exception>
+    /// <exception cref="InvalidOperationException">There is nothing to simulate or a draw function is missing.</exception>
+    /// <exception cref="ArithmeticException">A draw gives invalid inputs or a nonfinite simulated value.</exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Compile().Simulate(source, seed, cancellationToken);
 
@@ -56,7 +87,7 @@ public sealed partial class Model
     /// <summary>Declares prediction rows of successes in known trials, without adding evidence to the model.</summary>
     /// <param name="name">The name of the outcome.</param>
     /// <param name="distribution">The distribution. Each input is common to all rows or has one value per row.</param>
-    /// <param name="trials">The number of trials in each row, which can be zero.</param>
+    /// <param name="trials">The number of trials in each row, which can be zero. The model copies the counts.</param>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials)
     {
         ArgumentNullException.ThrowIfNull(distribution);

@@ -3,8 +3,11 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Prior and likelihood sensitivities from four independent reweightings of the original posterior.</summary>
+/// <summary>Changes in the posterior after four small adjustments to the prior or the likelihood.</summary>
 /// <remarks>
+/// Each adjustment reuses the same draws. Raising a density to the power 1.01 makes high-density values
+/// slightly more prominent relative to low-density values. A power of 0.99 does the reverse. The resulting
+/// changes describe sensitivity near the chosen model. Larger changes in the assumptions can behave differently.
 /// Check <see cref="UpdateDiagnostics.WeightCheck"/> on each result before interpreting the sensitivities.
 /// A failed check means that the original draws may not cover the changed posterior well enough.
 /// </remarks>

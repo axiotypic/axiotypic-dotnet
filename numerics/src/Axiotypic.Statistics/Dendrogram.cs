@@ -3,7 +3,10 @@
 
 namespace Axiotypic.Statistics;
 
-/// <summary>An immutable binary hierarchy of observations, with the same node numbering as SciPy linkage.</summary>
+/// <summary>
+/// An immutable tree of clusters. Each leaf represents one observation and each branch joins two clusters. Node
+/// numbers follow the SciPy linkage convention.
+/// </summary>
 public sealed class Dendrogram
 {
     private readonly ClusterMerge[] _merges;
@@ -48,6 +51,10 @@ public sealed class Dendrogram
     /// Returns labels for at most the requested number of clusters. Includes all merges tied at the cut height.
     /// Requesting at least n clusters leaves every observation separate.
     /// </summary>
+    /// <remarks>
+    /// The result has one label per input observation in the original row order. Labels start at zero and increase
+    /// from left to right in the tree. Observations with the same label belong to the same cluster.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The number of clusters is not positive.</exception>
     public int[] CutByCount(int maxClusters)
     {

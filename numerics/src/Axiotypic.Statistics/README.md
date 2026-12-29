@@ -43,9 +43,10 @@ correlation except Pearson's rent scratch buffers. Mode builds a frequency table
 table of groups. `SpanPrimitives` compares spans for element-wise equality by operator. For element-wise math over spans,
 call `TensorPrimitives` directly.
 
-`SeriesPrimitives` accepts series for those statistics. Its element-wise operations create a new series, keep the name
-and drop categories and value labels. To write into an existing buffer or to work in place, call `TensorPrimitives`
-with `AsSpan()` and `AsReadOnlySpan()`.
+For a series (one column of a data frame), use `SeriesStatistics` for statistics such as the mean and median.
+`SeriesPrimitives` provides sums, minimums, maximums and element-wise operations. Its element-wise operations create a
+new series, keep the name and drop categories and value labels. To write into an existing buffer or to work in place,
+call `TensorPrimitives` with `AsSpan()` and `AsReadOnlySpan()`.
 
 ## Statistics on integers
 
@@ -133,8 +134,9 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 
 ## Mode and variance
 
-Mode requires at least one value. A missing value makes the mode missing too. For example, the mode of 1, 2, 2 and
-NaN is NaN. A missing value is one that the element type reports as `IsNaN`, which covers floating NaN and the NA of
+The mode is the most frequent value. In `[1, 2, 2, 1]`, both values occur twice, but 2 reaches its second occurrence
+first, so `Mode` returns 2. It requires at least one value. A missing value makes the mode missing too. For example,
+the mode of 1, 2, 2 and NaN is NaN. Missing values are those reported by `IsNaN`, including floating NaN and the NA of
 `NaInt<T>` and `NaFloat<T>`. `Mode` needs `INumberBase<T>`, which `NaValue<T>` lacks. Other values are compared with
 `EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins. The result
 is converted only after the mode is chosen. The input is read at most once, stopping at the first missing value, and
@@ -142,10 +144,15 @@ the count map uses memory proportional to its distinct values. Above 1,000 disti
 with random keys, so values chosen to share a hash code cannot make mode take quadratic time. That does not hold for
 `BigInteger` or a number type of your own, which keep their own hash codes.
 
-Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`. Population variance
-requires at least one value and divides by `n`. Both use a supplied mean as the center, reuse available spans and
-materialize other input sequences once. Mean and variance use checked arithmetic, so choose an integer type wide enough
-for intermediate sums, differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
+Variance measures spread by squaring each value's distance from the mean. To describe all `n` values as a population,
+divide the sum of these squares by `n`. To estimate the variance of a larger population from an independent random
+sample, divide by `n - 1`. The sample mean uses one degree of freedom because the deviations must sum to zero.
+The standard deviation is the square root of the variance, so it has the same units as the measurements.
+
+Sample variance requires at least two values and population variance at least one. Both use a supplied mean as the
+center, reuse available spans and materialize other input sequences once. Mean and variance use checked arithmetic,
+so choose an integer type wide enough for intermediate sums, differences and squares. IEEE NaN and infinity follow the
+arithmetic of the selected result type.
 
 A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed in
 `double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the arithmetic
@@ -191,9 +198,13 @@ round the smallest values to zero.
 
 ## Quantiles
 
-`Quantile` takes one probability from 0 to 1. `Quantiles` takes several, or divides the data into equal
-intervals and returns the cut points. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy
-does. The default is `Linear`, which is also the default in NumPy and R.
+`Quantile` takes one probability from 0 to 1. For example, 0.25 asks for the 25th percentile. The default method,
+`Linear`, places this percentile a quarter of the way from the first position to the last. In `[10, 20, 30, 40]`
+that is three quarters of the way from 10 to 20, giving 17.5.
+
+`Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
+the resulting groups can differ in size. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
+NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
 repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
@@ -208,10 +219,14 @@ add the values before conversion. For example, `Stats.Median<long, double>([long
 
 ## Skewness, kurtosis and Describe
 
-`Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
+Skewness measures asymmetry. A few unusually long waits can give waiting times a long right tail and positive
+skewness. Kurtosis gives distant values extra weight by raising each deviation, measured in standard deviations, to
+the fourth power. Both measures are sensitive to outliers.
+
+The sample forms `Skewness` and `Kurtosis` require at least three and four values, respectively.
 `PopulationSkewness` and `PopulationKurtosis` are the uncorrected forms, which SciPy returns by default.
-Kurtosis is excess kurtosis, so a normal distribution has a kurtosis of zero. Data whose values are all the
-same has neither, and gives NaN.
+Both kurtosis methods subtract three to give excess kurtosis, which is zero for a normal population.
+If all values are equal, skewness and kurtosis are undefined and return NaN.
 
 `Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
 that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
@@ -737,6 +752,10 @@ TensorStatistics.Mean(samples, 1, means); // [2, 20, 5, 50]
 
 ## Bootstrap, jackknife and permutation tests
 
+To estimate how a statistic varies across samples, the bootstrap draws new samples of the same size with replacement.
+The jackknife leaves out each observation in turn. A permutation test asks a different question. If the labels were
+interchangeable, how often would rearranging them produce a statistic as extreme as the one observed?
+
 Supply a statistic that accepts read-only spans and returns a `double`. For randomized operations, pass a generator
 or a seed and worker count. To replay a run, use the same overload, seed and stream.
 
@@ -829,6 +848,9 @@ See [when this helps and how to replay one replicate](https://github.com/axiotyp
 
 ## Distributions
 
+For a continuous distribution, the curve's height is a density. The area under the curve over an interval gives the
+probability of a draw in that interval. For a discrete [count](#counts), a single value can have positive probability.
+
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
 intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
 calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
@@ -849,6 +871,7 @@ calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 using Axiotypic.Statistics.Distributions;
 
 var t = new StudentTDistribution(degreesOfFreedom: 24);
+double statistic = 2.5;
 var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
 var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% interval.
 ```
@@ -1268,9 +1291,13 @@ var p = result.PValue;                                // 0.0188
 var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the difference of 1.55.
 ```
 
-`TwoSample` is Welch's test, which does not assume that the variances are equal. SciPy assumes it by default. For the
-same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
-test for one other than zero.
+The estimated difference is the treated mean minus the control mean. The interval excludes zero. If the populations
+had equal means and the test assumptions held, the chance of a t statistic at least this far from zero in either
+direction would be about 1.9%. The p-value does not give the probability that the population means are equal.
+
+Welch's test, the `TwoSample` default, estimates the variances separately. SciPy assumes equal variances by default.
+To match SciPy, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test and use
+`difference` to test a difference other than zero.
 
 A missing or infinite value gives a p-value of NaN. With no sample spread, a nonzero difference from the
 tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
@@ -1291,8 +1318,9 @@ column totals. Other types may need extra storage proportional to the number of 
 
 ## Simple linear regression
 
-`LinearRegression.Fit(x, y)` fits a straight line by least squares, as SciPy's `linregress` does. Supply two spans
-or two series with one response in `y` for each predictor value in `x`. The element types can differ.
+`LinearRegression.Fit(x, y)` fits a straight line by least squares, as SciPy's `linregress` does. By default it
+chooses the slope and intercept to minimize the sum of squared vertical distances from points to the line. Supply two
+spans or two series with one response in `y` for each predictor value in `x`. The element types can differ.
 
 ```csharp
 using Axiotypic.Statistics;
