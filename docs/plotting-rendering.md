@@ -99,7 +99,7 @@ layer, channel, source map and table as plain text.
 | [Regression and least squares](../numerics/Least-squares.md) and [simple fits](../numerics/src/Axiotypic.Statistics/README.md#simple-linear-regression) | Predictions, residuals and coefficient intervals | Reference lines, diagnostic panels and labeled intervals |
 | [Resampler](../numerics/src/Axiotypic.DataFrames/README.md#resampling), `DateTime64` | Explicit calendar aggregation | Date scales, zone-aware ticks and a choice of gaps for absent periods |
 | [Clustering](../numerics/src/Axiotypic.Statistics/README.md#pairwise-distances-and-hierarchical-clustering) | `Dendrogram.Merges` and `Leaves` | Lay out branches and permute the matching heat-map dimension once |
-| [Measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
+| [Measured projections](../site/guides/measurements/select-observations.qmd) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
 
 Plot owns mappings from numerical results to marks and guides. General-purpose histogram or empirical distribution
 kernels belong in Statistics when they have independent callers and tests. Start with a small reviewed implementation

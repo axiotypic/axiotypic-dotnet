@@ -1,0 +1,3 @@
+Mean: 1.5 minutes, from case-2
+Left out: row 0 (Declined)
+Mean: 90 seconds

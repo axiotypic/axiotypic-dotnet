@@ -490,7 +490,7 @@ fail compilation. Provide a decimal path too. Include negative compilation tests
 Ordinary numeric arrays and display titles alone cannot restore them. Require a runtime binding
 to retain checked units after `toPanel` or when mixing independently authored layers.
 
-The proposed adapter for [measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md)
+The proposed adapter for [measured projections](../site/guides/measurements/select-observations.qmd)
 will carry units and original source indices at runtime. A projected quantity from C# should need only
 `Column.FromMeasured(projection)`. In F# offer `Column.ofMeasured projection` and checked decimal bindings using
 [Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve precision, validity and category keys.

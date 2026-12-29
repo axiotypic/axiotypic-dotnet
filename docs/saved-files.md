@@ -13,8 +13,8 @@ Some words used below:
   scales. New rows need the same treatment.
 - A **comparer** is the rule that says whether two category keys are equal, for example whether `North` equals `north`.
 
-The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They keep
-its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
+The rules start from the [Measurements catalog format](../site/guides/measurements/exchange-data.qmd#catalog-format).
+They keep its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
 Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
 layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
