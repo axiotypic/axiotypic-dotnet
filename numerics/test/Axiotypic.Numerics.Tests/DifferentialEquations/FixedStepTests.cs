@@ -5,6 +5,8 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class FixedStepTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Theory]
     [InlineData(OdeMethod.Euler, 1, 2.0)]
     [InlineData(OdeMethod.Midpoint, 2, 3.0)]
@@ -12,7 +14,7 @@ public sealed class FixedStepTests
     public void StagesUseTheCorrectTimesAndProvisionalStates(OdeMethod method, int stages, double expected)
     {
         var calls = new List<(double Time, double State)>();
-        var result = Ode.Solve(Rate, 0, 1, 1, new OdeOptions { Method = method, InitialStep = 1 });
+        var result = Ode.Solve(Rate, 0, 1, 1, new OdeOptions { Method = method, InitialStep = 1 }, Token);
 
         (double, double)[] samples = [(0, 1), (0.5, 1.5), (0.5, 2), (1, 3.5)];
         Assert.Equal(samples[..stages], calls);
@@ -66,7 +68,7 @@ public sealed class FixedStepTests
         {
             times.Add(t);
             return 2;
-        }, 1.125, 3, -0.125, options);
+        }, 1.125, 3, -0.125, options, Token);
 
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(-0.125, result.FinalTime);
@@ -100,7 +102,7 @@ public sealed class FixedStepTests
             new OdeOptions { Method = OdeMethod.RK4, MinStep = step, MaxStep = step, MaxSteps = steps },
         })
         {
-            var result = Ode.Solve(static (_, _) => 1, start, 0, end, options);
+            var result = Ode.Solve(static (_, _) => 1, start, 0, end, options, Token);
             Assert.Equal(OdeStatus.Converged, result.Status);
             Assert.Equal(end, result.FinalTime);
             Assert.Equal(end - start, result.FinalValue, 1e-15);
@@ -117,7 +119,7 @@ public sealed class FixedStepTests
     {
         double[] initial = [1, 0];
         var options = new OdeOptions { Method = method, InitialStep = 1.0 / 128, DenseOutput = false };
-        var result = Ode.Solve(Oscillator, 0, initial, 4, options);
+        var result = Ode.Solve(Oscillator, 0, initial, 4, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(512, result.AcceptedSteps);
         Assert.Equal([1.0, 0.0], initial);
@@ -143,7 +145,7 @@ public sealed class FixedStepTests
         var options = new OdeOptions { Method = method, InitialStep = 0.25 };
         var calls = 0;
         var result = Ode.Solve((_, _) => ++calls == badCall ? double.PositiveInfinity : 2,
-            0, 1, 1, options);
+            0, 1, 1, options, Token);
         Assert.Equal(OdeStatus.NonFiniteDerivative, result.Status);
         Assert.Equal(badCall, calls);
         Assert.Equal(calls, result.Evaluations);
@@ -156,7 +158,7 @@ public sealed class FixedStepTests
     public void Rk4PreservesFiniteUpdatesWhenTheUnnormalizedSumOverflows()
     {
         var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = 0.25 };
-        var result = Ode.Solve(static (_, _) => double.MaxValue, 0, 0, 0.25, options);
+        var result = Ode.Solve(static (_, _) => double.MaxValue, 0, 0, 0.25, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(double.MaxValue / 4, result.FinalValue);
         Assert.Equal(double.MaxValue / 8, result.Evaluate(0.125));
@@ -173,7 +175,7 @@ public sealed class FixedStepTests
         {
             states.Add(y);
             return double.MaxValue;
-        }, 0, 0, double.Epsilon, options);
+        }, 0, 0, double.Epsilon, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(double.Epsilon * double.MaxValue / 2, states[1]);
         Assert.Equal(double.Epsilon * double.MaxValue, result.FinalValue);

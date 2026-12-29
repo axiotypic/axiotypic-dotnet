@@ -138,6 +138,37 @@ The result retains the last accepted time and state. The solver copies the initi
 event list before calling any derivative or event function. Invalid inputs throw before those calls. Exceptions from
 callbacks propagate to the caller.
 
+## Cancel a solve
+
+Pass a `CancellationToken` after the options to stop a scalar or vector solve. Pass `null` for the default options.
+The call is synchronous. If the application needs to keep handling input, it can schedule the solve on a worker and
+await the result as described in [Cancellation and progress](../docs/cancellation-and-progress.md).
+
+```csharp
+using Axiotypic.Numerics.DifferentialEquations;
+
+static OdeSolution Decay(CancellationToken token) =>
+    Ode.Solve((t, y) => -0.5 * y, 0, 1, 10, options: null, cancellationToken: token);
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.DifferentialEquations
+
+let decay (token: Threading.CancellationToken) =
+    let rate = Func<float, float, float>(fun _ y -> -0.5 * y)
+    Ode.Solve(rate, 0.0, 1.0, 10.0, options = null, cancellationToken = token)
+```
+
+A pre-canceled call invokes no callbacks. The solver checks after each attempt, including a rejection, and before
+returning. It also checks before calling each derivative or event function, even while locating a crossing within
+a step. A callback already running can delay the stop. If the function does costly work in a loop, capture the same
+token and call `token.ThrowIfCancellationRequested()` between batches.
+
+When the solver observes cancellation it throws `OperationCanceledException` with the supplied token. It returns
+no partial solution. Exceptions thrown by callbacks still propagate. Without a stop request, numerical failures
+and work limits still give the statuses described above.
+
 ## Stiff problems
 
 A problem is stiff when some parts of its solution settle much faster than others. An explicit method must keep each

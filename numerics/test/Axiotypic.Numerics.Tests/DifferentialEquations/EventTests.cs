@@ -5,6 +5,8 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class EventTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void TheLastInteriorSampleCanExcludeTheSmallerEndpointResidual()
     {
@@ -17,7 +19,7 @@ public sealed class EventTests
             Method = OdeMethod.Euler,
             InitialStep = 2,
             Events = [new((_, y) => (y[0] - 0.25) * (3 - y[0]) * (3 - y[0]), IsTerminal: true)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
         Assert.InRange(solution.FinalTime, start, start + 1);
     }
@@ -31,7 +33,7 @@ public sealed class EventTests
             Method = OdeMethod.Euler,
             InitialStep = 2,
             Events = [new((t, _) => t == end - 1 ? double.NaN : t - (end - 1))],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.NonFiniteEvent, solution.Status);
         Assert.Equal(0, solution.AcceptedSteps);
         Assert.Empty(solution.Events);
@@ -52,7 +54,7 @@ public sealed class EventTests
                 new((t, _) => t),
                 new((t, _) => t - 0.25),
             ],
-        });
+        }, Token);
         Assert.Equal([1, 2, 3, 4, 5, 0], solution.Events.Select(static hit => hit.EventIndex));
         Assert.Equal([0, 0, 0, 0, 0.25, 0.75], solution.Events.Select(static hit => hit.Time));
     }
@@ -66,7 +68,7 @@ public sealed class EventTests
             Method = OdeMethod.Euler,
             InitialStep = 2,
             Events = [new((t, _) => t - (end - 1), IsTerminal: true)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
         Assert.Equal(end - 1, solution.FinalTime);
         Assert.Equal(1, solution.FinalValue);
@@ -76,7 +78,7 @@ public sealed class EventTests
     public void TheSolverUsesTheEventsItValidated()
     {
         var events = new ChangingEvents();
-        var solution = Ode.Solve((_, _) => 1, 0, 0, 1, new() { InitialStep = 1, Events = events });
+        var solution = Ode.Solve((_, _) => 1, 0, 0, 1, new() { InitialStep = 1, Events = events }, Token);
         Assert.Equal(0.5, Assert.Single(solution.Events).Time);
     }
 
@@ -100,7 +102,7 @@ public sealed class EventTests
     public void ACallerCannotClearTheRecordedEvents()
     {
         var options = new OdeOptions { Events = [new((t, _) => t - 1)] };
-        var result = Ode.Solve((_, _) => 1, 0, 0, 2, options);
+        var result = Ode.Solve((_, _) => 1, 0, 0, 2, options, Token);
         Assert.Single(result.Events);
         var list = Assert.IsAssignableFrom<System.Collections.IList>(result.Events);
         Assert.Same(list, list.SyncRoot);
@@ -125,7 +127,7 @@ public sealed class EventTests
                 new((_, y) => y[1], OdeEventDirection.Falling),
             ],
         };
-        var flight = Ode.Solve(Gravity, 0, [0, 10], 3, options);
+        var flight = Ode.Solve(Gravity, 0, [0, 10], 3, options, Token);
 
         Assert.True(flight.Succeeded);
         Assert.Equal(OdeStatus.TerminalEvent, flight.Status);
@@ -181,7 +183,7 @@ public sealed class EventTests
                 new((t, _) => 0.375 - t, direction, IsTerminal: true),
             ],
         };
-        var solution = Ode.Solve((_, _) => 1, start, start, end, options);
+        var solution = Ode.Solve((_, _) => 1, start, start, end, options, Token);
         Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
         Assert.Equal(1, solution.Evaluations);
         Assert.Equal(0.5, solution.FinalTime);
@@ -229,7 +231,7 @@ public sealed class EventTests
             InitialStep = 2,
             Events = [new(Residual, IsTerminal: true)],
         };
-        var solution = Ode.Solve((_, _) => 1, 0, 0, 2, options);
+        var solution = Ode.Solve((_, _) => 1, 0, 0, 2, options, Token);
         Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
         Assert.Equal(Math.Sqrt(2), solution.FinalTime, 5e-16);
         Assert.Equal(1, solution.Evaluations);
@@ -259,7 +261,7 @@ public sealed class EventTests
                 calls++;
                 return y[0];
             })],
-        });
+        }, Token);
         Assert.Equal(13, result.Events.Count);
         Assert.InRange(calls - 1 - result.AcceptedSteps, 13, 13 * 8);
         foreach (var hit in result.Events)
@@ -280,7 +282,7 @@ public sealed class EventTests
             Method = OdeMethod.Euler,
             InitialStep = step,
             Events = [new((t, _) => t - target, IsTerminal: true)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, result.Status);
         Assert.Equal(target, result.FinalTime);
     }
@@ -300,7 +302,7 @@ public sealed class EventTests
                 new((_, y) => y[0]),
                 new((_, y) => -y[0], direction),
             ],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, result.Status);
         Assert.Equal(0, result.FinalTime);
         Assert.Equal(0, result.AcceptedSteps);
@@ -315,7 +317,7 @@ public sealed class EventTests
     public void InitialUndirectedTerminalNeedsNoDerivativeCalls(int end)
     {
         var result = Ode.Solve((_, _) => throw new InvalidOperationException(), 0, 2, end,
-            new() { Events = [new((_, y) => y[0] - 2, IsTerminal: true)] });
+            new() { Events = [new((_, y) => y[0] - 2, IsTerminal: true)] }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, result.Status);
         Assert.Equal(0, result.Evaluations);
         Assert.Equal(0, result.FinalTime);
@@ -336,7 +338,7 @@ public sealed class EventTests
                 new((_, _) => 0),
                 new((t, _) => t - 4, IsTerminal: true),
             ],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, result.Status);
         Assert.Equal(4, result.Events.Count);
         Assert.Equal(0, result.Events[0].Time);
@@ -351,7 +353,7 @@ public sealed class EventTests
     public void ACrossingVeryCloseToZeroIsLocated(double time)
     {
         // A sign has no slope to interpolate, so each iteration can only halve the bracket.
-        var result = Ode.Solve((_, _) => 1, 0, 0, 1, new() { Events = [new((_, y) => y[0] >= time ? 1 : -1)] });
+        var result = Ode.Solve((_, _) => 1, 0, 0, 1, new() { Events = [new((_, y) => y[0] >= time ? 1 : -1)] }, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(1, Assert.Single(result.Events).Time / time, 1e-12);
     }
@@ -365,8 +367,8 @@ public sealed class EventTests
             InitialStep = 4,
             Events = [new((t, _) => double.CosPi(t))],
         };
-        Assert.Empty(Ode.Solve((_, _) => 0, 0, 1, 4, options).Events);
-        var result = Ode.Solve((_, _) => 0, 0, 1, 4, options with { MaxStep = 0.25 });
+        Assert.Empty(Ode.Solve((_, _) => 0, 0, 1, 4, options, Token).Events);
+        var result = Ode.Solve((_, _) => 0, 0, 1, 4, options with { MaxStep = 0.25 }, Token);
         Assert.Equal(4, result.Events.Count);
         for (var i = 0; i < result.Events.Count; i++)
         {
@@ -382,7 +384,7 @@ public sealed class EventTests
         {
             InitialStep = 3,
             Events = [new((_, _) => ++calls)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.True(result.RejectedSteps > 0);
         Assert.Equal(result.AcceptedSteps + 1, calls);
@@ -399,7 +401,7 @@ public sealed class EventTests
             Method = OdeMethod.Euler,
             InitialStep = 1,
             Events = [new((t, _) => t - 0.25), new((t, _) => t == badTime ? double.NaN : t - 0.5)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.NonFiniteEvent, result.Status);
         Assert.Empty(result.Events);
         Assert.Equal(0, result.AcceptedSteps);
@@ -422,7 +424,7 @@ public sealed class EventTests
             Events = [new((t, _) => t - 0.5, IsTerminal: true)],
         };
         var result = Ode.Solve((t, _) => (0.125 + 0.875 * t - 2 * t * t) * double.MaxValue,
-            0, 0.92 * double.MaxValue, 1, options);
+            0, 0.92 * double.MaxValue, 1, options, Token);
         Assert.Equal(OdeStatus.NonFiniteEvent, result.Status);
         Assert.False(result.Succeeded);
         Assert.Empty(result.Events);
@@ -441,7 +443,7 @@ public sealed class EventTests
             InitialStep = 1,
             Events = [new((t, _) => t == 0.5 ? throw failure : t - 0.5)],
         };
-        var error = Assert.Throws<InvalidOperationException>(() => Ode.Solve((_, _) => 1, 0, 1, 1, options));
+        var error = Assert.Throws<InvalidOperationException>(() => Ode.Solve((_, _) => 1, 0, 1, 1, options, Token));
         Assert.Same(failure, error);
     }
 }
