@@ -8,28 +8,43 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>Explains fixed-effect regression predictions by original formula input.</summary>
+/// <summary>Explains how the original inputs of a fitted regression formula contribute to a prediction.</summary>
 public static class FormulaShap
 {
-    /// <summary>Calculates exact Shapley values relative to equally weighted reference rows.</summary>
-    /// <param name="fit">A fitted Gaussian, binomial or Poisson model.</param>
-    /// <param name="reference">Nonempty reference frame with the original named predictors.</param>
-    /// <param name="rows">Nonempty query frame with the same predictor names and types. Column order can differ.</param>
-    /// <param name="scale">The scale on which predictions are averaged and contributions add up.</param>
-    /// <param name="offsets">One fresh fixed offset per query if the fit used fixed offsets.</param>
-    /// <param name="exposure">One positive exposure per query if the fit used log exposure. Supply unlogged values.</param>
-    /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
-    /// <param name="limits">Bounds on batch rows, total predictions and storage, or null for the defaults.</param>
-    /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
+    /// <summary>Computes exact Shapley values by comparing the query with equally weighted reference rows.</summary>
+    /// <param name="fit">A fitted Gaussian, binomial or Poisson regression.</param>
+    /// <param name="reference">A nonempty frame of observations that define the starting point for comparison.</param>
+    /// <param name="rows">A nonempty frame of queries to explain. Both frames need complete values for the
+    /// original predictor names and types. Column order can differ. Extra columns such as the response are ignored.</param>
+    /// <param name="scale">Use Mean for Gaussian, Probability or ExpectedSuccesses for binomial, and ExpectedCount
+    /// or, with log exposure, Rate for Poisson. LinearPredictor gives the Gaussian mean, log odds or log expected count.</param>
+    /// <param name="offsets">One finite fixed offset per query if the fit used fixed offsets. Otherwise leave null.</param>
+    /// <param name="exposure">One positive finite exposure in original units per query if the fit used log exposure,
+    /// including for rates. Otherwise leave null.</param>
+    /// <param name="trials">One nonnegative trial count per query for ExpectedSuccesses only.</param>
+    /// <param name="limits">Positive limits on batch rows, total rows scored and storage, or null for the defaults.
+    /// This method does not report progress.</param>
+    /// <param name="cancellationToken">A token checked between prediction batches and during enumeration.</param>
+    /// <returns>For each query, a base value, a prediction and one signed contribution per original input,
+    /// all on the chosen scale.</returns>
     /// <remarks>
-    /// Each subset takes the included inputs from the query and the rest together from each reference row.
-    /// The fitted schema rebuilds all encoded columns and interactions. The query's offset, exposure and trial
-    /// count apply to every comparison, including its base value. Rates use one unit of exposure.
-    /// The call borrows both frames and all arrays. Unused columns, including the response, are ignored.
+    /// Start with the mean prediction over the reference rows. Replace one input at a time with its query
+    /// value, keeping the other reference inputs together in each row. The change in the mean when an input
+    /// enters, averaged over all possible orders, is its Shapley value. The fitted schema rebuilds indicators
+    /// and interactions after each change. The comparisons can combine values rarely seen together and do
+    /// not establish cause and effect.
+    /// <para>Each comparison uses the query's offset, exposure or trial count, including for the base value.
+    /// Rates use one unit of exposure. Predictions are converted to the requested scale before averaging.
+    /// For example, a contribution of 0.05 on the probability scale adds five percentage points.</para>
+    /// <para>The calculation visits all <c>2^p</c> subsets of the <c>p</c> original inputs. Keep the frames and
+    /// arrays unchanged until it finishes.</para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException">The fit or either frame is null.</exception>
     /// <exception cref="ArgumentException">An input, level, scale, offset, exposure, trial count or limit is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The linear predictor of a count fit requires its training specification.</exception>
-    /// <exception cref="NotSupportedException">More than 30 original inputs, or the request exceeds a work or storage limit.</exception>
+    /// <exception cref="InvalidOperationException">LinearPredictor was requested for a binomial or Poisson fit
+    /// loaded without its training specification.</exception>
+    /// <exception cref="NotSupportedException">There are more than 30 original inputs, an input type is unsupported
+    /// or the request exceeds a work or storage limit.</exception>
     /// <exception cref="ArithmeticException">A prediction or contribution is outside the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static FormulaShapResult Exact(RegressionFit fit, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows,

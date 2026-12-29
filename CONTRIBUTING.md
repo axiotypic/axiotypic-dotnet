@@ -99,7 +99,8 @@ dotnet test --solution Axiotypic.slnx
 ```
 
 To check one family, substitute its solution filter in both commands, for example `numerics/numerics.slnf`. Some tests of
-the SQL deployment code are skipped unless you [give them a server](docs/development.md#tests-that-need-a-sql-server).
+the SQL deployment code and of the import from databases are skipped unless you
+[give them a server](docs/development.md#tests-that-need-a-database-server).
 
 ### Run the fast tests while you work
 
@@ -126,9 +127,9 @@ A test is fast unless it has one of these marks:
 - **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
 - **CI.** Pull requests ignore the marks. They run every test that
   [the change can affect](docs/development.md#which-tests-a-pull-request-runs), except the acceptance tests and those that
-  need a SQL Server. Three of the five builds also leave out the published posteriors, which take long. The full checks
-  run those everywhere and add the ones that need a SQL Server. A pull request that changes the SQL deployment code runs
-  the SQL Server tests too.
+  need a database server. Three of the five builds also leave out the published posteriors, which take long. The full
+  checks run those everywhere and add the ones that need a server. A pull request that changes the SQL deployment code runs
+  the SQL Server tests too, and one that changes the import from databases runs the PostgreSQL tests.
 
 ### Public API baselines
 

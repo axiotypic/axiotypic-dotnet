@@ -27,6 +27,9 @@ internal static class MixedFitFormat
     private static readonly (MixedModelFactorization Factorization, string Name)[] s_factorizations =
         [(MixedModelFactorization.Dense, "dense"), (MixedModelFactorization.Sparse, "sparse")];
 
+    private static readonly (MixedCovarianceMethod Method, string Name)[] s_covarianceMethods =
+        [(MixedCovarianceMethod.KnownVariances, "knownVariances"), (MixedCovarianceMethod.Curvature, "curvature")];
+
     private static readonly (SmallSampleProblem Problem, string Name)[] s_problems =
     [
         (SmallSampleProblem.Singular, "singular"),
@@ -39,7 +42,7 @@ internal static class MixedFitFormat
 
     private static readonly string[] s_fields =
         ["format", "version", "method", "quadratureOrder", "family", "link", "offset", "observations", "iterations", "projectedGradientNorm",
-            "factorization", "dispersion", "logLikelihood", "coefficients", "covariance", "covarianceFactor", "varying",
+            "factorization", "dispersion", "logLikelihood", "covarianceMethod", "coefficients", "covariance", "covarianceFactor", "varying",
             "satterthwaite", "kenwardRoger", "schema"];
 
     public static void Save(Stream destination, MixedModelFit fit, bool includeKenwardRoger, SavedFileLimits limits)
@@ -73,6 +76,7 @@ internal static class MixedFitFormat
             json.WriteString("factorization", s_factorizations.Single(item => item.Factorization == fit.Factorization).Name);
             SavedJson.WriteFiniteNumber(json, "dispersion", fit.Dispersion);
             SavedJson.WriteFiniteNumber(json, "logLikelihood", fit.LogLikelihood);
+            json.WriteString("covarianceMethod", s_covarianceMethods.Single(item => item.Method == fit.CovarianceMethod).Name);
             writer.WriteFiniteArray("coefficients", "coefficients", fit.Coefficients.AsReadOnlySpan().ToArray(), p);
             writer.WriteFiniteArray("covariance", "covariance", fit.CovarianceMemory, p, p);
             writer.WriteFiniteArray("covarianceFactor", "covarianceFactor", fit.CovarianceFactor, p, p);
@@ -202,6 +206,22 @@ internal static class MixedFitFormat
             throw dispersionField.Invalid("a positive variance, which is one for counts");
         }
 
+        // Earlier versions have only one formula, and no field for it.
+        var formula = MixedCovarianceMethod.KnownVariances;
+        if (version >= 4)
+        {
+            var formulaField = content.Required("covarianceMethod");
+            formula = SavedRegression.ReadWord(formulaField, s_covarianceMethods, item => item.Name).Method;
+            if (gaussian && formula != MixedCovarianceMethod.KnownVariances)
+            {
+                throw formulaField.Invalid("the word 'knownVariances' for a Gaussian fit");
+            }
+        }
+        else if (content.Optional("covarianceMethod") is { } unexpectedFormula)
+        {
+            throw unexpectedFormula.Invalid("no such field before version 4");
+        }
+
         var coefficients = SavedRegression.Finite(file, content.Required("coefficients"), p);
         var (covariance, factor) = ReadFactoredCovariance(file, content, p);
         var varying = ReadVarying(file, content.Required("varying"), schema);
@@ -244,7 +264,7 @@ internal static class MixedFitFormat
 
         var estimates = new MixedEstimates(summary.Schema.BindCoefficients(coefficients.Span), covariance, factor, dispersion,
             content.Required("logLikelihood").FiniteNumber(), varying,
-            SavedRegression.ReadWord(content.Required("factorization"), s_factorizations, item => item.Name).Factorization);
+            SavedRegression.ReadWord(content.Required("factorization"), s_factorizations, item => item.Name).Factorization, formula);
         return new MixedModelFit(summary, schema, method, order, gradient, estimates, satterthwaite, kenwardRoger);
     }
 

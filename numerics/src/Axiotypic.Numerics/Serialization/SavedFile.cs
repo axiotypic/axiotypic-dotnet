@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -55,8 +56,7 @@ internal sealed class SavedFile
             // Read both parts back with the reader's own checks, so that a file that saves also loads.
             var parsed = SavedFileHeader.Parse(header.Span, limits);
             parsed.CheckTypes(format);
-            Limit(SavedFileHeader.Alignment + (long)header.Length + parsed.DataLength <= limits.MaxFileBytes,
-                "The file is too long.");
+            Limit(parsed.FileLength <= limits.MaxFileBytes, "The file is too long.");
             _ = SavedManifest.Parse(manifest.Span, format, ordered.Select(array => array.Name), limits);
         }
         catch (FormatException ex)
@@ -94,12 +94,8 @@ internal sealed class SavedFile
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var input = new SavedFileInput(source, hash);
 
-        // 1. The header, and the version of the layout before anything else in it.
-        var headerLength = ReadHeaderLength(input, limits);
-        var header = SavedFileHeader.Parse(input.ReadValues<byte>(headerLength, "header"), limits);
-
-        // 2 and 3. Parse has checked every array. Compare the exact length with the limit and the stream.
-        input.CheckLength(SavedFileHeader.Alignment + (long)headerLength + header.DataLength, limits, complete: true);
+        // 1 to 3. The header, every array in it and the exact length of the file.
+        var header = ReadHeader(input, ReadHeaderLength(input, limits), limits);
 
         // 4. The manifest, including the format, its version and every reference to an array. Then the types of the
         //    arrays, because another format or version can use other types.
@@ -120,6 +116,33 @@ internal sealed class SavedFile
         return new SavedFile(manifest, arrays);
     }
 
+    /// <summary>Reads what a file of any format says about itself, and leaves the stream open after the manifest.</summary>
+    /// <remarks>It makes the checks of <see cref="Read"/> up to the manifest, except those that need a format.</remarks>
+    /// <exception cref="FormatException">The header or the manifest is damaged, or the file is larger than a limit.</exception>
+    public static SavedFileInfo Describe(Stream source, SavedFileLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var input = new SavedFileInput(source, hash);
+        var headerLength = ReadHeaderLength(input, limits);
+        Span<byte> start = stackalloc byte[SavedFileHeader.Alignment];
+        BinaryPrimitives.WriteUInt64LittleEndian(start, headerLength);
+
+        // An analysis plan is JSON with no header. Its text has no zero bytes, but the last byte of a header length that is
+        // within any limit is zero.
+        if (start[0] == '{' && start[^1] != 0)
+        {
+            var text = input.ReadText(start, (int)Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes));
+            var (planFormat, planVersion) = SavedFormat.Read(SavedField.Parse(text, limits.MaxDepth, "$", "the file"));
+            return new SavedFileInfo(planFormat, planVersion, trainingData: null, text.Length);
+        }
+
+        var header = ReadHeader(input, headerLength, limits);
+        var (format, version, trainingData) = SavedManifest.Describe(
+            input.ReadValues<byte>(header.ManifestLength, SavedFileHeader.ManifestName), limits);
+        return new SavedFileInfo(format, version, trainingData, header.FileLength);
+    }
+
     /// <summary>Gets the array that a field refers to, whatever its type and shape.</summary>
     public SavedArray Array(SavedField reference) => _arrays[reference.ArrayName()];
 
@@ -137,10 +160,14 @@ internal sealed class SavedFile
             : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The array at {reference.Path} has the wrong shape.");
     }
 
-    private static int ReadHeaderLength(SavedFileInput input, SavedFileLimits limits)
+    private static ulong ReadHeaderLength(SavedFileInput input, SavedFileLimits limits)
     {
         input.CheckLength(SavedFileHeader.Alignment, limits, complete: false);
-        var length = input.ReadValues<ulong>(1, "header length")[0];
+        return input.ReadValues<ulong>(1, "header length")[0];
+    }
+
+    private static SavedFileHeader ReadHeader(SavedFileInput input, ulong length, SavedFileLimits limits)
+    {
         if (length > (ulong)limits.MaxHeaderBytes)
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, "The header is too long, or this is not a saved model.");
@@ -152,6 +179,11 @@ internal sealed class SavedFile
         }
 
         input.CheckLength(SavedFileHeader.Alignment + (long)length, limits, complete: false);
-        return (int)length;
+
+        // Parse checks the version of the layout before anything else, and then every array. After that the exact length
+        // is known, so compare it with the limit and the stream.
+        var header = SavedFileHeader.Parse(input.ReadValues<byte>((int)length, "header"), limits);
+        input.CheckLength(header.FileLength, limits, complete: true);
+        return header;
     }
 }

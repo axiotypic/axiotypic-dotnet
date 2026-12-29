@@ -29,7 +29,7 @@ public sealed class MixedQuadratureTests
             Assert.Equal(1, fit.Dispersion);
             reference.Check("logLikelihood", fit.LogLikelihood, 5e-9);
             reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
-            reference.CheckMatrix("covariance", fit.Covariance, Tolerance);
+            MixedCovarianceTests.CheckBothFormulas(reference, fit, Tolerance);
             reference.CheckMatrix("groupCovariance", fit.Varying[0].Covariance, Tolerance);
             reference.CheckVector("firstGroupEffects", [fit.Varying[0].Modes[0, 0]], Tolerance);
             reference.Check("firstFittedValue", fit.FittedValues[0], Tolerance);

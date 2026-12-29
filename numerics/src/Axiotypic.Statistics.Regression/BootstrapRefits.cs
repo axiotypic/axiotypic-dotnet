@@ -71,6 +71,7 @@ public sealed class BootstrapRefits
         var mixed = Resolve(policy, options, fit.Record?.Mixed, defaults);
         var gaussian = fit.Specification.Response is GaussianResponse;
         if (GeneralizedLinearMixedModel.ResolveMethod(gaussian, mixed.Method) != fit.Method
+            || !Enum.IsDefined(mixed.CovarianceMethod) || (gaussian && mixed.CovarianceMethod == MixedCovarianceMethod.Curvature)
             || mixed.QuadratureOrder is < 1 or > 256
             || GeneralizedLinearMixedModel.ResolveOrder(fit.Method, mixed.QuadratureOrder) != fit.QuadratureOrder
             || (gaussian && mixed.Preliminary is not null) || !Enum.IsDefined(mixed.Factorization)
@@ -112,7 +113,8 @@ public sealed class BootstrapRefits
 
     internal FitResult<MixedModelFit> FitMixed(RegressionSpec spec, int? index, CancellationToken cancellationToken)
     {
-        var result = GeneralizedLinearMixedModel.Fit(spec, Mixed!, cancellationToken);
+        // The bootstrap compares likelihoods, so leave out the second derivatives.
+        var result = GeneralizedLinearMixedModel.Fit(spec, Mixed!, MixedCovarianceMethod.KnownVariances, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         result.Record.Policy = Policy;
         if (result.Record.Preliminary is { } population)

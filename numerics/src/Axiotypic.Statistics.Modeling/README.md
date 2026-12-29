@@ -1,8 +1,16 @@
 # Axiotypic.Statistics.Modeling
 
-Build an immutable design from spans or typed series. Keep the resulting schema to encode
-prediction data with the original column order, centers, scales and category rules. Gaussian, binomial and
-Poisson responses, fixed offsets and contrasts are available.
+Use this package to describe a model, prepare its inputs and predict outcomes from coefficients you supply.
+To estimate coefficients from data, pass a specification to a fitting method such as one in
+[Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md).
+
+- A **design matrix** has one row per observation and one column per coefficient. Multiply the entries in a row by
+  their coefficients and add the products to get that row's contribution from the predictors.
+- A **schema** remembers how to build those columns. Use the training schema to
+  [encode new observations](#predict-on-new-rows) with the same centers, scales and category order.
+- A **regression specification** combines the design with a response, a link and any known additions called offsets.
+  The row's sum plus its offset is the *linear predictor*. The inverse link turns it into a mean, a probability or an
+  expected count, depending on the [response family](#name-the-scale-of-a-prediction).
 
 [Labeled count tables](#labeled-count-tables) retain the cell order, possible combinations and fixed totals of a
 discrete experiment.
@@ -21,6 +29,10 @@ model.
 shows how.
 
 ## Build a design
+
+Suppose nine students belong to three groups. We want the relationship between age and score to have a different
+slope in each group. First build the columns from age and group. Keep `design`, `schema` and `interaction` for the
+prediction and contrast examples below. The C# examples assume the usual .NET implicit imports.
 
 ```csharp
 using Axiotypic.Statistics.Modeling;
@@ -43,6 +55,28 @@ var interaction = schema.Interaction("age", "group"); // Columns 4 and 5
 var matrix = design.AsTensorSpan();                   // [9 observations, 6 coefficients]
 ```
 
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Modeling
+
+let age = Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age")
+let levels = CategorySet<string>([| "C"; "A"; "B" |])
+let group =
+    Series.Create([| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |], name = "group", categories = levels)
+
+let design =
+    DesignMatrixBuilder()
+        .Intercept()
+        .Continuous(age, Center.Mean)
+        .Categorical(group)
+        .Interaction(age, group)
+        .Build()
+
+let schema = design.Schema
+let interaction = schema.Interaction("age", "group")
+```
+
 The builder copies values and fixes the transformations when the input is registered. It retains series
 identities to resolve interactions. The resulting schema retains only encoding rules. The intercept comes
 first even if declared last. A product uses the encoded columns of its two registered operands, with the
@@ -54,6 +88,11 @@ right column varying fastest. The example gives the following coefficient order.
 | 1 | age | Age minus 10 |
 | 2, 3 | group | Indicators for B and C relative to A |
 | 4, 5 | age × group | Columns 2 and 3 multiplied by column 1 |
+
+At age 12 in group B, the row is `[1, 2, 1, 0, 2, 0]`. Subtracting the mean age of 10 gives 2. The group indicators
+are 1 for B and 0 for C. Multiplying each by 2 gives the last two entries. The age coefficient is the slope for A,
+and the first interaction coefficient is the amount to add to that slope for B. At age 10 both products are zero,
+so the B coefficient compares B with A at age 10.
 
 Use `schema.Term("age")` for a main effect. Look up an interaction by its two names in either order. A display label
 such as `age:group` can also be a literal input name. Use the column's `Components` and its schema-local `TermId` to
@@ -75,16 +114,21 @@ var throughZero = Gaussian(y).On(x);      // y = b x. The fit has b = 13/7, abou
 ```
 
 ```fsharp
+open Axiotypic.DataFrames
 open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
+let x = Series.Create([| 1.; 2.; 3. |], name = "x")
+let y = Series.Create([| 3.; 4.; 5. |], name = "y")
 let line = Gaussian(y).On(Intercept + Effect x)
 let throughZero = Gaussian(y).On x
 ```
 
-**R and Patsy add an intercept that you do not write.** A formula copied from them without `Intercept` gives other
-estimates, and no error if its predictors are numeric. Adding an intercept to a model that you already use changes its
-estimates too, so first check which model you meant. `LinearRegression.Fit` in Statistics has an intercept unless you pass
-`includeIntercept: false`.
+These formulas describe two possible fits. The first line can pass through all three points. Forcing the line
+through zero leaves just a slope. Least squares then divides the sum of the products x × y by the sum of the
+squared x values, giving (3 + 8 + 15) / (1 + 4 + 9) = 13/7.
+
+R and Patsy include an intercept by default. When translating a formula, write `Intercept` explicitly to keep it.
+`LinearRegression.Fit` in Axiotypic.Statistics also includes an intercept unless you pass `includeIntercept: false`.
 
 | R or Patsy | Here |
 | --- | --- |
@@ -102,6 +146,12 @@ The next example uses the `age` and `group` series above.
 var scores = Series.Create([2d, 3, 4, 3, 5, 7, 4, 6, 8], name: "score");
 var direct = Gaussian(scores).On(Intercept + age * group);
 var centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect(group));
+```
+
+```fsharp
+let scores = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
+let direct = Gaussian(scores).On(Intercept + Cross(age, group))
+let centered = Gaussian(scores).On(Intercept + Continuous(age, Center.Mean) * Effect group)
 ```
 
 `age * group` includes age, group and their interaction. Use `age + group` for main effects alone. Even two
@@ -162,11 +212,12 @@ var each = Gaussian(points).On(Categorical(team, Coding.Indicators()));
 
 All four give the same fitted values. The test of a coefficient against zero asks a different question in each.
 
-**The default reference is the first level.** If a set of text or integers has no declared order, its levels are sorted,
-whatever order you list them in. Text is sorted by character code, so `B` comes before `a`. R sorts by the rules of the
-language, and in English its reference is then `a`. Name the reference with `Coding.Treatment` if you compare
-coefficients with R. To choose the whole order, use `new CategorySet<string>(["C", "A", "B"], ordered: true)`, or pass
-`levels:` to `Categorical`. Keys of other types, such as `NaValue<string>`, need one of these.
+**The default reference is the first level.** An unordered `CategorySet` of text or integers uses sorted levels.
+This is why A is the reference in the [first design](#build-a-design), even though the list starts with C.
+The default ordinal order puts `B` before `a`. Use `Coding.Treatment` to set a reference across programs.
+
+Set the whole order with `new CategorySet<string>(["C", "A", "B"], ordered: true)` or pass `levels:` to
+`Categorical`. Keys of other types, such as `NaValue<string>`, need one of these.
 
 ## Vary intercepts and slopes by group
 
@@ -183,6 +234,10 @@ var counts = Binomial(Series.Create([3, 4, 5, 7, 8, 5], name: "successes"), 10);
 var correlated = counts.On(line + (line | school));
 var independent = counts.On(line + Varying(line, school, Covariance.Diagonal));
 ```
+
+Here `age10` measures years from age 10. A school's intercept deviation shifts its log odds of success at age 10.
+Its slope deviation changes how quickly those log odds increase with age. The first specification allows the
+two deviations to be correlated across schools. The second sets their covariance to zero.
 
 Use `Varying(Intercept, school)` for intercepts or `Varying(Effect(age10), school)` for slopes alone.
 Each specification needs a population term. A block accepts an explicit intercept and continuous
@@ -206,6 +261,9 @@ fixed-effect GLM fitting reject a specification with varying effects. Pass it to
 
 ## Predict on new rows
 
+Use the [training schema](#build-a-design) for two more students, both aged 12. Even though their mean age is 12,
+the age column still subtracts 10. The new frame needs only the predictors.
+
 ```csharp
 ReadOnlyDataFrame frame =
 [
@@ -218,6 +276,14 @@ var groupB = prediction.RowSpan(1); // [1, 2, 1, 0, 2, 0]
 var buffer = new double[16];
 var destination = new System.Numerics.Tensors.TensorSpan<double>(buffer, [2, 6], [8, 1]);
 schema.TransformInto(frame, destination); // Two unused entries at the end of each row
+```
+
+```fsharp
+let frame = DataFrame()
+frame.Add(Series.Create([| "A"; "B" |], name = "group"))
+frame.Add(Series.Create([| 12.; 12. |], name = "age"))
+let prediction = schema.Transform frame
+let groupB = prediction.RowSpan(1).ToArray()  // [| 1.; 2.; 1.; 0.; 2.; 0. |]
 ```
 
 Columns match by ordinal name and exact element type. Extra series are ignored. Use
@@ -246,6 +312,8 @@ var later = loaded.Transform(frame); // The same bits as schema.Transform(frame)
 F# uses the same methods.
 
 ```fsharp
+open System.IO
+
 let save (schema: DesignSchema) path =
     use file = File.Create path
     schema.Save file
@@ -253,6 +321,10 @@ let save (schema: DesignSchema) path =
 let load path =
     use file = File.OpenRead path
     DesignSchema.Load file
+
+save schema "model.schema"
+let loaded = load "model.schema"
+let later = loaded.Transform frame
 ```
 
 The file holds the input names and types, the centers and divisors, the category keys in order, the codings, the
@@ -363,7 +435,10 @@ that a study must supply, and the quantities to estimate. Save it once. Each stu
 own rows, in C# or F#. The types for plans and for the records of their runs are in the namespace
 `Axiotypic.Statistics.Modeling.Plans`.
 
-This plan asks how much higher the log odds of success are in group B than in group A at age 12.
+This plan compares the log odds of success in B with those in A at age 12. That comparison is the *estimand*,
+the quantity we want to estimate. If the probability of success is p, the odds are p / (1 − p).
+For example, probabilities of 0.75 in B and 0.5 in A give odds of 3 and 1. The log odds ratio is ln(3 / 1),
+about 1.10. Swapping the groups reverses its sign. Equal probabilities give a log odds ratio of zero.
 
 ```csharp
 using Axiotypic.Statistics.Modeling;
@@ -385,12 +460,21 @@ using (var file = File.Create("study.plan.json"))
 }
 ```
 
-The second study loads the plan. It gives its own grid, which lists the groups and ages in its protocol. Here `frame`
-holds its nine rows, with the columns `cell`, `age`, `group`, `successes` and `trials`.
+An F# program can load this file and supply the rows for one study. The grid comes from the study protocol.
+It calls for three groups at each of three ages, with 20 trials in each of the nine rows. Here we check this
+study on its own. [A replication](#replicate-a-study) also compares it with a previous run.
 
 ```fsharp
 open System.IO
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Modeling.Plans
+
+let frame = DataFrame()
+frame.Add(Series.Create([| 1 .. 9 |], name = "cell"))
+frame.Add(Series.Create([| 10.; 12.; 14.; 10.; 12.; 14.; 10.; 12.; 14. |], name = "age"))
+frame.Add(Series.Create([| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |], name = "group"))
+frame.Add(Series.Create([| 5; 8; 11; 7; 10; 13; 9; 12; 15 |], name = "successes"))
+frame.Add(Series.Create(Array.create 9 20, name = "trials"))
 
 let plan =
     use file = File.OpenRead "study.plan.json"
@@ -407,9 +491,10 @@ let bound = plan.Bind(data, request)
 let effect = bound.Resolve "B-A-at-12"
 ```
 
-Fit `bound.Specification` with a method for counts, then evaluate `effect.Contrast`. `Bind` makes the same check as
-`Check` and throws if an issue blocks the study. To save the answer as well,
-[record what each method did](#record-what-each-method-did).
+The contrast takes the B coefficient plus twice the age-by-B coefficient. The multiplier is 12 − 10 = 2.
+Fit `bound.Specification` with a binomial method, then evaluate `effect.Contrast` with its coefficients.
+`Check` and `Bind` perform the same checks. Neither fits a model. `Bind` throws if an issue blocks the study.
+To save the answer as well, [record what each method did](#record-what-each-method-did).
 
 **What the check finds.** Each issue has a code, a message and, where it applies, a column, a row, an estimand or a
 method. Messages can shorten long names. Use the issue's properties for the full names.
@@ -435,7 +520,7 @@ The check stops before the last group if an earlier one has an issue. Correct th
   it. The issue then no longer blocks the study, and it stays in `bound.Notes`.
 - **A learned center changes with the study.** `Center.Mean` gives another center for other ages. The coefficient of B then
   means something else, and so does a prior on it. The estimand keeps its meaning. The check adds the note
-  `TransformLearned`. Use `Center.At` to keep the coefficients the same.
+  `TransformLearned`. Use `Center.At` to keep the reference age the same.
 - **The same prior on the coefficients can be another prior on the estimand.** `effect.UnitPriorVariance` is the variance
   of the estimand before any data, if each coefficient has an independent prior with variance 1. With `Center.At(10)` it
   is 5 in every study. With `Center.Mean` it is 5 in a study with a mean age of 10, and 1 in a study with a mean age of
@@ -451,6 +536,10 @@ with `WithPopulation` to predict for the same mix of trials in each study. A pla
 population to bind. Use `bound.Population` for the population and `bound.Resolve` for a log odds ratio. The check
 requires the study to determine each cell's logit. A cell outside the observed ranges needs
 `target.AllowExtrapolation()` and leaves a note with the target's ID.
+
+For example, if the reference population has 30 trials at one age and 70 at another, predicted probabilities
+of 0.2 and 0.6 give 30 × 0.2 + 70 × 0.6 = 48 expected successes. Divide by 100 for a probability of 0.48 per
+trial. Averaging the two probabilities equally would give 0.4 and would describe a different population.
 
 **What a check cannot show.** It cannot show that two studies are independent, that a unit is true, or that someone wrote
 the plan before they saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie
@@ -525,13 +614,17 @@ run.Record(MethodOutcome.Succeeded(bound, "wald",
     ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, estimate.Estimate, 0.95, lower, upper,
         MethodValues.Empty.With("standardError", estimate.StandardError)),
 ]));
-run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."));
+// We have not run the sampler, so Finish will mark it NotAttempted.
 
 using (var file = File.Create("original.run"))
 {
     run.Finish().Save(file);
 }
 ```
+
+The estimate is on the log odds scale. Its 95% confidence interval uses the estimated standard error. Under the
+model assumptions, this procedure aims to cover the true log odds ratio in about 95% of repeated samples.
+A Bayesian 95% credible interval instead contains 95% of the posterior probability given the data, model and prior.
 
 `WaldLogit` in that package [does the same in one call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
 It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in Axiotypic.Statistics.Bayesian
@@ -578,7 +671,8 @@ lists its fields.
 
 A replication asks the same question of new, independent data. `RunRequest.Replicate` takes the record of the first study.
 The check then also looks for signs that the two studies are not independent. Say in your own words why they are. In the
-next examples, `data` is the new study.
+next examples, `data` is the new study with ages 10, 12 and 14 from the [F# example](#use-one-plan-in-several-studies).
+Use the plan in `original.run`, which includes the methods added after saving `study.plan.json`.
 
 ```csharp
 RunRecord original;
@@ -591,13 +685,15 @@ var request = RunRequest.Replicate(original, 9203, "Other schools, and no pupil 
     .WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [10, 12, 14], 20));
 var bound = original.Plan.Bind(data, request);
 var run = bound.StartRun();
-foreach (var issue in bound.Notes.Where(note => note is { IsBlocking: true, MethodId: not null }))
+if (!bound.IsBlocked("wald"))
 {
-    run.Record(MethodOutcome.Blocked(bound, issue.MethodId!, issue.Message));
+    run.Record(WaldLogit.Run(bound, "wald").Outcome);
 }
 ```
 
 ```fsharp
+open Axiotypic.Statistics.Regression
+
 let grid = BinomialGrid.Create([| "A"; "B"; "C" |], [| 10.0; 12.0; 14.0 |], 20)
 
 let request =
@@ -605,11 +701,14 @@ let request =
 
 let bound = original.Plan.Bind(data, request)
 
-if not (bound.IsBlocked "nuts") then
-    printfn "Run the sampler."
+let run = bound.StartRun()
+
+if not (bound.IsBlocked "wald") then
+    run.Record(WaldLogit.Run(bound, "wald").Outcome)
 ```
 
-Each issue has a `Scope`, which says what it stops.
+For a blocked method, record `MethodOutcome.Blocked` with its reason from `bound.Notes`. The `Scope` of each issue
+tells you what it stops.
 
 | Code | Scope | What it means |
 | --- | --- | --- |
@@ -636,10 +735,15 @@ Each issue has a `Scope`, which says what it stops.
 ### Change the plan of a replication
 
 A replication normally has the plan of the first study. If you have to change the plan, for example to use a wider prior,
-say why with `WithPlanChange`. Without a reason, `Bind` throws, so that nobody uses the wrong plan by accident. Here
-`plan` is the first plan, declared again with a `priorStandardDeviation` of 2.
+say why with `WithPlanChange`. Without a reason, `Bind` throws. Here we reload the plan saved before adding
+methods and add them again, changing only the prior standard deviation of the sampler from 1 to 2.
 
 ```csharp
+using var planFile = File.OpenRead("study.plan.json");
+var sampler = original.Plan.Methods[1];
+var plan = AnalysisPlan.Load(planFile)
+    .WithMethod(original.Plan.Methods[0])
+    .WithMethod(sampler.WithSettings(sampler.Settings.With("priorStandardDeviation", 2)));
 var request = RunRequest.Replicate(original, 9203, "Other schools, and no pupil took part in both")
     .WithPlanChange(PlanChangeKind.PlannedAmendment, "The first prior was too narrow")
     .WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [10, 12, 14], 20));
@@ -651,6 +755,13 @@ foreach (var difference in PlanDifference.Find(original.Plan, plan))
 ```
 
 ```fsharp
+let sampler = original.Plan.Methods[1]
+let plan =
+    use file = File.OpenRead "study.plan.json"
+    AnalysisPlan.Load(file)
+        .WithMethod(original.Plan.Methods[0])
+        .WithMethod(sampler.WithSettings(sampler.Settings.With("priorStandardDeviation", 2.0)))
+
 let request =
     RunRequest
         .Replicate(original, 9203UL, "Other schools, and no pupil took part in both")
@@ -678,9 +789,9 @@ for difference in PlanDifference.Find(original.Plan, plan) do
 
 ### Replay a run
 
-A replay does the same run again on the same rows. It checks that the calculation still gives the numbers in the record.
-A replication is another matter, because it needs new data. `RunRequest.Replay` takes the seed and any grid from the
-record. Run the methods and record them as before, then compare the two records. Here `data` is the first study again.
+A replay checks whether repeating the calculation on the original rows gives the recorded numbers.
+`RunRequest.Replay` takes the seed and grid from the record. Here `data` must be the
+[original study](#record-what-each-method-did) with ages 8, 10 and 12, including its original row keys.
 
 ```csharp
 var bound = original.Plan.Bind(data, RunRequest.Replay(original));
@@ -699,16 +810,18 @@ Console.WriteLine(comparison);
 ```fsharp
 let bound = original.Plan.Bind(data, RunRequest.Replay original)
 let run = bound.StartRun()
-// Run the methods and record them here.
+run.Record(WaldLogit.Run(bound, "wald").Outcome)
 let comparison = ReplayComparison.Compare(original, run.Finish(), 1e-9)
 
 printfn "%O" comparison
 ```
 
-The table shows the result for each method and keeps every digit of the largest difference. When the overall result
-is a mismatch or inconclusive, it also shows both environments. To see the issues before binding, print
-`original.Plan.Check(data, RunRequest.Replay(original))` in C# or `original.Plan.Check(data, RunRequest.Replay original)`
-in F#. `Bind` throws if the study is not the one in the record.
+In these examples the Wald estimates should match in the same environment. Neither run has a sampler estimate,
+so the sampler comparison and the overall result are `Inconclusive`. The report shows the largest absolute
+difference across the estimate and interval endpoints. Both environments appear unless everything matches.
+
+Call `original.Plan.Check(data, request)` before binding to inspect any issues. Here `request` is the replay request.
+`Bind` throws if the study differs from the one in the record.
 
 | Code | What it means |
 | --- | --- |
@@ -737,8 +850,10 @@ The comparison has a `Result` for each estimate, for each method and for the who
 
 ## Gaussian responses and offsets
 
-The nine training rows above can also carry real-valued observations. A fixed offset contributes to
-each row with coefficient one. It consumes no design column.
+Use the [nine-row design](#build-a-design) and [two prediction rows](#predict-on-new-rows).
+For a Gaussian model with the identity link, the linear predictor is the predicted mean. A fixed offset
+adds a known amount to each row without needing a coefficient column. Here we supply the coefficients
+to illustrate prediction. They have not been estimated from the scores.
 
 ```csharp
 double[] y = [2.1, 2.8, 3.0, 2.3, 3.1, 3.9, 2.4, 3.6, 4.1];
@@ -749,8 +864,21 @@ var trainingMeans = spec.PredictMean(beta);
 var means = spec.PredictMean(prediction, beta, Offset.Fixed([0.5, 3.0])); // [1, 5.5]
 ```
 
-Both factories copy spans and typed numeric series. Design, response and offset names must be distinct
-so missing coordinates are unambiguous. Unnamed responses and offsets use `response` and `offset`.
+```fsharp
+let y = [| 2.1; 2.8; 3.0; 2.3; 3.1; 3.9; 2.4; 3.6; 4.1 |]
+let baseline = Offset.Fixed([| 1.; 1.; 1.; 2.; 2.; 2.; 3.; 3.; 3. |])
+let spec = RegressionSpec(design, Response.Gaussian(y), Link.Identity, baseline)
+let beta = schema.BindCoefficients(ReadOnlySpan [| 0.; 0.25; 1.; -0.5; 0.5; -0.25 |])
+let trainingMeans = spec.PredictMean beta
+let means = spec.PredictMean(prediction, beta, Offset.Fixed([| 0.5; 3. |]))  // [| 1.; 5.5 |]
+```
+
+For B at age 12, the nonzero products are 2 × 0.25 for age, 1 × 1 for B and 2 × 0.5 for the interaction.
+They add to 2.5. The new offset of 3 brings the mean to 5.5.
+
+`Response.Gaussian` and `Offset.Fixed` copy spans and typed numeric series. Give each input a distinct name to
+identify missing values. Unnamed responses and offsets use `response` and `offset`.
+
 `spec.Missing` collects source coordinates from design, response and offset. NA and NaN retain their
 positions. Infinite observations and offsets fail immediately. Predictions use the predictors and offsets
 only, so a missing outcome has no effect on the supplied coefficients. Missing predictors and offsets
@@ -762,6 +890,9 @@ schema to transform new rows and bind a finite coefficient vector. A separately 
 or width cannot establish compatibility.
 
 ## Count successes and trials
+
+Use the [same design](#build-a-design) to model the number of successes in ten trials per row. The C# example
+shows three ways to specify this model. The F# example uses the builder's design directly.
 
 ```csharp
 using Axiotypic.Statistics.Modeling.Formulas;
@@ -777,6 +908,12 @@ DataFrame frame = [hits, trials, age, group];
 var bound = recipe.Bind(frame);
 ```
 
+```fsharp
+let hits = Series.Create([| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], name = "hits")
+let trials = Series.Create(Array.create 9 10, name = "trials")
+let spec = RegressionSpec(design, Response.Binomial(hits, trials), Link.Logit)
+```
+
 Use `Response.Bernoulli(y)` for zeros and ones or `Response.Binomial(hits, 10)` for a common denominator. Each row
 contributes one observation. Count inputs must be integral, fit in an Int32 and satisfy 0 ≤ successes ≤ trials. A named
 recipe expects Int32 by default. Use `Formula.Binomial<T, TTrials>` for other numeric series. Missing counts retain their
@@ -787,17 +924,21 @@ which adds nothing to its likelihood. `GeneralizedLinearModel` and `GeneralizedL
 no proportion of successes. Leave out such rows first, for example with `SelectRows`.
 
 For a binomial model, `LinearPredictor` returns log odds, including any offset. `InverseLink` converts one
-log odds value to a probability per trial. With coefficients bound to the design schema, use either language
-to inspect the two quantities.
+log odds value to a probability per trial. Reuse the example numbers in
+[`beta`](#gaussian-responses-and-offsets) to see how the link affects the answer. Here the numbers are on
+the log odds scale. In the second row (A at age 10), only the intercept contributes. Its value is zero, so
+the odds are exp(0) = 1, the probability is 1 / (1 + 1) = 0.5 and the expected count is 5.
 
 ```csharp
 var eta = spec.LinearPredictor(beta);
 var probabilities = Array.ConvertAll(eta, spec.InverseLink);
+double expected = 10 * probabilities[1]; // 5
 ```
 
 ```fsharp
 let eta = spec.LinearPredictor(beta)
 let probabilities = Array.map spec.InverseLink eta
+let expected = 10. * probabilities[1]  // 5
 ```
 
 Use `spec.PredictMean(beta)` to get all the probabilities in one call. For new rows, both `LinearPredictor`
@@ -835,11 +976,12 @@ let sample = SamplingPlan.FixedBy(site).Apply(table)
 let empty = sample.IsEmptyStratum(2)
 ```
 
-The east site has an observed zero with a positive denominator. Both outcomes remain active. The north site has no
-trials. Its total remains visible and its conditional probabilities are undefined. Use `SamplingPlan.Poisson` for
-independent counts or `SamplingPlan.FixedTotal` for one positive fixed total. Use `CellMask.Create(allowed)` to exclude
-impossible positions. Every excluded count must be zero. A fixed profile with no possible cells lies outside
-`StratumSupport`.
+East has five successes and zero failures. A failure was possible, so the zero stays in the design.
+North has no trials. Its total remains visible, but its cells have no active rows under this sampling plan.
+
+Use `SamplingPlan.Poisson` for independent counts or `SamplingPlan.FixedTotal` for one positive fixed total.
+Use `CellMask.Create(allowed)` to exclude impossible cells. Every excluded count must be zero.
+A fixed profile with no possible cells lies outside `StratumSupport`.
 
 For individual observations use `CountTable.FromFrame(frame, axes)`. For counts already grouped by key, use
 `CountTable.FromCells(frame, axes, "n")` with a noncategorical Int32 or Int64 column. Both read typed columns by
@@ -860,8 +1002,11 @@ observations can outnumber cells. Grouped counts allow at most one row per cell.
 ## Compile a hierarchical count model
 
 Use `Axiotypic.Statistics.Modeling.Tables` with `Axiotypic.Statistics.Modeling`. Suppose that each site has a fixed
-number of observations for each group. The following model asks how both factors relate to the outcome. The sampling
-plan adds the site by group interaction, so the design contains the intercept, three main effects and all three pairs.
+number of observations for each group. A log-linear model adds effects on the scale of the log of
+the expected cell count. This works even when the observed count is zero. The site-by-outcome and group-by-outcome
+terms let the odds of success depend on site and group. Without a three-way term, the group odds ratio is the same
+at both sites. The sampling plan adds the site-by-group term for the fixed totals. The design therefore has an
+intercept, three main effects and three two-way interactions.
 
 ```csharp
 var site = TableAxis.Create("site", new[] { "west", "east" });
@@ -915,6 +1060,10 @@ columns on demand. A numerical consumer decides rank and fits the model.
 
 ## Model event counts and exposure
 
+If two observations have the same event rate but one lasts twice as long, it has twice the expected count.
+Adding log(hours) to the log rate multiplies the rate by hours when we exponentiate. For example, with
+a rate of three events per hour and a zero slope, the expected counts below are 3, 6 and 3.
+
 ```csharp
 var events = Series.Create([0, 2, 4], name: "events");
 var hours = Series.Create([1d, 2, 1], name: "hours");
@@ -923,6 +1072,19 @@ var counts = SeriesFormula.Poisson(events).On(SeriesFormula.Intercept + x,
     offset: Offset.LogExposure(hours));
 var formula = Formula.Poisson("events").On(Formula.Intercept + Formula.Continuous<double>("x"),
     offset: Formula.LogExposure("hours"));
+var coefficients = counts.Design.Schema.BindCoefficients([Math.Log(3), 0]);
+var expected = counts.PredictMean(coefficients); // Approximately [3, 6, 3]
+```
+
+```fsharp
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let events = Series.Create([| 0; 2; 4 |], name = "events")
+let hours = Series.Create([| 1.; 2.; 1. |], name = "hours")
+let x = Series.Create([| -1.; 0.; 1. |], name = "x")
+let counts = Poisson(events).On(Intercept + Effect x, offset = Offset.LogExposure hours)
+let coefficients = counts.Design.Schema.BindCoefficients(ReadOnlySpan [| log 3.; 0. |])
+let expected = counts.PredictMean coefficients  // Approximately [| 3.; 6.; 3. |]
 ```
 
 The builder equivalent uses `Response.Poisson(events)`, `Link.Log` and the same offset. Counts must be non-negative
@@ -942,7 +1104,7 @@ that a method can take the scale as an argument and its result can state it.
 | --- | --- | --- |
 | Gaussian | `Mean` | `LinearPredictor`, which equals the mean |
 | Binomial | `Probability`, for one trial | `LinearPredictor`, the log odds, and `ExpectedSuccesses`, the probability times the trials |
-| Poisson | `ExpectedCount`, with the exposure of the row | `LinearPredictor`, the log of the count, and `Rate`, for an exposure of one |
+| Poisson | `ExpectedCount`, with the exposure of the row | `LinearPredictor`, the log of the expected count, and `Rate`, for an exposure of one |
 
 `PredictMean` has no scale argument. A [saved predictor](#predict-from-a-saved-regression) and the [Shapley explanations
 of a formula][formula-shap] take one.
@@ -950,6 +1112,10 @@ of a formula][formula-shap] take one.
 [formula-shap]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain
 
 ## Contrasts and reduced specifications
+
+Return to the [Gaussian specification and coefficients](#gaussian-responses-and-offsets).
+A contrast is a weighted sum of coefficients. To compare two profiles, subtract their design rows to get
+the weights. At age 12, B minus A gives `[0, 0, 1, 0, 2, 0]`. The intercept and shared age effect cancel.
 
 ```csharp
 var bMinusA = Contrast.Difference(prediction, first: 1, second: 0, label: "B minus A at age 12");
@@ -961,9 +1127,16 @@ var hypothesis = joint.EqualTo([2, 0.25]);
 var additive = spec.Without(interaction);
 ```
 
-Each row of a contrast describes a linear function of the coefficients. Here the new offsets differ
-by 2.5, so the difference of predicted means is 4.5 while the coefficient contrast is 2. Use
-`Contrast.Linear(schema, weights)` for a custom row. `EqualTo` snapshots a target vector separately
+```fsharp
+let bMinusA = Contrast.Difference(prediction, 1, 0, "B minus A at age 12")
+let change = bMinusA.Evaluate(beta)[0]  // 2
+let equalSlopes = Contrast.ForTerm(interaction).EqualTo()
+let additive = spec.Without interaction
+```
+
+The contrast is 1 + 2 × 0.5 = 2. The new offsets differ
+by 2.5, so the predicted means differ by 4.5. A joint test of equal slopes asks whether both interaction
+coefficients are zero. Use `Contrast.Linear(schema, weights)` for a custom row. `EqualTo` snapshots a target vector separately
 from the estimate. [Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md)
 tests the hypothesis against a fit and rejects linearly dependent rows.
 
@@ -1006,9 +1179,9 @@ schema and the column indices of reduced models even when a category disappears.
   the others need no choice. `Coding.Treatment("A")` holds level A at zero, and `Coding.Sum()` makes the level effects
   add to zero. R has no such error. It gives the first factor all its levels. The rule applies when you build a model.
   It does not apply to `spec.Without(intercept)` or to a schema that you load.
-- Do not compare R² from a model with no intercept with R² from a model with one. Without an intercept, R² measures
-  variation about zero and not about the mean. For the outcomes 10, 11 (A), 12, 13 (B) and 14, 15 (C), both models
-  give the fitted values 10.5, 12.5 and 14.5. R² is 0.998 without an intercept and 0.914 with one, as in R.
+- Do not compare R² from a model with no intercept with R² from a model with one. With an intercept, R² uses
+  the mean as its baseline. Without an intercept it uses zero. For the outcomes 10, 11 (A), 12, 13 (B) and 14, 15 (C),
+  both models give the fitted values 10.5, 12.5 and 14.5. R² is 0.998 without an intercept and 0.914 with one.
 - Missing input values retain their row and appear in `design.Missing`. Learning a center or scale requires
   complete training values and a finite result. With fixed transforms, a missing numeric observation
   affects only its own row. A missing category gives

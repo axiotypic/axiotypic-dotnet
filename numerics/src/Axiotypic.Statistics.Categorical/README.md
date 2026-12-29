@@ -1,4 +1,4 @@
-# Regular log-linear fits
+# Log-linear models
 
 `Axiotypic.Statistics.Categorical` is an unpublished project. Use a
 [table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
@@ -65,6 +65,73 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Read the model graph
+
+`ModelGraph.Analyze` uses the terms of the specification. It needs no fit. Each axis is a vertex. An edge joins
+two axes if a term contains both. A clique is a set of vertices with every pair joined. A maximal clique cannot
+grow by one more vertex. The maximal cliques generate the smallest graphical model that contains the terms.
+
+In the examples above, the requested interactions are AC and BC. Fixing the AB totals adds AB. All three pairs
+are present, so the graph has one maximal clique, ABC. The model has no ABC interaction. The graph therefore
+allows more than the model does. Compare that experiment with fixing just the grand total.
+
+```csharp
+var profiles = ModelGraph.Analyze(spec);
+var joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+Console.WriteLine(profiles.IsGraphical);              // False
+Console.WriteLine(joint.IsDecomposable);              // True
+Console.WriteLine(joint.Separates([a], [b], c));     // True
+var ac = joint.PlanCollapse([a, c], Generator.Of(a, c));
+Console.WriteLine(ac.Status);                         // Preserved
+```
+
+```fsharp
+let profiles = ModelGraph.Analyze(spec)
+let joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+printfn "%b" profiles.IsGraphical                   // false
+printfn "%b" joint.IsDecomposable                   // true
+printfn "%b" (joint.Separates([| a |], [| b |], c)) // true
+let ac = joint.PlanCollapse([| a; c |], Generator.Of(a, c))
+printfn "%A" ac.Status                              // Preserved
+```
+
+Use the original axis objects. `Separates` asks whether removing the given axes cuts every path between the
+two sets. The graph describes the terms. A varying offset or impossible cells can change the associations.
+
+- `IsGraphical` means that the maximal generators and maximal cliques agree. An axis without a main effect
+  still appears in the graph as an isolated vertex.
+- `IsChordal` means that every cycle of four or more vertices has a shortcut between two nonconsecutive vertices.
+  `PerfectOrder` lists the vertices to remove in turn. At each step the remaining neighbors of the vertex form
+  a clique. If no such order exists, `ChordlessCycle` shows why.
+- `IsDecomposable` requires both properties. In a chordal graph, `MaximalCliques` orders the cliques so that one
+  earlier clique contains all the axes a new clique shares with its predecessors. `Separators` counts each shared
+  set, including the empty set at the start of each new connected component.
+
+The number of maximal cliques can grow exponentially. The search counts the empty set and each partial clique
+it visits. The default limit is 10,000 visits. Set `maxSearchNodes` to change it. The analysis accepts up to
+4,096 axes and throws `ArgumentOutOfRangeException` if either limit is exceeded.
+
+### Check before pooling
+
+`PlanCollapse` checks a proposed margin. It leaves the counts alone. Give the axes to keep and, optionally,
+one or more effects. Each connected group of dropped axes can change the log means through its boundary, the
+retained axes adjacent to the group.
+
+- With only the axes to keep, the check asks whether the marginal means still follow the model restricted to
+  those axes. Each boundary must fit inside a single generator.
+- With effects, the check asks whether each specified contrast of log means stays the same after pooling.
+  For a pair this means the odds ratio, with the other retained axes held fixed. Each boundary must miss at
+  least one axis of each effect. A change depending on only one side of an odds ratio cancels out.
+
+For example, in the AC and BC model above, dropping B leaves only C on the boundary. The AC odds ratio stays
+the same. The ratio of two C levels alone can change. Under a model with all three pairs, the AB margin can
+follow the restricted model even when pooling over C reverses the AB association.
+
+`Preserved` is a guarantee for positive means in the model. `NotGuaranteed` means the model allows a change.
+Inspect `Boundary` and, for an effect check, `Effect`. `Unknown` flags a varying offset, a single-level axis,
+incomplete support, an empty fixed profile or a request to pool across separately fixed totals. `Reason`
+explains the decision. These checks say nothing about whether the observed table fits the model.
 
 ## Reading a fit
 
@@ -335,6 +402,84 @@ for candidate in candidates do
 - The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
   choice.
 
+## Map a two-way table
+
+A test of independence says whether the rows and columns of a table are related. A map helps you see how. Two types give
+each row and each column a point.
+
+- `CorrespondenceAnalysis` compares percentages. Two rows are close if their counts have the same proportions, however many
+  observations each row has.
+- `ResidualMap` shows how far each count is from the one that independence expects. Its unit is the Pearson residual, the
+  difference divided by the square root of the expected count. Larger tables have larger residuals.
+
+This example has the main news source of 750 people. The counts are invented.
+
+```csharp
+var age = TableAxis.Create<string>("age", ["18 to 34", "35 to 59", "60 and over"]);
+var source = TableAxis.Create<string>("source", ["online", "television", "radio", "print"]);
+var people = CountTable.Create([age, source], [110, 30, 50, 10, 60, 90, 110, 40, 30, 130, 30, 60]);
+
+var analysis = CorrespondenceAnalysis.Fit(people);
+var first = analysis.SingularValues[0] * analysis.SingularValues[0];
+Console.WriteLine($"{analysis.TotalInertia:F3} {first / analysis.TotalInertia:F2}"); // 0.258 0.81
+var points = analysis.Rows.Principal;
+for (var i = 0; i < age.LevelCount; i++)
+    Console.WriteLine($"{age.Levels<string>().Keys[i]}: {points[i, 0]:F2} {points[i, 1]:F2}");
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
+
+var map = ResidualMap.Fit(people);
+var residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1];
+Console.WriteLine($"{residual:F2}"); // 7.76
+```
+
+```fsharp
+let age = TableAxis.Create("age", [| "18 to 34"; "35 to 59"; "60 and over" |])
+let source = TableAxis.Create("source", [| "online"; "television"; "radio"; "print" |])
+let counts = [| 110L; 30L; 50L; 10L; 60L; 90L; 110L; 40L; 30L; 130L; 30L; 60L |]
+let people = CountTable.Create([| age; source |], counts)
+
+let analysis = CorrespondenceAnalysis.Fit(people)
+let first = analysis.SingularValues[0] ** 2.0
+printfn $"%.3f{analysis.TotalInertia} %.2f{first / analysis.TotalInertia}" // 0.258 0.81
+let points = analysis.Rows.Principal
+
+for i in 0 .. age.LevelCount - 1 do
+    printfn $"{age.Levels<string>().Keys[i]}: %.2f{points[i, 0]} %.2f{points[i, 1]}"
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
+
+let map = ResidualMap.Fit(people)
+let residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1]
+printfn $"%.2f{residual}" // 7.76
+```
+
+The inertia measures how much the percentages differ between rows. It is Pearson's statistic for independence divided by
+the number of observations. The first dimension has 81% of it and separates the youngest group from the oldest. The second
+separates the middle group from the other two. For the first cell, independence expects 53.3 people and the table has 110,
+which gives the residual of 7.76.
+
+- **Test first.** Chance alone also gives a map. `ChiSquaredTest.Independence` in `Axiotypic.Statistics` asks whether there
+  is anything to show.
+- **Distances.** With `Principal` coordinates, compare rows with rows, or columns with columns. The distance between a
+  row and a column has no meaning.
+- **Which levels matter.** `Contributions` gives the share of a dimension's inertia that comes from each level.
+  `SquaredCosines` gives the share of a level's distance from the average that a dimension shows. Here the middle group
+  has 0.0004 on the first dimension, so a map of that dimension alone would place it near the average, where it is not.
+- **Fewer dimensions.** `MaxDimensions` keeps the first ones. `RetainedInertia` and `RetainedPearson` say how much they
+  show. The singular values and the distances from the average still cover all dimensions. `RankTolerance` also leaves out
+  a dimension if its singular value is at most that share of the largest. The default leaves out only rounding and
+  dimensions almost as small.
+- **What is arbitrary.** The signs of a dimension can be reversed for rows and columns together. If two singular values
+  are equal, their two dimensions can also be turned together. Do not keep one and drop the other.
+- **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
+  that has one is refused. With `OmitEmptyLevels`, it keeps its position and its coordinates are undefined (`NaN`).
+- **Impossible cells.** Independence expects some counts in every cell. A table with an impossible cell is refused.
+- **More than two axes.** Use `Project` to add up the table over the others. The map then describes that sum, which can
+  hide or reverse a pattern within them.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
@@ -350,3 +495,9 @@ array bounds or the solver's per-cell Int32 constraint. Fixed totals and observe
 For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
+
+A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
+decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
+the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
+160 MB. It took about 10 seconds on one machine, because the time grows faster than the memory. The cancellation token has
+no effect during the decomposition, which is most of that time.

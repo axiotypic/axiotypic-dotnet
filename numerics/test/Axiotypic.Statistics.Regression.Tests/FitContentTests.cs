@@ -73,7 +73,12 @@ public sealed class FitContentTests
         CheckNumbers(fit, fit.Schema, index => [fit.Coefficients[index], Math.Sqrt(fit.Covariance[index, index])],
             ["Term", "Estimate", "Std. error"]);
         CheckDeviations(fit);
-        AssertNotes(fit, method, "no tests or intervals", "Standard errors: usual");
+        AssertNotes(fit, method, "no tests or intervals", "Standard errors: from the curvature of the log likelihood, which includes");
+
+        var known = GeneralizedLinearMixedModel.Fit(fit.Specification,
+            new MixedFitOptions { Method = fit.Method, CovarianceMethod = MixedCovarianceMethod.KnownVariances },
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        AssertNotes(known, "Standard errors: from the formula that takes the estimated variances of the groups as known. They can be too small");
     }
 
     [Theory]
@@ -82,13 +87,17 @@ public sealed class FitContentTests
     [InlineData("HC2")]
     [InlineData("HC3")]
     [InlineData("Groups")]
+    [InlineData("Equal-weighted cosine")]
     public void EachErrorMethodNamesItselfInTheNotes(string name)
     {
         foreach (var fit in new[] { FitExamples.All["gaussian"](), FitExamples.All["binomial"](), FitExamples.All["poisson"]() })
         {
-            var method = name == "Groups"
-                ? ErrorMethod.Groups(Series.Create([1, 1, 2, 2, 3, 3, 4, 4, 5], name: "clinic"))
-                : ErrorMethod.UnequalVariance(Enum.Parse<LeverageCorrection>(name));
+            var method = name switch
+            {
+                "Groups" => ErrorMethod.Groups(Series.Create([1, 1, 2, 2, 3, 3, 4, 4, 5], name: "clinic")),
+                "Equal-weighted cosine" => ErrorMethod.NearbyPeriods(CosineErrorTests.Months(fit.ObservationCount)),
+                _ => ErrorMethod.UnequalVariance(Enum.Parse<LeverageCorrection>(name)),
+            };
             var robust = fit.WithErrors(method);
             var hasDegrees = robust.DegreesOfFreedom is not null;
             CheckNumbers(robust, fit.Schema, index =>

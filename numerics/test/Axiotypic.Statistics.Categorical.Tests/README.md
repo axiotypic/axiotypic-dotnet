@@ -36,6 +36,32 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Graphs and margins
+
+[ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
+integer tables. Compare sets, multiplicities, counts and cross products exactly. No floating-point tolerance applies.
+
+- C08 uses success fractions 3/4 and 10/15 in one stratum, 2/6 and 1/4 in the other. Each odds ratio is 3/2.
+  Pooling gives 5/10 and 11/19, with odds ratio 8/11. All three pair terms allow this reversal. With just AC
+  and BC, C separates A and B. Fixing AB adds an edge and removes that separation.
+- C20 checks all 1,024 labeled graphs on five vertices. Enumerate the 31 nonempty subsets. In a clique of size k,
+  each vertex has k − 1 neighbors in the subset. Four or five vertices with two neighbors each form a cycle without
+  a chord. Check each clique's intersection with the union of earlier ones. In `[ABC][ABD][ABE][FG][H]` both AB
+  and the empty set occur twice.
+- For C20 under `[RSO][OA]`, multiply the four RS weights (1, 3, 2, 4) by A weights (1, 2) for the first O level
+  and (2, 1, 3, 2) by (3, 1) for the second. The OA odds ratio is 1/6 at each RS setting and in the margin.
+  The odds of O at the first A level change from 1/6 in the first RS setting to 10/24 in the margin.
+
+The [model criterion](https://doi.org/10.1093/biomet/70.3.567) concerns the whole restricted hierarchy. The
+odds-ratio checks use direct cross products to test preservation of specific effects separately.
+
+For a second check, take all 167 hierarchies on four binary axes that include the intercept. Give each nonempty
+term a distinct prime weight. For each cell multiply the weights of the terms whose axes all have level one.
+The log of this product is a sum of terms in the model. Sum the integer means over every choice of axes to drop.
+For each effect compare products over the corners with an even and an odd number of ones. Their ratio must be
+one at the reference levels for a missing term. For a preserved effect the ratio must agree before and after
+pooling in every stratum. These tables give an example of a change for every failed guarantee in this check.
+
 ## Regular fits
 
 Run [LogLinearTests](LogLinearTests.cs), [TableBasisTests](TableBasisTests.cs),
@@ -177,6 +203,36 @@ deviance, the log likelihood for each sampling plan and every criterion from the
 The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
 definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
 
+## Maps of two-way tables
+
+[CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
+tolerances. A map has no single answer: the signs of a dimension can be reversed, and dimensions with equal singular values
+can be turned. The tests therefore compare products and sums that do not change, over all dimensions with one singular value.
+
+[ExactMap](ExactMap.cs) builds tables from their own decomposition, without an SVD. Take integer vectors for the rows, all
+of one length and at right angles to each other, and the same for the columns. If a and b are the first two, x and y a later
+pair and σ its singular value, the count is proportional to ab(ab + Σ σxy). The masses are then proportional to a² and b²,
+and the standard coordinates are x/a and y/b. So every number in the map is a fraction.
+
+| Case | Independent reference |
+| --- | --- |
+| C49 | A 3 × 4 table of 1,575 observations has singular values 3/7 and 2/7, inertia 13/49 and a squared distance of 90/49 between its first and third rows. Two dimensions keep all the inertia. |
+| C49, equal values | A 3 × 4 table of 675 has 1/3 twice. A 4 × 4 table of 1,875 has 2/3 and then 1/3 twice. |
+| C49, rank | A 3 × 4 table of 900 has 1/4 and an exact zero. A table of products has no dimensions and an inertia of exactly zero. |
+| C49, omitted dimensions | The squared error of the residual map is the sum of the omitted squared singular values. For the 4 × 4 table, the first singular value leaves 1875 × 2/9. |
+| Guide | For 750 observations, the squared singular values are the roots of a quadratic with rational coefficients. Arithmetic with 50 digits gives them and the vectors. |
+
+The tests also calculate the distances between profiles, and each point as a weighted average of the other side, from the
+counts of the guide's table.
+
+Four tests protect the precision. In one, a level differs from the average by one count in 2 × 10¹². In another, counts
+near 10¹⁷ have a singular value of 5 × 10⁻¹⁸, from (ad − bc)/√(product of the margins). The third has the largest
+possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹³, with the vectors (1, −1, 0)/√2 and
+(1, 1, −2)/√6. The smaller value is close to the rounding of the residuals, but the weighted means stay at zero.
+
+A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
+rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -194,11 +250,14 @@ two independent readings by key and have another reviewer check the measurements
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
+  [worked check](../../../docs/categorical-models-checks.md#c49).
 
 Boundary estimates remain separate from the regular fit.

@@ -6,12 +6,14 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>One branch of a feature plan. Every branch reads the same input rows.</summary>
+/// <summary>Describes how to turn one named predictor into one or more numeric columns.</summary>
+/// <remarks>Use <see cref="Features.Combine"/> to apply several branches to the same rows.
+/// A branch specifies a rule. Fitting the plan learns the values that rule needs from the training rows.</remarks>
 public abstract class Feature
 {
     internal Feature(ColumnRef source) => Source = source;
 
-    /// <summary>Gets the required name and element type.</summary>
+    /// <summary>Gets the required name and element type of the original predictor.</summary>
     public ColumnRef Source { get; }
 
     internal abstract FittedFeature Fit(FrameColumnIndex train, DesignMatrixBuilder builder, int[]? sourceRows);

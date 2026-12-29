@@ -26,10 +26,19 @@ internal sealed class SavedManifest
         var root = SavedField.Parse(json, limits.MaxDepth, "$", "the manifest");
         var content = root.Required(ContentField);
         _ = format.Check(content);
-        root.CheckObject(TrainingDataField, ContentField);
-        var trainingData = ReadTrainingData(root.Required(TrainingDataField));
+        var trainingData = ReadTrainingData(root);
         CheckReferences(content, new HashSet<string>(arrays, StringComparer.Ordinal));
         return new SavedManifest(trainingData, content);
+    }
+
+    /// <summary>Reads the format, the version and the top fields, whether or not this library knows the format.</summary>
+    /// <remarks>It does not check the references to arrays or the other fields of the content.</remarks>
+    public static (string Format, int Version, SavedTrainingData TrainingData) Describe(ReadOnlySpan<byte> json,
+        SavedFileLimits limits)
+    {
+        var root = SavedField.Parse(json, limits.MaxDepth, "$", "the manifest");
+        var (format, version) = SavedFormat.Read(root.Required(ContentField));
+        return (format, version, ReadTrainingData(root));
     }
 
     /// <summary>Writes the padded manifest to memory.</summary>
@@ -57,13 +66,18 @@ internal sealed class SavedManifest
         return buffer;
     }
 
-    private static SavedTrainingData ReadTrainingData(SavedField field) => field.Text() switch
+    private static SavedTrainingData ReadTrainingData(SavedField root)
     {
-        "none" => SavedTrainingData.None,
-        "derived" => SavedTrainingData.Derived,
-        "rows" => SavedTrainingData.Rows,
-        _ => throw field.Invalid("none, derived or rows"),
-    };
+        root.CheckObject(TrainingDataField, ContentField);
+        var field = root.Required(TrainingDataField);
+        return field.Text() switch
+        {
+            "none" => SavedTrainingData.None,
+            "derived" => SavedTrainingData.Derived,
+            "rows" => SavedTrainingData.Rows,
+            _ => throw field.Invalid("none, derived or rows"),
+        };
+    }
 
     private static void CheckReferences(SavedField content, HashSet<string> unused)
     {

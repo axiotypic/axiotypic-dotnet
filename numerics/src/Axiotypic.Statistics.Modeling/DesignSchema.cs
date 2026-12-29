@@ -12,6 +12,11 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Immutable encoding rules learned on the training observations.</summary>
+/// <remarks>
+/// A training design fixes the column order, numeric centers and divisors, category levels and coding.
+/// Use this same schema to transform new observations and bind coefficients. Learning a new schema on
+/// the prediction rows could give the same column names different meanings.
+/// </remarks>
 public sealed class DesignSchema
 {
     private readonly DesignInput[] _inputs;
@@ -127,6 +132,9 @@ public sealed class DesignSchema
     }
 
     /// <summary>Copies a finite coefficient vector in the column order of this schema.</summary>
+    /// <remarks>Binding associates supplied numbers with columns. It does not estimate them from data.</remarks>
+    /// <exception cref="ArgumentException">The number of values differs from <see cref="ColumnCount"/>
+    /// or a value is NaN or infinite.</exception>
     public CoefficientVector BindCoefficients(ReadOnlySpan<double> values) => new(this, values);
 
     internal DesignSchema Without(Term term, out int[] retained)
@@ -174,6 +182,8 @@ public sealed class DesignSchema
     }
 
     /// <summary>Looks up a main effect by its literal input name.</summary>
+    /// <remarks>Use <see cref="Interaction"/> for a product. An input name can itself contain a colon.</remarks>
+    /// <exception cref="ArgumentException">There is no main effect with that name.</exception>
     public Term Term(string name) =>
         Terms.FirstOrDefault(term => term.Inputs.Count == 1 && term.Name == name)
             ?? throw new ArgumentException($"Unknown main effect '{MessageText.Describe(name)}'.", nameof(name));
@@ -187,6 +197,10 @@ public sealed class DesignSchema
                 $"Unknown interaction between '{MessageText.Describe(left)}' and '{MessageText.Describe(right)}'.");
 
     /// <summary>Creates an intercept-only prediction design.</summary>
+    /// <param name="rowCount">Number of predictions to make.</param>
+    /// <returns>One column of ones with the requested number of rows.</returns>
+    /// <exception cref="InvalidOperationException">The design requires predictors.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The row count is zero or negative.</exception>
     public DesignMatrix Transform(int rowCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowCount);
@@ -199,14 +213,53 @@ public sealed class DesignSchema
     }
 
     /// <summary>Applies the training transformations to the required frame columns.</summary>
+    /// <param name="data">New observations. Each required predictor must occur once with its original name
+    /// and element type. Order is immaterial. Extra columns are ignored.</param>
+    /// <returns>Rows in frame order with the training column order. A missing input gives NaN in its
+    /// encoded columns and products. The result records the source in <see cref="DesignMatrix.Missing"/>.</returns>
+    /// <exception cref="ArgumentException">A required series is absent, ambiguous or incompatible, a key is
+    /// unknown, or the row count is invalid.</exception>
+    /// <exception cref="InvalidOperationException">The design has only an intercept. Use <see cref="Transform(int)"/>.</exception>
+    /// <exception cref="OverflowException">An encoded value or product overflowed.</exception>
+    /// <example>
+    /// Age 13 is three years above the training mean of 10. The one new row keeps that center.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var age = Series.Create([8d, 10, 12], name: "age");
+    /// var training = new DesignMatrixBuilder().Intercept().Continuous(age, Center.Mean).Build();
+    /// DataFrame next = [Series.Create([13d], name: "age")];
+    /// var rows = training.Schema.Transform(next);
+    /// double centered = rows[0, 1]; // 3
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let age = Series.Create([| 8.; 10.; 12. |], name = "age")
+    /// let training = DesignMatrixBuilder().Intercept().Continuous(age, Center.Mean).Build()
+    /// let next = DataFrame()
+    /// next.Add(Series.Create([| 13. |], name = "age"))
+    /// let rows = training.Schema.Transform next
+    /// let centered = rows[0, 1] // 3
+    /// </code>
+    /// </example>
     public DesignMatrix Transform(IReadOnlyDataFrame data)
     {
         var values = Read(data);
         return Create(values[0].Length, values);
     }
 
-    /// <summary>Writes the design to a non-broadcast observation by coefficient destination.</summary>
-    /// <remarks>If a value overflows, the destination may be partly written.</remarks>
+    /// <summary>Writes the encoded rows into a two-dimensional buffer supplied by the caller.</summary>
+    /// <remarks>
+    /// <para>
+    /// The destination needs one row per observation and one column per coefficient, with separate
+    /// storage for each entry. Padding between rows is allowed. Use the same inputs as for
+    /// <see cref="Transform(IReadOnlyDataFrame)"/>.
+    /// </para>
+    /// If a value overflows, the destination may be partly written.
+    /// </remarks>
     public void TransformInto(IReadOnlyDataFrame data, TensorSpan<double> destination)
     {
         var values = Read(data);

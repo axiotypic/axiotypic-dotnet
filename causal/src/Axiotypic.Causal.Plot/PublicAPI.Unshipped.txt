@@ -10,16 +10,22 @@ Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.Modeling.ModelCheck!
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.OpenTrail! trail) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Intervene(Axiotypic.Causal.DagVariable! treatment, double value) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
+Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
 Axiotypic.Causal.Plot.DagDiagram.WithLabel(Axiotypic.Causal.DagVariable! variable, string! label) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.WithLayout(Axiotypic.Causal.Plot.DagLayout! layout) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.WithMaximumLabelWidth(double width) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagLayout
 Axiotypic.Causal.Plot.DagLayout.Pin(Axiotypic.Causal.DagVariable! variable, double x, double y) -> Axiotypic.Causal.Plot.DagLayout!
+Axiotypic.Causal.Plot.DagLayout.WithDirection(Axiotypic.Causal.Plot.DiagramDirection direction) -> Axiotypic.Causal.Plot.DagLayout!
 Axiotypic.Causal.Plot.DagLayout.WithPositions(System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Drawing.PointD>! positions) -> Axiotypic.Causal.Plot.DagLayout!
 Axiotypic.Causal.Plot.DiagramArrow
 Axiotypic.Causal.Plot.DiagramArrow.From.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Plot.DiagramArrow.IsHighlighted.get -> bool
 Axiotypic.Causal.Plot.DiagramArrow.Points.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Drawing.PointD>
 Axiotypic.Causal.Plot.DiagramArrow.To.get -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.Plot.DiagramDirection
+Axiotypic.Causal.Plot.DiagramDirection.LeftToRight = 1 -> Axiotypic.Causal.Plot.DiagramDirection
+Axiotypic.Causal.Plot.DiagramDirection.TopToBottom = 0 -> Axiotypic.Causal.Plot.DiagramDirection
 Axiotypic.Causal.Plot.DiagramLayout
 Axiotypic.Causal.Plot.DiagramLayout.Arrows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.Plot.DiagramArrow!>
 Axiotypic.Causal.Plot.DiagramLayout.Caption.get -> string?

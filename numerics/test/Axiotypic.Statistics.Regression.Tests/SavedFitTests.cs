@@ -93,6 +93,24 @@ public sealed class SavedFitTests
         Assert.Equal((12, 1, 4), (fit.OverallTest!.Value.Statistic, fit.OverallTest.Value.NumeratorDegreesOfFreedom, fit.OverallTest.Value.DenominatorDegreesOfFreedom));
     }
 
+    [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        // Only a Gaussian mixed fit keeps values from its rows.
+        Check(1, SavedTrainingData.None, File.ReadAllBytes(Path.Combine("SavedFits", "gaussian.v1.fit")));
+        Check(2, SavedTrainingData.Derived, File.ReadAllBytes(Path.Combine("SavedFits", "mixed.v2.fit")));
+        Check(3, SavedTrainingData.None, File.ReadAllBytes(Path.Combine("SavedFits", "counts.v3.fit")));
+        Check(4, SavedTrainingData.None, Save(FitExamples.All["poisson"]()));
+
+        static void Check(int version, SavedTrainingData trainingData, byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            var info = SavedFileInfo.Read(stream);
+            Assert.Equal(("axiotypic.regression-fit", version, trainingData, bytes.Length),
+                (info.Format, info.Version, info.TrainingData, info.Length));
+        }
+    }
+
     // The library wrote these files while version 1 was the newest. Every later version of the library must read them.
     [Fact]
     public void FilesOfVersionOneStillLoad()
@@ -346,8 +364,8 @@ public sealed class SavedFitTests
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.regression-fit", "axiotypic.pipeline")]
     [InlineData("UnknownFormat", "axiotypic.design-schema", "axiotypic.regression-fit")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":4,\"family\"")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":4,\"later\":0,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":5,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":5,\"later\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"intercept\"", "\"version\":2,\"intercept\"")]
     [InlineData("InvalidValue", "\"version\":1,\"family\"", "\"version\":\"1\",\"family\"")]
@@ -699,7 +717,7 @@ public sealed class SavedFitTests
         Assert.Throws<ArgumentNullException>(() => GeneralizedLinearModel.Load<RegressionFit>(null!));
     }
 
-    private static string Newest(string content) => Replace(content, "\"version\":1,\"family\"", "\"version\":3,\"family\"");
+    private static string Newest(string content) => Replace(content, "\"version\":1,\"family\"", "\"version\":4,\"family\"");
 
     private static DesignMatrix Rows(RegressionFit fit, double x) =>
         fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([x], name: "x")]));

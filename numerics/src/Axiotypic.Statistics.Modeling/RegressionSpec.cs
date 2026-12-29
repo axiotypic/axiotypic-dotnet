@@ -8,9 +8,21 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A population design, response, link, optional offset and varying coefficients.</summary>
+/// <remarks>
+/// The design describes the predictors, the response holds the observations, and the link relates
+/// their mean to the linear predictor. A specification defines a model before fitting. To explore
+/// a choice of coefficients, bind them with <see cref="DesignSchema.BindCoefficients"/>. Use a
+/// regression or Bayesian fitting method to learn coefficients from observations.
+/// </remarks>
 public sealed class RegressionSpec
 {
     /// <summary>Binds observations to their design, compatible link and optional offset.</summary>
+    /// <param name="design">One row per observation, with predictors in coefficient order.</param>
+    /// <param name="response">Outcomes in the same order as the design rows.</param>
+    /// <param name="link">Identity for Gaussian, logit for binomial or log for Poisson observations.</param>
+    /// <param name="offset">A known contribution per row, or null for none. Log exposure requires a Poisson model.</param>
+    /// <exception cref="ArgumentException">The link or exposure is incompatible, row counts differ
+    /// or the same name identifies conflicting inputs.</exception>
     public RegressionSpec(DesignMatrix design, Response response, Link link, Offset? offset = null)
         : this(design, response, link, offset, null, null)
     {
@@ -128,6 +140,28 @@ public sealed class RegressionSpec
     public IReadOnlyList<VaryingBlock> Varying { get; }
 
     /// <summary>Adds one block of group-specific deviations without changing the population design.</summary>
+    /// <param name="groups">One key per observation. Rows with the same key share deviations.</param>
+    /// <param name="design">Local intercept or continuous main effects in the same observation order.</param>
+    /// <param name="covariance">Whether the deviations in this block can be correlated.</param>
+    /// <returns>A new specification with the additional block.</returns>
+    /// <exception cref="ArgumentException">Rows, names, group assignments or transformations conflict,
+    /// a local term is unsupported, or the same group effect already exists.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The covariance choice is unknown.</exception>
+    /// <example>
+    /// Each school has a deviation from the shared intercept. Pupils in the same school share that
+    /// deviation. A mixed-model solver can estimate how much these intercepts vary.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var school = Series.Create(["A", "A", "B", "B"], name: "school");
+    /// var groups = GroupIndex.Create(school, ["A", "B"]);
+    /// var ones = new DesignMatrixBuilder(4).Intercept().Build();
+    /// var scores = Response.Gaussian([2d, 4, 5, 7]);
+    /// var shared = new RegressionSpec(ones, scores, Link.Identity);
+    /// var mixed = shared.WithVarying(groups, ones);
+    /// </code>
+    /// </example>
     public RegressionSpec WithVarying(GroupIndex groups, DesignMatrix design,
         Covariance covariance = Covariance.Unstructured)
     {
@@ -159,6 +193,11 @@ public sealed class RegressionSpec
     public IReadOnlyList<int> FullColumnIndices { get; }
 
     /// <summary>Evaluates Xβ plus the original offset for each training row, before applying the inverse link.</summary>
+    /// <remarks>
+    /// For each row, multiply each design entry by the matching coefficient and add the products.
+    /// The offset, if any, is then added once. For a binomial model this gives log odds. To get
+    /// probabilities, use <see cref="PredictMean(CoefficientVector)"/>.
+    /// </remarks>
     /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
     /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
     /// <exception cref="OverflowException">The predictor overflows for a row with complete inputs.</exception>
@@ -182,9 +221,40 @@ public sealed class RegressionSpec
     public double InverseLink(double linearPredictor) => Mean(Link, linearPredictor);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on the training rows with their original offsets.</summary>
+    /// <remarks>
+    /// A Gaussian model gives expected measurements. A binomial model gives probabilities, so multiply
+    /// by each row's trial count to get expected successes. Poisson predictions are expected counts
+    /// and already include any exposure.
+    /// </remarks>
     /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
     /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
     /// <exception cref="OverflowException">The predictor or the expected count overflows for a row with complete inputs.</exception>
+    /// <example>
+    /// Log odds of zero correspond to a probability of one half. With ten trials that is five expected
+    /// successes, even if the observed number differs.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var ones = new DesignMatrixBuilder(2).Intercept().Build();
+    /// var counts = Response.Binomial([4, 6], 10);
+    /// var spec = new RegressionSpec(ones, counts, Link.Logit);
+    /// var beta = ones.Schema.BindCoefficients([0]);
+    /// double probability = spec.PredictMean(beta)[0]; // 0.5
+    /// double expected = counts.Trials[0] * probability; // 5
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let ones = DesignMatrixBuilder(2).Intercept().Build()
+    /// let counts = Response.Binomial(ReadOnlySpan [| 4; 6 |], 10)
+    /// let spec = RegressionSpec(ones, counts, Link.Logit)
+    /// let beta = ones.Schema.BindCoefficients(ReadOnlySpan [| 0. |])
+    /// let probability = spec.PredictMean(beta)[0] // 0.5
+    /// let expected = float counts.Trials[0] * probability // 5
+    /// </code>
+    /// </example>
     public double[] PredictMean(CoefficientVector coefficients) => PredictMean(Design, coefficients, Offset);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on new rows. Supply new offsets when the model uses them.</summary>
@@ -308,6 +378,11 @@ public sealed class RegressionSpec
     /// The design, response, trial counts and offsets follow the same zero-based indices. The original
     /// levels, coding, centers, scales and column indices remain fixed across resamples.
     /// </remarks>
+    /// <param name="indices">Nonempty sequence of zero-based positions. For example, [2, 0, 2] takes
+    /// the third row twice, with the first row in between.</param>
+    /// <exception cref="InvalidOperationException">Any input in the source specification is missing,
+    /// even in a row that you intend to leave out.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The selection is empty or a position is outside the data.</exception>
     public RegressionSpec SelectRows(ReadOnlySpan<int> indices)
     {
         if (Missing.Count != 0)
@@ -343,6 +418,8 @@ public sealed class RegressionSpec
 
     /// <summary>Replaces the outcome of a complete specification while retaining the fixed design and offsets.</summary>
     /// <remarks>Preserves original column indices across reductions. The replacement must use the same family.</remarks>
+    /// <exception cref="InvalidOperationException">The original specification has missing inputs.</exception>
+    /// <exception cref="ArgumentException">The new response has a different family or row count, or a name conflicts.</exception>
     public RegressionSpec WithResponse(Response response) => WithResponse(response, Offset);
 
     /// <summary>Replaces the outcome and the offsets.</summary>
@@ -363,7 +440,33 @@ public sealed class RegressionSpec
             CopyBlocks().ToImmutableArray());
     }
 
-    /// <summary>Projects out a term, retaining the training transforms and the remaining columns in order.</summary>
+    /// <summary>Removes a population term and its columns, preserving the other columns in their original order.</summary>
+    /// <remarks>
+    /// Use this to specify a smaller, nested model for comparison. Remove interactions before removing
+    /// a main effect they use. The new specification retains the original response, offsets and list of
+    /// missing inputs so the two models refer to the same observations. For a further reduction, look
+    /// up the next term on the new schema.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The term belongs to another schema, is the only remaining
+    /// term or is required by a retained interaction.</exception>
+    /// <example>
+    /// Removing the interaction leaves both main effects. The smaller model has a shared slope
+    /// for the two groups.
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let x = Series.Create([| 0.; 1.; 0.; 1. |], name = "x")
+    /// let levels = CategorySet&lt;string&gt;([| "A"; "B" |])
+    /// let group = Series.Create([| "A"; "A"; "B"; "B" |], name = "group", categories = levels)
+    /// let y = Series.Create([| 1.; 2.; 3.; 5. |], name = "score")
+    /// let full = Gaussian(y).On(Intercept + Cross(x, group))
+    /// let interaction = full.Design.Schema.Interaction("x", "group")
+    /// let reduced = full.Without interaction
+    /// let columns = reduced.Design.ColumnCount // 3
+    /// </code>
+    /// </example>
     public RegressionSpec Without(Term term)
     {
         var schema = Design.Schema.Without(term, out var retained);

@@ -80,7 +80,9 @@ variances that each choice would leave.
 An input with the wrong shape, an entry that is not finite or a covariance that is not symmetric throws a
 `NumericsArgumentException`, which names the argument. Both triangles of a covariance must agree exactly. A missing
 reading is not a number to pass in. With `Linear`, leave out its entry of the observation and the offset, its row of
-the design, and its row and column of the error covariance.
+the design, and its row and column of the error covariance. For readings that arrive over time, the
+[Kalman filter](src/Axiotypic.Statistics.Forecasting/README.md#track-several-quantities-at-once) does this in each
+period.
 
 Other failures depend on the values, so they are a `Status`.
 
