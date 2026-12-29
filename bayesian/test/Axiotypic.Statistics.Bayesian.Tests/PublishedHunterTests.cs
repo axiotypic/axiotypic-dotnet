@@ -13,14 +13,29 @@ public sealed class PublishedHunterTests
     private static readonly string s_path = Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "hunters.csv");
 
     [Fact]
-    public void C45KeepsEveryHunterAndCentersAgeOncePerPerson()
+    public void C45KeepsEveryHunterIncludingThoseWithNoKills()
     {
         var hunters = ReadHunters();
         Assert.Equal(38, hunters.Length);
         Assert.Equal(1302, hunters.Sum(h => h.Trips));
         Assert.Equal(459, hunters.Sum(h => h.Fish));
         Assert.Equal(["19", "28", "32", "33", "34", "36"], hunters.Where(h => h.Fish == 0).Select(h => h.Name));
-        Assert.Equal(1408.3 / 38, CatchModel.MeanAge(hunters), 1e-12);
+    }
+
+    [Fact]
+    public void C45TheDesignCentersAgeOncePerPersonBeforeSquaring()
+    {
+        var hunters = ReadHunters();
+        const double mean = 1408.3 / 38;
+        Assert.Equal(mean, CatchModel.MeanAge(hunters), 1e-12);
+        var design = CatchModel.Rates(hunters).Design;
+        Assert.Equal(hunters.Length, design.RowCount);
+        for (var i = 0; i < hunters.Length; i++)
+        {
+            var decades = (hunters[i].Age - mean) / 10;
+            Assert.Equal(decades, design[i, 1], 1e-12);
+            Assert.Equal(decades * decades, design[i, 2], 1e-12);
+        }
     }
 
     [Fact]
@@ -30,6 +45,26 @@ public sealed class PublishedHunterTests
         var changed = csv.Replace("1,65.8,", "1,62.5,", StringComparison.Ordinal)
             .Replace("2,62.5,", "2,65.8,", StringComparison.Ordinal);
         Assert.Throws<InvalidDataException>(() => HunterData.Verify(changed));
+    }
+
+    [Fact]
+    public void C45BothFormsGiveTheSameDensityAfterRescalingTheEffects()
+    {
+        var spec = CatchModel.Rates(ReadHunters());
+        const double sd = 0.5;
+        double[] z = [.. Enumerable.Range(0, spec.Design.RowCount).Select(i => 0.05 * (i - 19))];
+        var centered = LogDensity(CenteredRates(spec), [.. z.Select(value => sd * value)]);
+        var noncentered = LogDensity(CatchModel.LogNormalRates(spec), z);
+
+        // Changing from effect to z multiplies the density by sd for each hunter.
+        Assert.Equal(z.Length * Math.Log(sd), noncentered - centered, 1e-10);
+
+        static double LogDensity(Model model, double[] effects)
+        {
+            // Both forms use the same coefficients in decades and the same log precision.
+            double[] position = [-1, 0.6, -0.3, Math.Log(1 / (sd * sd)), .. effects];
+            return model.Compile().Evaluate(position, new double[position.Length]);
+        }
     }
 
     [Theory]
