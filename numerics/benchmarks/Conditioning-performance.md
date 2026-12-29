@@ -3,8 +3,9 @@
 A weighted fit of a changing level runs the [local level filter](../src/Axiotypic.Statistics.Forecasting/LocalLevelForecaster.cs)
 once for each setting that it tries. Each reading after the first then calls the shared
 [Gaussian conditioning](../src/Axiotypic.Numerics/Conditioning/GaussianConditioning.cs) once. These measurements show
-what one call costs, how much of a fit it accounts for, and what a run with many settings needs. They are a baseline.
-They compare no change to the code.
+what one call costs, how much of a fit it accounts for, and what a run with many settings needs. They are a baseline
+for commit `bd21ecf`. Conditioning has changed since then, and the section on
+[the public types](#after-the-types-became-public) says which figures moved.
 
 - A call with one state took 4.2 µs and allocated 3,628 bytes. No stage accounts for most of it. The covariance and the
   residual with the mean took a little over a quarter each, and the log density 16%.
@@ -190,6 +191,27 @@ mixture keeps are a small part of either peak.
 | Other | 1.3% |
 
 The runtime samples about one object in every 100 KB, which gave 34,921 samples. The digits include those of the caller.
+
+## After the types became public
+
+[#1258](https://github.com/axiotypic/axiotypic-dotnet/pull/1258) made conditioning public after these measurements. It
+changed the result types and the checks of the inputs, and left the arithmetic alone. The benchmarks now call the public
+methods. They pass the same checks with the same limits.
+
+To see whether the figures still hold, the study ran in turn with the library of `bd21ecf` and that of `108ade2`, which
+is #1258, on the same machine. This was a short comparison and did not repeat every table.
+
+- **Allocations.** A full update allocates 8 bytes more with 1, 2, 4 or 12 states. A covariance-only update allocates 56
+  bytes more, because it now returns an object. For one state that is 3,636 and 2,015 bytes, or 0.2% and 2.9% more. A
+  weighted fit allocates 0.13% more, which is 416 MB for 60 months. 10,000 settings still round to 3.70 GB. In the table
+  of bytes by stage, "Residual and mean" falls by 48, because a covariance-only update now creates a result too.
+- **Times.** No change stood out from the noise. Each kind of case has one ratio of new to old time for each pair of
+  processes, averaged over its cases. The means of those ratios ran from 0.99 to 1.09, and single pairs from 0.96 to
+  1.18. The log density, whose code did not change, ran from 0.95 to 1.07. There were two or four pairs of each kind, so
+  this cannot rule out a slowdown of a few percent.
+- **Calls, collections and peak memory.** These did not change, apart from less than 1 MiB of peak memory.
+
+Use the code from after the change as the baseline for the next one, and measure it again on the same machine.
 
 ## Limits on what a change can save
 
