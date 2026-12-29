@@ -34,7 +34,7 @@
     ],
     "Axiotypic.Statistics.FSharp": ["Axiotypic.Statistics", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.Statistics.GaussianProcesses": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
-    "Axiotypic.Statistics.Modeling": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "Axiotypic.Statistics", "System.Numerics.Tensors"],
+    "Axiotypic.Statistics.Modeling": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.Numerics", "Axiotypic.Statistics", "System.Numerics.Tensors"],
     "Axiotypic.Statistics.Regression": [
       "Axiotypic.Content",
       "Axiotypic.DataFrames",

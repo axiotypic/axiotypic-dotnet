@@ -53,7 +53,8 @@ public static partial class DataFrameExtensions
 
     /// <summary>Copies matching rows in left order, then right order within each left row. Missing keys never match.</summary>
     /// <remarks>Keep the left key and omit the right key. Rename or drop any other overlapping columns first.
-    /// A left join keeps unmatched rows once. Each right column that needs a missing value must support NA or NaN.
+    /// A left join keeps unmatched rows once. Use <see cref="FrameColumnExtensions.AllowMissing"/> on right
+    /// columns that need a missing value and cannot store NA or NaN.
     /// The relationship applies to all present keys, including unmatched keys. The row limit applies before copying.</remarks>
     /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The kind or relationship is undefined or the limit is negative.</exception>
@@ -71,6 +72,33 @@ public static partial class DataFrameExtensions
     {
         ArgumentNullException.ThrowIfNull(leftKey);
         ArgumentNullException.ThrowIfNull(rightKey);
+        return left.JoinWithPositions(right, [(leftKey, rightKey)], kind, relationship, maxRows);
+    }
+
+    /// <summary>Copies matching rows in left order, then right order, using one or more pairs of key columns.</summary>
+    /// <remarks>Each pair must agree on type and comparison rules. Each column can occur once on its side.
+    /// A row with any missing key part never matches or counts as a duplicate. The relationship applies to
+    /// complete keys on both sides, even unmatched ones. The result keeps all left columns and omits all right keys.
+    /// A left join keeps each unmatched row once. Use <see cref="FrameColumnExtensions.AllowMissing"/> on right
+    /// columns that would otherwise have no way to represent a gap. Checks the row limit before copying.</remarks>
+    /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The kind or relationship is undefined or the limit is negative.</exception>
+    /// <exception cref="InvalidOperationException">The row count exceeds the limit or maximum array length.</exception>
+    public static ReadOnlyDataFrame Join(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
+        (ColumnRef Left, ColumnRef Right)[] keys, JoinKind kind, JoinRelationship relationship, int maxRows) =>
+        left.JoinWithPositions(right, keys, kind, relationship, maxRows).Frame;
+
+    /// <summary>Joins on one or more pairs and returns both source positions. A missing right position is -1.</summary>
+    /// <inheritdoc cref="Join(IReadOnlyDataFrame, IReadOnlyDataFrame, ValueTuple{ColumnRef, ColumnRef}[], JoinKind, JoinRelationship, int)"/>
+    public static FrameJoin JoinWithPositions(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
+        (ColumnRef Left, ColumnRef Right)[] keys, JoinKind kind, JoinRelationship relationship, int maxRows)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Length == 0)
+        {
+            throw new ArgumentException("Specify at least one pair of key columns.", nameof(keys));
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
         if (!Enum.IsDefined(kind))
         {
@@ -84,23 +112,45 @@ public static partial class DataFrameExtensions
 
         var a = NamedColumns(left, nameof(left));
         var b = NamedColumns(right, nameof(right));
-        var leftSeries = a.Typed(leftKey, nameof(left));
-        var rightSeries = b.Typed(rightKey, nameof(right));
-        var omit = b.Require(rightKey, nameof(right));
+        var used = new bool[a.Count];
+        var omit = new bool[b.Count];
+        var parts = new JoinKey[keys.Length];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var (leftKey, rightKey) = keys[i];
+            ArgumentNullException.ThrowIfNull(leftKey, nameof(keys));
+            ArgumentNullException.ThrowIfNull(rightKey, nameof(keys));
+            if (leftKey.ItemType != rightKey.ItemType)
+            {
+                throw new ArgumentException($"Key pair {i} must have the same element type on both sides.", nameof(keys));
+            }
+
+            int x = a.Require(leftKey, nameof(left));
+            int y = b.Require(rightKey, nameof(right));
+            if (used[x] || omit[y])
+            {
+                throw new ArgumentException($"Key pair {i} repeats a column on the same side.", nameof(keys));
+            }
+
+            used[x] = true;
+            omit[y] = true;
+            parts[i] = Series.OperationsFor(a[x].Series).BindJoinKey(a[x].Series, b[y].Series);
+        }
+
         for (int i = 0; i < b.Count; i++)
         {
-            if (i != omit && a.TryFind(b[i].Name!, out _))
+            if (!omit[i] && a.TryFind(b[i].Name!, out _))
             {
                 throw new ArgumentException($"Rename or drop overlapping column '{MessageText.Describe(b[i].Name)}' before joining.", nameof(right));
             }
         }
 
-        var (heads, next, total, gaps) = CountMatches(leftSeries, rightSeries, kind, relationship, maxRows);
+        var (heads, next, total, gaps) = JoinKey.Count(parts, a.RowCount, b.RowCount, kind, relationship, maxRows);
         if (gaps)
         {
             for (int i = 0; i < b.Count; i++)
             {
-                if (i != omit)
+                if (!omit[i])
                 {
                     Series.OperationsFor(b[i].Series).RequireMissing(b[i].Name!, nameof(right));
                 }
@@ -108,7 +158,7 @@ public static partial class DataFrameExtensions
         }
 
         var (leftRows, rightRows) = ExpandMatches(heads, next, total, kind);
-        var columns = new List<ReadOnlySeries>(checked(a.Count + b.Count - 1));
+        var columns = new List<ReadOnlySeries>(checked(a.Count + (b.Count - keys.Length)));
         for (int i = 0; i < a.Count; i++)
         {
             var series = a[i].Series;
@@ -117,7 +167,7 @@ public static partial class DataFrameExtensions
 
         for (int i = 0; i < b.Count; i++)
         {
-            if (i != omit)
+            if (!omit[i])
             {
                 var series = b[i].Series;
                 var operations = Series.OperationsFor(series);
@@ -146,23 +196,20 @@ public static partial class DataFrameExtensions
         return index;
     }
 
-    private static (int[] Heads, int[]? Next, int Total, bool Gaps) CountMatches<T>(
-        IReadOnlySeries<T> left, IReadOnlySeries<T> right, JoinKind kind, JoinRelationship relationship, int maxRows)
+    internal static JoinMatches CountMatches<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right,
+        JoinKind kind, JoinRelationship relationship, int maxRows,
+        IReadOnlyCategorySet<T>? a = null, IReadOnlyCategorySet<T>? b = null, string? leftName = null, string? rightName = null)
         where T : IEquatable<T>
     {
-        var a = FrameSeries<T>.Categories(left, nameof(left));
-        var b = FrameSeries<T>.Categories(right, nameof(right));
-        FrameSeries<T>.CheckMembership(a, b, right.Name!, nameof(left), nameof(right));
         var rules = FrameKeys.Rules(a, nameof(left));
         var first = FrameKeys.Positions(rules);
-        var rightValues = FrameSeries<T>.Values(right, nameof(right));
         bool uniqueRight = relationship is JoinRelationship.OneToOne or JoinRelationship.ManyToOne;
-        var next = uniqueRight ? null : new int[rightValues.Length];
-        var counts = uniqueRight ? null : new int[rightValues.Length];
+        var next = uniqueRight ? null : new int[right.Length];
+        var counts = uniqueRight ? null : new int[right.Length];
         // Prepend to each chain in reverse order. A lookup gives the first row and the whole match count.
-        for (int i = rightValues.Length - 1; i >= 0; i--)
+        for (int i = right.Length - 1; i >= 0; i--)
         {
-            var key = rightValues[i];
+            var key = right[i];
             if (CategorySet.IsMissing(key))
             {
                 continue;
@@ -173,7 +220,7 @@ public static partial class DataFrameExtensions
             {
                 if (!first.TryAdd(key, i))
                 {
-                    throw new ArgumentException($"Duplicate key in '{MessageText.Describe(right.Name)}' at rows {i} and {first[key]}.", nameof(right));
+                    throw Duplicate(rightName, i, first[key], nameof(right));
                 }
 
                 continue;
@@ -194,20 +241,19 @@ public static partial class DataFrameExtensions
         }
 
         var seen = relationship is JoinRelationship.OneToOne or JoinRelationship.OneToMany ? FrameKeys.Positions(rules) : null;
-        var leftValues = FrameSeries<T>.Values(left, nameof(left));
-        var heads = new int[leftValues.Length];
+        var heads = new int[left.Length];
         long total = 0;
         bool gaps = false;
-        for (int i = 0; i < leftValues.Length; i++)
+        for (int i = 0; i < left.Length; i++)
         {
-            var key = leftValues[i];
+            var key = left[i];
             int head = -1;
             if (!CategorySet.IsMissing(key))
             {
                 CheckCategory(a, key, i, nameof(left));
                 if (seen is not null && !seen.TryAdd(key, i))
                 {
-                    throw new ArgumentException($"Duplicate key in '{MessageText.Describe(left.Name)}' at rows {seen[key]} and {i}.", nameof(left));
+                    throw Duplicate(leftName, seen[key], i, nameof(left));
                 }
 
                 if (first.TryGetValue(key, out var match))
@@ -228,7 +274,13 @@ public static partial class DataFrameExtensions
             }
         }
 
-        return (heads, next, (int)total, gaps);
+        return new(heads, next, (int)total, gaps);
+    }
+
+    private static ArgumentException Duplicate(string? name, int first, int second, string parameterName)
+    {
+        var column = name is null ? "" : $" in '{MessageText.Describe(name)}'";
+        return new ArgumentException($"Duplicate key{column} at rows {first} and {second}.", parameterName);
     }
 
     private static (int[] Left, int[] Right) ExpandMatches(int[] heads, int[]? next, int total, JoinKind kind)
@@ -262,7 +314,7 @@ public static partial class DataFrameExtensions
         return (leftRows, rightRows);
     }
 
-    private static void CheckCategory<T>(IReadOnlyCategorySet<T>? categories, T key, int row, string parameterName)
+    internal static void CheckCategory<T>(IReadOnlyCategorySet<T>? categories, T key, int row, string parameterName)
         where T : IEquatable<T>
     {
         if (categories is { IsEmpty: false } && !categories.Contains(key))

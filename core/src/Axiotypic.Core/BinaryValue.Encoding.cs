@@ -21,7 +21,7 @@ public readonly partial record struct BinaryValue
 
     /// <inheritdoc />
     /// <remarks>
-    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// Use an empty format, <c>G</c> or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
     /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
@@ -40,15 +40,16 @@ public readonly partial record struct BinaryValue
         };
     }
 
+    // The case of a letter selects the encoding, so g is not accepted as another way to write G.
     private static BinaryStringEncoding ParseFormat(ReadOnlySpan<char> format)
     {
         return format switch
         {
-            "" or "B" => BinaryStringEncoding.Base64,
+            "" or "G" or "B" => BinaryStringEncoding.Base64,
             "b" => BinaryStringEncoding.Base62,
             "x" => BinaryStringEncoding.HexLower,
             "X" => BinaryStringEncoding.HexUpper,
-            _ => ThrowHelper.ThrowFormatException<BinaryStringEncoding>("Expected an empty format, B, b, x or X.")
+            _ => ThrowHelper.ThrowFormatException<BinaryStringEncoding>("Expected an empty format, G, B, b, x or X.")
         };
     }
 
@@ -62,7 +63,7 @@ public readonly partial record struct BinaryValue
 
     /// <inheritdoc />
     /// <remarks>
-    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// Use an empty format, <c>G</c> or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
     /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
@@ -96,7 +97,7 @@ public readonly partial record struct BinaryValue
 
     /// <inheritdoc />
     /// <remarks>
-    /// Use an empty format or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
+    /// Use an empty format, <c>G</c> or <c>B</c> for Base64, <c>b</c> for Base62, <c>x</c> for lowercase
     /// hexadecimal or <c>X</c> for uppercase hexadecimal.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
