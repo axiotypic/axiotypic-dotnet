@@ -151,6 +151,16 @@ require
      && byAgeAndGroup.RightOnly.Count = 0)
     "Each age and group in the subset must identify one row."
 
+let pairs = selected.SelectColumns(groupColumn, ageColumn)
+let full =
+    pairs.SliceRows(0, 2)
+    |> Frame.joinOnWithPositions JoinKind.Full JoinRelationship.OneToOne 3 keys (pairs.SliceRows(1, 2))
+require
+    (Seq.toList full.LeftRows = [ 0; 1; -1 ]
+     && Seq.toList full.RightRows = [ -1; 0; 1 ]
+     && Seq.toList (full.Frame.Column(ageColumn)) = [ 8.; 10.; 12. ])
+    "A full join must retain all three ages and both sets of positions."
+
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
 |> checkAdditive "additive frame formula"

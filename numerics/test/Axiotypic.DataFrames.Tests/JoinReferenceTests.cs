@@ -35,6 +35,7 @@ public sealed class JoinReferenceTests
     [Theory]
     [InlineData(JoinKind.Inner, 1)]
     [InlineData(JoinKind.Left, 0)]
+    [InlineData(JoinKind.Full, 0)]
     public void TheLimitStopsTheJoinBeforeALaterDuplicate(JoinKind kind, int firstExcessRow)
     {
         var id = Col.Named<int>("id");
@@ -49,6 +50,7 @@ public sealed class JoinReferenceTests
     [Theory]
     [InlineData(JoinKind.Inner)]
     [InlineData(JoinKind.Left)]
+    [InlineData(JoinKind.Full)]
     public void JoinsAgreeWithComparingEveryPairOfRows(JoinKind kind)
     {
         var key = Col.Named<double>("key");
@@ -81,7 +83,7 @@ public sealed class JoinReferenceTests
                     var joined = left.JoinWithPositions(right, key, key, kind, relationship, maxRows: expected.Count);
                     Assert.Equal(expected.Select(p => p.Left), joined.LeftRows);
                     Assert.Equal(expected.Select(p => p.Right), joined.RightRows);
-                    Assert.Equal(expected.Select(p => a.Keys[p.Left]), joined.Frame.Column(key).ToArray());
+                    Assert.Equal(expected.Select(p => p.Left < 0 ? b.Keys[p.Right] : a.Keys[p.Left]), joined.Frame.Column(key).ToArray());
                     Assert.Equal(expected.Select(p => p.Right < 0 ? double.NaN : p.Right), joined.Frame.Column<double>("row").ToArray());
                     accepted++;
                 }
@@ -164,9 +166,20 @@ public sealed class JoinReferenceTests
                 }
             }
 
-            if (pairs.Count == before && kind == JoinKind.Left)
+            if (pairs.Count == before && kind is JoinKind.Left or JoinKind.Full)
             {
                 pairs.Add((i, -1));
+            }
+        }
+
+        if (kind == JoinKind.Full)
+        {
+            for (int j = 0; j < right.Length; j++)
+            {
+                if (!left.Any(key => key == right[j]))
+                {
+                    pairs.Add((-1, j));
+                }
             }
         }
 

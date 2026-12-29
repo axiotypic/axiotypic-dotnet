@@ -34,7 +34,7 @@ internal abstract class FrameSeries
 
     internal abstract void RequireMissing(string name, string parameterName);
 
-    internal abstract ReadOnlySeries CopyWithGaps(IReadOnlySeries source, ReadOnlySpan<int> positions);
+    internal abstract ReadOnlySeries CopyWithGaps(IReadOnlySeries source, ReadOnlySpan<int> positions, string parameterName);
 }
 
 internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : IEquatable<T>

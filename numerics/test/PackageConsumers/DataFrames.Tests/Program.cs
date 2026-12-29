@@ -40,4 +40,11 @@ if (both.PairCount != 2 || both.LeftOnly.Indices is not [1] || both.RightOnly.In
     throw new InvalidOperationException("The missing follow-up must leave the middle row unmatched on both sides.");
 }
 
+var full = frame.JoinWithPositions(copy, [(visit, visit), (followUp, followUp)], JoinKind.Full, JoinRelationship.OneToOne, 4);
+if (full.LeftRows is not [0, 1, 2, -1] || full.RightRows is not [0, -1, 2, 1]
+    || full.Frame.Column(visit)[3] != leapDay || !full.Frame.Column(followUp)[3].IsNa)
+{
+    throw new InvalidOperationException("Both incomplete date keys must survive the full join.");
+}
+
 Console.WriteLine(json);

@@ -82,9 +82,10 @@ public static partial class DataFrameExtensions
     }
 
     /// <summary>Copies matching rows in left order, then right order within each left row. Missing keys never match.</summary>
-    /// <remarks>Keep the left key and omit the right key. Rename or drop any other overlapping columns first.
-    /// A left join keeps unmatched rows once. Use <see cref="FrameColumnExtensions.AllowMissing"/> on right
-    /// columns that need a missing value and cannot store NA or NaN.
+    /// <remarks>Keep the left key name. Rename or drop any other overlapping columns first.
+    /// Left and full joins keep unmatched left rows once. A full join then copies unmatched right rows in
+    /// input order, taking their keys from the right. In that case key metadata must agree as for <see cref="AppendRows"/>.
+    /// Use <see cref="FrameColumnExtensions.AllowMissing"/> on non-key columns that need a gap and cannot store NA or NaN.
     /// The relationship applies to all present keys, including unmatched keys. The row limit applies before copying.</remarks>
     /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The kind or relationship is undefined or the limit is negative.</exception>
@@ -94,7 +95,7 @@ public static partial class DataFrameExtensions
         where T : IEquatable<T> =>
         left.JoinWithPositions(right, leftKey, rightKey, kind, relationship, maxRows).Frame;
 
-    /// <summary>Joins two frames and returns both source positions for each output row. A missing right position is -1.</summary>
+    /// <summary>Joins two frames and returns both source positions for each output row. An absent side has position -1.</summary>
     /// <inheritdoc cref="Join{T}"/>
     public static FrameJoin JoinWithPositions<T>(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
         ColumnRef<T> leftKey, ColumnRef<T> rightKey, JoinKind kind, JoinRelationship relationship, int maxRows)
@@ -109,8 +110,10 @@ public static partial class DataFrameExtensions
     /// <remarks>Each pair must agree on type and comparison rules. Each column can occur once on its side.
     /// A row with any missing key part never matches or counts as a duplicate. The relationship applies to
     /// complete keys on both sides, even unmatched ones. The result keeps all left columns and omits all right keys.
-    /// A left join keeps each unmatched row once. Use <see cref="FrameColumnExtensions.AllowMissing"/> on right
-    /// columns that would otherwise have no way to represent a gap. Checks the row limit before copying.</remarks>
+    /// Left and full joins keep each unmatched left row once. A full join then appends unmatched right rows in
+    /// input order. It copies their key parts into the left key columns and requires each pair to agree on
+    /// metadata as for <see cref="AppendRows"/> when it does so. Use <see cref="FrameColumnExtensions.AllowMissing"/>
+    /// on non-key columns that cannot store a gap. Checks the row limit before copying.</remarks>
     /// <exception cref="ArgumentException">A key, comparison, name, relationship or missing representation is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The kind or relationship is undefined or the limit is negative.</exception>
     /// <exception cref="InvalidOperationException">The row count exceeds the limit or maximum array length.</exception>
@@ -118,7 +121,7 @@ public static partial class DataFrameExtensions
         (ColumnRef Left, ColumnRef Right)[] keys, JoinKind kind, JoinRelationship relationship, int maxRows) =>
         left.JoinWithPositions(right, keys, kind, relationship, maxRows).Frame;
 
-    /// <summary>Joins on one or more pairs and returns both source positions. A missing right position is -1.</summary>
+    /// <summary>Joins on one or more pairs and returns both source positions. An absent side has position -1.</summary>
     /// <inheritdoc cref="Join(IReadOnlyDataFrame, IReadOnlyDataFrame, ValueTuple{ColumnRef, ColumnRef}[], JoinKind, JoinRelationship, int)"/>
     public static FrameJoin JoinWithPositions(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
         (ColumnRef Left, ColumnRef Right)[] keys, JoinKind kind, JoinRelationship relationship, int maxRows)
@@ -145,8 +148,29 @@ public static partial class DataFrameExtensions
 
         var limit = new JoinRowLimit(kind, Math.Min(maxRows, Array.MaxLength));
         var matches = bound.Match(limit);
-        bool gaps = kind == JoinKind.Left && matches.UnmatchedLeftCount > 0;
-        if (gaps)
+        var matchedRight = kind == JoinKind.Full ? matches.MatchedRight(b.RowCount) : null;
+        int rightOnly = matchedRight.AsSpan().Count(false);
+        long total = checked(limit.RowCount(matches.PairCount, matches.UnmatchedLeftCount) + rightOnly);
+        if (total > limit.MaxRows)
+        {
+            throw new InvalidOperationException($"Join would exceed {limit.MaxRows} rows with {rightOnly} unmatched right rows.");
+        }
+
+        bool leftGaps = rightOnly > 0;
+        bool rightGaps = kind != JoinKind.Inner && matches.UnmatchedLeftCount > 0;
+        if (leftGaps)
+        {
+            bound.CheckKeyMetadata();
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (bound.LeftKeys[i] is null)
+                {
+                    Series.OperationsFor(a[i].Series).RequireMissing(a[i].Name!, nameof(left));
+                }
+            }
+        }
+
+        if (rightGaps)
         {
             for (int i = 0; i < b.Count; i++)
             {
@@ -157,13 +181,21 @@ public static partial class DataFrameExtensions
             }
         }
 
-        int total = checked((int)limit.RowCount(matches.PairCount, matches.UnmatchedLeftCount));
-        var (leftRows, rightRows) = ExpandMatches(matches.Heads, matches.Next, total, kind);
+        var (leftRows, rightRows) = ExpandMatches(matches, checked((int)total), kind, matchedRight);
         var columns = new List<ReadOnlySeries>(checked(a.Count + (b.Count - keys.Length)));
         for (int i = 0; i < a.Count; i++)
         {
             var series = a[i].Series;
-            columns.Add(Series.OperationsFor(series).Copy(series, leftRows, snapshot: false, nameof(left)));
+            if (leftGaps && bound.LeftKeys[i] is { } key)
+            {
+                columns.Add(key.Copy(leftRows, rightRows));
+                continue;
+            }
+
+            var operations = Series.OperationsFor(series);
+            columns.Add(leftGaps
+                ? operations.CopyWithGaps(series, leftRows, nameof(left))
+                : operations.Copy(series, leftRows, snapshot: false, nameof(left)));
         }
 
         for (int i = 0; i < b.Count; i++)
@@ -172,8 +204,8 @@ public static partial class DataFrameExtensions
             {
                 var series = b[i].Series;
                 var operations = Series.OperationsFor(series);
-                columns.Add(gaps
-                    ? operations.CopyWithGaps(series, rightRows)
+                columns.Add(rightGaps
+                    ? operations.CopyWithGaps(series, rightRows, nameof(right))
                     : operations.Copy(series, rightRows, snapshot: false, nameof(right)));
             }
         }
@@ -206,10 +238,13 @@ public static partial class DataFrameExtensions
         return index;
     }
 
-    private static (int[] Left, int[] Right) ExpandMatches(int[] heads, int[]? next, int total, JoinKind kind)
+    private static (int[] Left, int[] Right) ExpandMatches(JoinMatches matches, int total, JoinKind kind,
+        ReadOnlySpan<bool> matchedRight)
     {
-        // A left join keeps every row. If the count did not grow, each head is already the right position.
-        if (kind == JoinKind.Left && total == heads.Length)
+        var heads = matches.Heads;
+        var next = matches.Next;
+        // Left and full joins keep every left row. If the count did not grow, the heads are the right positions.
+        if (kind != JoinKind.Inner && total == heads.Length)
         {
             return (Enumerable.Range(0, total).ToArray(), heads);
         }
@@ -232,6 +267,15 @@ public static partial class DataFrameExtensions
                 row = row < 0 || next is null ? -1 : next[row];
             }
             while (row >= 0);
+        }
+
+        for (int i = 0; i < matchedRight.Length; i++)
+        {
+            if (!matchedRight[i])
+            {
+                leftRows[output] = -1;
+                rightRows[output++] = i;
+            }
         }
 
         return (leftRows, rightRows);
