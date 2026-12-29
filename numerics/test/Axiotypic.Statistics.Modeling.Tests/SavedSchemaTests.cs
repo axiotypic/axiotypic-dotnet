@@ -60,6 +60,16 @@ public sealed class SavedSchemaTests
         Assert.Equal([1, -1, 0, 0, -0.0, -0.0], design.RowSpan(1).ToArray());
     }
 
+    [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var bytes = Wrap(VersionOne);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.design-schema", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
     public static TheoryData<string> Examples => [.. ExampleSchemas.Keys];
 
     [Theory]

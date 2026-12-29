@@ -180,6 +180,17 @@ public sealed class SavedPosteriorTests
             Assert.True(parameter.Remove("lower") && parameter.Remove("upper"));
         }));
 
+    [Theory]
+    [InlineData(1, "posterior-v1.axiotypic")]
+    [InlineData(2, "posterior-v2.axiotypic")]
+    public void TheStartOfAFileSaysWhatItHolds(int version, string name)
+    {
+        using var file = File.OpenRead(Path.Combine("Fixtures", name));
+        var info = SavedFileInfo.Read(file);
+        Assert.Equal(("axiotypic.posterior", version, SavedTrainingData.None, file.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
     // The library wrote each file while its version was the newest. Every later version of the library must read them.
     [Theory]
     [InlineData(1, "posterior-v1.axiotypic", "beta", "school.slope2.effect")]
