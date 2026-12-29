@@ -8,7 +8,7 @@ using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Observations.Benchmarks;
 
-/// <summary>Measures projection of a complete column and a batch with one missing result in sixteen.</summary>
+/// <summary>Measures projection and complete-case selection with one missing result in sixteen.</summary>
 [MemoryDiagnoser]
 public class ProjectionBenchmarks
 {
@@ -16,6 +16,7 @@ public class ProjectionBenchmarks
         MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 240));
     private readonly decimal[] values = new decimal[1024];
     private ObservationBatch<decimal> batch = null!;
+    private ColumnProjection[] columns = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -31,6 +32,7 @@ public class ProjectionBenchmarks
         }
 
         batch = ObservationBatch.Create(duration, rows);
+        columns = [Omit(), Approximate()];
     }
 
     [Benchmark]
@@ -43,5 +45,8 @@ public class ProjectionBenchmarks
     public ColumnProjection<decimal> Preserve() => MeasuredColumn.Project(batch, "time", MissingPolicy.Preserve);
 
     [Benchmark]
-    public ColumnProjection<double> Approximate() => MeasuredColumn.ProjectDouble(batch, "time", MissingPolicy.Omit);
+    public ColumnProjection<double> Approximate() => MeasuredColumn.ProjectDouble(batch, "estimate", MissingPolicy.Omit);
+
+    [Benchmark]
+    public MeasuredFrame CompleteCases() => MeasuredFrame.CreateCompleteCases(columns);
 }

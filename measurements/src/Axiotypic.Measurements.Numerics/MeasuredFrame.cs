@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
 using Axiotypic.DataFrames;
 
 namespace Axiotypic.Measurements.Numerics;
@@ -32,17 +33,24 @@ public sealed class MeasuredFrame
     public static MeasuredFrame CreateCompleteCases(params ColumnProjection[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        if (columns.Length == 0) return Create();
+        if (columns.Length == 0) return FromSnapshot([]);
 
         ColumnProjection[] snapshot = [.. columns];
         int count = snapshot[0]?.SourceCount ?? 0;
-        var selected = new bool[count];
-        Array.Fill(selected, true);
+        Span<bool> selected = [];
         foreach (var column in snapshot)
         {
             if (column is null || column.SourceCount != count)
             {
                 throw new ArgumentException("Provide columns of the same source length.", nameof(columns));
+            }
+
+            // A complete set of inputs can reuse every series without visiting any row.
+            if (column.Exclusions.Count == 0 && column.MissingCount == 0) continue;
+            if (selected.IsEmpty)
+            {
+                selected = new bool[count];
+                selected.Fill(true);
             }
 
             foreach (var exclusion in column.Exclusions) selected[exclusion.SourceIndex] = false;
@@ -59,32 +67,37 @@ public sealed class MeasuredFrame
             if (!selected[i]) excluded.Add(new(i, ExclusionReason.NotSelected));
         }
 
-        var rows = new ProjectionRows(excluded, null, MissingPolicy.Reject, 0);
+        var rows = new ProjectionRows(count, excluded, null, MissingPolicy.Reject, 0);
         for (int i = 0; i < snapshot.Length; i++)
         {
             snapshot[i] = snapshot[i].SelectCompleteCases(selected, rows);
         }
 
-        return Create(snapshot);
+        return FromSnapshot(snapshot);
     }
 
     /// <summary>Combines projections of an already aligned source population.</summary>
     /// <remarks>Establish matching cases and attempts before projecting. Equal indices alone cannot establish identity.</remarks>
+    /// <exception cref="ArgumentNullException">The array is null.</exception>
     /// <exception cref="ArgumentException">A column is null, a name repeats or the row maps differ.</exception>
     public static MeasuredFrame Create(params ColumnProjection[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        var snapshot = (ColumnProjection[])columns.Clone();
+        return FromSnapshot([.. columns]);
+    }
+
+    private static MeasuredFrame FromSnapshot(ColumnProjection[] columns)
+    {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var series = new List<ReadOnlySeries>(columns.Length);
-        foreach (var column in snapshot)
+        foreach (var column in columns)
         {
             if (column is null)
             {
                 throw new ArgumentException("A projected column is missing.", nameof(columns));
             }
 
-            if (!column.HasSameRowsAs(snapshot[0]))
+            if (!column.HasSameRowsAs(columns[0]))
             {
                 throw new ArgumentException("Columns must select the same source rows in the same order.", nameof(columns));
             }
@@ -93,7 +106,7 @@ public sealed class MeasuredFrame
             if (column.Present is { } present) Add(present);
         }
 
-        return new MeasuredFrame(snapshot, ReadOnlyDataFrame.Create([.. series]));
+        return new MeasuredFrame(columns, new ReadOnlyDataFrame(ReadOnlyListCollection.CreateUnsafe(series)));
 
         void Add(ReadOnlySeries column)
         {

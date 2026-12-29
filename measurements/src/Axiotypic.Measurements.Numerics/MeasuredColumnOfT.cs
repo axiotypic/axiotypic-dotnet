@@ -9,7 +9,7 @@ namespace Axiotypic.Measurements.Numerics;
 public sealed class MeasuredColumn<T> : ColumnProjection<T> where T : notnull, IEquatable<T>
 {
     internal MeasuredColumn(VariableDefinition<T> definition, ReadOnlySeries<T> series)
-        : base(definition, series, new ProjectionRows([], null, MissingPolicy.Reject, 0), ProjectionPrecision.Exact) =>
+        : base(definition, series, new ProjectionRows(series.Length, [], null, MissingPolicy.Reject, 0), ProjectionPrecision.Exact) =>
         Definition = definition;
 
     /// <summary>The definition used to validate every value.</summary>

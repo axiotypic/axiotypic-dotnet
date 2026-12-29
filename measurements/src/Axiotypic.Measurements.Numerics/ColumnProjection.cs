@@ -10,7 +10,7 @@ namespace Axiotypic.Measurements.Numerics;
 /// <summary>Companion schema and row mapping for one projected variable.</summary>
 public abstract class ColumnProjection
 {
-    private readonly RowIndices indices;
+    private readonly ProjectionRows.RowIndices indices;
 
     internal ColumnProjection(IVariableDefinition definition, ReadOnlySeries output, ProjectionRows rows,
         ProjectionPrecision precision)
@@ -20,9 +20,8 @@ public abstract class ColumnProjection
         Precision = precision;
         MissingPolicy = rows.Policy;
         MissingCount = rows.MissingCount;
-        indices = new RowIndices(output.Length, rows.Exclusions);
-        // Projections can share the same exclusions. The list never changes after construction.
-        Exclusions = ReadOnlyListCollection.CreateUnsafe(rows.Exclusions);
+        indices = rows.Indices;
+        Exclusions = rows.Exclusions;
         if (rows.Present is not null)
         {
             Present = new ReadOnlySeries<bool>(rows.Present, output.Name + ".present");
@@ -59,8 +58,23 @@ public abstract class ColumnProjection
     internal bool HasSameRowsAs(ColumnProjection other) => SourceCount == other.SourceCount && indices.Match(other.indices);
 
     internal abstract ColumnProjection SelectCompleteCases(ReadOnlySpan<bool> selection, ProjectionRows rows);
+}
 
-    private sealed class RowIndices : IReadOnlyList<int>
+// Complete cases share one source map across all columns. Take ownership of the exclusions after selection.
+internal readonly struct ProjectionRows(int sourceCount, List<ProjectionExclusion> exclusions, bool[]? present,
+    MissingPolicy policy, int missingCount)
+{
+    public RowIndices Indices { get; } = new(sourceCount - exclusions.Count, exclusions);
+
+    public IReadOnlyList<ProjectionExclusion> Exclusions { get; } = ReadOnlyListCollection.CreateUnsafe(exclusions);
+
+    public bool[]? Present { get; } = present;
+
+    public MissingPolicy Policy { get; } = policy;
+
+    public int MissingCount { get; } = missingCount;
+
+    internal sealed class RowIndices : IReadOnlyList<int>
     {
         private readonly int[]? selected;
 
@@ -95,13 +109,11 @@ public abstract class ColumnProjection
             }
         }
 
-        public bool Match(RowIndices other) => Count == other.Count && selected.AsSpan().SequenceEqual(other.selected);
+        public bool Match(RowIndices other) => ReferenceEquals(this, other)
+            || (Count == other.Count && selected.AsSpan().SequenceEqual(other.selected));
 
         public IEnumerator<int> GetEnumerator() => (selected ?? Enumerable.Range(0, Count)).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }
-
-internal sealed record ProjectionRows(List<ProjectionExclusion> Exclusions, bool[]? Present,
-    MissingPolicy Policy, int MissingCount);
