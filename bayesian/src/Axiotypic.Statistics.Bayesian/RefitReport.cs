@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A LOO score before and after refitting, with every scheduled attempt in original score order.</summary>
-public sealed class RefitReport
+public sealed class RefitReport : IContentSource
 {
     internal RefitReport(PredictiveScore original, RefitAttempt[] attempts)
     {
@@ -26,4 +28,32 @@ public sealed class RefitReport
     public int Completed { get; }
     /// <summary>Gets whether every warned unit has a checked replacement.</summary>
     public bool IsComplete => Score.WarningCount == 0;
+
+    /// <summary>Describes the original and replacement scores of the warned units.</summary>
+    /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
+    /// <returns>The attempts, warnings about unresolved units and the revised total, which retains their original estimates.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var keys = Original.Target.Groups is null ? Original.Target.Identity?.RowKeys : null;
+        var content = AttemptContent.Describe(options, Attempts, attempt => attempt.Status,
+            options.Text($"Warnings: {Original.WarningCount}. Unresolved: {Score.WarningCount}."),
+            new(keys is null ? "Unit" : "Row", attempt => keys is null ? attempt.Original.Unit : keys[attempt.Original.Unit]),
+            new("Seed", attempt => attempt.Options.Seed),
+            new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
+            new("Pareto k", attempt => attempt.Original.ParetoK) { Format = "G4" },
+            new("Original", attempt => attempt.Original.Elpd) { Format = "G8" },
+            new("Replacement", attempt => attempt.Elpd) { Format = "G8" });
+        if (!IsComplete)
+        {
+            content = content.Add(new CalloutBlock(CalloutKind.Warning,
+                "The total still includes the original estimates for unresolved units."));
+        }
+
+        return content.WithTotal(Score.Elpd, options);
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 }

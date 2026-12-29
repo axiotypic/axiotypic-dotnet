@@ -2,4 +2,10 @@
 Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
 Axiotypic.Statistics.Regression.FrequentistComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.PairsBootstrap.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
+override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
+override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!

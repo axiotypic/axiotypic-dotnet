@@ -120,6 +120,8 @@ public sealed class ReplayComparisonTests
             Assert.Contains($"Environment of the replay: {s_wider}", text, StringComparison.Ordinal);
             var table = Assert.IsType<TableBlock>(comparison.ToContent(ContentOptions.Default).Blocks[1]);
             Assert.Equal(["wald", "Inconclusive", "The largest difference is 0.25."], table.Rows[0].Select(cell => cell.ToString()));
+            var datesOnly = new ContentOptions { FormatProvider = CultureInfo.InvariantCulture.DateTimeFormat };
+            Assert.Equal(text, TextContentWriter.Render(comparison, datesOnly));
             var match = ReplayComparison.Compare(original, Record(s_wider, Answer(1, 0, 2))).ToString();
             Assert.StartsWith("Replay: Match.", match, StringComparison.Ordinal);
             Assert.Contains("The numbers are equal.", match, StringComparison.Ordinal);
@@ -135,11 +137,20 @@ public sealed class ReplayComparisonTests
     }
 
     [Fact]
-    public void TheSmallestDifferenceSurvivesADigitLimit()
+    public void AOneStepDifferenceKeepsAllItsDigits()
     {
         var comparison = ReplayComparison.Compare(Record(s_here, Answer(1, 0, 2)), Record(s_here, Answer(double.BitIncrement(1), 0, 2)));
         var text = TextContentWriter.Render(comparison, new ContentOptions { MaxDigits = 1 });
         Assert.Contains("The largest difference is 2.220446049250313E-16.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSmallestDifferenceSurvivesADigitLimit()
+    {
+        var comparison = ReplayComparison.Compare(Record(s_here, Answer(0, 0, 2)), Record(s_here, Answer(double.Epsilon, 0, 2)));
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("he-IL"), MaxDigits = 1 };
+        Assert.Contains("The largest difference is 5E\u200E-324.", TextContentWriter.Render(comparison, options), StringComparison.Ordinal);
+        Assert.Contains("The largest difference is 5E-324.", comparison.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

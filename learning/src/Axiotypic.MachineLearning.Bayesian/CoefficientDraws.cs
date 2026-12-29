@@ -8,7 +8,9 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
-/// <summary>Reads complete coefficient rows without flattening the source or separating their weights.</summary>
+/// <summary>Reads a complete vector of regression coefficients from either a named block or a tensor.</summary>
+/// <remarks>Each vector represents one joint draw. Reading coefficients from different draws would
+/// lose their dependence and could produce a combination that never occurred in the sample.</remarks>
 internal sealed class CoefficientDraws
 {
     private readonly ParameterDraws? _source;
@@ -109,6 +111,8 @@ internal sealed class CoefficientDraws
         }
     }
 
+    // The weight array lists all draws of one chain before moving to the next. Recover both
+    // coordinates from the same index, even when a batch crosses a chain boundary.
     internal CoefficientVector? Bind(DesignSchema schema, int index, double weight, Span<double> coefficients)
     {
         var chain = index / Draws;

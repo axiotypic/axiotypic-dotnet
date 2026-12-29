@@ -6,11 +6,24 @@ using Axiotypic.Statistics;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
-/// <summary>A weighted posterior mean and a central credible interval for one quantity.</summary>
+/// <summary>Summarizes how a starting value, prediction or contribution varies across posterior draws.</summary>
 /// <remarks>
-/// Both endpoints use the inverse weighted empirical cumulative distribution. The quantile at probability p
-/// is the first sorted value whose cumulative weight reaches p, allowing one unit in the last place for
-/// rounding. If the upper probability rounds to one, the endpoint is the largest positive-weight value.
+/// <para>
+/// Each draw supplies one value and a weight. A central credible interval uses two cutoffs that leave
+/// the same target probability in each tail. For example, a 90% interval uses the 5th and 95th percentiles.
+/// These estimates describe uncertainty given the data, model and prior.
+/// </para>
+/// <para>
+/// To find a percentile, ignore zero weights, sort the values from smallest to largest and add their
+/// weights in that order. Take the first value where the running fraction reaches the desired probability.
+/// There is no interpolation between draws. The calculation allows one step to the next larger
+/// <see cref="double"/> for rounding in the cumulative weight. If the upper probability rounds to one,
+/// the upper endpoint is the largest value with positive weight.
+/// </para>
+/// <para>
+/// For example, contributions of −2 and 4 with weights of 25% and 75% have mean 2.5. The 25th percentile
+/// is −2 and the 75th is 4. This central 50% interval includes both draws, so it contains all the weight.
+/// </para>
 /// </remarks>
 public sealed class PosteriorShapSummary
 {
@@ -23,24 +36,30 @@ public sealed class PosteriorShapSummary
         ProbabilityPositive = probabilityPositive;
     }
 
-    /// <summary>The mean over joint draws, using their normalized weights.</summary>
+    /// <summary>The average across draws, weighted by their posterior weights. With equal weights
+    /// this is the ordinary arithmetic mean.</summary>
     public double Mean { get; }
 
-    /// <summary>The requested central probability, such as 0.95. A discrete interval can cover more mass.</summary>
+    /// <summary>The requested central probability, such as 0.95 for 95%. Because the distribution
+    /// consists of individual draws, the interval can include more weight than requested.</summary>
     public double Level { get; }
 
-    /// <summary>The inverse cumulative distribution rule, applied with normalized draw weights.</summary>
+    /// <summary>Always <see cref="QuantileMethod.InvertedCdf"/>. Each endpoint is an observed draw
+    /// value selected by cumulative weight.</summary>
     public QuantileMethod QuantileMethod { get; } = QuantileMethod.InvertedCdf;
 
-    /// <summary>The weighted empirical quantile at (1 − level) / 2.</summary>
+    /// <summary>The lower endpoint at probability (1 − <see cref="Level"/>) / 2.</summary>
     public double Lower { get; }
 
-    /// <summary>The weighted empirical quantile at (1 + level) / 2.</summary>
+    /// <summary>The upper endpoint at probability (1 + <see cref="Level"/>) / 2.</summary>
     public double Upper { get; }
 
-    /// <summary>The fraction of posterior weight on values strictly greater than zero.</summary>
+    /// <summary>The fraction of posterior weight on values strictly greater than zero. A value
+    /// of zero contributes to the denominator only.</summary>
     public double ProbabilityPositive { get; }
 
+    // Read the same query (and input, for a contribution) in each draw. The stride skips all
+    // other entries in that draw. Check the weight before reading a value that may be NaN.
     internal static PosteriorShapSummary Calculate(double[] values, int first, int stride, double[] weights, double level)
     {
         if (level is not (> 0 and < 1))
@@ -99,7 +118,8 @@ public sealed class PosteriorShapSummary
             }
         }
 
-        // The errors can cancel the entire rounded sum. Keep both remainders until then.
+        // The fused multiply-add recovered the part lost when each weighted product was rounded.
+        // These errors can cancel the entire rounded sum. Keep both remainders until then.
         var (center, remainder) = sum.Mean(1);
         if (double.IsFinite(center))
         {

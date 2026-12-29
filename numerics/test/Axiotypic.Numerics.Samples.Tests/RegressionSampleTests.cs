@@ -24,10 +24,14 @@ public sealed class RegressionSampleTests
         Assert.Equal(["Wald F", "3"], Row(lines, "Wald F"));
         Assert.Equal(["Nested F", "3"], Row(lines, "Nested F"));
         Assert.Equal(["Partial F", "3"], Row(lines, "Partial F"));
-        Assert.Contains("The residuals were shuffled in 6 orders, and 0 of the refits failed.", lines);
+        Assert.Contains("Permutation test. FreedmanLane. Tried every order.", lines);
+        Assert.Contains(lines, line => line.StartsWith("Enumerated p-value:", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.EndsWith(" of 6.", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.Contains("Failed repeats", StringComparison.Ordinal));
         Assert.Contains(Text($"The mean is 6.00. The 50% prediction interval is {6 - Math.Sqrt(5):F2} to {6 + Math.Sqrt(5):F2}."), lines);
-        Assert.Contains("In 72 of 720 orders, the result is at least as extreme as the one observed.", lines);
-        Assert.Contains("The exact p-value is 0.100.", lines);
+        Assert.Contains("Permutation test. ExchangeableResponses. Tried every order.", lines);
+        Assert.Contains(lines, line => line.EndsWith("At least as extreme: 72 of 720.", StringComparison.Ordinal));
+        Assert.Contains("Exact p-value: 0.1.", lines);
     }
 
     [Fact]
@@ -50,7 +54,8 @@ public sealed class RegressionSampleTests
     {
         var lines = await BothLanguagesAsync("PoissonRegression");
         var reference = Reference("poisson");
-        var coefficients = CheckCoefficients(lines, reference, "Intercept", "x", "g");
+        var coefficients = CheckCoefficients([.. lines.TakeWhile(line => !line.StartsWith("Pairs bootstrap.", StringComparison.Ordinal))],
+            reference, "Intercept", "x", "g");
         var ratio = reference.GetProperty("likelihoodRatio").GetProperty("statistic");
         CheckThreeModels(lines,
             reference.GetProperty("deviance"),
@@ -59,17 +64,31 @@ public sealed class RegressionSampleTests
             reference.GetProperty("fittedValues")[7],
             reference.GetProperty("leverage")[7]);
 
-        var runs = Numbers(lines, @"^The parametric bootstrap made 32 runs\. (\d+) failed, and (\d+) had a likelihood ratio of (\S+) or more\.$");
-        Assert.Equal(Text($"{ratio.GetDouble():F3}"), runs[2]);
-        var expected = runs[0] == "0" ? (Number(runs[1]) + 1) / 33 : double.NaN;
-        Assert.Contains(Text($"The p-value is {expected:F4}."), lines);
-        Assert.True(Number(Numbers(lines, @"^The pairs bootstrap made 64 runs\. (\d+) failed\.$")[0]) > 0);
-        Assert.Contains(Text($"The log rate ratio is {coefficients[2]:F3}, with a lower limit of NaN."), lines);
+        Assert.Contains("Parametric bootstrap. Seed: 173.", lines);
+        var runs = Numbers(lines, @"^Statistic: (\S+)\. At least as extreme: (\d+) of 32\.$");
+        Assert.Equal(ratio.GetDouble(), Number(runs[0]), 3);
+        var lower = (Number(runs[1]) + 1) / 33;
+        if (lines.Any(line => line.StartsWith("Warning: Failed repeats:", StringComparison.Ordinal)))
+        {
+            var bounds = Numbers(lines, @"^Warning: Failed repeats: (\d+)\. Possible p-values range from (\S+) to (\S+)\.$");
+            Assert.Equal(lower, Number(bounds[1]));
+            Assert.Equal((Number(runs[1]) + Number(bounds[0]) + 1) / 33, Number(bounds[2]));
+        }
+        else
+        {
+            Assert.Contains(Text($"Estimated p-value: {lower}."), lines);
+        }
+
+        Assert.Contains("Pairs bootstrap. Repeats: 64. Seed: 173.", lines);
+        Assert.True(Number(Numbers(lines, @"^Warning: Failed bootstrap refits: (\d+)\. Standard errors and limits are unavailable\.$")[0]) > 0);
+        var sparse = Row([.. lines.SkipWhile(line => !line.StartsWith("Pairs bootstrap.", StringComparison.Ordinal))], "g");
+        Assert.Equal(["g", Digits(coefficients[2]), "unavailable", "unavailable", "unavailable"], sparse);
 
         var estimate = Math.Log(52.0 / 30);
-        var interval = Numbers(lines, @"^The log rate ratio is (\S+)\. The 95% pairs interval is (\S+) to (\S+)\.$");
-        Assert.Equal(Text($"{estimate:F3}"), interval[0]);
-        Assert.True(Number(interval[1]) < estimate && estimate < Number(interval[2]));
+        var interval = Row(lines, "treated");
+        Assert.Equal(Digits(estimate), interval[1]);
+        Assert.True(Number(interval[3]) < estimate && estimate < Number(interval[4]));
+        Assert.Contains("Method: Percentile. Confidence level: 0.95.", lines);
     }
 
     [Fact]
