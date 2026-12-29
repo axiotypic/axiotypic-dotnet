@@ -6,7 +6,11 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>A named training transformation, independent of the observations used to learn it.</summary>
+/// <summary>A named predictor and the rule for converting it to design columns.</summary>
+/// <remarks>
+/// A design input describes what to read from a new frame. Its name and element type identify the
+/// series, and its encoding can produce one or more columns. Interactions reuse those columns.
+/// </remarks>
 public abstract class DesignInput
 {
     private protected DesignInput(string name, Type type, int width)
