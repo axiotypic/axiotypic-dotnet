@@ -961,8 +961,9 @@ For a continuous distribution, the curve's height is a density. The area under t
 probability of a draw in that interval. For a discrete [count](#counts), a single value can have positive probability.
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
-intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
-calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+intervals. `NoncentralStudentTDistribution` describes a t statistic when there is an effect, so it gives the
+[power](#power-and-sample-size) of a t-test. [More distributions](#uncertain-amounts) describe amounts, shares and
+spreads that are not known. All of them calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1165,12 +1166,15 @@ and are not guarantees. `ProbabilityBetween` can lose more digits when its ends 
 | Normal with another mean or standard deviation, half-normal, t, half-t | 2e-14 | 5e-13 |
 | Chi-squared, gamma, beta | 3e-14 | 2e-12 |
 | F | 6e-14 | 4e-12 |
+| Noncentral t, with a noncentrality up to 30 | 6e-15 | 3e-13 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
+- **Noncentral t.** The checks cover probabilities down to 1e-290. A noncentrality of 1,000 gives errors up to 3e-14 for
+  probabilities from 1e-8. One of 100,000 gives errors up to 3e-12, because the rounding of the argument matters more.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
@@ -1424,6 +1428,136 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+## Power and sample size
+
+`PlannedTTest` helps you to choose the size of a study before you collect data. **Power** is the chance that the test is
+significant if the true effect is the one that you assume. A study with 80% power misses that effect one time in five.
+
+Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
+
+```csharp
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+
+var test = PlannedTTest.TwoSample(standardDeviation: 10);
+double power = test.GetPower(size: 64, effect: 5);              // 0.801 with 64 people in each group.
+int? people = test.FindSize(target: 0.9, effect: 5).Size;       // 86 in each group.
+double detectable = test.FindEffect(size: 40, target: 0.8);     // 6.34 points.
+double narrow = test.GetProbabilityOfWidth(size: 71, width: 7); // 0.828
+```
+
+```fsharp
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
+
+let test = PlannedTTest.TwoSample(standardDeviation = 10.0)
+let power = test.GetPower(64, 5.0)               // 0.801 with 64 people in each group.
+let people = test.FindSize(0.9, 5.0).Size        // 86 in each group.
+let detectable = test.FindEffect(40, 0.8)        // 6.34 points.
+let narrow = test.GetProbabilityOfWidth(71, 7.0) // 0.828
+```
+
+| Method | Question |
+| --- | --- |
+| `GetPower(size, effect)` | How likely is a study of this size to find this effect? |
+| `FindSize(target, effect)` | How many people does the study need? |
+| `FindEffect(size, target)` | What is the smallest effect that a study of this size is likely to find? |
+| `GetProbabilityOfWidth(size, width)` | How likely is a confidence interval no wider than this? |
+| `GetResult(size, effect)` | What are the power and the [risks](#what-a-small-study-can-get-wrong) of this study? |
+| `GetProbabilityOfSuccess(size, effects)` | How likely is success if [the effect is uncertain](#an-uncertain-effect)? |
+
+Effects, widths and standard deviations are in the units of the data. The factories match the methods of `TTest`. For
+`OneSample` a size is the number of values, for `Paired` the number of pairs, and for `TwoSample` the number in each
+group. `Paired` takes the standard deviation of the differences. If both values of a pair have standard deviation *s* and
+correlation *r*, that is *s*√(2(1 − *r*)). Each factory also takes an `AlternativeHypothesis` and a significance level,
+which is 0.05 by default.
+
+The calculation is exact for independent values from normal populations with the standard deviation that you give. For
+two groups it also assumes equal variances, so run `TTest.TwoSample` with `equalVariances: true`. Its default is Welch's
+test, which has less power in small groups. If the variances are equal and the level is 5%, the most that it loses is 2.9
+percentage points with 5 in each group, 0.6 with 10 and 0.1 with 20.
+
+### Choose an effect
+
+The answer depends on the effect that you assume, so there is no default. Published advice differs.
+
+- Some authors recommend the smallest effect that would matter in practice. A study that is likely to find it is even more
+  likely to find a larger one. [Vankelecom and others (2025)](https://doi.org/10.5334/pb.1318) take this view.
+- An effect that would matter can also be larger than any that is plausible. [Gelman and Carlin
+  (2014)](https://doi.org/10.1177/1745691614551642) recommend an effect that evidence from outside the study supports.
+
+The standard deviation is a guess too. Try several values of both. This table shows the power with 64 people in each
+group.
+
+| Standard deviation | Gain of 3 | Gain of 4 | Gain of 5 | Gain of 6 |
+| --- | --- | --- | --- | --- |
+| 8 | 55.8% | 80.1% | 93.9% | 98.8% |
+| 10 | 39.1% | 61.2% | 80.1% | 92.0% |
+| 12 | 28.9% | 46.5% | 64.8% | 80.1% |
+
+Do not put the estimate of a finished study into `GetPower` to learn about that study. The result only restates its
+p-value, as [Hoenig and Heisey (2001)](https://doi.org/10.1198/000313001300339897) show.
+
+### An uncertain effect
+
+If you are unsure of the effect, describe it with a distribution. `GetProbabilityOfSuccess` averages the power over that
+distribution. It counts a study as a success only if the test is significant and the effect really has the direction that
+the test looks for. For that reason the test must be one-sided. A one-sided test at 2.5% has the same limit in that
+direction as a two-sided test at 5%.
+
+```csharp
+var upward = PlannedTTest.TwoSample(10, AlternativeHypothesis.Greater, level: 0.025);
+var gain = new NormalDistribution(mean: 5, standardDeviation: 3);
+double success = upward.GetProbabilityOfSuccess(64, gain); // 0.667, although a gain of 5 has a power of 0.801.
+PlannedSize plan = upward.FindSize(0.8, gain);             // 148 in each group, not 64.
+
+PlannedSize limited = upward.FindSize(0.9, gain, largestSize: 500); // LargestSizeTooSmall, with a probability of 0.890.
+PlannedSize ambitious = upward.FindSize(0.96, gain);                // OutOfReach, because Ceiling is 0.952.
+```
+
+```fsharp
+let upward = PlannedTTest.TwoSample(10.0, AlternativeHypothesis.Greater, level = 0.025)
+let gain = NormalDistribution(5.0, 3.0)
+let success = upward.GetProbabilityOfSuccess(64, gain) // 0.667, although a gain of 5 has a power of 0.801.
+let plan = upward.FindSize(0.8, gain)                  // 148 in each group, not 64.
+let ambitious = upward.FindSize(0.96, gain)            // OutOfReach, because Ceiling is 0.952.
+```
+
+A search can fail for two reasons, and `Status` says which one applies. `LargestSizeTooSmall` means that a larger study
+would reach the target. `OutOfReach` means that none would. Here 4.8% of the distribution lies below zero, so no study
+finds a gain with a probability above 95.2%. To count only gains that matter, pass the smallest one as `relevant`.
+
+### What a small study can get wrong
+
+A small study of a small effect can mislead even when it is significant, because only estimates far from zero are.
+`GetResult` gives the chance that a significant estimate has the wrong sign. It also gives the average size of such an
+estimate as a multiple of the true effect. [Gelman and Carlin (2014)](https://doi.org/10.1177/1745691614551642) describe
+both. They are NaN if the effect is zero.
+
+```csharp
+PlannedTTestResult small = test.GetResult(size: 20, effect: 2);
+double found = small.Power;               // 0.095
+double wrongSign = small.WrongSignRate;   // 0.053
+double exaggeration = small.Exaggeration; // 3.77
+
+// A published study has a standard error of 8.1 points. Other evidence suggests an effect of about 2 points.
+PlannedTTestResult published = PlannedTTest.FromStandardError(effect: 2, standardError: 8.1);
+double publishedWrongSign = published.WrongSignRate; // 0.240
+```
+
+```fsharp
+let small = test.GetResult(20, 2.0)
+let wrongSign = small.WrongSignRate   // 0.053
+let exaggeration = small.Exaggeration // 3.77
+
+// A published study has a standard error of 8.1 points. Other evidence suggests an effect of about 2 points.
+let published = PlannedTTest.FromStandardError(effect = 2.0, standardError = 8.1)
+let publishedWrongSign = published.WrongSignRate // 0.240
+```
+
+The result holds the test, its level and the other inputs, and its text prints them all. Report them with the size, so
+that others can repeat the calculation.
 
 ## Simple linear regression
 

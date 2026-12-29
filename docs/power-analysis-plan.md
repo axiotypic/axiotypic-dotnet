@@ -158,7 +158,7 @@ using Axiotypic.Statistics;
 using Axiotypic.Statistics.Distributions;
 
 // Scores have a standard deviation of 10 points. A size is the number of people in each group.
-var test = PlannedTest.TwoSample(standardDeviation: 10);
+var test = PlannedTTest.TwoSample(standardDeviation: 10);
 double power = test.GetPower(size: 64, effect: 5);                    // 0.801
 int? people = test.FindSize(target: 0.9, effect: 5).Size;             // 86
 double detectable = test.FindEffect(size: 40, target: 0.8);           // 6.34 points
@@ -171,14 +171,14 @@ double wrongSign = small.WrongSignRate;                               // 0.053
 double exaggeration = small.Exaggeration;                             // 3.77
 
 // The gain could be anywhere around 5 points.
-var upward = PlannedTest.TwoSample(10, AlternativeHypothesis.Greater, level: 0.025);
+var upward = PlannedTTest.TwoSample(10, AlternativeHypothesis.Greater, level: 0.025);
 var plausible = new NormalDistribution(5, 3);
 double success = upward.GetProbabilityOfSuccess(64, plausible);       // 0.667
 int? larger = upward.FindSize(0.8, plausible).Size;                   // 148
 var unreachable = upward.FindSize(0.96, plausible);                   // Size is null and Ceiling is 0.952
 
 // A published study with a standard error of 8.1 points, if the true effect is 2 points.
-var published = PlannedTest.FromStandardError(effect: 2, standardError: 8.1);   // wrong sign 0.240
+var published = PlannedTTest.FromStandardError(effect: 2, standardError: 8.1);   // wrong sign 0.240
 ```
 
 ```csharp
@@ -217,10 +217,10 @@ open System
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
 
-let test = PlannedTest.TwoSample(standardDeviation = 10.0)
+let test = PlannedTTest.TwoSample(standardDeviation = 10.0)
 let power = test.GetPower(64, 5.0)
 let people = test.FindSize(0.9, 5.0).Size
-let upward = PlannedTest.TwoSample(10.0, AlternativeHypothesis.Greater, level = 0.025)
+let upward = PlannedTTest.TwoSample(10.0, AlternativeHypothesis.Greater, level = 0.025)
 let success = upward.GetProbabilityOfSuccess(64, NormalDistribution(5.0, 3.0))
 
 let curve =
@@ -287,7 +287,7 @@ static Posterior Fit(double difference, int size, ulong seed, CancellationToken 
 | Project | Additions |
 | --- | --- |
 | `Axiotypic.Statistics`, namespace `Distributions` | `NoncentralStudentTDistribution` and `NoncentralFDistribution`. They describe a t or F statistic when the effect is not zero |
-| `Axiotypic.Statistics` | `PlannedTest`, for t tests and two proportions, with its results. `StudySimulation`, with its reports |
+| `Axiotypic.Statistics` | `PlannedTTest` and `PlannedProportionTest`, with their results. `StudySimulation`, with its reports |
 | `Axiotypic.Statistics.Regression` | `PlannedTermTest`, for one term of a regression with normal errors |
 | `Axiotypic.Statistics.Bayesian` | No new type. A sample in C# and F# shows the use of `StudySimulation` |
 
@@ -300,11 +300,13 @@ names avoid the word "design", which Modeling already uses for the matrix of pre
 
 ### 1. Exact calculations (M)
 
-Add the two distributions first. Then add `PlannedTest` for one sample, pairs and two independent samples. Two
-proportions and `PlannedTermTest` can follow in separate pull requests.
+Add each distribution with the test that needs it. The noncentral t distribution comes first, with `PlannedTTest` for
+one sample, pairs and two independent samples. `PlannedProportionTest` can follow in a separate pull request, and so can
+`PlannedTermTest` with the noncentral F distribution. Each kind of test has its own type, because each needs different
+inputs.
 
 **Method.** The distribution of t under an effect is an average of normal tails over the uncertainty in the standard
-deviation. The trial computes that average with `Integrate.GaussKronrod` on a logarithmic scale and splits the range
+deviation. The trial computed that average with `Integrate.GaussKronrod` on a logarithmic scale and split the range
 where the normal tail changes. Without the scale and the split, one degree of freedom with a far critical value gave
 almost zero instead of 0.0005. For a regression term, the calculation fits the model without the term to the expected
 means. The squared error that remains, divided by the noise variance, says how far the F statistic moves from its usual

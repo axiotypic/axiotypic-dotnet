@@ -1,6 +1,71 @@
 #nullable enable
+Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution
+Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.DegreesOfFreedom.get -> double
+Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.NoncentralStudentTDistribution(double degreesOfFreedom, double noncentrality) -> void
+Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Noncentrality.get -> double
 Axiotypic.Statistics.GroupStatistics
 Axiotypic.Statistics.PairedTable
+Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.PlannedSize.Ceiling.get -> double
+Axiotypic.Statistics.PlannedSize.Ceiling.init -> void
+Axiotypic.Statistics.PlannedSize.Effect.get -> double?
+Axiotypic.Statistics.PlannedSize.Effect.init -> void
+Axiotypic.Statistics.PlannedSize.Effects.get -> Axiotypic.Statistics.Distributions.ContinuousDistribution?
+Axiotypic.Statistics.PlannedSize.Effects.init -> void
+Axiotypic.Statistics.PlannedSize.Equals(Axiotypic.Statistics.PlannedSize other) -> bool
+Axiotypic.Statistics.PlannedSize.LargestSize.get -> int
+Axiotypic.Statistics.PlannedSize.LargestSize.init -> void
+Axiotypic.Statistics.PlannedSize.PlannedSize() -> void
+Axiotypic.Statistics.PlannedSize.Probability.get -> double
+Axiotypic.Statistics.PlannedSize.Probability.init -> void
+Axiotypic.Statistics.PlannedSize.Relevant.get -> double?
+Axiotypic.Statistics.PlannedSize.Relevant.init -> void
+Axiotypic.Statistics.PlannedSize.Size.get -> int?
+Axiotypic.Statistics.PlannedSize.Size.init -> void
+Axiotypic.Statistics.PlannedSize.Status.get -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSize.Status.init -> void
+Axiotypic.Statistics.PlannedSize.Target.get -> double
+Axiotypic.Statistics.PlannedSize.Target.init -> void
+Axiotypic.Statistics.PlannedSize.Test.get -> string!
+Axiotypic.Statistics.PlannedSize.Test.init -> void
+Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.Found = 0 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.LargestSizeTooSmall = 1 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.OutOfReach = 2 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedTTest
+Axiotypic.Statistics.PlannedTTest.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
+Axiotypic.Statistics.PlannedTTest.FindEffect(int size, double target) -> double
+Axiotypic.Statistics.PlannedTTest.FindSize(double target, Axiotypic.Statistics.Distributions.ContinuousDistribution! effects, double relevant = 0, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.PlannedTTest.FindSize(double target, double effect, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.PlannedTTest.GetPower(int size, double effect) -> double
+Axiotypic.Statistics.PlannedTTest.GetProbabilityOfSuccess(int size, Axiotypic.Statistics.Distributions.ContinuousDistribution! effects, double relevant = 0) -> double
+Axiotypic.Statistics.PlannedTTest.GetProbabilityOfWidth(int size, double width) -> double
+Axiotypic.Statistics.PlannedTTest.GetResult(int size, double effect) -> Axiotypic.Statistics.PlannedTTestResult
+Axiotypic.Statistics.PlannedTTest.Level.get -> double
+Axiotypic.Statistics.PlannedTTest.StandardDeviation.get -> double
+Axiotypic.Statistics.PlannedTTestResult
+Axiotypic.Statistics.PlannedTTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
+Axiotypic.Statistics.PlannedTTestResult.Alternative.init -> void
+Axiotypic.Statistics.PlannedTTestResult.DegreesOfFreedom.get -> double
+Axiotypic.Statistics.PlannedTTestResult.DegreesOfFreedom.init -> void
+Axiotypic.Statistics.PlannedTTestResult.Effect.get -> double
+Axiotypic.Statistics.PlannedTTestResult.Effect.init -> void
+Axiotypic.Statistics.PlannedTTestResult.Equals(Axiotypic.Statistics.PlannedTTestResult other) -> bool
+Axiotypic.Statistics.PlannedTTestResult.Exaggeration.get -> double
+Axiotypic.Statistics.PlannedTTestResult.Exaggeration.init -> void
+Axiotypic.Statistics.PlannedTTestResult.Level.get -> double
+Axiotypic.Statistics.PlannedTTestResult.Level.init -> void
+Axiotypic.Statistics.PlannedTTestResult.PlannedTTestResult() -> void
+Axiotypic.Statistics.PlannedTTestResult.Power.get -> double
+Axiotypic.Statistics.PlannedTTestResult.Power.init -> void
+Axiotypic.Statistics.PlannedTTestResult.Size.get -> int?
+Axiotypic.Statistics.PlannedTTestResult.Size.init -> void
+Axiotypic.Statistics.PlannedTTestResult.StandardError.get -> double
+Axiotypic.Statistics.PlannedTTestResult.StandardError.init -> void
+Axiotypic.Statistics.PlannedTTestResult.Test.get -> string!
+Axiotypic.Statistics.PlannedTTestResult.Test.init -> void
+Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.get -> double
+Axiotypic.Statistics.PlannedTTestResult.WrongSignRate.init -> void
 Axiotypic.Statistics.ProportionDifference
 Axiotypic.Statistics.ProportionDifference.Difference.get -> double
 Axiotypic.Statistics.ProportionDifference.Interval.get -> (double Lower, double Upper)
@@ -32,6 +97,13 @@ Axiotypic.Statistics.TwoWayTable.Partition() -> Axiotypic.Statistics.TableTestRe
 Axiotypic.Statistics.TwoWayTable.PowerDivergence(double power) -> Axiotypic.Statistics.TableTestResult
 Axiotypic.Statistics.TwoWayTable.RowCount.get -> int
 Axiotypic.Statistics.TwoWayTable.Total.get -> long
+override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Variance.get -> double
+override Axiotypic.Statistics.PlannedSize.GetHashCode() -> int
+override Axiotypic.Statistics.PlannedTTest.ToString() -> string!
+override Axiotypic.Statistics.PlannedTTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.TableTestResult.GetHashCode() -> int
 static Axiotypic.Statistics.GroupStatistics.Median(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.Statistics.GroupStatistics.Median<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
@@ -44,10 +116,22 @@ static Axiotypic.Statistics.GroupStatistics.Variance<T>(this Axiotypic.DataFrame
 static Axiotypic.Statistics.PairedTable.MarginalHomogeneity(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.McNemar(Axiotypic.Statistics.TwoWayTable! table, bool continuityCorrection) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.Symmetry(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
+static Axiotypic.Statistics.PlannedSize.operator !=(Axiotypic.Statistics.PlannedSize left, Axiotypic.Statistics.PlannedSize right) -> bool
+static Axiotypic.Statistics.PlannedSize.operator ==(Axiotypic.Statistics.PlannedSize left, Axiotypic.Statistics.PlannedSize right) -> bool
+static Axiotypic.Statistics.PlannedTTest.FromStandardError(double effect, double standardError, double degreesOfFreedom = Infinity, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTestResult
+static Axiotypic.Statistics.PlannedTTest.OneSample(double standardDeviation, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTest!
+static Axiotypic.Statistics.PlannedTTest.Paired(double standardDeviation, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTest!
+static Axiotypic.Statistics.PlannedTTest.TwoSample(double standardDeviation, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTest!
+static Axiotypic.Statistics.PlannedTTestResult.operator !=(Axiotypic.Statistics.PlannedTTestResult left, Axiotypic.Statistics.PlannedTTestResult right) -> bool
+static Axiotypic.Statistics.PlannedTTestResult.operator ==(Axiotypic.Statistics.PlannedTTestResult left, Axiotypic.Statistics.PlannedTTestResult right) -> bool
 static Axiotypic.Statistics.StratifiedTable.GeneralAssociation(System.ReadOnlySpan<Axiotypic.Statistics.TwoWayTable!> strata) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.StratifiedTable.MantelHaenszel(System.ReadOnlySpan<Axiotypic.Statistics.TwoWayTable!> strata, bool continuityCorrection) -> (double OddsRatio, double Difference, double Variance, Axiotypic.Statistics.TableTestResult Test)
 static Axiotypic.Statistics.TableTestResult.operator !=(Axiotypic.Statistics.TableTestResult left, Axiotypic.Statistics.TableTestResult right) -> bool
 static Axiotypic.Statistics.TableTestResult.operator ==(Axiotypic.Statistics.TableTestResult left, Axiotypic.Statistics.TableTestResult right) -> bool
 static Axiotypic.Statistics.TwoWayTable.Analyze(System.ReadOnlySpan<int> counts, int rows, int columns) -> Axiotypic.Statistics.TwoWayTable!
+~override Axiotypic.Statistics.PlannedSize.Equals(object obj) -> bool
+~override Axiotypic.Statistics.PlannedSize.ToString() -> string
+~override Axiotypic.Statistics.PlannedTTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.PlannedTTestResult.ToString() -> string
 ~override Axiotypic.Statistics.TableTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.TableTestResult.ToString() -> string
