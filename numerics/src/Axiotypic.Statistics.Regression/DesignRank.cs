@@ -12,6 +12,12 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>The independent columns of a design, the columns that repeat them, and the contrasts that data can estimate.</summary>
 /// <remarks>
 /// <para>
+/// The rank is the number of columns that add independent information. A column that can be built from
+/// earlier ones is called aliased. For example, distance in meters and the same distance in centimeters
+/// give only one independent column. You can estimate their combined effect but cannot identify two
+/// separate slopes from those data.
+/// </para>
+/// <para>
 /// The check takes the columns in schema order and rebuilds each one as closely as possible from the independent columns
 /// before it. The column is a combination of them if the size of what is left is at most <see cref="Tolerance"/> times the
 /// size of the column plus the sizes of the pieces that rebuild it. Size is the square root of the sum of squares. The

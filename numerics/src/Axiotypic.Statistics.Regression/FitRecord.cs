@@ -9,8 +9,31 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Private optimizer settings and outcome for one fit, including any preliminary solve.</summary>
-/// <remarks>Save separately from a fitted model. A record contains no training observations or coefficients.</remarks>
+/// <summary>The solver settings and outcome of one fit, including any preliminary fit.</summary>
+/// <remarks>
+/// <para>
+/// Pass options to request a record. Check <see cref="Status"/> before using the estimates. For an
+/// iterative method, compare <see cref="Iterations"/> with the requested limit and check which
+/// quantity <see cref="StoppingCriterion"/> uses. The record is available even if the solver failed.
+/// </para>
+/// Save separately from a fitted model. A record contains no training observations or coefficients.</remarks>
+/// <example>
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics.Modeling;
+/// using Axiotypic.Statistics.Regression;
+/// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+///
+/// var counts = Series.Create([1, 3, 2], name: "counts");
+/// var spec = Poisson(counts).On(Intercept);
+/// var run = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions { MaxIterations = 80 });
+/// using var stream = new System.IO.MemoryStream();
+/// run.Record.Save(stream);
+/// stream.Position = 0;
+/// var record = FitRecord.Load(stream);
+/// bool fitted = record.Status == FitStatus.Success; // true
+/// </code>
+/// </example>
 public sealed class FitRecord
 {
     private static readonly SavedFormat s_format = new("axiotypic.fit-record", 1);

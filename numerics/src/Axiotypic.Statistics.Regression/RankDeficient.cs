@@ -6,6 +6,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>The design has more columns than observations or failed a numerical rank check.</summary>
+/// <remarks>
+/// The observations cannot reliably distinguish all the coefficients. For example, doubling one column
+/// to make another lets many pairs of coefficients give the same predictions. For a fixed-effects
+/// model, <see cref="GeneralizedLinearModel.FitEstimable"/> can still estimate some combinations.
+/// </remarks>
 public sealed record RankDeficient
 {
     /// <summary>Gets the first column that is a combination of the columns before it, apart from rounding.</summary>

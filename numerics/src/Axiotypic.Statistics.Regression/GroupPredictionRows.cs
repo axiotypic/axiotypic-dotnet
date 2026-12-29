@@ -7,6 +7,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A local design and group map for conditional predictions.</summary>
+/// <remarks>
+/// Use <see cref="FittedGroupEffects.ForRows"/> to pair the local predictors with group keys. Pass
+/// one mapping per fitted block to <see cref="MixedModelFit.PredictMean"/>. Keep the same observation
+/// order for the population rows and every local design.
+/// </remarks>
 public sealed class GroupPredictionRows
 {
     internal GroupPredictionRows(FittedGroupEffects effects, DesignMatrix design, GroupIndex groups)

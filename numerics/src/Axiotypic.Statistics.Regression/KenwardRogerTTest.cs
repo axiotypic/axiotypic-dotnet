@@ -8,6 +8,11 @@ namespace Axiotypic.Statistics.Regression;
 /// This is the test of one restriction in appendix A.1 of
 /// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>, where the scaling is one.
 /// </remarks>
+/// <param name="Estimate">Estimated weighted sum of the population coefficients.</param>
+/// <param name="StandardError">Adjusted standard error accounting for estimated variances.</param>
+/// <param name="Statistic">Estimate minus the target, divided by the standard error.</param>
+/// <param name="DegreesOfFreedom">Approximate degrees of freedom for this contrast. They can be fractional.</param>
+/// <param name="PValue">Two-sided tail probability under the approximate t distribution if the target holds.</param>
 public readonly record struct KenwardRogerTTest(double Estimate, double StandardError, double Statistic,
     double DegreesOfFreedom, double PValue)
 {
@@ -19,6 +24,8 @@ public readonly record struct KenwardRogerTTest(double Estimate, double Standard
     public bool IsFitSingular { get; init; }
 
     /// <summary>Gets the two-sided interval centered on the population contrast estimate.</summary>
+    /// <param name="level">Coverage strictly between zero and one. The default is 0.95.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside the open interval (0, 1).</exception>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
         => MixedModelFit.ConfidenceInterval(Estimate, StandardError, DegreesOfFreedom, level);
 }

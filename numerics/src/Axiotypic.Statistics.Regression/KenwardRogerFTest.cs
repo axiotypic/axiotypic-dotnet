@@ -10,6 +10,11 @@ namespace Axiotypic.Statistics.Regression;
 /// <see href="https://ph02.tci-thaijo.org/index.php/thaistat/article/view/264632">Alnosaier and Birkes (2026)</see>
 /// for the constants.
 /// </remarks>
+/// <param name="Statistic">Adjusted F statistic. The scaling has already been applied.</param>
+/// <param name="NumeratorDegreesOfFreedom">Number of independent restrictions on population coefficients.</param>
+/// <param name="DenominatorDegreesOfFreedom">Approximate denominator degrees of freedom for these restrictions.</param>
+/// <param name="PValue">Approximate upper-tail probability when all restrictions hold.</param>
+/// <param name="Scaling">Multiplier applied to the F statistic. It is one for a single restriction.</param>
 public readonly record struct KenwardRogerFTest(double Statistic, int NumeratorDegreesOfFreedom,
     double DenominatorDegreesOfFreedom, double PValue, double Scaling)
 {
