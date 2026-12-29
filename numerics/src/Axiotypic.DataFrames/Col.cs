@@ -101,6 +101,9 @@ public static class Col
         return Test(first, second, third, (a, b, c) => predicate(a, b, c), null);
     }
 
+    // The third argument is a predicate for two columns and a column reference for three.
+    // Omitting the policy cannot make a call match both overloads.
+#pragma warning disable RS0026
     /// <summary>Tests two values per row. A null result means unknown. The policy applies to the final condition.</summary>
     /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
@@ -124,6 +127,7 @@ public static class Col
         ArgumentNullException.ThrowIfNull(predicate);
         return Test(first, second, third, (a, b, c) => predicate(a, b, c), unknown);
     }
+#pragma warning restore RS0026
 
     private static RowPredicate Test<TFirst, TSecond>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, Trilean> test, UnknownRowPolicy? unknown)
