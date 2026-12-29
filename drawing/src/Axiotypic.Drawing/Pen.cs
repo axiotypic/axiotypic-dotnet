@@ -68,12 +68,20 @@ public sealed class Pen
     /// Gets the lengths of the dashes and gaps in turn, starting with a dash. An empty pattern draws a solid line.
     /// </summary>
     /// <remarks>
-    /// The pattern repeats along the path and starts again at each contour. If it has an odd number of lengths, dashes
-    /// and gaps change places in every other repeat. A dash with no length draws only its caps.
+    /// The pen keeps the immutable array. The pattern starts again at each contour. If it has an odd number of
+    /// lengths, dashes and gaps change places in every other repeat. A dash with no length draws only its caps.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A length is negative or not finite.</exception>
     /// <exception cref="ArgumentException">The lengths add up to zero, or to more than a double can hold.</exception>
-    public ImmutableArray<double> Dashes { get; init => field = CheckDashes(value); } = [];
+    public ImmutableArray<double> Dashes
+    {
+        get;
+        init
+        {
+            DashCycle = MeasureCycle(value);
+            field = value.IsDefault ? [] : value;
+        }
+    } = [];
 
     /// <summary>Gets how far into the pattern of <see cref="Dashes"/> each contour starts.</summary>
     /// <remarks>A negative phase starts in the repeat before the first one.</remarks>
@@ -82,11 +90,14 @@ public sealed class Pen
 
     internal bool IsVisible => Color.A > 0 && Width > 0;
 
-    private static ImmutableArray<double> CheckDashes(ImmutableArray<double> value)
+    // Keep the result of validation so a renderer can reuse this pen without summing the pattern on every stroke.
+    internal double DashCycle { get; private init; }
+
+    private static double MeasureCycle(ImmutableArray<double> value)
     {
         if (value.IsDefaultOrEmpty)
         {
-            return [];
+            return 0;
         }
 
         var total = 0.0;
@@ -96,8 +107,12 @@ public sealed class Pen
         }
 
         // A renderer that steps through a pattern with no length would never reach the end of the path.
-        return total is > 0 and <= double.MaxValue
-            ? value
-            : throw new ArgumentException("Use dash lengths with a finite total above zero.", nameof(value));
+        if (!double.IsFinite(total) || total == 0)
+        {
+            throw new ArgumentException("Use dash lengths with a finite total above zero.", nameof(value));
+        }
+
+        // An odd pattern takes two passes to repeat. A renderer that needs a finite cycle checks it before use.
+        return value.Length % 2 == 0 ? total : 2 * total;
     }
 }

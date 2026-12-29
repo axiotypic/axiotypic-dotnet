@@ -70,6 +70,53 @@ public class RasterizerTests
     }
 
     [Fact]
+    public void ALongDiagonalKeepsItsWidthWhenScaledDown()
+    {
+        // Each component fits in a double, but the length of the diagonal does not.
+        var page = new PictureBuilder(new(2e307, 2e307));
+        page.DrawLine(new(-7e307, -7e307), new(7e307, 7e307), new(Colors.Black, 2e307));
+        using var image = Rasterizer.Render(page.Build(), scale: 1e-307, cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(0)[3]);
+        Assert.Equal(255, image.GetRowSpan(1)[7]);
+    }
+
+    [Fact]
+    public void DashingAnUnrepresentableDistanceReportsOverflow()
+    {
+        var page = new PictureBuilder(new(2e307, 2e307));
+        page.DrawLine(new(-7e307, -7e307), new(7e307, 7e307),
+            new(Colors.Black, 2e307) { Dashes = [1e308, 5e307] });
+        Assert.Throws<OverflowException>(() => Rasterizer.Render(page.Build(), scale: 1e-307, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void ARoundDotCanBeEnlargedFromSubnormalCoordinates()
+    {
+        var page = new PictureBuilder(new(3e-308, 3e-308));
+        var center = new PointD(1.5e-308, 1.5e-308);
+        page.DrawLine(center, center, new(Colors.Black, 2e-308) { Cap = LineCap.Round });
+        using var image = Rasterizer.Render(page.Build(), scale: 1e308, cancellationToken: Token);
+        // A circle of radius one centered in the middle pixel covers all of it.
+        Assert.Equal(255, image.GetRowSpan(1)[7]);
+    }
+
+    [Fact]
+    public void ASubnormalTangentDoesNotStretchASquareCap()
+    {
+        var path = new PathBuilder();
+        path.MoveTo(default);
+        path.CubicTo(new(double.Epsilon, double.Epsilon), new(1, 1), new(2, 2));
+        var child = new PictureBuilder(new(2, 2));
+        child.DrawPath(path.Build(), new(Colors.Black, 6) { Cap = LineCap.Square });
+        var page = new PictureBuilder(new(12, 12));
+        page.DrawPicture(child.Build(), Affine2D.Translation(7.5, 7.5));
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        // The cap reaches three units back along the diagonal, ending at x + y = 15 - 3 sqrt(2).
+        Assert.Equal(0, image.GetRowSpan(4)[(4 * 4) + 3]);
+        Assert.Equal(255, image.GetRowSpan(6)[(6 * 4) + 3]);
+    }
+
+    [Fact]
     public void AClosedDashCanJoinAcrossSeveralSides()
     {
         var path = new PathBuilder();
@@ -83,6 +130,20 @@ public class RasterizerTests
         using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
         Assert.Equal(255, bitmap.GetRowSpan(1)[7]);
         Assert.Equal(0, bitmap.GetRowSpan(8)[43]);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1.000000000001, 255)]
+    public void RoundingAGapDoesNotAddADotAtTheEndOfTheLine(double end, int alpha)
+    {
+        // Ten gaps of 0.1 end at 1. The next dot appears only if the line goes farther.
+        var page = new PictureBuilder(new(1.1, 0.1));
+        page.DrawLine(new(0, 0.05), new(end, 0.05),
+            new(Colors.Black, 0.04) { Dashes = [0, 0.1], Cap = LineCap.Square });
+        using var image = Rasterizer.Render(page.Build(), scale: 100, cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(5)[(90 * 4) + 3]);
+        Assert.Equal(alpha, image.GetRowSpan(5)[(100 * 4) + 3]);
     }
 
     [Fact]
@@ -190,6 +251,17 @@ public class RasterizerTests
                 Assert.Equal(y is 255 or 256 ? 128 : 0, bitmap.GetRowSpan(y)[(4 * x) + 3]);
             }
         }
+    }
+
+    [Fact]
+    public void APositivePageStillOccupiesOnePixelWhenTheScaledSizeUnderflows()
+    {
+        var picture = new PictureBuilder(new(double.Epsilon, double.Epsilon)).Build();
+        using var bitmap = Rasterizer.Render(picture, 0.5, Colors.White, Token);
+
+        Assert.Equal(1, bitmap.Width);
+        Assert.Equal(1, bitmap.Height);
+        Assert.Equal<byte>([255, 255, 255, 255], bitmap.GetRowSpan(0));
     }
 
     [Fact]

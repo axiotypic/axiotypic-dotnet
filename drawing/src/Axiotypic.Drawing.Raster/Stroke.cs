@@ -9,8 +9,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     private readonly List<Vertex> _vertices = [];
     private readonly double _radius = pen.Width / 2;
     // A short segment can still be visible after a large or nonuniform scale.
-    private readonly double _sliver = Math.Min(pen.Width * 1e-9, Shape.Tolerance / Stretch(transform));
-    private readonly double _cycle = pen.Dashes.Sum() * (pen.Dashes.Length % 2 == 0 ? 1 : 2);
+    private readonly double _sliver = Math.Min(pen.Width * 1e-9, Shape.Tolerance / Stretch(transform, 1));
 
     // The sagitta of a chord is at most radius * angle² / 8. Bound the device radius for any direction.
     private readonly double _angle = MaximumAngle(transform, pen.Width);
@@ -64,19 +63,29 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
     }
 
-    private static double Stretch(Affine2D transform)
+    private static double Stretch(Affine2D transform, double length)
     {
-        return transform.Transform(new VectorD(1, 0)).Length + transform.Transform(new VectorD(0, 1)).Length;
+        // The sum of the axis lengths can overflow even when the transformed pen is only a few pixels wide.
+        return double.Hypot(length * transform.M11, length * transform.M12)
+            + double.Hypot(length * transform.M21, length * transform.M22);
     }
 
     private static double MaximumAngle(Affine2D transform, double width)
     {
-        return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / (width * Stretch(transform))));
+        return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / Stretch(transform, width)));
     }
 
     private static VectorD Unit(VectorD delta)
     {
         var length = delta.Length;
+        if (!double.IsNormal(length))
+        {
+            // A diagonal can have an infinite or poorly rounded subnormal length and still have a direction.
+            var scale = Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y));
+            delta = new(delta.X / scale, delta.Y / scale);
+            length = delta.Length;
+        }
+
         return new(delta.X / length, delta.Y / length);
     }
 
@@ -198,15 +207,16 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     {
         // The dash index alternates even for odd-length patterns. Only the lookup wraps at the pattern length.
         var pattern = pen.Dashes;
-        if (!double.IsFinite(_cycle))
+        var cycle = pen.DashCycle;
+        if (!double.IsFinite(cycle))
         {
             throw new InvalidOperationException("The dash cycle is too long.");
         }
 
-        var phase = pen.DashPhase % _cycle;
+        var phase = pen.DashPhase % cycle;
         if (phase < 0)
         {
-            phase += _cycle;
+            phase += cycle;
         }
 
         var index = 0;
@@ -238,9 +248,11 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             var start = _vertices[i].Point;
             var end = _vertices[(i + 1) % Count];
             var delta = end.Point - start;
-            var length = delta.Length;
+            var length = Finite.Result(delta.Length);
             var along = Unit(delta);
             var done = 0.0;
+            var spacing = length - Math.BitDecrement(length);
+            var roundoff = 0.0;
             while (done < length)
             {
                 var remaining = length - done;
@@ -249,8 +261,12 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                     throw new InvalidOperationException("The dash is too short to advance along the path.");
                 }
 
-                var boundary = left <= remaining;
-                var atEnd = left >= remaining;
+                // A gap ending just short of the vertex through rounding can add a whole cap. Allow one
+                // representable step per addition, without moving a boundary by a visible distance.
+                roundoff = Math.Min(roundoff + spacing, _sliver);
+                var difference = remaining - left;
+                var boundary = difference >= -roundoff;
+                var atEnd = difference <= roundoff;
                 var at = atEnd ? end : new Vertex(start + (along * (done + left)), true);
                 if (index % 2 == 0 && at.Point != run[^1].Point)
                 {
