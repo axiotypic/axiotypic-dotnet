@@ -26,10 +26,10 @@ annotation.Property(a => a.Features).HasConversion(
     ReadOnlyWordFeatureValueCollectionToStringConverter.Comparer);
 ```
 
-The [value comparers](https://learn.microsoft.com/en-us/ef/core/modeling/value-comparers) take snapshots of the
-collections, including sentence comments and each word's features and attributes. The copies share individual
-features and attributes because their values cannot change. To edit a loaded annotation, assign a new collection
-or a copy of the sentence to the property. The six value types below need only their converter.
+The [value comparers](https://learn.microsoft.com/en-us/ef/core/modeling/value-comparers) copy standalone collections
+and sentence comments. A sentence snapshot shares its immutable tokens and words. If any token or word has a derived
+type, the comparer copies the records because they can have mutable properties. To edit a loaded annotation, assign a
+new collection or a copy of the sentence to the property. The six value types below need only their converter.
 
 ## Stored values
 
