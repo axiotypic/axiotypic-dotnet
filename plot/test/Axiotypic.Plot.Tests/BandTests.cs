@@ -42,7 +42,7 @@ public class BandTests
     public void ClippedAreaPreservesTheCrossingOnALogarithmicAxis()
     {
         var layer = Mark.Area([0, 4], [1, 100], 10).WithColor(Colors.Blue);
-        var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(1, 3))).WithY(Axis.Log10());
+        var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(1, 3))).WithY(Axis.Log10().WithMargin(0));
         var layout = Layout(Figure.Single(panel).Prepare());
         var area = layout.Panels[0].PlotArea;
         var middle = area.Y + (area.Height / 2);
@@ -90,7 +90,7 @@ public class BandTests
         var layer = Mark.Area(x, y, 5);
         Assert.Equal(layer, FSharp.Mark.areaColumns(5, x, y));
         var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare();
-        Assert.Equal("X from 0 to 6. Y from 1 to 5. layer-1 (area to baseline 5), 5 observations, 2 omitted.", prepared.Summary);
+        Assert.Equal("X from -0.3 to 6.3. Y from 0.8 to 5. layer-1 (area to baseline 5), 5 observations, 2 omitted.", prepared.Summary);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([2, 5], table.OmittedRows);
         Assert.Equal([0, 1, 3, 4, 6], table.SourceRows.Select(rows => Assert.Single(rows)));
@@ -221,7 +221,7 @@ public class BandTests
     [Fact]
     public void AGapLeavesTwoClosedRegionsAndTheOriginalRowNumbers()
     {
-        var prepared = Figure.Single(Panel.Create(BrokenBand())).Prepare();
+        var prepared = Figure.Single(Panel.Create(BrokenBand()).WithoutMargins()).Prepare();
         Assert.Equal("X from 0 to 4. Y from 1 to 6. limits (band), 4 intervals.", prepared.Summary);
         var table = prepared.GetTable("limits");
         Assert.Equal([2], table.OmittedRows);
@@ -251,7 +251,7 @@ public class BandTests
             Column.FromNullable<int>([1, 10, 1, 10, 1, null, 1]));
         var prepared = Figure.Single(Panel.Create(band.WithColor(Colors.Blue))).Prepare();
         Assert.Equal([1, 3, 5], prepared.GetTable("layer-1").OmittedRows);
-        Assert.Equal("X from 0 to 5. Y from 0 to 1. layer-1 (band), 4 intervals.", prepared.Summary);
+        Assert.Equal("X from -0.25 to 5.25. Y from -0.05 to 1.05. layer-1 (band), 4 intervals.", prepared.Summary);
         Assert.Empty(BlueFills(Layout(prepared)));
     }
 
@@ -329,7 +329,7 @@ public class BandTests
     public void AClippedBandCanCrossTheWholePanelFromUnprojectableCoordinates()
     {
         var band = Mark.Band([-double.MaxValue, double.MaxValue], [0, 0], [1, 1]).WithColor(Colors.Blue);
-        var panel = Panel.Create(band).WithX(Axis.Linear(new Range<double>(0, 1)));
+        var panel = Panel.Create(band).WithX(Axis.Linear(new Range<double>(0, 1))).WithoutMargins();
         var layout = Layout(Figure.Single(panel).Prepare());
         var area = layout.Panels[0].PlotArea;
         var path = Assert.Single(BlueFills(layout));
@@ -356,7 +356,7 @@ public class BandTests
     public void ALineOverTheTranslucentBandRemainsVisibleAndTheGapStaysClear()
     {
         var line = Mark.Line(Column.Copy<int>([0, 4]), Column.Copy<int>([3, 3])).WithColor(Colors.Red).WithLineWidth(4);
-        var layout = Layout(Figure.Single(Panel.Create(BrokenBand(), line)).Prepare());
+        var layout = Layout(Figure.Single(Panel.Create(BrokenBand(), line).WithoutMargins()).Prepare());
         var area = layout.Panels[0].PlotArea;
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         CheckPixel(0.5, 4, [127, 127, 255, 255]);

@@ -205,6 +205,10 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
 
 **Scales.** Resolve shared domains from full, valid, transformed layers, including interval bounds and a zero baseline
 for ordinary bars. Compute statistics in source units before applying a display scale. Explicit limits override padding.
+Add a margin of 5% of the range at each end of automatic limits on a continuous axis, or the share that the caller sets.
+Measure it along the drawn scale. Decide for each side whether a baseline is the outermost value, and add no margin
+there. The baseline of bars, counts, histograms and areas counts for this. The zero and one of an empirical
+distribution do not, because its line runs along them. Never extend a square-root axis below zero.
 Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-appropriate step with an extrema check.
 Keep axis reversal separate. A category axis returns a zero-based position in the declared order on inverse lookup.
 Continuous inversion gives a coordinate estimate. Nearest-point queries then resolve the actual observation.
@@ -227,7 +231,8 @@ give one cap or, for a plain range, a round dot.
 **Filled areas.** Require strictly increasing numeric or UTC positions across all complete pairs. Split at each
 incomplete pair. For each run of two or more observations, trace the curve forward and the horizontal baseline
 backward. Keep that order through crossings so the fill tapers to zero where the curve meets the baseline.
-Clip each closed path as for a band. Include the baseline in automatic limits only for nonempty data.
+Clip each closed path as for a band. Include the baseline in automatic limits only for nonempty data. Add no margin
+beyond a baseline that is the outermost value.
 
 **Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
 reverse to close each run. Clip each polygon against all four limits before rounding any position. On a linear axis this
@@ -246,7 +251,8 @@ ticks never share one. Make culture, number format and theme explicit inputs. Us
 formatting for SVG geometry independently of display labels. A setting of the layer
 overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
-**UTC scales.** Keep UTC ticks as integers through domain selection and clipping. Scale by elapsed time,
+**UTC scales.** Keep UTC ticks as integers through domain selection and clipping. A margin can put a limit between two
+ticks, so keep that limit as an exact fraction, and clip it to the supported dates. Scale by elapsed time,
 so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
 spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels and try
 coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
@@ -260,7 +266,11 @@ Keep the original offsets in the [forecast table](../plot/test/Axiotypic.Plot.Te
 of a line that stays visible. Project ticks and marks with the same function. On a base-10 log axis use powers of ten,
 skipping decades when space is tight. On a square-root axis square decimal steps in root space exactly. When fewer than
 two ticks remain, choose steps in the original units and measure the gaps after projection. Keep the scale name and
-original limits in the summary.
+limits in the original units in the summary.
+
+Round a logarithmic or square-root limit with a margin to a decimal, because a rounded power or square can differ in
+its last digit between platforms. Keep at least six significant digits of the limit and of its distance from the data,
+so that a narrow axis keeps its margin too. Store the nearest double if it keeps those digits.
 
 Compare exact limits before projection. Compute logarithms of ratios and rationalize differences of roots so
 two nearby integers can remain distinct even when they round to the same double. Evaluate the transcendental
@@ -291,12 +301,13 @@ without moving the other panels' axes. Clip each panel to its cell. Use page coo
 labels and scale transforms. Keep the same panel order in the summary, diagnostics and drawing. A grid of one cell uses
 the single-panel layout, including its title placement.
 
-**Shared axes and legend.** Group occupied cells by row, column or grid for each axis separately. Check scale
-kinds, category keys and labels in order, direction and fixed limits during preparation. Combine exact observations
-before padding a single value. Reserve the bottom strip needed by the tallest legend and horizontal title together
-in each vertical group. Then reserve room for the widest vertical labels in each horizontal group. Equal axis
-lengths and common limits give matching ticks. A shared legend takes space below the grid once. Assign styles in
-panel and layer order and combine the marks of each series into one sample with the same noncolor cues.
+**Shared axes and legend.** Group occupied cells by row, column or grid for each axis separately. Check scale kinds,
+category keys and labels in order, direction, margin settings and fixed limits during preparation. Combine exact
+observations before padding a single value or adding the margin once. Reserve the bottom strip needed by the tallest
+legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
+horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
+once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
+noncolor cues.
 
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.

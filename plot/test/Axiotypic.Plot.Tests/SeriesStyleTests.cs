@@ -156,7 +156,7 @@ public partial class SeriesStyleTests
     [Fact]
     public void EveryStyleHasTheSameBytesOnEveryRunner()
     {
-        var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled()).Picture));
+        var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled().WithoutMargins()).Picture));
 
         Assert.Equal("D10D4DFDA539ACEB18101920019D435BF8176BF95F87A133637E2AA643538FE0", Convert.ToHexString(SHA256.HashData(bytes)));
     }

@@ -25,7 +25,8 @@ public class StackedBarTests
         var third = prepared.GetTable("panel-1", "layer-4");
         Assert.Equal(["0", "0", "2"], third.ExactValues("start"));
         Assert.Equal(["-2", "3", "2"], third.ExactValues("end"));
-        var domain = new PreparedDomain(ExactNumber.FromInteger(-8), ExactNumber.FromInteger(5));
+        // The bars end at -8 and 5. Neither is the baseline, so both sides have a margin of a twentieth of 13.
+        var domain = new PreparedDomain(ExactNumber.FromDecimal(-8.65m), ExactNumber.FromDecimal(5.65m));
         Assert.All(prepared.Panels, panel => Assert.Equal(domain, panel.Y.Domain));
         FixedTextLayout.Create(prepared);
     }
@@ -72,7 +73,7 @@ public class StackedBarTests
     [Fact]
     public void AdditionPrecedesTheDisplayTransform()
     {
-        var panel = Stack(1, 3).WithY(Axis.SquareRoot());
+        var panel = Stack(1, 3).WithY(Axis.SquareRoot().WithMargin(0));
         var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         BarGeometry.Check(layout, "#0000ff", 0.1, 0.5, 0.9, 1);
         BarGeometry.Check(layout, "#ff0000", 0.1, 0, 0.9, 0.5);

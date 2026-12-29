@@ -1,6 +1,6 @@
 figure "Estimates by stage"
 panel panel-1
-  x: linear from 1 to 7
+  x: linear from 0.7 to 7.3
   y: ordinal [40, 10, 70], "stage"
   layer limits: horizontal error bars
     source: the caller's rows

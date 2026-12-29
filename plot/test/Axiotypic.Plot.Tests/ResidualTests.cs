@@ -53,7 +53,7 @@ public class ResidualTests
         Assert.Equal([0, 2, 4], table.SourceRows.Select(rows => Assert.Single(rows)));
         Assert.Equal([1, 3], table.OmittedRows);
         Assert.Contains("3 observations, 2 omitted.", prepared.Summary, StringComparison.Ordinal);
-        Assert.Contains("X from 2 to 5.", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains("X from 1.85 to 5.15.", prepared.Summary, StringComparison.Ordinal);
         // The tiny positive residual shares a screen position with zero. Report its original row, not its table index.
         var layout = FigureLayout.Create(prepared, new(1200, 800), new FixedTextMeasurer(), out var faults,
             TestContext.Current.CancellationToken);
