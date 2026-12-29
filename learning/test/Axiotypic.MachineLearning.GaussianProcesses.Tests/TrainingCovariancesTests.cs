@@ -81,15 +81,17 @@ public sealed class TrainingCovariancesTests
         var query = Column(0.31, 0.52);
         var expected = Fit(kernel, 1e-8).PredictJointLatent(query, Token);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
-        var limit = TimeSpan.FromSeconds(10);
+        Task<JointGaussianPrediction>? second = null;
         model.Covariances.Evaluating = pair =>
         {
             if (pair == 5)
             {
-                started.SetResult();
-                Assert.True(resume.Wait(limit, Token));
+                // Hold the first reader until a second one arrives. Do not take the second reader's thread from the
+                // pool, because other tests can keep the pool busy.
+                second = Task.Factory.StartNew(() => model.PredictJointLatent(query, Token), Token,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Assert.True(resume.Wait(TimeSpan.FromSeconds(10), Token));
             }
             else if (pair == 6)
             {
@@ -99,12 +101,10 @@ public sealed class TrainingCovariancesTests
             }
         };
 
-        var first = Task.Run(() => model.PredictJointLatent(query, stop.Token), Token);
-        await started.Task.WaitAsync(limit, Token);
-        var other = model.PredictJointLatent(query, Token);
-        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => first);
+        var error = Assert.Throws<OperationCanceledException>(() => model.PredictJointLatent(query, stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
-        Check(other);
+        Assert.NotNull(second);
+        Check(await second.ConfigureAwait(true));
         Check(model.PredictJointLatent(query, Token));
 
         void Check(JointGaussianPrediction actual)
