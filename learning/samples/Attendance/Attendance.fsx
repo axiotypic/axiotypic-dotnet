@@ -5,13 +5,13 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
-open System.Globalization
+open System
+open Axiotypic.Content
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let hours = Col.Named<float>("hours")
 let site = Col.Named<string>("site")
 let score = Col.Named<float>("score")
@@ -32,8 +32,6 @@ let plan = features.Then(Regressors.Ridge(penalty = 1.))
 let split = Splits.FromAssignments([| -1; -1; -1; -1; 0 |])
 let rmse = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
 let report = FrameValidation.CrossValidate(plan, visits, score, split, rmse)
-printfn "Case 005 prediction %.2f" report.Predictions[4]
-printfn "Root mean squared error %.2f" report.PooledScore
 
 // Fit on the same four visits and predict without a score column.
 let fitted = plan.Fit(visits.SliceRows(0, 4), target = score)
@@ -44,4 +42,8 @@ let next =
         ReadOnlySeries.Create([| 2. |], name = "hours")
     )
 
-printfn "Two hours at site B %.2f" (fitted.Predict(next)[0])
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The predicted score for case 005 is {report.Predictions[4]:F2}."
+    page.WriteLineFormat $"The root mean squared error is {report.PooledScore:F2}."
+    page.WriteLineFormat $"The predicted score for two hours at site B is {fitted.Predict(next)[0]:F2}."

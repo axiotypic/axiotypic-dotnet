@@ -23,18 +23,26 @@ dotnet run --file numerics/samples/CombineVisits/CombineVisits.cs -c Release --
 dotnet fsi numerics/samples/CombineVisits/CombineVisits.fsx
 ```
 
-Both print the same rows.
+Both print the same text.
 
 ```text
-Visits with a fee 2 of 3
-101 before 5 fee 12.50
-101 after 6 fee 12.50
-102 before 6 fee unknown
-102 after 8 fee unknown
-103 before 4 fee 12.50
-103 after 7 fee 12.50
-Fee source rows 0, -1, 0
+2 of the 3 visits have a fee.
+
+visit  site   fee  stage   score
+-----  ----  ----  ------  -----
+  101  A     12.5  before      5
+  101  A     12.5  after       6
+  102  B      NaN  before      6
+  102  B      NaN  after       8
+  103  A     12.5  before      4
+  103  A     12.5  after       7
+
+6 rows and 5 columns.
+
+The rows of the fee table for visits 101, 102 and 103 are 0, -1 and 0.
 ```
+
+`NaN` in the `fee` column means that the site has not reported its fee. It does not mean that the visit was free.
 
 The two rows for each visit carry the same fee. Sum fees on the frame with one row per visit to avoid
 counting each fee twice.

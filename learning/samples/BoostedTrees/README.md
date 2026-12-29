@@ -13,6 +13,19 @@ dotnet run --file learning/samples/BoostedTrees/BoostedTrees.cs -c Release --
 dotnet fsi learning/samples/BoostedTrees/BoostedTrees.fsx
 ```
 
+Both print the same text.
+
+```text
+The starting value is 5.
+
+Input  After one tree  After two trees
+-----  --------------  ---------------
+    1             2.5             1.25
+    2             2.5             1.25
+    3             7.5             8.75
+    4             7.5             8.75
+```
+
 ## Check the two steps
 
 The [C#](../TreeStudy.cs) and [F#](../TreeStudy.fs) helpers fit trees with at most two leaves and a learning
