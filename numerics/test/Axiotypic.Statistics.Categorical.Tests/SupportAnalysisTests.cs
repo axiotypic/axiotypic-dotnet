@@ -538,6 +538,68 @@ public sealed class SupportAnalysisTests
     }
 
     [Fact]
+    public void AMarginCanExcludeCells()
+    {
+        // The margin says that the first level of A never occurs with the first level of B. Its axes are in another order.
+        TableAxis[] axes = [.. Axes(2, 2, 2), TableAxis.Create<int>("Z", [0])];
+        var pair = CountTable.Create([axes[1], axes[3], axes[0]], [0, 4, 3, 5], CellMask.Create([false, true, true, true]));
+        CountTable[] margins = [pair, CountTable.Create([axes[2]], [6, 6])];
+        var found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, margins));
+        SupportProof.Check(found, axes, [.. Enumerable.Range(2, 6)], margins);
+        Assert.Equal([CellSupport.Inactive, CellSupport.Inactive], found.Cells[..2].ToArray());
+        Assert.Equal(6, found.Cells.Count(CellSupport.Supported));
+        // A finite fit exists, so no cell can be a forced zero.
+        Assert.IsType<MarginFitResult.Regular>(Ipf.Fit(MarginProblem.Create(axes, margins)));
+
+        // The mask of the table and that of the margin add up, and only the cells that both allow count toward the limit.
+        var mask = CellMask.Create([true, true, true, false, true, true, true, true]);
+        found = Assert.IsType<SupportResult.Found>(
+            SupportAnalysis.FindFromMargins(axes, margins, mask, Options with { MaxCells = 5 }, Token));
+        SupportProof.Check(found, axes, [2, 4, 5, 6, 7], margins);
+        Assert.Equal(3, found.Cells.Count(CellSupport.Inactive));
+        var stopped = Assert.IsType<SupportResult.Indeterminate>(
+            SupportAnalysis.FindFromMargins(axes, margins, mask, Options with { MaxCells = 4 }, Token));
+        Assert.Equal((SupportError.CellLimit, (long?)4, (long?)5), (stopped.Error, stopped.Limit, stopped.Requested));
+
+        // Another margin needs observations in the cells that the first one excludes.
+        margins = [pair, CountTable.Create([axes[0], axes[1]], [1, 3, 4, 5])];
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(SupportAnalysis.FindFromMargins(axes, margins));
+        SupportProof.Check(infeasible, axes, [.. Enumerable.Range(2, 6)], margins);
+        Assert.Equal(1, Assert.Single(infeasible.Contradiction).Total);
+    }
+
+    [Fact]
+    public void TheSearchSettlesFitsThatDoNotConverge()
+    {
+        // Every pair of margins agrees, but A and C can differ in at most four of the 20 observations, not in 18.
+        var axes = Axes(2, 2, 2);
+        CountTable[] margins =
+        [
+            CountTable.Create([axes[0], axes[1]], [9, 1, 1, 9]),
+            CountTable.Create([axes[1], axes[2]], [9, 1, 1, 9]),
+            CountTable.Create([axes[0], axes[2]], [1, 9, 9, 1]),
+        ];
+        Assert.Equal(MarginFitError.NotConverged, Fail(margins));
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(SupportAnalysis.FindFromMargins(axes, margins));
+        SupportProof.Check(infeasible, axes, [.. Enumerable.Range(0, 8)], margins);
+
+        margins = Margins(CountTable.Create(axes, [0, 1, 1, 1, 1, 1, 1, 0]), "AB AC BC");
+        Assert.Equal(MarginFitError.NotConverged, Fail(margins));
+        var found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, margins));
+        Assert.Equal([0, 7], found.ForcedZeros.ToArray());
+
+        // One sweep is not enough here, although a finite fit exists.
+        margins = Margins(CountTable.Create(axes, [9, 1, 2, 3, 1, 5, 4, 8]), "AB AC BC");
+        Assert.Equal(MarginFitError.NotConverged, Fail(margins, new IpfOptions { MaxSweeps = 1 }));
+        found = Assert.IsType<SupportResult.Found>(SupportAnalysis.FindFromMargins(axes, margins));
+        Assert.True(found.ForcedZeros.IsEmpty);
+        Assert.IsType<MarginFitResult.Regular>(Ipf.Fit(MarginProblem.Create(axes, margins)));
+
+        MarginFitError Fail(CountTable[] given, IpfOptions? options = null) => Assert.IsType<MarginFitResult.Failure>(
+            Ipf.Fit(MarginProblem.Create(axes, given), options ?? new IpfOptions(), Token)).Error;
+    }
+
+    [Fact]
     public void ARepeatedMarginAddsNothing()
     {
         var axes = Axes(256);

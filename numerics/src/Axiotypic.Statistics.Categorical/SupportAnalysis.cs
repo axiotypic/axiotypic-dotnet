@@ -35,7 +35,7 @@ public static class SupportAnalysis
     public static SupportResult Find(LogLinearSpec spec, SupportOptions options, CancellationToken cancellationToken = default) =>
         Find(spec, options, new IntegerSimplex(), cancellationToken);
 
-    /// <summary>Searches with the default limits when every cell of the full table is possible.</summary>
+    /// <summary>Searches with the default limits when only the margins can exclude cells.</summary>
     /// <param name="axes">The axes of the full table.</param>
     /// <param name="margins">The totals over some of the axes.</param>
     public static SupportResult FindFromMargins(TableAxis[] axes, CountTable[] margins) =>
@@ -45,9 +45,9 @@ public static class SupportAnalysis
     /// <param name="axes">The axes of the full table.</param>
     /// <param name="margins">
     /// The totals over some of the axes, such as those from <see cref="CountTable.Project"/>. The model has one term for
-    /// each of them.
+    /// each of them. If the support of a margin excludes a total, every cell that the total counts is impossible.
     /// </param>
-    /// <param name="support">The possible cells of the full table, or null if every cell is possible.</param>
+    /// <param name="support">The possible cells of the full table, or null if only the margins exclude cells.</param>
     /// <param name="options">The limits on the search.</param>
     /// <param name="cancellationToken">A token that can stop the search.</param>
     /// <returns>A proof for every cell, a proof that the margins contradict each other, or the reason why there is neither.
@@ -108,9 +108,12 @@ public static class SupportAnalysis
         if (support is not null && support.Length != size)
             throw new ArgumentException($"Expected {size} cells, one for each cell of the full table.", nameof(support));
 
-        // A mask is an array itself, so only a table without one can be larger than an array.
+        // The result has an entry for every cell, so an array must be able to hold the full table.
         var limit = Math.Min(options.MaxCells, Array.MaxLength);
-        var possible = support is null ? size : CountPossible(support, cancellationToken);
+        if (size > Array.MaxLength)
+            return NotStarted(SupportError.CellLimit, limit, size);
+        var masks = Masks(axes, margins, places);
+        var possible = support is null && masks.Length == 0 ? size : CountPossible((int)size, IsPossible, cancellationToken);
         if (possible > limit)
             return NotStarted(SupportError.CellLimit, limit, possible);
 
@@ -124,12 +127,57 @@ public static class SupportAnalysis
         var cells = new int[possible];
         for (int cell = 0, next = 0; cell < size; cell++)
         {
-            if (support?[cell] != false)
+            if (IsPossible(cell))
                 cells[next++] = cell;
         }
 
         var equations = MarginEquations.FromMargins(axes, cells, margins, places, sets, cancellationToken);
         return Classify(equations, (int)size, cells, null, options, solver, cancellationToken);
+
+        // A lambda over the masks would allocate for each cell.
+        bool IsPossible(int cell)
+        {
+            if (support?[cell] == false)
+                return false;
+            foreach (var (mask, layout) in masks)
+            {
+                if (!mask[MarginProblem.Locate(layout, cell)])
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    // Get the support of each margin that excludes a total, with the layout that finds the total of a cell.
+    private static (CellMask Support, (int Stride, int Levels)[] Layout)[] Masks(TableAxis[] axes, CountTable[] margins,
+        Dictionary<string, int> places)
+    {
+        var strides = new int[axes.Length];
+        var stride = 1;
+        for (var i = strides.Length - 1; i >= 0; i--)
+        {
+            strides[i] = stride;
+            stride *= axes[i].LevelCount;
+        }
+
+        return
+        [
+            .. margins.Where(margin => HasExclusion(margin.Support))
+                .Select(margin => (margin.Support, margin.Axes.Where(axis => axis.LevelCount > 1)
+                    .Select(axis => (strides[places[axis.Name]], axis.LevelCount)).ToArray())),
+        ];
+
+        static bool HasExclusion(CellMask support)
+        {
+            for (var total = 0; total < support.Length; total++)
+            {
+                if (!support[total])
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     // Get the position of each axis by name, after checking that each margin has only axes of the table.
@@ -182,14 +230,14 @@ public static class SupportAnalysis
         }
     }
 
-    private static long CountPossible(CellMask support, CancellationToken cancellationToken)
+    private static long CountPossible(int size, Predicate<int> isPossible, CancellationToken cancellationToken)
     {
         var possible = 0L;
-        for (var cell = 0; cell < support.Length; cell++)
+        for (var cell = 0; cell < size; cell++)
         {
             if (cell % 65_536 == 0)
                 cancellationToken.ThrowIfCancellationRequested();
-            possible += support[cell] ? 1 : 0;
+            possible += isPossible(cell) ? 1 : 0;
         }
 
         return possible;

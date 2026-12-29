@@ -490,6 +490,7 @@ A failure has no fitted counts. `Error` gives the reason.
   other when every pair agrees. Or the margins can force a cell to zero, so that no finite fit exists. In the last case
   the margin errors become small, but the smallest fitted count goes on falling. The fit is accepted only if the
   smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
+  For a small table, `SupportAnalysis.FindFromMargins` [shows which cause it is](#find-forced-zeros).
 - Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
 - `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
   divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
@@ -555,7 +556,7 @@ Two numbers that are not negative and add up to zero are both zero.
   as the data. It is not an estimate.
 - The search uses whole numbers and no tolerance. Separate code checks each proof before you see it. `MarginWeight`
   also gives the axes and position of each total, so you can check a proof yourself. Skip the cells that are `Inactive`
-  or that the support mask excludes. They are always zero, so the weights can give them any sum.
+  or that a support mask excludes. They are always zero, so the weights can give them any sum.
 - An offset multiplies each fitted count by a positive number, so it does not change the result.
 - Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
   change, and the usual large-sample results need not hold.
@@ -564,7 +565,14 @@ If you have only the margins, such as those in a published report, use `FindFrom
 of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
 `Contradiction` has the weights that prove it. The search allows fractions, so it can find a table for margins that no
 table of counts has. Finding one does not show that the margins came from real counts. A margin that you pass twice adds
-nothing, unless its totals differ.
+nothing, unless its totals differ. A cell is `Inactive` if the mask that you pass, or that of a margin, excludes it.
+
+This also explains a fit that `Ipf.Fit` left open with `NotConverged`. Pass the same axes, margins and support:
+
+- `Infeasible` means that no table has these margins.
+- `Found` with a forced zero means that no finite fit exists.
+- `Found` without one means that a finite fit exists. More sweeps can find it, unless its smallest count is too small for
+  the arithmetic.
 
 `Indeterminate` means that the search did not finish or that a proof failed its check. It is not evidence for or against
 a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
