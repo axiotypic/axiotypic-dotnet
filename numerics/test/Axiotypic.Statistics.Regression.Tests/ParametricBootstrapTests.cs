@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 
@@ -8,6 +9,13 @@ namespace Axiotypic.Statistics.Regression;
 
 public sealed class ParametricBootstrapTests
 {
+    [Fact]
+    public void AProbabilityBelowTheDisplayLimitIsNotPrintedAsZero()
+    {
+        Assert.Equal("< 0.0001", ResamplingContent.Probability(0.00001, ContentOptions.Default).ToString());
+        Assert.Equal("0.0001", ResamplingContent.Probability(0.0001, ContentOptions.Default).ToString());
+    }
+
     private static RegressionSpec Example(Response response, Offset? offset = null)
     {
         var design = new DesignMatrixBuilder().Intercept()
@@ -27,6 +35,10 @@ public sealed class ParametricBootstrapTests
         var parallel = ParametricBootstrapTest.Compare(small, full, 2048, 213, 4, token);
         Assert.Equal(1.5, serial.Statistic, 12);
         Assert.Equal(0, serial.Failed);
+        Assert.Contains("Parametric bootstrap. Seed: 213.", serial.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Statistic: {serial.Statistic}. At least as extreme: {serial.Extreme} of 2048."),
+            serial.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Estimated p-value: {serial.PValue}."), serial.ToString(), StringComparison.Ordinal);
         Assert.Equal(serial.Replicates.ToArray(), parallel.Replicates.ToArray());
         Assert.Equal((serial.Extreme + 1.0) / 2049, serial.PValue);
         var p = full.CompareNested(small).PValue;
@@ -78,6 +90,9 @@ public sealed class ParametricBootstrapTests
         Assert.True(double.IsNaN(result.PValue));
         Assert.Equal((result.Extreme + 1.0) / 513, result.LowerBound);
         Assert.Equal((result.Extreme + result.Failed + 1.0) / 513, result.UpperBound);
+        Assert.Contains(FormattableString.Invariant($"Failed repeats: {result.Failed}. Possible p-values range from {result.LowerBound} to {result.UpperBound}."),
+            result.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Estimated p-value:", result.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

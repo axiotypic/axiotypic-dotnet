@@ -36,7 +36,7 @@ finds typed columns and works in pipelines.
 
 ## Series storage
 
-A series holds one of the 40 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+A series holds one of the 42 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
 cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
 `ArgumentException` for any other type before it allocates or copies.
 
@@ -139,6 +139,39 @@ Writes through the array bypass the indexer's category check and remain visible 
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
+
+### Plain dates
+
+Use `DateOnly` for a birthday or a visit date. It records a calendar day with no time or time zone.
+Use `NaValue<DateOnly>` if the date can be missing. The first day, `0001-01-01`, is a present date.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var leapDay = new DateOnly(2024, 2, 29);
+var visit = Series.Create([leapDay, new DateOnly(2024, 3, 1)], "visit");
+var followUp = Series.Create<NaValue<DateOnly>>([leapDay, default], "follow_up");
+var frame = DataFrame.Create(visit, followUp);
+DateOnly first = frame.Rows[0][0].ToDateOnly();
+bool missing = frame.Rows[1][1].ToNaDateOnly().IsNa; // true
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+
+let leapDay = DateOnly(2024, 2, 29)
+let visit = Series.Create([| leapDay; DateOnly(2024, 3, 1) |], "visit")
+let dates = [| NaValue<DateOnly>.op_Implicit(leapDay); NaValue<DateOnly>.Na |]
+let frame = DataFrame.Create(visit, Series.Create(dates, "follow_up"))
+let first = (frame.Rows[0][0]).ToDateOnly()
+let missing = (frame.Rows[1][1]).ToNaDateOnly().IsNa // true
+```
+
+Dates sort in calendar order unless an ordered category set specifies another order. Missing dates form a
+group of their own. A missing date never matches another missing date in a join.
 
 ## Data frames
 
@@ -712,8 +745,8 @@ that needs it. Check `region[i].IsNa` before reading the text in `region[i].Valu
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
-Text, characters, Booleans, decimals, `DateTime` and `DateTimeOffset` become `NaValue<T>`. Null text becomes NA.
-Columns that already allow NA or NaN keep their type.
+Text, characters, Booleans, decimals, `DateOnly`, `DateTime` and `DateTimeOffset` become `NaValue<T>`.
+Null text becomes NA. Columns that already allow NA or NaN keep their type.
 
 **Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
 It gives one row per identifier combination and one value column per observed name, both in first appearance
@@ -894,14 +927,18 @@ Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results
 
 ## Resampling
 
-`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one timestamp per
-value in nondecreasing order. Equal times retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
+`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one date or
+timestamp per value in nondecreasing order. Ties retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
 `DateTime` uses the supplied wall-clock times. Local times repeat an hour when daylight saving time ends, and are then
 out of order, so use `DateTimeOffset` for them. The result has `period` and `value` columns. By default it skips periods
 that contain no observations. Values keep their type, and the mean of a period is the one that `Stats.Mean`
 gives. An integer mean drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers
 of a period are added in order. A running total that does not fit throws `OverflowException`, even if the final one
 would fit, so widen narrow integers first.
+
+For `DateOnly`, the periods start on the same days as for timestamps at midnight UTC. The `period` column holds
+the first day of each period as a `DateOnly`. On a read-only frame, `Resample` accepts either a `DateOnly` or a
+`DateTimeOffset` column. Resolve missing dates before resampling.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
 April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
@@ -963,6 +1000,13 @@ its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
+
+The `date` tag (40) stores a `DateOnly` as a string such as `"2024-02-29"`. The `na_date` tag (41) stores a
+`NaValue<DateOnly>` as the same string or `null` for NA. Series, categories, labels and cells require a valid
+`yyyy-MM-dd` date. A time, an offset, a localized date or the string `"NA"` raises `JsonException`.
+For a bare array, call `SeriesValuesJsonReader.ReadDateOnlyValues` or `ReadNaDateOnlyValues`.
+
+**Release note.** Older readers reject files that use `date` or `na_date`. Files without these tags are unchanged.
 
 The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
 decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying

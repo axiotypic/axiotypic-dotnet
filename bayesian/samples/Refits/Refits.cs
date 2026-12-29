@@ -32,21 +32,9 @@ void Run(double last)
     var loo = model.LogLikelihood(fit, "y").Loo();
     var report = loo.RefitFlagged(options with { Seed = 7150 }, Rebuild, workers: 2);
     page.WriteHeading(1, $"Response {last:F2}");
-    page.WriteLine($"Warnings: {loo.WarningCount}. Unresolved: {report.Score.WarningCount}.");
-    page.WriteTable(report.Attempts,
-        new("Row", attempt => keys[attempt.Original.Unit]),
-        new("Seed", attempt => attempt.Options.Seed),
-        new("Status", attempt => attempt.Status),
-        new("Pareto k", attempt => attempt.Original.ParetoK) { Format = "F3" },
-        new("Original", attempt => attempt.Original.Elpd) { Format = "F5" },
-        new("Replacement", attempt => attempt.Elpd) { Format = "F5" });
+    page.Write(report);
     foreach (var attempt in report.Attempts)
     {
-        if (attempt.Failure is { } failure)
-        {
-            page.WriteLine(failure.GetType().Name);
-        }
-
         if (attempt.Check is { } check)
         {
             page.Write(check);

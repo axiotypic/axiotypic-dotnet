@@ -160,6 +160,37 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 - A standard error of exactly zero means that the plan or the model fixes the value. The test is then undefined (`NaN`).
 - Each test compares one estimate with zero. This type has no joint test and no adjustment for several tests.
 
+## Compare two models
+
+`TableComparison.Nested` tests a model against a larger one that contains it. Fit both models first. Continue from the fit
+above, and ask whether severity needs its interaction with ejection. The smaller model is the null hypothesis.
+
+```csharp
+if (LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) is TableFitResult.Regular smaller)
+{
+    var test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{test.Statistic:F3} {test.DegreesOfFreedom} {test.PValue:F6}"); // 15.466 1 0.000084
+}
+```
+
+```fsharp
+match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) with
+| :? TableFitResult.Regular as smaller ->
+    let test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.3f{test.Statistic} %d{test.DegreesOfFreedom} %.6f{test.PValue}" // 15.466 1 0.000084
+| _ -> failwith "Expected a regular fit"
+```
+
+- `LikelihoodRatio` is the difference between the two deviances. `Pearson` compares the two sets of fitted counts. It is
+  not the difference between the two residual Pearson statistics. `Score` uses only the smaller model's fitted counts.
+- In large samples all three have the same chi-squared distribution if the smaller model is true. They can differ in small
+  tables. In a test with 60 observations in 18 cells, the likelihood ratio rejected a true model too often, 6.4% of the
+  time at the 5% level. `SmallestExpectedCount` shows how small the expected counts of the smaller model are.
+- Both fits need the same axis objects in the same order, and the same counts, support, sampling plan and offsets. Their
+  codings can differ. If the larger model does not contain the smaller one, the method throws `ArgumentException`.
+- The degrees of freedom are the difference between the ranks, so a repeated column does not count.
+- Choose the two models before you see the data. If the data suggested them, the p-value tends to be too small.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
@@ -174,3 +205,4 @@ array bounds or the solver's per-cell Int32 constraint. Fixed totals and observe
 
 For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
+`TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.

@@ -65,6 +65,7 @@
   // Regression. Import.Tests shows that Import brings in no CSV parser, database driver or learning library.
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
+    "DataFrames.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
     "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
     "GroupSummaries.FSharp.Tests": [
       "Axiotypic.Content",
@@ -118,11 +119,13 @@
     ]
   },
 
+  // The date and na_date tags must survive source-generated JSON without reflection.
   // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
-  "trimmedConsumers": ["Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+  "trimmedConsumers": ["DataFrames.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
+    "DataFrames.Tests",
     "GroupSummaries.Tests",
     "GroupSummaries.FSharp.Tests",
     "Import.Tests",
