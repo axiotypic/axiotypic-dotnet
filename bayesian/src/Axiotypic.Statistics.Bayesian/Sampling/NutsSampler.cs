@@ -15,6 +15,8 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 /// Use <see cref="Model.Sample"/> for draws on the scales used in the model. This lower-level interface
 /// works directly with the unrestricted coordinates of an <see cref="ILogDensity"/>.
 /// </para>
+/// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see> introduced the No-U-Turn
+/// Sampler. <see cref="NutsTrajectory"/> and <see cref="NutsWarmup"/> name the parts of the sources that they follow.
 /// </remarks>
 public static class NutsSampler
 {
