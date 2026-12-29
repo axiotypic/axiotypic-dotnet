@@ -1594,6 +1594,8 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
   [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
   measures this.
 - **What stays the same.** Group modes are still the most likely deviations.
+- **Questions and people.** The [Rasch model sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/RaschModel)
+  uses quadrature to estimate how hard each question is and how able each person is.
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
 
