@@ -14,6 +14,7 @@ using System.Text;
 using System.Text.Unicode;
 using Axiotypic.DataFrames;
 using Axiotypic.DataFrames.Csv;
+using Axiotypic.Numerics.RandomNumbers;
 
 const int Rows = 1_000_000;
 const int RecordSize = 8;
@@ -28,14 +29,16 @@ var original = new AssemblyLoadContext("original").LoadFromAssemblyPath(Path.Get
 var before = Reader(original.GetType(typeof(CsvFrames).FullName!, throwOnError: true)!);
 var after = Reader(typeof(CsvFrames));
 var schema = FrameSchema.Create(Col.Named<string>("site"));
-Console.Out.WriteLine("case,round,version,ms,allocated,kept");
-foreach (var (name, repeated) in new[] { ("repeated", Rows), ("distinct", 0), ("mixed", Rows / 2) })
+Console.Out.WriteLine("case,round,version,ms,allocated,kept,pause_ms");
+var cases = new[] { ("repeated", Rows), ("distinct", 0), ("mixed", Rows / 2), ("random", Rows / 2) };
+foreach (var (name, repeated) in cases)
 {
+    var random = name == "random" ? new Pcg64Dxsm(1246) : null;
     var bytes = new byte["site\n"u8.Length + Rows * RecordSize];
     "site\n"u8.CopyTo(bytes);
     for (int row = 0; row < Rows; row++)
     {
-        int number = row < repeated ? row % 1_000 : row;
+        int number = row < repeated ? (random?.NextInt32(1_000) ?? row % 1_000) : row;
         if (!Utf8.TryWrite(Record(bytes, row), CultureInfo.InvariantCulture, $"S{number:D6}\n", out int written)
             || written != RecordSize)
         {
@@ -50,10 +53,10 @@ foreach (var (name, repeated) in new[] { ("repeated", Rows), ("distinct", 0), ("
         for (int position = 0; position < 2; position++)
         {
             bool useOriginal = (round & 1) == position;
-            var (ms, allocated, kept) = Measure(useOriginal ? before : after, input, schema, bytes);
+            var (ms, allocated, kept, pause) = Measure(useOriginal ? before : after, input, schema, bytes);
             if (round >= 0)
             {
-                Console.Out.WriteLine($"{name},{round},{(useOriginal ? "before" : "after")},{ms:F3},{allocated},{kept}");
+                Console.Out.WriteLine($"{name},{round},{(useOriginal ? "before" : "after")},{ms:F3},{allocated},{kept},{pause:F3}");
             }
         }
     }
@@ -66,16 +69,18 @@ static MethodInvoker Reader(Type csv) => MethodInvoker.Create(csv.GetMethod(name
 
 // The previous frame must be out of scope when we measure the next read.
 [MethodImpl(MethodImplOptions.NoInlining)]
-static (double Milliseconds, long Allocated, long Kept) Measure(MethodInvoker read, MemoryStream input, FrameSchema schema,
-    byte[] bytes)
+static (double Milliseconds, long Allocated, long Kept, double Pause) Measure(MethodInvoker read, MemoryStream input,
+    FrameSchema schema, byte[] bytes)
 {
     input.Position = 0;
     long live = GC.GetTotalMemory(forceFullCollection: true);
+    var paused = GC.GetTotalPauseDuration();
     long before = GC.GetAllocatedBytesForCurrentThread();
     long start = Stopwatch.GetTimestamp();
     var frame = (ReadOnlyDataFrame)read.Invoke(null, input, schema, null)!;
     var elapsed = Stopwatch.GetElapsedTime(start);
     long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    var pause = GC.GetTotalPauseDuration() - paused;
     long kept = GC.GetTotalMemory(forceFullCollection: true) - live;
 
     var values = frame.Column<string>("site").AsReadOnlySpan();
@@ -93,5 +98,5 @@ static (double Milliseconds, long Allocated, long Kept) Measure(MethodInvoker re
     }
 
     GC.KeepAlive(frame);
-    return (elapsed.TotalMilliseconds, allocated, kept);
+    return (elapsed.TotalMilliseconds, allocated, kept, pause.TotalMilliseconds);
 }

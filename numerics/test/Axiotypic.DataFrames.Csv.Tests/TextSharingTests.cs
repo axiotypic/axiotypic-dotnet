@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using Axiotypic.DataFrames.Import;
+using Axiotypic.Testing;
 
 namespace Axiotypic.DataFrames.Csv;
 
@@ -61,6 +63,80 @@ public sealed class TextSharingTests
         Assert.Equal("a\"b", batches[0].Column(group)[0].Value);
         Assert.Same(batches[0].Column(site)[0], batches[1].Column(site)[0]);
         Assert.Same(batches[0].Column(group)[0].Value, batches[1].Column(group)[0].Value);
+    }
+
+    [Fact]
+    public void OneMoreRowDoesNotDoubleTheWholeTextColumn()
+    {
+        const int rows = 65_537;
+        var schema = FrameSchema.Create(Col.Named<string>("site"));
+        var text = new StringBuilder("site\n");
+        text.Insert(text.Length, "east\n", rows);
+        using var input = Text(text.ToString());
+        long allocated = AllocationCounter.Allocated(() =>
+        {
+            input.Position = 0;
+            return CsvFrames.ReadFrame(input, schema);
+        });
+
+        // Allow two columns' worth of temporary references, the final column and 128 KiB for the reader.
+        Assert.InRange(allocated, 0, 3L * rows * IntPtr.Size + 128 * 1024);
+    }
+
+    [Fact]
+    public void RejectedRowsDoNotLeaveGapsAcrossTextBlocks()
+    {
+        const int rows = 32_771;
+        var text = new StringBuilder("site,group,n\n");
+        for (int i = 0; i < rows; i++)
+        {
+            text.Append(i % 2 == 0 ? "east," : "west,").Append(i.ToString(CultureInfo.InvariantCulture))
+                .Append(i == 16_384 ? ",bad\n" : ",1\n");
+        }
+
+        var site = Col.Named<string>("site");
+        var group = Col.Named<NaValue<string>>("group");
+        var schema = FrameSchema.Create(site, group, Col.Named<int>("n"));
+        var options = new CsvOptions { Limits = new() { MaxRows = rows } };
+        using var input = Text(text.ToString());
+        var report = CsvFrames.ReadWithReport(input, schema, options);
+        Assert.Equal(FrameImportReason.InvalidFormat, Assert.Single(report.Issues).Reason);
+        Assert.Equal(rows - 1, report.Frame.RowCount);
+        var sites = report.Frame.Column(site);
+        var groups = report.Frame.Column(group);
+        for (int i = 0; i < report.Frame.RowCount; i++)
+        {
+            int source = i < 16_384 ? i : i + 1;
+            Assert.Equal(source, report.SourceIndices[i]);
+            Assert.Equal(source.ToString(CultureInfo.InvariantCulture), groups[i].Value);
+            Assert.Same(sites[source % 2], sites[i]);
+        }
+    }
+
+    [Fact]
+    public async Task LargeBatchesKeepTheirOwnRowsAndShareNamesWithTheLastPartialBatch()
+    {
+        const int size = 20_000;
+        var site = Col.Named<string>("site");
+        var schema = FrameSchema.Create(site);
+        var text = new StringBuilder("site\n");
+        for (int i = 0; i < size * 2 + 1; i++)
+        {
+            text.Append(i % 3 == 0 ? "north\n" : "south\n");
+        }
+
+        using var input = Text(text.ToString());
+        var batches = new List<ReadOnlyDataFrame>();
+        await foreach (var batch in CsvFrames.ReadBatchesAsync(input, schema, size, TestContext.Current.CancellationToken))
+        {
+            batches.Add(batch);
+        }
+
+        Assert.Equal([size, size, 1], batches.Select(batch => batch.RowCount));
+        Assert.Equal("north", batches[0].Column(site)[0]);
+        Assert.Equal("south", batches[1].Column(site)[0]);
+        Assert.Equal("north", batches[1].Column(site)[size - 1]);
+        Assert.Same(batches[0].Column(site)[1], batches[2].Column(site)[0]);
     }
 
     [Fact]
