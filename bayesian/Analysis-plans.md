@@ -172,6 +172,9 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 The posterior needs only the variable `estimands`. To save a smaller file, call `Keep("estimands")` first. Weighted and
 resampled draws are of another type, and the comparison does not take them.
 
+The [replication sample](samples/Replication/README.md) does all of this in C# and F#. It saves the files of two studies
+in a folder that either program can check.
+
 ## Repeat the draws of a plan
 
 The plan and the seed of the request decide the draws. The number of workers does not, so it is a parameter of `Run` and
