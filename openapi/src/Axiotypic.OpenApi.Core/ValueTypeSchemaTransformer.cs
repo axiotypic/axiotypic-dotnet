@@ -70,12 +70,7 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         }
         else if (known is not null)
         {
-            if (Limits.Narrow(known, schema) != Limits.Of(known))
-            {
-                WriteInPlace(schema);
-            }
-
-            Apply(schema, known, isNullable && !IsComponent(schema));
+            Apply(schema, known, isNullable);
         }
         else if (!TryApplyConvertedCollection(schema, context))
         {
@@ -372,7 +367,13 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
     private static void Apply(OpenApiSchema schema, OpenApiSchema known, bool isNullable)
     {
         var keep = CanKeepKeywords(schema, known);
-        var limits = Limits.Narrow(known, schema);
+        var defaults = SchemaLimits.Of(known);
+        var limits = keep ? defaults.Narrow(known.Type, schema) : defaults;
+        if (limits != defaults)
+        {
+            // A stricter property must not change the shared component.
+            WriteInPlace(schema);
+        }
 
         schema.Type = known.Type;
         schema.Format = known.Format;
@@ -387,13 +388,13 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         schema.ExclusiveMaximum = limits.ExclusiveMaximum;
         schema.MultipleOf = limits.MultipleOf;
 
-        SetNullable(schema, isNullable);
+        SetNullable(schema, isNullable && !IsComponent(schema));
 
         // What is left describes the members of the .NET type.
         schema.Items = known.Items;
         schema.Properties = known.Properties;
         schema.Required = known.Required;
-        schema.AllOf = null;
+        schema.AllOf = limits.Additional is { } additional ? [additional] : null;
         schema.OneOf = null;
         schema.AnyOf = null;
 
@@ -422,95 +423,6 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         if (schema.Enum is { } values && !values.Any(static value => value.IsJsonNullSentinel()))
         {
             schema.Enum = [.. values, JsonNullSentinel.JsonNull];
-        }
-    }
-
-    private readonly record struct Limits(
-        string? Pattern,
-        int? MinLength,
-        int? MaxLength,
-        string? Minimum,
-        string? Maximum,
-        string? ExclusiveMinimum,
-        string? ExclusiveMaximum,
-        decimal? MultipleOf)
-    {
-        public static Limits Of(OpenApiSchema schema)
-        {
-            return new(
-                schema.Pattern,
-                schema.MinLength,
-                schema.MaxLength,
-                schema.Minimum,
-                schema.Maximum,
-                schema.ExclusiveMinimum,
-                schema.ExclusiveMaximum,
-                schema.MultipleOf);
-        }
-
-        /// <summary>
-        /// Gets the limits of a known schema with any stricter ones that an annotation has set.
-        /// </summary>
-        public static Limits Narrow(OpenApiSchema known, OpenApiSchema annotated)
-        {
-            var limits = Of(known);
-
-            if (!CanKeepKeywords(annotated, known))
-            {
-                return limits;
-            }
-
-            if ((known.Type & JsonSchemaType.String) != 0)
-            {
-                limits = limits with
-                {
-                    Pattern = known.Pattern ?? annotated.Pattern,
-                    MinLength = Highest(known.MinLength, annotated.MinLength),
-                    MaxLength = Lowest(known.MaxLength, annotated.MaxLength),
-                };
-            }
-
-            if ((known.Type & (JsonSchemaType.Integer | JsonSchemaType.Number)) != 0)
-            {
-                limits = limits with
-                {
-                    Minimum = Highest(known.Minimum, annotated.Minimum),
-                    Maximum = Lowest(known.Maximum, annotated.Maximum),
-                    ExclusiveMinimum = Highest(known.ExclusiveMinimum, annotated.ExclusiveMinimum),
-                    ExclusiveMaximum = Lowest(known.ExclusiveMaximum, annotated.ExclusiveMaximum),
-                    MultipleOf = known.MultipleOf ?? annotated.MultipleOf,
-                };
-            }
-
-            return limits;
-        }
-
-        private static int? Highest(int? first, int? second)
-        {
-            return first > second ? first : second ?? first;
-        }
-
-        private static int? Lowest(int? first, int? second)
-        {
-            return first < second ? first : second ?? first;
-        }
-
-        private static string? Highest(string? first, string? second)
-        {
-            return Compare(first, second) < 0 ? second : first ?? second;
-        }
-
-        private static string? Lowest(string? first, string? second)
-        {
-            return Compare(first, second) > 0 ? second : first ?? second;
-        }
-
-        private static int Compare(string? first, string? second)
-        {
-            return decimal.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var firstNumber)
-                && decimal.TryParse(second, NumberStyles.Float, CultureInfo.InvariantCulture, out var secondNumber)
-                    ? firstNumber.CompareTo(secondNumber)
-                    : 0;
         }
     }
 }
