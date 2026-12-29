@@ -79,7 +79,8 @@ the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
 Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
-provides the constant, linear, squared exponential and exponential kernels and the sums that this estimator accepts. The
+provides the constant, linear, squared exponential and exponential kernels that this estimator accepts, and their sums
+and [products](#a-product-over-chosen-columns). The
 estimator uses fixed parameters and no jitter. [Another
 estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels. The
 prior mean is zero, or a line with
@@ -143,6 +144,26 @@ other. Leaving it out of one block gives a wrong variance, and can give a negati
   where it would lose too many.
 * **The checks.** The tests compare predictions with a dense solution of the same equations. They also compare with a
   general Gaussian calculation in which the coefficients and `g` are separate unknowns.
+
+### A product over chosen columns
+
+`Kernel.OnColumns` reads some of the columns, and `*` multiplies covariances. For space `s` and time `t` this gives the
+separable covariance `k((s, t), (s′, t′)) = kₛ(s, s′) kₜ(t, t′)`. The [kernel
+package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel) has examples.
+
+* **The solver does not use the structure.** On a complete grid the training covariance is the Kronecker product
+  `Kₜ ⊗ Kₛ`, and faster methods exist. This fit treats it as any other matrix. So measurements can be missing, and the cost
+  stays O(n³) for n measurements.
+* **Range.** Two factors can each fit in a double when their product does not, and a large factor can lift a tiny one.
+  Outside the normal range the product is formed from significands and exponents, and rounds once. An exact product
+  keeps as many further bits of each factor as the other factors can multiply.
+* **Signs.** A linear factor can make a product negative. A sum then checks every term for cancellation, and not only the
+  constant and linear ones.
+* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the values
+  at all places follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`. The first state has covariance
+  `Kₛ`. A Kalman filter with that law gives the same means, variances and log density one time at a time.
+* **The checks.** The tests multiply out a small Kronecker product and solve it. They also run a filter written for the
+  test, on complete and on irregular measurements, and compare after every step. Both agree to 10⁻¹².
 
 ### An unknown variance and a list of ranges
 

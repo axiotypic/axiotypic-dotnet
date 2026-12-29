@@ -83,8 +83,9 @@ internal sealed class AffineKernel : Kernel
         return new AffineKernel(default, constant, [.. pairs]);
     }
 
-    // Whether two rows can have a negative covariance.
-    internal bool CanBeNegative => _exactLinear.Sign != 0 || _pairs.Length != 0;
+    internal override double Maximum => CanBeNegative ? double.PositiveInfinity : _constant;
+
+    internal override bool CanBeNegative => _exactLinear.Sign != 0 || _pairs.Length != 0;
 
     internal override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {

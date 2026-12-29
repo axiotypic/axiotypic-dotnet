@@ -175,6 +175,64 @@ let values = line.PredictLatent(newSites)
 
 `model.Kernel` stays the kernel that you passed, and `model.Trend` holds the prior.
 
+## Use different kernels for space and time
+
+Multiply a kernel in space by one in time, and give each its own columns with `OnColumns`. A measurement then informs
+another only if the two are close in both. The curve may be measured at any places and times. It does not need a complete
+grid.
+
+This example has three wells. One was not measured on day 2. It predicts that missing value, and the same well on day 4.
+
+```csharp
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
+using System.Numerics.Tensors;
+
+// The order of the columns in every matrix.
+string[] order = ["east", "north", "day"];
+var spaceTime = Kernels.Exponential(variance: 2, lengthScale: 5).OnColumns(["east", "north"], order)
+    * Kernels.Exponential(variance: 1, lengthScale: 3).OnColumns(["day"], order);
+
+var visits = Tensor.Create(new double[] { 0, 0, 1, 3, 4, 1, 6, 0, 1, 0, 0, 2, 6, 0, 2 }, [5, 3]);
+double[] levels = [1.2, 0.4, -0.3, 1.5, 0.1];
+var wanted = Tensor.Create(new double[] { 3, 4, 2, 3, 4, 4 }, [2, 3]);
+
+var wells = GaussianProcessRegressors.Exact(spaceTime, noiseVariance: 0.1).Fit(visits, levels);
+var level = wells.PredictLatent(wanted);
+// Means 0.527 and 0.271. Variances 0.840 and 1.694, because day 4 is further from the data.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
+
+let rowsOf (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length / 3n; 3n |]))
+
+// The order of the columns in every matrix.
+let order = [| "east"; "north"; "day" |]
+let position = [| "east"; "north" |]
+let day = [| "day" |]
+
+let spaceTime =
+    Kernels.Exponential(variance = 2., lengthScale = 5.).OnColumns(position, order)
+    * Kernels.Exponential(variance = 1., lengthScale = 3.).OnColumns(day, order)
+
+let visits = rowsOf [| 0.; 0.; 1.; 3.; 4.; 1.; 6.; 0.; 1.; 0.; 0.; 2.; 6.; 0.; 2. |]
+let levels = [| 1.2; 0.4; -0.3; 1.5; 0.1 |]
+let wanted = rowsOf [| 3.; 4.; 2.; 3.; 4.; 4. |]
+
+let wells = GaussianProcessRegressors.Exact(spaceTime, noiseVariance = 0.1).Fit(visits, levels)
+let level = wells.PredictLatent(wanted)
+// Means 0.527 and 0.271. Variances 0.840 and 1.694, because day 4 is further from the data.
+```
+
+The [kernel package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel)
+says which columns it rejects. A product assumes that the pattern in time has the same shape at every place. It cannot
+describe something that moves from one place to the next.
+
 ## Average over an unknown variance and length scale
 
 `GaussianProcessRegressors.Exact` treats its variances and length scale as known, so its intervals are too narrow when
@@ -335,8 +393,9 @@ and a retry can reuse training covariances that the canceled call finished compu
   kernel predicts zero. [Add a trend](#add-an-uncertain-trend) to change that. With one intercept variance and the same
   variance for each slope, a constant plus a linear kernel gives the same model.
 - **Equal, independent noise.** Every observation has the same noise variance. Zero asks for a curve through every point.
-- **Feature scaling.** Each distance-based kernel uses one length scale across all features. Put features on a common
-  scale first, for example with a pipeline.
+- **Feature scaling.** Each distance-based kernel uses one length scale across its features. Put features on a common
+  scale first, for example with a pipeline, or [give each kernel its own
+  columns](#use-different-kernels-for-space-and-time).
 
 ```csharp
 using Axiotypic.MachineLearning;

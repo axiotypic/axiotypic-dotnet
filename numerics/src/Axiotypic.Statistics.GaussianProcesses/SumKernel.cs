@@ -5,7 +5,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// A sum with at least one squared exponential term. Combine all constant and linear terms
+// A sum in which at least one term is not affine. Combine all constant and linear terms
 // into a single affine kernel so that each pair of rows needs only one dot product.
 internal sealed class SumKernel : Kernel
 {
@@ -20,17 +20,28 @@ internal sealed class SumKernel : Kernel
         _right = right;
         _terms = new(Flatten);
         _maximumCancelable = new(BoundCancelable);
+        LeastColumns = Math.Max(left.LeastColumns, right.LeastColumns);
+        FeatureNames = CombineNames(left, right);
     }
+
+    public override IReadOnlyList<string> FeatureNames { get; }
+
+    internal override int LeastColumns { get; }
+
+    internal override bool CanBeNegative =>
+        _terms.Value.Affine.CanBeNegative || Array.Exists(_terms.Value.Others, term => term.CanBeNegative);
+
+    internal override double Maximum => _terms.Value.Affine.Maximum + _terms.Value.Others.Sum(term => term.Maximum);
 
     internal override double MaximumCancelable => _maximumCancelable.Value;
 
-    // Only the affine term can be negative, and it keeps its digits. The rounding errors are in the others.
+    // The affine term keeps its digits. The rounding errors are in the others.
     internal override double Cancelable(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         double sum = 0;
         foreach (var term in _terms.Value.Others)
         {
-            sum += term.Evaluate(x, y);
+            sum += Math.Abs(term.Evaluate(x, y)) + term.Cancelable(x, y);
         }
 
         return sum;
@@ -38,13 +49,12 @@ internal sealed class SumKernel : Kernel
 
     private double BoundCancelable()
     {
-        var (affine, others) = _terms.Value;
-        return affine.CanBeNegative ? others.Sum(term => term.Maximum) : 0;
+        return CanBeNegative ? _terms.Value.Others.Sum(term => term.Maximum + term.MaximumCancelable) : 0;
     }
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        // Only the affine term can be negative. Where it does not cancel the others, the relative
+        // Where a negative term does not cancel the others, the relative
         // error is about that of the least accurate term. For a squared exponential that grows
         // with the squared distance. Terms below the normal range keep the bits that they would
         // lose alone, so the number of terms does not add to the error.
@@ -114,12 +124,32 @@ internal sealed class SumKernel : Kernel
 
     internal override bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance)
     {
-        // Only the affine term can be negative. Subtracting it leaves the total of the others, which are positive.
-        var affine = _terms.Value.Affine;
-        var covariance = affine.Evaluate(x, y);
-        var scaled = double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
-            : affine.EvaluateScaled(x, y);
-        return scaledCovariance - scaled > 2 * Math.Abs(scaledCovariance);
+        // The rounding errors are in the terms that are not affine. Subtracting the affine term leaves their sum, and
+        // changing the sign of the negative ones leaves the total of their magnitudes.
+        var (affine, others) = _terms.Value;
+        var magnitude = scaledCovariance - ScaledTerm(affine, x, y);
+        foreach (var term in others)
+        {
+            if (term.CanBeNegative)
+            {
+                var scaled = ScaledTerm(term, x, y);
+                if (term.Cancels(x, y, scaled))
+                {
+                    return true;
+                }
+
+                magnitude -= 2 * Math.Min(0, scaled);
+            }
+        }
+
+        return magnitude > 2 * Math.Abs(scaledCovariance);
+
+        static double ScaledTerm(Kernel term, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+        {
+            var covariance = term.Evaluate(x, y);
+            return double.IsNormal(covariance) ? Math.ScaleB(covariance, CompensatedSum.ScaledPower)
+                : term.EvaluateScaled(x, y);
+        }
     }
 
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y)

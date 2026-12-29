@@ -28,7 +28,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         Covariance(SquaredDistance(x, y));
 
     // No covariance exceeds the variance, so each one is finite.
-    private protected override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
+    internal override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
         var measured = 0;
         if (CompensatedLanes.IsHardwareAccelerated && !y.Rows.IsEmpty)
@@ -75,6 +75,35 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
     }
 
+    // An eighth of the decay is small enough for every covariance that is not zero.
+    internal override (double Significand, int Exponent) EvaluateWide(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var squaredDistance = SquaredDistance(x, y);
+        var decay = Decay(squaredDistance);
+        var covariance = Covariance(squaredDistance);
+        if (double.IsNormal(covariance))
+        {
+            return Normalize(covariance);
+        }
+
+        if (IsNegligible(decay))
+        {
+            return default;
+        }
+
+        var (significand, exponent) = Normalize(Math.Exp(-0.125 * decay));
+        for (var k = 0; k < 3; k++)
+        {
+            (significand, var carry) = Normalize(significand * significand);
+            exponent = 2 * exponent + carry;
+        }
+
+        // Normalize accepts a variance below the normal range too.
+        var (factor, power) = Normalize(variance);
+        (significand, var last) = Normalize(significand * factor);
+        return (significand, exponent + power + last);
+    }
+
     internal override bool TryGetVariance(out ExactProductSum exact)
     {
         exact = default;
@@ -84,7 +113,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
 
     // The test in ExactCovariance with a rounded distance. LiftPower leaves far more room than the rounding needs.
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        Decay(SquaredDistance(x, y)) > 0.7 * (Precision(0) + LiftPower);
+        IsNegligible(Decay(SquaredDistance(x, y)));
+
+    private bool IsNegligible(double decay) => decay > 0.7 * (Precision(0) + LiftPower);
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)

@@ -77,6 +77,32 @@ checkFeatures "exponential" (Kernels.Exponential(variance = 1., lengthScale = 2.
 checkFeatures "sum by operator" (constantKernel + linearKernel + smoothKernel) sum
 checkFeatures "sum by method" (Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel)) sum
 
+// One kernel for each column. The first two rows differ in the first column, and the last two in the second.
+let near = 0.60653065971263342360 // exp(-1/2)
+let both = 0.36787944117144232160 // exp(-1)
+let product = [| 1.; near; both; near; 1.; near; both; near; 1. |]
+let names = [| "place"; "day" |]
+let place = [| "place" |]
+let day = [| "day" |]
+let onPlace = Kernels.Exponential(variance = 1., lengthScale = 2.).OnColumns(place, names)
+let onDay = Kernels.SquaredExponential(variance = 1., lengthScale = 2.).OnColumns(day, names)
+checkFeatures "product by operator" (onPlace * onDay) product
+checkFeatures "product by method" (Kernels.Product(onPlace, onDay)) product
+
+if Seq.toList (onPlace * onDay).FeatureNames <> [ "place"; "day" ] then
+    failwith "The product does not report the order of its features."
+
+let unknown = [| "Day" |]
+
+let refused =
+    try
+        smoothKernel.OnColumns(unknown, names) |> ignore
+        false
+    with :? ArgumentException ->
+        true
+
+if not refused then failwith "An unknown column was accepted."
+
 let checkInputs (family: GaussianProcessKernel) (one, two, three) =
     let label = family.ToString()
     let kernel = StationaryCovariance(lengthScale = 2., variance = 3., kernel = family)

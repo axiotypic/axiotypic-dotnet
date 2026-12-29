@@ -46,6 +46,30 @@ CheckFeatures("exponential", Kernels.Exponential(variance: 1, lengthScale: 2), r
 CheckFeatures("sum by operator", constantKernel + linearKernel + smoothKernel, sum);
 CheckFeatures("sum by method", Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel), sum);
 
+// One kernel for each column. The first two rows differ in the first column, and the last two in the second.
+const double Near = 0.60653065971263342360; // exp(-1/2)
+const double Both = 0.36787944117144232160; // exp(-1)
+double[] product = [1, Near, Both, Near, 1, Near, Both, Near, 1];
+string[] names = ["place", "day"];
+var onPlace = Kernels.Exponential(variance: 1, lengthScale: 2).OnColumns(["place"], names);
+var onDay = Kernels.SquaredExponential(variance: 1, lengthScale: 2).OnColumns(["day"], names);
+CheckFeatures("product by operator", onPlace * onDay, product);
+CheckFeatures("product by method", Kernels.Product(onPlace, onDay), product);
+if (!(onPlace * onDay).FeatureNames.SequenceEqual(names))
+{
+    throw new InvalidOperationException("The product does not report the order of its features.");
+}
+
+try
+{
+    smoothKernel.OnColumns(["Day"], names);
+    throw new InvalidOperationException("An unknown column was accepted.");
+}
+catch (ArgumentException)
+{
+    // The names are compared exactly.
+}
+
 // The covariances at distances 1, 2 and 3, for a variance of 3 and a length scale of 2.
 CheckInputs(GaussianProcessKernel.SquaredExponential,
     [2.64749070775378620859, 1.81959197913790027081, 0.97395740207504918939]);

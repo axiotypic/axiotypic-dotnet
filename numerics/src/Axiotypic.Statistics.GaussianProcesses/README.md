@@ -34,7 +34,7 @@ There are two ways to describe a kernel. They are separate types, and neither co
 | --- | --- | --- |
 | Library that accepts it | `Axiotypic.MachineLearning.GaussianProcesses` | None |
 | Input | Rows of one or more features | One number for each point |
-| Kernels | Constant, linear, squared exponential, exponential and their sums | Squared exponential, exponential, Matérn 3/2 and Matérn 5/2 |
+| Kernels | Constant, linear, squared exponential and exponential, their sums and products, and any of these on chosen columns | Squared exponential, exponential, Matérn 3/2 and Matérn 5/2 |
 | Variance parameter | Finite and nonnegative | Finite and positive |
 | Parameters | Cannot be read back | `LengthScale`, `Variance` and `Kernel` |
 | Matrix output | A span in row-major order | A two-dimensional tensor span |
@@ -43,7 +43,7 @@ There are two ways to describe a kernel. They are separate types, and neither co
 `GaussianProcessKernel`. `GaussianProcess.Condition` returns a result whose `Covariance` is a `StationaryCovariance`.
 
 If you use this package alone, choose by the kernel and the inputs that you need. Use `Kernels` for several features or
-a sum of kernels. Use `StationaryCovariance` for a Matérn 3/2 or 5/2 kernel, or to read the parameters later.
+to combine kernels. Use `StationaryCovariance` for a Matérn 3/2 or 5/2 kernel, or to read the parameters later.
 
 ## Name the variance and length scale
 
@@ -176,8 +176,64 @@ For rows x and y at Euclidean distance d, the kernels use variance parameter v a
 - **Squared exponential** gives v exp(−d² / (2ℓ²)). To get d², sum the squared differences between matching features.
 - **Exponential** gives v exp(−d / ℓ).
 
-One length scale applies to every feature, so put features with different units on a common scale first. You cannot
-write your own `Kernel` class.
+One length scale applies to every feature that a kernel uses. Put features with different units on a common scale first,
+or give each its own kernel as the next section shows. You cannot write your own `Kernel` class.
+
+## Give each feature its own kernel
+
+`OnColumns` applies a kernel to some of the columns. `*` multiplies two kernels, and two rows are then similar only if
+both kernels say so. A covariance in space times a covariance in time is the usual case.
+
+These rows hold a position in kilometers and a day. Name the columns once, in the order of the matrix, and each kernel
+then finds its own.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+
+string[] order = ["east", "north", "day"];
+var inSpace = Kernels.Exponential(variance: 2, lengthScale: 5).OnColumns(["east", "north"], order);
+var overTime = Kernels.Exponential(variance: 1, lengthScale: 3).OnColumns(["day"], order);
+var spaceTime = inSpace * overTime;
+Console.WriteLine(string.Join(", ", spaceTime.FeatureNames)); // east, north, day
+
+double[] visits = [0, 0, 1, 3, 4, 1, 3, 4, 4];
+var related = new double[9];
+spaceTime.Symmetric(new ReadOnlyTensorSpan<double>(visits, [3, 3]), related);
+// related[1] is 2 exp(-1), about 0.736: another place on the same day.
+// related[2] is 2 exp(-1) exp(-1), about 0.271: another place three days later.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.GaussianProcesses
+
+let order = [| "east"; "north"; "day" |]
+let position = [| "east"; "north" |]
+let day = [| "day" |]
+let inSpace = Kernels.Exponential(variance = 2., lengthScale = 5.).OnColumns(position, order)
+let overTime = Kernels.Exponential(variance = 1., lengthScale = 3.).OnColumns(day, order)
+let spaceTime = inSpace * overTime
+printfn "%s" (String.Join(", ", spaceTime.FeatureNames)) // east, north, day
+
+let related =
+    let visits = [| 0.; 0.; 1.; 3.; 4.; 1.; 3.; 4.; 4. |]
+    let rows = ReadOnlyTensorSpan<float>(visits, ReadOnlySpan [| 3n; 3n |])
+    let result = Array.zeroCreate<float> 9
+    spaceTime.Symmetric(&rows, result)
+    result
+// related[1] is 2 exp(-1), about 0.736: another place on the same day.
+// related[2] is 2 exp(-1) exp(-1), about 0.271: another place three days later.
+```
+
+- **Positions work too.** `OnColumns([0, 1])` uses the first two columns. Positions count from zero.
+- **Mistakes throw.** An unknown name, a repeated column, a negative position and a matrix without the columns each throw
+  an `ArgumentException`, or an `ArgumentOutOfRangeException` for the negative position. So does a sum or a product of
+  kernels that name different columns or another order.
+- **The matrix has no names.** The library can check only how many columns it has. `FeatureNames` gives the order that
+  you must use.
+- **Variances multiply.** Set the variance of every kernel but one to 1. The other then sets the variance of the product.
 
 ## Fill a matrix from single inputs
 

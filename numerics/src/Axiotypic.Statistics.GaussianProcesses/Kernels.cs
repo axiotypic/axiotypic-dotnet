@@ -8,9 +8,9 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 /// A kernel describes how the values of a random function vary together before you observe any data.
 /// Choose <see cref="Constant"/> for a shared offset, <see cref="Linear"/> for a trend, or
 /// <see cref="SquaredExponential"/> for smooth variation with distance. Choose <see cref="Exponential"/> for
-/// variation that can change direction abruptly. Add kernels with <c>+</c> to
-/// combine independent contributions. Each variance parameter is fixed when you create the kernel.
-/// Zero removes that contribution.
+/// variation that can change direction abruptly. Add kernels with <c>+</c> to combine independent contributions.
+/// Multiply them with <c>*</c> to combine conditions, such as nearness in space and in time. Each variance parameter
+/// is fixed when you create the kernel. Zero removes that contribution.
 /// </remarks>
 public static class Kernels
 {
@@ -107,12 +107,33 @@ public static class Kernels
     /// followed by the other terms from left to right with compensation for rounding.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
+    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
     public static Kernel Sum(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         return left is AffineKernel first && right is AffineKernel second
             ? first.Combine(second) : new SumKernel(left, right);
+    }
+
+    /// <summary>Multiplies two covariance functions on the same features.</summary>
+    /// <param name="left">The first kernel.</param>
+    /// <param name="right">The second kernel.</param>
+    /// <returns>A kernel that multiplies the two covariances for each pair of rows, equivalent to
+    /// <c>left * right</c>.</returns>
+    /// <remarks>
+    /// Two rows are then similar only if both kernels say so. Give each kernel its own columns with
+    /// <see cref="Kernel.OnColumns(ReadOnlySpan{int})"/> for a separable covariance, such as one in space times one in
+    /// time. The variances multiply too, so set the variance of all kernels but one to 1. Grouping nested products
+    /// differently leaves the result unchanged.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A kernel is null.</exception>
+    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    public static Kernel Product(Kernel left, Kernel right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return new ProductKernel(left, right);
     }
 
     // The covariance that uncertain coefficients add between two rows. The matrix is symmetric, in row-major order,
