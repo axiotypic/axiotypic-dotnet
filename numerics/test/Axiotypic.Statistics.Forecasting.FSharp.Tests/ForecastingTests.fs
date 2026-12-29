@@ -103,3 +103,46 @@ let ``the local level keeps calendar gaps and forecasts the total`` () =
     Assert.Equal(90.0 / 7.0, diffuse.Fit(gaps).Forecast(1).Total.Point, 1e-12)
     let report = Backtest.Run(diffuse, income, horizon = 12, origins = 2, season = 12)
     Assert.Equal("Local level", report.Method.Name)
+
+[<Fact>]
+let ``an averaged level simulates whole years and answers questions about them`` () =
+    let readings = Series.Create([| 52.0; 48.0; 55.0; 61.0; 57.0; Double.NaN; 63.0; 60.0; 66.0; 58.0; 64.0; 69.0 |])
+    let model = Forecasters.LocalLevel().Fit readings
+    let forecast = model.Forecast(horizon = 12, paths = 2_000, seed = 42UL)
+    let hasRange, struct (low, high) = forecast.Total.TryGetInterval(level = 0.90)
+
+    Assert.True model.IsStable
+    Assert.True hasRange
+    Assert.True(low < forecast.Total.Point && forecast.Total.Point < high)
+    Assert.Equal(2_000, forecast.PathCount)
+
+    let total path =
+        let mutable sum = 0.0
+
+        for value in forecast.GetPath path do
+            sum <- sum + value
+
+        sum
+
+    Assert.Equal(total 7, forecast.PathTotals[7], 1e-9)
+
+    let chance = forecast.PathTotals |> Seq.averageBy (fun total -> if total < 700.0 then 1.0 else 0.0)
+
+    Assert.InRange(chance, 0.0, 1.0)
+    Assert.Equal<float>(forecast.PathTotals, model.Forecast(12, 2_000, 42UL, maxDegreeOfParallelism = -1).PathTotals)
+
+    let best = model.GetBestSetting()
+
+    Assert.InRange(best.Gain, 0.0, 1.0)
+    Assert.InRange(model.Average.Gain, 0.0, 1.0)
+    Assert.Equal(12, best.Model.Forecast(12).Horizon)
+
+[<Fact>]
+let ``an averaged level can be fitted to an array and tested on past data`` () =
+    let values = [| 5.0; 7.0; 6.0; 9.0; 8.0; 8.0; 11.0; 10.0; 9.0; 12.0 |]
+    let method = Forecasters.LocalLevel()
+    let report = Backtest.Run(method, Series.Create values, horizon = 2, origins = 2, season = 1)
+    let first = method.Fit(values[..6]).Forecast(horizon = 2)
+
+    Assert.Equal("Local level (averaged)", report.Method.Name)
+    Assert.Equal(first.Total.Point, report.Method.Total.Predictions[0].Point)
