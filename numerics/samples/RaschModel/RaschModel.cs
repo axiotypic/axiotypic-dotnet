@@ -61,11 +61,9 @@ page.WriteTable(four.Select((name, i) => (Name: name, Difficulty: -fit.Coefficie
 
 // Every child with the same number of yes answers gets the same ability, whichever words they were.
 page.WriteHeading(1, "How able is each child?");
-page.WriteTable(Enumerable.Range(0, four.Length + 1).Select(yes =>
-    {
-        var first = Array.FindIndex(children, answers => answers.Count(answer => answer == '1') == yes);
-        return (Yes: yes, Children: children.Count(answers => answers.Count(answer => answer == '1') == yes), Ability: fit.Varying[0].Modes[first, 0]);
-    }),
+page.WriteTable(children.Select((answers, i) => (Yes: answers.Count(answer => answer == '1'), Ability: fit.Varying[0].Modes[i, 0]))
+        .GroupBy(row => row.Yes).OrderBy(group => group.Key)
+        .Select(group => (Yes: group.Key, Children: group.Count(), group.First().Ability)),
     new("Yes answers", row => row.Yes),
     new("Children", row => row.Children),
     new("Ability", row => row.Ability) { Format = "F3" },

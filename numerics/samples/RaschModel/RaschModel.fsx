@@ -191,10 +191,8 @@ do
     page.WriteHeading(1, "How able is each child?")
     page.WriteTable(
         [
-            for yes in 0 .. four.Length do
-                let first = children |> Array.findIndex (fun answers -> Array.sum answers = yes)
-                let count = children |> Array.filter (fun answers -> Array.sum answers = yes) |> Array.length
-                {| Yes = yes; Children = count; Ability = at fit.Varying[0].Modes first 0 |}
+            for yes, group in children |> Array.indexed |> Array.groupBy (snd >> Array.sum) |> Array.sortBy fst do
+                {| Yes = yes; Children = group.Length; Ability = at fit.Varying[0].Modes (fst group[0]) 0 |}
         ],
         ContentColumn("Yes answers", _.Yes),
         ContentColumn("Children", _.Children),

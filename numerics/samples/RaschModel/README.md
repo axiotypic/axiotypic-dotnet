@@ -46,7 +46,9 @@ does, because abilities vary around 0. Zero is the average child.
   coefficient.
 - **The unit.** One unit is one unit of log odds. Many programs use the standard deviation of ability as the unit
   instead. Divide both the difficulty and the ability by that standard deviation to change the scale. The last column of
-  the tables of words and of abilities does this.
+  the tables of words and of abilities does this. To predict from these columns, multiply again: the log odds are the
+  standard deviation × (ability − difficulty). For the average child and "cup", they are 1.34456 × (0 + 0.88329) = 1.18763,
+  a probability of 0.766.
 
 ```text
 Word      Yes  Difficulty  Std. error  In SDs of ability
@@ -98,15 +100,20 @@ Age, from scores         0.80     0.738       0.049
 ```
 
 It is tempting to estimate the abilities first and then fit a line to them. The last row does that. We repeated both on
-100 sets that we simulated from the same true values:
+100 simulated sets:
 
 | Method | Average slope for age | 95% intervals that hold the true 0.8 |
 | --- | ---: | ---: |
-| One model | 0.80 | 92% |
-| A line through the scores | 0.69 | 41% |
+| One model | 0.80 | 96 of 100 |
+| A line through the scores | 0.69 | 40 of 100 |
 
-The scores are pulled toward the average, so the slope is too small. The line also treats each score as exact, so its
-standard error was 0.046 on average when the slopes varied by 0.053.
+The scores are pulled toward the average, so the slope is too small. The line also treats the children as independent,
+although those in one school share an effect. Its standard error was 0.046 on average, and the 100 slopes had a standard
+deviation of 0.053.
+
+To repeat this, run the second part of the program once for each seed from 1445 to 1544. Each seed draws new effects of
+the schools and the words, and new ages, abilities and answers, from the same true values. An interval is the estimate ±
+1.96 standard errors.
 
 ## How long it takes
 
