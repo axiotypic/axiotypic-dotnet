@@ -4,10 +4,10 @@
 
 The [core implementation](../learning/src/Axiotypic.MachineLearning/README.md) supports the dense regression and
 validation examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic
-independently. [`Axiotypic.MachineLearning.Modeling`](../learning/src/Axiotypic.MachineLearning.Modeling/README.md)
-binds named columns and has no package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the
-result and predict. A fitted transform can change the features. A fitted predictor answers a task-specific question.
-Training a neural network step by step and sampling a posterior need their own stateful APIs.
+independently. The [`Axiotypic.MachineLearning.Modeling`](../learning/src/Axiotypic.MachineLearning.Modeling/README.md)
+package binds named columns. Keep the public vocabulary small. Configure an estimator, fit it, inspect the result and
+predict. A fitted transform can change the features. A fitted predictor answers a task-specific question. Training a
+neural network step by step and sampling a posterior need their own stateful APIs.
 
 ## The same fit in both languages
 

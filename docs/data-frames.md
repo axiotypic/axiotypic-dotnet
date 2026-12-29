@@ -368,7 +368,7 @@ merges incompatible labeled keys without a new definition. Numeric storage alone
 
 ## Fit a recipe on training rows
 
-The draft [MachineLearning.Modeling adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
+The [MachineLearning.Modeling package](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
 supports [separate transformations for different columns][compose]. It uses [MachineLearning's fitted transforms][learn]
 and [Modeling's design schema][model]. Open `Axiotypic.MachineLearning.Modeling` and use the column references above.
 Only `Fit` reads training values. The resulting encoder can transform other rows without changing what it learned.
@@ -501,7 +501,7 @@ sorting, look up the fold number by identifier for each row in the new order and
 
 ### Save and reuse a fitted rule
 
-The draft adapter can save the fit on all five visits. The program that makes predictions needs just the
+The package can save the fit on all five visits. The program that makes predictions needs just the
 [prediction file](saved-files.md#the-fields-of-a-frame-predictor) and the new `hours` and `site` columns.
 It can read them in either order. The saved encoder trims site names and uses the original training mean,
 population scale and category keys.

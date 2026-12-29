@@ -24,6 +24,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
+| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs and explain a formula in C# |
+| FramePredictors.FSharp.Tests | The same checks and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |
 
@@ -38,6 +40,18 @@ three zeros, three pairs of orders with seed 4 give each input 1/3 with a standa
 an absolute difference of 1e-12. The contract adds only Explainability to the corresponding Pipelines graph.
 Neither program needs Python, Trees, Plot, Modeling, Regression or Bayesian.
 
+Both FramePredictors consumers fit the [attendance plan](../../docs/data-frames.md#fit-a-recipe-on-training-rows) on five
+visits held in memory. They compare the encoded values and the predictions with a calculation by hand, within 1e-12. The
+formula explanation must match the probabilities that [R fitted](../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json).
+A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. The contract shows that
+neither program needs the import, CSV, Plot or Bayesian packages.
+
+The two programs exchange a predictor through [attendance-v1.frame](../test/Fixtures/attendance-v1.frame). Each one fits
+the plan, and its saved bytes must equal that file. It then loads the file, which holds no target or training row, and
+must predict the same bits as its own fit. So C# reads what F# writes, and F# reads what C# writes. If a new version of
+the format gives other bytes, save `fitted` from either program to a second file with that version in its name. Keep the
+first file and check that it still loads, because a stable release may have written that version.
+
 Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][reference], within the tolerances of that
 case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
 refuses the model and writes nothing.
@@ -49,8 +63,9 @@ that a form uses.
 The third command publishes the same consumers for the browser and runs them in Node.js. They must print the same
 values there too.
 
-The contract leaves out MachineLearning.Bayesian, MachineLearning.Explainability.Plot, MachineLearning.MLNet, MachineLearning.Modeling,
-MachineLearning.Onnx and MachineLearning.Trees. These projects are unpublished, so the checks print a warning and skip them.
+The contract leaves out MachineLearning.Bayesian, MachineLearning.Explainability.Plot, MachineLearning.MLNet,
+MachineLearning.Onnx and MachineLearning.Trees. These projects are unpublished, so the checks print a warning and skip
+them.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

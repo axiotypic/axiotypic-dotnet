@@ -1,7 +1,19 @@
 # Axiotypic.MachineLearning.Modeling
 
-Reference this draft project to prepare named data, fit and validate ridge regression or explain a fitted
-regression formula.
+Use this package from C# or F# to prepare named columns, fit and validate ridge regression, save the fitted predictor
+or explain a fitted regression formula.
+
+```shell
+dotnet add package Axiotypic.MachineLearning.Modeling
+```
+
+The examples build their frames in memory, so they need no import or CSV package. Give every Axiotypic package in a
+program the same version.
+
+For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The MachineLearning packages require CoreCLR
+in the browser.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 
 ## Fit a feature plan
 
@@ -129,12 +141,43 @@ as a C# file-based app or an F# script. Both hold out case 005, whose hours are 
 give a mean of 1 hour and a population scale of 1 hour. After filling and scaling, case 005 has a value of
 zero for hours. It belongs to the reference site, so the prediction equals the intercept, 6.25.
 
-Call `features.Then(Regressors.Ridge(penalty: 1))` in C# or `features.Then(Regressors.Ridge(penalty = 1.))`
-in F#. The resulting plan supports unweighted regression on dense columns.
+To predict the two new visits above, add the scores to the five training visits. Then join the feature plan to a
+ridge regressor.
 
-- `plan.Fit(train, score)` learns the encoder and fits the coefficients. The frame must include the finite
-  double response `score`. Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`.
-  Ridge fits its own intercept. The default penalty applies to the slopes alone.
+```csharp
+using Axiotypic.MachineLearning;
+
+ReadOnlyDataFrame scored =
+[
+    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create([0d, 2, 0, 2, double.NaN], "hours"),
+    ReadOnlySeries.Create([5d, 8, 6, 7, 6], "score")
+];
+var plan = features.Then(Regressors.Ridge(penalty: 1));
+var fitted = plan.Fit(scored, Col.Named<double>("score"));
+var predictions = fitted.Predict(visits); // about 6.18 and 7.56
+```
+
+```fsharp
+open Axiotypic.MachineLearning
+
+let scored =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], "hours"),
+        ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
+    )
+
+let plan = features.Then(Regressors.Ridge(penalty = 1.))
+let fitted = plan.Fit(scored, Col.Named<float>("score"))
+let predictions = fitted.Predict visits // about 6.18 and 7.56
+```
+
+The plan supports unweighted regression on dense columns.
+
+- `plan.Fit` learns the encoder and fits the coefficients. The frame must include the finite double response.
+  Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
+  default penalty applies to the slopes alone.
 - `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
   with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.
 - `PredictInto` takes a destination with one element per row. Keep it separate from the predictor columns.
@@ -163,6 +206,8 @@ The [saved attendance sample](https://github.com/axiotypic/axiotypic-dotnet/tree
 fits on all five visits and passes the predictor between C# and F#. Both languages can write and read the same
 stream. The caller owns the stream. Start reading at the first byte of the file.
 
+This example uses `fitted` and `visits` from above. The new predictions have the same bits as the original ones.
+
 ```csharp
 using var stream = new System.IO.MemoryStream();
 fitted.Save(stream);
@@ -189,7 +234,9 @@ throws `FormatException`. See the [file format](https://github.com/axiotypic/axi
 
 ## Explain a fitted formula with Shapley values
 
-[Run the FormulaShap sample](../../samples/FormulaShap/README.md) in C# or F# to compare two predictions.
+[Run the FormulaShap sample][formula-shap] in C# or F# to compare two predictions.
+
+[formula-shap]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/FormulaShap/README.md
 
 For a 12-year-old in group B, a binomial model predicts a 70% chance of success. Across the nine reference
 rows the average is 46.67%. How much of the difference goes to age and how much to group?
@@ -201,9 +248,10 @@ possible order. The result has one contribution per original input.
 
 ### Fit and explain the same rows in C# and F#
 
-Reference the draft `Axiotypic.MachineLearning.Modeling` project. Both examples fit the nine rows from the
-[worked example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand).
-Each row records the number of successes in ten trials. The query needs only the two predictors.
+Both examples fit the nine rows from the [worked example][worked-example]. Each row records the number of successes in
+ten trials. The query needs only the two predictors.
+
+[worked-example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand
 
 ```csharp
 using Axiotypic.MachineLearning.Modeling;
