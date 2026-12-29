@@ -1,6 +1,6 @@
 # Tree reference values
 
-The script here writes the JSON file with the same name. The .NET build and tests only read the JSON, so they do not
+Each script here writes the JSON file with the same name. The .NET build and tests only read the JSON, so they do not
 need Python.
 
 ## Boosted trees
@@ -43,17 +43,50 @@ samples, the programs also draw different rows.
 
 The test also checks that it can fail: the error of a model without trees is more than 30% above the limit.
 
+## Boosted classification of a rare outcome
+
+[`BoostedTreesClassificationReferenceTests`](../BoostedTreesClassificationReferenceTests.cs) compares our boosted
+classifier with LightGBM 4.7.0 in three ways.
+
+**One small tree.** LightGBM fits one tree of two leaves to four rows with the labels 0, 0, 1 and 1. The cases have no
+penalty, a penalty of each kind, or a weight of 3 on the positive rows. The log odds and the probabilities must agree to
+within 10⁻⁶. LightGBM keeps the slope of the loss in single precision, so it cannot agree more closely in every case.
+
+**Held-out scores.** The data are made up. Exactly one row in 1,000 is positive. Four of the six features differ between
+the positive rows and the others, and one of those four does so only together with a fifth. One value in eight of one
+feature is missing. Both programs train on 50,000 rows and score 100,000 others. The data depend only on the seed, and
+there are 30 seeds.
+
+Both programs fit 60 trees of at most 8 leaves, with at least 100 rows in each leaf, a second penalty of 1 and a
+learning rate of 0.1. One case uses all rows and columns. The other uses a sample of 80% of both for each tree.
+
+**The margins.** We set these before the first comparison:
+
+- Our mean average precision over the 30 seeds can be at most 5% below that of LightGBM.
+- Our mean log loss over the 30 seeds can be at most 1% above that of LightGBM.
+
+Both are shares of LightGBM's mean. With 100 positive rows in each held-out sample, average precision varies far more
+from seed to seed than log loss does, so its margin is wider.
+
+**Early stopping.** LightGBM watches log loss and average precision together with a patience of 10. It stops when either
+one runs out of patience, and keeps the best number of trees for that one. The test gives the same scores to our plan,
+which must stop after the same tree and keep the same number.
+
+A separate test needs no LightGBM. It compares a positive weight of 3 with three copies of each positive row. The log
+odds and the probabilities must agree to within 10⁻⁹. We set that tolerance before the first run too.
+
 ## Update the values
 
-The script trains each model on generated data and requests ordinary predictions. Do not load untrusted models
+The scripts train each model on generated data and request ordinary predictions. Do not load untrusted models
 with LightGBM 4.7.0. Computing SHAP values for a malicious model file can
 [corrupt memory](https://github.com/advisories/GHSA-fhjh-xqqj-cjf5).
 
-Install [uv](https://docs.astral.sh/uv/) and run the script from this directory.
+Install [uv](https://docs.astral.sh/uv/) and run the scripts from this directory.
 
 ```shell
 uv run --locked boosting.py
+uv run --locked classification.py
 ```
 
-With nothing changed, the script should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and
+With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and
 run `uv lock` first. Commit `uv.lock` and the JSON together.
