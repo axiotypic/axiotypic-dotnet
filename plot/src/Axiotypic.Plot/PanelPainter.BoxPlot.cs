@@ -96,7 +96,7 @@ internal static partial class PanelPainter
 
         if (outliers.Count > 0)
         {
-            builder.DrawSymbols(Symbol(layer.Series), [.. outliers], stroke.Color, Outline(theme, stroke.Color));
+            PaintOutlined(builder, layer, [.. outliers], stroke.Color, theme);
         }
 
         void Vertical(double at, double from, double to)
