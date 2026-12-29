@@ -7,12 +7,17 @@ namespace Axiotypic.DataFrames;
 
 internal sealed partial class FrameSeries<T>
 {
+    internal override JoinKey BindJoinKey(IReadOnlySeries left, IReadOnlySeries right) =>
+        new JoinKey<T>((IReadOnlySeries<T>)left, (IReadOnlySeries<T>)right);
+
     // The series type table supplies NaN and the numeric NA sentinels. NaValue<T>.Na is default.
     internal override void RequireMissing(string name, string parameterName)
     {
         if (!MissingValue<T>.Is(missing))
         {
-            throw new ArgumentException($"Column '{MessageText.Describe(name)}' needs a type that can store NA or NaN.", parameterName);
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(name)}' needs a type that can store NA or NaN. Use WithColumn with AllowMissing() first.",
+                parameterName);
         }
     }
 
@@ -85,7 +90,7 @@ internal sealed partial class FrameSeries<T>
     }
 
     // Normalize equivalent built-in rules only. A custom comparer may sort and test equality differently.
-    private static CategoryComparers<T> Membership(CategoryComparers<T> rules)
+    internal static CategoryComparers<T> Membership(CategoryComparers<T> rules)
     {
         if (rules.Equality is SeededEqualityComparer<T> || rules.Equality == EqualityComparer<T>.Default)
         {

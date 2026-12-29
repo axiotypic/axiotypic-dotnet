@@ -6,10 +6,11 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// A projection for a kernel of the form linear variance × xᵀz + constant variance. It keeps the coordinates of the
-// query that remain after subtracting a combination of the training rows. They are the features, the intercept and,
-// for a noisy fit, one independent coordinate for the noise of each training row. The inner product applies the
-// variances, so that no rounded square root of a variance enters a coordinate.
+// For k(x,z) = linear variance × xᵀz + constant variance, f is a linear combination of the features
+// plus an optional intercept. Express the prediction error f(x) − wᵀy in terms of the independent random
+// slopes, intercept and training errors. Store the coefficient of each of these variables. The covariance
+// of two prediction errors is the dot product of their coefficients weighted by the corresponding variances.
+// This avoids rounding the square roots of the variances.
 internal sealed class AffineProjection : QueryProjection
 {
     private readonly ExactProductSum _linearVariance;
