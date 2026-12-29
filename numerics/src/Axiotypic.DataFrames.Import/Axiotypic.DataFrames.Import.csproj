@@ -7,5 +7,6 @@
     <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Csv" />
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Spss" />
   </ItemGroup>
 </Project>

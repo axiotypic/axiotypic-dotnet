@@ -471,9 +471,10 @@ cells.
 [S13-I4a](https://github.com/axiotypic/axiotypic-dotnet/issues/1049) · CategoricalWls.Fit, EmpiricalLogits.Fit, GSK
 transformation adapter
 
-Use existing SVD for diagonal Grizzle–Starmer–Koch (GSK) fits. Keep the transformation, reference weights, forced
-columns, scale and residual meaning explicit. Include empirical logits and one working-response step. Leave correlated
-covariance to I4b.
+Solve diagonal Grizzle–Starmer–Koch (GSK) fits with about 32 digits. The existing SVD has 16, which are too few if a
+predictor, score or offset is large for its spread, such as a time stamp. Keep the transformation, reference weights,
+forced columns, scale and residual meaning explicit. Include empirical logits and one working-response step. Leave
+correlated covariance to I4b.
 
 Reproduce drug SSE and its difference, analytic binomial and saturated variances. Fail raw logarithms at zero and
 non-positive covariance directions. Expose the approximation used.
