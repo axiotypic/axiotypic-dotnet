@@ -10,7 +10,7 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// Reads and writes a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> as a JSON object.
 /// </summary>
-public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : JsonConverter<ReadOnlySortedValueDictionary<TKey, TValue>>
+public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : JsonConverter<ReadOnlySortedValueDictionary<TKey, TValue>>, ICollectionJsonConverter
     where TKey : notnull
 {
     private static readonly CollectionJsonInfo<SortedDictionary<TKey, TValue>> s_read = new(static options =>
@@ -37,5 +37,22 @@ public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : J
     {
         return JsonMetadataServices.CreateIDictionaryInfo<TDictionary, TKey, TValue>(
             options, CollectionJsonContext.Dictionary<TDictionary, TKey, TValue>(options, create));
+    }
+
+    JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
+    {
+        return JsonMetadataServices.CreateImmutableDictionaryInfo<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
+            options, CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(options),
+            static items =>
+            {
+                // As in Read, distinct JSON names that compare equal keep the last value.
+                var entries = new SortedDictionary<TKey, TValue>();
+                foreach (var (key, value) in items)
+                {
+                    entries[key] = value;
+                }
+
+                return new(entries);
+            });
     }
 }
