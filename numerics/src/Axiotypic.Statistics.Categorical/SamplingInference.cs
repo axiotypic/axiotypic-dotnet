@@ -3,11 +3,13 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
+using LinearFunction = Axiotypic.Statistics.Modeling.Contrast;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Large-sample covariance for a table fit, in which each total that the sampling plan fixes has no variance.</summary>
+/// <summary>Large-sample inference for a table fit, in which each total that the sampling plan fixes has no variance.</summary>
 /// <remarks>
 /// <para>
 /// <see cref="TableFit.Poisson"/> treats every total as random. This type removes the part of its covariance that comes
@@ -36,7 +38,12 @@ public sealed class SamplingInference
     private readonly double[] _basis;
     private readonly double[] _roots;
 
-    private SamplingInference(TableFit fit, double[] basis, double[] roots) => (Fit, _basis, _roots) = (fit, basis, roots);
+    // The same directions for the fitted coefficients, with one row for each. Its rows have the coefficient covariance as
+    // their products.
+    private readonly double[] _coefficients;
+
+    private SamplingInference(TableFit fit, double[] basis, double[] roots, double[] coefficients) =>
+        (Fit, _basis, _roots, _coefficients) = (fit, basis, roots, coefficients);
 
     /// <summary>Gets the fit, with its likelihood, parameter count and residual degrees of freedom.</summary>
     public TableFit Fit { get; }
@@ -62,30 +69,44 @@ public sealed class SamplingInference
             TensorPrimitives.Multiply(design.RowSpan(row), roots[row], weighted.AsSpan(row * rank, rank));
         }
 
-        var columns = QrFactorization.Create(new ReadOnlyTensorSpan<double>(weighted, [roots.Length, rank])).GetQ();
+        var factorization = QrFactorization.Create(new ReadOnlyTensorSpan<double>(weighted, [roots.Length, rank]));
+        var columns = factorization.GetQ();
         cancellationToken.ThrowIfCancellationRequested();
-        var totals = FindFixedDirections(fit.Spec.Sample, columns, roots, out var count);
-        if (count == 0)
-        {
-            for (var row = 0; row < roots.Length; row++)
-                columns.RowSpan(row).CopyTo(weighted.AsSpan(row * rank));
-
-            return new SamplingInference(fit, weighted, roots);
-        }
 
         // Rotate the columns so that the first ones span the fixed totals. Keep the others.
-        var rotation = QrFactorization.Create(new ReadOnlyTensorSpan<double>(totals, [rank, count]));
+        var totals = FindFixedDirections(fit.Spec.Sample, columns, roots, out var count);
+        var rotation = count == 0 ? null : QrFactorization.Create(new ReadOnlyTensorSpan<double>(totals, [rank, count]));
         var width = rank - count;
         var basis = new double[roots.Length * width];
         for (var row = 0; row < roots.Length; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var values = columns.RowSpan(row);
-            rotation.ApplyQ(values, values, transpose: true);
-            values[count..].CopyTo(basis.AsSpan(row * width, width));
+            Rotate(columns.RowSpan(row), basis.AsSpan(row * width, width));
         }
 
-        return new SamplingInference(fit, basis, roots);
+        // The weighted design is Q R, so the coefficients that give the kept columns are R⁻¹ times the same rotation.
+        var coefficients = new double[rank * width];
+        if (width > 0)
+        {
+            var unit = new double[rank];
+            for (var row = 0; row < rank; row++)
+            {
+                Array.Clear(unit);
+                unit[row] = 1;
+                Rotate(unit, coefficients.AsSpan(row * width, width));
+            }
+
+            var solution = new TensorSpan<double>(coefficients, [rank, width]);
+            Triangular.SolveMany(factorization.GetR().AsReadOnlyTensorSpan(), solution, solution, Triangle.Upper);
+        }
+
+        return new SamplingInference(fit, basis, roots, coefficients);
+
+        void Rotate(Span<double> values, Span<double> kept)
+        {
+            rotation?.ApplyQ(values, values, transpose: true);
+            values[count..].CopyTo(kept);
+        }
     }
 
     /// <summary>Gets the covariance of the fitted means of some cells, in the order in which they are given.</summary>
@@ -100,18 +121,8 @@ public sealed class SamplingInference
     /// <exception cref="ArgumentException">The scale is <see cref="MeanScale.Log"/> and a cell has a fitted count of zero.</exception>
     public NumericMatrix<double> ExpectedCovariance(ReadOnlySpan<int> cells, MeanScale scale = MeanScale.Count)
     {
-        if (!Enum.IsDefined(scale))
-            throw new ArgumentOutOfRangeException(nameof(scale), scale, "Expected a defined scale.");
-
+        CheckCells(cells, scale);
         var rows = Fit.Basis.Design.CellToRow;
-        foreach (var cell in cells)
-        {
-            if ((uint)cell >= (uint)rows.Length)
-                throw new ArgumentOutOfRangeException(nameof(cells), cell, $"Expected a position from 0 to {rows.Length - 1}.");
-            if (scale == MeanScale.Log && rows[cell] < 0)
-                throw new ArgumentException($"Cell {cell} has a fitted count of zero, so it has no log mean.", nameof(cells));
-        }
-
         var result = new NumericMatrix<double>(cells.Length, cells.Length);
         for (var i = 0; i < cells.Length; i++)
         {
@@ -132,6 +143,159 @@ public sealed class SamplingInference
         }
 
         return result;
+    }
+
+    /// <summary>Estimates linear functions of the coefficients, such as one coefficient or the difference between two.</summary>
+    /// <param name="contrast">A contrast on the schema of <see cref="TableBasis.ColumnRank"/>, which has every column of the
+    /// design.</param>
+    /// <remarks>
+    /// The values do not include an offset. A coefficient depends on the coding. If a column repeats others, some coefficients
+    /// have no unique value, and this method refuses them. <see cref="Contrast"/> states a question in terms of cells and
+    /// avoids both.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The contrast has another schema, or the table cannot determine one of its rows.
+    /// </exception>
+    /// <exception cref="OverflowException">An estimate or a variance is outside the range of a double.</exception>
+    public TableEstimate Estimate(Contrast contrast)
+    {
+        ArgumentNullException.ThrowIfNull(contrast);
+        var decision = Fit.Basis.ColumnRank;
+
+        // An estimable function has the same value for every solution. Take the one in which the repeated columns are zero.
+        var candidates = Fit.Basis.BasisToCandidate;
+        var reduced = new Contrast[contrast.RowCount];
+        var weights = new double[candidates.Length];
+        var width = _coefficients.Length / weights.Length;
+        var directions = new double[checked(reduced.Length * width)];
+        for (var i = 0; i < reduced.Length; i++)
+        {
+            if (!decision.IsEstimable(contrast, i))
+                throw new ArgumentException($"The table cannot determine row {i} of the contrast.", nameof(contrast));
+
+            var row = directions.AsSpan(i * width, width);
+            for (var j = 0; j < weights.Length; j++)
+            {
+                weights[j] = contrast.RowSpan(i)[candidates[j]];
+                TensorPrimitives.MultiplyAdd(_coefficients.AsSpan(j * width, width), weights[j], row, row);
+            }
+
+            reduced[i] = LinearFunction.Linear(Fit.Poisson.Schema, weights);
+        }
+
+        // The Poisson standard error includes the directions of the fixed totals, so it is the size of the terms that cancel.
+        var poisson = Fit.Poisson.Estimate(LinearFunction.Stack(reduced));
+        var sizes = new double[reduced.Length];
+        for (var i = 0; i < sizes.Length; i++)
+            sizes[i] = poisson[i].StandardError;
+
+        return new TableEstimate(poisson.Values.ToArray(), directions, sizes);
+    }
+
+    /// <summary>Estimates weighted sums of the logs of fitted counts, such as a log odds ratio.</summary>
+    /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
+    /// <param name="weights">One weight for each position. For more than one sum, give all the weights of the first sum, then
+    /// all the weights of the second, and so on.</param>
+    /// <remarks>
+    /// The logs include any offset. If the weights add to zero within each fixed profile, the variance is the same as if the
+    /// totals could vary.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A position is outside the table.</exception>
+    /// <exception cref="ArgumentException">
+    /// There are no positions, a cell has a fitted count of zero, or the weights are not finite or have the wrong length.
+    /// </exception>
+    /// <exception cref="OverflowException">An estimate or a variance is outside the range of a double.</exception>
+    public TableEstimate Contrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights)
+    {
+        CheckCells(cells, MeanScale.Log);
+        if (cells.IsEmpty)
+            throw new ArgumentException("Expected at least one position.", nameof(cells));
+        if (weights.IsEmpty || weights.Length % cells.Length != 0)
+            throw new ArgumentException($"Expected {cells.Length} weights for each sum.", nameof(weights));
+        CheckFinite(weights, nameof(weights));
+
+        var means = Fit.FittedCounts;
+        var values = new double[weights.Length / cells.Length];
+        for (var i = 0; i < weights.Length; i++)
+            values[i / cells.Length] += weights[i] * Math.Log(means[cells[i % cells.Length]]);
+
+        return Combine(cells, values, weights, MeanScale.Log);
+    }
+
+    /// <summary>Gives the covariance of smooth functions of the fitted means, from their values and their derivatives.</summary>
+    /// <param name="cells">Positions in the full table, with the last axis varying fastest.</param>
+    /// <param name="values">The value of each function at the fitted means.</param>
+    /// <param name="derivatives">The derivative of the first function by the mean of each position, then those of the second
+    /// function, and so on. Take them at the fitted means.</param>
+    /// <param name="scale">The scale of the means by which the derivatives were taken.</param>
+    /// <remarks>
+    /// This is the delta method. It treats each function as a straight line near the fitted means, so it can be poor for a
+    /// strongly curved function or for small counts. An interval can extend outside the range of a function, such as below
+    /// zero for a probability. The caller supplies the values and the derivatives, and this method cannot check that they
+    /// belong together. The derivative by a cell with a fitted count of zero has no effect.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A position is outside the table, or the scale is not defined.</exception>
+    /// <exception cref="ArgumentException">
+    /// There are no positions or values, a number is not finite, the number of derivatives is wrong, or the scale is
+    /// <see cref="MeanScale.Log"/> and a cell has a fitted count of zero.
+    /// </exception>
+    /// <exception cref="OverflowException">A variance is outside the range of a double.</exception>
+    public TableEstimate Delta(ReadOnlySpan<int> cells, ReadOnlySpan<double> values, ReadOnlySpan<double> derivatives,
+        MeanScale scale = MeanScale.Count)
+    {
+        CheckCells(cells, scale);
+        if (cells.IsEmpty)
+            throw new ArgumentException("Expected at least one position.", nameof(cells));
+        if (values.IsEmpty)
+            throw new ArgumentException("Expected at least one value.", nameof(values));
+        if (derivatives.Length != (long)values.Length * cells.Length)
+            throw new ArgumentException($"Expected {cells.Length} derivatives for each value.", nameof(derivatives));
+        CheckFinite(values, nameof(values));
+        CheckFinite(derivatives, nameof(derivatives));
+        return Combine(cells, values.ToArray(), derivatives, scale);
+    }
+
+    private TableEstimate Combine(ReadOnlySpan<int> cells, double[] values, ReadOnlySpan<double> weights, MeanScale scale)
+    {
+        var rows = Fit.Basis.Design.CellToRow;
+        var width = _basis.Length / _roots.Length;
+        var directions = new double[checked(values.Length * width)];
+        var sizes = new double[values.Length];
+        for (var i = 0; i < weights.Length; i++)
+        {
+            var row = rows[cells[i % cells.Length]];
+            if (row < 0)
+                continue;
+
+            // The size is the standard error for independent cells. No direction can be longer.
+            var weight = scale == MeanScale.Count ? weights[i] * _roots[row] : weights[i] / _roots[row];
+            var function = i / cells.Length;
+            sizes[function] = double.Hypot(sizes[function], weight);
+            var target = directions.AsSpan(function * width, width);
+            TensorPrimitives.MultiplyAdd(Directions(row), weight, target, target);
+        }
+
+        return new TableEstimate(values, directions, sizes);
+    }
+
+    private void CheckCells(ReadOnlySpan<int> cells, MeanScale scale)
+    {
+        if (!Enum.IsDefined(scale))
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "Expected a defined scale.");
+
+        var rows = Fit.Basis.Design.CellToRow;
+        foreach (var cell in cells)
+        {
+            if ((uint)cell >= (uint)rows.Length)
+                throw new ArgumentOutOfRangeException(nameof(cells), cell, $"Expected a position from 0 to {rows.Length - 1}.");
+            if (scale == MeanScale.Log && rows[cell] < 0)
+                throw new ArgumentException($"Cell {cell} has a fitted count of zero, so it has no log mean.", nameof(cells));
+        }
+    }
+
+    private static void CheckFinite(ReadOnlySpan<double> values, string parameter)
+    {
+        if (!TensorPrimitives.IsFiniteAll(values))
+            throw new ArgumentException("Expected only finite numbers.", parameter);
     }
 
     private ReadOnlySpan<double> Directions(int row)

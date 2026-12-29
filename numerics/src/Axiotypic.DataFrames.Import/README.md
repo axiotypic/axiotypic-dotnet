@@ -1,9 +1,16 @@
 # Axiotypic.DataFrames.Import
 
-Read application records or the current result of a database query into a `ReadOnlyDataFrame`. Add a project
-reference to [Axiotypic.DataFrames.Import.csproj](Axiotypic.DataFrames.Import.csproj) to try the draft API. It uses
-the database driver the application already has. This project does not publish a package.
-The [CSV adapter](../Axiotypic.DataFrames.Csv/README.md) uses the same schema and reports for files and streams.
+Read application records or the current result of a database query into a `ReadOnlyDataFrame`. The package brings in no
+database driver. It uses the one that the application already has. To read files and streams with the same schema and
+reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
+
+```shell
+dotnet add package Axiotypic.DataFrames.Import
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app) shows how.
 
 ## Read records once
 
@@ -150,12 +157,11 @@ The importer passes the token to asynchronous reads and checks it before request
   input field. A missing or repeated requested name, a repeated ordinal or an incompatible type fails before
   the first row. Extra fields are ignored. Reads follow source order for sequential readers. Output follows
   schema order, even for an empty result.
-- A reader must supply the declared type. For an NA column it may also supply the underlying scalar type.
-  A present integer equal to the reserved NA value rejects the row. Floating-point NaN denotes missing.
-  With an explicit converter the reader must supply the converter's input type. If binding fails, the
-  importer leaves the first row unread so the caller can correct the schema and retry.
-  For decimals the importer keeps the value the provider supplies. It cannot recover digits the provider
-  already rounded. See [exact decimal input](../../../docs/data-frames-decimal.md#read-exact-values).
+- A reader must supply the declared type. For an NA column it may also supply the underlying scalar type. A present
+  integer equal to the reserved NA value rejects the row. Floating-point NaN denotes missing. With an explicit converter
+  the reader must supply the converter's input type. If binding fails, the importer leaves the first row unread so the
+  caller can correct the schema and retry. For decimals the importer keeps the value the provider supplies. It cannot
+  recover digits the provider already rounded. See [exact decimal input][decimals].
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
   `WithCategories` copies a read-only category set. It retains unused levels and rejects unknown present values.
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or
@@ -179,3 +185,8 @@ errors to `CountsByReason` and one to `RejectedCount`. `Issues` holds the first 
 fields, 1,048,576 UTF-16 code units per selected string and 32 sample issues. The importer checks strings after
 the provider or selector returns them. A long input or output string rejects the row. Exceeding the record or
 column limit stops the read. Cancellation and interrupted reads never return a partial frame.
+
+A schema that does not fit the reader, or a reader with too many columns, throws `ArgumentException` before the first
+row. Input beyond the record limit throws `InvalidOperationException`.
+
+[decimals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-decimal.md#read-exact-values
