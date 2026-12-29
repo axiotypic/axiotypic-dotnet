@@ -271,6 +271,7 @@ words:
   - Gosset
   - gough
   - gpos
+  - größe
   - gsub
   - gtol
   - haemacytometer
@@ -567,9 +568,11 @@ words:
   - pshome
   - psislw
   - psmdcp
+  - pspp
   - ptgp
   - pvalue
   - pwrss
+  - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
@@ -635,6 +638,7 @@ words:
   - Silvapulle
   - Skaug
   - SLATEC
+  - spss
   - Starmer
   - Stigler
   - subnamespace
