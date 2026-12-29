@@ -9,7 +9,12 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>A labeled figure with a default page that fits the input names.</summary>
+/// <summary>Drawing and reporting options shared by <see cref="ShapWaterfall"/> and <see cref="ShapDistribution"/>.</summary>
+/// <remarks>
+/// Use <see cref="Layout"/> to draw the chart, <see cref="ToString"/> for a plain text description
+/// or a content writer to include the chart in a report. Labels are formatted for display. Read the
+/// steps or series on the chart for the values before label rounding.
+/// </remarks>
 public abstract class ShapChart : IContentSource
 {
     private readonly string _title;
@@ -26,10 +31,18 @@ public abstract class ShapChart : IContentSource
             .WithDescription($"{axis}. {string.Join("; ", labels)}.");
     }
 
-    /// <summary>The native Plot figure for custom layout or inspection.</summary>
+    /// <summary>The underlying Plot figure for inspecting layers or choosing a page size and text style.</summary>
+    /// <remarks>Use the chart's <see cref="Layout"/> to size the page automatically for its labels.</remarks>
     public Figure Figure { get; }
 
-    /// <summary>Draws the figure with the default Plot fonts and invariant number formatting.</summary>
+    /// <summary>Measures the labels and draws the chart with the default Plot fonts and invariant number formatting.</summary>
+    /// <returns>A layout sized for the title, axis and labeled rows. Reuse it to write the same chart several times.</returns>
+    /// <remarks>
+    /// For example, <c>chart.Layout().WriteSvg(stream)</c> writes an SVG and leaves the stream open.
+    /// The page grows wider for long labels and taller as the number of rows increases.
+    /// </remarks>
+    /// <exception cref="PlotException">The figure cannot be prepared or the labels do not fit.</exception>
+    /// <exception cref="OverflowException">A drawing coordinate exceeds the range of a double.</exception>
     public PlotLayout Layout()
     {
         // Measuring here keeps the default fonts out of a trimmed program that only prints the chart.
@@ -43,8 +56,16 @@ public abstract class ShapChart : IContentSource
         double Measure(string label) => TextLayout.SingleLine(label, style).Advance;
     }
 
-    /// <summary>Describes the figure and its tables with an SVG sized to fit the input names.</summary>
-    /// <remarks>Only a writer that requests the image calls <see cref="Layout"/>.</remarks>
+    /// <summary>Prepares the chart for a report, including the tables behind its layers.</summary>
+    /// <param name="options">Culture and display limits for the tables. The row limit applies to each table.</param>
+    /// <returns>One image block with the title, description, data tables and a source for the SVG.</returns>
+    /// <remarks>
+    /// Only a writer that requests the image calls <see cref="Layout"/>. For example,
+    /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
+    /// Limiting the table rows leaves all the marks in the chart.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="PlotException">The figure cannot be prepared.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         var image = (ImageBlock)Figure.ToContent(options).Blocks.Single();
@@ -55,7 +76,8 @@ public abstract class ShapChart : IContentSource
         });
     }
 
-    /// <summary>Writes the figure's title and description as invariant text without laying it out.</summary>
+    /// <summary>Describes the chart in plain text without laying it out.</summary>
+    /// <returns>The title and description, or the title and any problems found while preparing the figure.</returns>
     public override string ToString() => Figure.ToString();
 
     private protected static Axis Horizontal(double min, double max, string title)
