@@ -202,9 +202,10 @@ To see whether the figures still hold, the study ran in turn with the library of
 is #1258, on the same machine. This was a short comparison and did not repeat every table.
 
 - **Allocations.** A full update allocates 8 bytes more with 1, 2, 4 or 12 states. A covariance-only update allocates 56
-  bytes more, because it now returns an object. For one state that is 3,636 and 2,015 bytes, or 0.2% and 2.9% more. A
-  weighted fit allocates 0.13% more, which is 416 MB for 60 months. 10,000 settings still round to 3.70 GB. In the table
-  of bytes by stage, "Residual and mean" falls by 48, because a covariance-only update now creates a result too.
+  bytes more, because it now returns an object. For one state the totals are 3,636 and 2,015 bytes, up 0.2% and 2.9%.
+  The weighted fit of 60 months allocates 416 MB in total, up 0.13%. The total for 10,000 settings still rounds to
+  3.70 GB. In the table of bytes by stage, "Residual and mean" falls by 48 because a covariance-only update now
+  creates a result too.
 - **Times.** No change stood out from the noise. Each kind of case has one ratio of new to old time for each pair of
   processes, averaged over its cases. The means of those ratios ran from 0.99 to 1.09, and single pairs from 0.96 to
   1.18. The log density, whose code did not change, ran from 0.95 to 1.07. There were two or four pairs of each kind, so

@@ -46,7 +46,7 @@ Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the
 
 ```csharp
 using Axiotypic.DataFrames;
-using Axiotypic.Statistics; // for SumChecked and Mean
+using Axiotypic.Statistics; // for Mean
 
 var amounts = Series.Create([1m, 1.0000000000000001m]);
 decimal total = amounts.SumChecked();   // 2.0000000000000001
@@ -1044,9 +1044,9 @@ let months =
   `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
   completeness, because a last entry on 3 April can belong to a complete month.
 
-`PeriodSequence.Create` checks that rows follow each other with one row for each period. It throws `ArgumentException`
-and names the first row that is out of order, or skips or repeats a period. Methods that depend on the order of the rows
-ask for its result. It takes the same types of date as `Resample`, with years that start in January.
+`PeriodSequence.Create` checks for one row per period, with years starting in January. It throws `ArgumentException`
+for empty input or the first row that goes back, skips or repeats a period. It accepts `DateTime`, `DateTimeOffset`
+and `DateTime64`. To use a `DateOnly`, convert it with `date.ToDateTime(TimeOnly.MinValue)`.
 
 A `DateTimeOffset` counts by the date as written, in its own offset. This differs from `Resample`, which counts in UTC.
 In London, midnight on 1 May is still 30 April in UTC, so in UTC a missing April would go unseen. `DateTime64` keeps no

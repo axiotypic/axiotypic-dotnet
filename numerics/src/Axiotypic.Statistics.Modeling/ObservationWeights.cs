@@ -51,12 +51,12 @@ public sealed class ObservationWeights
     /// <summary>Gets the number of rows.</summary>
     public int Count { get; }
 
-    /// <summary>Gets how many observations each row stands for, or an empty span if every row is one observation.</summary>
-    /// <remarks>An entry is zero for a row in <see cref="Missing"/>.</remarks>
+    /// <summary>Gets the supplied frequencies, or an empty span if only precisions were supplied.</summary>
+    /// <remarks>A missing frequency has a zero entry and appears in <see cref="Missing"/>.</remarks>
     public ReadOnlySpan<int> Frequencies => _frequencies;
 
-    /// <summary>Gets the relative precision of each row, or an empty span if all rows are equally precise.</summary>
-    /// <remarks>An entry is NaN for a row in <see cref="Missing"/>.</remarks>
+    /// <summary>Gets the supplied precisions, or an empty span if only frequencies were supplied.</summary>
+    /// <remarks>A missing precision has a NaN entry and appears in <see cref="Missing"/>.</remarks>
     public ReadOnlySpan<double> Precisions => _precisions;
 
     /// <summary>Gets the missing weights, frequencies before precisions, each in row order.</summary>
