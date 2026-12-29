@@ -60,10 +60,13 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 
-        Compare("utc", figure, Gallery.utc());
+        var (layout, _) = Compare("utc", figure, Gallery.utc());
+        Assert.Equal(["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"],
+            layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
         Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 

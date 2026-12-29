@@ -45,7 +45,7 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
     public bool WholeNumbers { get; init; }
 
     /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
-    public ImmutableArray<Tick>? RequestedTicks { get; init; }
+    public ImmutableArray<TickPosition>? RequestedTicks { get; init; }
 
     public bool LiteralTickLabels { get; init; }
 

@@ -40,6 +40,14 @@ let ``UTC limits can mix instant types without resolving wall times`` () =
     Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
 
 [<Fact>]
+let ``UTC ticks compare by instant and can return to automatic spacing`` () =
+    let start = DateTimeOffset.UnixEpoch
+    let finish = start.AddMilliseconds 1.
+    let axis = Axis.utc |> Axis.withUtcTicks [| DateTime64 start; DateTime64 finish |]
+    Assert.Equal(Axis.Utc().WithUtcTicks [| start.UtcDateTime; finish.UtcDateTime |], axis)
+    Assert.Equal(Axis.utc, axis |> Axis.withAutomaticTicks)
+
+[<Fact>]
 let ``The short call equals the explicit composition`` () =
     let composed =
         [ points; line ]

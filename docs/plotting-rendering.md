@@ -266,10 +266,15 @@ layer.
 
 **UTC scales.** Keep UTC ticks as integers through domain selection and clipping. A margin can put a limit between two
 ticks, so keep that limit as an exact fraction, and clip it to the supported dates. Scale by elapsed time,
-so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
-spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels and try
-coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
+so successive calendar months can have different widths. For automatic ticks try Gregorian year and month
+boundaries for long spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels
+and try coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
 Gregorian culture or the invariant culture if the requested calendar differs. The host time zone plays no part.
+
+Keep [chosen UTC instants](plotting-api.md#utc-axes) at their exact positions. If all visible ticks fall at
+midnight, show dates. For two or more dates, show just the year if all are January 1, or the month and year
+if all are the first of a month. If any tick falls later in the day, show clock times with enough fractional
+digits to represent every visible instant. Include the date when the axis spans more than one UTC day.
 
 Project equal instants to the same point and report `PrecisionLoss` when distinct visible ticks coincide
 after projection. Invert the page fraction exactly and round to the nearest UTC tick with ties to even.
@@ -303,9 +308,10 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Try sparser automatic ticks until the labels fit. For [explicit numeric ticks](plotting-api.md#numeric-ticks),
-project the positions within the final limits using the scale of the marks. Keep this single choice through every
-layout attempt, including the pass that aligns shared axes. Localize generated numbers only. When space runs out,
+titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit
+[numeric](plotting-api.md#numeric-ticks) or [UTC](plotting-api.md#utc-axes) ticks, project the positions within
+the final limits using the scale of the marks. Keep them through every layout attempt, including the pass that
+aligns shared axes. Localize generated labels and keep literal text as supplied. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 
