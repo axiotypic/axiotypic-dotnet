@@ -34,12 +34,12 @@ Read `fit.Trace(next).Rows` without Plot, or pass the trace to `BayesPlots.Trace
 initialization and warm-up. The SVG description gives the draw and response for an isolated divergence. The marker
 follows the recorded transition even if you relax the limit on divergences.
 
-Read the two kinds of diagnostic output below the table separately.
+The sampling check below the table gives nine warnings of two kinds. Read them separately.
 
-- **Finding** reports a warning from a check that ran. With the default limits, the divergence accounts
-  for one warning. The shifted chains also raise rank R-hat, bulk ESS and tail ESS warnings for both
-  the fitted level and the expected response. These six warnings describe the chains as a whole.
-- **Unavailable** identifies missing records. The file lacks energies and termination reasons for the energy and
-  depth-limit checks. The sampling check cannot pass even if you relax every limit.
+- **Seven warnings report a problem.** With the default limits, the divergence accounts for one warning. The
+  shifted chains also raise rank R-hat, bulk ESS and tail ESS warnings for both the fitted level and the expected
+  response. These six warnings describe the chains as a whole.
+- **Two warnings say that a check could not run.** The file lacks the energies and termination reasons that the energy
+  and depth-limit checks need. The sampling check cannot pass even if you relax every limit.
 
 Inspect the original fit before any importance selection loses the time order.
