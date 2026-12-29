@@ -27,6 +27,9 @@ internal sealed class WeightedLeastSquares
     // A standard error is rounding below this share of the one that the estimate would have without the fixed totals.
     private const double Rounding = 1e-20;
 
+    // How far the fitted values of a smaller model can lie outside a larger one that contains it, in standard errors.
+    private const double LargestDistanceOutside = 1e-6;
+
     private readonly double[] _weights;
     private readonly DoubleDouble[] _roots;
 
@@ -130,7 +133,8 @@ internal sealed class WeightedLeastSquares
     /// <summary>Whether this model contains another one that has the same weights.</summary>
     /// <remarks>
     /// The columns of the other model are not the ones to check. If one of them nearly repeats the others, the part that it adds
-    /// is small next to its length. The basis gives each direction the same length.
+    /// is small next to its length. The basis gives each direction the same length. A part outside that is small in every
+    /// direction can still be many standard errors of a large response, so this also checks the fitted values of the other model.
     /// </remarks>
     internal bool Contains(WeightedLeastSquares other)
     {
@@ -144,7 +148,9 @@ internal sealed class WeightedLeastSquares
                 return false;
         }
 
-        return true;
+        var fitted = other.Combine(other._coordinates);
+        Remove(fitted, 0, parts);
+        return Length(fitted, 0).High <= LargestDistanceOutside;
     }
 
     // Adds an orthonormal column for one more column of the design. Returns false if the others leave only rounding of it.
@@ -214,14 +220,20 @@ internal sealed class WeightedLeastSquares
     // Gets the change in an estimate for one more observation in each row.
     private DoubleDouble[] FindSlopes(DoubleDouble[] direction)
     {
-        var sum = new DoubleDoubleColumns(_roots.Length, 1);
-        for (var j = 0; j < direction.Length; j++)
-            sum.SubtractMultiple(0, -direction[j], _basis, j);
-
+        var sum = Combine(direction);
         var slopes = new DoubleDouble[_roots.Length];
         for (var row = 0; row < slopes.Length; row++)
             slopes[row] = sum[row, 0] / _roots[row];
         return slopes;
+    }
+
+    // Gets the vector that has the given coordinates.
+    private DoubleDoubleColumns Combine(DoubleDouble[] coordinates)
+    {
+        var sum = new DoubleDoubleColumns(_roots.Length, 1);
+        for (var j = 0; j < coordinates.Length; j++)
+            sum.SubtractMultiple(0, -coordinates[j], _basis, j);
+        return sum;
     }
 
     private static DoubleDouble Length(DoubleDoubleColumns vectors, int column) =>

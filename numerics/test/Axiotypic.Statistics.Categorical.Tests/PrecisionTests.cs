@@ -199,6 +199,22 @@ public sealed class PrecisionTests
         Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(reduced, full));
     }
 
+    [Fact]
+    public void ASmallChangeMattersWithoutAnEffect()
+    {
+        // The larger model contains the fitted values of the smaller one, which are all zero. It does not contain its predictor.
+        var counts = Response.Binomial([50, 50, 50, 50], [100, 100, 100, 100]);
+        CategoricalWlsFit Of(double last, params double[] other)
+        {
+            var builder = new DesignMatrixBuilder(4).Intercept().Continuous<double>("x", [0, 1, 0, last]);
+            return Fit(other.Length == 0 ? builder : builder.Continuous<double>("z", other), counts);
+        }
+
+        double[] z = [0, 0, 1, 1];
+        CategoricalWlsTests.Check(CategoricalWls.Compare(Of(1), Of(1, z)), 1, 0, 1);
+        Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(Of(1), Of(1.00001, z)));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(1 << 24)]
@@ -239,14 +255,7 @@ public sealed class PrecisionTests
     [InlineData(-1e12)]
     public void AConstantInEveryResponseDoesNotMatter(double constant)
     {
-        // Each group has the mean score 0.5 plus the constant, and a variance of 1/4 over its total.
-        var group = TableAxis.Create<int>("group", [0, 1, 2, 3]);
-        var item = TableAxis.Create<int>("item", [0, 1]);
-        var sample = SamplingPlan.FixedBy(group).Apply(CountTable.Create([group, item], [.. Enumerable.Repeat(500_000_000L, 8)]));
-        var weights = new double[32];
-        for (var i = 0; i < 4; i++)
-            (weights[10 * i], weights[(10 * i) + 1]) = (constant, constant + 1);
-        var means = GskTransform.Proportions(sample, [0, 1, 2, 3, 4, 5, 6, 7], weights);
+        var means = Means(constant);
         var level = CategoricalWls.Fit(means, new DesignMatrixBuilder(4).Intercept().Build()).GetFitOrThrow();
         var line = CategoricalWls.Fit(means, Design(4, "x", [0, 1, 0, 1])).GetFitOrThrow();
         Near([0, 1, 0, 1], [level.SumOfSquares, level.PValue, line.SumOfSquares, line.PValue]);
@@ -259,6 +268,28 @@ public sealed class PrecisionTests
         Near([13.214416517492946, 0.039754576446020185], [fit.SumOfSquares, fit.PValue]);
         LogLinearTests.Near(-0.55210529277948954, fit.FittedValues[1]);
         Check(fit, [0, 1], 0.40678345720082325, 0.074938954741125183);
+    }
+
+    [Theory]
+    [InlineData(1e6, 1e-11)]
+    [InlineData(1e12, 1e-11)]
+    [InlineData(1e12, 1e-13)]
+    public void ATinyChangeInAColumnMattersToALargeResponse(double constant, double change)
+    {
+        // The change moves a fitted value by many standard errors.
+        var means = Means(constant);
+        double[] same = [1, 1, 1, 1];
+        double[] changed = [1, 1, 1, 1 + change];
+        CategoricalWlsFit One(double[] level) => CategoricalWls.Fit(means,
+            new DesignMatrixBuilder(4).Continuous<double>("level", level).Build()).GetFitOrThrow();
+        CategoricalWlsFit Two(double[] level) => CategoricalWls.Fit(means, new DesignMatrixBuilder(4)
+            .Continuous<double>("level", level).Continuous<double>("x", [0, 1, 0, 1]).Build()).GetFitOrThrow();
+        CategoricalWlsTests.Check(CategoricalWls.Compare(One(same), Two(same)), 1, 0, 1);
+
+        // Here the larger model fits worse than the smaller one.
+        Assert.True(Two(changed).SumOfSquares > One(same).SumOfSquares);
+        Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(One(same), Two(changed)));
+        Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(One(changed), Two(same)));
     }
 
     [Theory]
@@ -311,6 +342,18 @@ public sealed class PrecisionTests
         var level = Of(CountTable.Create([a, b], [1L << 60, 3, 5, 7]), SamplingPlan.FixedBy(a), Generator.Of(a));
         foreach (var cell in new[] { 0, 1, 2, 3 })
             Assert.Equal(0, level.Estimate(level.Basis.Contrast([cell], [1]))[0].StandardError);
+    }
+
+    // The mean score of each of four groups. It is 0.5 plus the constant, with a variance of 1/4 over the total of the group.
+    private static TableEstimate Means(double constant)
+    {
+        var group = TableAxis.Create<int>("group", [0, 1, 2, 3]);
+        var item = TableAxis.Create<int>("item", [0, 1]);
+        var sample = SamplingPlan.FixedBy(group).Apply(CountTable.Create([group, item], [.. Enumerable.Repeat(500_000_000L, 8)]));
+        var weights = new double[32];
+        for (var i = 0; i < 4; i++)
+            (weights[10 * i], weights[(10 * i) + 1]) = (constant, constant + 1);
+        return GskTransform.Proportions(sample, [0, 1, 2, 3, 4, 5, 6, 7], weights);
     }
 
     private static double[] Moved(double origin) => [.. Times.Select(time => origin + time)];

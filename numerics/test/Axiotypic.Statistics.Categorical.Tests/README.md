@@ -230,7 +230,9 @@ These cases check that rounding does not change a conclusion:
   number in every response or offset, must give the same sum of squares too.
 - `Compare` must refuse two models that are not nested and accept two that are, for such predictors and for columns
   that nearly repeat each other. In one pair, only a change of 0.001 in one value keeps the larger model from
-  containing the smaller one. In another, 2³⁸ times one column hides the column that the smaller model has.
+  containing the smaller one. In another, 2³⁸ times one column hides the column that the smaller model has. A column
+  that differs by one part in 10¹³ must count as another column if the response is near 10¹², because the fitted values
+  then move by many standard errors.
 - Fixed totals of 2⁵³ + 1 and 2⁶⁰ + 3 leave one and three observations outside a cell. The variance of its log is 1/n −
   1/N in exact fractions, also in a table model with treatment or sum coding. A number up to 10¹² added to every score
   must not change a variance, and a constant score has a variance of exactly zero. If two totals enter one function, a
