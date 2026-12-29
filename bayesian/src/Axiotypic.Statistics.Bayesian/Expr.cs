@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -62,8 +64,63 @@ public sealed class Expr
         _names = names;
     }
 
+    /// <summary>Gets the number zero, which lets F# add up expressions, for example with <c>Array.sum</c>.</summary>
+    public static Expr Zero { get; } = Constant(0);
+
     /// <summary>Gets the number of values in this expression.</summary>
     public int Length { get; }
+
+    /// <summary>Gets the value for the group of each row. The result has one element per row.</summary>
+    /// <remarks>
+    /// This is <see cref="Functions.ByRow"/>. It needs values with one element per group, such as
+    /// <see cref="Model.ParameterBy"/> declares, and the grouping that declared them or a <c>Map</c> of it to other rows.
+    /// </remarks>
+    /// <param name="groups">The group of each row.</param>
+    /// <exception cref="ArgumentNullException">The grouping is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The values belong to another grouping or to none. A grouping that was created separately is another one, even if
+    /// its groups have the same names.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The grouping comes from a file, which keeps no rows.</exception>
+    [SuppressMessage("Design", "CA1043:Use integral or string argument for indexers",
+        Justification = "The grouping carries the identity of its groups. Integer codes cannot show which grouping they belong to.")]
+    public Expr this[GroupIndex groups]
+    {
+        get
+        {
+            ArgumentNullException.ThrowIfNull(groups);
+            return HasGroupsOf(groups) ? Functions.ByRow(groups, this) : throw new ArgumentException(
+                "The values belong to another grouping or to none. Look them up with the grouping that declared them.",
+                nameof(groups));
+        }
+    }
+
+    /// <summary>Gets one element. The first is at index 0.</summary>
+    /// <remarks>This is <see cref="Functions.Gather"/> with one index.</remarks>
+    /// <param name="index">The position of the element.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no element at this position.</exception>
+    public Expr this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Length);
+            return Functions.Gather(this, [index]);
+        }
+    }
+
+    /// <summary>Gets the elements at the given positions, in that order. The first is at index 0.</summary>
+    /// <remarks>
+    /// This is <see cref="Functions.Gather"/>. Positions can repeat. They cannot show which grouping they belong to, so
+    /// prefer a <see cref="GroupIndex"/> for the groups of rows.
+    /// </remarks>
+    /// <param name="indices">One or more positions. The expression copies them.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There are no positions, or one has no element.</exception>
+    [SuppressMessage("Design", "CA1043:Use integral or string argument for indexers",
+        Justification = "The span holds integer positions, and one lookup reads all of them.")]
+    public Expr this[ReadOnlySpan<int> indices] => Functions.Gather(this, indices);
+
+    internal bool HasGroupsOf(GroupIndex groups) => GroupDimension?.Groups is { } declared && declared.SharesLevels(groups);
 
     internal static Expr Join(Expr left, Expr right) =>
         new(Operation.Concat, checked(left.Length + right.Length), left, right);
@@ -141,6 +198,13 @@ public sealed class Expr
         return new Expr(Operation.Constant, copy.Length, data: copy);
     }
 
+    // A null array would convert to an empty span, which has another error.
+    private static Expr FromArray(double[] values, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(values, parameter);
+        return Constant(values, parameter);
+    }
+
     /// <summary>Converts a scalar to a constant expression.</summary>
     public static implicit operator Expr(double value) => Constant(value);
 
@@ -152,7 +216,7 @@ public sealed class Expr
     public static Expr operator *(Expr left, Expr right) => Binary(Operation.Multiply, left, right);
     /// <summary>Divides the left operand by the right.</summary>
     public static Expr operator /(Expr left, Expr right) => Binary(Operation.Divide, left, right);
-    // F# does not convert a number for an operator, so each operator also takes one.
+    // F# does not convert a number or an array for an operator, so each operator also takes both.
 
     /// <summary>Adds an expression and a finite number.</summary>
     public static Expr operator +(Expr left, double right) =>
@@ -178,6 +242,38 @@ public sealed class Expr
     /// <summary>Divides a finite number by an expression.</summary>
     public static Expr operator /(double left, Expr right) =>
         DistributionInputs.Constant(left, nameof(left)) / right;
+
+    /// <summary>Adds an expression and a vector of finite numbers.</summary>
+    /// <remarks>
+    /// The result copies the array, as <see cref="Constant(ReadOnlySpan{double})"/> does. An array or expression with one
+    /// value pairs with every element of the other operand.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An operand is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The array is empty or holds a value that is not finite, or the lengths differ and neither is 1.
+    /// </exception>
+    public static Expr operator +(Expr left, double[] right) => left + FromArray(right, nameof(right));
+    /// <summary>Adds a vector of finite numbers and an expression.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator +(double[] left, Expr right) => FromArray(left, nameof(left)) + right;
+    /// <summary>Subtracts a vector of finite numbers from an expression.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator -(Expr left, double[] right) => left - FromArray(right, nameof(right));
+    /// <summary>Subtracts an expression from a vector of finite numbers.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator -(double[] left, Expr right) => FromArray(left, nameof(left)) - right;
+    /// <summary>Multiplies an expression by a vector of finite numbers.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator *(Expr left, double[] right) => left * FromArray(right, nameof(right));
+    /// <summary>Multiplies a vector of finite numbers by an expression.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator *(double[] left, Expr right) => FromArray(left, nameof(left)) * right;
+    /// <summary>Divides an expression by a vector of finite numbers.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator /(Expr left, double[] right) => left / FromArray(right, nameof(right));
+    /// <summary>Divides a vector of finite numbers by an expression.</summary>
+    /// <inheritdoc cref="operator +(Expr, double[])" path="/remarks|/exception"/>
+    public static Expr operator /(double[] left, Expr right) => FromArray(left, nameof(left)) / right;
 
     /// <summary>Negates every value.</summary>
     public static Expr operator -(Expr value) => Unary(Operation.Negate, value);

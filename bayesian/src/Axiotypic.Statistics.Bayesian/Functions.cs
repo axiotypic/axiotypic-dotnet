@@ -220,7 +220,7 @@ public static class Functions
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(effect);
-        if (effect.GroupDimension?.Groups is not { } dimension || !dimension.SharesLevels(groups))
+        if (!effect.HasGroupsOf(groups))
         {
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
