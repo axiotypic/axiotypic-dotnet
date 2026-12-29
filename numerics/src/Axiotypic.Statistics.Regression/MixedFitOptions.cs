@@ -6,6 +6,10 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Controls for a mixed fit, including its preliminary population fit.</summary>
+/// <remarks>
+/// The solver first fits a model without group deviations. The outer search then estimates how much
+/// the groups vary. Use the overload that accepts these options to keep a record of both stages.
+/// </remarks>
 public sealed record MixedFitOptions
 {
     /// <summary>Gets the requested likelihood criterion.</summary>
@@ -14,7 +18,7 @@ public sealed record MixedFitOptions
     /// <summary>Gets the outer iteration budget, shared by restarts.</summary>
     [JsonRequired]
     public int MaxIterations { get; init; } = 300;
-    /// <summary>Gets the requested projected gradient tolerance. The solver caps it at 0.2.</summary>
+    /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>
     [JsonRequired]
     public double Tolerance { get; init; } = 1e-6;
     /// <summary>Gets the requested elimination strategy.</summary>
@@ -23,7 +27,7 @@ public sealed record MixedFitOptions
     /// <summary>Gets the requested number of nodes per group for adaptive quadrature, from 1 through 256.</summary>
     [JsonRequired]
     public int QuadratureOrder { get; init; } = 25;
-    /// <summary>Gets the preliminary count controls. Null requests defaults. Gaussian fits use least squares.</summary>
+    /// <summary>Gets the initial count fit settings, or null for defaults. Leave this null for Gaussian fits.</summary>
     [JsonRequired]
     public CountFitOptions? Preliminary { get; init; }
 }

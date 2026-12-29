@@ -36,7 +36,7 @@ public sealed class NegativeBinomial : CountDistribution
     internal override Expr Mean => Inputs[0];
     internal override string InputName => "mean or precision";
 
-    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null)
+    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null)
     {
         var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
         var log = logit is null ? logarithm : Functions.LogLogistic(logit);

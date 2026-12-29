@@ -507,7 +507,7 @@ internal sealed partial class FigureLayout
             var layer = entry.Layer;
             // A band uses a solid fill in every series. Another mark in the legend can supply a noncolor cue.
             var onlyBands = entry.Fills && !entry.Pattern && !entry.Lines && !entry.Points;
-            var look = (onlyBands ? 0 : PanelPainter.Style(layer.Series), entry.Fills, entry.Lines, entry.Points);
+            var look = (onlyBands ? 0 : PanelPainter.Style(layer), entry.Fills, entry.Lines, entry.Points);
             if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(

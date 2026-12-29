@@ -11,10 +11,11 @@ public sealed record CountFitOptions
     internal const int DefaultIterations = 50;
     internal const double DefaultTolerance = 1e-9;
 
-    /// <summary>Gets the maximum number of scoring iterations.</summary>
+    /// <summary>Gets the maximum number of scoring iterations. Supply a positive integer. The default is 50.</summary>
     [JsonRequired]
     public int MaxIterations { get; init; } = DefaultIterations;
-    /// <summary>Gets the largest allowed full-step change of any fitted linear predictor.</summary>
+    /// <summary>Gets the tolerance for the largest change in a fitted log odds or log mean on a full step.</summary>
+    /// <remarks>Use a value strictly between zero and one. The default is 1e-9.</remarks>
     [JsonRequired]
     public double Tolerance { get; init; } = DefaultTolerance;
     /// <summary>Gets the optional additional full-rank check with <see cref="DesignRank.Find"/>.</summary>

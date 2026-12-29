@@ -7,6 +7,12 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.MachineLearning.Explainability;
 
 /// <summary>Accumulates the signed subset means for each input and each possible position in an order.</summary>
+/// <remarks>
+/// A cell holds the sum of scores after an input enters minus the sum before it enters at that position.
+/// For three inputs A, B and C, the cell for B in second place collects
+/// <c>(score(AB) - score(A)) + (score(BC) - score(C))</c>. Each score is a mean over the reference rows.
+/// This table needs only p × p cells for p inputs, even though we visit all 2^p subsets.
+/// </remarks>
 internal sealed class ExactContributions(int inputs)
 {
     private readonly CompensatedTotal[] _totals = new CompensatedTotal[inputs * inputs];
@@ -31,8 +37,9 @@ internal sealed class ExactContributions(int inputs)
         }
     }
 
-    // In a uniform order the number of inputs before j is uniform on 0 through p - 1. Given that count k,
-    // each of the binomial(p - 1, k) sets is equally likely. See https://doi.org/10.1515/9781400881970-018.
+    // In a random order each of the p positions is equally likely. With k inputs before this one,
+    // there are binomial(p - 1, k) equally likely sets of predecessors. Divide each cell by that count
+    // to get the mean change at its position, then average the p means. See https://doi.org/10.1515/9781400881970-018.
     internal void Finish((double Center, double Remainder) baseline, double prediction,
         Span<double> contributions, int row)
     {

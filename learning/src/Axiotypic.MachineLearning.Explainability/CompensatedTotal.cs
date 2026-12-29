@@ -28,6 +28,8 @@ internal struct CompensatedTotal
             next = _sum + value;
         }
 
+        // Subtract the rounded sum from the term with larger magnitude to recover what the addition lost.
+        // For example, adding 1 to 2^53 leaves the sum unchanged and puts 1 into the correction.
         _correction += Math.Abs(_sum) >= Math.Abs(value) ? (_sum - next) + value : (value - next) + _sum;
         _sum = next;
     }

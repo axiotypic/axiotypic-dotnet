@@ -7,6 +7,11 @@ using Axiotypic.Statistics.Modeling.Plans;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Logistic regression with known unit dispersion.</summary>
+/// <remarks>
+/// Each row has a known number of trials. If the success probability is p, the expected number of successes
+/// in m trials is m times p and the variance is m times p times (1 − p). Fitted values are probabilities.
+/// The linear predictor is the natural logarithm of the odds, p / (1 − p).
+/// </remarks>
 public sealed class BinomialFit : CountFit
 {
     internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
@@ -15,6 +20,12 @@ public sealed class BinomialFit : CountFit
 
     /// <summary>Predicts the population quantity and gives its delta-method standard error.</summary>
     /// <remarks>
+    /// <para>
+    /// Predict the success probability in each population cell, then combine the predictions with the
+    /// population weights. A proportion uses relative weights and a total uses counts. The delta method
+    /// approximates how the result changes for small changes in the coefficients. It accounts for the fact
+    /// that the same fitted coefficients enter every prediction.
+    /// </para>
     /// <para>Uses the full covariance of the fitted coefficients. The population counts are fixed.</para>
     /// <para>
     /// The prediction is equation 3 of <see href="https://doi.org/10.1093/ije/dyu029">Muller and MacLehose (2014)</see>. For the

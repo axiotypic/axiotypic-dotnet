@@ -10,10 +10,34 @@ namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>
 /// <remarks>
+/// <para>
+/// The usual covariance treats the fitted variance parameters as known. The adjustment allows for
+/// estimating them from the same sample. A test of one coefficient uses the resulting standard error.
+/// For several restrictions the adjustment also rescales the F statistic.
+/// </para>
 /// See appendix A.1 of
 /// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>, who describe the method of Kenward and
 /// Roger (1997).
 /// </remarks>
+/// <example>
+/// The default Gaussian method is restricted maximum likelihood.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics;
+/// using Axiotypic.Statistics.Modeling;
+/// using Axiotypic.Statistics.Regression;
+/// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+///
+/// var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
+/// var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
+///     categories: new CategorySet&lt;int&gt;([1, 2, 3, 4]));
+/// var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
+/// var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+/// var adjusted = fit.KenwardRoger;
+/// var test = adjusted.GetCoefficientTest(0);
+/// var limits = test.GetConfidenceInterval(); // 95% interval for the population intercept
+/// </code>
+/// </example>
 public sealed partial class KenwardRogerInference
 {
     /// <summary>Gets the adjusted covariance in population schema order, leaving the original fit unchanged.</summary>

@@ -35,8 +35,8 @@ public class SourceTests
         const string Expected = """
             figure
             panel panel-1
-              x: linear from 0 to 10, "dose" from a column
-              y: linear from -7 to 22, "response" from a column
+              x: linear from -0.5 to 10.5, "dose" from a column
+              y: linear from -8.45 to 23.45, "response" from a column
               layer layer-1: points
                 source: the caller's rows
                 rows 0 to 2

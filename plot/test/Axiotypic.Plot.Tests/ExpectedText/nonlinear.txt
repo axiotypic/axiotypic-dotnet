@@ -1,6 +1,6 @@
 figure
 panel panel-1
-  x: log10 from 1 to 100, "Dose (mg)"
+  x: log10 from 0.79432800000000003404210247026639990508556365966796875 to 125.8924999999999982946974341757595539093017578125, "Dose (mg)"
   y: square root from 0 to 9, "Count"
   layer limits: vertical ranges
     source: the caller's rows

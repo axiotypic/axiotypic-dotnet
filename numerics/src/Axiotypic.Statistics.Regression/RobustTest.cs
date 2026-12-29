@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A two-sided test of one linear function of the coefficients, with the method that gave its error.</summary>
+/// <remarks>
+/// The method changes the estimated uncertainty. The test compares the estimate with its target, while
+/// the confidence interval describes the estimated quantity itself. Its reference distribution is Student's
+/// t when degrees of freedom are available and standard normal otherwise.
+/// </remarks>
 public sealed record RobustTest
 {
     internal RobustTest(string label, double estimate, double standardError, double target, int? degreesOfFreedom, string method)

@@ -7,9 +7,9 @@
 using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Bayesian;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var spec = AgeAndGroup.Spec;
@@ -24,7 +24,7 @@ Console.WriteLine($"Sampling checks passed {posterior.CheckSampling().Passed}");
 
 // Explain the first query (age 12, group B) at every joint draw of the six coefficients.
 var query = AgeAndGroup.Queries.SliceRows(0, 1);
-var result = PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.Reference, query, FormulaShapOutput.Probability);
+var result = PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.Reference, query, PredictionScale.Probability);
 Console.WriteLine($"Reference mean {100 * result.SummarizeBaseValue(0).Mean:F2}%");
 Console.WriteLine($"Prediction {100 * result.SummarizePrediction(0).Mean:F2}%");
 

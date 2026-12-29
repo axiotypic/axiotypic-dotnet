@@ -1,7 +1,7 @@
 figure "Observed values"
 panel panel-1
   x: linear from 0 to 5, "Value"
-  y: linear from 0 to 1, "Cumulative probability"
+  y: linear from -0.05 to 1.05, "Cumulative probability"
   layer readings: empirical cumulative distribution, "Readings"
     source: groups
     rows 0 to 2

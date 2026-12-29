@@ -6,10 +6,11 @@
 
 using Axiotypic.MachineLearning.Explainability.Plot;
 using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
 var fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.Spec, tolerance: 1e-13).GetFitOrThrow();
-var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, FormulaShapOutput.Probability);
+var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, PredictionScale.Probability);
 var plots = ShapPlot.FromFormula(result, "Training rows");
 
 // Explain the first prediction on its own, then compare the two rows on the same scale.

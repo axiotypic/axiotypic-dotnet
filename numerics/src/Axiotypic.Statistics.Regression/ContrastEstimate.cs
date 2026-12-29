@@ -8,6 +8,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Linear estimates with their joint covariance and marginal two-sided tests against zero.</summary>
+/// <remarks>
+/// Each row combines coefficients using the weights in <see cref="Contrast"/>. The diagonal of the
+/// covariance matrix gives the estimated variance of each combination. Off-diagonal entries describe how
+/// the combinations vary together. Testing each row separately does not give a single joint test.
+/// </remarks>
 public sealed class ContrastEstimate
 {
     private readonly double[] _values;

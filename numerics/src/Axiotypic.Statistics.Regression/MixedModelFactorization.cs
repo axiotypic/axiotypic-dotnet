@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Storage and elimination strategy for the penalized mixed-model systems.</summary>
+/// <remarks>
+/// Each observed group contributes one coordinate per varying coefficient. For example, 40 groups
+/// with a varying intercept and slope contribute 80 coordinates. Dense storage keeps a full matrix.
+/// Sparse storage can save memory when few groups occur together. Both solve the same statistical model.
+/// </remarks>
 public enum MixedModelFactorization
 {
     /// <summary>Use sparse elimination when group coordinates outnumber population coefficients, otherwise the dense system.</summary>
