@@ -680,8 +680,11 @@ public class LanguageTagTests
     [Theory]
     [InlineData("X")]
     [InlineData("NN")]
+    [InlineData("GG")]
     public void TryFormat_WithUnknownFormat_ThrowsWhateverTheBufferLength(string format)
     {
+        _ = Assert.Throws<FormatException>(() => LanguageTag.EnglishUk.ToString(format, null));
+
         foreach (var length in new[] { 0, 1, LanguageTag.MaxLength })
         {
             var characters = Assert.Throws<FormatException>(
@@ -731,6 +734,44 @@ public class LanguageTagTests
         Assert.Equal(charsWritten, bytesWritten);
         Assert.Equal(expected, characters.ToString());
         Assert.Equal(expected, Encoding.UTF8.GetString(bytes));
+    }
+
+    [Theory]
+    [InlineData("G")]
+    [InlineData("g")]
+    public void GeneralFormatKeepsTheOriginalCase(string format)
+    {
+        // The case differs from the lowercase, uppercase and RFC 5646 forms.
+        const string Text = "eN-lATN-gB";
+        var tag = LanguageTag.ParseInvariant(Text);
+        Span<char> characters = stackalloc char[Text.Length];
+        Span<byte> bytes = stackalloc byte[Text.Length];
+
+        Assert.Equal(Text, tag.ToString(format, CultureInfo.InvariantCulture));
+        Assert.Equal(tag.ToString(), tag.ToString(format, CultureInfo.InvariantCulture));
+
+        Assert.True(tag.TryFormat(characters, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(Text.Length, written);
+        Assert.Equal(Text, characters.ToString());
+
+        Assert.True(tag.TryFormat(bytes, out written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(Text.Length, written);
+        Assert.True(bytes.SequenceEqual("eN-lATN-gB"u8));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("G")]
+    [InlineData("g")]
+    public void EmptyTagFormatsIntoEmptyDestination(string format)
+    {
+        var tag = default(LanguageTag);
+
+        Assert.Equal(string.Empty, tag.ToString(format, CultureInfo.InvariantCulture));
+        Assert.True(tag.TryFormat(Span<char>.Empty, out var charsWritten, format, CultureInfo.InvariantCulture));
+        Assert.True(tag.TryFormat(Span<byte>.Empty, out var bytesWritten, format, CultureInfo.InvariantCulture));
+        Assert.Equal(0, charsWritten);
+        Assert.Equal(0, bytesWritten);
     }
 
     [Fact]
