@@ -92,4 +92,27 @@ internal sealed class StudyPair
             return null;
         }
     }
+
+    /// <summary>Lists both estimates, the change, other lines about the change, why the studies are independent, and each issue.</summary>
+    public string Describe(RunRecord original, RunRecord replication, string methodId, string estimandId, ReportedEffect? change, params string[] aboutChange)
+    {
+        var lines = new List<string>
+        {
+            $"Estimand '{estimandId}', method '{methodId}'",
+            $"Original '{original.StudyId}': {Show(Original)}",
+            $"Replication '{replication.StudyId}': {Show(Replication)}",
+            $"Change: {Show(change)}",
+        };
+        lines.AddRange(aboutChange);
+        if (Evidence is not null)
+        {
+            lines.Add($"Why the studies are independent: {Evidence}");
+        }
+
+        lines.AddRange(Issues.Select(issue => issue.ToString()));
+        return string.Join('\n', lines.Select(PlanText.Escape));
+
+        static string Show(ReportedEffect? effect) => effect is null ? "none"
+            : FormattableString.Invariant($"{effect.Estimate}, from {effect.Lower} to {effect.Upper} at level {effect.Level}");
+    }
 }
