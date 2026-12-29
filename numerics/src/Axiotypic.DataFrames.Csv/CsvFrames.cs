@@ -11,7 +11,7 @@ namespace Axiotypic.DataFrames.Csv;
 /// broken quoting, invalid UTF-8 and input beyond the column or byte limit throw <see cref="InvalidDataException"/>.
 /// Input beyond the record limit throws <see cref="InvalidOperationException"/>, as it does for records and database
 /// readers. None of these returns an unfinished frame.</remarks>
-public static partial class Csv
+public static partial class CsvFrames
 {
     /// <summary>Reads one frame, stopping at the first invalid field or record.</summary>
     public static ReadOnlyDataFrame ReadFrame(Stream stream, FrameSchema schema, CsvOptions? options = null) =>

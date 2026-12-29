@@ -81,8 +81,8 @@ foreach (var (label, text, hoursAtB) in new[] { ("all hours", Visits, true), ("n
     {
         ("records", records),
         ("reader", reader.ReadFrame(schema)),
-        ("CSV", Csv.ReadFrame(stream, schema, csv)),
-        ("async CSV", await Csv.ReadFrameAsync(asyncStream, schema, csv, ct)),
+        ("CSV", CsvFrames.ReadFrame(stream, schema, csv)),
+        ("async CSV", await CsvFrames.ReadFrameAsync(asyncStream, schema, csv, ct)),
     })
     {
         RequireSame(records, frame, $"{source}, {label}");
@@ -95,7 +95,7 @@ foreach (var (label, text, hoursAtB) in new[] { ("all hours", Visits, true), ("n
 // Case 006 has two bad fields. A strict read stops there, and a report leaves out that row alone.
 using (var stream = Input(WithBadRow))
 {
-    var strict = Throws<FrameImportException>(() => Csv.ReadFrame(stream, schema, csv)).Issue;
+    var strict = Throws<FrameImportException>(() => CsvFrames.ReadFrame(stream, schema, csv)).Issue;
     Require(strict is { RecordIndex: 2, StartLine: 4, InputColumn: 2, Column: "hours", Source: "csv",
         Reason: FrameImportReason.InvalidFormat }, "A strict read must stop at the hours of case 006.");
 }
@@ -104,7 +104,7 @@ using (var stream = Input(WithBadRow))
 using (var output = new MemoryStream())
 using (var asyncOutput = new MemoryStream())
 {
-    var result = await Csv.ReadWithReportAsync(stream, schema, csv, ct);
+    var result = await CsvFrames.ReadWithReportAsync(stream, schema, csv, ct);
     Require(result is { RecordCount: 6, AcceptedCount: 5, RejectedCount: 1, IssuesTruncated: false },
         "One record in six is not valid.");
     Require(result.SourceIndices.SequenceEqual([0, 1, 3, 4, 5]), "The source positions differ.");
@@ -121,12 +121,12 @@ using (var asyncOutput = new MemoryStream())
     CheckSummary("CSV without case 006", result.Frame, 2);
 
     // Write the accepted rows and read them back.
-    Csv.Write(output, result.Frame, schema, csv);
-    await Csv.WriteAsync(asyncOutput, result.Frame, schema, csv, ct);
+    CsvFrames.Write(output, result.Frame, schema, csv);
+    await CsvFrames.WriteAsync(asyncOutput, result.Frame, schema, csv, ct);
     Require(Encoding.UTF8.GetString(output.ToArray()) == Written, "The file differs from the expected text.");
     Require(asyncOutput.ToArray().AsSpan().SequenceEqual(output.ToArray()), "The two writers differ.");
     output.Position = 0;
-    var copy = Csv.ReadFrame(output, schema, csv);
+    var copy = CsvFrames.ReadFrame(output, schema, csv);
     RequireSame(result.Frame, copy, "round trip");
     Require(copy.Column(fee)[1].Value.ToString(CultureInfo.InvariantCulture) == "12.50", "A fee must keep its scale.");
     CheckSummary("round trip", copy, 2);
@@ -138,16 +138,17 @@ var labels = FrameSchema.Create(label0);
 ReadOnlyDataFrame quoted = [ReadOnlySeries.Create(["a,b", "say \"hi\"", "two\r\nlines", "", " NA", "é😀"], "label")];
 using (var file = new MemoryStream())
 {
-    Csv.Write(file, quoted, labels);
+    CsvFrames.Write(file, quoted, labels);
     file.Position = 0;
-    Require(Csv.ReadFrame(file, labels).Column(label0).SequenceEqual(quoted.Column(label0)), "Quoted text changed.");
+    var copy = CsvFrames.ReadFrame(file, labels);
+    Require(copy.Column(label0).SequenceEqual(quoted.Column(label0)), "Quoted text changed.");
 }
 
 // Rows with the wrong width are skipped, and the lines still count from the start of the file.
 using (var stream = Input("case,hours\n001,1\n002\n003,3,extra\n\"0\n04\",4\n005,oops\n"))
 {
     var narrow = FrameSchema.Create(caseId, hours);
-    var result = Csv.ReadWithReport(stream, narrow);
+    var result = CsvFrames.ReadWithReport(stream, narrow);
     Require(result.SourceIndices.SequenceEqual([0, 3]) && result.Frame.Column(hours).SequenceEqual([1d, 4]),
         "A malformed row must not shift a value.");
     Require(result.CountsByReason[FrameImportReason.WrongFieldCount] == 2
@@ -167,14 +168,14 @@ foreach (var (fault, bytes) in new[]
 })
 {
     using var stream = new MemoryStream(bytes);
-    _ = Throws<InvalidDataException>(() => Csv.ReadWithReport(stream, FrameSchema.Create(caseId)));
+    _ = Throws<InvalidDataException>(() => CsvFrames.ReadWithReport(stream, FrameSchema.Create(caseId)));
     Console.WriteLine($"{fault}: stopped");
 }
 
 // A preview suggests types, and keeps a case number as text.
 using (var stream = Input(Visits))
 {
-    var preview = await Csv.PreviewAsync(stream, 100, csv, ct);
+    var preview = await CsvFrames.PreviewAsync(stream, 100, csv, ct);
     Require(preview.SampledRecords == 5 && preview.Columns.Select(column => column.SuggestedType)
         .SequenceEqual([typeof(string), typeof(string), typeof(long), typeof(decimal), typeof(long)]),
         "The suggested types differ.");
@@ -186,7 +187,7 @@ using (var stream = Input(Visits))
 List<ReadOnlyDataFrame> batches = [];
 using (var stream = Input(Visits))
 {
-    await foreach (var batch in Csv.ReadBatchesAsync(stream, schema, 2, csv, ct))
+    await foreach (var batch in CsvFrames.ReadBatchesAsync(stream, schema, 2, csv, ct))
     {
         batches.Add(batch);
     }
@@ -195,7 +196,8 @@ using (var stream = Input(Visits))
 using (var stream = Input(Visits))
 {
     Require(batches.Select(batch => batch.RowCount).SequenceEqual([2, 2, 1]), "Expected batches of 2, 2 and 1 rows.");
-    RequireSame(Csv.ReadFrame(stream, schema, csv), batches[0].AppendRows(batches[1]).AppendRows(batches[2]), "batches");
+    var expected = CsvFrames.ReadFrame(stream, schema, csv);
+    RequireSame(expected, batches[0].AppendRows(batches[1]).AppendRows(batches[2]), "batches");
     Console.WriteLine($"batches: {string.Join(", ", batches.Select(batch => batch.RowCount))}");
 }
 

@@ -90,14 +90,14 @@ let run () =
             [ struct ("CSV, all hours", visits, 2); struct ("CSV, no hours at B", withoutHoursAtB, 0) ] do
             use stream = input text
             use asyncStream = input text
-            let frame = Csv.ReadFrame(stream, schema, csv)
-            let! later = Csv.ReadFrameAsync(asyncStream, schema, csv, ct)
+            let frame = CsvFrames.ReadFrame(stream, schema, csv)
+            let! later = CsvFrames.ReadFrameAsync(asyncStream, schema, csv, ct)
             requireSame label frame later
             checkSummary label recordedAtB frame
 
         // Case 006 has two bad fields. A report leaves out that row alone.
         use stream = input withBadRow
-        let! result = Csv.ReadWithReportAsync(stream, schema, csv, ct)
+        let! result = CsvFrames.ReadWithReportAsync(stream, schema, csv, ct)
         require (result.RecordCount = 6 && result.RejectedCount = 1) "One record in six is not valid."
         require (Seq.toList result.SourceIndices = [ 0; 1; 3; 4; 5 ]) "The source positions differ."
         require
@@ -116,23 +116,23 @@ let run () =
 
         // Write the accepted rows and read them back.
         use output = new MemoryStream()
-        do! Csv.WriteAsync(output, result.Frame, schema, csv, ct)
+        do! CsvFrames.WriteAsync(output, result.Frame, schema, csv, ct)
         output.Position <- 0L
-        let copy = Csv.ReadFrame(output, schema, csv)
+        let copy = CsvFrames.ReadFrame(output, schema, csv)
         requireSame "round trip" result.Frame copy
         checkSummary "round trip" 2 copy
 
         // A row with the wrong width is skipped. A broken quote stops even a report.
         let cases = FrameSchema.Create(caseId, hours)
         use malformed = input "case,hours\n001,1\n002\n003,3,extra\n004,4\n"
-        let narrow = Csv.ReadWithReport(malformed, cases)
+        let narrow = CsvFrames.ReadWithReport(malformed, cases)
         require (Seq.toList narrow.SourceIndices = [ 0; 3 ]) "A malformed row must not shift a value."
         require (narrow.CountsByReason[FrameImportReason.WrongFieldCount] = 2L) "Two rows have the wrong width."
         use broken = input "case,hours\n001,1\n\"002,2\n"
 
         let stopped =
             try
-                Csv.ReadWithReport(broken, cases) |> ignore
+                CsvFrames.ReadWithReport(broken, cases) |> ignore
                 false
             with :? InvalidDataException ->
                 true
@@ -146,7 +146,7 @@ let run () =
         do!
             task {
                 use source = input visits
-                use rows = Csv.ReadBatchesAsync(source, schema, 2, csv, ct).GetAsyncEnumerator(ct)
+                use rows = CsvFrames.ReadBatchesAsync(source, schema, 2, csv, ct).GetAsyncEnumerator(ct)
 
                 while! rows.MoveNextAsync() do
                     batches.Add rows.Current
@@ -155,7 +155,7 @@ let run () =
         require (batches |> Seq.map _.RowCount |> Seq.toList = [ 2; 2; 1 ]) "Expected batches of 2, 2 and 1 rows."
         use again = input visits
         batches[0].AppendRows(batches[1]).AppendRows(batches[2])
-        |> requireSame "batches" (Csv.ReadFrame(again, schema, csv))
+        |> requireSame "batches" (CsvFrames.ReadFrame(again, schema, csv))
         Console.WriteLine "batches: 2, 2, 1"
     }
 

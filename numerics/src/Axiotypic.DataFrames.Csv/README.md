@@ -38,13 +38,13 @@ var options = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingToken
 var ct = CancellationToken.None;
 var text = "case,hours,fee\n001,0,0.00\n002,oops,bad\n003,2,NA";
 using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
-var result = await Csv.ReadWithReportAsync(input, schema, options, ct);
+var result = await CsvFrames.ReadWithReportAsync(input, schema, options, ct);
 Console.WriteLine($"{result.RejectedCount} rejected, {result.Issues.Count} issues");
 
 using var output = new MemoryStream();
-await Csv.WriteAsync(output, result.Frame, schema, options, ct);
+await CsvFrames.WriteAsync(output, result.Frame, schema, options, ct);
 output.Position = 0;
-var copy = Csv.ReadFrame(output, schema, options);
+var copy = CsvFrames.ReadFrame(output, schema, options);
 Console.WriteLine(copy.Column(id)[1]);
 ```
 
@@ -69,13 +69,13 @@ let run (ct: CancellationToken) =
 
         let text = "case,hours,fee\n001,0,0.00\n002,oops,bad\n003,2,NA"
         use input = new MemoryStream(Encoding.UTF8.GetBytes(text))
-        let! result = Csv.ReadWithReportAsync(input, schema, options, ct)
+        let! result = CsvFrames.ReadWithReportAsync(input, schema, options, ct)
         printfn "%d rejected, %d issues" result.RejectedCount result.Issues.Count
 
         use output = new MemoryStream()
-        do! Csv.WriteAsync(output, result.Frame, schema, options, ct)
+        do! CsvFrames.WriteAsync(output, result.Frame, schema, options, ct)
         output.Position <- 0L
-        let copy = Csv.ReadFrame(output, schema, options)
+        let copy = CsvFrames.ReadFrame(output, schema, options)
         printfn "%s" (copy.Column(id)[1])
     }
 
@@ -103,7 +103,7 @@ let run (ct: CancellationToken) =
   Use a conversion from `string` on an import field for a different date format.
 - Only Boolean and `DateTime64` fields may have white space around the value. Text keeps it. The other types reject it.
 
-To inspect an unfamiliar file, call `Csv.Preview(stream, 100, options)` or `Csv.PreviewAsync`. Check
+To inspect an unfamiliar file, call `CsvFrames.Preview(stream, 100, options)` or `CsvFrames.PreviewAsync`. Check
 `SampledRecords` and each column's `SuggestedType`, `MissingCount` and `HasConflicts`. The preview matches missing
 tokens by header name. It suggests Boolean, 64-bit integer, decimal or text. It keeps `001` and `-001` as text, promotes
 integers mixed with exact decimals to decimal and leaves an all-missing column undecided. Incompatible types
@@ -136,7 +136,7 @@ limit violation stops the read. When issue samples run out, `CountsByReason` sti
 
 ## Read in batches
 
-Use `Csv.ReadBatchesAsync(stream, schema, 1024, options, ct)` to read up to 1,024 rows at a time.
+Use `CsvFrames.ReadBatchesAsync(stream, schema, 1024, options, ct)` to read up to 1,024 rows at a time.
 The [C# and F# examples][batches] apply one fitted predictor to every batch. Each frame owns its arrays. A header with
 no data yields no frames. A missing header fails.
 

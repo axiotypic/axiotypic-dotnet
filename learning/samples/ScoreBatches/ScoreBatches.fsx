@@ -45,7 +45,7 @@ let predict (ct: CancellationToken) =
         let options = CsvOptions.Invariant.WithMissingTokens(hours, "")
         let csv = "case,site,hours\n006, A ,\n007,B,2\n008,A,"
         use input = new MemoryStream(Encoding.UTF8.GetBytes(csv))
-        use batches = Csv.ReadBatchesAsync(input, schema, batchSize, options, ct).GetAsyncEnumerator(ct)
+        use batches = CsvFrames.ReadBatchesAsync(input, schema, batchSize, options, ct).GetAsyncEnumerator(ct)
         while! batches.MoveNextAsync() do
             let batch = batches.Current
             let cases = batch.Column(caseId)

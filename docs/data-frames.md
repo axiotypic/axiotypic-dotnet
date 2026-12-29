@@ -141,18 +141,18 @@ Here `stream` and `output` are separate streams owned by the caller.
 
 ```csharp
 var csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA");
-var import = await Csv.ReadWithReportAsync(stream, schema, csv, ct);
+var import = await CsvFrames.ReadWithReportAsync(stream, schema, csv, ct);
 var accepted = import.Frame;
 var rejected = import.RejectedCount;
-await Csv.WriteAsync(output, accepted, schema, csv, ct);
+await CsvFrames.WriteAsync(output, accepted, schema, csv, ct);
 ```
 
 ```fsharp
 let copyCsv (stream: System.IO.Stream) (output: System.IO.Stream) (ct: System.Threading.CancellationToken) =
     task {
         let csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA")
-        let! result = Csv.ReadWithReportAsync(stream, schema, csv, ct)
-        do! Csv.WriteAsync(output, result.Frame, schema, csv, ct)
+        let! result = CsvFrames.ReadWithReportAsync(stream, schema, csv, ct)
+        do! CsvFrames.WriteAsync(output, result.Frame, schema, csv, ct)
         return result.Frame, result.RejectedCount
     }
 ```
@@ -198,7 +198,7 @@ a columnar source through one object per cell.
 ### Read and score one batch at a time
 
 For a large result, choose a positive batch size and use `ReadBatchesAsync` on a record mapping, a database
-reader or `Csv`. Each call returns an `IAsyncEnumerable<ReadOnlyDataFrame>`. The importer checks the schema
+reader or `CsvFrames`. Each call returns an `IAsyncEnumerable<ReadOnlyDataFrame>`. The importer checks the schema
 once per enumeration. The last frame may have fewer rows. Empty input with a valid schema yields no frames.
 Each frame owns its columns, so keeping one while reading the next is safe.
 
@@ -233,7 +233,7 @@ the header. Also report the starting line, counted from one including the header
 another record. Do not include raw values or connection strings by default.
 
 CSV uses UTF-8, double quotes and ISO dates. Set the delimiter, numeric culture and limits in `CsvOptions`.
-`Csv.Preview(stream, 100, csv)` samples up to 100 records and reports conflicting types. It consumes the stream
+`CsvFrames.Preview(stream, 100, csv)` samples up to 100 records and reports conflicting types. It consumes the stream
 and can read ahead. Rewind or reopen the input before importing. Skip this step for a one-use stream.
 Only the supplied schema determines the types in the frame.
 
