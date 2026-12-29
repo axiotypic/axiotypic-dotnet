@@ -491,26 +491,170 @@ public sealed class OutcomePermutationTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationBeforeEntrySkipsTheCopyAndGrouping(bool pairs)
+    {
+        var outcomes = new double[65536];
+        var exchange = pairs
+            ? OutcomeExchange.BetweenRows.Within(Enumerable.Range(0, outcomes.Length).Select(i => i / 2).ToArray())
+            : OutcomeExchange.BetweenRows;
+        var token = new CancellationToken(canceled: true);
+        var calls = 0;
+        double Procedure(double[] y, FitOptions run, CancellationToken cancellationToken) => ++calls;
+
+        Assert.Throws<ArgumentOutOfRangeException>("permutations", () => Validation.TestPermutedOutcomes(
+            ValidationScore.RSquared, outcomes, exchange, Procedure, 0, s_options, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Validation.TestPermutedOutcomes(ValidationScore.RSquared,
+            outcomes, exchange, Procedure, 8, s_options with { MaxDegreeOfParallelism = 0 }, token));
+
+        var before = AllocationCounter.Start();
+        var error = Assert.Throws<OperationCanceledException>(() => Validation.TestPermutedOutcomes(
+            ValidationScore.RSquared, outcomes, exchange, Procedure, 8, s_options, token));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(token, error.CancellationToken);
+        Assert.Equal(0, calls);
+        Assert.True(allocated < outcomes.Length * sizeof(double), $"Allocated {allocated} bytes before stopping.");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AProcedureThatCancelsAndThrowsWithoutATokenStillStopsWithTheCallersToken(int stop)
+    {
+        using var source = new CancellationTokenSource();
+        var calls = 0;
+        var error = Assert.Throws<OperationCanceledException>(() => Validation.TestPermutedOutcomes(
+            ValidationScore.RSquared, [1, 2], OutcomeExchange.BetweenRows, (_, _, _) =>
+            {
+                if (++calls == stop)
+                {
+                    source.Cancel();
+                    throw new OperationCanceledException();
+                }
+
+                return 1;
+            }, 2, s_options, source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal(stop, calls);
+    }
+
+    [Fact]
+    public void CancellationOfAnUnrelatedTokenStillCountsAsAProcedureFailure()
+    {
+        var other = new CancellationToken(canceled: true);
+        var test = Validation.TestPermutedOutcomes(ValidationScore.RSquared, [1, 2], OutcomeExchange.BetweenRows,
+            (values, _, _) => values[0] == 1 ? 1 : throw new OperationCanceledException(other), 2, s_options, Token);
+
+        var failure = Assert.Single(test.Failures);
+        Assert.Equal(1, failure.Index);
+        Assert.Equal(other, Assert.IsType<OperationCanceledException>(failure.Error).CancellationToken);
+        Assert.Equal([1, double.NaN], test.PermutedScores);
+        Assert.Equal((0.5, 1.0), (test.LowerBound, test.UpperBound));
+    }
+
+    [Fact]
+    public void PreparationStopsWithinEachPassOverInterleavedGroupsAndBlocks()
+    {
+        // Each group has two visits. The first and second halves of the group labels share blocks in pairs.
+        var groups = Enumerable.Range(0, 2048).Select(i => i % 1024).ToArray();
+        var outcomes = Array.ConvertAll(groups, group => (double)group);
+        var exchange = OutcomeExchange.BetweenGroups(groups).Within(Array.ConvertAll(groups, group => group % 512));
+        foreach (var step in new[] { OutcomeStep.CheckOutcome, OutcomeStep.FindFirstRow, OutcomeStep.CheckGroup,
+            OutcomeStep.CountUnits, OutcomeStep.StartBlock, OutcomeStep.PlaceUnit })
+        {
+            StopAt(step, outcomes, exchange, calls: 0);
+        }
+
+        StopAt(OutcomeStep.ExpandRow, outcomes, exchange, calls: 1);
+    }
+
+    [Fact]
+    public void ShufflingStopsWithinOneBlockAndAcrossSmallBlocks()
+    {
+        var outcomes = Enumerable.Range(0, 1536).Select(i => (double)i).ToArray();
+        StopAt(OutcomeStep.PlaceUnit, outcomes, OutcomeExchange.BetweenRows, calls: 0);
+        StopAt(OutcomeStep.Swap, outcomes, OutcomeExchange.BetweenRows, calls: 1);
+
+        // Two swaps per block. The next swap check comes before the next block check.
+        var triples = OutcomeExchange.BetweenRows.Within(Enumerable.Range(0, outcomes.Length).Select(i => i % 512).ToArray());
+        StopAt(OutcomeStep.Swap, outcomes, triples, calls: 1);
+
+        // Only the first block has a swap. Stop as the first singleton starts.
+        var singletons = OutcomeExchange.BetweenRows.Within(Enumerable.Range(0, outcomes.Length)
+            .Select(i => i % (outcomes.Length - 1)).ToArray());
+        StopAt(OutcomeStep.ShuffleBlock, outcomes, singletons, calls: 1, request: 2);
+    }
+
+    [Fact]
+    public void CancellationOnTheLastRowPreventsTheNextSearch()
+    {
+        // Only two groups can move, so the orders are exact even with many rows to expand.
+        var groups = Enumerable.Range(0, 513).Select(i => i % 2).ToArray();
+        StopAt(OutcomeStep.ExpandRow, Array.ConvertAll(groups, group => (double)group),
+            OutcomeExchange.BetweenGroups(groups), calls: 1, request: 513, visits: 513);
+    }
+
+    private static void StopAt(OutcomeStep step, double[] outcomes, OutcomeExchange exchange, int calls,
+        int request = 1, int visits = 256)
+    {
+        using var source = new CancellationTokenSource();
+        var started = new List<double[]>();
+        var seen = 0;
+        var error = Assert.Throws<OperationCanceledException>(() => Validation.TestPermutedOutcomesCore(
+            ValidationScore.RSquared, outcomes, exchange, (values, _, _) =>
+            {
+                started.Add(values);
+                return 0;
+            }, 2, s_options, current =>
+            {
+                if (current == step && ++seen == request)
+                {
+                    source.Cancel();
+                }
+            }, source.Token));
+
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal((step, visits, calls), (step, seen, started.Count));
+        if (calls == 1)
+        {
+            Assert.Equal(outcomes, Assert.Single(started));
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(4)]
     public void CancellationStopsTheTest(int workers)
     {
         using var source = new CancellationTokenSource();
         var calls = 0;
-        Assert.ThrowsAny<OperationCanceledException>(() => Validation.TestPermutedOutcomes(ValidationScore.RSquared,
+        var active = 0;
+        var seen = new ConcurrentBag<CancellationToken>();
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => Validation.TestPermutedOutcomes(ValidationScore.RSquared,
             [1, 2, 3, 4, 5, 6, 7], OutcomeExchange.BetweenRows, (_, _, token) =>
             {
-                if (Interlocked.Increment(ref calls) == 5)
+                Interlocked.Increment(ref active);
+                try
                 {
-                    source.Cancel();
-                }
+                    seen.Add(token);
+                    if (Interlocked.Increment(ref calls) == 5)
+                    {
+                        source.Cancel();
+                    }
 
-                token.ThrowIfCancellationRequested();
-                return 0;
+                    token.ThrowIfCancellationRequested();
+                    return 0;
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref active);
+                }
             }, permutations: 1000, s_options with { MaxDegreeOfParallelism = workers }, source.Token));
+        Assert.Equal(0, active);
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.All(seen, token => Assert.Equal(source.Token, token));
         Assert.InRange(calls, 5, 5 + workers);
-        Assert.ThrowsAny<OperationCanceledException>(() => Validation.TestPermutedOutcomes(ValidationScore.RSquared,
-            [1, 2], OutcomeExchange.BetweenRows, (_, _, _) => throw new InvalidOperationException(), 2, s_options, source.Token));
     }
 
     [Fact]

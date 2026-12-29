@@ -1057,6 +1057,13 @@ original outcomes, and its p-value would then be wrong. To test one fixed plan, 
 Pass on the `run` options. They hold the same seed each time, so a [search space][search-space] gives the same settings
 to every permutation.
 
+**Stop a test early.** Pass a cancellation token to `TestPermutedOutcomes`. It checks the token before copying the
+outcomes, at least every 256 visits or swaps while checking rows, building blocks and rearranging outcomes, immediately
+before each search and before returning. Small blocks share the same swap count. A search already running gets the
+same token. Check it during long calculations and pass it to calls such as `SelectBest`. The test waits for all workers
+to finish, then throws `OperationCanceledException` with your token. It neither returns a partial result nor records
+cancellation as a failed search.
+
 **The p-value is not an error rate.** It says how surprising the score would be if the features did not matter. With many
 rows, a model that predicts badly can have a tiny p-value. With few rows, a useful one can have a large p-value. To
 estimate the error on new children, [test the selection procedure](#test-the-selection-procedure).
