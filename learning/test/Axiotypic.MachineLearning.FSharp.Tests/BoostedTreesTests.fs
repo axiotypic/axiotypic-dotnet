@@ -223,3 +223,47 @@ let ``a fixed weighted fit reports every tree and no held-out score`` () =
     Assert.False(last.Score.HasValue)
     Assert.False(last.BestTreeCount.HasValue)
     Assert.Equal<byte>(bits (expected.Predict x), bits (model.Predict x))
+
+[<Fact>]
+let ``one tree of two leaves gives a raw score, a probability and a label`` () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let plan = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+    let model = plan.Fit(x, [| 0.; 0.; 1.; 1. |])
+    Assert.Equal<float>([| -2.; -2.; 2.; 2. |], model.PredictLogOdds x)
+    let probabilities = model.PredictProbabilities x
+    Assert.Equal(0.119203, probabilities[0], 6)
+    Assert.Equal(0.880797, probabilities[3], 6)
+    Assert.Equal<float>([| 0.; 0.; 1.; 1. |], model.PredictLabels x)
+    Assert.Equal(0., model.StartingLogOdds)
+    Assert.Equal(1, model.TreeCount)
+    Assert.Equal(4., model.TotalGains[0])
+    Assert.Equal(1, model.SplitCounts[0])
+
+[<Fact>]
+let ``early stopping of a classifier from F# names the score that ended the fit`` () =
+    let x, targets = data 400
+    let mutable random = Philox 451UL
+    let noise = Array.init targets.Length (fun _ -> 2. * random.NextDouble())
+    let labels = Array.map2 (fun target extra -> if target + extra > 4. then 1. else 0.) targets noise
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 8, minRowsPerLeaf = 5)
+    let plan = TreeClassifiers.BoostedTrees(trees = 500, positiveWeight = 2., tree = tree)
+    let scores = [| ValidationScore.AveragePrecision; ValidationScore.LogLoss |]
+    let stopping = plan.StopEarly(Splits.StratifiedHoldout(0.25, labels), patience = 20, scores = scores)
+    let model = stopping.Fit(x, labels, FitOptions(Seed = 451UL))
+    let report = nonNull model.EarlyStopping
+    let ended = nonNull report.EndedBy
+    let index = report.Watched |> Seq.findIndex (fun score -> score.Name = ended.Name)
+    Assert.Equal(report.BestTreeCounts[index], model.TreeCount)
+    let values = report.Scores[index]
+    let best = if ended.Best = BestScore.Smallest then Seq.min values else Seq.max values
+    Assert.Equal(best, values[model.TreeCount])
+    Assert.Equal(model.TreeCount + 21, values.Count)
+    // The split takes a quarter of each label, rounded to the nearest row with halves up.
+    let quarter label =
+        let count = labels |> Seq.filter ((=) label) |> Seq.length
+        int (floor (float count / 4. + 0.5))
+
+    Assert.Equal(quarter 0. + quarter 1., report.HeldOutRows.Count)
+    // The weight of 2 makes the positive label look more common than it is.
+    Assert.True(Array.average (model.PredictProbabilities x) > Array.average labels)

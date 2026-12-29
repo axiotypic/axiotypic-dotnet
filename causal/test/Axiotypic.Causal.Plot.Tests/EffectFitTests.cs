@@ -3,13 +3,10 @@
 
 using System.Xml.Linq;
 using Axiotypic.Causal.Bayesian;
-using Axiotypic.Causal.Modeling;
 using Axiotypic.Causal.Regression;
-using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Processes;
 using Axiotypic.Statistics.Bayesian;
-using Axiotypic.Statistics.Modeling;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -35,31 +32,7 @@ public sealed class EffectFitTests
     [Trait("Tier", "Slow")]
     public void TheTwoFitsKeepTheirOwnRowsInTheFigureAndTheDiagram()
     {
-        var builder = new DagBuilder();
-        var t = builder.Observed("tutoring");
-        var s = builder.Observed("prior");
-        var y = builder.Observed("passed");
-        var graph = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build();
-        var question = graph.TotalEffect(t, y);
-
-        var rows = new List<(int Prior, int Tutoring, int Passed)>();
-        foreach (var (prior, tutoring, passes, count) in new[] { (0, 0, 4, 20), (0, 1, 32, 80), (1, 0, 56, 80), (1, 1, 16, 20) })
-        {
-            for (int i = 0; i < count; i++)
-            {
-                rows.Add((prior, tutoring, i < passes ? 1 : 0));
-            }
-        }
-
-        DataFrame students = [
-            Series.Create(rows.Select(row => row.Prior).ToArray(), name: "prior"),
-            Series.Create(rows.Select(row => row.Tutoring).ToArray(), name: "tutoring"),
-            Series.Create(rows.Select(row => row.Passed).ToArray(), name: "passed")
-        ];
-        var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior");
-        var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms);
-        var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
-        var comparison = plan.Compare(treated: 1, control: 0);
+        var comparison = TutoringStudy.Compare();
         var fit = comparison.FitGlm();
         var options = new NutsOptions(8128);
         TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
@@ -73,7 +46,8 @@ public sealed class EffectFitTests
 
         var style = new TextStyle(DejaVuSans.Regular, 14);
         var page = new SizeD(840, 400);
-        var diagram = CausalPlot.Diagram(graph).Highlight(plan.Report).Layout(new SizeD(340, 400), style);
+        var report = comparison.Plan.Report;
+        var diagram = CausalPlot.Diagram(report.Graph).Highlight(report).Layout(new SizeD(340, 400), style);
         using var stream = new MemoryStream();
         plot.Figure.WriteSvg(stream);
         CheckSvg(stream.ToArray(), combined: false);

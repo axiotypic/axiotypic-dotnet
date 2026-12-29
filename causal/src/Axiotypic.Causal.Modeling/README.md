@@ -101,9 +101,10 @@ log odds ratio at prior attainment zero. The `TreatmentInteraction` advisory nam
 predictor. The `ConditionalOddsRatio` advisory gives the fitted references for the treatment and the other
 population predictors, even without an interaction. To compare probabilities, average predictions at each treatment level.
 
-For a centered predictor the reference is its fitted center. Treatment coding uses the reference level.
-Sum coding uses an average over levels, so no single level supplies the reference. If the checker cannot
-read a required reference for a custom input type, it reports `UnsupportedTerm` and leaves the check unverified.
+For a centered predictor the reference is its fitted center. Treatment coding uses the reference level. Sum coding uses
+an average over levels. For a binary treatment coded +1 and −1, the log odds ratio for +1 versus −1 is twice the
+coefficient at the other predictors' reference values. If the checker cannot read a required reference for a custom
+input type, it reports `UnsupportedTerm` and leaves the check unverified.
 
 `direct.Result` is `Fail` with `OmittedParent` for practice. The review reports the same omission and passes.
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
@@ -140,7 +141,11 @@ even when it is absent from the regression, in which case the check also reports
 
 Inspect `Diagnostics` for the source, row, term and graph evidence. An unknown predictor fails the check. An
 offset, varying effects or a trial count other than one leaves the check `Unverified`. A failure takes precedence
-over an unverified finding. Missing observations remain in the specification and have zero-based row numbers.
+over an unverified finding. Outcome checks report missing observations by zero-based row number. Mechanism checks
+compare inputs with parents regardless of missing values.
+
+Reports and intervention labels can contain names and category keys from the data. Check for sensitive values
+before sharing them and escape untrusted text before logging it.
 
 ## Compare two treatment levels
 
@@ -196,10 +201,11 @@ interactions. `Predict` takes coefficients from that schema and returns the cont
 the average paired difference in that order. Each row names both interventions and the target. Fixed coefficients
 supply no uncertainty interval.
 
-For a Bernoulli outcome the means are probabilities after applying the inverse link. For a [Gaussian outcome][scores]
-they stay in the original units. With the identity link, `MeanDifferenceContrast` averages the treated design rows minus
-the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response this property
-is null because the probability difference depends on the coefficients.
+For a Bernoulli outcome the means are probabilities after applying the inverse link. A small difference can survive
+even if both means round to one. For a [Gaussian outcome][scores] the means stay in the original units. With the
+identity link, `MeanDifferenceContrast` averages the treated design rows minus the corresponding control rows. Its
+weights include any treatment interactions. For a Bernoulli response this property is null because the probability
+difference depends on the coefficients.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md

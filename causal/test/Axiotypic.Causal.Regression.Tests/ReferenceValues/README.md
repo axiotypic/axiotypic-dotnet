@@ -25,8 +25,8 @@ one half.
 
 The standard error is the square root of the variance, 0.0735272. It treats the two weights as fixed.
 
-**Why fractions exist.** The model has one coefficient for each group, so its fitted probabilities are the four observed
-proportions. The variance is the sum of `p (1 - p) / n` over the groups, divided by four.
+**Why fractions exist.** The intercept, tutoring, prior attainment and their interaction let the model fit all four
+observed proportions exactly. The variance is the sum of `p (1 - p) / n` over the groups, divided by four.
 
 **Compare with the fractions.** They have no error. The other two fields show that ordinary software gives the same
 answers. The script stops if either differs from the fractions by more than these limits, which were set before the

@@ -4,7 +4,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
 int[] participant = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
@@ -38,9 +40,8 @@ ValidationModel Rebuild(ValidationSplit split)
 
 static Normal Visits(Model model, int[] ids)
 {
-    var keys = ids.Distinct().ToArray();
-    var indices = Array.ConvertAll(ids, id => Array.IndexOf(keys, id));
+    var people = GroupIndex.Create(Series.Create(ids, name: "participant"), levels: [.. ids.Distinct()]);
     var mu = model.Parameter("mu", new Normal(0, 1));
-    var z = model.Parameter("z", new Normal(0, 1), new Dimension("participant", keys.Length));
-    return new Normal(mu + 0.6 * Functions.Gather(z, indices), 1);
+    var z = model.ParameterBy("z", new Normal(0, 1), people);
+    return new Normal(mu + 0.6 * z[people], 1);
 }

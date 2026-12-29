@@ -91,14 +91,14 @@ void Run(string assignment, Func<Batch, string> label)
     Model Separate()
     {
         var (model, rates) = SeparatePrior();
-        model.Observe("y", new Binomial(Functions.Gather(rates, group)), counts);
+        model.Observe("y", new Binomial(rates[group]), counts);
         return model;
     }
 
     RefitModel Rebuild(RefitSplit split)
     {
         var (model, rates) = SeparatePrior();
-        Binomial Law(int[] labels) => new(Functions.Gather(rates, labels));
+        Binomial Law(int[] labels) => new(rates[labels]);
         return split.Prepare(model, Law(split.Training(group)), Law(split.HeldOut(group)));
     }
 
@@ -211,8 +211,7 @@ void Run(string assignment, Func<Batch, string> label)
         }
 
         var score = model.LogLikelihood(fit, "y").Loo();
-        page.WriteLine($"LOO ELPD: {score.Elpd:F5}");
-        page.WriteLine($"Warnings: {score.WarningCount}");
+        page.Write(score);
         if (name == "common")
         {
             // A precise mean for p can coexist with poor predictions of both spread and gap.
@@ -245,12 +244,7 @@ void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate
     }
 
     var comparison = ModelComparison.Compare(reference, candidate);
-    page.WriteLine($"ELPD change: {comparison.ElpdDifference:F5}");
-    page.WriteLine($"Standard error: {comparison.StandardError:F5}");
-    if (comparison.HasWarnings)
-    {
-        page.WriteLine("Inspect the flagged units before interpreting this comparison.");
-    }
+    page.Write(comparison);
 
     page.WriteTable(comparison.ByUnit(predictors),
         new("Batch", row => row.Pair.RowKeys[0]),
