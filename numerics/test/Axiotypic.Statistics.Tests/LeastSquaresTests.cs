@@ -209,6 +209,36 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void ANumberNearTheOriginOfTheResponseNeedsNoExactSum()
+    {
+        // Doubles near 2⁶⁰ are 256 apart. The line has the slope 1.1 and the value 1.1 at zero, in units of that.
+        const double Origin = 1L << 60;
+        double[] response = [Origin + 256, Origin + 512, Origin + 1024, Origin + 1024];
+        var design = new ReadOnlyTensorSpan<double>([0d, 1, 2, 3], [4, 1]);
+        var predictor = MultipleLinearRegression.FitPredictor(design, response, includeIntercept: true);
+        double[] query = [1.5];
+        Assert.Equal(256 * 2.75, predictor.Evaluate(query, 1, Origin), 1e-12);
+        Assert.Equal(256 * 1.75, predictor.Evaluate(query, 1, Origin + 256), 1e-12);
+        for (var x = -5.0; x < 5; x += 0.7)
+        {
+            var exact = predictor.ExactPrediction([x]);
+            exact.AddProduct(-Origin, 1);
+            Assert.Equal(exact.GetSum(), predictor.Evaluate([x], 1, Origin), 1e-12);
+        }
+
+        // The exact sum allocates.
+        var before = AllocationCounter.Start();
+        var total = 0.0;
+        for (var i = 0; i < 10; i++)
+        {
+            total += predictor.Evaluate(query, 1, Origin);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(2560 * 2.75, total, 1e-11);
+    }
+
+    [Fact]
     public void PredictorPreservesBothPartsOfASplitResponse()
     {
         var design = new ReadOnlyTensorSpan<double>([1, 0, 0, 1, 0, 0], [3, 2]);

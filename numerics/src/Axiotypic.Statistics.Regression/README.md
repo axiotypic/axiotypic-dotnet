@@ -313,6 +313,22 @@ that is left. If those digits could move the fitted values by more than 0.01 res
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
 contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
 
+A large offset can cancel nearly all of a fitted value and leave only its rounding error. So `FittedValues`,
+`PredictMean`, a `RegressionPredictor` and the intervals then round only the sum of the two. With an intercept and a
+predictor, an offset of 1e18 in every row gives the same means and residuals as no offset, to about the last digit. Other
+models have limits:
+
+- **Only an intercept.** `FittedValues` and `Residuals` keep their digits too. But `PredictMean` and a
+  `RegressionPredictor` use the coefficient, which is one rounded `double`. Near 1e18 the rounding can be as large as 64,
+  and so can the error of the prediction. The intervals throw `InvalidOperationException`. Subtract a common number from
+  all offsets, and fit the model again.
+- **No intercept.** The coefficients have to cancel the offsets. The means and residuals can be wrong if the offsets are
+  more than about 1e24 times as large as the residuals. They can also be wrong if the model fits the response less the
+  offset exactly, but a coefficient is not a `double`. If some of the columns add up to a constant, replace one of them
+  with an intercept.
+- **Effects that vary by group.** A mixed model does not keep the lost digits. With offsets of 1e16, its means and its
+  residuals can both be wrong by more than 1. Subtract a common number from all offsets here too.
+
 Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
 if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
 whether the lost digits are data or noise. It treats them as noise, and stays exact, if every lost part is both:
