@@ -21,8 +21,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     private bool _hasText;
 
-    private Encoding Encoding => terminal.Encoding ?? output.Encoding;
-
     public void WriteBlock(Block block)
     {
         switch (block)
@@ -158,7 +156,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
         foreach (var line in LineBreaks.Split(LineBreaks.TrimLast(code.Text)))
         {
             // A tab keeps its meaning in code. No line ends with the spaces that indent it.
-            var text = DisplayText.Message(Encoding, line);
+            var text = DisplayText.Message(output.Encoding, line, terminal.Encoding);
             StyledText shown = terminal.Width is null ? text : ExpandTabs(text);
             shown.WriteLines(output, terminal.Width, line.Length is 0 ? "" : CodeIndent, keepsSpaces: true);
         }
@@ -223,14 +221,14 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
     {
         if (!terminal.UsesEscapes || (style is TerminalStyles.None && text.Runs.All(run => Style(run) is TerminalStyles.None)))
         {
-            return string.Concat(text.Runs.Select(run => DisplayText.Of(run, Encoding) + Show(Address(run))));
+            return string.Concat(text.Runs.Select(run => Show(run) + Show(Address(run))));
         }
 
         var shown = new StringBuilder();
         var parts = new List<(int Length, TerminalStyles Style)>();
         foreach (var run in text.Runs)
         {
-            Add(DisplayText.Of(run, Encoding), style | Style(run));
+            Add(Show(run), style | Style(run));
             Add(Show(Address(run)), style);
         }
 
@@ -246,7 +244,9 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
         }
     }
 
-    private string Show(string text) => DisplayText.In(Encoding, DisplayText.Escape(text));
+    private string Show(TextRun run) => DisplayText.Of(run, output.Encoding, terminal.Encoding);
+
+    private string Show(string text) => DisplayText.In(output.Encoding, DisplayText.Escape(text), terminal.Encoding);
 
     // A terminal need not support italic, so stressed text is underlined, as it was on a typewriter.
     private static TerminalStyles Style(TextRun run) => run.Style switch
