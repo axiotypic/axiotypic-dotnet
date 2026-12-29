@@ -18,6 +18,7 @@ The three models above use the mean itself, the log odds of success and the loga
 `GeneralizedLinearModel.Fit(spec)` chooses the method from the response. Its `FitResult<RegressionFit>` holds a fit or
 the [reason the fit failed](#handle-a-failed-fit). Use `FitGaussian` to get Gaussian prediction intervals and nested
 F tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the result](#print-a-fit) in each case.
+If a row stands for several observations or is more precise than another, [give the rows weights](#give-the-rows-weights).
 For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-mixed-effects-model).
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
@@ -842,6 +843,116 @@ compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/librar
 [analysis of deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html).
 [The same script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R)
 makes these reference values.
+
+## Give the rows weights
+
+`Glm.Fit` fits the same three models to rows that do not all count the same. Four numbers can go with a row, and each has
+its own place:
+
+| Number | Question that it answers | Where to put it |
+| --- | --- | --- |
+| Trials | How many attempts gave these successes? | `Response.Binomial(successes, trials)` |
+| Frequency | How many observations had exactly these values? | `ObservationWeights.Frequency(counts)` |
+| Precision | How much smaller is the variance of this row than that of a row with a precision of 1? | `ObservationWeights.Precision(precisions)` |
+| Exposure | For how long did you count the events? | `Offset.LogExposure(exposure)` |
+
+In this example each score is the mean of a class. The middle class has twice as many pupils, so its mean has half the
+variance.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous("hours", [0d, 1, 2]).Build();
+var classes = new RegressionSpec(design, Response.Gaussian([1d, 4, 4]), Link.Identity);
+var fit = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Precision([1d, 2, 1]))).GetFitOrThrow();
+
+double slope = fit.Coefficients[1];           // 1.5
+double? variance = fit.Dispersion;            // 2.25, for a precision of 1
+double slopeVariance = fit.Covariance[1, 1];  // 1.125
+long df = fit.DegreesOfFreedom;               // 1, from three classes and two coefficients
+
+// Now the same numbers say that two pupils had the middle score, and that there are four pupils.
+var pupils = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Frequency([1, 2, 1]))).GetFitOrThrow();
+double sameSlope = pupils.Coefficients[1];    // 1.5
+double? ofPupils = pupils.Dispersion;         // 1.125
+long pupilDf = pupils.DegreesOfFreedom;       // 2
+```
+
+```fsharp
+let design = DesignMatrixBuilder().Intercept().Continuous("hours", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let classes = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 4.; 4. |]), Link.Identity)
+let precisions = ObservationWeights.Precision(ReadOnlySpan [| 1.; 2.; 1. |])
+let fit = Glm.Fit(GlmSpec.From(classes, precisions)).GetFitOrThrow()
+let slope = fit.Coefficients[1] // 1.5
+
+let frequencies = ObservationWeights.Frequency(ReadOnlySpan [| 1; 2; 1 |])
+let pupils = Glm.Fit(GlmSpec.From(classes, frequencies)).GetFitOrThrow()
+let pupilDf = pupils.DegreesOfFreedom // 2
+```
+
+Both fits minimize `1 × r₀² + 2 × r₁² + 1 × r₂²`, where r is a residual, so they have the same line. They differ in how
+much evidence there is. A precision says how to compare the rows, and there are still three of them. A frequency says
+that the row stands for more observations, so the fit has more degrees of freedom and a smaller standard error. **If you
+give precisions as frequencies, the standard errors are wrong.** Use `ObservationWeights.Combine(frequency, precision)`
+if you have both.
+
+Use a frequency to fit a table of people without a row for each of them:
+
+```csharp
+// 30 of 40 treated people recovered, and 20 of 40 others.
+var treated = new DesignMatrixBuilder().Intercept().Continuous("treated", [1d, 1, 0, 0]).Build();
+var spec = GlmSpec.Create(treated, Response.Bernoulli([1, 0, 1, 0]), MeanLink.Logit, VarianceLaw.Binomial,
+    weights: ObservationWeights.Frequency([30, 10, 20, 20]));
+var people = Glm.Fit(spec).GetFitOrThrow();
+double oddsRatio = Math.Exp(people.Coefficients[1]);  // (30 × 20) / (10 × 20) = 3
+```
+
+```fsharp
+let treated = DesignMatrixBuilder().Intercept().Continuous("treated", ReadOnlySpan [| 1.; 1.; 0.; 0. |]).Build()
+let recovered = Response.Bernoulli(ReadOnlySpan [| 1; 0; 1; 0 |])
+let counts = ObservationWeights.Frequency(ReadOnlySpan [| 30; 10; 20; 20 |])
+let spec = GlmSpec.Create(treated, recovered, MeanLink.Logit, VarianceLaw.Binomial, weights = counts)
+let people = Glm.Fit(spec).GetFitOrThrow()
+let oddsRatio = exp people.Coefficients[1] // 3
+```
+
+`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The three pairs are
+`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Any other pair throws
+an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
+
+The result is one of two types. A failure keeps the model and the reason, with the same meaning as for an
+[ordinary fit](#handle-a-failed-fit):
+
+```csharp
+var message = Glm.Fit(spec) switch
+{
+    ExtendedGlmResult.Fitted fitted => $"Deviance {fitted.Fit.Deviance}",
+    ExtendedGlmResult.Failure { Error: ExtendedGlmError.Separated } => "There is no finite estimate",
+    ExtendedGlmResult.Failure failure => $"No fit: {failure}",
+};
+```
+
+```fsharp
+match Glm.Fit(spec) with
+| :? ExtendedGlmResult.Fitted as fitted -> $"Deviance {fitted.Fit.Deviance}"
+| :? ExtendedGlmResult.Failure as failure -> $"No fit: {failure}"
+| other -> failwith $"Unknown result {other}"
+```
+
+- **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
+  `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
+  methods do not allow for them yet.
+- **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. The columns must be
+  independent on the other rows.
+- **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
+  the unit, so the covariance does not depend on it. A count model fixes the dispersion at 1, so there twice the
+  precision halves the covariance.
+- **Counts with precisions.** A precision changes the variance of a count but does not say which probability distribution
+  the count has. So `LogLikelihood` is null, and you cannot use a likelihood ratio, AIC or BIC.
+- **Missing weights.** `spec.Missing` lists them with the other missing values, and the fit fails with `MissingData`.
+
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedGlmTests.cs)
+compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
+[Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
+compares seven weighted fits with a calculation to 50 digits.
 
 ## Bootstrap a nested test
 
