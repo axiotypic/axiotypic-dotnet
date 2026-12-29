@@ -371,6 +371,32 @@ public sealed class PearsonPairingsTests
         Assert.Equal(default, progress.Read());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task CancellationAfterTheFirstDrawLeavesPartialProgress(int workers)
+    {
+        const int budget = 5_000_000;
+        var timeout = TimeSpan.FromSeconds(30);
+        var sample = Enumerable.Range(0, 128).Select(i => (double)i).ToArray();
+        var progress = new ResamplingProgress();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var token = source.Token;
+        var work = Task.Run(() => PermutationTest.PearsonPairings(sample, sample, progress, budget, 42UL, workers,
+            cancellationToken: token), token);
+
+        // Cancel only after the public entry point has handed the token to the permutation loop.
+        var started = SpinWait.SpinUntil(() => progress.Read().CompletedReplicates > 0 || work.IsCompleted, timeout);
+        await source.CancelAsync().WaitAsync(timeout, Token);
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work.WaitAsync(timeout, Token));
+        Assert.True(started);
+        Assert.Equal(token, error.CancellationToken);
+        var snapshot = progress.Read();
+        Assert.InRange(snapshot.CompletedReplicates, 1, budget - 1);
+        Assert.Equal(budget, snapshot.TotalReplicates);
+        Assert.False(snapshot.IntervalStarted);
+    }
+
     // Read the bits independently of the library. Within each sample the denominators are all powers of
     // two or all powers of ten. The largest one therefore provides a common unit. Every long fits in decimal.
     private static BigInteger[] Units<T>(T[] values)
