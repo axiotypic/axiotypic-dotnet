@@ -29,16 +29,28 @@ public sealed class PersistenceTests
     }
 
     [Fact]
+    public void An_empty_language_tag_cannot_be_saved()
+    {
+        AssertCannotSave(new Price { Country = CountryCode.Ireland, Language = default, Amount = Money.Euro(9m) });
+    }
+
+    [Fact]
     public void Money_that_has_no_currency_code_cannot_be_saved()
+    {
+        AssertCannotSave(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = default });
+    }
+
+    private static void AssertCannotSave(Price price)
     {
         using var context = new PriceContext();
         context.Database.OpenConnection();
         context.Database.EnsureCreated();
 
-        context.Add(new Price { Country = CountryCode.Ireland, Language = LanguageTag.EnglishUk, Amount = default });
+        context.Add(price);
 
         var exception = Assert.Throws<DbUpdateException>(() => context.SaveChanges());
         _ = Assert.IsType<InvalidOperationException>(exception.InnerException);
+        Assert.Empty(context.Set<Price>());
     }
 
     [Theory]

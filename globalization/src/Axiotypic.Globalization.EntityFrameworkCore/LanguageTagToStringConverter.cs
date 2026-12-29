@@ -29,8 +29,14 @@ public sealed class LanguageTagToStringConverter : ValueConverter<LanguageTag, s
     /// </summary>
     /// <param name="value">The value to convert.</param>
     /// <returns>The store form of <paramref name="value"/>.</returns>
+    /// <exception cref="InvalidOperationException">The default tag has no valid store form.</exception>
     public static string ToStore(LanguageTag value)
     {
+        if (value.Length == 0)
+        {
+            throw new InvalidOperationException("An empty language tag cannot be stored. Use a nullable property for a missing tag.");
+        }
+
         return value.ToStringFormatted();
     }
 
