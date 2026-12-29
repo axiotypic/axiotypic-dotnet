@@ -13,6 +13,14 @@ dotnet run --file learning/samples/RidgeRegression/RidgeRegression.cs -c Release
 dotnet fsi learning/samples/RidgeRegression/RidgeRegression.fsx
 ```
 
+Both print the same text.
+
+```text
+The input scale is 0.816496580927726.
+The least squares prediction at input 2 is 6.
+The ridge prediction at input 2 is 4.5.
+```
+
 ## Check the predictions
 
 The [C#](../RegressionStudy.cs) and [F#](../RegressionStudy.fs) helpers define the training rows, the new input
