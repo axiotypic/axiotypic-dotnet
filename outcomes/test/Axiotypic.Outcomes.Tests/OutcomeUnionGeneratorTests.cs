@@ -203,6 +203,49 @@ public sealed class OutcomeUnionGeneratorTests
         Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("IContract<object>, IContract<Outcome>")]
+    [InlineData("IContract<Outcome>, IContract<object>")]
+    public void Generates_AsOutcome_for_the_remaining_generic_interface(string interfaces)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other;
+            public abstract record Outcome;
+            public abstract record SuccessfulOutcome : Outcome;
+            public sealed record Done : SuccessfulOutcome;
+            public interface IContract<T> { T AsOutcome { get; } }
+            public partial union Choice(Done) : {{interfaces}}
+            {
+                object IContract<object>.AsOutcome => Value!;
+            }
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IContract`1" });
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("static string AsOutcome => \"\";")]
+    [InlineData("private string AsOutcome => \"\";")]
+    public void Ignores_helpers_that_cannot_be_implemented_by_the_union(string helper)
+    {
+        var (output, generator) = Compile($$"""
+            namespace Other;
+            public abstract record Outcome;
+            public abstract record SuccessfulOutcome : Outcome;
+            public sealed record Done : SuccessfulOutcome;
+            public interface IHelper { {{helper}} }
+            public interface IView { Outcome AsOutcome { get; } }
+            public interface IContract : IHelper, IView { }
+            public partial union Choice(Done) : IContract;
+            """, new Dictionary<string, string> { ["build_property.OutcomeUnionContract"] = "Other.IContract" });
+
+        Assert.Empty(generator.Diagnostics);
+        _ = Assert.Single(generator.GeneratedTrees);
+        Assert.DoesNotContain(output.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     // The compiler rejects each pair of declarations, which can occur while the code is being edited.
     [Theory]
     [InlineData("""
