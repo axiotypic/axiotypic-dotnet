@@ -40,11 +40,11 @@ let ``two bad fields reject one observation without shifting later rows`` () =
 004,A,2,7.50,7
 005,A,,0.00,6"""
         use input = text csv
-        let error = Assert.Throws<FrameImportException>(fun () -> Csv.ReadFrame(input, schema, options) |> ignore)
+        let error = Assert.Throws<FrameImportException>(fun () -> CsvFrames.ReadFrame(input, schema, options) |> ignore)
         Assert.Equal(2, error.Issue.RecordIndex)
         Assert.Equal(Nullable 4L, error.Issue.StartLine)
         input.Position <- 0L
-        let! result = Csv.ReadWithReportAsync(input, schema, options, ct)
+        let! result = CsvFrames.ReadWithReportAsync(input, schema, options, ct)
         Assert.Equal(5, result.AcceptedCount)
         Assert.Equal(1, result.RejectedCount)
         Assert.Equal(2L, result.CountsByReason[FrameImportReason.InvalidFormat])
@@ -53,9 +53,9 @@ let ``two bad fields reject one observation without shifting later rows`` () =
         Assert.Equal<int>([| 3 |], missingFee.Apply(result.SourceIndices |> Seq.toArray))
         Assert.Equal("003", result.Frame.TakeRows(missingFee).Column(caseId)[0])
         use output = new MemoryStream()
-        do! Csv.WriteAsync(output, result.Frame, schema, options, ct)
+        do! CsvFrames.WriteAsync(output, result.Frame, schema, options, ct)
         output.Position <- 0L
-        let! roundTrip = Csv.ReadFrameAsync(output, schema, options, ct)
+        let! roundTrip = CsvFrames.ReadFrameAsync(output, schema, options, ct)
         let settings = DataFrameJsonSharedOptions.SourceGenerated
         let json = JsonSerializer.Serialize(result.Frame, settings)
         let tagged = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, settings) |> nonNull
@@ -102,12 +102,12 @@ let ``a delimiter and alias survive a synchronous round trip`` () =
     let schema = FrameSchema.Create(label.From("source"), Col.Named<int>("n"))
     let options = CsvOptions(Delimiter = ';')
     use input = text "n;source\n1;\"A;\"\"B\"\"\nC\"\n2;\n3;NA"
-    let result = Csv.ReadWithReport(input, schema, options)
+    let result = CsvFrames.ReadWithReport(input, schema, options)
     Assert.Equal(0, result.RejectedCount)
     use output = new MemoryStream()
-    Csv.Write(output, result.Frame, schema, options)
+    CsvFrames.Write(output, result.Frame, schema, options)
     output.Position <- 0L
-    let values = Csv.ReadFrame(output, schema, options).Column(label)
+    let values = CsvFrames.ReadFrame(output, schema, options).Column(label)
     Assert.Equal("A;\"B\"\nC", values[0])
     Assert.Equal("", values[1])
     Assert.Equal("NA", values[2])
@@ -118,13 +118,14 @@ let ``bounds include rejected records and the field sample can be empty`` () =
     let options = CsvOptions(Limits = limit)
     let schema = FrameSchema.Create(Col.Named<decimal>("x"))
     use input = text "x\n1e-29\n10e-29"
-    let report = Csv.ReadWithReport(input, schema, options)
+    let report = CsvFrames.ReadWithReport(input, schema, options)
     Assert.Empty(report.Issues)
     Assert.True(report.IssuesTruncated)
     Assert.Equal(1L, report.CountsByReason[FrameImportReason.OutOfRange])
     Assert.Equal(0.0000000000000000000000000001M, report.Frame.Column<decimal>("x")[0])
     use longer = text "x\n1e-29\n2\n3"
-    Assert.Throws<InvalidOperationException>(fun () -> Csv.ReadWithReport(longer, schema, options) |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> CsvFrames.ReadWithReport(longer, schema, options) |> ignore)
+    |> ignore
     Assert.True(longer.CanRead)
 
 [<Fact>]
@@ -132,7 +133,7 @@ let ``overlong text in an unselected column reports its input position`` () =
     let schema = FrameSchema.Create(Col.Named<int>("id"))
     let options = CsvOptions(Limits = FrameImportOptions(MaxFieldLength = 3))
     use input = text "id,raw\n1,\"a\nbc\"\n2,abc\n3,\n"
-    let result = Csv.ReadWithReport(input, schema, options)
+    let result = CsvFrames.ReadWithReport(input, schema, options)
     Assert.Equal<int>([| 2; 3 |], result.Frame.Column<int>("id"))
     Assert.Equal<int>([| 1; 2 |], result.SourceIndices)
     let issue = Assert.Single(result.Issues)
@@ -142,7 +143,7 @@ let ``overlong text in an unselected column reports its input position`` () =
     Assert.Equal("", issue.Column)
     Assert.Equal(typeof<string>, issue.ExpectedType)
     input.Position <- 0L
-    let error = Assert.Throws<FrameImportException>(fun () -> Csv.ReadFrame(input, schema, options) |> ignore)
+    let error = Assert.Throws<FrameImportException>(fun () -> CsvFrames.ReadFrame(input, schema, options) |> ignore)
     Assert.Equal(issue.InputColumn, error.Issue.InputColumn)
 
 [<Fact>]
@@ -155,7 +156,7 @@ let ``CSV batches keep unused levels and distinguish missing from zero`` () =
         let schema = FrameSchema.Create(site.WithCategories(levels.AsReadOnly()), hours.NullAs(nan))
         let options = CsvOptions.Invariant.WithMissingTokens(hours, "")
         use stream = text "hours,site\n0,A\n2,A\n,B"
-        let! frames = Csv.ReadBatchesAsync(stream, schema, 2, options, ct).ToArrayAsync(ct)
+        let! frames = CsvFrames.ReadBatchesAsync(stream, schema, 2, options, ct).ToArrayAsync(ct)
         Assert.Equal(2, frames.Length)
         Assert.Equal<float>([| 0.; 2. |], frames[0].Column(hours))
         Assert.True(Double.IsNaN(frames[1].Column(hours)[0]))

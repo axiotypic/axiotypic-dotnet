@@ -7,8 +7,10 @@
 
 open System
 open Axiotypic.Content
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
 
 // The first six rows are initial visits. Each participant returns two days later.
 let participant = [| 0; 1; 2; 3; 4; 5; 0; 1; 2; 3; 4; 5 |]
@@ -17,13 +19,12 @@ let day = [| 1.; 2.; 3.; 4.; 5.; 6.; 3.; 4.; 5.; 6.; 7.; 8. |]
 let reading = [| -1.4; -1.8; -0.6; -0.5; 0.7; 0.9; 0.4; -0.1; 0.6; 1.6; 1.5; 2.6 |]
 
 let visits (model: Model) (ids: int array) (days: float array) (center: float) =
-    let keys = Array.distinct ids
-    let indices = ids |> Array.map (fun id -> Array.IndexOf(keys, id))
+    let people = GroupIndex.Create(Series.Create(ids, name = "participant"), levels = Array.distinct ids)
     let level = model.Parameter("level", Normal(0., 1.))
     let slope = model.Parameter("slope", Normal(0., 1.))
-    let z = model.Parameter("z", Normal(0., 1.), Dimension("participant", keys.Length))
+    let z = model.ParameterBy("z", Normal(0., 1.), people)
     let trend = level + slope * (Expr.Constant(ReadOnlySpan days) - center)
-    let mean = trend + 0.6 * Functions.Gather(z, ReadOnlySpan<int> indices)
+    let mean = trend + 0.6 * z[people]
     Normal(mean, 1.)
 
 let rebuild (split: ValidationSplit) =

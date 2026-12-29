@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers.Binary;
-using System.Security.Cryptography;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling.Plans;
 
@@ -18,7 +16,6 @@ public sealed class StudyPrecision
     internal const string ProbabilityUnit = "probability";
     internal const string EndpointUnit = "log odds ratio";
     private const string Variable = "theta";
-    private const string Fingerprint = "orderedDrawsSha256";
     private const string SingleEstimator = "chain-indicators-v1";
     private const string ChangeEstimator = "independent-chain-jackknife-v1";
 
@@ -125,7 +122,7 @@ public sealed class StudyPrecision
             var posterior = model.Sample(plan.Options(seed), cancellationToken: cancellationToken);
             var theta = posterior[Variable];
             var precision = Measure(theta, plan);
-            var details = MethodValues.Empty.With(Fingerprint, Identify(theta))
+            var details = MethodValues.Empty.With(DrawFingerprint.Detail, DrawFingerprint.Compute(theta))
                 .With("divergences", posterior.Divergences).With("depthHits", posterior.MaximumDepthHits);
             return new(MethodOutcome.Succeeded(bound, methodId, [precision.Effect!], details), posterior, precision);
         }
@@ -228,23 +225,5 @@ public sealed class StudyPrecision
         posterior.Options == plan.Options(outcome.Streams!.Seed)
         && outcome.Streams == new PhiloxStreamRange(posterior.Seed, RandomStreamOperation.BayesianFit, posterior.Chains)
         && posterior.Variables.FirstOrDefault(v => v.Name == Variable) is { Length: 1, IsDeterministic: true } theta
-        && outcome.Details.TryGetText(Fingerprint, out var expected) && Identify(theta) == expected;
-
-    // The shape is checked against the method settings. Preserve chain order and the exact bits of each retained draw.
-    private static string Identify(VariableDraws theta)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var bytes = new byte[checked(sizeof(double) * theta.DrawsPerChain)];
-        foreach (var chain in theta.ByChain())
-        {
-            for (var i = 0; i < chain.Length; i++)
-            {
-                BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(i * sizeof(double)), chain[i]);
-            }
-
-            hash.AppendData(bytes);
-        }
-
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
+        && outcome.Details.TryGetText(DrawFingerprint.Detail, out var expected) && DrawFingerprint.Compute(theta) == expected;
 }

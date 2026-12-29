@@ -103,7 +103,7 @@ var region = new Dimension("region", ["North", "South"]);
 var schoolGroups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B"]);
 var labeled = new Model();
 labeled.Parameter("rate", new Normal(0, 1), region);
-labeled.Parameter("effect", new Normal(0, 1), Dimension.ForGroups(schoolGroups));
+labeled.ParameterBy("effect", new Normal(0, 1), schoolGroups);
 labeled.Parameter("other", new Normal(0, 1), new Dimension("item", 2));
 var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 // rate[North], rate[South], effect[A], effect[B], other[0], other[1]
@@ -115,7 +115,8 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
   give the same text, the summary shows positions for all of them.
 - A saved file keeps the names and the keys.
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
-  in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
+  in the same order. Another order gives an error. To change the order of the values, look them up in the new order, as
+  in `x[order]`.
 
 ## Read a summary table
 

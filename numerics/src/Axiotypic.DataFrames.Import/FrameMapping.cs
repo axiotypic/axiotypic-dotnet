@@ -8,7 +8,8 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames.Import;
 
 /// <summary>A reusable mapping. Each column call returns a new mapping. Each read owns its buffers.</summary>
-/// <remarks>Selector and enumeration failures stop the read, including in reporting mode.</remarks>
+/// <remarks>Selector and enumeration failures stop the read, including in reporting mode. So does input beyond the
+/// record limit, which throws <see cref="InvalidOperationException"/>.</remarks>
 public sealed class FrameMapping<TRow>
 {
     private readonly ImmutableList<Func<int, RecordColumn>> _factories;

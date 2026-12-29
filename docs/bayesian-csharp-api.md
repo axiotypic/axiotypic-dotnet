@@ -86,7 +86,8 @@ graph as the methods.
 - **The name `ParameterBy`.** With an overload of `Parameter` that takes a `GroupIndex`, F# cannot compile a call whose
   last argument has no type annotation. The step `parameterOn` makes such a call.
 - **Operators for arrays.** An implicit conversion from `double[]` to `Expr` would not be enough, because F# does not
-  convert the operand of an operator. A distribution still needs `Expr.Constant(errors)` for a vector of numbers.
+  convert the operand of an operator. A distribution still needs `Expr.Constant(errors)` for a vector of numbers. So does
+  arithmetic between an array and a number, as in `slope * (Expr.Constant(months) - 24)`.
 - **Errors.** An index out of range names `index` or `indices`. A null array, an empty one or one with a value that is
   not finite names the operand, `left` or `right`.
 
@@ -104,9 +105,9 @@ public static class Effects
     public static VaryingEffect AtScale<T>(ModelScope scope, GroupIndex<T> groups, Expr scale)
         where T : notnull, IEquatable<T>
     {
-        var z = scope.Parameter("z", new Normal(0, 1), Dimension.ForGroups(groups));
+        var z = scope.ParameterBy("z", new Normal(0, 1), groups);
         var effect = scope.Deterministic("effect", scale * z);
-        return new(scale, effect, Functions.ByRow(groups, effect));
+        return new(scale, effect, effect[groups]);
     }
 
     public static VaryingEffect Varying<T>(ModelScope scope, GroupIndex<T> groups, double priorScale)
@@ -188,8 +189,8 @@ deviation, conditional on the scale. It represents the same statistical model in
 static VaryingEffect Centered(ModelScope scope, GroupIndex<string> groups, double priorScale)
 {
     var scale = scope.Parameter("scale", new HalfNormal(priorScale));
-    var effect = scope.Parameter("effect", new Normal(0, scale), Dimension.ForGroups(groups));
-    return new(scale, effect, Functions.ByRow(groups, effect));
+    var effect = scope.ParameterBy("effect", new Normal(0, scale), groups);
+    return new(scale, effect, effect[groups]);
 }
 
 var centered = Line(x, s => Centered(s, schools, 1), s => Centered(s, schools, 0.5));

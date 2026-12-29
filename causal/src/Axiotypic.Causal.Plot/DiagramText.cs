@@ -127,7 +127,7 @@ internal static class DiagramText
         }
     }
 
-    // A summary or error can go to a terminal. An ID may contain controls even when its label is a single line.
+    // Summaries can go to a terminal or an SVG description. XML also forbids U+FFFE and U+FFFF.
     internal static string Escape(string value)
     {
         StringBuilder? escaped = null;
