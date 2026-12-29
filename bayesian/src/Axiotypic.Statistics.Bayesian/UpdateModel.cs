@@ -9,8 +9,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Additional observations and conditional priors evaluated against an immutable set of joint draws.</summary>
 /// <remarks>
-/// Use Fitted to read an existing quantity and Retain to include it in the result. Declare only
-/// new evidence. For the next batch begin another update on the returned posterior.
+/// Use <see cref="Fitted"/> to read an existing quantity and <see cref="Retain"/> to include it in the result.
+/// Declare only new evidence. For the next batch begin another update on the returned posterior.
 /// <para>
 /// After any observation or <see cref="AddLogLikelihood"/>, call <see cref="Update"/> before predicting.
 /// Use its result or draws derived from it in memory, including after reweighting, resampling, moves or
@@ -199,9 +199,15 @@ public sealed partial class UpdateModel
     }
 
     /// <summary>Conditions on the new batch. Each call starts from the same source draws.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number of proposals per draw is less than one.</exception>
     /// <remarks>
+    /// Each draw's raw weight is multiplied by the likelihood of the new observations at that draw. The result
+    /// uses normalized weights, with optional smoothing of large weights. Check
+    /// <see cref="UpdateDiagnostics.RefitRecommended"/> before interpreting the result.
+    /// <para>
     /// When adding parameters, draw <paramref name="drawsEach"/> independent conditional proposals per
     /// source draw. Without new parameters, use each source draw once. Priors cancel against proposals.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArithmeticException">
     /// In a draw that still has weight, a log likelihood is not a number or is plus infinity, or a continuous distribution

@@ -7,8 +7,10 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent counts with variance greater than the mean.</summary>
+/// <summary>Counts with extra variation compared with a Poisson distribution of the same positive mean.</summary>
 /// <remarks>
+/// For example, <c>new NegativeBinomial(6, 3)</c> has mean 6 and variance 18. A Poisson count with mean 6
+/// has variance 6. Here precision controls the extra variation.
 /// For mean μ and precision r, the variance is μ + μ² / r. As r increases the distribution approaches a
 /// <see cref="Poisson"/> with the same mean. Use <see cref="Functions.Exp"/> of a log mean to keep its logarithm
 /// in the likelihood even where the mean rounds to zero. A mean of zero gives only zero counts.

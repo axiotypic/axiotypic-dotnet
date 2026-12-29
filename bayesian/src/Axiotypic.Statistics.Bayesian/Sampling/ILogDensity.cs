@@ -3,7 +3,12 @@
 
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
-/// <summary>A scalar log target and its derivative in unconstrained parameter coordinates.</summary>
+/// <summary>A function that returns the log density and its gradient at a proposed position.</summary>
+/// <remarks>
+/// Each coordinate can range over the real line. The gradient lists the partial derivatives in coordinate
+/// order. For example, a standard normal target can return −x² / 2 with gradient −x. Adding a constant
+/// independent of the position leaves sampling unchanged.
+/// </remarks>
 public interface ILogDensity
 {
     /// <summary>Gets the total number of unconstrained coordinates.</summary>

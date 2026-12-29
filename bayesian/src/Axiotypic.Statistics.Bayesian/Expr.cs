@@ -17,7 +17,17 @@ internal enum Operation
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
 }
 
-/// <summary>An immutable scalar or vector expression. Arithmetic is elementwise and broadcasts a single value.</summary>
+/// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
+/// <remarks>
+/// Arithmetic pairs elements by position. A single value applies to every element of the other operand, so
+/// <c>2 * Expr.Constant([1.0, 3.0]) + 1</c> represents [3, 7]. Multiplication works element by element.
+/// For a matrix product use
+/// <see cref="Functions.Dot(System.Numerics.Tensors.ReadOnlyTensorSpan{double}, Expr)"/>.
+/// <para>
+/// Combining incompatible lengths, different models or different group levels throws <see cref="ArgumentException"/>.
+/// Use <see cref="Functions.Gather"/> to select or repeat elements.
+/// </para>
+/// </remarks>
 public sealed class Expr
 {
     internal Expr(Operation operation, int length, Expr? left = null, Expr? right = null,

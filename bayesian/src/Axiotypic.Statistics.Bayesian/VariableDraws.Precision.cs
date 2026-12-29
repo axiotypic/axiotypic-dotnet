@@ -13,6 +13,7 @@ public sealed partial class VariableDraws
 
     /// <summary>Estimates an event probability and its Monte Carlo error from chains of zeros and ones.</summary>
     /// <remarks>
+    /// A draw contributes one when the predicate is true and zero otherwise. The average estimates the probability.
     /// Needs two or more unweighted chains of at least twelve ordered draws. Both outcomes need at least five
     /// observations and five effective observations. A missing outcome does not imply zero uncertainty.
     /// </remarks>
