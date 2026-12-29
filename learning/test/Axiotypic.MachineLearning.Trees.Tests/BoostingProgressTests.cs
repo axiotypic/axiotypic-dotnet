@@ -168,34 +168,20 @@ public sealed class BoostingProgressTests
     [Theory]
     [InlineData(1)]
     [InlineData(4)]
-    public async Task CancellationDuringAScoreLeavesTheLastWholeRound(int workers)
+    public void CancellationDuringAScoreLeavesTheLastWholeRound(int workers)
     {
-        var token = Token;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var release = new ManualResetEventSlim();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var (x, y) = MakeData(8192, 9);
         var progress = new BoostingProgress();
+        BoostingSnapshot? during = null;
         var primary = 0;
         var secondary = 0;
         var plan = Plan.StopEarly(Splits.Holdout(0.25), metrics: [Measure, (_, _, _) => ++secondary], higherIsBetter: true);
-        var task = Task.Run(() => plan.FitWithProgress(x, y, progress,
-            options: Options(workers), cancellationToken: stop.Token), stop.Token);
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-            await stop.CancelAsync().ConfigureAwait(true);
-            Assert.False(task.IsCompleted);
-            Assert.Equal(1, progress.Read().CompletedTrees);
-        }
-        finally
-        {
-            release.Set();
-        }
-
-        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task).ConfigureAwait(true);
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => plan.FitWithProgress(x, y, progress,
+            options: Options(workers), cancellationToken: stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
-        Assert.True(task.IsCanceled);
+        Assert.NotNull(during);
+        Assert.Equal(1, during.CompletedTrees);
         Assert.Equal(3, primary);
         Assert.Equal(2, secondary);
         var last = progress.Read();
@@ -205,11 +191,18 @@ public sealed class BoostingProgressTests
 
         double Measure(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
         {
-            // The first call scores the starting value. Hold the third call inside the second tree's score.
+            // The first call scores the starting value. Cancel during the third call, inside the second tree's score.
             if (++primary == 3)
             {
-                entered.SetResult();
-                Assert.True(release.Wait(TimeSpan.FromSeconds(30), token));
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
+                var reader = new Thread(() =>
+                {
+                    stop.Cancel();
+                    during = progress.Read();
+                })
+                { IsBackground = true };
+                reader.Start();
+                Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
             }
 
             return primary;
