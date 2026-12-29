@@ -14,7 +14,7 @@ internal static class BinaryClassifierFormat
     private const string LogisticKind = "logistic";
     private const string PositiveShareKind = "positiveShare";
 
-    // How far the share may be from the probability that its log odds give, as a part of the share. Rounding gives less.
+    // Relative error allowed when recovering a probability from rounded log odds.
     private const double ShareTolerance = 1e-12;
 
     private static readonly SavedFormat s_format = new("axiotypic.binary-classifier", 1, SavedElementType.Float64);
@@ -199,17 +199,27 @@ internal static class BinaryClassifierFormat
         }
 
         // The methods for the log odds and for the probability must not contradict each other.
-        var logOdds = step.Required("logOdds");
-        Span<double> probability = [logOdds.FiniteNumber()];
-        LogOdds.ToProbabilities(probability);
-        // Both labels can have weight even when their ratio makes the share round to an endpoint.
-        if (share is 0 or 1 && probability[0] != share)
+        var oddsField = step.Required("logOdds");
+        var logOdds = oddsField.FiniteNumber();
+        return MatchesShare(share, logOdds)
+            ? new PositiveShareClassificationModel(features, labelRule, share, logOdds)
+            : throw oddsField.Invalid("the log odds of the share");
+    }
+
+    private static bool MatchesShare(double share, double logOdds)
+    {
+        if (share == 0 || double.IsSubnormal(share))
         {
-            throw shareField.Invalid("the probability given by the log odds");
+            // The exact share and the probability from rounded log odds can round to neighboring doubles.
+            // In this tail the odds equal the probability to working precision. Compare in units of the
+            // smallest double so we can allow half a unit for rounding the share, even when it rounds to zero.
+            var units = share / double.Epsilon;
+            var recovered = Math.Exp(logOdds - Math.Log(double.Epsilon));
+            return Math.Abs(recovered - units) <= 0.5 + ShareTolerance * Math.Max(1, units);
         }
 
-        return Math.Abs(probability[0] - share) <= ShareTolerance * share
-            ? new PositiveShareClassificationModel(features, labelRule, share, logOdds.FiniteNumber())
-            : throw logOdds.Invalid("the log odds of the share");
+        Span<double> probability = [logOdds];
+        LogOdds.ToProbabilities(probability);
+        return share == 1 ? probability[0] == 1 : Math.Abs(probability[0] - share) <= ShareTolerance * share;
     }
 }
