@@ -48,10 +48,8 @@ public sealed class StudentTMarginals
         for (var q = 0; q < _mean.Length; q++)
         {
             _mean[q] = UnknownScaleGaussianProcessModel.Average(candidates, means, q);
-            _variance[q] = degreesOfFreedom > 2
-                ? UnknownScaleGaussianProcessModel.Covariance(degreesOfFreedom, candidates, means, variances, q,
-                    (q, _mean[q]), (q, _mean[q]))
-                : IsKnown(q) ? 0 : double.PositiveInfinity;
+            _variance[q] = UnknownScaleGaussianProcessModel.Covariance(degreesOfFreedom, candidates, means, variances, q,
+                (q, _mean[q]), (q, _mean[q]));
         }
     }
 
@@ -70,10 +68,9 @@ public sealed class StudentTMarginals
     /// add the weighted variance of their means. For example, two equally likely kernels with means
     /// 2 and 4 and variances 1 and 1 give mean 3 and variance 1 + 1 = 2.
     /// <para>
-    /// With two degrees of freedom or fewer, this property returns positive infinity if any
-    /// kernel gives positive spread. Otherwise it returns zero, even if the kernels predict
-    /// different values with certainty. In that case it misses the variation between kernels.
-    /// Use <see cref="GetInterval"/> to check the range of predictions.
+    /// With two degrees of freedom or fewer, the variance is infinite if any kernel with positive
+    /// posterior probability gives positive spread. Otherwise it is the weighted variance of the
+    /// values that the kernels predict with certainty.
     /// </para>
     /// </remarks>
     public ReadOnlySpan<double> Variance => _variance;
@@ -161,15 +158,17 @@ public sealed class StudentTMarginals
         return (Find(query, tail, upper: false), Find(query, tail, upper: true));
     }
 
-    // Checks for zero spread within each kernel. The predicted values can differ across kernels.
-    private bool IsKnown(int query) => Array.TrueForAll(_scales, scales => scales[query] == 0);
-
     // The probability of a value at most the limit, or above it.
     private double Tail(int query, double value, bool upper)
     {
         var sum = 0.0;
         for (var i = 0; i < _candidates.Length; i++)
         {
+            if (_candidates[i].PosteriorMass == 0)
+            {
+                continue;
+            }
+
             var (mean, scale) = (_means[i][query], _scales[i][query]);
             double tail;
             if (scale == 0)
@@ -196,6 +195,11 @@ public sealed class StudentTMarginals
         var (lower, higher) = (double.PositiveInfinity, double.NegativeInfinity);
         for (var i = 0; i < _candidates.Length; i++)
         {
+            if (_candidates[i].PosteriorMass == 0)
+            {
+                continue;
+            }
+
             var end = _means[i][query] + distance * _scales[i][query];
             (lower, higher) = (Math.Min(lower, end), Math.Max(higher, end));
         }
@@ -207,17 +211,27 @@ public sealed class StudentTMarginals
 
         for (var i = 0; i < _candidates.Length; i++)
         {
-            if (_scales[i][query] == 0 && _means[i][query] is var known && known >= lower && known < higher)
+            if (_candidates[i].PosteriorMass > 0 && _scales[i][query] == 0 && _means[i][query] is var known
+                && known >= lower && known < higher)
             {
                 Narrow(known);
             }
         }
 
-        // Each step halves the range. This stops at neighboring doubles, or for a quantile near zero at a tiny part of
-        // the first range.
-        for (var step = 0; step < 128; step++)
+        // Halve the number of representable values, so even widely separated components reach
+        // neighboring doubles in at most 64 steps. On each side of zero the magnitude bits are ordered.
+        while (lower < higher)
         {
-            var middle = 0.5 * lower + 0.5 * higher;
+            if (lower < 0 && higher > 0)
+            {
+                Narrow(0);
+                continue;
+            }
+
+            var a = BitConverter.DoubleToInt64Bits(Math.Abs(lower));
+            var b = BitConverter.DoubleToInt64Bits(Math.Abs(higher));
+            var magnitude = BitConverter.Int64BitsToDouble(a + (b - a) / 2);
+            var middle = lower < 0 ? -magnitude : magnitude;
             if (!(middle > lower && middle < higher))
             {
                 break;

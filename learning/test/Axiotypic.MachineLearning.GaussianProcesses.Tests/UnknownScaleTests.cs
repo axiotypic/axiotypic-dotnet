@@ -381,6 +381,55 @@ public sealed class UnknownScaleTests
     }
 
     [Fact]
+    public void CertainKernelPredictionsCanStillDisagree()
+    {
+        // Both kernels give unit variance at x = 1, so the observation leaves their probabilities equal.
+        // At x = 2 the constant is 2 and the line through the origin is 4.
+        foreach (var priorDegrees in new[] { 0.5, 1, 2 })
+        {
+            var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
+                new VarianceScalePrior(priorDegrees, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+            var result = model.PredictLatent(Rows(1, 1, 2), Token);
+            Assert.Equal(3, result.Mean[1]);
+            Assert.Equal(0, result.Variance[0]);
+            Assert.Equal(1, result.Variance[1]);
+            Assert.Equal((2, 4), result.GetInterval(1, 0.9));
+        }
+    }
+
+    [Fact]
+    public void AZeroMassKernelDoesNotMakeTheVarianceInfinite()
+    {
+        // The exponential kernel would give a positive spread away from the training row.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Exponential(1, 1)],
+            [2, double.Epsilon], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        Assert.Equal(0, model.Candidates[1].PosteriorMass);
+        Assert.Equal(0, model.PredictLatent(Rows(1, 2), Token).Variance[0]);
+    }
+
+    [Fact]
+    public void AZeroMassKernelDoesNotWidenTheQuantileSearch()
+    {
+        // Far from the data only the linear kernel has a large mean, and its mass rounded to zero.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Exponential(1, 1), Kernels.Linear(1)],
+            [2, double.Epsilon], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        Assert.Equal(0, model.Candidates[1].PosteriorMass);
+        var result = model.PredictLatent(Rows(1, 1e60), Token);
+        Assert.Equal(0, result.Quantile(0, 0.5));
+    }
+
+    [Fact]
+    public void ARemotePointMassDoesNotDisplaceTheMedianByMoreThanItsProbabilityAllows()
+    {
+        // The median is the 2/3 quantile of the centered t component with 2 degrees of freedom.
+        // Its scale is sqrt((1 + 4) / 2) and the quantile of a standard t is 1/2.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Exponential(1, 1), Kernels.Linear(1)],
+            [3, 1], 0, new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [2], cancellationToken: Token);
+        var result = model.PredictLatent(Rows(1, 1e60), Token);
+        Assert.Equal(0.5 * Math.Sqrt(2.5), result.Quantile(0, 0.5), 1e-13);
+    }
+
+    [Fact]
     public void QuantilesInvertTheMixture()
     {
         // Two kernels that disagree: one follows the data and one treats them as noise.
