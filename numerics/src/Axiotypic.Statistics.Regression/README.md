@@ -1880,14 +1880,16 @@ Some results still need smaller offsets:
 - **Models without an intercept.** If the offsets are more than about 1e26 residual standard deviations, the rounding of
   the means of the first model can be too large. The fit then returns `NotConverged`. This starts at smaller offsets if
   two predictors nearly repeat each other, or if one is far from zero.
-- **Groups that differ by very much.** The solver can fail if the groups differ by more than about 1e13 residual standard
-  deviations. The fit then returns `NotConverged` too.
 - **Responses that the model fits exactly.** The residuals are then only rounding, so any offset is large next to them.
   If the offsets are no more than about a million times the smallest difference between two responses, the fit takes
   their rounding for noise. With larger offsets, the result is the one without offsets, which is often `NotConverged`.
 
 To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
 only the intercept. Without one, subtract a multiple of a predictor.
+
+Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
+return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
+too.
 
 ### Save and load a mixed-effects fit
 
