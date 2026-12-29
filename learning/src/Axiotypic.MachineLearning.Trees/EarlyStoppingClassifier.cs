@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Fits a boosted classifier to most of the rows, and uses the others to decide how many trees to keep.</summary>
+/// <summary>Fits a boosted classifier on the training rows and uses held-out rows to decide how many trees to keep.</summary>
 /// <remarks>
 /// <para>Create a plan with <see cref="BoostedTreesClassifier.StopEarly"/>. The fitted model reports the scores in
 /// <see cref="BoostedTreesClassificationModel.EarlyStopping"/>.</para>
@@ -26,42 +26,65 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         Scores = Array.AsReadOnly(scores);
     }
 
-    /// <summary>Gets the settings of the trees. Its number of trees is the largest that a fit can keep.</summary>
+    /// <summary>Gets the original plan. Its tree count is the maximum number of rounds to try.</summary>
     public BoostedTreesClassifier Plan { get; }
 
-    /// <summary>Gets the split that chooses the rows to hold out.</summary>
+    /// <summary>Gets the rule for choosing the rows used to score each round.</summary>
     public ValidationSplit Holdout { get; }
 
-    /// <summary>Gets the number of trees in a row without a better value of a score that ends a fit.</summary>
+    /// <summary>Gets how many rounds a single watched score can go without improving before training stops.</summary>
     public int Patience { get; }
 
-    /// <summary>Gets the scores that a fit watches.</summary>
+    /// <summary>Gets the scores in priority order. The monitor reports the first score.
+    /// If several scores run out of patience together, the earliest of them in this list decides.</summary>
     public IReadOnlyList<ValidationScore> Scores { get; }
 
-    /// <inheritdoc/>
+    /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
+    /// Infinity is invalid.</summary>
     public bool AcceptsMissingFeatures => true;
 
-    /// <inheritdoc/>
+    /// <summary>Gets the positive and negative labels, probability threshold and tie rule used by the classifier.</summary>
     public LabelRule LabelRule => Plan.LabelRule;
 
-    /// <inheritdoc/>
-    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, a value is not
-    /// valid, or the rows to train on all have the same label.</exception>
-    /// <exception cref="InvalidOperationException">A score gave NaN, so it cannot choose a number of trees. Average precision
-    /// does so if no held-out row is positive.</exception>
+    /// <summary>Fits a classifier and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One label per row, matching the label rule. Both labels must occur among
+    /// the training rows with positive weight.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
+    /// score's best round if none runs out of patience.</remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, labels, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A watched score is undefined.</exception>
+    /// <exception cref="OverflowException">A weight or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesClassificationModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default) => FitCore(features, targets, null, null, options, cancellationToken);
 
-    /// <inheritdoc/>
-    /// <remarks>Both the trees and the scores use the weights. A split without labels, such as <see cref="Splits.Holdout"/>,
-    /// divides only the rows with a weight above 0, so the others have no effect. A split with labels divides every row, and those
-    /// of weight 0 count toward the share to hold out.</remarks>
-    /// <exception cref="ArgumentException">The data have the wrong shape, the split is for another number of rows, a value is not
-    /// valid, too few rows have a weight above 0 to train on some and hold out others, or the rows to train on all have the
-    /// same label.</exception>
-    /// <exception cref="InvalidOperationException">A score gave NaN, so it cannot choose a number of trees. Average precision
-    /// does so if no held-out row is positive.</exception>
-    /// <exception cref="NotSupportedException">A score cannot use weights.</exception>
+    /// <summary>Fits a classifier and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One label per row, matching the label rule. Both labels must occur among
+    /// the training rows with positive weight.</param>
+    /// <param name="weights">One finite nonnegative weight per row.
+    /// Training and holdout must each have positive total weight.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
+    /// score's best round if none runs out of patience.
+    /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
+    /// specific rows assigns every row first, then drops zero-weight rows from training. Held-out scores
+    /// use the supplied row weights without the positive-label multiplier.</para></remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, labels, weights, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A watched score is undefined.</exception>
+    /// <exception cref="NotSupportedException">A watched score cannot use the supplied weights.</exception>
+    /// <exception cref="OverflowException">A weight or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesClassificationModel FitWeighted(Tensor<double> features, double[] targets, double[] weights,
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -69,15 +92,28 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         return FitCore(features, targets, weights, null, options, cancellationToken);
     }
 
-    /// <summary>Fits with early stopping and reports completed rounds and the first metric's best round so far.</summary>
-    /// <remarks>
-    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
-    /// A round completes after all held-out scores return. If another metric ends the fit, its best round determines
-    /// <see cref="BoostedTreesClassificationModel.TreeCount"/>. See <see cref="EarlyStoppingClassificationReport.EndedBy"/>.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit or a score gave NaN.</exception>
-    /// <exception cref="NotSupportedException">A score cannot use the supplied weights.</exception>
-    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    /// <summary>Fits a classifier and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
+    /// Use NaN for a missing feature. Keep borrowed inputs unchanged until the call returns.</param>
+    /// <param name="targets">One label per row, matching the label rule. Both labels must occur among
+    /// the training rows with positive weight.</param>
+    /// <param name="progress">A fresh monitor for this fit. Other threads can poll <see cref="BoostingProgress.Read"/>.</param>
+    /// <param name="weights">One finite nonnegative weight per row, or null for equal weights.
+    /// Training and holdout must each have positive total weight.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
+    /// score's best round if none runs out of patience. The monitor always tracks the first score.
+    /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
+    /// specific rows assigns every row first, then drops zero-weight rows from training. Held-out scores
+    /// use the supplied row weights without the positive-label multiplier.</para></remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The matrix, labels, weights, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The monitor has already been used or a watched score is undefined.</exception>
+    /// <exception cref="NotSupportedException">A watched score cannot use the supplied weights.</exception>
+    /// <exception cref="OverflowException">A weight or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
     public BoostedTreesClassificationModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
         double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
     {

@@ -14,15 +14,10 @@ public sealed class SqliteTests : DatabaseTests
     // SQLite has no type for dates, exact decimals or unique identifiers, so the table holds them as text.
     private protected override FrameSchema Schema { get; } = FrameSchema.Create(CaseId, Site, Hours.NullAs(double.NaN),
         Fee.Import().ConvertFrom<string>(static text => decimal.Parse(text, CultureInfo.InvariantCulture)),
-        Score.Import().ConvertFrom<long>(ToInt),
+        Score.Import().ConvertFrom<long>(static n => checked((int)n)),
         Visited.Import().ConvertFrom<string>(static text =>
             DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture)),
         Person);
-
-    // A value that arrives as int.MaxValue must reject its row like any other that does not fit, because NaInt<int>
-    // reserves it.
-    private static NaInt<int> ToInt(long number) =>
-        NaInt<int>.TryFromValue(checked((int)number), out var result) ? result : throw new OverflowException();
 
     [Theory]
     [InlineData("int", "1", typeof(long))]
@@ -70,7 +65,7 @@ public sealed class SqliteTests : DatabaseTests
         await using var connection = await ConnectAsync();
         await ExecuteAsync(connection, """
             create table counts (n integer) strict;
-            insert into counts values (1), (null), (3000000000), (2147483647), (-2147483648);
+            insert into counts values (1), (null), (3000000000), (2147483646), (2147483647), (-2147483648);
             """);
         await using var command = Command(connection, "select n from counts order by rowid");
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -81,10 +76,11 @@ public sealed class SqliteTests : DatabaseTests
         Assert.Contains("System.Int64", error.Message, StringComparison.Ordinal);
 
         // The same reader still has its first row.
-        var result = await reader.ReadWithReportAsync(FrameSchema.Create(n.Import().ConvertFrom<long>(ToInt)), ct);
-        Assert.Equal<NaInt<int>>([1, NaInt<int>.Na, int.MinValue], result.Frame.Column(n));
-        Assert.Equal([0, 1, 4], result.SourceIndices);
-        Assert.Equal([2, 3], result.Issues.Select(issue => issue.RecordIndex));
+        var schema = FrameSchema.Create(n.Import().ConvertFrom<long>(static value => checked((int)value)));
+        var result = await reader.ReadWithReportAsync(schema, ct);
+        Assert.Equal<NaInt<int>>([1, NaInt<int>.Na, int.MaxValue - 1, int.MinValue], result.Frame.Column(n));
+        Assert.Equal([0, 1, 3, 5], result.SourceIndices);
+        Assert.Equal([2, 4], result.Issues.Select(issue => issue.RecordIndex));
         Assert.All(result.Issues, issue => Assert.Equal(FrameImportReason.OutOfRange, issue.Reason));
     }
 

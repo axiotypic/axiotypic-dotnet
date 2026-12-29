@@ -1,2 +1,1 @@
 #nullable enable
-Axiotypic.Plot.Axis.WithMargin(double margin) -> Axiotypic.Plot.Axis!

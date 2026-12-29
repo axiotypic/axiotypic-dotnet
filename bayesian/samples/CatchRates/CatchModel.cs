@@ -78,8 +78,9 @@ internal static class CatchModel
 
     /// <summary>The log probability of each count for an angler whose effect is unknown.</summary>
     /// <remarks>
-    /// Average the Poisson probability over the normal effect, not the rate. The sum is accurate while the standard
-    /// deviation times the square root of the count is below about 10.
+    /// Average the Poisson probability over the normal effect. The C# tests check this grid against five reference integrals.
+    /// For other inputs, a narrow peak can fall between grid points or outside the range. Check how much the log
+    /// probability changes when you widen the range and when you reduce the step size.
     /// </remarks>
     internal static Expr LogProbabilities(Expr logMeans, Expr sd, IReadOnlyList<int> counts)
     {

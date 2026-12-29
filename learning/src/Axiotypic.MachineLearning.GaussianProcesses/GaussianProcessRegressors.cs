@@ -12,6 +12,12 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// normal distribution. The kernel gives the covariance between two function values, describing how they
 /// vary together. Fitting uses the observed responses to update this distribution. The fitted model can
 /// then predict both the function and the uncertainty about it at new inputs.
+/// <para>
+/// Choose <see cref="Exact(Kernel, double)"/> when the kernel and noise variance are fixed.
+/// Add a <see cref="LinearTrend"/> for a known or uncertain baseline. Use <see cref="UnknownScale"/>
+/// when the variances share an unknown multiplier. It also lets you average predictions over
+/// a finite set of possible kernels.
+/// </para>
 /// </remarks>
 public static class GaussianProcessRegressors
 {
@@ -38,7 +44,7 @@ public static class GaussianProcessRegressors
     /// At one input, the function has prior variance 2 and the measurement has noise variance 1.
     /// Observing 3 moves the mean two thirds of the way from 0 to 3. Another measurement has the same
     /// predicted mean but includes a fresh unit of noise variance.
-    /// <code>
+    /// <code language="csharp">
     /// using System.Numerics.Tensors;
     /// using Axiotypic.MachineLearning.GaussianProcesses;
     /// using Axiotypic.Statistics.GaussianProcesses;
@@ -66,10 +72,28 @@ public static class GaussianProcessRegressors
     /// <returns>A reusable regressor. Call <c>Fit</c> on it with training features and responses to obtain
     /// an <see cref="ExactGaussianProcessModel"/>.</returns>
     /// <remarks>
-    /// The function f(x) is the trend at x plus a process with a mean of zero. Every variance and covariance includes
-    /// the uncertainty in the coefficients. The noise and the numerical limits are the same as in
-    /// <see cref="Exact(Kernel, double)"/>.
+    /// The function is the trend plus an independent process with mean zero. A fixed coefficient
+    /// shifts the prior mean. An uncertain coefficient also links predictions at different inputs.
+    /// For example, an uncertain intercept adds the same random amount to every function value.
+    /// The noise and the numerical limits are the same as in <see cref="Exact(Kernel, double)"/>.
     /// </remarks>
+    /// <example>
+    /// Start with a known baseline of 10. The prior variance around it is 2 and the noise
+    /// variance is 1. A reading of 13 is 3 above the baseline. The fitted mean at that input
+    /// is <c>10 + (2 / 3) × 3 = 12</c>.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([0], [1, 1]);
+    /// var trend = LinearTrend.Independent(means: [10, 0], variances: [0, 0]);
+    /// var kernel = Kernels.Exponential(variance: 2, lengthScale: 1);
+    /// var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1, trend: trend).Fit(x, [13.0]);
+    /// Console.WriteLine(model.Predict(x)[0]); // About 12
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The kernel or the trend is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The noise variance is negative or not finite.</exception>
     public static ExactGaussianProcessRegressor Exact(Kernel kernel, double noiseVariance, LinearTrend trend)
@@ -80,20 +104,47 @@ public static class GaussianProcessRegressors
 
     /// <summary>Configures Gaussian process regression that averages over an unknown overall variance and a list
     /// of kernels.</summary>
-    /// <param name="kernels">Covariance functions in units of the common variance scale. A kernel with variance 1 gives
-    /// the process that variance scale as its own variance.</param>
-    /// <param name="priorMasses">Relative prior probability of each kernel, above zero. The sum need not be one.</param>
-    /// <param name="relativeNoiseVariance">Variance of the independent noise in each observation, in the same
-    /// units.</param>
+    /// <param name="kernels">One or more covariance functions evaluated at a common scale of one.
+    /// The regressor copies the list and keeps the kernels in the supplied order.</param>
+    /// <param name="priorMasses">One finite positive weight per kernel. For example, weights of 3 and 1
+    /// assign probabilities of 0.75 and 0.25 before seeing the data.</param>
+    /// <param name="relativeNoiseVariance">Finite, nonnegative noise variance at unit scale. If the
+    /// common variance is v, each observation has noise variance v times this value.</param>
     /// <param name="scale">Prior for the common variance scale.</param>
     /// <param name="trend">Prior for a linear trend, or null for a prior mean of zero. Its covariance is in the same
     /// units, so its variances grow and shrink with the kernel's.</param>
     /// <returns>A reusable regressor. Call <c>Fit</c> on it with training features and responses to obtain
     /// an <see cref="UnknownScaleGaussianProcessModel"/>.</returns>
     /// <remarks>
-    /// You can list one kernel per length scale, for example. The training data then weight the kernels, and each
-    /// prediction averages over all of them.
+    /// Supply one kernel to average over the variance with a fixed kernel shape. With several
+    /// kernels, the fit updates their probabilities using the training responses. It averages
+    /// predictions from the separate fits. Every kernel must fit the training data successfully.
+    /// <para>
+    /// The common multiplier preserves variance ratios. For example, with a kernel diagonal of 2
+    /// and a relative noise variance of 0.1, the noise variance is 5% of the kernel variance.
+    /// Any uncertainty about trend coefficients also scales with the multiplier.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// Compare two length scales. A single measurement cannot distinguish these kernels because
+    /// both have the same variance at the measured input. Their posterior probabilities are
+    /// therefore still 0.75 and 0.25. At a new input the two predictions differ.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// Kernel[] kernels = [Kernels.Exponential(1, 1), Kernels.Exponential(1, 2)];
+    /// var prior = new VarianceScalePrior(degreesOfFreedom: 4, scale: 1);
+    /// var plan = GaussianProcessRegressors.UnknownScale(kernels, [3, 1], relativeNoiseVariance: 1, scale: prior);
+    /// var x = Tensor.Create&lt;double&gt;([0], [1, 1]);
+    /// var model = plan.Fit(x, [2.0]);
+    /// var query = Tensor.Create&lt;double&gt;([1], [1, 1]);
+    /// Console.WriteLine(model.Candidates[0].PosteriorMass); // 0.75
+    /// Console.WriteLine(model.Predict(query)[0]); // 0.75 exp(-1) + 0.25 exp(-0.5), about 0.428
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The kernels, one of them or the scale is null.</exception>
     /// <exception cref="ArgumentException">There is no kernel, or not one mass per kernel.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A mass is not positive and finite, or the noise variance is negative or
@@ -177,7 +228,9 @@ public static class GaussianProcessRegressors
     /// <para>
     /// Actual memory use can be higher. The estimate excludes the caller's data, object headers,
     /// temporary calculations and the cache of high-precision covariances. For example, recomputing the
-    /// likelihood with a scaled matrix needs three more doubles per row.
+    /// likelihood with a scaled matrix needs three more doubles per row. For 10,000 rows with
+    /// two features, <c>EstimateExactFitBytes(10_000, 2)</c> gives 1,600,400,000 bytes, about
+    /// 1.49 GiB. A successful estimate does not guarantee enough memory for the fit.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A count is not positive.</exception>
