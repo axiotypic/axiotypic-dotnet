@@ -22,7 +22,7 @@ public sealed class RunIssue
     {
         RunIssueCode.StreamOverlap or RunIssueCode.StreamIdentityUnknown => IssueScope.Method,
         RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.NotAReplication or
-            RunIssueCode.EstimateUnavailable or RunIssueCode.EstimateNotComparable => IssueScope.Comparison,
+            RunIssueCode.EstimateUnavailable or RunIssueCode.EstimateNotComparable or RunIssueCode.DrawsUnavailable => IssueScope.Comparison,
         _ => IssueScope.Plan,
     };
 

@@ -12,9 +12,12 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public sealed class FrequentistComparison
 {
+    private readonly StudyPair _pair;
+
     private FrequentistComparison(RunRecord original, RunRecord replication, string methodId, string estimandId, StudyPair pair,
         ReportedEffect? change)
     {
+        _pair = pair;
         Original = original;
         Replication = replication;
         MethodId = methodId;
@@ -138,24 +141,5 @@ public sealed class FrequentistComparison
 
     /// <summary>Lists both estimates, the change, why the studies are independent, and each issue.</summary>
     /// <remarks>The text has one line for each, in English and in the same form in every culture.</remarks>
-    public override string ToString()
-    {
-        var lines = new List<string>
-        {
-            $"Estimand '{EstimandId}', method '{MethodId}'",
-            $"Original '{Original.StudyId}': {Show(OriginalEffect)}",
-            $"Replication '{Replication.StudyId}': {Show(ReplicationEffect)}",
-            $"Change: {Show(Change)}",
-        };
-        if (Evidence is not null)
-        {
-            lines.Add($"Why the studies are independent: {Evidence}");
-        }
-
-        lines.AddRange(Issues.Select(issue => issue.ToString()));
-        return string.Join('\n', lines.Select(Axiotypic.Statistics.Modeling.PlanText.Escape));
-
-        static string Show(ReportedEffect? effect) => effect is null ? "none"
-            : FormattableString.Invariant($"{effect.Estimate}, from {effect.Lower} to {effect.Upper} at level {effect.Level}");
-    }
+    public override string ToString() => _pair.Describe(Original, Replication, MethodId, EstimandId, Change);
 }

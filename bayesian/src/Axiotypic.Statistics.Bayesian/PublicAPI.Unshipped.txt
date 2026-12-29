@@ -1,1 +1,14 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.BayesianComparison
+Axiotypic.Statistics.Bayesian.BayesianComparison.Change.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.EstimandId.get -> string!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Evidence.get -> string?
+Axiotypic.Statistics.Bayesian.BayesianComparison.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.RunIssue!>!
+Axiotypic.Statistics.Bayesian.BayesianComparison.MethodId.get -> string!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Original.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
+Axiotypic.Statistics.Bayesian.BayesianComparison.OriginalEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
+Axiotypic.Statistics.Bayesian.BayesianComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
+Axiotypic.Statistics.Bayesian.BayesianComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+override Axiotypic.Statistics.Bayesian.BayesianComparison.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.BayesianComparison.Independent(Axiotypic.Statistics.Modeling.Plans.RunRecord! original, Axiotypic.Statistics.Bayesian.Posterior? originalDraws, Axiotypic.Statistics.Modeling.Plans.RunRecord! replication, Axiotypic.Statistics.Bayesian.Posterior? replicationDraws, string! methodId, string! estimandId) -> Axiotypic.Statistics.Bayesian.BayesianComparison!
