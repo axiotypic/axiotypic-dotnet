@@ -7,9 +7,12 @@
     <Compile Include="FeaturePlanTests.fs" />
     <Compile Include="FrameLogisticTests.fs" />
     <Compile Include="FrameRidgeTests.fs" />
+    <Compile Include="SavedFrameLogisticTests.fs" />
     <Compile Include="SavedFrameRidgeTests.fs" />
     <Compile Include="FormulaShapTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj" />
+    <!-- The exchange tests run the C# reader and writer in separate processes. -->
+    <ProjectReference Include="../Axiotypic.MachineLearning.Modeling.Tests/Axiotypic.MachineLearning.Modeling.Tests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

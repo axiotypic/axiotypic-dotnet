@@ -16,6 +16,7 @@ Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.Transform(Axiotypic.DataFra
 Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.TransformInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.LabelRule.get -> Axiotypic.MachineLearning.LabelRule!
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Model.get -> Axiotypic.MachineLearning.LogisticClassificationModel!
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLabels(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
@@ -24,6 +25,8 @@ Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLogOdds(Axiotypic.
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictLogOddsInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictProbabilities(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
 Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.PredictProbabilitiesInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
@@ -67,6 +70,7 @@ override Axiotypic.MachineLearning.Modeling.FormulaShapResult.ToString() -> stri
 static Axiotypic.MachineLearning.Modeling.Features.Combine(params Axiotypic.MachineLearning.Modeling.Feature![]! features) -> Axiotypic.MachineLearning.Modeling.FeaturePlan!
 static Axiotypic.MachineLearning.Modeling.Features.ImputeMean(this Axiotypic.DataFrames.ColumnRef<double>! column) -> Axiotypic.MachineLearning.Modeling.NumericFeature!
 static Axiotypic.MachineLearning.Modeling.Features.Treatment(this Axiotypic.DataFrames.ColumnExpression! column, string! reference, string![]? levels = null, string? unknownLevel = null) -> Axiotypic.MachineLearning.Modeling.Feature!
+static Axiotypic.MachineLearning.Modeling.FittedFrameLogistic.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!
 static Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Modeling.FittedFrameRidge!
 static Axiotypic.MachineLearning.Modeling.FormulaShap.Exact(Axiotypic.Statistics.Regression.RegressionFit! fit, Axiotypic.DataFrames.IReadOnlyDataFrame! reference, Axiotypic.DataFrames.IReadOnlyDataFrame! rows, Axiotypic.Statistics.Modeling.PredictionScale scale, double[]? offsets = null, double[]? exposure = null, int[]? trials = null, Axiotypic.MachineLearning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Modeling.FormulaShapResult!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.CrossValidate(Axiotypic.MachineLearning.Modeling.FrameRidgePlan! plan, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.RegressionMetric! metric, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult!
