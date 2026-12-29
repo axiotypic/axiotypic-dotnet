@@ -3,13 +3,14 @@
 Use this adapter to fit an Axiotypic regression model to an ML.NET table, or to use a fitted model in an ML.NET
 pipeline. Regression predicts a number, such as a delivery time in minutes.
 
-This [trial](../../../docs/machine-learning-execution.md#mlnet) is available from source only. In a .NET 11 console
-project, reference [Axiotypic.MachineLearning.MLNet.csproj](Axiotypic.MachineLearning.MLNet.csproj). Run each example
-separately in C# or F#. For an F# project inside this repository, add the `FSharp.Core` reference shown in the
-[F# tests](../../test/Axiotypic.MachineLearning.FSharp.Tests/Axiotypic.MachineLearning.FSharp.Tests.fsproj).
+This [trial](../../../docs/machine-learning-execution.md#mlnet) is available from source only.
+Run each example separately in a .NET 11 console project outside the checkout, with a project reference to
+[Axiotypic.MachineLearning.MLNet.csproj](Axiotypic.MachineLearning.MLNet.csproj). The checkout applies extra
+rules for file headers and imports to C# files inside it.
 
-Use a just-in-time (JIT) build. ML.NET generates code at runtime to read the records in the last example. For a
-file-based C# app with a `#:project` reference to the adapter, run `dotnet run --file App.cs -p:PublishAot=false --`.
+For a file-based C# app, put `App.cs` outside the checkout. Start it with `#:project` followed by a space and
+the path to the adapter project. Run `dotnet run --file App.cs -p:PublishAot=false --` in that folder.
+This uses a just-in-time (JIT) build. ML.NET generates code at runtime to read records in the last example.
 
 ## Choose how to read or score rows
 
@@ -52,7 +53,8 @@ using Axiotypic.MachineLearning.MLNet;
 using Microsoft.ML;
 
 var train = DataViews.FromMatrix(Tensor.Create<double>([1, 2, 3], [3, 1]), [3, 5, 7], ["km"]);
-var test = DataViews.FromMatrix(Tensor.Create<double>([1.5, 2.5], [2, 1]), [5, 4], ["km"]);
+double[] actual = [5, 4];
+var test = DataViews.FromMatrix(Tensor.Create<double>([1.5, 2.5], [2, 1]), actual, ["km"]);
 var model = Regressors.OrdinaryLeastSquares().Fit(train);
 var predictions = model.Predict(test); // About 4 and 6, in minutes
 
@@ -61,6 +63,9 @@ var scored = new ScoredDataView(test, model);
 var metrics = ml.Regression.Evaluate(scored);
 var mae = metrics.MeanAbsoluteError;     // 1.5
 var rmse = metrics.RootMeanSquaredError; // About 1.581
+
+var doubleMae = Metrics.MeanAbsoluteError(actual, predictions);
+var doubleRmse = Metrics.RootMeanSquaredError(actual, predictions);
 ```
 
 ```fsharp
@@ -74,7 +79,8 @@ let column (values: double[]) =
     Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint values.Length; 1n |]))
 
 let train = DataViews.FromMatrix(column [| 1.; 2.; 3. |], [| 3.; 5.; 7. |], [| "km" |])
-let test = DataViews.FromMatrix(column [| 1.5; 2.5 |], [| 5.; 4. |], [| "km" |])
+let actual = [| 5.; 4. |]
+let test = DataViews.FromMatrix(column [| 1.5; 2.5 |], actual, [| "km" |])
 let model = Regressors.OrdinaryLeastSquares().Fit(train)
 let predictions = model.Predict(test) // About 4 and 6, in minutes
 
@@ -83,6 +89,9 @@ let scored = ScoredDataView(test, model)
 let metrics = ml.Regression.Evaluate(scored)
 let mae = metrics.MeanAbsoluteError     // 1.5
 let rmse = metrics.RootMeanSquaredError // About 1.581
+
+let doubleMae = Metrics.MeanAbsoluteError(ReadOnlySpan actual, ReadOnlySpan predictions)
+let doubleRmse = Metrics.RootMeanSquaredError(ReadOnlySpan actual, ReadOnlySpan predictions)
 ```
 
 | Kilometers | Observed minutes | Predicted minutes | Residual |
@@ -97,14 +106,19 @@ the training points exactly, it misses both new delivery times.
 
 ### Where precision changes
 
-- `FromMatrix` copies the features as doubles. It converts labels to single precision for ML.NET's regression
-  evaluator. For example, 16,777,217 rounds to 16,777,216. If this matters, fit directly on the original
-  matrix and double targets, or use a view with a Double label column.
-- `Predict` requires only the features and returns doubles. `ScoredDataView` preserves the original columns and
-  row identifiers and adds a Single column named `Score`. The evaluator above reads both `Label` and `Score`.
-  Scores are computed when requested. Reading a score twice runs the model twice.
-- If converting a finite label or score to Single would give infinity, the conversion throws `OverflowException`.
-  A label is converted when building the view and a score when reading it.
+- **Training.** The adapter can fit to a `Single` or `Double` label column. `FromMatrix` copies features as doubles
+  and converts targets to `Single`. For example, 16,777,217 rounds to 16,777,216. To preserve the original training
+  targets, fit on the matrix and double array directly or supply a view with `Double` labels.
+- **Scoring.** `Predict` needs only the features and returns doubles. `ScoredDataView` adds a `Single` column named
+  `Score` and preserves the original columns, including the label type. Reading a score twice runs the model twice.
+- **ML.NET evaluation.** `ml.Regression.Evaluate` and `ml.Regression.CrossValidate` require `Single` labels and
+  scores. A `Double` label column causes `ArgumentOutOfRangeException` during evaluation.
+- **Double-precision evaluation.** The last two lines in each example use Axiotypic's `Metrics` with the original
+  test targets and the predictions from `model.Predict(test)`. Keep them in the same row order. On these small
+  numbers the two evaluations agree up to rounding.
+
+If converting a finite label or score to `Single` would give infinity, the adapter throws `OverflowException`.
+It converts a label when building the view and a score when reading it.
 
 ### Batches and missing values
 
@@ -177,7 +191,8 @@ vehicle to key zero, so the all-zero vector alone cannot distinguish an unknown 
 
 If every training row has exactly one known vehicle, the two slots sum to 1 in every row. Their sum duplicates
 the constant column used for the intercept. Ordinary least squares then cannot determine unique coefficients.
-Omit one slot as a reference category or use ridge regression with a positive penalty.
+This is called rank deficiency. Both `DataViews.Fit` and `RegressionStage.Fit` pass through the resulting
+`InvalidOperationException`. Omit one slot as a reference category or use ridge regression with a positive penalty.
 
 ## Use a model in an ML.NET pipeline
 

@@ -92,7 +92,8 @@ public static class DataViews
     /// <remarks>
     /// Training holds all rows in memory, even when the view supplies sparse vectors. Omitted slots become
     /// zeros. The adapter requires finite values even if the regressor itself accepts missing features.
-    /// The regressor's own training requirements still apply.
+    /// The adapter passes through exceptions from the regressor. Ordinary least squares requires linearly
+    /// independent columns, including the intercept. No column can be a linear combination of the others.
     /// </remarks>
     /// <example>
     /// Ordinary least squares chooses the line with the smallest sum of squared prediction errors.
@@ -109,8 +110,9 @@ public static class DataViews
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The regressor, view or a column name is null.</exception>
-    /// <exception cref="ArgumentException">A column is missing or has the wrong type, or the regressor
-    /// rejects the training data.</exception>
+    /// <exception cref="ArgumentException">A required column is missing or has the wrong type.</exception>
+    /// <exception cref="InvalidOperationException">For example, ordinary least squares cannot estimate
+    /// unique coefficients because the design matrix is rank deficient.</exception>
     /// <exception cref="InvalidDataException">A feature or label is nonfinite, or a vector differs in
     /// length from its schema.</exception>
     /// <exception cref="OverflowException">The training data exceed the indexing range of an array.</exception>

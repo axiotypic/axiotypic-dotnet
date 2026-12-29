@@ -14,7 +14,9 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// <remarks>
 /// Use this stage when ML.NET should train the model, for example once per training fold in cross-validation.
 /// If the model is already fitted, wrap it in <see cref="FittedRegressionStage"/> instead.
-/// The fitted stage adds a single-precision <c>Score</c> for the ML.NET regression evaluator.
+/// Fitting accepts Single or Double labels. The fitted stage adds a Single <c>Score</c> and leaves
+/// the label type unchanged. ML.NET's regression evaluator requires Single labels as well as Single
+/// scores, including when evaluating each fold in cross-validation.
 /// </remarks>
 /// <example>
 /// A mean regressor predicts the average training target for every row. Here that is <c>(2 + 6) / 2 = 4</c>.
@@ -44,10 +46,12 @@ public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string
     /// <param name="input">Training rows with both the configured feature and label columns.</param>
     /// <returns>A transformer that uses the fitted model and the same feature column name for scoring.</returns>
     /// <remarks>Like <see cref="DataViews.Fit{TModel}"/>, this reads the view once and holds all training
-    /// rows in memory. It expands sparse vectors and requires finite features and targets.</remarks>
+    /// rows in memory. It expands sparse vectors and requires finite features and targets.
+    /// Exceptions from the underlying regressor propagate to the caller.</remarks>
     /// <exception cref="ArgumentNullException">The input or a configured column name is null.</exception>
-    /// <exception cref="ArgumentException">A required column is missing or has the wrong type, or the
-    /// regressor rejects the training data.</exception>
+    /// <exception cref="ArgumentException">A required column is missing or has the wrong type.</exception>
+    /// <exception cref="InvalidOperationException">For example, ordinary least squares cannot estimate
+    /// unique coefficients because the design matrix is rank deficient.</exception>
     /// <exception cref="InvalidDataException">A feature or label is nonfinite, or a vector differs in
     /// length from its schema.</exception>
     public FittedRegressionStage Fit(IDataView input) => new(_regressor.Fit(input, features, label), features);

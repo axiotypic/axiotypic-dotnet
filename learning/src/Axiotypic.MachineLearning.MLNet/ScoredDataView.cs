@@ -12,9 +12,10 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// The view preserves input columns and row identifiers. It computes a prediction only when a caller
 /// reads the score. Reading it twice scores the row twice. The input cursor stays on that row so the
 /// caller can still read its other columns.
-/// <para>The ML.NET regression evaluator expects a <see cref="float"/> score. Conversion from double
-/// precision can round a prediction and throws <see cref="OverflowException"/> if a finite prediction
-/// would become infinite. For a double-precision array computed in batches, use <see cref="DataViews.Predict"/>.</para>
+/// <para>ML.NET's regression evaluator expects Single labels and scores. This view leaves the label type
+/// unchanged. Conversion of the prediction to Single can round it and throws <see cref="OverflowException"/>
+/// if a finite prediction would become infinite. To evaluate in double precision, pass the original targets
+/// and the results of <see cref="DataViews.Predict"/> to <see cref="Metrics"/> in the same row order.</para>
 /// <para>If the input already has a column named <c>Score</c>, the new column takes that name in lookups.
 /// The old column is still available at its original index.</para>
 /// </remarks>
