@@ -84,6 +84,28 @@ public sealed class SavedRunTests
     private const string CopyRows = "rows-v1:8e1047f683ae22009bf10efa5d7cc0f4830f37f6b841db71b3714c469cc62f8d";
 
     [Fact]
+    public void VersionOneKeepsDirectionControlsInSavedReasons()
+    {
+        const string Reason = "left\u202Eright";
+        var direction = Load(Build(s_versionOne.Replace("Ubuntu", @"left\u202Eright", StringComparison.Ordinal)));
+        var literal = Load(Build(s_versionOne.Replace("Ubuntu", @"left\\u202Eright", StringComparison.Ordinal)));
+        Assert.False(ReplayComparison.Compare(direction, literal).IsSameEnvironment);
+        Assert.Equal(direction.Environment.ToString(), literal.Environment.ToString());
+        var failed = Load(Build(s_versionOne.Replace("StreamOverlap", @"left\u202Eright", StringComparison.Ordinal)));
+        Assert.Equal(Reason, failed.Outcomes[1].Reason);
+        var changed = Load(BuildChanged(s_changedPlan.Replace("A wider prior", @"left\u202Eright", StringComparison.Ordinal)));
+        Assert.Equal(Reason, changed.Request.Parent!.PlanChange!.Reason);
+        Assert.Empty(PlanDifference.Find(Changed().Plan, changed.Plan));
+        foreach (var record in new[] { failed, changed })
+        {
+            var again = Load(Bytes(record));
+            Assert.Equal(record.Outcomes.Select(item => item.Reason), again.Outcomes.Select(item => item.Reason));
+            Assert.Equal(record.Request.Parent?.PlanChange?.Reason, again.Request.Parent?.PlanChange?.Reason);
+            Assert.Equal(ReplayResult.Inconclusive, ReplayComparison.Compare(record, again).Result);
+        }
+    }
+
+    [Fact]
     public void AFileHasTheDocumentedContent()
     {
         var bytes = Bytes(Example());
@@ -665,14 +687,14 @@ public sealed class SavedRunTests
             "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChangeUnexplained", "planUnchanged",
             "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
             "replayPlanChanged", "replayStudyChanged", "replayRowsChanged", "streamIdentityUnknown",
-            "notAReplication", "estimateUnavailable", "estimateNotComparable",
+            "notAReplication", "estimateUnavailable", "estimateNotComparable", "drawsUnavailable",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [
             "none", "bayesianFit", "bayesianUpdate", "bayesianMove", "bayesianPrior", "bayesianPredict", "bayesianResample", "bayesianUpdatePredict",
             "bayesianNewGroup", "bayesianNewGroupObservation", "bayesianGaussianProcess", "learningSplit", "learningBoostingRows",
-            "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "numericsBootstrap", "numericsPermutation",
-            "numericsMultinomial",
+            "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "learningOutcomePermutation",
+            "numericsBootstrap", "numericsPermutation", "numericsMultinomial",
             "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
             "regressionPermutation",
         ], Words<RandomStreamOperation>());

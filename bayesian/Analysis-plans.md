@@ -81,7 +81,9 @@ report them as results of the study.
 | `Canceled` | The caller canceled the token. | Null | Null |
 
 The posterior has the variable `coefficients`, and the variable `estimands` with one element for each estimand of the
-method. A saved run holds neither the draws nor the starts. [Save them](Saved-draws.md) as files of their own.
+method. A saved run holds neither the draws nor the starts. [Save them](Saved-draws.md) as files of their own. The
+detail `orderedDrawsSha256` of the outcome is a fingerprint of `estimands`, so that a
+[comparison](#compare-a-study-with-its-replication) can tell whether a file belongs to the record.
 
 Each effect has these details. A number that cannot be calculated is text that says why.
 
@@ -92,6 +94,83 @@ Each effect has these details. A number that cannot be calculated is text that s
 | `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
 | `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity |
 | `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
+
+## Compare a study with its replication
+
+A [replication](../numerics/src/Axiotypic.Statistics.Modeling/README.md#replicate-a-study) asks the same question of new,
+independent data. `BayesianComparison.Independent` says how much the effect changed. It needs the two saved records and
+the draws of both studies, and no rows.
+
+```csharp
+using var first = File.OpenRead("original.posterior");
+using var second = File.OpenRead("replication.posterior");
+var comparison = BayesianComparison.Independent(
+    original, ParameterDraws.Load<Posterior>(first),
+    replication, ParameterDraws.Load<Posterior>(second), "nuts", "B-A-at-12");
+if (comparison.Change is { } change)
+{
+    Console.WriteLine($"{change.Estimate} from {change.Lower} to {change.Upper}");
+}
+
+Console.WriteLine(comparison); // both estimates, the change and each issue
+```
+
+```fsharp
+let load path =
+    use file = File.OpenRead path
+    ParameterDraws.Load<Posterior> file
+
+let comparison =
+    BayesianComparison.Independent(
+        original,
+        load "original.posterior",
+        replication,
+        load "replication.posterior",
+        "nuts",
+        "B-A-at-12"
+    )
+
+match Option.ofObj comparison.Change with
+| Some change -> printfn $"{change.Estimate} from {change.Lower} to {change.Upper}"
+| None -> ()
+
+printfn $"{comparison}" // both estimates, the change and each issue
+```
+
+The change is the effect in the replication minus that in the first study. The two posteriors are independent, so the
+comparison takes every draw of one minus every draw of the other. Suppose that the first study has the draws 0 and 2,
+and the replication 0 and 10. The four differences are -2, 0, 8 and 10. Their mean is 4, and half of them are above
+zero. The position of a draw in its file has no meaning here, so never subtract the first draw from the first, the
+second from the second, and so on.
+
+The change has the details `probabilityPositive`, `posteriorStandardDeviation` and the four simulation errors, with the
+same meanings as for one study. The errors of the limits and of the probability come from leaving out one chain at a
+time, as in [`StudyPrecision`][study-precision].
+
+**The interval is right only if the two studies are independent.** Nothing can check that. `Evidence` has the reason that
+the person gave for it in the request, so report it with the change.
+
+**An interval that contains zero does not show that the effects are equal.** The studies can also be too small to tell.
+
+If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two estimates are still in `OriginalEffect` and
+`ReplicationEffect`, if the studies have them. Another method of the same plan can still have a change.
+
+| Code | What it means |
+| --- | --- |
+| `NotAReplication` | The second record names no earlier run, or names another run than the first record. |
+| `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
+| `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. |
+| `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
+| `EstimateNotComparable` | The draws of a study did not pass their check, its recorded estimate is not the one that they give, or the numbers are too large. |
+| `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
+| `StreamIdentityUnknown` | A plan does not name the random numbers of its method. |
+| `DrawsUnavailable` | You passed null for the draws of a study, or draws that are not those of its record. |
+
+`ReuseNotChecked` and `PlanChanged` can also be notes that do not stop the comparison, as in
+[`FrequentistComparison`][frequentist-comparison].
+
+The posterior needs only the variable `estimands`. To save a smaller file, call `Keep("estimands")` first. Weighted and
+resampled draws are of another type, and the comparison does not take them.
 
 ## Repeat the draws of a plan
 
@@ -125,5 +204,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
+[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

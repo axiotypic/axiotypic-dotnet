@@ -56,7 +56,8 @@ let draw assignment column =
     let a = separate.Parameter("a", Beta(2., 2.))
     let b = separate.Parameter("b", Beta(2., 2.))
     separate.Deterministic("difference", 10. * (b - a)) |> ignore
-    separate.Observe("y", Binomial(Functions.Gather(Functions.Concat(a, b), ReadOnlySpan<int> groups)), counts)
+    let rates = Functions.Concat(a, b)
+    separate.Observe("y", Binomial(rates[groups]), counts)
 
     let score (model: Model) seed =
         model.IdentifyObservations target

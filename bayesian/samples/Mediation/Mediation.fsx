@@ -28,10 +28,8 @@ let model =
         let! c = parameter "c" (Normal(0., 2.))
         let! d = parameter "d" (Normal(0., 2.))
         let! e = parameter "e" (Normal(0., 2.))
-        let x = Expr.Constant(ReadOnlySpan<float> input)
-        let m = Expr.Constant(ReadOnlySpan<float> mediator)
-        let expectedM = a + b * x
-        let expectedD = c + d * x + e * m
+        let expectedM = a + b * input
+        let expectedD = c + d * input + e * mediator
         do! observeValues "M" (Normal(expectedM, sigmaM)) mediator
         do! observeValues "D" (Normal(expectedD, sigmaD)) outcome
     }

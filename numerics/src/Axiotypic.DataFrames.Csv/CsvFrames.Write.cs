@@ -3,7 +3,7 @@
 
 namespace Axiotypic.DataFrames.Csv;
 
-public static partial class Csv
+public static partial class CsvFrames
 {
     /// <summary>Writes the schema columns in order, including a header and CRLF line endings. A failure may leave a prefix.</summary>
     public static void Write(Stream stream, IReadOnlyDataFrame frame, FrameSchema schema, CsvOptions? options = null)

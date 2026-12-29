@@ -232,15 +232,15 @@ Without such a factor, the prior density of a free parameter is flat. One call t
 sampling and prior scoring for the whole model. The model cannot tell which factors describe priors and which
 describe data. To keep these operations available, [define a distribution](Custom-models.md#define-a-distribution).
 
-Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
+Suppose `z` is a free vector of length two and the log density reads only `z[0]`. The density is
 constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
 and names the unused element. Saving `z[1]` as an output leaves the problem in place. Give the vector a proper prior,
 include the missing element in a suitable density or remove it.
 
-This check covers vectors read only by direct gathers in the density. A nested gather can hide an unused element.
-For example, `Functions.Gather(Functions.Gather(z, [0, 1]), [0])` reads both elements in the inner gather, so the
-check passes even though only the first contributes to the result. You still need to check that the posterior is
-proper and the model is identifiable.
+This check covers vectors read only by direct lookups in the density. A lookup in the result of another lookup can hide
+an unused element. For example, let `both` be `z[codes]` with the codes 0 and 1. Then `both[0]` reads both elements in
+the first lookup, so the check passes even though only `z[0]` contributes to the result. You still need to check that
+the posterior is proper and the model is identifiable.
 
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
 [group-prediction]: samples/QuickStart/GroupPrediction.cs

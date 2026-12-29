@@ -42,7 +42,7 @@ let legs page =
         let! bl = parameter "bl" (Normal(2., 10.))
         let! br = parameter "br" (Normal(2., 10.))
         let! sigma = parameter "sigma" (Exponential 1.)
-        let mu = a + bl * Expr.Constant left + br * Expr.Constant right
+        let mu = a + bl * left + br * right
         do! observeValues "height" (Normal(mu, sigma)) height
         let! _ = deterministic "bl + br" (bl + br)
         return ()
@@ -59,27 +59,26 @@ let admissions page =
     let admitted = Response.Binomial([| 240; 64; 90; 88; 18; 80 |], [| 400; 100; 200; 200; 100; 400 |])
     let gender = GroupIndex.Create(Series.Create(genders, name = "gender"), levels = [| "male"; "female" |])
     let department = GroupIndex.Create(Series.Create(departments, name = "department"), levels = [| "A"; "B"; "C" |])
-    let male, female = [| 0 |], [| 1 |]
 
     let fit name (byDepartment: Step<Expr>) =
         bayes {
             let! a = parameterBy "a" gender (Normal(0., 1.5))
             let! delta = byDepartment
-            do! observeSuccesses "admitted" (Binomial(Logistic(byRow gender a + delta))) admitted
-            let! _ = deterministic "male - female" (Gather(a, male) - Gather(a, female))
+            do! observeSuccesses "admitted" (Binomial(Logistic(a[gender] + delta))) admitted
+            let! _ = deterministic "male - female" (a[0] - a[1])
             return ()
         }
         |> build
         |> _.Sample(NutsOptions(118UL, Draws = 4000))
         |> precis page name [||]
 
-    fit "m11.7" (bayes { return Expr.Constant 0. })
+    fit "m11.7" (bayes { return Expr.Zero })
 
     fit
         "m11.8"
         (bayes {
             let! delta = parameterBy "delta" department (Normal(0., 1.5))
-            return byRow department delta
+            return delta[department]
         })
 
 // m13.3: estimate survival in 60 ponds, and compare the estimates with the truth.

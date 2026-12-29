@@ -13,6 +13,7 @@ Axiotypic.Numerics.Conditioning.GaussianCovarianceResult
 Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Status.get -> Axiotypic.Numerics.Conditioning.GaussianConditioningStatus
 Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Succeeded.get -> bool
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningOutcomePermutation = 261 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.RegressionBlockBootstrap = 1112297291 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.Joint(System.ReadOnlySpan<double> mean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> crossCovariance, System.ReadOnlySpan<double> observationMean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> observationCovariance, System.ReadOnlySpan<double> observation) -> Axiotypic.Numerics.Conditioning.GaussianConditioningResult!
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.JointCovariance(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> crossCovariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> observationCovariance) -> Axiotypic.Numerics.Conditioning.GaussianCovarianceResult!

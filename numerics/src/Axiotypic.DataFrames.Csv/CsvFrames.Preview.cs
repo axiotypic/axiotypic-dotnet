@@ -3,7 +3,7 @@
 
 namespace Axiotypic.DataFrames.Csv;
 
-public static partial class Csv
+public static partial class CsvFrames
 {
     /// <summary>Consumes a bounded sample to suggest types. The stream can advance beyond the sample due to buffering.</summary>
     public static CsvPreview Preview(Stream stream, int maxRecords, CsvOptions? options = null)
