@@ -1,11 +1,12 @@
-"""Write exact results for the models of fish per trip in samples/CatchRates.
+"""Integrate the models in samples/CatchRates or the hunter model in case C45.
 
-Run `uv run --locked count_mixtures.py` in this directory. README.md gives the models. No result comes from a
-simulation. The script stops if a finer and wider grid, or SciPy's own integration, gives another answer.
+Run `uv run --locked count_mixtures.py` here. Add --hunters for Table 13.6. README.md gives the models.
+The script checks a second grid and uses no random draws.
 """
 
 import csv
 import json
+from argparse import ArgumentParser
 from importlib.metadata import version
 from pathlib import Path
 
@@ -17,9 +18,14 @@ from scipy.special import betainc, gammaln, logsumexp, ndtr, pdtr
 from scipy.stats import nbinom, norm, poisson
 
 HERE = Path(__file__).resolve().parent
-with (HERE.parents[2] / "samples" / "CatchRates" / "Catches.csv").open(encoding="utf-8") as file:
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--hunters", action="store_true", help="Check the two posterior means for C45.")
+HUNTERS = parser.parse_args().hunters
+source = HERE / "hunters.csv" if HUNTERS else HERE.parents[2] / "samples" / "CatchRates" / "Catches.csv"
+with source.open(encoding="utf-8") as file:
     ROWS = list(csv.DictReader(file))
-AGE, TRIPS, FISH = (np.array([float(row[name]) for row in ROWS]) for name in ("age", "trips", "fish"))
+columns = ("age", "trips", "kills" if HUNTERS else "fish")
+AGE, TRIPS, FISH = (np.array([float(row[name]) for row in ROWS]) for name in columns)
 YEARS = AGE - AGE.mean()
 DESIGN = np.stack([np.ones_like(YEARS), YEARS, YEARS**2], axis=1)
 # The prior variance of each coefficient, and the shape and rate of the gamma prior for each precision.
@@ -41,8 +47,8 @@ class LogNormal:
 
     def __init__(self, t, space):
         self.sd = np.exp(t)
-        # A Poisson probability of 41 fish is a narrow function of the effect. Move the points closer as it narrows.
-        space /= np.sqrt(1 + 42 * self.sd**2)
+        # The largest count gives the narrowest peak in the effect. Move the points closer as it narrows.
+        space /= np.sqrt(1 + (1 + FISH.max()) * self.sd**2)
         self.z = space * np.arange(-int(9 / space), int(9 / space) + 1)
         self.weight = space * norm.pdf(self.z)
         self.spread = self.sd
@@ -59,6 +65,8 @@ class LogNormal:
         return value, slope, (given * (residual**2 - mean)).sum(-1) - slope**2, given
 
     def predictions(self, eta, terms):
+        if HUNTERS:
+            return {"sd": np.full(eta.shape[1], self.sd)}
         new = AHEAD * np.exp(eta[SEEN, :, None] + self.sd * self.z)
         given = terms[3][SEEN]
         return {
@@ -240,6 +248,16 @@ def matched():
     check(result["gamma"][1], nbinom.sf(MANY - 1, 2.5, 1 / 3), 1e-14, "SciPy's negative binomial tail")
     return result
 
+
+if HUNTERS:
+    coarse = posterior(LogNormal, (-4.5, 1.5), 0.15, 0.5, 8)
+    fine = posterior(LogNormal, (-4.8, 1.8), 0.1, 0.4, 10)
+    targets = (("beta2", 1e-9, -0.002747, 0.000676), ("sd", 1e-6, 0.437528, 0.098589))
+    for key, tolerance, published, deviation in targets:
+        print(f"{key}: {coarse[key]} and {fine[key]}")
+        check(coarse[key], fine[key], tolerance, f"The finer grid for C45 {key}")
+        check(published, fine[key], 0.0000005 + 4 * deviation / np.sqrt(1000), f"Table 13.6 for {key}")
+    raise SystemExit
 
 mp.dps = 30
 CASES = [(-1.5, 0.5, 0), (1.0, 0.7, 0), (2.5, 0.7, 41), (3.0, 1.2, 5), (0.0, 1.5, 20)]
