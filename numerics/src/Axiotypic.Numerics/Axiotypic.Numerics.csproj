@@ -36,6 +36,8 @@
     <InternalsVisibleTo Include="Axiotypic.Numerics.AutomaticDifferentiation" />
     <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
     <InternalsVisibleTo Include="Axiotypic.Numerics.Data" />
+    <!-- CSV shares the exact decimal reader and the escaping of names in messages. -->
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Data.Csv" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />

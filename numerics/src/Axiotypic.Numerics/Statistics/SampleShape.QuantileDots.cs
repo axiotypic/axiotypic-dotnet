@@ -38,9 +38,7 @@ public static partial class SampleShape
         where T : struct, INumberBase<T>
     {
         EmptySequenceException.ThrowIfEmpty(sample);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Array.MaxLength);
-        Stats.ValidateQuantileMethod(method);
+        ValidateDots(count, method);
 
         var dots = new double[count];
         Stats.WriteQuantileDots(sample, dots, method);
@@ -54,6 +52,7 @@ public static partial class SampleShape
         ReadOnlyTensorSpan<T> sample, int count, QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
     {
+        ValidateDots(count, method);
         using var values = new TensorSample<T>(sample);
         return QuantileDots(values.Values, count, method);
     }
@@ -68,4 +67,11 @@ public static partial class SampleShape
     }
 
 #pragma warning restore RS0026
+
+    private static void ValidateDots(int count, QuantileMethod method)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Array.MaxLength);
+        Stats.ValidateQuantileMethod(method);
+    }
 }

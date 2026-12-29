@@ -50,7 +50,7 @@ internal abstract class SavedKeyType(string name)
     /// <exception cref="NotSupportedException">The type has none.</exception>
     public static SavedKeyType<T> Of<T>(string input) where T : notnull, IEquatable<T> =>
         s_all.OfType<SavedKeyType<T>>().FirstOrDefault() ?? throw SavedFileError.Save(SavedFileError.UnknownType,
-            $"The keys of '{input}' have the type {typeof(T).Name}, which cannot be saved.");
+            $"The keys of '{MessageText.Describe(input)}' have the type {typeof(T).Name}, which cannot be saved.");
 
     /// <summary>Checks the type, the comparer and the text of every key.</summary>
     public static void Check<T>(string input, CategoryLookup<T> levels) where T : notnull, IEquatable<T>
@@ -59,9 +59,10 @@ internal abstract class SavedKeyType(string name)
         _ = SavedKeyType<T>.ComparerOf(input, levels);
         if (typeof(T) == typeof(string) || typeof(T) == typeof(NaValue<string>))
         {
+            var place = $"A key of '{MessageText.Describe(input)}'";
             foreach (var key in levels.Keys)
             {
-                SavedJson.CheckText(key.ToString()!, $"A key of '{input}'");
+                SavedJson.CheckText(key.ToString()!, place);
             }
         }
     }
@@ -165,7 +166,8 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
         }
 
         throw SavedFileError.Save(SavedFileError.UnsupportedComparer,
-            $"The keys of '{input}' use the comparer {(sort ?? (object?)equality)?.GetType().Name}, which cannot be saved.");
+            $"The keys of '{MessageText.Describe(input)}' use the comparer " +
+            $"{(sort ?? (object?)equality)?.GetType().Name}, which cannot be saved.");
     }
 
     public T ReadKey(SavedField field) => read(field);
@@ -183,7 +185,8 @@ internal sealed class SavedKeyType<T>(string name, Func<SavedField, T> read, Act
             CodingKind.Treatment => SchemaFormat.Treatment,
             CodingKind.Sum => SchemaFormat.Sum,
             CodingKind.Indicators => SchemaFormat.Indicators,
-            _ => throw SavedFileError.Save(SavedFileError.UnknownType, $"The coding of '{input.Name}' cannot be saved."),
+            _ => throw SavedFileError.Save(SavedFileError.UnknownType,
+                $"The coding of '{MessageText.Describe(input.Name)}' cannot be saved."),
         });
         if (input.ReferenceIndex is { } reference)
         {

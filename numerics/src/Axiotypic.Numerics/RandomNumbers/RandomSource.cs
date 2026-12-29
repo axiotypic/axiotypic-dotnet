@@ -41,9 +41,10 @@ public abstract class RandomSource : IRandomSource
 
     /// <summary>Uses an existing <see cref="Random"/> as the source of random bytes.</summary>
     /// <remarks>
-    /// Each 64-bit word consumes eight bytes in little-endian order. Reproducibility depends
-    /// on the supplied generator and may change between versions of .NET.
+    /// Each 64-bit word consumes eight bytes in little-endian order from the supplied instance.
+    /// Reuse the adapter to keep any saved 32-bit half. Replay depends on the generator and .NET version.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="random"/> is null.</exception>
     public static RandomSource FromRandom(Random random)
     {
         ArgumentNullException.ThrowIfNull(random);

@@ -105,12 +105,7 @@ internal static partial class TridiagonalEigen
                 return false;
             }
 
-            var positions = new int[n];
-            for (var i = 0; i < n; i++)
-            {
-                positions[i] = i;
-            }
-
+            var positions = DenseMatrix.IdentityPermutation(n);
             diagonal.Sort(positions.AsSpan());
             Rotations.Unpack(work.Values, n, positions, order, vectors);
         }
@@ -133,7 +128,7 @@ internal static partial class TridiagonalEigen
         for (var i = 0; i < n; i++)
         {
             order[i] = i;
-            scales[i] = Math.Abs(TensorPrimitives.MaxMagnitude(matrix.Slice(i * n, n)));
+            scales[i] = VectorKernels.MaxAbs(matrix.Slice(i * n, n));
             maximum = Math.Max(maximum, scales[i]);
         }
 
@@ -218,7 +213,7 @@ internal static partial class TridiagonalEigen
         // matrix of low rank, such as a smooth kernel, this leaves out most of the rows.
         const int Errors = 8;
         PinnedPrimitives.Multiply(x, inverseScales[..x.Length], scratch);
-        if (Math.Abs(TensorPrimitives.MaxMagnitude(scratch)) <= Errors * epsilon)
+        if (VectorKernels.MaxAbs(scratch) <= Errors * epsilon)
         {
             x.Clear();
             last = 0;
@@ -241,7 +236,7 @@ internal static partial class TridiagonalEigen
         var divisor = pivot - last;
         PinnedPrimitives.Divide(x[..^1], divisor, x[..^1]);
         x[^1] = 1;
-        var growth = Math.Abs(TensorPrimitives.MaxMagnitude(scratch[..^1]) / divisor) * scale;
+        var growth = VectorKernels.MaxAbs(scratch[..^1]) / Math.Abs(divisor) * scale;
         return growth <= MaxGrowth;
     }
 

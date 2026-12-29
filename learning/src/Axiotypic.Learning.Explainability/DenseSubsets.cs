@@ -6,21 +6,20 @@ using System.Numerics.Tensors;
 namespace Axiotypic.Learning.Explainability;
 
 /// <summary>Builds and scores mixed rows without retaining a matrix for each subset.</summary>
-internal sealed class DenseSubsets(ShapPredictor predictor, int[] bits, int batch, int fullMask)
+internal sealed class DenseSubsets(ShapPredictor predictor, int[] bits, double[] scores)
 {
-    private readonly double[] _features = new double[batch * bits.Length];
-    private readonly double[] _scores = new double[batch];
+    private readonly double[] _features = new double[scores.Length * bits.Length];
 
-    internal double Mean(in ReadOnlyTensorSpan<double> reference, in ReadOnlyTensorSpan<double> rows,
-        int query, int mask, CancellationToken token)
+    internal (double Center, double Remainder) Mean(in ReadOnlyTensorSpan<double> reference,
+        in ReadOnlyTensorSpan<double> rows, int query, int mask, CancellationToken token)
     {
-        var count = mask == fullMask ? 1 : (int)reference.Lengths[0];
+        var count = (int)reference.Lengths[0];
         var total = new CompensatedTotal();
         var first = 0;
         while (first < count)
         {
             token.ThrowIfCancellationRequested();
-            var length = Math.Min(count - first, _scores.Length);
+            var length = Math.Min(count - first, scores.Length);
             // All omitted columns come from the same reference row, including any actual missing values.
             var mixed = _features.AsSpan(0, length * bits.Length);
             MixedRows.Copy(reference, first, length, bits.Length, mixed);
@@ -32,9 +31,9 @@ internal sealed class DenseSubsets(ShapPredictor predictor, int[] bits, int batc
                 }
             }
 
-            var destination = _scores.AsSpan(0, length);
+            var destination = scores.AsSpan(0, length);
             predictor.Score(_features.AsReadOnlyTensorSpan([length, bits.Length]), destination,
-                mask == fullMask ? null : first, mask == 0 ? null : query, mask, token);
+                first, query, mask, token);
             for (var row = 0; row < length; row++)
             {
                 total.Add(destination[row]);
@@ -43,6 +42,6 @@ internal sealed class DenseSubsets(ShapPredictor predictor, int[] bits, int batc
             first += length;
         }
 
-        return total.DivideBy(count);
+        return total.Mean(count);
     }
 }

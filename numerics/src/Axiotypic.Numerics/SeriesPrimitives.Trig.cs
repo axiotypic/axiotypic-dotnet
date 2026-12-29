@@ -9,8 +9,8 @@ public static partial class SeriesPrimitives
 {
     /// <summary>Element-wise sine.</summary>
     /// <remarks>
-    /// The result has the same bits at any memory address, on the same processor and runtime. The last bits may differ
-    /// between machines, and those of one element can depend on the elements near it.
+    /// The memory address does not affect the result. The last bits may differ between machines. Those of one element
+    /// can depend on the elements near it, and can change while a process runs, when .NET recompiles its own code.
     /// </remarks>
     public static Series<T> Sin<T>(this IReadOnlySeries<T> x)
         where T : struct, ITrigonometricFunctions<T>
@@ -20,8 +20,8 @@ public static partial class SeriesPrimitives
 
     /// <summary>Element-wise cosine.</summary>
     /// <remarks>
-    /// The result has the same bits at any memory address, on the same processor and runtime. The last bits may differ
-    /// between machines, and those of one element can depend on the elements near it.
+    /// The memory address does not affect the result. The last bits may differ between machines. Those of one element
+    /// can depend on the elements near it, and can change while a process runs, when .NET recompiles its own code.
     /// </remarks>
     public static Series<T> Cos<T>(this IReadOnlySeries<T> x)
         where T : struct, ITrigonometricFunctions<T>

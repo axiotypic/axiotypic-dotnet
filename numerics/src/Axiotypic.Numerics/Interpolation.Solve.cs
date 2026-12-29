@@ -14,9 +14,10 @@ public sealed partial class Interpolation
     /// Most results are single points, with equal start and end. Where the curve is flat at the value, the result is
     /// the whole flat part. On a step curve, it ends at the last double before the next step begins. A step that jumps
     /// over the value gives no result.</para>
-    /// <para>A knot whose sample equals the value is found exactly. Between knots, if a turn of the curve only just
-    /// reaches the value, rounding decides whether there are two results, one or none. The time is proportional to the
-    /// number of knots.</para>
+    /// <para>A knot whose sample equals the value is found exactly. If a spline is also flat there, a crossing beside
+    /// the knot that rounding can explain is left out. One can remain if the knots are very unevenly spaced, or beside a
+    /// flat knot of an Akima curve. Between knots, if a turn of the curve only just reaches the value, rounding decides
+    /// whether there are two results, one or none. The time is proportional to the number of knots.</para>
     /// </remarks>
     /// <param name="value">The value to look for. No point has a value that is NaN or infinite.</param>
     /// <returns>The points and flat parts in increasing order, without overlaps, or an empty array.</returns>
@@ -149,9 +150,41 @@ public sealed partial class Interpolation
 
         void AddCrossing(in Polynomial cubic, double t, bool fromRight)
         {
+            if (IsRounding(cubic, t, interval, fromRight))
+            {
+                return;
+            }
+
             var point = ToPoint(cubic, t, interval, fromRight, value);
             Add(found, point, point);
         }
+    }
+
+    // Whether a crossing beside a knot that has the value comes only from rounding. A spline that is flat at the knot
+    // can keep a tiny slope there, and then it crosses the value again. The crossing is real if the curve leaves the
+    // value faster than that error in the slope would take it.
+    private bool IsRounding(in Polynomial cubic, double t, int interval, bool fromRight)
+    {
+        var knot = fromRight ? interval + 1 : interval;
+        // A caller chose the slopes that a spline stores for its ends. Exact coefficients are not in the units below.
+        if (!_isSpline || cubic.C0 != 0 || cubic.Exact is not null
+            || (_storesSlopes && (knot == 0 || knot == _x.Length - 1)))
+        {
+            return false;
+        }
+
+        // A stored slope comes from the interval on the right of its knot. If a slope is zero, no term that it was
+        // calculated from exceeds |c2| + |c3|, and each has the rounding of a few operations. Allow 45 times the
+        // rounding unit of 2^-52. All of these are heights, so the units of the axes do not matter. The slope can also
+        // keep rounding from much wider intervals nearby. This leaves that out, because a larger limit could drop a real
+        // crossing.
+        var source = _storesSlopes ? knot : interval;
+        var (_, _, c2, c3, _) = Cubic(source, fromRight: source != knot, _y[knot]);
+        var width = (_x[interval + 1] - _x[interval]) / (_x[source + 1] - _x[source]);
+        var error = 1e-14 * (Math.Abs(c2) + Math.Abs(c3)) * width;
+        // The mean slope from the knot is a parabola that falls to zero at the crossing. Two more points limit it.
+        t *= 0.5;
+        return Math.Abs(cubic.C1) <= error && Math.Abs(cubic.C1 + t * (cubic.C2 + t * cubic.C3)) <= error;
     }
 
     // The curve less a value as a polynomial in the fraction of the interval, from zero at one knot to one at the other.

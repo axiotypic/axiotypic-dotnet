@@ -54,13 +54,7 @@ public sealed class Pcg64Dxsm : RandomSource
     public uint? Stream { get; }
 
     /// <inheritdoc/>
-    public override ulong NextUInt64()
-    {
-        // DXSM permutes the state before the linear congruential step.
-        var word = Permute(_state);
-        _state = unchecked((_state * Multiplier) + _increment);
-        return word;
-    }
+    public override ulong NextUInt64() => NextWord(ref _state, _increment);
 
     /// <summary>Fills the destination with the words that calls to <see cref="NextUInt64"/> would return.</summary>
     internal void FillWords(Span<ulong> destination)
@@ -70,8 +64,7 @@ public sealed class Pcg64Dxsm : RandomSource
         var increment = _increment;
         for (var i = 0; i < destination.Length; i++)
         {
-            destination[i] = Permute(state);
-            state = unchecked((state * Multiplier) + increment);
+            destination[i] = NextWord(ref state, increment);
         }
 
         _state = state;
@@ -84,8 +77,7 @@ public sealed class Pcg64Dxsm : RandomSource
         var increment = _increment;
         for (var i = 0; i < destination.Length; i++)
         {
-            destination[i] = RandomSourceExtensions.ToDouble(Permute(state));
-            state = unchecked((state * Multiplier) + increment);
+            destination[i] = RandomSourceExtensions.ToDouble(NextWord(ref state, increment));
         }
 
         _state = state;
@@ -106,8 +98,7 @@ public sealed class Pcg64Dxsm : RandomSource
         var increment = _increment;
         while (destination.Length >= 2)
         {
-            var word = Permute(state);
-            state = unchecked((state * Multiplier) + increment);
+            var word = NextWord(ref state, increment);
             destination[1] = (uint)(word >> 32);
             destination[0] = unchecked((uint)word);
             destination = destination[2..];
@@ -121,12 +112,14 @@ public sealed class Pcg64Dxsm : RandomSource
         }
     }
 
-    private static ulong Permute(UInt128 state)
+    private static ulong NextWord(ref UInt128 state, UInt128 increment)
     {
         unchecked
         {
+            // DXSM uses the state before the linear congruential step.
             var high = (ulong)(state >> 64);
             var low = (ulong)state;
+            state = (state * Multiplier) + increment;
             high = (high ^ (high >> 32)) * Multiplier;
             return (high ^ (high >> 48)) * (low | 1);
         }

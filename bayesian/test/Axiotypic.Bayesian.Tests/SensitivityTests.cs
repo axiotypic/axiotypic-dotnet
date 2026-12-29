@@ -35,7 +35,7 @@ public sealed class SensitivityTests
         var result = compiled.Sensitivity(fit, names, Token);
         names[0] = "z";
         Assert.Equal(["s", "tau", "omega"], result.PriorNames);
-        Assert.Equal(fit.Summary().Select(row => row.Name), result.Quantities.Select(row => row.Name));
+        Assert.Equal(fit.Summary(Token).Select(row => row.Name), result.Quantities.Select(row => row.Name));
         Assert.Contains(result.Quantities, row => row.Name == "z[b]" && row.Element == 1);
 
         for (var c = 0; c < fit.Chains; c++)

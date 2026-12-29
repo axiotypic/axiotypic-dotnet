@@ -49,7 +49,7 @@ public static partial class DataFrameExtensions
         var index = IndexColumns(frame);
         if (column.ItemType != typeof(T) || column.Length < 0 || (index.Count > 0 && column.Length != index.RowCount))
         {
-            throw new ArgumentException($"Column '{name}' must supply {typeof(T)} values and match the frame length.", nameof(column));
+            throw new ArgumentException($"Column '{MessageText.Describe(name)}' must supply {typeof(T)} values and match the frame length.", nameof(column));
         }
 
         var position = ReplacementPosition(index, name);
@@ -96,7 +96,7 @@ public static partial class DataFrameExtensions
             var position = index.Require(field, nameof(frame));
             if (requested[position])
             {
-                throw new ArgumentException($"Column '{field.Name}' was requested twice.", nameof(columns));
+                throw new ArgumentException($"Column '{MessageText.Describe(field.Name)}' was requested twice.", nameof(columns));
             }
 
             requested[position] = true;
@@ -147,7 +147,7 @@ public static partial class DataFrameExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (index.TryFind(name, out var found) && (found.First != position || found.Second is not null))
         {
-            throw new ArgumentException($"Duplicate output column '{name}'.", nameof(name));
+            throw new ArgumentException($"Duplicate output column '{MessageText.Describe(name)}'.", nameof(name));
         }
 
         RequireUniqueNames(index, position);
@@ -175,7 +175,7 @@ public static partial class DataFrameExtensions
             var name = frame[i].Name;
             if (i != rename && name is not null && !names.Add(name))
             {
-                throw new ArgumentException($"Duplicate output column '{name}'.", nameof(frame));
+                throw new ArgumentException($"Duplicate output column '{MessageText.Describe(name)}'.", nameof(frame));
             }
         }
     }

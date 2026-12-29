@@ -116,7 +116,7 @@ public static partial class Triangular
             var sum = x[i];
             var start = forward ? 0 : i + 1;
             var end = forward ? i : x.Length;
-            if (exponents is null && TryReadRow(matrix, i, start, end, transpose, out var entries))
+            if (TryReadRow(matrix, i, start, end, transpose, out var entries) && exponents is null)
             {
                 if (useDot)
                 {
@@ -143,7 +143,7 @@ public static partial class Triangular
             var result = sum / diagonal;
             if (exponents is not null || NeedsExactRow(hasNonzeroComponent, sum, result))
             {
-                var exact = SumExtremeRow(matrix, x, i, start, end, transpose, 1, exponents);
+                var exact = SumExtremeRow(matrix, entries, x, i, start, end, transpose, 1, exponents);
                 if (scaling != Scaling.None)
                 {
                     // Once a component needs a wider exponent, carry its scale through
@@ -231,7 +231,7 @@ public static partial class Triangular
                 var result = sum / diagonal;
                 if (NeedsExactRow(hasNonzeroComponent, sum, result))
                 {
-                    result = SumExtremeRow(matrix, x, i, forward ? 0 : i + 1, forward ? i : n,
+                    result = SumExtremeRow(matrix, [], x, i, forward ? 0 : i + 1, forward ? i : n,
                         transpose: true, 1).GetSum(diagonal);
                 }
 
@@ -299,6 +299,11 @@ public static partial class Triangular
         return true;
     }
 
+    // Uses the row that TryReadRow found. It is empty if the entries are not adjacent doubles.
+    private static double ReadEntry<T>(in ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> row, int i, int j,
+        int start, bool transpose) where T : struct, INumberBase<T> =>
+        !row.IsEmpty ? row[j - start] : DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
+
     private static double ReadDiagonal<T>(in ReadOnlyTensorSpan<T> matrix, int i, bool unitDiagonal)
         where T : struct, INumberBase<T>
     {
@@ -319,8 +324,9 @@ public static partial class Triangular
         return result;
     }
 
-    private static ExactProductSum SumExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> x,
-        int i, int start, int end, bool transpose, int stride, int[]? exponents = null) where T : struct, INumberBase<T>
+    private static ExactProductSum SumExtremeRow<T>(ReadOnlyTensorSpan<T> matrix, ReadOnlySpan<double> entries,
+        ReadOnlySpan<double> x, int i, int start, int end, bool transpose, int stride, int[]? exponents = null)
+        where T : struct, INumberBase<T>
     {
         // No single row scale can retain a tiny product alongside two overflowing
         // terms that cancel. Round only after the division by the diagonal.
@@ -333,7 +339,7 @@ public static partial class Triangular
                 continue;
             }
 
-            var entry = DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
+            var entry = ReadEntry(matrix, entries, i, j, start, transpose);
             sum.AddProduct(-entry, x[j * stride], exponents?[j] ?? 0);
         }
 

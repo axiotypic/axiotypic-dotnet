@@ -127,7 +127,7 @@ public sealed class FrameMapping<TRow>
     {
         if (_names.Contains(name))
         {
-            throw new ArgumentException($"Repeated destination column '{name}'.", nameof(name));
+            throw new ArgumentException($"Repeated destination column '{MessageText.Describe(name)}'.", nameof(name));
         }
 
         return new(_factories.Add(factory), _names.Add(name));

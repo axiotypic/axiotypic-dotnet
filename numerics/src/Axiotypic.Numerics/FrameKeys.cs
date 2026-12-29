@@ -86,7 +86,9 @@ internal static class FrameKeys
             {
                 if (ordered || (categories is { IsEmpty: false } && !categories.Contains(key)))
                 {
-                    throw new ArgumentException($"Column '{series.Name}' has an undeclared category at row {row}.", parameterName);
+                    throw new ArgumentException(
+                        $"Column '{MessageText.Describe(series.Name ?? "")}' has an undeclared category at row {row}.",
+                        parameterName);
                 }
 
                 code = next++;

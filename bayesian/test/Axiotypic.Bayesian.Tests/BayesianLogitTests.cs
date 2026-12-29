@@ -1,0 +1,440 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
+using static Axiotypic.Modeling.ReplicationStudy;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class BayesianLogitTests
+{
+    private static readonly CoefficientPrior s_prior = CoefficientPrior.IndependentNormal(0, 1);
+
+    [Fact]
+    public void ThePlanHasEverySettingThatChangesTheDraws()
+    {
+        var method = BayesianLogit.Plan(Nuts, s_prior, new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 }, 0.95, Effect);
+        Assert.Equal((Nuts, "nuts-logit", 1, true), (method.Id, method.Kind, method.Version, method.IsRandomized));
+        Assert.Equal([Effect], method.EstimandIds);
+
+        // A default is in the plan too, so that a later library with another default draws the same numbers.
+        Assert.Equal("adaptMass = true and chains = 4 and draws = 2000 and level = 0.95 and maxDepth = 10 and maxDepthHitsPerChain = 0 and " +
+            "maxDivergencesPerChain = 0 and maxEnergyIncrease = 1000 and maxRHat = 1.01 and minEbfmi = 0.3 and minEssPerChain = 100 and " +
+            "priorMean = 0 and priorStandardDeviation = 1 and start = 'uniform-minus2-plus2-v1' and targetAcceptance = 0.9 and warmup = 1000",
+            method.Settings.ToString());
+        var streams = method.FindStreams(7)!;
+        Assert.Equal((7ul, RandomStreamOperation.BayesianFit, 4), (streams.Seed, streams.Operation, streams.Count));
+    }
+
+    [Fact]
+    public void ANewRecipeHasTheDefaultsOfTheSampler()
+    {
+        var options = new NutsOptions(3);
+        Assert.Equal(options, new NutsRecipe().ToOptions(3, -1));
+    }
+
+    [Fact]
+    public void APlanRefusesSettingsThatCannotRun()
+    {
+        Assert.Throws<ArgumentNullException>("prior", () => Make(null!, new(), 0.95));
+        Assert.Throws<ArgumentNullException>("recipe", () => Make(s_prior, null!, 0.95));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => Make(s_prior, new(), 1));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => Make(s_prior, new(), double.NaN));
+        Assert.Throws<ArgumentException>("estimandIds", () => BayesianLogit.Plan(Nuts, s_prior, new(), 0.95));
+        Assert.Throws<ArgumentNullException>("Checks", () => Make(s_prior, new() { Checks = null! }, 0.95));
+        foreach (var (name, recipe) in new (string, NutsRecipe)[]
+        {
+            ("Chains", new() { Chains = 0 }), ("Warmup", new() { Warmup = 0 }), ("Draws", new() { Draws = 0 }),
+            ("TargetAcceptance", new() { TargetAcceptance = 1 }), ("TargetAcceptance", new() { TargetAcceptance = double.NaN }),
+            ("InitialStepSize", new() { InitialStepSize = 0 }), ("InitialStepSize", new() { InitialStepSize = double.PositiveInfinity }),
+            ("MaxDepth", new() { MaxDepth = 0 }), ("MaxDepth", new() { MaxDepth = 31 }),
+            ("MaxEnergyIncrease", new() { MaxEnergyIncrease = 0 }), ("MaxEnergyIncrease", new() { MaxEnergyIncrease = double.NaN }),
+        })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(name, () => Make(s_prior, recipe, 0.95));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("mean", () => CoefficientPrior.IndependentNormal(double.NaN, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => CoefficientPrior.IndependentNormal(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => CoefficientPrior.IndependentNormal(0, double.PositiveInfinity));
+
+        static MethodSpec Make(CoefficientPrior prior, NutsRecipe recipe, double level) => BayesianLogit.Plan(Nuts, prior, recipe, level, Effect);
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BothStudiesGiveTheReferencePosterior(bool isReplication)
+    {
+        // replication.R integrates over a grid without random numbers. The columns are the mean, P(> 0) and the interval.
+        var reference = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "replication.csv"))
+            .Select(line => line.Split(',')).Single(cells => cells[0] == (isReplication ? "main-replication" : "main-original"))
+            .Skip(1).Select(cell => double.Parse(cell, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var bound = Bind(Method(), isReplication ? Replication : Original, isReplication ? ReplicationRequest : OriginalRequest);
+        var result = Run(bound);
+        Assert.True(result.Check!.Passed);
+
+        var record = Save(bound, result.Outcome);
+        var effect = record.Effect(Nuts, Effect);
+        Assert.Equal((EstimateKind.PosteriorMean, 0.95), (effect.Kind, effect.Level));
+        Near(reference[0], effect.Estimate, "estimateSimulationError");
+        Near(reference[1], Number(effect.Details, "probabilityPositive"), "probabilitySimulationError");
+        Near(reference[2], effect.Lower, "lowerSimulationError");
+        Near(reference[3], effect.Upper, "upperSimulationError");
+
+        // Each error belongs to its own number.
+        var draws = result.Posterior![BayesianLogit.Estimands];
+        Assert.Equal(draws.QuantilePrecision(0.025).MonteCarloStandardError, Number(effect.Details, "lowerSimulationError"), 1e-12);
+        Assert.Equal(draws.QuantilePrecision(0.975).MonteCarloStandardError, Number(effect.Details, "upperSimulationError"), 1e-12);
+        Assert.Equal(draws.ProbabilityPrecision(value => value > 0).MonteCarloStandardError, Number(effect.Details, "probabilitySimulationError"), 1e-12);
+
+        // B minus A at age 12 is the coefficient of B plus two times that of B with age. Its prior variance is 1 + 4.
+        Assert.Equal(0, Number(effect.Details, "impliedPriorMean"));
+        Assert.Equal(Math.Sqrt(5), Number(effect.Details, "impliedPriorStandardDeviation"), 1e-12);
+        Assert.InRange(Number(effect.Details, "posteriorStandardDeviation"), 0.2, 1);
+        Assert.InRange(Number(effect.Details, "rHat"), 0.99, 1.01);
+        Assert.True(Number(effect.Details, "bulkEss") >= 400 && Number(effect.Details, "tailEss") >= 400);
+
+        var details = record.Outcomes[0].Details;
+        Assert.True(details.TryGetText("samplingCheck", out var check) && check == "passed");
+        Assert.Equal((0, 0), (Number(details, "divergences"), Number(details, "maximumDepthHits")));
+        Assert.DoesNotContain("samplingProblems", details.Names);
+
+        // Five standard errors. The upper limits keep a wrong error from hiding a wrong estimate.
+        void Near(double expected, double actual, string error)
+        {
+            var size = Number(effect.Details, error);
+            Assert.InRange(size, 1e-5, 0.06);
+            Assert.InRange(actual, expected - (5 * size), expected + (5 * size));
+        }
+    }
+
+    [Fact]
+    public void EachSettingOfThePlanReachesTheSampler()
+    {
+        var recipe = new NutsRecipe
+        {
+            Chains = 3,
+            Warmup = 120,
+            Draws = 70,
+            AdaptMass = false,
+            TargetAcceptance = 0.7,
+            InitialStepSize = 0.25,
+            MaxDepth = 6,
+            MaxEnergyIncrease = 500,
+            Checks = new SamplingCheckOptions(1.5, 2, 0.1, 9, 8),
+        };
+        var bound = Bind(Load(BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(0.5, 2), recipe, 0.8, Effect)));
+        var result = Run(bound, 2);
+        Assert.Equal(new NutsOptions(4101)
+        {
+            Chains = 3,
+            Warmup = 120,
+            Draws = 70,
+            AdaptMass = false,
+            TargetAcceptance = 0.7,
+            InitialStepSize = 0.25,
+            MaxDepth = 6,
+            MaxEnergyIncrease = 500,
+            MaxDegreeOfParallelism = 2,
+        }, result.Sampling!.Options);
+        var limits = BayesianLogit.Read(bound.Plan, Nuts).Recipe.Checks;
+        Assert.Equal((1.5, 2, 0.1, 9, 8),
+            (limits.MaxRHat, limits.MinEssPerChain, limits.MinEbfmi, limits.MaxDivergencesPerChain, limits.MaxDepthHitsPerChain));
+        var effect = result.Outcome.Effects[0];
+        Assert.Equal(0.8, effect.Level);
+
+        // An interval of 0.8 leaves out a tenth of the draws at each end.
+        var draws = result.Posterior![BayesianLogit.Estimands];
+        Assert.Equal(draws.Quantile(0.1), effect.Lower, 1e-12);
+        Assert.Equal(draws.Quantile(0.9), effect.Upper, 1e-12);
+        Assert.Equal(0.5 * 3, Number(effect.Details, "impliedPriorMean"), 1e-12);
+        Assert.Equal(2 * Math.Sqrt(5), Number(effect.Details, "impliedPriorStandardDeviation"), 1e-12);
+    }
+
+    [Fact]
+    public void TheSameSeedGivesTheSameDrawsWithAnyNumberOfWorkersAndAfterAReload()
+    {
+        var method = Method(warmup: 50, draws: 50);
+        var first = Run(Bind(method), 1);
+        foreach (var workers in new[] { 4, -1 })
+        {
+            var again = Run(Bind(Load(method)), workers);
+            Assert.Equal(first.Posterior![BayesianLogit.Coefficients].Draws(3), again.Posterior![BayesianLogit.Coefficients].Draws(3));
+            Assert.Equal(first.Posterior[BayesianLogit.Estimands].Draws(), again.Posterior[BayesianLogit.Estimands].Draws());
+            Assert.Equal(first.Outcome.Effects[0].ToString(), again.Outcome.Effects[0].ToString());
+            Assert.Equal(first.Outcome.Effects[0].Details.ToString(), again.Outcome.Effects[0].Details.ToString());
+        }
+
+        var other = Run(Bind(method, Original, OriginalRequestWith(4102)));
+        Assert.NotEqual(first.Outcome.Effects[0].Estimate, other.Outcome.Effects[0].Estimate);
+    }
+
+    [Fact]
+    public void EachEstimandHasItsOwnDrawsWhateverItsName()
+    {
+        // The model has variables with the first two names.
+        var names = new[] { "successes", "coefficients", Effect };
+        var plan = AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(ReplicationStudy.Plan().Sample!)
+            .WithEstimand(Estimand.LogOddsRatio(names[1], At(12, "C"), At(12, "A")))
+            .WithEstimand(Estimand.LogOddsRatio(names[0], At(12, "C"), At(12, "B")))
+            .WithEstimand(ReplicationStudy.Plan().Estimands[0])
+            .WithMethod(BayesianLogit.Plan(Nuts, s_prior, new() { Warmup = 200, Draws = 200 }, 0.95, names));
+        var result = Run(plan.Bind(Data(Original), OriginalRequest));
+        Assert.Equal(names, result.Outcome.Effects.Select(effect => effect.EstimandId));
+        var draws = result.Posterior![BayesianLogit.Estimands];
+        Assert.Equal(names, draws.Dimension!.ElementNames);
+
+        // The columns are the intercept, age, B, C, age with B and age with C, and age has its center at 10.
+        var beta = result.Posterior[BayesianLogit.Coefficients];
+        double[][] weights = [[0, 0, -1, 1, -2, 2], [0, 0, 0, 1, 0, 2], [0, 0, 1, 0, 2, 0]];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var actual = draws.Draws(i);
+            for (var draw = 0; draw < actual.Length; draw++)
+            {
+                Assert.Equal(Enumerable.Range(0, 6).Sum(column => weights[i][column] * beta.Draws(column)[draw]), actual[draw], 1e-12);
+            }
+
+            Assert.Equal(actual.Average(), result.Outcome.Effects[i].Estimate, 1e-12);
+            Assert.Equal(actual.Count(value => value > 0) / (double)actual.Length, Number(result.Outcome.Effects[i].Details, "probabilityPositive"), 1e-12);
+        }
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData(0, 1)]
+    [InlineData(1.5, 0.5)]
+    public void AStudyWithoutAGroupStillHasAnEstimate(double mean, double deviation)
+    {
+        // The design has two columns of zeros, which WaldLogit cannot fit.
+        var cells = Original.Where(cell => cell.Group != "C").ToArray();
+        var request = RunRequest.Original(4101).WithExpectedGrid(BinomialGrid.Create(["A", "B"], [8, 10, 12], 10));
+        var prior = CoefficientPrior.IndependentNormal(mean, deviation);
+        var bound = Bind(BayesianLogit.Plan(Nuts, prior, new() { Warmup = 1000, Draws = 2000 }, 0.95, Effect), cells, request);
+        Assert.Empty(bound.Notes);
+        var result = Run(bound);
+        Assert.True(result.Check!.Passed);
+        Assert.True(Save(bound, result.Outcome).MethodSucceeded(Nuts));
+
+        // Nobody in C was observed, so the draws of its two coefficients come from the prior.
+        var beta = result.Posterior![BayesianLogit.Coefficients];
+        foreach (var column in new[] { 3, 5 })
+        {
+            var summary = beta.Summary(column);
+            Assert.InRange(summary.MonteCarloStandardError, 0, 0.03 * deviation);
+            Assert.InRange(summary.Mean - mean, -5 * summary.MonteCarloStandardError, 5 * summary.MonteCarloStandardError);
+            Assert.InRange(summary.StandardDeviation / deviation, 0.93, 1.07);
+        }
+    }
+
+    [Fact]
+    public void AReusedSeedBlocksTheMethodBeforeItDraws()
+    {
+        var first = Bind(Method(warmup: 100, draws: 100));
+        var original = Save(first, Run(first).Outcome);
+        var request = RunRequest.Replicate(original, 4101, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!);
+        var bound = Bind(Method(warmup: 100, draws: 100), Replication, request);
+
+        // It does not even look at a token that is canceled already.
+        var result = BayesianLogit.Run(bound, Nuts, cancellationToken: new CancellationToken(canceled: true));
+        Assert.Equal(MethodStatus.Blocked, result.Outcome.Status);
+        Assert.StartsWith("StreamOverlap: ", result.Outcome.Reason, StringComparison.Ordinal);
+        AssertNoDraws(result);
+        Assert.Null(result.Sampling);
+        Assert.False(Save(bound, result.Outcome).MethodSucceeded(Nuts));
+
+        var other = Bind(Method(warmup: 100, draws: 100), Replication,
+            RunRequest.Replicate(original, 9203, "Other schools").WithExpectedGrid(ReplicationRequest.ExpectedGrid!));
+        Assert.Equal(MethodStatus.Succeeded, Run(other).Outcome.Status);
+    }
+
+    [Fact]
+    public async Task ACanceledSamplerIsRecordedAsCanceled()
+    {
+        var bound = Bind(Method());
+        Check(BayesianLogit.Run(bound, Nuts, cancellationToken: new CancellationToken(canceled: true)), bound);
+
+        // This warm-up would take hours, so only the token can end it. One worker leaves threads for the timer.
+        var slow = Bind(Method(warmup: int.MaxValue, draws: 1));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = Task.Run(() => BayesianLogit.Run(slow, Nuts, 1, stop.Token), TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromMilliseconds(200));
+        Check(await run.ConfigureAwait(true), slow);
+
+        static void Check(BayesianLogitResult result, BoundAnalysis bound)
+        {
+            AssertNoDraws(result);
+            Assert.Null(result.Sampling);
+            Assert.Equal(MethodStatus.Canceled, Save(bound, result.Outcome).Outcomes[0].Status);
+        }
+    }
+
+    [Fact]
+    public void ASamplerThatCannotStartOrStopsEarlyFails()
+    {
+        // The square of the distance from this prior mean is too large for a double.
+        var bound = Bind(BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(1e200, 1), new() { Warmup = 10, Draws = 10 }, 0.95, Effect));
+        var result = Run(bound);
+        AssertNoDraws(result);
+        Assert.False(result.Sampling!.Succeeded);
+        var outcome = Save(bound, result.Outcome).Outcomes[0];
+        Assert.Equal((MethodStatus.Failed, "Chain 0 found no valid starting point in 100 tries. Check the size of the inputs and of the prior."),
+            (outcome.Status, outcome.Reason));
+
+        // Each chain starts, and then its first step is too long for the warm-up to adapt.
+        var stopped = Run(Bind(BayesianLogit.Plan(Nuts, s_prior, new() { Warmup = 10, Draws = 10, InitialStepSize = double.MaxValue }, 0.95, Effect)));
+        AssertNoDraws(stopped);
+        Assert.Equal(MethodStatus.Failed, stopped.Outcome.Status);
+        Assert.StartsWith("The sampler stopped. ", stopped.Outcome.Reason, StringComparison.Ordinal);
+        Assert.All(stopped.Sampling!.Chains, chain => Assert.NotEmpty(chain.Attempts));
+    }
+
+    [Fact]
+    public void AFailedCheckKeepsTheEstimateAndSaysWhatWasWrong()
+    {
+        var strict = Bind(Method(warmup: 50, draws: 50));
+        var result = Run(strict);
+        Assert.False(result.Check!.Passed);
+        var outcome = Save(strict, result.Outcome).Outcomes[0];
+        Assert.Equal(MethodStatus.Succeeded, outcome.Status);
+        Assert.True(outcome.Details.TryGetText("samplingCheck", out var check) && check == "failed");
+        Assert.True(outcome.Details.TryGetText("samplingProblems", out var problems));
+        Assert.Contains(result.Check.Findings[0].ToString(), problems, StringComparison.Ordinal);
+        var count = result.Check.Findings.Count + result.Check.Unavailable.Count;
+        Assert.True(count > 5);
+        Assert.EndsWith($" {count - 5} more.", problems, StringComparison.Ordinal);
+
+        // The limits are in the plan. The same draws pass with others.
+        var loose = Run(Bind(BayesianLogit.Plan(Nuts, s_prior,
+            new() { Warmup = 50, Draws = 50, Checks = new SamplingCheckOptions(2, 1, 0, 50, 50) }, 0.95, Effect)));
+        Assert.True(loose.Check!.Passed);
+        Assert.Equal(outcome.Effects[0].Estimate, loose.Outcome.Effects[0].Estimate);
+    }
+
+    [Fact]
+    public void AMeasureThatDoesNotExistIsSavedAsText()
+    {
+        var bound = Bind(BayesianLogit.Plan(Nuts, s_prior, new() { Chains = 1, Warmup = 20, Draws = 1 }, 0.95, Effect));
+        var result = Run(bound);
+        Assert.False(result.Check!.Passed);
+        var effect = Save(bound, result.Outcome).Effect(Nuts, Effect);
+        Assert.Equal((effect.Estimate, effect.Estimate), (effect.Lower, effect.Upper));
+        foreach (var name in new[] { "posteriorStandardDeviation", "rHat", "bulkEss", "tailEss", "estimateSimulationError" })
+        {
+            Assert.True(effect.Details.TryGetText(name, out var text) && text == "undefined", name);
+        }
+
+        foreach (var name in new[] { "lowerSimulationError", "upperSimulationError", "probabilitySimulationError" })
+        {
+            Assert.True(effect.Details.TryGetText(name, out var text) && text == nameof(PrecisionFailure.InsufficientDraws), name);
+        }
+    }
+
+    [Fact]
+    public void APlanThatAsksForTooManyDrawsFailsBeforeItMakesRoomForThem()
+    {
+        var result = Run(Bind(Method(draws: int.MaxValue)));
+        Assert.Equal((MethodStatus.Failed, "The plan asks for more draws than an array can hold."), (result.Outcome.Status, result.Outcome.Reason));
+        Assert.Null(result.Sampling);
+    }
+
+    [Fact]
+    public void AMethodThatThisLibraryDoesNotKnowIsRefused()
+    {
+        var known = Method().Settings;
+        AssertUnknown("version 2", MethodSpec.Create(Nuts, BayesianLogit.Kind, 2, Effect).WithSettings(known).WithStreams(RandomStreamOperation.BayesianFit, 4));
+        AssertUnknown("setting 'a\\u001Bb'", With(known.With("a\u001bb", 1)));
+        AssertUnknown("random streams", MethodSpec.Create(Nuts, BayesianLogit.Kind, 1, Effect).WithSettings(known));
+        AssertUnknown("random streams", MethodSpec.Create(Nuts, BayesianLogit.Kind, 1, Effect).WithSettings(known).WithUnknownStreams());
+        AssertUnknown("random streams", MethodSpec.Create(Nuts, BayesianLogit.Kind, 1, Effect).WithSettings(known).WithStreams(RandomStreamOperation.BayesianFit, 3));
+        AssertUnknown("random streams", MethodSpec.Create(Nuts, BayesianLogit.Kind, 1, Effect).WithSettings(known).WithStreams(RandomStreamOperation.BayesianUpdate, 4));
+        foreach (var (name, value) in new[]
+        {
+            ("level", 1d), ("priorStandardDeviation", 0), ("chains", 0), ("chains", 1.5), ("warmup", 0), ("draws", 1e10), ("targetAcceptance", 1), ("initialStepSize", 0),
+            ("maxDepth", 0), ("maxDepth", 31), ("maxEnergyIncrease", 0), ("maxRHat", 0.9), ("minEssPerChain", -1), ("minEbfmi", -1), ("maxDivergencesPerChain", -1),
+            ("maxDepthHitsPerChain", 0.5), ("adaptMass", 1), ("start", 1),
+        })
+        {
+            AssertUnknown($"'{name}'", With(known.With(name, value)));
+        }
+
+        AssertUnknown("'start'", With(known.With("start", "zero")));
+        foreach (var name in known.Names)
+        {
+            AssertUnknown($"'{name}'", With(known.Names.Where(other => other != name).Aggregate(MethodValues.Empty, Copy)));
+        }
+
+        var bound = Bind(Method());
+        Assert.Throws<ArgumentException>("methodId", () => BayesianLogit.Run(bound, "x", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>("bound", () => BayesianLogit.Run(null!, Nuts, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>("methodId", () => BayesianLogit.Run(bound, null!, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () => BayesianLogit.Run(bound, Nuts, 0, TestContext.Current.CancellationToken));
+        var wald = ReplicationStudy.Plan().Bind(Data(Original), OriginalRequest);
+        Assert.Throws<ArgumentException>("methodId", () => BayesianLogit.Run(wald, Wald, cancellationToken: TestContext.Current.CancellationToken));
+
+        MethodValues Copy(MethodValues values, string name) => known.TryGetNumber(name, out var number) ? values.With(name, number)
+            : known.TryGetText(name, out var text) ? values.With(name, text)
+            : known.TryGetBoolean(name, out var flag) ? values.With(name, flag) : values;
+
+        static MethodSpec With(MethodValues settings) =>
+            MethodSpec.Create(Nuts, BayesianLogit.Kind, 1, Effect).WithSettings(settings).WithStreams(RandomStreamOperation.BayesianFit, 4);
+
+        static void AssertUnknown(string words, MethodSpec method)
+        {
+            var bound = Bind(method);
+            var error = Assert.Throws<NotSupportedException>(() => BayesianLogit.Run(bound, Nuts, cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Contains(words, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private static MethodSpec Method(int warmup = 1000, int draws = 2000) =>
+        BayesianLogit.Plan(Nuts, s_prior, new() { Warmup = warmup, Draws = draws }, 0.95, Effect);
+
+    private static AnalysisPlan PlanWith(MethodSpec method) =>
+        AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year").WithSample(ReplicationStudy.Plan().Sample!)
+            .WithEstimand(ReplicationStudy.Plan().Estimands[0]).WithMethod(method);
+
+    private static BoundAnalysis Bind(MethodSpec method, Cell[]? cells = null, RunRequest? request = null) =>
+        PlanWith(method).Bind(Data(cells ?? Original, cells == null ? "original" : "other"), request ?? OriginalRequest);
+
+    private static RunRequest OriginalRequestWith(ulong seed) => RunRequest.Original(seed).WithExpectedGrid(OriginalRequest.ExpectedGrid!);
+
+    private static BayesianLogitResult Run(BoundAnalysis bound, int workers = -1) =>
+        BayesianLogit.Run(bound, Nuts, workers, TestContext.Current.CancellationToken);
+
+    private static MethodSpec Load(MethodSpec method)
+    {
+        using var stream = new MemoryStream();
+        PlanWith(method).Save(stream);
+        stream.Position = 0;
+        return AnalysisPlan.Load(stream).Methods[0];
+    }
+
+    private static double Number(MethodValues values, string name)
+    {
+        Assert.True(values.TryGetNumber(name, out var value), name);
+        return value;
+    }
+
+    private static void AssertNoDraws(BayesianLogitResult result)
+    {
+        Assert.Null(result.Posterior);
+        Assert.Null(result.Check);
+        Assert.Empty(result.Outcome.Effects);
+    }
+
+    private static RunRecord Save(BoundAnalysis bound, MethodOutcome outcome)
+    {
+        var run = bound.StartRun();
+        run.Record(outcome);
+        using var stream = new MemoryStream();
+        run.Finish().Save(stream);
+        stream.Position = 0;
+        return RunRecord.Load(stream);
+    }
+}

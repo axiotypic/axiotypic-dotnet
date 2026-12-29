@@ -10,6 +10,7 @@ open System
 open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Modeling
 open Axiotypic.Numerics.GaussianProcesses
 
@@ -75,29 +76,14 @@ let predict (draws: Posterior) =
     next.Outcome("score", scoreLaw curve size, ReadOnlySpan<int> trials)
     next.PredictExpectedResponse draws, next.Simulate(draws, 2UL)
 
-let print label (row: ElementSummary) =
-    printfn "%-12s %9.4f %9.4f %9.4f %9.4f" label row.Mean row.StandardDeviation row.Lower row.Upper
-
 let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9))
 let summaries = fit.Summary()
 let highest = summaries |> Seq.map _.RankNormalizedRHat |> Seq.max
 let lowest = summaries |> Seq.map _.BulkEffectiveSampleSize |> Seq.min
-printfn "%d divergences, highest R-hat %.3f, lowest bulk ESS %.0f" fit.Divergences highest lowest
 
 // Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 let saved = fit.Keep("curve", "concentration")
 let expected, simulated = predict saved
-printfn "quantity          mean        sd        5%%       95%%"
-
-for i in 0 .. grid.Length - 1 do
-    let mean = expected["score"].Summary i
-    let noise = expected["variance"].Summary(i).Mean
-    let predictiveSd = sqrt (mean.StandardDeviation * mean.StandardDeviation + noise)
-    let truth = float questions * trueShare grid[i]
-    printfn "%.0f months, true mean %.4f, predictive SD %.4f" grid[i] truth predictiveSd
-    print "logOdds" (saved["curve"].Summary i)
-    print "expected" mean
-    print "simulated" (simulated["score"].Summary i)
 
 let loaded =
     use file = new MemoryStream()
@@ -110,4 +96,28 @@ let means, scoresAgain = predict loaded
 
 let same = rows saved = rows loaded && rows expected = rows means && rows simulated = rows scoresAgain
 
-printfn $"Same answers from the saved file: {same}"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"Divergences: {fit.Divergences}"
+    page.WriteLineFormat $"Highest R-hat: {highest:F3}"
+    page.WriteLineFormat $"Lowest bulk ESS: {lowest:F0}"
+    page.Write(fit.CheckSampling())
+
+    for i in 0 .. grid.Length - 1 do
+        let mean = expected["score"].Summary i
+        let noise = expected["variance"].Summary(i).Mean
+        let predictiveSd = sqrt (mean.StandardDeviation * mean.StandardDeviation + noise)
+        let truth = float questions * trueShare grid[i]
+        page.WriteHeading(1, page.Options.Format $"{grid[i]:F0} months")
+        page.WriteLineFormat $"True mean: {truth:F4}"
+        page.WriteLineFormat $"Predictive SD: {predictiveSd:F4}"
+        page.WriteTable(
+            [ "logOdds", saved["curve"].Summary i; "expected", mean; "simulated", simulated["score"].Summary i ],
+            ContentColumn("Quantity", fun (quantity, _) -> quantity),
+            ContentColumn("Mean", (fun (_, row) -> row.Mean), Format = "F4"),
+            ContentColumn("SD", (fun (_, row) -> row.StandardDeviation), Format = "F4"),
+            ContentColumn("5%", (fun (_, row) -> row.Lower), Format = "F4"),
+            ContentColumn("95%", (fun (_, row) -> row.Upper), Format = "F4")
+        )
+
+    page.WriteLineFormat $"Same answers from the saved file: {same}"

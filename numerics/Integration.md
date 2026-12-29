@@ -184,6 +184,11 @@ integrand that is never negative, set `AbsoluteTolerance` to 0, so that a small 
 an absolute tolerance, an integral that is zero because its parts cancel does not converge, and usually stops with
 `RoundoffLimit`.
 
+An absolute tolerance can hide a slow tail that starts far from zero, because the first nodes reach only about 230 past
+its start. At the default tolerances, the integral of x⁻² from 10⁷ to infinity returns about 1.4e-11 with the status
+`Converged`, but the true value is 1e-7. Set `AbsoluteTolerance` to 0, or substitute `x = a * u`, where a is the start
+of the tail.
+
 The first estimate takes 15 calls for each interval, so 15 for a finite range, or 30 for the two tails of the whole
 line. With n breakpoints in use, it takes 15(n + 1). Each split takes 30 calls and adds one subinterval. If a half is
 too narrow to sample, the split fails without a call. Starting with one interval, the default `MaxIntervals` allows

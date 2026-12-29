@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.RandomNumbers;
 
@@ -181,7 +180,7 @@ internal static class Design
             }
 
             var limit = maxima.Count == 0 ? double.NaN : Math.Max(1.01, Quantile(maxima.Order().ToArray(), 0.95));
-            output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            output.WriteLine(FormattableString.Invariant(
                 $"{cell.Chains},{cell.Draws},{cell.Width},{first},{attempts},{maxima.Count},{limit}"));
         }
     }

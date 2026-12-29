@@ -136,7 +136,7 @@ public sealed class PosteriorTests
         Assert.Equal(sd / Math.Sqrt(summary.EffectiveSampleSize), summary.MonteCarloStandardError, 12);
         Assert.Equal(flat.Min(), v.Quantile(0, 1));
         Assert.Equal(flat.Max(), v.Quantile(1, 1));
-        Assert.Equal(2, posterior.Summary().Count);
+        Assert.Equal(2, posterior.Summary(TestContext.Current.CancellationToken).Count);
         var weights = posterior.Weights();
         Assert.Equal(1, weights.Sum(), 12);
         posterior.CopyWeightsTo(single);
@@ -162,9 +162,9 @@ public sealed class PosteriorTests
             Enumerable.Range(0, variable.Length).Select(i => variable.Summary(i, 0.8)))];
         Assert.Equal(9, each.Length);
         Assert.InRange(posterior["ties"].Draws(2).Count(0.0), 20, 130);
-        Assert.Equal(each, posterior.Summary(0.8));
+        Assert.Equal(each, posterior.Summary(0.8, TestContext.Current.CancellationToken));
         Assert.Equal(each, posterior.Variables.SelectMany(x => x.Summaries(0.8)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => posterior.Summary(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => posterior.Summary(1, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -282,7 +282,7 @@ public sealed class PosteriorTests
         model.Parameter("a", new Normal(0, 1));
         var posterior = model.Sample(s_settings with { Chains = 1, Draws = 1 },
             cancellationToken: TestContext.Current.CancellationToken);
-        var only = Assert.Single(posterior.Summary());
+        var only = Assert.Single(posterior.Summary(TestContext.Current.CancellationToken));
         Assert.Equal(only.Mean, only.Lower);
         Assert.Equal(only.Mean, only.Upper);
         Assert.True(double.IsNaN(only.StandardDeviation));

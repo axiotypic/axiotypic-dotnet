@@ -34,10 +34,16 @@ public sealed class PosteriorBatchTests
             spec, beta, rows.SliceRows(0, references), rows, FormulaShapOutput.Mean,
             limits: new ShapLimits { MaxBytes = bytes }, cancellationToken: TestContext.Current.CancellationToken);
 
-        // The 256 subsets need 2 KiB for their means. A second 2 KiB leaves no room for the result.
-        Assert.Equal(2, Explain(1, 4096).Values[0, 0, 1, 0], 1e-14);
-        Assert.Throws<NotSupportedException>(() => Explain(2, 4096));
-        Assert.Equal(1, Explain(2, 8192).Values[0, 0, 1, 0], 1e-14);
+        // Six KiB covers the 256 means, the 64 contribution totals and the other buffers.
+        // With two reference rows the remainders need another 2 KiB.
+        Assert.Equal(2, Explain(1, 6144).Values[0, 0, 1, 0], 1e-14);
+        Assert.Throws<NotSupportedException>(() => Explain(2, 6144));
+        var result = Explain(2, 8192);
+        Assert.Equal(1, result.Values[0, 0, 1, 0], 1e-14);
+        for (var input = 1; input < names.Length; input++)
+        {
+            Assert.Equal(0, result.Values[0, 0, 1, input], 1e-14);
+        }
     }
 
     [Theory]

@@ -29,9 +29,9 @@ internal static class MixedRows
 
     internal static void SetColumn(Span<double> batch, int width, int column, double value)
     {
-        for (var i = column; i < batch.Length; i += width)
+        for (var start = 0; start < batch.Length; start += width)
         {
-            batch[i] = value;
+            batch[start + column] = value;
         }
     }
 }

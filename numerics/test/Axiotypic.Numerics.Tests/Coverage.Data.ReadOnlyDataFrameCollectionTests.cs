@@ -8,7 +8,7 @@ public class CoverageDataReadOnlyDataFrameCollectionTests
     [Fact]
     public void Constructor_RejectsNullFrames()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => new ReadOnlyDataFrameCollection([null!]));
+        _ = Assert.Throws<ArgumentNullException>("dataFrames", () => new ReadOnlyDataFrameCollection([null!]));
     }
 
     [Fact]

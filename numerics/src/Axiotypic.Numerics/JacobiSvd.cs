@@ -37,6 +37,10 @@ internal static partial class JacobiSvd
 
     // Rotates each pair of columns in turn until none has a correlation above the tolerance.
     // Returns false if that takes too many sweeps.
+    //
+    // The products of columns are compensated here and in Measure. If many rows are equal, the error of a plain sum
+    // grows with the number of rows. It can stay above the tolerance after the columns are orthogonal, so that the
+    // sweeps never end, or hide a correlation that is above it.
     private static bool Sweep(Span<double> work, int rows, Scaled[] norms, Span<double> right, double tolerance)
     {
         var count = norms.Length;
@@ -54,7 +58,7 @@ internal static partial class JacobiSvd
 
                     var x = work.Slice(p * rows, rows);
                     var y = work.Slice(q * rows, rows);
-                    var correlation = PinnedPrimitives.Dot<double>(x, y) / (norms[p].Value * norms[q].Value);
+                    var correlation = CompensatedLanes.Dot(x, y) / (norms[p].Value * norms[q].Value);
                     if (Math.Abs(correlation) <= tolerance)
                     {
                         continue;
@@ -76,7 +80,7 @@ internal static partial class JacobiSvd
 
     internal static Scaled Measure(Span<double> column, int exponent)
     {
-        var square = PinnedPrimitives.Dot<double>(column, column);
+        var square = CompensatedLanes.Dot(column, column);
         if (square is >= 1e-16 and <= 1e16)
         {
             return new(Math.Sqrt(square), exponent);
@@ -94,7 +98,7 @@ internal static partial class JacobiSvd
             column[i] = Math.ScaleB(column[i], -shift);
         }
 
-        var norm = new Scaled(Math.Sqrt(PinnedPrimitives.Dot<double>(column, column)), exponent + shift);
+        var norm = new Scaled(Math.Sqrt(CompensatedLanes.Dot(column, column)), exponent + shift);
         return norm.Restore() == 0 ? default : norm;
     }
 

@@ -1,14 +1,14 @@
 # Axiotypic.Numerics
 
-`Stats` holds statistics for arrays, spans and tensor spans. `SeriesPrimitives` holds them for series, with element-wise
-math, and `Sequence` accepts `IEnumerable<T>` inputs.
+`Stats` provides descriptive statistics, correlations and checked sums for arrays, spans and tensor spans.
+`SeriesPrimitives` provides them for series, with element-wise math, and `Sequence` accepts `IEnumerable<T>` inputs.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because comparisons such as `GreaterThan` can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
 
-`Stats` provides descriptive statistics, correlations and checked sums. Call them on the values or by name:
+Call the methods of `Stats` on the values or by name:
 
 ```csharp
 using Axiotypic.Numerics;
@@ -194,7 +194,8 @@ left to right in a sum of their own, which is added last. Variance and standard 
 in the same way. The results have the same bits on every processor and for a span, series, tensor or sequence of the
 same values. Fewer than eight values, and other element types, add from left to right. Variance and standard deviation
 preserve differences between neighboring large integers, including when you supply the mean for variance. The variance
-itself can still overflow or round to zero. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
+itself can still overflow or round to zero. In `decimal`, `Decimal64` and `Decimal128`, a variance or standard deviation
+is corrected for the rounding of its mean. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
 `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and checked sum then
@@ -300,7 +301,7 @@ let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.W
 ```
 
 **Empirical distribution.** Equal values make one point with one larger step. Weights must be finite and nonnegative,
-with at least one positive weight. Only their ratios matter. A missing value throws an exception.
+with at least one positive weight. Only their ratios matter. A missing value throws even when its weight is zero.
 
 **Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
 of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
@@ -358,8 +359,8 @@ let mode = curve.Mode // 0.1975
 - **Rounded values.** `SheatherJones` can follow the rounding if there are many values and few distinct ones. The curve
   then has a peak at each of them. Use another rule for such a sample.
 - **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
-  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
-  the number of independent values that the sample is worth.
+  treats the total weight as the sample size. For distinct values it needs a total of at least 2. A zero weight excludes
+  the value even if it is missing or outside the limits.
 - **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
   So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
@@ -539,8 +540,8 @@ partial correlation, this includes values that differ only by rounding, such as 
 **Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
 feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
-allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
-are often far from zero by chance.
+allow for changes nothing. With as many columns as rows or more, the centered columns are necessarily dependent.
+With only one or two more rows than columns, partial correlations are often far from zero by chance.
 
 ### Agreement
 
@@ -618,6 +619,68 @@ instead.
 
 `AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
 1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
+
+### Tables of counts
+
+If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
+measures how strongly the rows and the columns of that table go together.
+
+| What are the categories? | Method | Range |
+| --- | --- | --- |
+| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
+| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
+| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
+| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
+| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Statistics;
+
+// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
+var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
+var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
+var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
+
+// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
+var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
+var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
+var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.Statistics
+
+let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
+let phi = ContingencyTableStatistics.Phi returned // 0.333
+let information = ContingencyTableStatistics.MutualInformation returned // 0.057
+
+let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
+let strength = ContingencyTableStatistics.CramersV answers // 0.558
+let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+```
+
+Pass counts, which can include fractional weights. A missing count or positive infinity gives NaN. Negative counts,
+including negative infinity, throw an exception.
+
+**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
+order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. Small samples tend to overstate
+V. To test for independence, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+
+**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
+Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
+of rows or columns, whichever is smaller. Small samples tend to overstate mutual information too.
+
+**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
+they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
+for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
+likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
+a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
+exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
+zero first.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -888,12 +951,13 @@ See [integration methods, error estimates and examples](https://github.com/axiot
 
 ## Random numbers and sampling
 
-Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so the caller
-controls the stream. Pass the same instance through the entire calculation.
+Use `Pcg64Dxsm` for general simulation. Pass the same `IRandomSource` through the calculation to continue its stream.
+For secrets, use `System.Security.Cryptography.RandomNumberGenerator`.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for one indexed job. Bayesian
-inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests) use separate
-`RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
+inference, Learning, Regression and [resampling from a seed](#bootstrap-jackknife-and-permutation-tests) use separate
+`RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to reproduce the raw words.
+To repeat a simulation, also record the library version and repeat the sampler calls in order.
 
 ```csharp
 using Axiotypic.Numerics.Distributions;
@@ -925,8 +989,10 @@ Parallel.For(0, results.Length, i =>
 
 Both generators accept a non-negative integer seed up to 128 bits. With no arguments they choose a fresh 128-bit seed.
 Save the generator type, `Seed` and `Stream`, then replay the same calls on a new instance. A null stream selects the
-root. Child zero is a separate stream. For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Replay
-then depends on the supplied implementation and runtime. Use these APIs for simulation only.
+root. Child zero is a separate stream.
+
+For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Keep the same adapter to preserve any saved
+32-bit half. Replay depends on the supplied implementation and runtime.
 
 | Operation | Result |
 | --- | --- |
@@ -958,8 +1024,10 @@ tensor calls consume the same sequence. Tensors fill in row-major order, even wh
 throws, a span or tensor keeps the preceding draws.
 
 NumPy's specialized distribution samplers can consume different draws. To compare in Python, apply SciPy's `ppf` to
-the same uniforms. Floating-point quantiles can differ slightly across platforms. `NextBinomial` uses a different
-method from NumPy, so its draws differ too.
+the same uniforms. Floating-point quantiles can differ slightly across platforms.
+
+The NumPy sequence checks do not cover `NextBinomial` or `NextPoisson`. Both can consume a variable number of words.
+Zero trials, probabilities of zero or one and a Poisson mean of zero consume none.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -1097,9 +1165,7 @@ extreme scale or probability.
 `GetInterval` and `FromInterval` require a level strictly between 0 and 1. They throw `ArgumentOutOfRangeException`
 for any other level, including NaN.
 
-Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the others
-it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
-1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
+[Accuracy](#accuracy) lists the largest errors found.
 
 `ProbabilityBetween` uses the smaller tails to avoid subtracting two numbers near one. Very close endpoints can still
 lose precision. For the exponential distribution it uses the interval width directly. In this normal example, subtracting
@@ -1138,17 +1204,9 @@ logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infi
 zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
 `double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
 
-Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
-times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
-large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
-amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
-log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
-1 can be wrong.
-
-For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search of
-45,000 random cases found no error above 4e-15 times one plus the size of the logarithm, with a rate or a scale and a
-value from 1e-10 to 1e10. Outside that range the largest was 5e-14, because the logarithm of a very small or large scale
-can also nearly cancel the rest.
+The largest error found in a log density is 2e-14 times one plus the size of the logarithm, for a value and a scale or
+rate from 1e-10 to 1e10. Outside that range large logarithms can nearly cancel. The largest error found there is 2e-12
+for t and half-t, and 3e-13 for the others.
 
 ### Uncertain amounts
 
@@ -1267,28 +1325,29 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 - **A range can have no fit.** Ends that are very close together or far apart can need a gamma or beta shape out of
   range. `FromInterval` then throws `ArgumentOutOfRangeException`.
 
-Of 9,000 random ranges for the log-normal, gamma and beta distributions, with levels from 0.01 to 0.999999, 318 had no
-fit. For the others, the largest relative difference between an end and what `GetInterval` gives back was 2e-13.
-
 #### Accuracy
 
-Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
-positive. Its error can reach about 5e-16 of the larger limit.
+The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
+up. The largest found in a mean, variance or standard deviation is 2e-15. The errors are measured against exact values
+and are not guarantees. `ProbabilityBetween` can lose more digits when its ends are close together.
 
-For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
-chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
-for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
-next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
+| Distribution | Probabilities from 1e-8 | Down to 1e-300 |
+| --- | ---: | ---: |
+| Standard normal, exponential, log-normal, triangular | 1e-15 | 1e-15 |
+| Normal with another mean or standard deviation, half-normal, t, half-t | 2e-14 | 5e-13 |
+| Chi-squared, gamma, beta | 3e-14 | 2e-12 |
+| F | 6e-14 | 4e-12 |
 
-A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
-largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
-
-For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
-compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
-probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
-degree of freedom or a shape of a half. At large shapes even a small relative change in the rate or scale can cause a
-much larger relative change in a tail.
+- **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
+  the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
+  cause a much larger relative change in a tail.
+- **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
+  can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
+- **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
+  one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
+- **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
+  This was checked for shapes up to 100,000. A triangular quantile close to zero has a larger relative error if `low` is
+  negative and `high` is positive. The error can reach about 5e-16 of the larger limit.
 
 ### Counts
 
@@ -1355,6 +1414,49 @@ a uniform draw.
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
+### Fixed totals and groups
+
+`MultinomialDistribution` divides a fixed number of trials among mutually exclusive categories. The constructor
+accepts finite probabilities from zero to one with sum within 10⁻¹² of one. It snapshots and normalizes them.
+Use `FromWeights` to normalize arbitrary finite nonnegative weights, such as independent Poisson rates given the
+total count. At least one weight must be positive. A positive normalized weight too small to represent is an error.
+
+```csharp
+var counts = MultinomialDistribution.FromWeights(7, [2, 3]);
+var mass = counts.Probability([3, 4]);       // 0.290304
+var sample = new MultinomialDistribution(50, [0.04, 0.12, 0.84]);
+var firstTwo = sample.Marginal([0, 1]);    // Binomial with 50 trials and probability 0.16
+var pair = sample.Conditional(8, [1, 0]);  // Given 8 in these categories, in the requested order
+var expected = pair.Mean(0);                // 6
+var covariance = sample.Covariance(0, 1);   // -0.24
+```
+
+The conditional law needs a possible subtotal and a positive probability for the selected categories.
+`Covariance(i, i)` gives the variance. A zero count in a category of probability zero contributes a factor of
+one. A positive count there, a negative count or a wrong total has probability zero and log probability minus
+infinity. A wrong vector length is an argument error. `LogProbability` adds conditional binomial log masses,
+so a positive mass can retain a finite logarithm even when `Probability` underflows.
+
+`ProductMultinomialDistribution` fixes a separate total for each independent group. It concatenates the groups
+in input order. `GroupStarts` gives their positions even when they have different widths or zero trials.
+
+```fsharp
+open System
+open Axiotypic.Numerics.Distributions
+
+let a = MultinomialDistribution.FromWeights(30, ReadOnlySpan [| 2.; 28. |])
+let b = MultinomialDistribution.FromWeights(20, ReadOnlySpan [| 6.; 14. |])
+let groups = ProductMultinomialDistribution(a, b)
+let covariance = groups.Covariance(0, 2) // 0, with means 2 and 6 as before
+let cells = groups.SampleByGroup(seed = 42UL, run = 5L, firstJob = 16L)
+```
+
+`Sample(rng)` draws from a caller-owned stream. Within a group, the largest category takes the remainder
+(first in a tie). The others use conditional binomial draws in input order. `SampleByGroup` gives each group a
+separate `PhiloxStreams.Create` stream with operation `NumericsMultinomial` (514), the supplied seed and run,
+and job `firstJob + group index`. Empty groups reserve their job. Record the stream scheme, arguments, category
+order and group order. Use different runs or disjoint job ranges to keep replicate draws independent.
+
 ### Priors for correlation matrices
 
 `LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its
@@ -1405,67 +1507,46 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.
 
-### Tables of counts
+## Proportion intervals and count mixtures
 
-If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
-measures how strongly the rows and the columns of that table go together.
+In `Axiotypic.Numerics.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
+central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
+continuity correction.
 
-| What are the categories? | Method | Range |
+| Method | At zero or all successes | With both outcomes observed |
 | --- | --- | --- |
-| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
-| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
-| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
-| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
-| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+| `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
+| `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
+| `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
 
 ```csharp
-using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.Statistics;
-
-// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
-var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
-var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
-var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
-
-// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
-var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
-var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
-var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
+var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
 ```
 
 ```fsharp
 open System
-open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Statistics
 
-let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
-let phi = ContingencyTableStatistics.Phi returned // 0.333
-let information = ContingencyTableStatistics.MutualInformation returned // 0.057
-
-let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
-let strength = ContingencyTableStatistics.CramersV answers // 0.558
-let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
+let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
 ```
 
-Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
-count gives NaN, and a negative one throws an exception.
+Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
+variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate
+have covariance equal to the rate variance. For `MixedBinomial`, all n trials share one probability with mean p
+and variance v. This adds n(n − 1)v to the usual variance np(1 − p).
 
-**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
-order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
-column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
-even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+For a fixed total n and Dirichlet concentrations summing to A, `DirichletMultinomialCovariance` multiplies the
+ordinary multinomial covariance at the mean probabilities by (n + A)/(1 + A). Pass the same index twice for a
+variance. The category indices start at zero.
 
-**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
-Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
-of rows or columns, whichever is smaller. It is also above 0 in a small sample.
-
-**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
-they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
-for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
-likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
-a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
-exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
-zero first.
+Use `PoissonDispersion` for independent counts with equal exposure and a common rate under the null hypothesis.
+The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
+equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
+counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
 
 ## Hypothesis tests
 
@@ -1508,9 +1589,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
-When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
-preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
-and column totals. Other types may need extra storage proportional to the number of cells.
+
+If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
+column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 
@@ -1540,8 +1621,9 @@ Then at least one predictor must be nonzero, the correlation and R² are uncente
 no standard error or interval. Both fits require at least two pairs.
 
 For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
-with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
-use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+with apparent scatter, or hide a small residual. A rounded slope can also distort a small intercept when both samples
+are far from zero. In these cases, or when scaling would lose a small value, the fit can use exact integer sums and
+products before converting the results to `double`. This costs extra time and memory.
 The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
 your own to `double` first, which can merge close values.
 
@@ -2543,10 +2625,14 @@ NA, which is written as `null`. The data-type tags also match in any case.
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the type for missing
 text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`, text, label or name.
 
-A data point writes a coordinate that is NaN or infinite as `"NaN"`, `"Infinity"` or `"-Infinity"`,
-and reads exactly those three back, when the serializer options allow named floating-point literals.
-Under strict number handling both directions fail with `JsonException`. `NaInt<T>` and `NaFloat<T>` follow
-the same rules, as a coordinate or as a property of another type: a value is a number and NA is `"NaN"`.
+A data point is written as `{"x":1,"y":2}`. For built-in number types such as `int` and `double`, the shared options
+write the array `[1,2]` instead. Neither form can be read as the other.
+
+A coordinate that is NaN or infinite is written as `"NaN"`, `"Infinity"` or `"-Infinity"`, and exactly those three are
+read back, when the serializer options allow named floating-point literals. Under strict number handling both directions
+fail with `JsonException`, except that writing a `double` or `float` in the object form fails with the
+`ArgumentException` of System.Text.Json. `NaInt<T>` and `NaFloat<T>` follow the same rules, as a coordinate or as a
+property of another type: a value is a number and NA is `"NaN"`.
 
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a nullable
 `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type tag, as in

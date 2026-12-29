@@ -3,22 +3,20 @@
 
 namespace Axiotypic.Numerics.RandomNumbers;
 
-/// <summary>A contiguous assignment of logical jobs under one Philox key, independent of worker order.</summary>
+/// <summary>A contiguous range of Philox jobs with the same seed, operation and run.</summary>
 public sealed record PhiloxStreamRange
 {
     /// <summary>Assigns a nonempty range of children. Both endpoints and the run must fit in unsigned 32-bit words.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The operation, run or child range is invalid.</exception>
     public PhiloxStreamRange(ulong seed, RandomStreamOperation operation, long count, long run = 0, long first = 0)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(first);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(first, (long)uint.MaxValue);
         PhiloxStreams.Validate(operation, run, first);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, uint.MaxValue - first + 1);
         (Seed, Operation, Run, First, Count) = (seed, operation, run, first, count);
     }
 
-    /// <summary>Gets the generator and key layout.</summary>
+    /// <summary>Gets the identifier of the generator and seed layout.</summary>
     public string Scheme { get; } = PhiloxStreams.Scheme;
     /// <summary>Gets the unsigned seed.</summary>
     public ulong Seed { get; }

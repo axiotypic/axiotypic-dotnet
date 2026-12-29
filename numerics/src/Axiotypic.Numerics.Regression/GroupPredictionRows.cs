@@ -34,7 +34,8 @@ public sealed class GroupPredictionRows
             {
                 if (!Design[i, local].Equals(other[i, shared]))
                 {
-                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.");
+                    throw new ArgumentException(
+                        $"Inconsistent prediction rows for '{MessageText.Describe(input.Name)}' at row {i}.");
                 }
             }
         }

@@ -10,6 +10,51 @@ public sealed class ExactTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ACommonLargeScoreCancelsBeforeDividingByTheNumberOfSubsets()
+    {
+        // Input zero adds one precisely when it enters before input one, in half of all orders.
+        var model = new TestRegressor(4, x => x[1] == 0 ? x[0] : Math.ScaleB(1, 120));
+        var reference = Tensor.Create<double>([0, 0, 0, 0], [1, 4]);
+        var rows = Tensor.Create<double>([1, 1, 1, 1], [1, 4]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal(0.5, result.Values[0, 0]);
+        Assert.Equal<double>([0, 0], result.GetValues(0)[2..]);
+    }
+
+    [Fact]
+    public void AnUnusedInputHasZeroEffectEvenWhenSubsetMeansDifferByManyOrdersOfMagnitude()
+    {
+        var model = new TestRegressor(3, x => x[1] == 0 ? 1 : Math.ScaleB(1, x[0] == 0 ? 60 : 120));
+        var reference = Tensor.Create<double>([0, 0, 0], [1, 3]);
+        var rows = Tensor.Create<double>([1, 1, 1], [1, 3]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal(0, result.Values[0, 2]);
+    }
+
+    [Fact]
+    public void LargeOpposingChangesKeepTheNetEffect()
+    {
+        // Both orders start at zero, pass through 1e20 and end at two. Symmetry gives one each.
+        var model = new TestRegressor(2, x => x[0] == x[1] ? 2 * x[0] : 1e20);
+        var reference = Tensor.Create<double>([0, 0], [1, 2]);
+        var rows = Tensor.Create<double>([1, 1], [1, 2]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal<double>([1, 1], result.GetValues(0));
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(double.MaxValue)]
+    public void AnAdditiveEffectSurvivesAveragingOverSubsetSizes(double change)
+    {
+        var model = new TestRegressor(4, x => x[0]);
+        var reference = Tensor.Create<double>([0, 0, 0, 0], [1, 4]);
+        var rows = Tensor.Create<double>([change, 1, 1, 1], [1, 4]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal<double>([change, 0, 0, 0], result.GetValues(0));
+    }
+
+    [Fact]
     public void AProductSharesTheChangeEquallyAmongInputsThatEnterTogether()
     {
         var model = new TestRegressor(3, x => x[0] * x[1] * x[2]);

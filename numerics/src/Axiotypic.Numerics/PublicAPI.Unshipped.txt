@@ -505,6 +505,32 @@ Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(int count, Axiotypi
 Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Numerics.Tensors.TensorSpan<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
 Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
 Axiotypic.Numerics.Distributions.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Conditional(int subtotal, System.ReadOnlySpan<int> categories) -> Axiotypic.Numerics.Distributions.MultinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Covariance(int first, int second) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.LogProbability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Marginal(int category) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Marginal(System.ReadOnlySpan<int> categories) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Mean(int category) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.MultinomialDistribution(int trials, System.ReadOnlySpan<double> probabilities) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Probability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int[]!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Trials.get -> int
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.CategoryCount.get -> int
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Covariance(int first, int second) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Groups.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Distributions.MultinomialDistribution!>!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.GroupStarts.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.LogProbability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Marginal(int category) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Mean(int category) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Probability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.ProductMultinomialDistribution(params Axiotypic.Numerics.Distributions.MultinomialDistribution![]! groups) -> void
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int[]!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.SampleByGroup(ulong seed, long run = 0, long firstJob = 0) -> int[]!
 Axiotypic.Numerics.DuplicateRetention
 Axiotypic.Numerics.DuplicateRetention.First = 0 -> Axiotypic.Numerics.DuplicateRetention
 Axiotypic.Numerics.DuplicateRetention.Last = 1 -> Axiotypic.Numerics.DuplicateRetention
@@ -696,6 +722,7 @@ Axiotypic.Numerics.Missing.Propagate = 0 -> Axiotypic.Numerics.Missing
 Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.First = 0 -> Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.Last = 1 -> Axiotypic.Numerics.MissingPlacement
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsMultinomial = 514 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyDataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.ReadOnlySeries.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.RandomNumbers.IRandomSource
@@ -772,6 +799,7 @@ Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.NormalReference = 1 -> Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.SheatherJones = 2 -> Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.Silverman = 0 -> Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.CountMoments
 Axiotypic.Numerics.Statistics.DensityCurve
 Axiotypic.Numerics.Statistics.DensityCurve.Bandwidth.get -> double
 Axiotypic.Numerics.Statistics.DensityCurve.Heights.get -> System.ReadOnlyMemory<double>
@@ -796,6 +824,7 @@ Axiotypic.Numerics.Statistics.KernelDensityOptions.Rule.get -> Axiotypic.Numeric
 Axiotypic.Numerics.Statistics.KernelDensityOptions.Rule.init -> void
 Axiotypic.Numerics.Statistics.KernelDensityOptions.Upper.get -> double
 Axiotypic.Numerics.Statistics.KernelDensityOptions.Upper.init -> void
+Axiotypic.Numerics.Statistics.ProportionInterval
 Axiotypic.Numerics.Statistics.RankBand
 Axiotypic.Numerics.Statistics.RankBand.Compare(System.ReadOnlySpan<double> values, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> Axiotypic.Numerics.Statistics.RankCurves!
 Axiotypic.Numerics.Statistics.RankBand.Level.get -> double
@@ -892,6 +921,7 @@ static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.I
 static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<int> indices) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnExpression! expression) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.IReadOnlySeries<T>! column) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Distributions.MultinomialDistribution.FromWeights(int trials, System.ReadOnlySpan<double> weights) -> Axiotypic.Numerics.Distributions.MultinomialDistribution!
 static Axiotypic.Numerics.FrameColumnExtensions.Ascending(this Axiotypic.Numerics.ColumnRef! column, Axiotypic.Numerics.MissingPlacement missing) -> Axiotypic.Numerics.RowSort!
 static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T, TResult>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<TResult>! destination) -> Axiotypic.Numerics.ColumnExpression!
 static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! destination) -> Axiotypic.Numerics.ColumnExpression!
@@ -1047,6 +1077,10 @@ static Axiotypic.Numerics.Statistics.ContingencyTableStatistics.PolychoricCorrel
 static Axiotypic.Numerics.Statistics.ContingencyTableStatistics.PolychoricCorrelation<T>(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> observed) -> double
 static Axiotypic.Numerics.Statistics.ContingencyTableStatistics.TetrachoricCorrelation<T>(Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T> observed) -> double
 static Axiotypic.Numerics.Statistics.ContingencyTableStatistics.TetrachoricCorrelation<T>(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> observed) -> double
+static Axiotypic.Numerics.Statistics.CountMoments.DirichletMultinomialCovariance(int trials, System.ReadOnlySpan<double> concentrations, int first, int second) -> double
+static Axiotypic.Numerics.Statistics.CountMoments.MixedBinomial(int trials, double probabilityMean, double probabilityVariance) -> (double Mean, double Variance)
+static Axiotypic.Numerics.Statistics.CountMoments.MixedPoisson(double rateMean, double rateVariance) -> (double Mean, double Variance)
+static Axiotypic.Numerics.Statistics.CountMoments.PoissonDispersion(System.ReadOnlySpan<int> counts) -> (double Index, Axiotypic.Numerics.Statistics.ChiSquaredTestResult Test)
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(Axiotypic.Numerics.IReadOnlySeries<T>! sample, Axiotypic.Numerics.IReadOnlySeries<double>! weights) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
 static Axiotypic.Numerics.Statistics.EmpiricalDistribution.Create<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> sample) -> Axiotypic.Numerics.Statistics.EmpiricalDistribution!
@@ -1079,6 +1113,9 @@ static Axiotypic.Numerics.Statistics.PermutationTest.TwoSample<T>(System.Numeric
 static Axiotypic.Numerics.Statistics.PermutationTest.TwoSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, Axiotypic.Numerics.Statistics.AlternativeHypothesis alternative = Axiotypic.Numerics.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Numerics.Statistics.PermutationTestResult
 static Axiotypic.Numerics.Statistics.PermutationTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, Axiotypic.Numerics.Statistics.ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism, Axiotypic.Numerics.Statistics.AlternativeHypothesis alternative = Axiotypic.Numerics.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Statistics.PermutationTestResult
 static Axiotypic.Numerics.Statistics.PermutationTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, System.Func<System.ReadOnlySpan<T>, System.ReadOnlySpan<T>, double>! statistic, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, Axiotypic.Numerics.Statistics.AlternativeHypothesis alternative = Axiotypic.Numerics.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Numerics.Statistics.PermutationTestResult
+static Axiotypic.Numerics.Statistics.ProportionInterval.Logit(int successes, int trials, double level = 0.95) -> (double Lower, double Upper)
+static Axiotypic.Numerics.Statistics.ProportionInterval.Wald(int successes, int trials, double level = 0.95) -> (double Lower, double Upper)
+static Axiotypic.Numerics.Statistics.ProportionInterval.Wilson(int successes, int trials, double level = 0.95) -> (double Lower, double Upper)
 static Axiotypic.Numerics.Statistics.RankBand.Create(int sampleCount, int sampleSize, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, double level = 0.95, int? pointCount = null, int iterations = 10000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Statistics.RankBand!
 static Axiotypic.Numerics.Statistics.ResamplingSnapshot.operator !=(Axiotypic.Numerics.Statistics.ResamplingSnapshot left, Axiotypic.Numerics.Statistics.ResamplingSnapshot right) -> bool
 static Axiotypic.Numerics.Statistics.ResamplingSnapshot.operator ==(Axiotypic.Numerics.Statistics.ResamplingSnapshot left, Axiotypic.Numerics.Statistics.ResamplingSnapshot right) -> bool

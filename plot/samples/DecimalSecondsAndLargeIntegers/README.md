@@ -17,5 +17,5 @@ dotnet run --file plot/samples/DecimalSecondsAndLargeIntegers/DecimalSecondsAndL
 dotnet fsi plot/samples/DecimalSecondsAndLargeIntegers/DecimalSecondsAndLargeIntegers.fsx
 ```
 
-Both commands write `artifacts/plots/DecimalSecondsAndLargeIntegers.svg` and print its path.
-Open the file in a browser. To choose another directory, pass its path after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/DecimalSecondsAndLargeIntegers.svg` and print its description and path. Open the
+file in a browser. To choose another directory, pass its path after `--` in C# or after the script name in F#.

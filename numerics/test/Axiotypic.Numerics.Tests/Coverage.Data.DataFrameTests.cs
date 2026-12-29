@@ -37,8 +37,9 @@ public class CoverageDataDataFrameTests
     [Fact]
     public void Constructor_WithNullColumns_ThrowsArgumentNullException()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => new DataFrame((ListCollection<Series>)null!));
-        _ = Assert.Throws<ArgumentNullException>(() => new DataFrame(null!, "name"));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => new DataFrame((ListCollection<Series>)null!));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => new DataFrame(null!, "name"));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => new DataFrame([null!]));
         _ = Assert.Throws<ArgumentNullException>(() => DataFrame.Create((ListCollection<Series>)null!));
     }
 
@@ -117,7 +118,7 @@ public class CoverageDataDataFrameTests
     {
         var a = Series.Create([1, 2], "a");
 
-        _ = Assert.Throws<ArgumentNullException>(() => DataFrame.Create(a, null!));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => DataFrame.Create(a, null!));
         _ = Assert.Throws<NumericsArgumentException>(() => DataFrame.Create(a, Series.Create([1, 2, 3])));
     }
 

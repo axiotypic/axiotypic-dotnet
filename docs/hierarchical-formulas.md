@@ -1,7 +1,7 @@
 # Hierarchical formulas in C# and F#
 
-**Available from source.** See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
-and [F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
+See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) and
+[F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
 
 Use `Varying(terms, group, covariance)` in the [formula API](statistical-modelling.md#composing-a-model-with-operators)
 in `Axiotypic.Modeling`. Use `terms | group` as optional C# syntax for the default covariance. The formula

@@ -7,6 +7,7 @@
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Categorical.Tests" />
     <ProjectReference Include="../Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />

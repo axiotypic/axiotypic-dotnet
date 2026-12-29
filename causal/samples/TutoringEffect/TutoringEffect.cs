@@ -5,15 +5,15 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Regression;
+using Axiotypic.Content;
 
 var result = TutoringStudy.Compare().FitGlm();
 result.Fit.GetFitOrThrow();
 
-foreach (var row in result.Summary)
-{
-    Console.WriteLine(FormattableString.Invariant($"{row.Measure} {row.Value:F2}"));
-}
-
-var difference = result.Summary[2];
-Console.WriteLine(FormattableString.Invariant($"Standard error {result.StandardError:F7}"));
-Console.WriteLine(FormattableString.Invariant($"95% confidence interval [{difference.Lower:F7}, {difference.Upper:F7}]"));
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(result.Summary,
+    new("Measure", row => row.Measure),
+    new("Estimate", row => row.Value),
+    new("Lower 95%", row => row.Lower),
+    new("Upper 95%", row => row.Upper));
+page.WriteLine($"The standard error of the difference is {result.StandardError:F4}.");

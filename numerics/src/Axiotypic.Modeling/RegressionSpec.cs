@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
@@ -46,17 +47,17 @@ public sealed class RegressionSpec
         if (counts?.TrialsName is { } trials &&
             (offset?.Name == trials || design.Schema.Inputs.Any(input => input.Name == trials)))
         {
-            throw new ArgumentException($"Duplicate input '{trials}'.", nameof(response));
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(trials)}'.", nameof(response));
         }
 
         if (design.Schema.Inputs.Any(input => input.Name == response.Name))
         {
-            throw new ArgumentException($"Duplicate input '{response.Name}'.", nameof(response));
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(response.Name)}'.", nameof(response));
         }
 
         if (offset is not null && (offset.Name == response.Name || design.Schema.Inputs.Any(input => input.Name == offset.Name)))
         {
-            throw new ArgumentException($"Duplicate input '{offset.Name}'.", nameof(offset));
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(offset.Name)}'.", nameof(offset));
         }
 
         CheckOffsetLength(design, offset);
@@ -73,12 +74,12 @@ public sealed class RegressionSpec
             var name = block.Uses(response.Name) ? response.Name : counts?.TrialsName;
             if (name is not null && block.Uses(name))
             {
-                throw new ArgumentException($"Duplicate input '{name}'.", nameof(response));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(name)}'.", nameof(response));
             }
 
             if (offset is not null && block.Uses(offset.Name))
             {
-                throw new ArgumentException($"Duplicate input '{offset.Name}'.", nameof(offset));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(offset.Name)}'.", nameof(offset));
             }
         }
 

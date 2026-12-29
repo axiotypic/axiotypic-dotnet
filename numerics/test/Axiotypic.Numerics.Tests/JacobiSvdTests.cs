@@ -148,21 +148,90 @@ public sealed class JacobiSvdTests
 
         (a[last * count], a[last * count + 1]) = (1, -length);
         SetIdentity(a, count, firstRow: last + 1);
+        // The tolerance of the convergence test, √4096 ε, and the same again for the error of the sums.
         var left = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, count])).GetU();
-        for (var j = 0; j < count; j++)
-        {
-            for (var k = 0; k < j; k++)
-            {
-                var product = new ExactProductSum();
-                for (var i = 0; i < rows; i++)
-                {
-                    product.AddProduct(left[i, j], left[i, k]);
-                }
+        AssertOrthogonal(left, 2 * 64 * Math.ScaleB(1, -52));
+    }
 
-                // The tolerance of the convergence test, √4096 ε, and the same again for the error of the sums.
-                Assert.Equal(0, product.GetSum(), 2 * 64 * Math.ScaleB(1, -52));
-            }
+    // An intercept and an indicator for the members of one group, with a weight for the rows of each group. A plain sum
+    // of so many equal products has an error far above the limit of the convergence test. It changes the lengths too.
+    [Theory]
+    [InlineData(100_000, 26_000, 1, 1)]
+    [InlineData(300_000, 144_000, 1, 1)]
+    [InlineData(100_000, 47_000, 0.7, 0.3)]
+    [InlineData(100_000, 50_000, 0.7, 0.3)]
+    [InlineData(300_000, 156_000, 0.7, 0.3)]
+    public void TwoGroupsHaveTheSingularValuesOfTheirCounts(int rows, int members, double weight, double memberWeight)
+    {
+        var a = new double[2 * rows];
+        for (var i = 0; i < rows; i++)
+        {
+            a[2 * i] = i < members ? memberWeight : weight;
+            a[2 * i + 1] = i < members ? memberWeight : 0;
         }
+
+        // The products of the columns are [[b + c, b], [b, b]], with the sum of squares of each group in b and c.
+        var b = members * memberWeight * memberWeight;
+        var c = (rows - members) * weight * weight;
+        var largest = (2 * b + c + Math.Sqrt(c * c + 4 * b * b)) / 2;
+        var values = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, 2])).SingularValues;
+        Assert.Equal(1, values[0] / Math.Sqrt(largest), 1e-14);
+        Assert.Equal(1, values[1] / Math.Sqrt(b * c / largest), 1e-14);
+    }
+
+    // Vectors of 128 bits, as on Arm64, add only two entries at a time. Then a few equal rows are enough for that error.
+    [Fact]
+    public void TenEqualRowsHaveTheSingularValuesOfTheirCounts()
+    {
+        double[] a = [1, 0, 0, 1, 1, 0, .. Enumerable.Repeat(1.0, 30)];
+
+        // The products of the columns are [[12, 11, 10], [11, 11, 10], [10, 10, 10]]. Its trace is 33, its principal
+        // minors of two rows add to 41, and its determinant is 10.
+        var values = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [12, 3])).SingularValues;
+        var (x, y, z) = (values[0] * values[0], values[1] * values[1], values[2] * values[2]);
+        Assert.Equal(33, x + y + z, 1e-13);
+        Assert.Equal(41, x * y + x * z + y * z, 1e-13);
+        Assert.Equal(10, x * y * z, 1e-13);
+    }
+
+    // An intercept and an indicator for each group, with or without the first one. With all of them the columns are
+    // dependent. The third design starts with rotations in blocks, and sweeps finish the work.
+    [Theory]
+    [InlineData(new[] { 2000, 2000, 3000, 3000 }, new[] { 0.5, 0.5, 0.6, 0.1 }, false)]
+    [InlineData(new[] { 2000, 3000, 3000, 2000 }, new[] { 0.8, 0.4, 0.7, 0.5 }, true)]
+    [InlineData(new[] { 2000, 1000, 2000, 3000, 3000, 2000, 7000 }, new[] { 0.8, 0.2, 0.7, 0.4, 0.4, 0.1, 0.6 }, true)]
+    public void GroupsOfEqualRowsHaveOrthogonalVectors(int[] counts, double[] weights, bool everyIndicator)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        ArgumentNullException.ThrowIfNull(weights);
+        var rows = counts.Sum();
+        var groups = counts.Length;
+        var columns = everyIndicator ? groups + 1 : groups;
+        var a = new double[rows * columns];
+        var first = 0;
+        for (var g = 0; g < groups; g++)
+        {
+            var indicator = everyIndicator ? g + 1 : g;
+            for (var i = first; i < first + counts[g]; i++)
+            {
+                a[i * columns] = weights[g];
+                a[i * columns + indicator] = weights[g];
+            }
+
+            first += counts[g];
+        }
+
+        // For the sums of squares s of the groups, the squares of the nonzero singular values are the eigenvalues of
+        // √s (M Mᵀ) √s. M Mᵀ has determinant 1, or is I + 1 1ᵀ if the columns are dependent.
+        var squares = counts.Zip(weights, (count, weight) => count * weight * weight).ToArray();
+        var product = squares.Aggregate(everyIndicator ? groups + 1.0 : 1, (value, square) => value * square);
+        var sum = 2 * squares.Sum() - (everyIndicator ? 0 : squares[0]);
+        var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(a, [rows, columns]));
+        var values = svd.SingularValues[..groups].ToArray();
+        Assert.Equal(groups, svd.Rank);
+        Assert.Equal(1, values.Aggregate(1.0, (value, sigma) => value * sigma * sigma) / product, 1e-13);
+        Assert.Equal(1, values.Sum(sigma => sigma * sigma) / sum, 1e-13);
+        AssertOrthogonal(svd.GetU(), Math.Sqrt(rows) * Math.ScaleB(1, -52));
     }
 
     // The last block of rows can hold a single row, or two.
@@ -205,6 +274,23 @@ public sealed class JacobiSvdTests
         Assert.InRange((long)rows * count, 0, Array.MaxLength);
         Assert.Equal(expected, 3L * count * count <= Array.MaxLength);
         Assert.Equal(expected, JacobiSvd.IsFasterInBlocks(rows, count));
+    }
+
+    private static void AssertOrthogonal(NumericMatrix<double> left, double tolerance)
+    {
+        for (var j = 0; j < left.ColumnCount; j++)
+        {
+            for (var k = 0; k < j; k++)
+            {
+                var product = new ExactProductSum();
+                for (var i = 0; i < left.RowCount; i++)
+                {
+                    product.AddProduct(left[i, j], left[i, k]);
+                }
+
+                Assert.Equal(0, product.GetSum(), tolerance);
+            }
+        }
     }
 
     // Sets the columns after the first two to those of an identity matrix that starts at a row.

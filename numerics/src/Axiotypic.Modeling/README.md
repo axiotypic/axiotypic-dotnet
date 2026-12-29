@@ -381,7 +381,9 @@ in its range even if no row has both values together. A method can also refuse a
 with no rows in group C can still compare A with B, but `FitBinomial` needs every coefficient.
 
 **Large numbers.** Give a number a center if it is very large next to its steps, such as a time in Unix seconds. Without
-one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer.
+one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer. A center
+does not help if one number is a fixed multiple of another in every row, and a profile departs from that by very little,
+such as by 1 where the numbers reach 2e13. The check can then accept an estimand that the rows do not determine.
 
 **Privacy.** A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an
 unknown category, and not the key or the category. It can still quote a group that the plan or the grid names, or a number
@@ -455,7 +457,10 @@ using (var file = File.Create("original.run"))
 ```
 
 `WaldLogit` in that package [does the same in one call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
-It reads the settings from the plan, and it also records a study that has no fit.
+It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in Axiotypic.Bayesian
+[samples the second method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md).
+Add that method with `BayesianLogit.Plan`, because `BayesianLogit.Run` refuses a plan that leaves out a setting. The one
+above leaves out several to keep the example short.
 
 Another program can read the answers without the data.
 

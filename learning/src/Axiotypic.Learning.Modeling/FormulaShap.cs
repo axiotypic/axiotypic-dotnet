@@ -61,7 +61,7 @@ public static class FormulaShap
         var baseValues = new double[n];
         var predictions = new double[n];
         var means = new double[subsets];
-        var weights = ExactContributions.Weights(inputs);
+        var effects = new ExactContributions(inputs);
         long evaluations = 0;
         long batches = 0;
 
@@ -79,7 +79,7 @@ public static class FormulaShap
 
             baseValues[query] = means[0];
             predictions[query] = means[^1];
-            ExactContributions.Calculate(means, weights, values.AsSpan(query * inputs, inputs), query, cancellationToken);
+            effects.Calculate(means, values.AsSpan(query * inputs, inputs), query, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -109,7 +109,8 @@ public static class FormulaShap
 
         // Include mixed inputs, the schema's numeric inputs and design, scores and two copies of any offset.
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
-        var bytes = sizeof(double) * (cells + 2L * n + subsets + inputs) + 3L * IntPtr.Size * inputs + (Int128)batch * rowBytes;
+        var bytes = sizeof(double) * (cells + 2L * n + subsets) + ExactContributions.Bytes(inputs) +
+            3L * IntPtr.Size * inputs + (Int128)batch * rowBytes;
         if (bytes > limits.MaxBytes)
         {
             throw new NotSupportedException($"Need {bytes} bytes of array data. The limit is {limits.MaxBytes}.");

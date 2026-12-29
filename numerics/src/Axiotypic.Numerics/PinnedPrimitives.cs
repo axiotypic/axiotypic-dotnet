@@ -546,6 +546,16 @@ internal static class PinnedPrimitives
         }
     }
 
+    /// <summary>Writes x | y, for the bits of the values.</summary>
+    public static void BitwiseOr<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : IBitwiseOperators<T, T, T>
+    {
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.BitwiseOr(x, y, destination);
+        }
+    }
+
     /// <summary>Returns the sum of the products of each pair.</summary>
     public static T Dot<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>, IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>

@@ -1,4 +1,13 @@
 #nullable enable
+Axiotypic.Bayesian.BayesianLogit
+Axiotypic.Bayesian.BayesianLogitResult
+Axiotypic.Bayesian.BayesianLogitResult.Check.get -> Axiotypic.Bayesian.SamplingCheck?
+Axiotypic.Bayesian.BayesianLogitResult.Outcome.get -> Axiotypic.Modeling.Plans.MethodOutcome!
+Axiotypic.Bayesian.BayesianLogitResult.Posterior.get -> Axiotypic.Bayesian.Posterior?
+Axiotypic.Bayesian.BayesianLogitResult.Sampling.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
+Axiotypic.Bayesian.CoefficientPrior
+Axiotypic.Bayesian.CoefficientPrior.Mean.get -> double
+Axiotypic.Bayesian.CoefficientPrior.StandardDeviation.get -> double
 Axiotypic.Bayesian.CompiledModel.EstimateEvidence(int draws, ulong seed, string! transformation, double minimumEffectiveSampleSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ModelEvidence!
 Axiotypic.Bayesian.EvidenceBatch
 Axiotypic.Bayesian.EvidenceBatch.LogIncrement.get -> double
@@ -33,6 +42,26 @@ Axiotypic.Bayesian.MonteCarloPrecision.Estimate.get -> double
 Axiotypic.Bayesian.MonteCarloPrecision.Failure.get -> Axiotypic.Bayesian.PrecisionFailure?
 Axiotypic.Bayesian.MonteCarloPrecision.MeetsTolerance(double tolerance) -> bool
 Axiotypic.Bayesian.MonteCarloPrecision.MonteCarloStandardError.get -> double
+Axiotypic.Bayesian.NutsRecipe
+Axiotypic.Bayesian.NutsRecipe.AdaptMass.get -> bool
+Axiotypic.Bayesian.NutsRecipe.AdaptMass.init -> void
+Axiotypic.Bayesian.NutsRecipe.Chains.get -> int
+Axiotypic.Bayesian.NutsRecipe.Chains.init -> void
+Axiotypic.Bayesian.NutsRecipe.Checks.get -> Axiotypic.Bayesian.SamplingCheckOptions!
+Axiotypic.Bayesian.NutsRecipe.Checks.init -> void
+Axiotypic.Bayesian.NutsRecipe.Draws.get -> int
+Axiotypic.Bayesian.NutsRecipe.Draws.init -> void
+Axiotypic.Bayesian.NutsRecipe.InitialStepSize.get -> double?
+Axiotypic.Bayesian.NutsRecipe.InitialStepSize.init -> void
+Axiotypic.Bayesian.NutsRecipe.MaxDepth.get -> int
+Axiotypic.Bayesian.NutsRecipe.MaxDepth.init -> void
+Axiotypic.Bayesian.NutsRecipe.MaxEnergyIncrease.get -> double
+Axiotypic.Bayesian.NutsRecipe.MaxEnergyIncrease.init -> void
+Axiotypic.Bayesian.NutsRecipe.NutsRecipe() -> void
+Axiotypic.Bayesian.NutsRecipe.TargetAcceptance.get -> double
+Axiotypic.Bayesian.NutsRecipe.TargetAcceptance.init -> void
+Axiotypic.Bayesian.NutsRecipe.Warmup.get -> int
+Axiotypic.Bayesian.NutsRecipe.Warmup.init -> void
 Axiotypic.Bayesian.PrecisionFailure
 Axiotypic.Bayesian.PrecisionFailure.InsufficientDraws = 2 -> Axiotypic.Bayesian.PrecisionFailure
 Axiotypic.Bayesian.PrecisionFailure.InsufficientEvents = 3 -> Axiotypic.Bayesian.PrecisionFailure
@@ -94,8 +123,12 @@ Axiotypic.Bayesian.Sampling.SamplingStatus.Completed = 2 -> Axiotypic.Bayesian.S
 Axiotypic.Bayesian.Sampling.SamplingStatus.Failed = 4 -> Axiotypic.Bayesian.Sampling.SamplingStatus
 Axiotypic.Bayesian.Sampling.SamplingStatus.Running = 1 -> Axiotypic.Bayesian.Sampling.SamplingStatus
 Axiotypic.Bayesian.Sampling.SamplingStatus.Waiting = 0 -> Axiotypic.Bayesian.Sampling.SamplingStatus
+const Axiotypic.Bayesian.BayesianLogit.Kind = "nuts-logit" -> string!
 override Axiotypic.Bayesian.CalibrationReport.ToString() -> string!
 override Axiotypic.Bayesian.Sampling.ChainProgress.GetHashCode() -> int
+static Axiotypic.Bayesian.BayesianLogit.Plan(string! id, Axiotypic.Bayesian.CoefficientPrior! prior, Axiotypic.Bayesian.NutsRecipe! recipe, double level, params string![]! estimandIds) -> Axiotypic.Modeling.Plans.MethodSpec!
+static Axiotypic.Bayesian.BayesianLogit.Run(Axiotypic.Modeling.Plans.BoundAnalysis! bound, string! methodId, int maxDegreeOfParallelism = -1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.BayesianLogitResult!
+static Axiotypic.Bayesian.CoefficientPrior.IndependentNormal(double mean, double standardDeviation) -> Axiotypic.Bayesian.CoefficientPrior!
 static Axiotypic.Bayesian.LooPitExtensions.CheckCalibration(this System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>! values, int draws, System.ReadOnlySpan<double> uniforms) -> Axiotypic.Bayesian.CalibrationReport!
 static Axiotypic.Bayesian.LooPitExtensions.CheckCalibration(this System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>! values, int draws, System.ReadOnlySpan<double> uniforms, double level) -> Axiotypic.Bayesian.CalibrationReport!
 static Axiotypic.Bayesian.LooPitExtensions.CheckCalibration(this System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>! values, int draws, ulong seed) -> Axiotypic.Bayesian.CalibrationReport!
@@ -184,6 +217,9 @@ Axiotypic.Bayesian.ElementDraws.Variable.get -> Axiotypic.Bayesian.VariableDraws
 Axiotypic.Bayesian.DrawSet.Summary(Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.DrawSet.Summary() -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.DrawSet.Summary(double level) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.DrawSet.Summary(Axiotypic.Bayesian.SummaryOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.DrawSet.Summary(double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.DrawSet.Summary(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.SummaryExtensions
 Axiotypic.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Bayesian.SamplingCheckOptions? options = null) -> Axiotypic.Bayesian.SamplingCheck!
 Axiotypic.Bayesian.SamplingCheck
@@ -262,6 +298,9 @@ Axiotypic.Bayesian.SummaryTable.ToDataFrame() -> Axiotypic.Numerics.DataFrame!
 Axiotypic.Bayesian.VariableDraws.Summaries(Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.VariableDraws.Summaries() -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.VariableDraws.Summaries(double level) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.VariableDraws.Summaries(Axiotypic.Bayesian.SummaryOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.VariableDraws.Summaries(double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.VariableDraws.Summaries(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.SummaryTable!
 override Axiotypic.Bayesian.SummaryTable.ToString() -> string!
 static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
 static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities) -> Axiotypic.Bayesian.SummaryTable!

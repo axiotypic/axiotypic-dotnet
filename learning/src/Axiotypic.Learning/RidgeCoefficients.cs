@@ -103,6 +103,9 @@ internal sealed class RidgeCoefficients
         return new Snapshot(_coefficients, _fast is not null, _interceptResolved, latest._fractions, statistics);
     }
 
+    // A fast solution stores every nonzero slope as a normal double.
+    internal bool RequiresRefinement => _fast is null;
+
     internal double Intercept => _coefficients[0];
     internal ReadOnlySpan<double> Slopes => _coefficients.AsSpan(1);
 

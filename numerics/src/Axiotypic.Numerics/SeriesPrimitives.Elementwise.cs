@@ -29,7 +29,8 @@ namespace Axiotypic.Numerics;
 /// <c>Exp</c>, <c>Sin</c>, <c>Cos</c>, <c>Tan</c>, <c>Sigmoid</c> and <c>SoftMax</c> give the same bits at any memory
 /// address, on the same processor and runtime. The TensorPrimitives methods with these names can give different last bits
 /// at another address, and so from one run to the next. They choose a method for several neighboring elements at once, and
-/// the address decides which ones.
+/// the address decides which ones. The last bits of <c>Sin</c> and <c>Cos</c> can still change while a process runs,
+/// when .NET recompiles its own code.
 /// </para>
 /// </remarks>
 public static partial class SeriesPrimitives

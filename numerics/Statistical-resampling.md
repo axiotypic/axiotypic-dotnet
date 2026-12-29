@@ -304,8 +304,8 @@ simulations, for example `new Philox(seed: 292, stream: 37)`. A child index of z
 ## Choosing a budget
 
 For `B` bootstrap replicates of `n` observations, an interval stores `B` results in total and one sample of size `n`
-per worker. It takes `B` evaluations of the statistic in addition to the original estimate, then sorts the `B` replicate
-values. BCa adds up to `n` jackknife evaluations. A statistic such as the mean that scans the whole sample makes the
+per worker. It takes `B` evaluations of the statistic in addition to the original estimate, then finds the values on
+either side of each quantile. BCa adds up to `n` jackknife evaluations. A statistic that scans the whole sample makes the
 delete-one jackknife quadratic in `n`. With a generator, each subsequent omission changes one element of the scratch
 sample. With a seed, workers copy the retained observations for each omission.
 
@@ -314,10 +314,11 @@ tie that depends on the final range, up to one per assignment. Exact enumeration
 samples. For example, two groups of 15 have 155,117,520 possible assignments. A randomized test with 9,999 draws limits
 the work and has a minimum one-sided p-value of 0.0001.
 
-The interval calculation sorts its own buffer in place. It measures each quantile from the nearer end of the
-distribution so a small tail probability stays available. If interpolation or reflection nearly cancels, the calculation
-uses integer arithmetic before rounding the result to a double. Jackknife bias also uses integer storage for subnormal
-sums or when the running sum and its correction cannot retain every term. These cases can allocate.
+The interval calculation reorders its own buffer. It sorts fewer than 64 replicates and otherwise selects the neighbors
+of each limit. It measures each quantile from the nearer end of the distribution to preserve small tail probabilities.
+If interpolation or reflection nearly cancels, the calculation uses integer arithmetic before rounding the result to a
+double. Jackknife bias also uses integer storage for subnormal sums or when the running sum and its correction cannot
+retain every term. These cases can allocate.
 
 ## Verification
 

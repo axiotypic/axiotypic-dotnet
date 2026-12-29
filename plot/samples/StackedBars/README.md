@@ -16,5 +16,5 @@ dotnet run --file plot/samples/StackedBars/StackedBars.cs -c Release --
 dotnet fsi plot/samples/StackedBars/StackedBars.fsx
 ```
 
-Both commands write `artifacts/plots/StackedBars.svg` and print its path. Open the file in a browser.
+Both commands write `artifacts/plots/StackedBars.svg` and print its description and path. Open the file in a browser.
 To choose another directory, pass its path after `--` in C# or after the script name in F#.

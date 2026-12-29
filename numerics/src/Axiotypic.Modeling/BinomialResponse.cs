@@ -53,7 +53,10 @@ public sealed class BinomialResponse : Response
         {
             if (!MissingTrials[i] && Successes[i] > Trials[i])
             {
-                throw new ArgumentException($"Require 0 ≤ '{Name}' ≤ '{TrialsName ?? "trials"}' at row {i}.", parameter);
+                throw new ArgumentException(
+                    $"Require 0 ≤ '{MessageText.Describe(Name)}' ≤ " +
+                    $"'{MessageText.Describe(TrialsName ?? "trials")}' at row {i}.",
+                    parameter);
             }
         }
     }

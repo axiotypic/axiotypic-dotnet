@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 public static partial class DataFrameExtensions
@@ -17,7 +19,8 @@ public static partial class DataFrameExtensions
             columns[i] = Series.OperationsFor(series).Profile(series, i);
         }
 
-        return Array.AsReadOnly(columns);
+        // Array.AsReadOnly would expose the array through ICollection.SyncRoot.
+        return ImmutableCollectionsMarshal.AsImmutableArray(columns);
     }
 
     /// <summary>Copies rows with present values in every named column. Requires at least one column.</summary>
@@ -56,21 +59,14 @@ public static partial class DataFrameExtensions
             ranks[i] = Series.OperationsFor(series).KeyCodes(series, sort: true);
         }
 
+        // Sort by the last key first. Each pass is stable, so ties in an earlier key keep the order of the later ones.
         var positions = Enumerable.Range(0, index.RowCount).ToArray();
-        Array.Sort(positions, (a, b) =>
+        var sorted = new int[positions.Length];
+        for (int i = order.Length - 1; i >= 0; i--)
         {
-            for (int i = 0; i < order.Length; i++)
-            {
-                int comparison = order[i].Compare(ranks[i][a], ranks[i][b]);
-                if (comparison != 0)
-                {
-                    return comparison;
-                }
-            }
-
-            // Array.Sort need not be stable. Break a complete tie with the original position.
-            return a.CompareTo(b);
-        });
+            order[i].Sort(positions, ranks[i], sorted);
+            (positions, sorted) = (sorted, positions);
+        }
 
         return CopyRows(frame, index, positions);
     }
@@ -114,7 +110,8 @@ public static partial class DataFrameExtensions
             positions[i] = index.Require(key, "frame");
             if (!seen.Add(positions[i]))
             {
-                throw new ArgumentException($"Column '{key.Name}' was requested twice.", parameterName);
+                throw new ArgumentException(
+                    $"Column '{MessageText.Describe(key.Name)}' was requested twice.", parameterName);
             }
         }
 

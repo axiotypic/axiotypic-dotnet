@@ -203,10 +203,13 @@ internal sealed class ImportanceWeights
     }
 
     // The weighted empirical distribution is discrete. Zero-mass extremes do not define its endpoints.
-    internal static (double Lower, double Upper) Quantiles(double[] values, double[] sortedWeights, double lower, double upper)
+    internal static (double Lower, double Upper) Quantiles(double[] values, double[] sortedWeights, double lower,
+        double upper, SummaryCancellation cancellation = default)
     {
         // Both arrays are private copies. Keep each weight with its draw.
+        cancellation.Start(SummaryPhase.SortInterval);
         Array.Sort(values, sortedWeights);
+        cancellation.Start(SummaryPhase.ScanInterval);
         var mass = 0.0;
         var correction = 0.0;
         var left = double.NaN;

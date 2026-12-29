@@ -11,45 +11,44 @@ public sealed class TroubleshootingTests
     {
         var lines = await SampleProgram.OutputAsync("Troubleshooting.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("Troubleshooting.fsx"));
-        Assert.Equal("Start | centered | 70 | NonfiniteDensity | retained 0", lines[0]);
-        Assert.Contains("Fixed scale | first effect mean 0.02941", lines);
-        Assert.Contains("Laplace approximation | log scale mean -1.10309 | no transitions", lines);
+        Assert.Contains("Centered start with seed 70: NonfiniteDensity. Retained draws: 0.", lines);
+        Assert.Contains("First effect mean with fixed scale: 0.02941", lines);
+        Assert.Contains("Laplace approximation without transitions, log scale mean: -1.10309", lines);
 
-        var attempts = lines.Where(line => line.StartsWith("Attempt |", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["Attempt | centered pilot | 71 | warm-up 150 | draws 400",
-            "Attempt | noncentered pilot | 72 | warm-up 150 | draws 400",
-            "Attempt | noncentered reporting | 73 | warm-up 500 | draws 1500"], attempts);
+        var attempts = lines.Where(line => line.StartsWith("Attempt: ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["Attempt: centered pilot", "Attempt: noncentered pilot", "Attempt: noncentered reporting"], attempts);
+        var pilot = SampleTable.Section(lines, attempts[0]);
+        Assert.Contains(pilot, line => line.StartsWith("Warning: ", StringComparison.Ordinal));
+        CheckAttempt(pilot, "Seed 71, 150 warm-up steps and 400 draws per chain.");
+        CheckAttempt(SampleTable.Section(lines, attempts[1]), "Seed 72, 150 warm-up steps and 400 draws per chain.");
+        var report = SampleTable.Section(lines, attempts[2]);
+        CheckAttempt(report, "Seed 73, 500 warm-up steps and 1500 draws per chain.");
+        Assert.Contains("Retained divergences: 0", report);
+        Assert.Contains(report, line => line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal));
+        Assert.Contains("Tolerance 0.03 met.", report);
+        var error = SampleTable.Value(report, "Mean MCSE: ");
+        Assert.InRange(error, 0.00001, 0.03);
+        Assert.Equal(ReferenceMean(), SampleTable.Value(report, "First effect mean: "), (5 * error) + 0.00003);
+    }
 
-        foreach (var attempt in attempts)
+    private static void CheckAttempt(string[] section, string settings)
+    {
+        Assert.Contains(settings, section);
+        Assert.True(SampleTable.Value(section, "Warm-up divergences: ") >= 0);
+        var rows = new SampleTable(section, "Chain");
+        Assert.Equal(["0", "1", "2", "3"], rows.Labels);
+        foreach (var chain in rows.Labels)
         {
-            var table = lines.SkipWhile(line => line != attempt).Skip(1)
-                .TakeWhile(line => !line.StartsWith("Attempt |", StringComparison.Ordinal)).ToArray();
-            Assert.StartsWith("Warm-up | divergences ", table[0], StringComparison.Ordinal);
-            var rows = table.Where(line => line.StartsWith("Retained |", StringComparison.Ordinal))
-                .Select(line => line.Split('|', StringSplitOptions.TrimEntries)).ToArray();
-            Assert.Equal(["0", "1", "2", "3"], rows.Select(row => row[1]));
-            foreach (var row in rows)
+            Assert.Equal(5 + rows.Number(chain, "Effect"), rows.Number(chain, "Response"), 0.000011);
+            if (rows[chain, "Termination"] == "Divergence")
             {
-                Assert.Equal(5 + SampleEstimate.Number(row[3]), SampleEstimate.Number(row[4]), 0.000011);
-                if (row[5] == "Divergence")
-                {
-                    Assert.Contains($"Finding | Divergences | chain {row[1]}", table);
-                }
-                else
-                {
-                    Assert.Equal("0", row[2]);
-                }
+                Assert.Contains(section, line => line.StartsWith($"Warning: Chain {chain}: divergences ", StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.Equal("0", rows[chain, "Draw"]);
             }
         }
-
-        var report = lines.SkipWhile(line => line != attempts[2]).ToArray();
-        Assert.Equal("Sampling | passed | divergences 0", report[2]);
-        var effect = Assert.Single(report, line => line.StartsWith("First effect |", StringComparison.Ordinal))
-            .Split('|', StringSplitOptions.TrimEntries);
-        Assert.Equal("tolerance 0.03 met", effect[3]);
-        var error = SampleEstimate.Number(effect[2].Split(' ')[^1]);
-        Assert.InRange(error, 0.00001, 0.03);
-        Assert.Equal(ReferenceMean(), SampleEstimate.Number(effect[1]), (5 * error) + 0.00003);
     }
 
     // Integrate over the log scale after marginalizing all four effects. The conditional mean for

@@ -22,7 +22,8 @@ public class CoverageDataDataFrameCollectionTests
     public void Constructor_RejectsNullAndANullFrame()
     {
         _ = Assert.Throws<ArgumentNullException>(() => new DataFrameCollection((ListCollection<DataFrame>)null!));
-        _ = Assert.Throws<ArgumentNullException>(() => new DataFrameCollection([new DataFrame("a"), null!], "set"));
+        _ = Assert.Throws<ArgumentNullException>(
+            "dataFrames", () => new DataFrameCollection([new DataFrame("a"), null!], "set"));
     }
 
     [Fact]
