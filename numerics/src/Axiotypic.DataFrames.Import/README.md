@@ -162,6 +162,11 @@ The importer passes the token to asynchronous reads and checks it before request
   the reader must supply the converter's input type. If binding fails, the importer leaves the first row unread so the
   caller can correct the schema and retry. For decimals the importer keeps the value the provider supplies. It cannot
   recover digits the provider already rounded. See [exact decimal input][decimals].
+- Each present value must also have the type that the reader reported for its column. SQLite stores a type with each
+  value, so a `real` column can hold text, and its driver reads that text as 0. The importer rejects such a value with
+  the reason `WrongType`. It also rejects a whole number in a `numeric` column that started with a fraction, because
+  SQLite stores the two as different types. To avoid mixed types, create the table as `strict` and use `real`. A cast in
+  the query, such as `cast(fee as real)`, also gives one type, but SQLite then turns text that is not a number into 0.
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
   `WithCategories` copies a read-only category set. It retains unused levels and rejects unknown present values.
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or

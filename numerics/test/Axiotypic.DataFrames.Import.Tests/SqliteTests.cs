@@ -13,8 +13,7 @@ namespace Axiotypic.DataFrames.Import;
 // amounts as text.
 public sealed class SqliteTests
 {
-    // A strict table refuses a value of the wrong type. An ordinary table can hold text in a real column, and the driver
-    // then reads it as 0.
+    // A strict table refuses a value of the wrong type. An ordinary table keeps it, as a test below shows.
     private const string CreateVisits = """
         create table visits (id integer primary key, "case" text not null, site text, hours real, cost text) strict;
         insert into visits ("case", site, hours, cost) values
@@ -116,6 +115,51 @@ public sealed class SqliteTests
         Assert.Equal([1, 2, 4, 5], result.Frame.Column(id));
         Assert.Equal([0, 1, 3, 4], result.SourceIndices);
         Assert.Equal(FrameImportReason.OutOfRange, Assert.Single(result.Issues).Reason);
+    }
+
+    [Fact]
+    public async Task AnOrdinaryTableCanMixTypesAndTheReportFindsEachValueThatDiffers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(ct);
+
+        // Without the check, the driver reads 'oops' as 0 hours and 2.5 sessions as 2. It reads the fee of 3 correctly,
+        // but SQLite stored that one as a whole number, so the importer rejects it too.
+        Execute(connection, """
+            create table mixed (id integer primary key, hours real, sessions integer, fee numeric);
+            insert into mixed (hours, sessions, fee) values
+                (2, 3, 12.5), ('oops', 4, 7.25), (null, 2.5, 0.5), (0, null, 3), (1.5, 1, null);
+            """);
+        var sessions = Col.Named<long>("sessions");
+        var amount = Col.Named<double>("fee");
+        var schema = FrameSchema.Create(s_hours.NullAs(double.NaN), sessions.NullAs(-1), amount.NullAs(double.NaN));
+        using var command = connection.CreateCommand();
+        command.CommandText = "select hours, sessions, fee from mixed order by id";
+        using (var reader = await command.ExecuteReaderAsync(ct))
+        {
+            AssertReport(reader.ReadWithReport(schema));
+        }
+
+        using (var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, ct))
+        {
+            AssertReport(await reader.ReadWithReportAsync(schema, ct));
+        }
+
+        using var strict = await command.ExecuteReaderAsync(ct);
+        var error = Assert.Throws<FrameImportException>(() => strict.ReadFrame(schema));
+        Assert.Equal((1, "hours"), (error.Issue.RecordIndex, error.Issue.Column));
+
+        void AssertReport(FrameImportResult result)
+        {
+            Assert.Equal([(1, "hours"), (2, "sessions"), (3, "fee")],
+                result.Issues.Select(issue => (issue.RecordIndex, issue.Column)));
+            Assert.All(result.Issues, issue => Assert.Equal(FrameImportReason.WrongType, issue.Reason));
+            Assert.Equal([0, 4], result.SourceIndices);
+            Assert.Equal([2, 1.5], result.Frame.Column(s_hours));
+            Assert.Equal([3L, 1L], result.Frame.Column(sessions));
+            Assert.Equal([12.5, double.NaN], result.Frame.Column(amount));
+        }
     }
 
     [Fact]

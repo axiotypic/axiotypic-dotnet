@@ -195,6 +195,67 @@ public sealed class ReaderTests
     }
 
     [Fact]
+    public async Task AValueOfAnotherTypeRejectsItsFieldAndIsNeverReadOrConverted()
+    {
+        var token = TestContext.Current.CancellationToken;
+        int gets = 0;
+        int conversions = 0;
+        var n = Col.Named<double>("n");
+        var note = Col.Named<string>("note");
+        var fee = Col.Named<NaValue<decimal>>("fee");
+        var schema = FrameSchema.Create(
+            n.NullAs(double.NaN).ConvertFrom<double>(value => { conversions++; return value; }), note, fee);
+        using var reader = Mixed(null);
+        AssertReport(reader.ReadWithReport(schema));
+        using var later = Mixed(token);
+        AssertReport(await later.ReadWithReportAsync(schema, token));
+
+        SequentialReader Mixed(CancellationToken? expected) => new(
+            [("n", typeof(double)), ("note", typeof(string)), ("fee", typeof(decimal))],
+            [1.5, "a", 2m],
+            [3L, "b", 4.5],
+            ["oops", null, null],
+            [null, "c", null],
+            [2.0, "d", 5m])
+        { ExpectedToken = expected, OnValue = () => gets++ };
+
+        void AssertReport(FrameImportResult result)
+        {
+            Assert.Equal([0, 3, 4], result.SourceIndices);
+            Assert.Equal(
+                [(1, "n", FrameImportReason.WrongType), (1, "fee", FrameImportReason.WrongType),
+                    (2, "n", FrameImportReason.WrongType), (2, "note", FrameImportReason.Missing)],
+                result.Issues.Select(issue => (issue.RecordIndex, issue.Column, issue.Reason)));
+            Assert.Equal(3, result.CountsByReason[FrameImportReason.WrongType]);
+            Assert.Equal([1.5, double.NaN, 2.0], result.Frame.Column(n));
+            Assert.Equal<NaValue<decimal>>([2m, NaValue<decimal>.Na, 5m], result.Frame.Column(fee).ToArray());
+            Assert.Equal(2, conversions);
+            Assert.Equal(8, gets);
+            conversions = gets = 0;
+        }
+    }
+
+    [Fact]
+    public async Task AStrictReadAndABatchStopAtAValueOfAnotherTypeWithoutShowingIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<double>("n"));
+        using var reader = new SequentialReader([("n", typeof(double))], [1.0], ["sensitive"]);
+        var error = Assert.Throws<FrameImportException>(() => reader.ReadFrame(schema));
+        Assert.Equal((1, FrameImportReason.WrongType), (error.Issue.RecordIndex, error.Issue.Reason));
+        Assert.Contains("WrongType", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("sensitive", error.Message, StringComparison.Ordinal);
+        Assert.False(reader.IsClosed);
+
+        using var later = new SequentialReader([("n", typeof(double))], [1.0], ["sensitive"]) { ExpectedToken = token };
+        await using var batches = later.ReadBatchesAsync(schema, 1, token).GetAsyncEnumerator(token);
+        Assert.True(await batches.MoveNextAsync());
+        Assert.Equal([1.0], batches.Current.Column<double>("n"));
+        var stopped = await Assert.ThrowsAsync<FrameImportException>(() => batches.MoveNextAsync().AsTask());
+        Assert.Equal((1, FrameImportReason.WrongType), (stopped.Issue.RecordIndex, stopped.Issue.Reason));
+    }
+
+    [Fact]
     public void AColumnNameCannotAddLinesOrLongTextToAMessage()
     {
         string name = "id\r\nadmin logged in\u202e" + new string('x', 100_000);
