@@ -189,6 +189,8 @@ public sealed class ElementOrderTests
 
         var second = model.Parameter("second", new HalfNormal(1), reversed);
         Assert.Throws<ArgumentException>("distribution", () => model.Observe("y", new Normal(named, second), [1d, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () =>
+            model.Outcome("events", new NegativeBinomial(1 - share, second), 3));
 
         // The same order fits, Gather removes the names, and the expression that was passed never had any.
         model.Parameter("same", new Normal(named, 1), site);

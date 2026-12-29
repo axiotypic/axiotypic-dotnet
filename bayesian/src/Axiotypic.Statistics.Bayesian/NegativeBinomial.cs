@@ -18,7 +18,14 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class NegativeBinomial : CountDistribution
 {
+    private readonly Expr? _log;
+
     /// <summary>Specifies the mean and precision, each common to all rows or one per row.</summary>
+    /// <remarks>
+    /// As with <see cref="Poisson"/>, the likelihood and predictions use the argument of <see cref="Functions.Exp"/>,
+    /// an inverse logit or one minus an inverse logit, even through <see cref="Functions.Gather"/>.
+    /// Other calculations on the result use the rounded mean.
+    /// </remarks>
     /// <param name="mean">The expected count, zero or more.</param>
     /// <param name="precision">The positive precision. Smaller values give more variation.</param>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
@@ -30,6 +37,7 @@ public sealed class NegativeBinomial : CountDistribution
     {
         DistributionInputs.CheckNotNegative(Inputs[0], nameof(mean));
         DistributionInputs.CheckPositive(Inputs[1], nameof(precision));
+        (Inputs[0], _log) = ResolveMean(Inputs[0]);
     }
 
     internal override string Name => "NegativeBinomial";
@@ -38,8 +46,6 @@ public sealed class NegativeBinomial : CountDistribution
 
     internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null)
     {
-        var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
-        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
         var data = new double[checked(2 * counts.Count)];
         for (var i = 0; i < counts.Count; i++)
         {
@@ -48,8 +54,8 @@ public sealed class NegativeBinomial : CountDistribution
             data[counts.Count + i] = NegativeBinomialKernels.FactorialTerm(k);
         }
 
-        return new Expr(log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
-            counts.Count, log ?? Mean, Inputs[1], data, indices: upper);
+        return new Expr(_log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
+            counts.Count, _log ?? Mean, Inputs[1], data, indices: upper);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0 && inputs[1] > 0;

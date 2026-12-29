@@ -79,6 +79,47 @@ public sealed class DistributionIntegrationTests
     }
 
     [Fact]
+    public void NegativeBinomialPredictionsKeepTheSameSmallMeanAsTheLikelihood()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(40, 1));
+        var mean = 1 - Functions.Logistic(x);
+        model.Observe("events", new NegativeBinomial(mean, 1), Response.Poisson([1]));
+        model.Outcome("product", new NegativeBinomial(mean * 1, 1), 1);
+
+        // At precision one, P(1) = μ / (1 + μ)². At x = 40, log μ rounds to −40 and its slope to −1.
+        var gradient = new double[1];
+        Assert.Equal(-40 - (0.5 * Math.Log(2 * Math.PI)), model.Compile().Evaluate([40], gradient), 12);
+        Assert.Equal(-1, gradient[0], 12);
+
+        var draws = model.SamplePrior(10, 41, token);
+        var predictions = model.PredictExpectedResponse(draws, token);
+        var direct = predictions["events"].Draws();
+        var product = predictions["product"].Draws();
+        foreach (var (i, logit) in draws["x"].Draws().Index())
+        {
+            var expected = 1 / (1 + Math.Exp(logit));
+            Assert.Equal(expected, direct[i], 1e-14 * expected);
+            // An intervening multiplication uses the rounded probability.
+            Assert.Equal(1 - (1 / (1 + Math.Exp(-logit))), product[i]);
+        }
+    }
+
+    [Fact]
+    public void NegativeBinomialPredictionsSkipUnusedExponentialRows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var log = model.Parameter("log", new Normal(Expr.Constant([0, 800]), 1e-3), new Dimension("site", 2));
+        var mean = Functions.Exp(log)[0];
+        model.Outcome("next", new NegativeBinomial(mean, 2), 1);
+        var draws = model.SamplePrior(10, 5, token);
+        Assert.Equal(draws["log"].Draws().Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
+        Assert.All(model.Simulate(draws, 6, token)["next"].Draws(), value => Assert.True(value >= 0));
+    }
+
+    [Fact]
     public void AZeroMeanGivesOnlyZeroCounts()
     {
         var model = new Model();

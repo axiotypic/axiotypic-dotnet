@@ -51,7 +51,8 @@ public sealed class Binomial : SuccessDistribution
         }
 
         var (logit, logarithm) = Functions.ProbabilityInputs(probability);
-        return (logit is null ? probability : Functions.Logistic(logit), logit, logarithm);
+        var value = logit is null ? Functions.ValueFromLog(probability, logarithm) : Functions.Logistic(logit);
+        return (value, logit, logarithm);
     }
 
     internal override string Name => "Binomial";

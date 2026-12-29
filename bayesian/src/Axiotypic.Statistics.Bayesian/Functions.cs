@@ -124,6 +124,10 @@ public static class Functions
         return value.Operation == Operation.Logistic ? (input, null) : (null, input);
     }
 
+    // Take the exponential after a lookup so that unused rows cannot overflow during prediction.
+    internal static Expr ValueFromLog(Expr value, Expr? logarithm) =>
+        logarithm is null || value.Operation == Operation.Exp ? value : Exp(logarithm);
+
     /// <summary>Returns ln(p) given the log odds ln(p / (1 − p)) of success.</summary>
     /// <remarks>Works even when <see cref="Logistic"/> would round the probability to zero.</remarks>
     public static Expr LogLogistic(Expr value) => Expr.Unary(Operation.LogLogistic, value);

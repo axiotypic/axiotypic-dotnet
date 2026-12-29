@@ -30,21 +30,10 @@ public sealed class Poisson : CountDistribution
     /// <param name="rate">A value of 0 or more. A constant that is negative throws.</param>
     /// <exception cref="ArgumentOutOfRangeException">A number is not finite or a constant is negative.</exception>
     /// <exception cref="ArgumentNullException">The rate is a null expression.</exception>
-    public Poisson(DistributionInput rate) : this(Resolve(rate.AsExpression(nameof(rate))))
+    public Poisson(DistributionInput rate) : base(rate.Named(nameof(rate)))
     {
-    }
-
-    private Poisson((Expr Rate, Expr? Log) inputs) : base(("rate", inputs.Rate)) => _log = inputs.Log;
-
-    // Finds the logarithm that the rate was calculated from, before it rounds.
-    private static (Expr Rate, Expr? Log) Resolve(Expr rate)
-    {
-        DistributionInputs.CheckNotNegative(rate, nameof(rate), "The rate must be 0 or more.");
-        var (logit, logarithm) = Functions.ProbabilityInputs(rate);
-        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
-
-        // A lookup can leave out rows whose exponential overflows, so take the exponential after it.
-        return log is null || rate.Operation == Operation.Exp ? (rate, log) : (Functions.Exp(log), log);
+        DistributionInputs.CheckNotNegative(Inputs[0], nameof(rate), "The rate must be 0 or more.");
+        (Inputs[0], _log) = ResolveMean(Inputs[0]);
     }
 
     internal override string Name => "Poisson";
