@@ -107,7 +107,7 @@ public static class Kernels
     /// followed by the other terms from left to right with compensation for rounding.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public static Kernel Sum(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
@@ -128,7 +128,7 @@ public static class Kernels
     /// differently leaves the result unchanged.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
     public static Kernel Product(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);

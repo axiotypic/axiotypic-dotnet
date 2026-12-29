@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
@@ -22,7 +23,7 @@ internal sealed class ColumnsKernel : Kernel
     {
         _kernel = kernel;
         _columns = columns;
-        FeatureNames = Array.AsReadOnly(featureNames);
+        FeatureNames = ImmutableCollectionsMarshal.AsImmutableArray(featureNames);
         LeastColumns = columns.Max() + 1;
     }
 
