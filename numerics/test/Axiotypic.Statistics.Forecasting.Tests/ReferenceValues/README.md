@@ -1,6 +1,6 @@
 # Reference values
 
-The Forecasting tests compare their results with three JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with four JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
 To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
@@ -10,6 +10,7 @@ changed, each script should leave its file as it was.
 uv run --locked simple_forecasts.py
 uv run --locked simulations.py
 uv run --locked extreme_ranges.py
+uv run --locked structural.py
 ```
 
 ## Forecasts and ranges
@@ -26,6 +27,26 @@ uv run --locked extreme_ranges.py
 The script stops if two programs differ by more than a relative 1e-9. The .NET tests allow the same error, relative to the
 forecast. Both limits were set before the comparison. The series are simulated in the script, so no dataset needs a
 license.
+
+## Trend and season
+
+`structural.json` holds six simulated series with a level, and with a trend, a damped trend or a season of 4 or 12. One
+season never changes. Every series has missing months. Some start with a gap, and one never shows a tenth month until
+the third year. `TrendAndSeasonTests` compares the state-space filter with them.
+
+| Value | Source |
+| --- | --- |
+| Log likelihood, forecasts and their variances | One regression in mpmath with 60 digits, where the starting state is a set of unknown coefficients. A Kalman filter in statsmodels checks each |
+| Total of 12 months and its variance | The regression alone, because statsmodels does not report the variance of a total |
+| State after the last diffuse reading, and the log likelihood up to it | statsmodels, with an exact diffuse start at the first row |
+
+The state holds the level, the slope and the latest seasonal effects. The slope moves the level before it is damped, and
+the newest seasonal effect is minus the sum of the others plus a change. The script stops if the two calculations differ
+by more than 1e-9, or a relative 1e-9 for values above one. The .NET tests allow the same error. Both limits were set
+before the comparison. `KFAS` has not checked these values.
+
+With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
+damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
 
 ## Changing level
 
