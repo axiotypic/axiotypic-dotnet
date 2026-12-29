@@ -92,10 +92,8 @@ internal static class BinaryClassifierFormat
     {
         var file = SavedFile.Read(source, s_format, limits);
         var (features, steps) = PipelineFormat.ReadStart(file.Content, "labelRule");
-        var kinds = steps.Items(step => PipelineFormat.KindOf(step) is var kind && kind is PipelineFormat.StandardizerKind or
-            SparsePipelineFormat.ScalerKind or LogisticKind or PositiveShareKind
-                ? kind
-                : throw PipelineFormat.UnknownStep(step, kind));
+        var kinds = PipelineFormat.ReadKinds(steps, 2, PipelineFormat.StandardizerKind, SparsePipelineFormat.ScalerKind,
+            LogisticKind, PositiveShareKind);
         if (kinds is not ([LogisticKind] or
             [PipelineFormat.StandardizerKind or SparsePipelineFormat.ScalerKind, LogisticKind or PositiveShareKind]))
         {

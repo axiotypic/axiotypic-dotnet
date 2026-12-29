@@ -91,17 +91,16 @@ internal static class SparsePipelineFormat
         var file = SavedFile.Read(source, format, limits);
         var hasWords = format == s_textFormat;
         var (features, steps) = PipelineFormat.ReadStart(file.Content);
-        var kinds = steps.Items(step => PipelineFormat.KindOf(step) is var kind &&
-            (kind is ScalerKind or RidgeKind || (hasWords && kind == WordsKind))
-                ? kind
-                : throw PipelineFormat.UnknownStep(step, kind));
+        var kinds = hasWords
+            ? PipelineFormat.ReadKinds(steps, 3, WordsKind, ScalerKind, RidgeKind)
+            : PipelineFormat.ReadKinds(steps, 2, ScalerKind, RidgeKind);
         var first = hasWords ? 1 : 0;
         if (hasWords && (kinds.Length == 0 || kinds[0] != WordsKind))
         {
             throw Unsupported();
         }
 
-        var hasScaler = kinds[first..] switch
+        var hasScaler = kinds.AsSpan(first) switch
         {
             [RidgeKind] => false,
             [ScalerKind, RidgeKind] => true,
