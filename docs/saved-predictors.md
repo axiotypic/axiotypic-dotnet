@@ -313,6 +313,12 @@ response, with the link and the kind of offset for a regression. The reload chec
 This catches the first problem in the trial. It cannot catch a changed formula. Different priors stay unchecked, but
 they do not change a prediction from draws that already exist.
 
+Two uses work today and must keep working. A caller can declare the model without the response, only to predict new
+rows. A caller can also write the likelihood of a regression by hand. So the check compares a response only if the file
+and the model both have it, and the link and offset only if both record them. The
+[script for ArviZ](../bayesian/arviz-export/README.md) refuses a version that it does not know, so it needs the same
+change.
+
 **Intervals for logistic and Poisson fits.** Add `GetConfidenceIntervals` to both fits, with the same shape as for a
 Gaussian fit. Everything it needs is already in their files, and `Contrast.Linear` gives the same limits one row at a
 time.
@@ -323,7 +329,7 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 
 | Step | Work | Done when |
 | --- | --- | --- |
-| 1 | Keep the parts of a regression in the Bayesian graph. Save the likelihood in version 3 of the posterior. | The Poisson model in the trial is refused after a reload. Files of versions 1 and 2 still load. |
+| 1 | Keep the parts of a regression in the Bayesian graph. Save the likelihood in version 3 of the posterior. | The Poisson model in the trial is refused after a reload. Files of versions 1 and 2 still load. The script for ArviZ reads version 3. |
 | 2 | Add `SavedFileInfo`. | It names every format from its test file, and refuses a damaged header. |
 | 3 | Move the scale names, and add `IFramePredictor`, `RegressionPredictor` and its format, for estimates. | Predictions have the same bits as `PredictMean`, before and after a save, for each family and for mixed fits. |
 | 4 | Add `ToPredictor` for posteriors, with `float64` and `float32`. | On fixed draws, results match values calculated by hand. A deliberate error in one role fails the check at export. |
