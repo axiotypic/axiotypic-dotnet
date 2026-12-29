@@ -223,6 +223,10 @@ let predictAgain (fitted: FittedFrameRidge) =
     FittedFrameRidge.Load(stream).Predict(visits)
 ```
 
+`FittedFrameRidge` implements `IFramePredictor` from Axiotypic.Statistics.Modeling, as a
+[saved regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+does. A service can hold either and call `Predict`. `fitted.Inputs` gives the name and type of each column that it needs.
+
 The file keeps the preparation rules, design schema and ridge model. It omits the rows and the target name.
 Check `fitted.TrainingData` before sharing. Category keys and sums derived from a few observations can reveal
 personal information. Use ordinal text comparisons, with or without case. Saving an unsupported comparer or

@@ -5,6 +5,8 @@ using System.Buffers.Binary;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 using static Axiotypic.MachineLearning.SavedFiles;
 
 namespace Axiotypic.MachineLearning.Modeling;
@@ -59,6 +61,35 @@ public sealed class SavedFrameRidgeTests
         var error = Assert.Throws<ArgumentException>(() => fitted.Predict(Visits.SelectColumns(Site)));
         Assert.Contains("hours", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => fitted.Predict(Visits.WithColumn(ReadOnlySeries.Create(["C", "A"], "site"))));
+    }
+
+    [Fact]
+    public void ACallerNeedsOnlyTheSharedInterface()
+    {
+        // The scores of the second model are exactly 2 + 3 hours.
+        ReadOnlyDataFrame line = [ReadOnlySeries.Create([0d, 1, 2], "hours"), ReadOnlySeries.Create([2d, 5, 8], "score")];
+        var regression = GeneralizedLinearModel.Fit(Formula.Gaussian("score").On(Formula.Intercept + Formula.Continuous<double>("hours"))
+            .Bind(line), cancellationToken: Token).GetFitOrThrow();
+        IFramePredictor[] models = [FittedFrameRidge.Load(new MemoryStream(Wrap("derived", VersionOne, Arrays))), regression.ToPredictor()];
+        double[][] expected = [[6.181818181818182, 7.5606060606060606], [double.NaN, 8]];
+        string[][] names = [["hours", "site"], ["hours"]];
+        Type[] types = [typeof(double), typeof(string)];
+        for (var i = 0; i < models.Length; i++)
+        {
+            var model = models[i];
+            Assert.Equal(names[i].Select((name, input) => (name, types[input], PredictorInputRoles.Predictor)),
+                model.Inputs.Select(input => (input.Name, input.ItemType, input.Roles)));
+            Assert.Same(model.Inputs, model.Inputs);
+            Assert.Empty(Visits.Check(FrameSchema.Create([.. model.Inputs])).Issues);
+
+            Assert.Equal(expected[i], model.Predict(Visits), (a, b) => a.Equals(b) || Math.Abs(a - b) < 1e-12);
+            double[] destination = [-1, -1];
+            model.PredictInto(Visits, destination);
+            AssertSameBits(model.Predict(Visits), destination);
+            destination = [-1, -1, -1];
+            Assert.Throws<ArgumentException>("destination", () => model.PredictInto(Visits, destination));
+            Assert.Equal([-1d, -1, -1], destination);
+        }
     }
 
     [Fact]
