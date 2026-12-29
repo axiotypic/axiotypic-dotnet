@@ -57,6 +57,12 @@ public abstract class GroupIndex
     /// <remarks><c>Map</c> keeps the levels. Two groupings created separately never share them, even with equal keys.</remarks>
     public abstract bool SharesLevels(GroupIndex other);
 
+    /// <summary>Gets the type of the keys.</summary>
+    internal abstract Type KeyType { get; }
+
+    /// <summary>Maps a column of keys of the exact type to these levels. A missing or unknown key is an error.</summary>
+    internal abstract GroupIndex MapSeries(IReadOnlySeries series, string parameter);
+
     /// <summary>Gets the object that is the same for two groupings exactly when <see cref="SharesLevels"/> is true.</summary>
     internal abstract object LevelsIdentity { get; }
 
@@ -84,12 +90,16 @@ public abstract class GroupIndex
         var expected = new double[shared.ColumnCount];
         for (var row = 0; row < RowCount; row++)
         {
-            if (!shared.TryEncode(shared.ReadGroupKey(this, row, nameof(design)), expected) ||
-                !design.RowSpan(row).Slice(first, expected.Length).SequenceEqual(expected))
-            {
-                throw new ArgumentException($"Conflicting values of '{MessageText.Describe(Name)}' at row {row}.",
-                    nameof(design));
-            }
+            ValidateRow(shared, row, design.RowSpan(row).Slice(first, expected.Length), expected, nameof(design));
+        }
+    }
+
+    /// <summary>Checks that the columns of a predictor with the name of this group encode the key of the row.</summary>
+    internal void ValidateRow(DesignInput shared, int row, ReadOnlySpan<double> columns, Span<double> expected, string parameter)
+    {
+        if (!shared.TryEncode(shared.ReadGroupKey(this, row, parameter), expected) || !columns.SequenceEqual(expected))
+        {
+            throw new ArgumentException($"Conflicting values of '{MessageText.Describe(Name)}' at row {row}.", parameter);
         }
     }
 

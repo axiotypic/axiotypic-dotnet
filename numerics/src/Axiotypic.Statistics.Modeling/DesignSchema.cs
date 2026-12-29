@@ -300,7 +300,9 @@ public sealed class DesignSchema
         return new DesignMatrix(this, rows, storage, missing);
     }
 
-    private void WriteRow(int row, double[][] values, Span<double> columns, List<MissingObservation>? missing)
+    /// <summary>Encodes one row of the values that each input read.</summary>
+    /// <exception cref="OverflowException">A value overflows.</exception>
+    internal void WriteRow(int row, double[][] values, Span<double> columns, List<MissingObservation>? missing)
     {
         if (_intercept)
         {

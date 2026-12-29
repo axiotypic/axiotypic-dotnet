@@ -12,15 +12,18 @@ public sealed class Offset
 {
     private readonly double[] _values;
 
-    private Offset(string name, double[] values, string parameter)
+    private Offset(string name, Type itemType, double[] values, string parameter)
     {
         ArgumentOutOfRangeException.ThrowIfZero(values.Length, parameter);
         _values = values;
         Name = name;
+        ItemType = itemType;
     }
 
     /// <summary>Gets the input name used in diagnostics.</summary>
     public string Name { get; }
+    /// <summary>Gets the element type of the input, before its conversion to doubles.</summary>
+    internal Type ItemType { get; }
     /// <summary>Gets the number of rows.</summary>
     public int Count => _values.Length;
     /// <summary>Gets the fixed contributions in observation order.</summary>
@@ -34,23 +37,39 @@ public sealed class Offset
 
     /// <summary>Copies and logs positive finite exposures once.</summary>
     public static Offset LogExposure<T>(ReadOnlySpan<T> exposure) where T : struct, INumberBase<T> =>
-        FromExposure("exposure", NumericInput.Copy("exposure", exposure), nameof(exposure));
+        FromExposure("exposure", typeof(T), NumericInput.Copy("exposure", exposure), nameof(exposure));
 
     /// <summary>Copies and logs a named exposure series.</summary>
     public static Offset LogExposure<T>(IReadOnlySeries<T> exposure) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(exposure);
         var name = exposure.Name ?? "exposure";
-        return FromExposure(name, NumericInput.Copy(name, exposure), nameof(exposure));
+        return FromExposure(name, typeof(T), NumericInput.Copy(name, exposure), nameof(exposure));
     }
 
     internal Offset SelectRows(ReadOnlySpan<int> indices)
-        => new(Name, NumericInput.SelectRows(Values, indices), nameof(indices)) { IsLogExposure = IsLogExposure };
+        => new(Name, ItemType, NumericInput.SelectRows(Values, indices), nameof(indices)) { IsLogExposure = IsLogExposure };
 
-    private static Offset FromExposure(string name, double[] values, string parameter)
+    private static Offset FromExposure(string name, Type itemType, double[] values, string parameter)
+    {
+        TakeLogs(name, values, allowMissing: false, parameter);
+        return new Offset(name, itemType, values, parameter) { IsLogExposure = true };
+    }
+
+    /// <summary>Replaces each exposure by its log, and refuses one that is not positive and finite.</summary>
+    /// <param name="name">The name of the input, for an error.</param>
+    /// <param name="values">The exposures, which this changes in place.</param>
+    /// <param name="allowMissing">Whether NaN stays as it is. Otherwise it is an error.</param>
+    /// <param name="parameter">The caller's parameter.</param>
+    internal static void TakeLogs(string name, double[] values, bool allowMissing, string parameter)
     {
         for (var i = 0; i < values.Length; i++)
         {
+            if (allowMissing && double.IsNaN(values[i]))
+            {
+                continue;
+            }
+
             if (!(values[i] > 0) || !double.IsFinite(values[i]))
             {
                 throw new ArgumentException(
@@ -59,8 +78,6 @@ public sealed class Offset
 
             values[i] = Math.Log(values[i]);
         }
-
-        return new Offset(name, values, parameter) { IsLogExposure = true };
     }
 
     /// <summary>Copies one fixed contribution per observation.</summary>
@@ -68,13 +85,13 @@ public sealed class Offset
 
     /// <summary>Converts fixed contributions to doubles without discarding missing rows.</summary>
     public static Offset Fixed<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T> =>
-        new("offset", NumericInput.Copy("offset", values), nameof(values));
+        new("offset", typeof(T), NumericInput.Copy("offset", values), nameof(values));
 
     /// <summary>Snapshots a numeric series of fixed contributions.</summary>
     public static Offset Fixed<T>(IReadOnlySeries<T> series) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
         var name = series.Name ?? "offset";
-        return new Offset(name, NumericInput.Copy(name, series), nameof(series));
+        return new Offset(name, typeof(T), NumericInput.Copy(name, series), nameof(series));
     }
 }

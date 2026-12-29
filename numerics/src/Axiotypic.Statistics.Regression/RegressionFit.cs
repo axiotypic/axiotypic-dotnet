@@ -75,6 +75,19 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         FitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
+    /// <summary>Reduces this fit to what predictions need, so that a program can use it without this package.</summary>
+    /// <remarks>
+    /// The predictor takes a data frame and gives the numbers of <see cref="PredictMean"/>, bit for bit. It has its own small
+    /// file. It keeps the covariance for intervals unless <see cref="PredictorOptions.IncludeCovariance"/> is false. A Gaussian
+    /// fit without residual degrees of freedom has none.
+    /// </remarks>
+    /// <param name="options">The columns that this fit does not know, and what to keep. Null for the defaults.</param>
+    /// <exception cref="ArgumentException">The options do not suit the model. Or the fit has an offset and was loaded from a
+    /// file, which does not hold the name of the column, and <see cref="PredictorOptions.OffsetColumn"/> is null.</exception>
+    /// <exception cref="NotSupportedException">The offset or the trials of the fit have a type that no file can name.</exception>
+    public RegressionPredictor ToPredictor(PredictorOptions? options = null) =>
+        PredictorExport.Create(this, options ?? new PredictorOptions());
+
     /// <summary>Describes this fit as a table of its coefficients, with their usual standard errors, tests and 95% intervals.</summary>
     /// <remarks>
     /// The notes give the number of rows, the residual degrees of freedom and the method for the errors. If the fit refuses a
