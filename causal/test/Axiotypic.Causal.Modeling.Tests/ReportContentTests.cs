@@ -29,7 +29,7 @@ public sealed class ReportContentTests
 
             Note: Advisory (TreatmentInteraction). On the Logit scale the treatment main effect uses prior = 0. Include the interaction when predicting at other values. Affected variables tutoring, prior.
 
-            Note: Advisory (ConditionalOddsRatio). The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0. Average predictions to compare probabilities. Affected variable tutoring.
+            Note: Advisory (ConditionalOddsRatio). The treatment terms describe conditional log odds in the fitted coding. Reference values are tutoring = 0, prior = 0. Average predictions to compare probabilities. Affected variable tutoring.
 
             """, check.ToString(), ignoreLineEndingDifferences: true);
     }
@@ -52,7 +52,7 @@ public sealed class ReportContentTests
 
             Warning: Failure (OpenedCollider). Remove the inputs that open this path and check the remaining set. Affected variable reply. Path tutoring -> reply <- passed.
 
-            Note: Advisory (ConditionalOddsRatio). The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0, reply = 0. Average predictions to compare probabilities. Affected variable tutoring.
+            Note: Advisory (ConditionalOddsRatio). The treatment terms describe conditional log odds in the fitted coding. Reference values are tutoring = 0, prior = 0, reply = 0. Average predictions to compare probabilities. Affected variable tutoring.
 
             """, check.ToString(), ignoreLineEndingDifferences: true);
     }
@@ -148,7 +148,7 @@ public sealed class ReportContentTests
             """
             The model could not be verified.
 
-            Warning: Unverified (UnverifiedInput). The sources of 'height' are unknown. Include its inputs in the formula and check it again.
+            Warning: Unverified (UnverifiedInput). The additional predictor has unknown sources. Include them in the formula and check again. Source 'height'.
 
             """, unverified.ToString(), ignoreLineEndingDifferences: true);
 
@@ -263,7 +263,7 @@ public sealed class ReportContentTests
             line => Assert.StartsWith("Warning: Failure (UnknownInput). ", line, StringComparison.Ordinal),
             line => Assert.StartsWith("Note: Advisory (ConditionalOddsRatio). ", line, StringComparison.Ordinal));
         Assert.Contains(@"Source 'b\u001B[2J\n\n# c'.", text, StringComparison.Ordinal);
-        Assert.Contains(@"Reference values are t\n\n# a = 0.", text, StringComparison.Ordinal);
+        Assert.Contains(@"Reference values are t\u000a\u000a# a = 0.", text, StringComparison.Ordinal);
         Assert.EndsWith("Affected variable t\\n\\n# a.\n", text, StringComparison.Ordinal);
     }
 

@@ -142,6 +142,7 @@ public sealed class EffectPlot : IContentSource
     }
 
     /// <summary>Writes the two pictures and their descriptions as one SVG. Leaves the stream open.</summary>
+    /// <remarks>The SVG includes variable IDs from the diagram summary, even for variables with custom labels.</remarks>
     /// <param name="stream">The destination for the SVG.</param>
     /// <param name="diagram">A diagram already laid out at its own size.</param>
     /// <param name="plotSize">The page size for the figure alone.</param>
@@ -188,6 +189,9 @@ public sealed class EffectPlot : IContentSource
     private static Axis PaddedAxis(double low, double high)
     {
         double margin = low == high ? Math.Max(1, Math.Abs(low) / 16) : (high / 16) - (low / 16);
-        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, low - margin), Math.Min(double.MaxValue, high + margin)));
+        // The margin can underflow or round away when the endpoints are only a few doubles apart.
+        double start = Math.Min(low - margin, double.BitDecrement(low));
+        double end = Math.Max(high + margin, double.BitIncrement(high));
+        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, start), Math.Min(double.MaxValue, end)));
     }
 }

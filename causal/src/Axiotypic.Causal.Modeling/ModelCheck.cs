@@ -51,7 +51,7 @@ public sealed class ModelCheck : IContentSource
     /// <summary>Gets the source matches, including unresolved names and each varying block.</summary>
     public IReadOnlyList<ModelSource> Mapping { get; }
 
-    /// <summary>Gets the distinct matched inputs in graph order, excluding the response.</summary>
+    /// <summary>Gets distinct matched dependencies in graph order. The response and unit trial counts are excluded.</summary>
     public IReadOnlyList<DagVariable> Inputs { get; }
 
     /// <summary>Gets the result. A failure takes precedence over an unverified finding.</summary>
@@ -92,7 +92,7 @@ public sealed class ModelCheck : IContentSource
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
         var diagnostic = new ModelDiagnostic(ModelCode.UnverifiedInput,
-            $"The sources of '{sourceName}' are unknown. Include its inputs in the formula and check it again.",
+            "The additional predictor has unknown sources. Include them in the formula and check again.",
             [], ModelSeverity.Unverified, sourceName);
         return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
             [.. Diagnostics, diagnostic], null);

@@ -52,9 +52,7 @@ internal static class ModelText
             text += " Path " + GraphText.Route(adjustment) + ".";
         }
 
-        // The message of an unverified input already names its source.
-        if (finding.SourceName is { } name && finding.Code != ModelCode.UnverifiedInput
-            && !finding.Variables.Any(variable => variable.Id == name))
+        if (finding.SourceName is { } name && !finding.Variables.Any(variable => variable.Id == name))
         {
             text += $" Source '{name}'.";
         }

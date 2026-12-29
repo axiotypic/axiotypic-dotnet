@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
@@ -25,6 +26,15 @@ public static class BayesianLogit
 
     internal const string Coefficients = "coefficients";
     internal const string Estimands = "estimands";
+    internal const string SamplingStatus = "samplingCheck";
+    internal const string SamplingProblems = "samplingProblems";
+    internal const string PosteriorDeviation = "posteriorStandardDeviation";
+    internal const string ProbabilityPositive = "probabilityPositive";
+    internal const string EstimateError = "estimateSimulationError";
+    internal const string LowerError = "lowerSimulationError";
+    internal const string UpperError = "upperSimulationError";
+    internal const string ProbabilityError = "probabilitySimulationError";
+    internal const string Passed = "passed";
 
     private const int Version = 1;
     private const int MostProblems = 5;
@@ -169,12 +179,13 @@ public static class BayesianLogit
     {
         var check = posterior.CheckSampling(limits);
         var details = MethodValues.Empty
-            .With("samplingCheck", check.Passed ? "passed" : "failed")
+            .With(SamplingStatus, check.Passed ? Passed : "failed")
             .With("divergences", posterior.Divergences)
-            .With("maximumDepthHits", posterior.MaximumDepthHits);
+            .With("maximumDepthHits", posterior.MaximumDepthHits)
+            .With(DrawFingerprint.Detail, DrawFingerprint.Compute(posterior[Estimands]));
         if (!check.Passed)
         {
-            details = details.With("samplingProblems", ListProblems(check));
+            details = details.With(SamplingProblems, ListProblems(check));
         }
 
         var effects = new ReportedEffect[estimands.Length];
@@ -203,27 +214,30 @@ public static class BayesianLogit
         var tail = (1 - level) / 2;
         var positive = draws.ProbabilityPrecision(value => value > 0, element);
         var weights = estimand.Contrast.RowSpan(0);
-        var details = MethodValues.Empty.With("probabilityPositive", draws.Probability(value => value > 0, element));
-        Add("posteriorStandardDeviation", summary.StandardDeviation);
+        var details = MethodValues.Empty.With(ProbabilityPositive, draws.Probability(value => value > 0, element));
+        Add(PosteriorDeviation, summary.StandardDeviation);
         Add("rHat", summary.RankNormalizedRHat);
         Add("bulkEss", summary.BulkEffectiveSampleSize);
         Add("tailEss", summary.TailEffectiveSampleSize);
-        Add("estimateSimulationError", summary.MonteCarloStandardError);
-        AddError("lowerSimulationError", draws.QuantilePrecision(tail, element));
-        AddError("upperSimulationError", draws.QuantilePrecision(1 - tail, element));
-        AddError("probabilitySimulationError", positive);
+        Add(EstimateError, summary.MonteCarloStandardError);
+        AddError(LowerError, draws.QuantilePrecision(tail, element));
+        AddError(UpperError, draws.QuantilePrecision(1 - tail, element));
+        AddError(ProbabilityError, positive);
 
         // The centers and the coding of the plan decide what the prior of the coefficients says about the estimand.
         Add("impliedPriorMean", prior.Mean * Numerics.PinnedPrimitives.Sum(weights));
         Add("impliedPriorStandardDeviation", prior.StandardDeviation * Math.Sqrt(estimand.UnitPriorVariance));
         return ReportedEffect.Create(estimand.Estimand.Id, EstimateKind.PosteriorMean, summary.Mean, level, summary.Lower, summary.Upper, details);
 
-        // A saved value is a finite number, or text that says why there is none.
-        void Add(string name, double value) => details = double.IsFinite(value) ? details.With(name, value) : details.With(name, "undefined");
+        void Add(string name, double value) => details = AddNumber(details, name, value);
 
-        void AddError(string name, MonteCarloPrecision precision) => details = precision.Failure is { } failure
-            ? details.With(name, failure.ToString()) : details.With(name, precision.MonteCarloStandardError);
+        void AddError(string name, MonteCarloPrecision precision) => details = AddNumber(details, name, precision.MonteCarloStandardError, precision.Failure);
     }
+
+    /// <summary>Adds a finite number, or text that says why there is none.</summary>
+    internal static MethodValues AddNumber(MethodValues details, string name, double value, PrecisionFailure? failure = null) =>
+        failure is { } reason ? details.With(name, reason.ToString())
+            : double.IsFinite(value) ? details.With(name, value) : details.With(name, "undefined");
 
     /// <summary>Lists the first problems. A design can have many columns, and each can have several.</summary>
     private static string ListProblems(SamplingCheck check)
@@ -248,8 +262,20 @@ public static class BayesianLogit
         return $"The sampler stopped. {((failure as AggregateException)?.InnerExceptions[0] ?? failure).Message}";
     }
 
-    /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
+    /// <summary>Reads a method to run. The check for shared random numbers trusts the streams in the plan, so they must be right.</summary>
     internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level) Read(AnalysisPlan plan, string methodId)
+    {
+        var read = ReadSettings(plan, methodId);
+        return FindStreams(read.Method, read.Recipe, 0) is not null ? read
+            : throw new NotSupportedException($"The method {PlanText.Show(methodId)} does not name the random streams that its chains use.");
+    }
+
+    /// <summary>Gets the random streams of the chains, or null if the plan does not name them.</summary>
+    internal static PhiloxStreamRange? FindStreams(MethodSpec method, NutsRecipe recipe, ulong seed) =>
+        method.FindStreams(seed) is { } streams && streams.Operation == InferenceOperation.Fit && streams.Count == recipe.Chains ? streams : null;
+
+    /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
+    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level) ReadSettings(AnalysisPlan plan, string methodId)
     {
         var settings = MethodSettings.Open(plan, methodId, Kind, Version, Level, PriorMean, PriorDeviation, Start, Chains, Warmup, Draws,
             AdaptMass, TargetAcceptance, InitialStepSize, MaxDepth, MaxEnergyIncrease, MaxRHat, MinEssPerChain, MinEbfmi, MaxDivergences, MaxDepthHits);
@@ -267,13 +293,6 @@ public static class BayesianLogit
             Checks = new SamplingCheckOptions(settings.ReadNumber(MaxRHat, value => value >= 1), settings.ReadCount(MinEssPerChain, 0),
                 settings.ReadNumber(MinEbfmi, value => value >= 0), settings.ReadCount(MaxDivergences, 0), settings.ReadCount(MaxDepthHits, 0)),
         };
-
-        // The check for shared random numbers trusts the streams in the plan, so they must be the ones that the chains use.
-        var streams = settings.Method.FindStreams(0);
-        if (streams is null || streams.Operation != InferenceOperation.Fit || streams.Count != recipe.Chains)
-        {
-            throw settings.Refuse("does not name the random streams that its chains use");
-        }
 
         var prior = CoefficientPrior.IndependentNormal(settings.ReadNumber(PriorMean, double.IsFinite), settings.ReadNumber(PriorDeviation, IsPositive));
         return (settings.Method, prior, recipe, settings.ReadNumber(Level, IsFraction));

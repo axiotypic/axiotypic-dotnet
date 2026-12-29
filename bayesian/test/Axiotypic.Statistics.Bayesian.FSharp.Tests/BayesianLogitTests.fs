@@ -50,7 +50,14 @@ let private bind name (request: RunRequest) (groups: string) (ages: float array)
     frame.Add(Series.Create(Array.create rows.Length trials, name = "trials"))
 
     let grid = BinomialGrid.Create([| for group in groups -> string group |], ages, trials)
-    plan.Bind(StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"), request.WithExpectedGrid grid)
+
+    // A replay has the grid of its record.
+    let request =
+        match request.ExpectedGrid with
+        | null -> request.WithExpectedGrid grid
+        | _ -> request
+
+    plan.Bind(StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"), request)
 
 let private original () =
     bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
@@ -124,3 +131,58 @@ let ``A reused seed blocks the sampler and leaves the other method`` () =
     Assert.Equal(RunStatus.Partial, record.Status)
     Assert.True(record.MethodSucceeded "wald")
     Assert.StartsWith("StreamOverlap: ", result.Outcome.Reason)
+
+[<Fact>]
+let ``The change of a replication comes from its saved record and draws`` () =
+    let fit (bound: BoundAnalysis) =
+        let run = bound.StartRun()
+        run.Record(WaldLogit.Run(bound, "wald").Outcome)
+        let result = BayesianLogit.Run(bound, "nuts")
+        run.Record result.Outcome
+        use record = new MemoryStream()
+        run.Finish().Save record
+        record.Position <- 0L
+        use draws = new MemoryStream()
+        (nonNull result.Posterior).Save draws
+        draws.Position <- 0L
+        RunRecord.Load record, ParameterDraws.Load<Posterior> draws
+
+    let first, a = fit (original ())
+
+    let second, b =
+        bind
+            "replication"
+            (RunRequest.Replicate(first, 9203UL, "Other schools"))
+            "CBA"
+            [| 10.0; 12.0; 14.0 |]
+            [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+            20
+        |> fit
+
+    let compare (draws: Posterior | null) = BayesianComparison.Independent(first, draws, second, b, "nuts", effect)
+
+    let comparison = compare a
+
+    // The R program gives this change too.
+    match Option.ofObj comparison.Change with
+    | None -> failwith $"{comparison}"
+    | Some change ->
+        match change.Details.TryGetNumber "estimateSimulationError" with
+        | true, error ->
+            Assert.InRange(error, 1e-5, 0.04)
+            let expected = 0.10206236944775002
+            Assert.InRange(change.Estimate, expected - 5.0 * error, expected + 5.0 * error)
+        | _ -> failwith "the simulation error is missing"
+
+    // A replay uses the streams of the record again, so its draws are those of the record.
+    let replay, again =
+        bind "original" (RunRequest.Replay first) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10 |> fit
+
+    Assert.Equal(ReplayResult.Match, ReplayComparison.Compare(first, replay).Result)
+    Assert.Equal(comparison.ToString(), (compare again).ToString())
+
+    // Null stands for a file that is not there.
+    let missing = compare null
+    Assert.Null missing.Change
+    Assert.Equal(RunIssueCode.DrawsUnavailable, (Assert.Single missing.Issues).Code)
+    Assert.NotNull missing.OriginalEffect

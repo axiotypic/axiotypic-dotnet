@@ -48,7 +48,7 @@ internal static class GraphText
     public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");
 
     /// <summary>The path of a finding, with the direction of each arrow. The finding must have a path.</summary>
-    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path!, finding.Arrows);
+    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path!, finding);
 
     private static CalloutBlock Callout(AdjustmentDiagnostic finding, ContentOptions options)
     {
@@ -72,12 +72,12 @@ internal static class GraphText
     private static IEnumerable<RichText> Isolated(Dag graph) =>
         graph.Variables.Where(variable => graph.Parents(variable).Count == 0 && graph.Children(variable).Count == 0).Select(Name);
 
-    private static RichText Follow(IReadOnlyList<DagVariable> path, IReadOnlyList<(DagVariable From, DagVariable To)> arrows)
+    private static RichText Follow(IReadOnlyList<DagVariable> path, AdjustmentDiagnostic finding)
     {
         List<RichText> parts = [Name(path[0])];
         for (var i = 1; i < path.Count; i++)
         {
-            parts.Add(arrows[i - 1].To == path[i] ? " -> " : " <- ");
+            parts.Add(finding.IsForward(path[i - 1], path[i]) ? " -> " : " <- ");
             parts.Add(Name(path[i]));
         }
 

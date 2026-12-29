@@ -7,7 +7,7 @@
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
-    <!-- Both estimators use the same table for the three rows of a comparison. -->
+    <!-- Both estimators share the effect table. Regression also uses the logistic slopes for its confidence interval. -->
     <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
   </ItemGroup>
