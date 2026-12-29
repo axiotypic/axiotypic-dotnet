@@ -17,17 +17,16 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public sealed class FrequentistComparison : IContentSource
 {
+    private readonly StudyPair _pair;
+
     private FrequentistComparison(RunRecord original, RunRecord replication, string methodId, string estimandId, StudyPair pair,
         ReportedEffect? change)
     {
+        _pair = pair;
         Original = original;
         Replication = replication;
         MethodId = methodId;
         EstimandId = estimandId;
-        OriginalEffect = pair.Original;
-        ReplicationEffect = pair.Replication;
-        Evidence = pair.Evidence;
-        PlanDifferences = pair.PlanDifferences;
         Issues = [.. pair.Issues];
         Change = change;
     }
@@ -45,10 +44,10 @@ public sealed class FrequentistComparison : IContentSource
     public string EstimandId { get; }
 
     /// <summary>Gets the estimate of the first study, or null if the method gave none. It is here even if there is no change.</summary>
-    public ReportedEffect? OriginalEffect { get; }
+    public ReportedEffect? OriginalEffect => _pair.Original;
 
     /// <summary>Gets the estimate of the replication, or null if the method gave none. It is here even if there is no change.</summary>
-    public ReportedEffect? ReplicationEffect { get; }
+    public ReportedEffect? ReplicationEffect => _pair.Replication;
 
     /// <summary>Gets the estimate of the replication minus that of the first study, or null if <see cref="Issues"/> says why there is none.</summary>
     /// <remarks>Its detail <c>standardError</c> is the standard error of the difference.</remarks>
@@ -63,10 +62,10 @@ public sealed class FrequentistComparison : IContentSource
     /// second record does not replicate the first.
     /// </summary>
     /// <remarks>Nothing checks this statement, and the interval is wrong if it is not true. Report it with the change.</remarks>
-    public string? Evidence { get; }
+    public string? Evidence => _pair.Evidence;
 
     /// <summary>Gets everything that differs between the two plans, in the order of the file of a plan.</summary>
-    public IReadOnlyList<PlanDifference> PlanDifferences { get; }
+    public IReadOnlyList<PlanDifference> PlanDifferences => _pair.PlanDifferences;
 
     /// <summary>Subtracts the estimate of a study from that of its independent replication.</summary>
     /// <remarks>
@@ -147,27 +146,7 @@ public sealed class FrequentistComparison : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        (string Study, ReportedEffect? Effect)[] rows =
-        [
-            ($"Original '{Original.StudyId}'", OriginalEffect),
-            ($"Replication '{Replication.StudyId}'", ReplicationEffect),
-            ("Change", Change),
-        ];
-        var table = new TableBlock(TableBlock.Create(options, rows, new("Study", row => row.Study),
-            new("Estimate", row => row.Effect is null ? "none" : row.Effect.Estimate),
-            new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
-            new("Level", row => row.Effect?.Level)))
-        {
-            Title = $"Estimand '{EstimandId}', method '{MethodId}'",
-            Notes = ["Change is the replication estimate minus the original estimate."],
-        };
-        var content = RichContent.Create(table);
-        if (Evidence is not null)
-        {
-            content = content.Add(new ParagraphBlock($"Why the studies are independent: {Evidence}"));
-        }
-
-        return content.WithIssues(options, Issues);
+        return _pair.ToContent(options, Original, Replication, MethodId, EstimandId, Change);
     }
 
     /// <summary>Writes the comparison as a table in the invariant culture with the default limit on issues.</summary>

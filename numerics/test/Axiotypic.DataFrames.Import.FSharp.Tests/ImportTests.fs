@@ -9,6 +9,7 @@ open System.Globalization
 open System.Linq
 open Axiotypic
 open Axiotypic.DataFrames
+open Axiotypic.Numerics
 open Axiotypic.Statistics
 open Axiotypic.DataFrames.Import
 open Xunit
@@ -119,6 +120,18 @@ let ``reject a whole record and keep its position even with a bounded sample`` (
     Assert.Equal(1, result.Issues[0].RecordIndex)
     let failure = Assert.Throws<FrameImportException>(fun () -> mapping.Read(rows) |> ignore)
     Assert.Equal(FrameImportReason.InvalidFormat, failure.Issue.Reason)
+
+[<Fact>]
+let ``a checked converter rejects only the record with the reserved integer`` () =
+    let score = Col.Named<NaInt<int>>("score")
+    let field = score.Import().ConvertFrom<int64>(fun n -> NaInt<int>.op_Implicit(Checked.int n))
+    let mapping = FrameRows.For<int64>().Column(field, id)
+    let result = mapping.ReadWithReport([ 5L; 2147483647L; 8L ])
+    Assert.Equal<int>([| 0; 2 |], result.SourceIndices)
+    Assert.Equal<NaInt<int>>([| NaInt<int>.FromValue 5; NaInt<int>.FromValue 8 |], result.Frame.Column(score))
+    let issue = Assert.Single(result.Issues)
+    Assert.Equal(1, issue.RecordIndex)
+    Assert.Equal(FrameImportReason.OutOfRange, issue.Reason)
 
 [<Fact>]
 let ``an alias reads the current result only and reports the original ordinal`` () =

@@ -20,6 +20,9 @@ You can [save a schema](#save-and-load-a-schema) and load it in a later run. Reg
 which includes its schema and groups. An [analysis plan](#use-one-plan-in-several-studies) states one question for several
 studies and checks each of them.
 
+A program that only predicts can [load a small file](#predict-from-a-saved-regression) without the package that fitted the
+model.
+
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
@@ -351,6 +354,79 @@ finds accidental damage. It does not show who wrote a file.
 [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md)
 describes the layout. The [saved schema tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.Tests/SavedSchemaTests.cs)
 show the exact text of version 1.
+
+## Predict from a saved regression
+
+A program that only predicts does not need the package that fitted the model. `RegressionPredictor` loads one small file,
+takes a data frame and gives a mean for each row. To make the file, call `ToPredictor` on a
+[fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#make-a-small-file-for-predictions).
+
+This file has a Poisson model of visits. Site `a` had two visits in 4 hours, and site `b` had nine in 3 hours.
+
+```csharp
+using var file = File.OpenRead("visits.predictor");
+var predictor = RegressionPredictor.Load(file);
+ReadOnlyDataFrame days =
+[
+    ReadOnlySeries.Create(["b", "a"], name: "site"),
+    ReadOnlySeries.Create([2, 10], name: "hours"),
+];
+double[] visits = predictor.Predict(days);                        // About 6 and 5, for the hours in each row
+double[] perHour = predictor.Predict(days, PredictionScale.Rate); // About 3 and 0.5
+```
+
+```fsharp
+let predictVisits path =
+    use file = File.OpenRead path
+    let predictor = RegressionPredictor.Load file
+
+    let days =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "b"; "a" |], name = "site"),
+            ReadOnlySeries.Create([| 2; 10 |], name = "hours")
+        )
+
+    predictor.Predict days, predictor.Predict(days, PredictionScale.Rate)
+```
+
+The numbers have the same bits as those of `PredictMean` on the fit, on the same kind of processor. `Predict` without a
+scale uses the scale of `PredictMean`, and `predictor.DefaultScale` [names it](#name-the-scale-of-a-prediction).
+
+**Columns.** `predictor.Inputs` gives the name, the type and the roles of each column that a frame needs. Names and types
+must match exactly. Extra columns are ignored. To report every problem with the columns at once, call
+`frame.Check(FrameSchema.Create([.. predictor.Inputs]))`.
+
+| Problem | Result |
+| --- | --- |
+| A number or a category is missing, also in the column of the offset, exposure or trials | NaN for that row |
+| A category is unknown | `ArgumentException` that names the column and the row |
+| A group is unknown or missing | The same |
+| An exposure is not positive, or a number is infinite | The same |
+| A column is missing, appears twice or has another type | `ArgumentException` that names the column |
+
+**Expected successes.** A binomial model gives the probability of one success. To multiply it by the trials of each row,
+use `PredictionScale.ExpectedSuccesses`. The predictor must know the column with the number of trials. It takes the name
+from the fit, or from `PredictorOptions.TrialsColumn`.
+
+**One interface for several models.** `IFramePredictor` has `Inputs`, `Predict` and `PredictInto`. The
+[ridge regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#save-a-fitted-predictor)
+of MachineLearning has the same interface, so one service can hold both kinds of model.
+
+```csharp
+static double[] Score(IFramePredictor model, IReadOnlyDataFrame frame) => model.Predict(frame);
+```
+
+```fsharp
+let score (model: IFramePredictor) (frame: IReadOnlyDataFrame) = model.Predict frame
+```
+
+**Privacy.** The file has no training rows, and `predictor.TrainingData` is `None`. That does not make it anonymous.
+Category and group keys can be names. If a group had one training row, its effect describes that row. The file of a
+Gaussian fit can hold one training response and one value of each predictor exactly.
+
+**Errors, types and limits** are those of a [saved schema](#save-and-load-a-schema).
+[Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-predictor)
+lists the fields.
 
 ## Use one plan in several studies
 
@@ -1057,7 +1133,8 @@ that a method can take the scale as an argument and its result can state it.
 | Binomial | `Probability`, for one trial | `LinearPredictor`, the log odds, and `ExpectedSuccesses`, the probability times the trials |
 | Poisson | `ExpectedCount`, with the exposure of the row | `LinearPredictor`, the log of the expected count, and `Rate`, for an exposure of one |
 
-`PredictMean` has no scale argument. [Shapley explanations of a formula][formula-shap] take one.
+`PredictMean` has no scale argument. A [saved predictor](#predict-from-a-saved-regression) and the [Shapley explanations
+of a formula][formula-shap] take one.
 
 [formula-shap]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain
 
