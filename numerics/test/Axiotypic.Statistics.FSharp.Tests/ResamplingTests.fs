@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.FSharp.Tests.ResamplingTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.Numerics.RandomNumbers
@@ -112,3 +113,43 @@ let ``progress counts draws and exact assignments separately from interval work`
     Assert.Equal(256, assignments.Read().TotalReplicates.Value)
     Assert.Equal(result.Permutations, assignments.Read().CompletedReplicates)
     Assert.False(assignments.Read().IntervalStarted)
+
+[<Fact>]
+let ``Pearson pairings infer the sample and generator types`` () =
+    let x = [| 0.; 1.; 2.; 3.; 4.; 1e6 |]
+    let y = Array.copy x
+    let upper = AlternativeHypothesis.Greater
+    let token = TestContext.Current.CancellationToken
+
+    let run rng = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan y, 720, rng, upper)
+
+    let test =
+        PermutationTest.PearsonPairings(
+            ReadOnlySpan x,
+            ReadOnlySpan y,
+            iterations = 720,
+            seed = 42UL,
+            maxDegreeOfParallelism = 1,
+            alternative = upper
+        )
+
+    Assert.Equal(1. / 720., test.PValue)
+    Assert.Equal(test, run (Philox 42))
+    let progress = ResamplingProgress()
+
+    Assert.Equal(
+        test,
+        PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan y, progress, 720, 42UL, 1, upper, token)
+    )
+
+    let a = Series.Create x
+    let b = Series.Create y
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, 720, Philox 42, upper))
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, 720, 42UL, 1, upper, token))
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, ResamplingProgress(), 720, 42UL, 1, upper, token))
+
+    let u = ReadOnlyTensorSpan<float>(x)
+    let v = ReadOnlyTensorSpan<float>(y)
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, Philox 42, upper))
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, 42UL, 1, upper, token))
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, ResamplingProgress(), 720, 42UL, 1, upper, token))

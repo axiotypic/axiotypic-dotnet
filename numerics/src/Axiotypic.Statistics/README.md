@@ -476,13 +476,14 @@ sign, and with few numbers in each group it is well above zero even for unrelate
 of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
 group. A set that ignores case makes one group of "A" and "a".
 
-**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
-and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
-connection, so pass `AlternativeHypothesis.Greater`.
+**P-values.** For Pearson correlation of two samples of doubles, use `PermutationTest.PearsonPairings`. It compares
+sums of products exactly, even when different correlations round to the same number. For other measures that take
+two sequences of numbers, pass a callback to `PermutationTest.Pairings`. The default counts results that are extreme
+in either direction, which suits Pearson, Spearman, Kendall and concordance correlations. For distance correlations
+and the correlation ratio, only a large result shows a connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 decimal places. For the Pearson, concordance and
+distance correlation or a correlation ratio and round the square to 13 decimal places. For the concordance and
 bias-corrected correlations, round the result itself. Spearman and Kendall need neither. Results count as tied if
 they round to the same number. Rounding too coarsely can make the p-value too large, especially with outliers.
 If the means are far apart, all permutations can give concordance correlations that round to zero. Use Pearson
@@ -983,7 +984,7 @@ double[] after = [2, 2, 1, 3];
 var change = PermutationTest.Paired(before, after,
     (x, y) => Stats.Mean(x) - Stats.Mean(y),
     iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
-var association = PermutationTest.Pairings(before, after, Stats.PearsonCorrelation,
+var association = PermutationTest.PearsonPairings(before, after,
     iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
 ```
 
