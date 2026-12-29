@@ -340,9 +340,54 @@ public sealed class WeightedGlmRoundingTests
         var error = Assert.Throws<OverflowException>(() => Fit(spec, ObservationWeights.Combine(
             ObservationWeights.Frequency([0, 1, 1, 1]), ObservationWeights.Precision([1, 1, 1, 1e-300]))));
         Assert.Contains("row 3", error.Message, StringComparison.Ordinal);
+    }
 
-        // Without observations, the row has a mean too.
-        error = Assert.Throws<OverflowException>(() => Fit(spec, ObservationWeights.Frequency([1, 1, 1, 0])));
-        Assert.Contains("row 3", error.Message, StringComparison.Ordinal);
+    [Fact]
+    public void ARowWithoutObservationsCannotStopAFitByOverflow()
+    {
+        // Each case has a last row far outside the others. Its predictor, mean or both are too large for a double.
+        int[] used = [0, 1, 2];
+        static DesignMatrix Line(double last) => new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, last]).Build();
+        (RegressionSpec Spec, double Mean)[] cases =
+        [
+            (new(Line(2000), Response.Poisson([2, 5, 9, 1]), Link.Log), double.PositiveInfinity),
+            (new(Line(-1.5e308), Response.Poisson([2, 9, 90, 1]), Link.Log), 0),
+            (new(Line(1.5e308), Response.Binomial([1, 6, 9, 5], 10), Link.Logit), 1),
+            (new(Line(-1.5e308), Response.Binomial([1, 6, 9, 5], 10), Link.Logit), 0),
+            (Gaussian(Line(1.5e308), [1, 21, 40, 7]), double.PositiveInfinity),
+            (Gaussian(Line(-1.5e308), [1, 21, 40, 7]), double.NegativeInfinity),
+        ];
+        foreach (var (spec, mean) in cases)
+        {
+            var fit = Fit(spec, ObservationWeights.Frequency([3, 2, 1, 0]));
+            var expected = Fit(spec.SelectRows(used), ObservationWeights.Frequency([3, 2, 1]));
+            Assert.Equal(expected.Coefficients.AsReadOnlySpan(), fit.Coefficients.AsReadOnlySpan());
+            Assert.Equal((expected.Covariance[0, 0], expected.Covariance[1, 1]), (fit.Covariance[0, 0], fit.Covariance[1, 1]));
+            Assert.Equal((expected.Deviance, expected.LogLikelihood), (fit.Deviance, fit.LogLikelihood));
+            Assert.Equal(expected.FittedValues, fit.FittedValues[..3]);
+            Assert.Equal(expected.Residuals, fit.Residuals[..3]);
+            Assert.Equal(mean, fit.FittedValues[3]);
+            if (double.IsInfinity(mean))
+            {
+                Assert.Equal(-mean, fit.Residuals[3]);
+            }
+
+            // A prediction for new rows still names the row.
+            var error = Assert.Throws<OverflowException>(() => fit.PredictMean(spec.Design));
+            Assert.Contains("row 3", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TermsThatOverflowCanCancelInARowWithoutObservations()
+    {
+        // The slopes are 20 and -20. In the last row each term is beyond the range of a double, and they leave 20 × 5e306, which fits.
+        var design = new DesignMatrixBuilder().Continuous("a", [1d, 0, 1, 1e308]).Continuous("b", [0d, 1, 1, 0.95e308]).Build();
+        var weights = ObservationWeights.Frequency([1, 1, 1, 0]);
+        Assert.Equal(1, Fit(Gaussian(design, [20, -20, 0, 0]), weights).FittedValues[3] / 20 / (1e308 - 0.95e308), 1e-14);
+
+        // An offset can cancel a term too. The coefficient is 2.
+        var one = Gaussian(Column(1, 2, 1e308), [2, 4, 0], [0, 0, -1.5e308]);
+        Assert.Equal(1, Fit(one, ObservationWeights.Frequency([1, 1, 0])).FittedValues[2] / 0.5e308, 1e-14);
     }
 }

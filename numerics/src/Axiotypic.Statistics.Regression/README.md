@@ -941,8 +941,8 @@ match Glm.Fit(spec) with
 - **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
   `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
   methods do not allow for them yet.
-- **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. The columns must be
-  independent on the other rows.
+- **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. That mean is infinite if it is
+  too large for a `double`. The columns must be independent on the other rows.
 - **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
   the unit, so the covariance does not depend on it. A count model fixes the dispersion at 1, so there twice the
   precision halves the covariance.

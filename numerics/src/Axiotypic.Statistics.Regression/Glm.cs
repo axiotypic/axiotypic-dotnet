@@ -26,7 +26,8 @@ public static class Glm
     /// <returns>A fit, or the reason why there is none. Missing values give a failure.</returns>
     /// <remarks>
     /// <para>
-    /// A row with a frequency of zero adds nothing to the estimates. The columns must be independent on the other rows.
+    /// A row with a frequency of zero adds nothing to the estimates. The columns must be independent on the other rows. If the
+    /// fitted mean of such a row is too large for a double, it is infinite, and the fit still succeeds.
     /// </para>
     /// <para>
     /// Only the ratios between precisions matter to the coefficients. A coefficient can depend only on rows that are far less
@@ -35,7 +36,8 @@ public static class Glm
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">A binomial row with a positive frequency has no trials.</exception>
-    /// <exception cref="OverflowException">An adjusted response, coefficient or fitted mean overflows.</exception>
+    /// <exception cref="OverflowException">A coefficient overflows, or the adjusted response or fitted mean of a row that has
+    /// observations.</exception>
     /// <example>
     /// Two groups have means 2 and 5. The second is the mean of four measurements, so its precision is four times as large.
     /// The common mean is (1 × 2 + 4 × 5) / 5 = 4.4.

@@ -93,12 +93,16 @@ public sealed class ExtendedGlmFit
 
     /// <summary>Gets the fitted mean of each design row, with any offset. For binomial data it is a probability per trial.</summary>
     /// <remarks>
-    /// A row with a frequency of zero has no part in the estimates. Its fitted mean comes from <see cref="PredictMean"/>.
+    /// A row with a frequency of zero has no part in the estimates. Its fitted mean comes from the rounded coefficients, as in
+    /// <see cref="PredictMean"/>. If it is too large for a double, it is infinite here, but <see cref="PredictMean"/> throws.
     /// </remarks>
     public ReadOnlySpan<double> FittedValues => _weighted is null ? Ordinary!.FittedValues : _weighted.Means;
 
     /// <summary>Gets the observed response minus the fitted mean of each design row, without its weight.</summary>
-    /// <remarks>A binomial response is a proportion. It is NaN for a row with no trials, which needs a frequency of zero.</remarks>
+    /// <remarks>
+    /// A binomial response is a proportion. It is NaN for a row with no trials, which needs a frequency of zero. The residual of
+    /// a row with a frequency of zero can also be infinite, for example if its fitted mean is.
+    /// </remarks>
     public ReadOnlySpan<double> Residuals => _weighted is null ? Ordinary!.Residuals : _weighted.Residuals;
 
     /// <summary>Gets the residual deviance before division by the dispersion.</summary>

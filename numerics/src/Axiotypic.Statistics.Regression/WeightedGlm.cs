@@ -145,11 +145,26 @@ internal static class WeightedGlm
             }
             else
             {
-                means[i] = RegressionSpec.PredictMean(spec.Design, i, coefficients, spec.Regression.Link, spec.Offset);
+                means[i] = PredictOmitted(spec, i, coefficients);
             }
         }
 
         return means;
+    }
+
+    // The row has no part in the estimates, so a mean that is too large for a double must not stop the fit. It is infinite.
+    private static double PredictOmitted(GlmSpec spec, int row, double[] coefficients)
+    {
+        var values = spec.Design.RowSpan(row);
+        var offset = spec.Regression.OffsetAt(row);
+        var predictor = NumericInput.Dot(values, coefficients) + offset;
+        if (!double.IsFinite(predictor))
+        {
+            // Terms that overflow can cancel, so round only their sum.
+            predictor = SpectralProduct.ExactDot([.. values, offset], [.. coefficients, 1]).Restore();
+        }
+
+        return RegressionSpec.Mean(spec.Regression.Link, predictor);
     }
 
     private static FitResult<WeightedSolution> FitGaussian(GlmSpec spec, ObservationWeights weights, GaussianResponse response,
