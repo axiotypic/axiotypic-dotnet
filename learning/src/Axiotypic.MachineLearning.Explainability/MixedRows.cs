@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Explainability;
 
-/// <summary>Fills a dense batch with reference rows, and then whole columns of it with a value of the query.</summary>
+/// <summary>Copies reference rows into a batch so selected columns can take their values from one query.</summary>
 internal static class MixedRows
 {
     internal static void Copy(in ReadOnlyTensorSpan<double> reference, int first, int length, int width,
