@@ -417,6 +417,16 @@ public sealed class CategorySplitTests
     }
 
     [Fact]
+    public void CategoryWeightsCanAddToMoreThanTheLargestDouble()
+    {
+        // The first 254 categories have two rows each. The last has three and must displace the last tie.
+        int[] codes = [.. Enumerable.Range(0, 255), .. Enumerable.Range(0, 255), 254];
+        double[] weights = [.. Enumerable.Repeat(double.MaxValue, codes.Length)];
+        var learned = TrainingCategories.Learn(0, codes, weights);
+        Assert.Equal([253], learned.PooledCodes);
+    }
+
+    [Fact]
     public void TheWeightsDecideWhichCategoriesAFitKeeps()
     {
         // Without weights the last 46 of 300 categories would count as missing.

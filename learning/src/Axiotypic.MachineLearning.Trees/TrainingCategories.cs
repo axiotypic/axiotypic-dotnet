@@ -96,9 +96,29 @@ public sealed class TrainingCategories
             }
         }
 
+        var ranked = Enumerable.Range(0, codes.Length).OrderByDescending(i => totals[i]);
+        if (totals.AsSpan().Contains(double.PositiveInfinity))
+        {
+            // Recount only the overflowing totals. Scaling every category could lose the distinction
+            // between tiny weights. A column has fewer than 2^31 rows, so this leaves room for their sum.
+            var scaled = new double[codes.Length];
+            for (var row = 0; row < rows.Length; row++)
+            {
+                if (rows[row] >= 0)
+                {
+                    var index = Array.BinarySearch(codes, rows[row]);
+                    if (double.IsPositiveInfinity(totals[index]))
+                    {
+                        scaled[index] += Math.ScaleB(weights[row], -31);
+                    }
+                }
+            }
+
+            ranked = ranked.ThenByDescending(i => scaled[i]);
+        }
+
         Array.Fill(bins, BinnedColumn.Missing);
-        var kept = Enumerable.Range(0, codes.Length).OrderByDescending(i => totals[i]).ThenBy(i => first[i])
-            .Take(BinnedColumn.Missing).Order();
+        var kept = ranked.ThenBy(i => first[i]).Take(BinnedColumn.Missing).Order();
         byte bin = 0;
         foreach (var index in kept)
         {
