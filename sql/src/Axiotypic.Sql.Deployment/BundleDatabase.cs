@@ -20,7 +20,7 @@ public sealed record BundleDatabase
 
     /// <summary>
     /// The once-only steps the release adds, for a reader's information. <see cref="BundleManifest.CreateAsync"/> leaves
-    /// this empty. A publish reads the DACPAC's own.
+    /// this empty. Each id must be unique within the database, across both sides. A publish reads the DACPAC's own.
     /// </summary>
     public IReadOnlyList<BundleStep> AddedSteps { get; init; } = [];
 }

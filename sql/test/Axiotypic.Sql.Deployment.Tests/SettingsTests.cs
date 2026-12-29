@@ -67,6 +67,8 @@ public sealed class SettingsTests
     [InlineData("""{ "journal": { "releaseTable": "rows", "stepTable": "ROWS" } }""", "different tables")]
     [InlineData("""{ "bundle": { "formats": [] } }""", "no bundle format")]
     [InlineData("""{ "bundle": { "formats": [null] } }""", "bundle format")]
+    [InlineData("""{ "bundle": { "formats": [{"name":"test", "additionalDatabaseMembers":["file"]}] } }""", "file")]
+    [InlineData("""{ "bundle": { "formats": [{"name":"test", "additionalDatabaseMembers":["build","build"]}] } }""", "build")]
     [InlineData("""{ "bundle": { "formats": [{"name":"test", "additionalDatabaseMembers":[null]}] } }""", "member")]
     [InlineData("""{ "bundle": { "manifestFile": "../schemas.json" } }""", "not a file name")]
     [InlineData("""{ "bundle": { "manifestFile": "..\\schemas.json" } }""", "not a file name")]

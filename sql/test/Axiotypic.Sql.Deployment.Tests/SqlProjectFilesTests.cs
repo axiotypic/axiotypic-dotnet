@@ -125,6 +125,16 @@ public sealed class SqlProjectFilesTests
     public void A_step_with_an_invalid_id_is_not_generated(string id) =>
         Assert.Throws<ArgumentException>(() => s_files.CreateStep(id, StepSide.Post, Body));
 
+    [Fact]
+    public void A_step_with_an_unknown_side_is_not_generated_or_regenerated()
+    {
+        const StepSide Unknown = (StepSide)2;
+        var step = s_files.CreateStep(StepId, StepSide.Pre, Body);
+
+        Assert.Throws<ArgumentOutOfRangeException>("side", () => s_files.CreateStep(StepId, Unknown, Body));
+        Assert.Throws<ArgumentOutOfRangeException>("side", () => s_files.RegenerateStep(StepId, Unknown, step));
+    }
+
     [Theory]
     [InlineData("update dbo.widget set note = 'Dear reader,\nThank you' where id = 1;")]
     [InlineData("exec sp_executesql N'update dbo.widget\r\nset note = 1;';")]

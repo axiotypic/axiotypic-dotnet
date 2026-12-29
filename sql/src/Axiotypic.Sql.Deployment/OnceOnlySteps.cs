@@ -47,7 +47,12 @@ internal static partial class OnceOnlySteps
     private const string SeedSuffix = ".seed.sql";
     private const string AssertSuffix = ".assert.sql";
 
-    public static string Name(this StepSide side) => side is StepSide.Pre ? "pre" : "post";
+    public static string Name(this StepSide side) => side switch
+    {
+        StepSide.Pre => "pre",
+        StepSide.Post => "post",
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "A step must run before or after the schema changes."),
+    };
 
     /// <summary>Whether an id has the form <see cref="IdRule"/> gives, so that the journal can hold it whole.</summary>
     public static bool IsValidId(string id) => id.Length <= MaximumIdLength && IdPattern().IsMatch(id);

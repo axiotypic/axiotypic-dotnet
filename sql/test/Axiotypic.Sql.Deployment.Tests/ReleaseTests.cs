@@ -111,6 +111,8 @@ public sealed class ReleaseTests
     [InlineData("previous_tag", "stable", "'previous_tag'")]
     [InlineData("extra", "x", "'extra'")]
     [InlineData("databases/0/file", "../shop.dacpac", "not shop.dacpac")]
+    [InlineData("databases/0/project", "src/\n../shop.sqlproj", "'project'")]
+    [InlineData("databases/0/project", "src/\0shop.sqlproj", "'project'")]
     [InlineData("databases/0/id", "sh op", "'id'")]
     [InlineData("databases/0/sha256", "abc", "'sha256'")]
     [InlineData("databases/0/fingerprint", "x", "'fingerprint'")]
@@ -124,6 +126,35 @@ public sealed class ReleaseTests
         var exception = Assert.Throws<SqlDeploymentException>(() => BundleManifest.Parse(manifest.ToJsonString(), "The manifest", new BundleSettings()));
 
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_database_cannot_list_the_same_step_twice_even_on_different_sides()
+    {
+        var manifest = Manifest();
+        var steps = manifest["databases"]![0]!["added_steps"]!.AsArray();
+        foreach (var side in new[] { "pre", "post" })
+        {
+            steps.Add(new JsonObject { ["id"] = "20270104_fill_notes", ["side"] = side, ["script_hash"] = s_sha256 });
+        }
+
+        var error = Assert.Throws<SqlDeploymentException>(() => BundleManifest.Parse(manifest.ToJsonString(), "The manifest", new BundleSettings()));
+
+        Assert.Contains("20270104_fill_notes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_invalid_step_side_cannot_be_written_as_post_deployment()
+    {
+        using var directory = new TestDirectory();
+        var settings = new BundleSettings();
+        var manifest = BundleManifest.Parse(Manifest().ToJsonString(), "The manifest", settings);
+        var step = new BundleStep("20270104_fill_notes", (StepSide)42, s_sha256);
+        manifest = manifest with { Databases = [manifest.Databases[0] with { AddedSteps = [step] }] };
+
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => manifest.WriteAsync(directory.FullName, settings, TestContext.Current.CancellationToken));
+
+        Assert.False(File.Exists(Path.Combine(directory.FullName, settings.ManifestFile)));
     }
 
     [Fact]

@@ -59,6 +59,7 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// <param name="side">When it runs.</param>
     /// <param name="body">The statements to run once. They must do nothing to an empty database.</param>
     /// <param name="comment">What the step does and why. It becomes the file's header comment.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> is not a defined <see cref="StepSide"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The id is not valid, or the body is empty, is not one batch of T-SQL or returns before its end. Or a literal or
     /// quoted name in the body runs over a line break. The file indents each line of the body, which would add spaces to
@@ -96,6 +97,7 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// <param name="side">When it runs.</param>
     /// <param name="stepText">The file's text.</param>
     /// <exception cref="ArgumentException">The id is not valid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> is not a defined <see cref="StepSide"/>.</exception>
     /// <exception cref="SqlDeploymentException">The file is not a step, so its comment and body cannot be found.</exception>
     public string RegenerateStep(string id, StepSide side, string stepText)
     {
