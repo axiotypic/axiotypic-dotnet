@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
@@ -18,40 +18,31 @@ var prior = model.SamplePrior(20_000, seed: 1);
 var before = model.Simulate(prior, seed: 2)["water"].Draws();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
 var water = fit["p"].Summary();
-var culture = CultureInfo.InvariantCulture;
-Console.WriteLine(string.Create(culture, $"Divergences {fit.Divergences}"));
-Console.WriteLine(string.Create(culture, $"R-hat {water.RankNormalizedRHat:F3}"));
-Console.WriteLine(string.Create(culture, $"Bulk ESS {water.BulkEffectiveSampleSize:F0}"));
-Console.WriteLine(string.Create(culture, $"Mean probability of water {water.Mean:F4}"));
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"Divergences: {fit.Divergences}");
+page.WriteLine($"R-hat: {water.RankNormalizedRHat:F3}");
+page.WriteLine($"Bulk ESS: {water.BulkEffectiveSampleSize:F0}");
+page.WriteLine($"Mean probability of water: {water.Mean:F4}");
 
 // Each draw gives an expected count of 9p. Simulating nine new tosses adds variation.
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, seed: 4)["water"].Draws();
-Console.WriteLine(string.Create(culture, $"{"Hits",-10} {"Mean",10} {"Variance",9}"));
-Print("Prior", before);
-Print("Expected", expected);
-Print("Simulated", after);
+(string Name, double[] Draws)[] hits = [("Prior", before), ("Expected", expected), ("Simulated", after)];
+page.WriteTable(hits,
+    new("Hits", row => row.Name),
+    new("Mean", row => Stats.Mean<double>(row.Draws)) { Format = "F4" },
+    new("Variance", row => Stats.Variance<double>(row.Draws)) { Format = "F4" });
 
 // Each statistic has its own sampling error. Choose a tolerance before inspecting the estimates.
 const double tolerance = 0.01;
-Console.WriteLine(string.Create(culture, $"{"Statistic",-14} {"Estimate",8} {"MCSE",7} {"ESS",7}   Within {tolerance:F2}"));
-Precision("Above 0.5", fit["p"].ProbabilityPrecision(draw => draw > 0.5));
-Precision("Median", fit["p"].QuantilePrecision(0.5));
-Precision("SD", fit["p"].StandardDeviationPrecision());
-
-static void Precision(string label, MonteCarloPrecision result)
-{
-    if (result.Failure is { } reason)
-    {
-        Console.WriteLine($"{label} unavailable  {reason}");
-        return;
-    }
-
-    var meets = result.MeetsTolerance(tolerance) ? "yes" : "no";
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{label,-14} {result.Estimate,8:F4} {result.MonteCarloStandardError,7:F4} {result.EffectiveSampleSize,7:F0}   {meets}"));
-}
-
-static void Print(string label, double[] hits) =>
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{label,-10} {Stats.Mean<double>(hits),10:F4} {Stats.Variance<double>(hits),9:F4}"));
+(string Name, MonteCarloPrecision Precision)[] statistics = [
+    ("Above 0.5", fit["p"].ProbabilityPrecision(draw => draw > 0.5)),
+    ("Median", fit["p"].QuantilePrecision(0.5)),
+    ("SD", fit["p"].StandardDeviationPrecision())];
+page.WriteLine($"Tolerance for the Monte Carlo standard error: {tolerance:F2}");
+page.WriteTable(statistics,
+    new("Statistic", row => row.Name),
+    new("Estimate", row => row.Precision.Estimate) { Format = "F4" },
+    new("MCSE", row => row.Precision.MonteCarloStandardError) { Format = "F4" },
+    new("ESS", row => row.Precision.EffectiveSampleSize) { Format = "F0" },
+    new("Within tolerance", row => row.Precision.Failure?.ToString() ?? (row.Precision.MeetsTolerance(tolerance) ? "yes" : "no")));

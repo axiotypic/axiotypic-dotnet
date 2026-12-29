@@ -94,6 +94,20 @@
       "System.IO.Hashing",
       "System.Numerics.Tensors"
     ],
+    "Modeling.FSharp.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
     "Regression.Tests": [
       "Axiotypic.Causal.Modeling",
       "Axiotypic.Causal.Regression",
@@ -213,6 +227,7 @@
     "Graph.Tests",
     "Graph.FSharp.Tests",
     "Modeling.Tests",
+    "Modeling.FSharp.Tests",
     "Regression.Tests",
     "Regression.FSharp.Tests",
     "Bayesian.Tests",
@@ -225,6 +240,7 @@
     "Graph.Tests",
     "Graph.FSharp.Tests",
     "Modeling.Tests",
+    "Modeling.FSharp.Tests",
     "Regression.Tests",
     "Regression.FSharp.Tests",
     "Diagram.FSharp.Tests"

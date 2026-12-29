@@ -28,6 +28,7 @@ Axiotypic.Causal.Plot.DiagramLayout.Nodes.get -> System.Collections.Immutable.Im
 Axiotypic.Causal.Plot.DiagramLayout.Picture.get -> Axiotypic.Drawing.Picture!
 Axiotypic.Causal.Plot.DiagramLayout.Positions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Drawing.PointD>!
 Axiotypic.Causal.Plot.DiagramLayout.Summary.get -> string!
+Axiotypic.Causal.Plot.DiagramLayout.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Plot.DiagramNode
 Axiotypic.Causal.Plot.DiagramNode.Bounds.get -> Axiotypic.Drawing.RectD
 Axiotypic.Causal.Plot.DiagramNode.Center.get -> Axiotypic.Drawing.PointD
@@ -41,7 +42,10 @@ Axiotypic.Causal.Plot.EffectPlot.Compose(Axiotypic.Causal.Plot.DiagramLayout! di
 Axiotypic.Causal.Plot.EffectPlot.Figure.get -> Axiotypic.Plot.Figure!
 Axiotypic.Causal.Plot.EffectPlot.Rows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.EffectRow!>
 Axiotypic.Causal.Plot.EffectPlot.Summary.get -> string!
+Axiotypic.Causal.Plot.EffectPlot.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Plot.EffectPlot.WriteSvg(System.IO.Stream! stream, Axiotypic.Causal.Plot.DiagramLayout! diagram, Axiotypic.Drawing.SizeD plotSize, Axiotypic.Typography.TextStyle! textStyle) -> void
+override Axiotypic.Causal.Plot.DiagramLayout.ToString() -> string!
+override Axiotypic.Causal.Plot.EffectPlot.ToString() -> string!
 static Axiotypic.Causal.Plot.CausalPlot.Diagram(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagDiagram!
 static Axiotypic.Causal.Plot.CausalPlot.Effects(params System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>![]! estimates) -> Axiotypic.Causal.Plot.EffectPlot!
 static Axiotypic.Causal.Plot.DagLayout.Layered(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagLayout!

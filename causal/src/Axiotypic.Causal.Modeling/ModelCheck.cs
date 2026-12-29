@@ -66,6 +66,22 @@ public sealed class ModelCheck : IContentSource
     /// <summary>Gets the adjustment formula only for a passing outcome check. This does not fit a model.</summary>
     public AdjustmentFormula? Formula { get; }
 
+    /// <summary>Gives the verdict and every diagnostic, with a warning for each failure or unverified finding.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ModelText.Describe(Result switch
+        {
+            ModelResult.Pass => "The model passed the check.",
+            ModelResult.Fail => "The model failed the check.",
+            _ => "The model could not be verified.",
+        }, Diagnostics, options);
+    }
+
+    /// <summary>Writes the verdict and diagnostics as plain text in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
     /// <summary>
     /// Returns a new report for an observation that also uses an input outside the specification.
     /// It keeps all findings and adds an unverified diagnostic. The original check is unchanged.
@@ -81,18 +97,4 @@ public sealed class ModelCheck : IContentSource
         return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
             [.. Diagnostics, diagnostic], null);
     }
-
-    /// <summary>
-    /// Gives the result, then explains each finding with its variables, path, source and row. An advisory is a note. A failure or
-    /// an unverified finding is a warning, and the unverified one says so.
-    /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
-    public RichContent ToContent(ContentOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return ModelText.Describe(Diagnostics, options);
-    }
-
-    /// <summary>Writes the result and the findings as plain text, with the invariant culture.</summary>
-    public override string ToString() => TextContentWriter.Render(this);
 }

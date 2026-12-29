@@ -11,9 +11,9 @@ internal static class ModelText
     // Each missing row is a finding, so a frame can have any number of them.
     private const int MaxFindingsPerCode = 5;
 
-    /// <summary>The result and a callout for each finding, in the words of an <see cref="AdjustmentReport"/>.</summary>
-    public static RichContent Describe(IReadOnlyList<ModelDiagnostic> findings, ContentOptions options) =>
-        RichContent.Create([new ParagraphBlock(Verdict(findings, options)), .. findings.Select(finding => Callout(finding, options))]);
+    /// <summary>The verdict and a callout for each finding.</summary>
+    public static RichContent Describe(string verdict, IReadOnlyList<ModelDiagnostic> findings, ContentOptions options) =>
+        RichContent.Create([new ParagraphBlock(verdict), .. findings.Select(finding => Callout(finding, options))]);
 
     /// <summary>The message for a binding without a plan: a line that names each code, then the findings that rule it out.</summary>
     public static string WhyNoPlan(OutcomeBinding binding)
@@ -39,45 +39,29 @@ internal static class ModelText
         return TextContentWriter.Render(RichContent.Create([.. blocks])).TrimEnd('\n');
     }
 
-    private static RichText Verdict(IReadOnlyList<ModelDiagnostic> findings, ContentOptions options)
-    {
-        var failures = findings.Count(finding => finding.Severity == ModelSeverity.Failure);
-        var unverified = findings.Count(finding => finding.Severity == ModelSeverity.Unverified);
-        var verdict = (failures, unverified) switch
-        {
-            (0, 0) => "Passed. The report has no failures",
-            (0, _) => "Unverified. The report has no failures",
-            (1, _) => "Failed. The report has 1 failure",
-            _ => options.Text($"Failed. The report has {failures} failures"),
-        };
-        return verdict + unverified switch
-        {
-            0 => ".",
-            1 => " and 1 unverified finding.",
-            _ => options.Text($" and {unverified} unverified findings."),
-        };
-    }
-
     private static CalloutBlock Callout(ModelDiagnostic finding, ContentOptions options)
     {
-        // A callout is a note or a warning, so the text must tell an unverified finding from a failure.
-        var mark = finding.Severity == ModelSeverity.Unverified ? " (unverified)" : "";
-        var text = options.Text($"{RichText.Code(finding.Code.ToString())}{mark}: {finding.Message}")
-            + GraphText.VariablesSentence(finding.Variables);
-        if (finding.Adjustment is { } adjustment)
+        var text = options.Text($"{finding.Severity} ({RichText.Code(finding.Code.ToString())}). {finding.Message}");
+        if (finding.Variables.Count > 0)
         {
-            text += GraphText.PathSentence(adjustment);
+            text += (finding.Variables.Count == 1 ? " Affected variable " : " Affected variables ") + GraphText.Names(finding.Variables) + ".";
         }
 
-        // A source usually has the ID of its variable. An unknown input has no variable, so only the source identifies it.
-        if (finding.SourceName is { } source && finding.Variables.All(variable => variable.Id != source))
+        if (finding.Adjustment is { Path.Count: > 1 } adjustment)
         {
-            text += " Source: " + RichText.Code(source) + ".";
+            text += " Path " + GraphText.Route(adjustment) + ".";
         }
 
-        if (finding.Row is { } row)
+        // The message of an unverified input already names its source.
+        if (finding.SourceName is { } name && finding.Code != ModelCode.UnverifiedInput
+            && !finding.Variables.Any(variable => variable.Id == name))
         {
-            text += options.Text($" Row: {row}.");
+            text += $" Source '{name}'.";
+        }
+
+        if (finding.Row is int row)
+        {
+            text += options.Text($" Row {row} (zero-based).");
         }
 
         return new CalloutBlock(finding.Severity == ModelSeverity.Advisory ? CalloutKind.Note : CalloutKind.Warning, text);

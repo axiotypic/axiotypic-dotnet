@@ -8,13 +8,24 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics;
 
 /// <summary>
-/// Descriptive statistics of an <see cref="IReadOnlySeries{T}"/>: means, spread, quantiles, shape and correlations. Each
-/// member gives the result of the member of <see cref="Stats"/> with the same name.
+/// Computes descriptive statistics and correlations for a series, a column of values in a data frame. Each method
+/// gives the result of the <see cref="Stats"/> method with the same name.
 /// </summary>
 /// <remarks>
+/// Correlation methods pair values by position. Keep the rows in the same order in both series.
 /// Call a member as an extension method, as in <c>series.Mean()</c>. For element-wise math over series, sums, minimums and
 /// maximums, call <see cref="SeriesPrimitives"/>.
 /// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics;
+///
+/// var counts = Series.Wrap([1, 2, 3, 8]);
+/// double average = counts.MeanAsDouble();            // 3.5
+/// double middle = counts.Quantile&lt;int, double&gt;(0.5); // 2.5
+/// </code>
+/// </example>
 public static partial class SeriesStatistics
 {
     /// <summary>

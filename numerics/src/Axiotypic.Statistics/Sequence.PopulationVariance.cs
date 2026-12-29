@@ -26,6 +26,10 @@ public static partial class Sequence
     /// Returns the population variance of <paramref name="sequence"/>. A supplied <paramref name="mean"/> is the center
     /// of the squared deviations, and saves the pass that computes it.
     /// </summary>
+    /// <remarks>
+    /// For n values the divisor is <c>n</c>. Use <c>PopulationVarianceAsDouble</c> for integer data to keep fractions.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationVariance<T>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
@@ -34,9 +38,10 @@ public static partial class Sequence
     }
 
     /// <summary>
-    /// Returns the population variance of <paramref name="sequence"/> using <typeparamref name="TResult"/>
-    /// for accumulation and the result.
+    /// Returns the population variance as a <typeparamref name="TResult"/>. The sum of squared deviations from the
+    /// mean is divided by <c>n</c> for n values.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>

@@ -16,18 +16,15 @@ public sealed class BindingReport : IContentSource
     /// <summary>Gets whether the data checks found no problems. A plan also requires a passing graph check.</summary>
     public bool Passed => Diagnostics.Count == 0;
 
-    /// <summary>
-    /// Says whether the data checks passed, then explains each finding with its variables, source and row. Each finding is a
-    /// warning.
-    /// </summary>
+    /// <summary>Gives the verdict and a warning for each diagnostic.</summary>
     /// <remarks>It leaves out the graph check, which <see cref="OutcomeBinding.Report"/> describes.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return ModelText.Describe(Diagnostics, options);
+        return ModelText.Describe(Passed ? "The data passed the checks." : "The data failed the checks.", Diagnostics, options);
     }
 
-    /// <summary>Writes the result and the findings as plain text, with the invariant culture.</summary>
+    /// <summary>Writes the verdict and diagnostics as plain text in the invariant culture.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 }

@@ -162,6 +162,20 @@ public sealed partial class MarkdownContentWriterTests
         static string Written(RichText text) => MarkdownContentWriter.Render(text);
     }
 
+    [Fact]
+    public void AnEncodingThatDropsARunJoinsTheCodeOnEitherSide()
+    {
+        var mark = RichText.FromRuns(TextRun.Formatted("\u200E"));
+        using var bytes = new MemoryStream();
+        using (var writer = new MarkdownContentWriter(new StreamWriter(bytes, Encoding.ASCII) { NewLine = "\n" }) { CloseOutput = true })
+        {
+            writer.WriteLine(RichText.Code("left") + mark + RichText.Code("right"));
+            writer.WriteLine(mark + RichText.Strong("end"));
+        }
+
+        Assert.Equal("`leftright`\\\n**end**\n", Encoding.ASCII.GetString(bytes.ToArray()));
+    }
+
     // Pandoc does both of these after it has removed the backslashes, and Markdig does neither.
     [Fact]
     public void PandocFindsNoTaskAndNoEndOfAHeading()

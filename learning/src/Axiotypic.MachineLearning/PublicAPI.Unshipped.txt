@@ -1,1 +1,11 @@
 #nullable enable
+Axiotypic.MachineLearning.PlanSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.RepeatedNestedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.RepeatedPlanSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.MachineLearning.ThresholdSelection<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.MachineLearning.PlanSelection<TModel>.ToString() -> string!
+override Axiotypic.MachineLearning.RepeatedNestedValidationResult<TModel>.ToString() -> string!
+override Axiotypic.MachineLearning.RepeatedPlanSelection<TModel>.ToString() -> string!
+override Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.ToString() -> string!
+override Axiotypic.MachineLearning.ThresholdSelection<TModel>.ToString() -> string!

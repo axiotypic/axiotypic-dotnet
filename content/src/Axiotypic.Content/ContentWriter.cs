@@ -82,7 +82,7 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
-    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text)
     {
         ThrowIfDisposed();
@@ -91,7 +91,8 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Does the same as <see cref="Write(ContentWriterHandler)"/> for F#, which has no interpolated string handlers.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
-    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    /// <exception cref="FormatException">The composite format is invalid.</exception>
     public void WriteFormat(FormattableString text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -158,7 +159,7 @@ public abstract class ContentWriter : IDisposable
     /// <param name="level">The level, from 1 to 6.</param>
     /// <param name="text">The interpolated string, with its values in the culture of the <see cref="Options"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
-    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     [OverloadResolutionPriority(1)]
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text) =>
         WriteHeading(level, text.ToText());
@@ -190,7 +191,7 @@ public abstract class ContentWriter : IDisposable
     /// <param name="columns">The columns, from left to right.</param>
     /// <remarks>Nothing is written if the table cannot be made. For a title or notes, use <see cref="WriteBlock"/>.</remarks>
     /// <exception cref="ArgumentException">
-    /// There is no column, a column is null, or the content of a value is more than one paragraph.
+    /// There is no column, a column is null, or the content of a value does not fit on one line of a paragraph.
     /// </exception>
     public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns)
     {

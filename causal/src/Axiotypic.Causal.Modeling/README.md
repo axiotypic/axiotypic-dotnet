@@ -47,6 +47,9 @@ var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t * s).Bind(studen
 var effect = question.CheckOutcome(spec);
 var direct = graph.CheckMechanism(passed, spec);
 var review = graph.CheckMechanism(passed, spec, mode: MechanismMode.Review);
+Console.WriteLine(effect);
+Console.WriteLine(direct);
+Console.WriteLine(review);
 ```
 
 ## F\#
@@ -86,6 +89,9 @@ let spec = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s
 let effect = question.CheckOutcome(spec)
 let direct = graph.CheckMechanism(passed, spec)
 let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
+printfn "%O" effect
+printfn "%O" direct
+printfn "%O" review
 ```
 
 ## Read the results
@@ -232,17 +238,16 @@ let markdown = Axiotypic.Content.MarkdownContentWriter.Render direct
 `sparse.Report` passes with the two advisories above. `sparse.DataReport` gives this text:
 
 ```text
-Failed. The report has 1 failure.
+The data failed the checks.
 
-Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
+Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
 ```
 
-- **The first line** gives the result: `Passed`, `Failed` or `Unverified`. It counts the failures and the unverified
-  findings.
-- **Each finding** has its code, message and variables, and its path through the graph if it has one. An advisory is a
-  note. Every other finding is a warning, with `(unverified)` after the code if the evidence is incomplete.
-- **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the
-  only name. A row counts from zero.
+- **The first line** gives the verdict. A model check can pass, fail or be unverified. A data check can pass or fail.
+- **Each finding** has its severity, code, message and variables, and its path through the graph if it has one. An
+  advisory is a note. A failure or an unverified finding is a warning.
+- **A source** appears if none of the variables has its name and the message does not give it. An `UnknownInput` has no
+  variable, so its source is the only name.
 - **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app

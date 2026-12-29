@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.LinearAlgebra;
 using static Axiotypic.Numerics.Conditioning.GaussianConditioning;
 
 namespace Axiotypic.Numerics.Conditioning;
@@ -14,22 +13,23 @@ public sealed class GaussianConditioningTests
 
     private static ReadOnlyTensorSpan<double> View(double[] values, int rows = 1) => new(values, [rows, values.Length / rows]);
 
-    private static GaussianUpdate Success((ConditioningStatus Status, GaussianUpdate? Update) result)
+    private static T Success<T>(T result) where T : GaussianCovarianceResult
     {
-        Assert.Equal(ConditioningStatus.Success, result.Status);
-        Assert.NotNull(result.Update);
-        return result.Update;
+        Assert.Equal(GaussianConditioningStatus.Success, result.Status);
+        Assert.True(result.Succeeded);
+        return result;
     }
 
-    private static void CheckCovariance(NumericMatrix<double> matrix, params double[] expected)
+    private static void CheckCovariance(in ReadOnlyTensorSpan<double> matrix, params double[] expected)
     {
-        Assert.Equal(matrix.RowCount, matrix.ColumnCount);
-        Assert.Equal(expected.Length, matrix.RowCount * matrix.ColumnCount);
-        for (var i = 0; i < matrix.RowCount; i++)
+        var order = (int)matrix.Lengths[0];
+        Assert.Equal(order, matrix.Lengths[1]);
+        Assert.Equal(expected.Length, order * order);
+        for (var i = 0; i < order; i++)
         {
-            for (var j = 0; j < matrix.ColumnCount; j++)
+            for (var j = 0; j < order; j++)
             {
-                Assert.Equal(expected[i * matrix.ColumnCount + j], matrix[i, j], Tolerance);
+                Assert.Equal(expected[i * order + j], matrix[i, j], Tolerance);
                 Assert.Equal(matrix[i, j], matrix[j, i]);
             }
         }
@@ -43,7 +43,7 @@ public sealed class GaussianConditioningTests
         var joint = Success(Joint([0, 0], prior, View([4, 1], 2), [0], View([5]), [5]));
         foreach (var result in new[] { linear, joint })
         {
-            Assert.Equal(5, Assert.Single(result.Residual));
+            Assert.Equal<double>([5], result.Residual);
             Assert.Equal(4, result.Mean[0], Tolerance);
             Assert.Equal(1, result.Mean[1], Tolerance);
             CheckCovariance(result.Covariance, 0.8, 0.2, 0.2, 1.8);
@@ -83,7 +83,7 @@ public sealed class GaussianConditioningTests
         var result = Success(Joint([0], prior, cross, [0], View([1]), [0]));
         CheckCovariance(result.Covariance, 7);
         var only = JointCovariance(prior, cross, View([1]));
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         CheckCovariance(only.Covariance, 7);
 
         var block = Success(Joint([0], prior, View([300_000_003, 0]), [0, 0], View([1, 0, 0, 1], 2), [0, 0]));
@@ -105,9 +105,8 @@ public sealed class GaussianConditioningTests
         var noise = View([0]);
         var first = Success(Linear([0], View([1]), design, [0], noise, [49]));
         Assert.Equal(0, first.Covariance[0, 0]);
-        var repeated = Linear(first.Mean, first.Covariance.AsTensorSpan(), design, [0], noise, [49]);
-        Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
-        Assert.Null(repeated.Update);
+        var repeated = Linear(first.Mean, first.Covariance, design, [0], noise, [49]);
+        Assert.Equal(GaussianConditioningStatus.SingularInnovation, repeated.Status);
     }
 
     [Fact]
@@ -148,7 +147,7 @@ public sealed class GaussianConditioningTests
         CheckCovariance(result.Covariance, 0.8);
         Assert.Equal(-0.5 * (Math.Log(2.5 * Math.PI) + 0.2) - Math.Log(scale), result.LogDensity, Tolerance);
         var only = LinearCovariance(View([1]), design, noise);
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         CheckCovariance(only.Covariance, 0.8);
     }
 
@@ -160,12 +159,12 @@ public sealed class GaussianConditioningTests
         var design = View([scale, 1], 2);
         var noise = View([double.Epsilon, scale, scale, 3], 2);
         var result = Success(Linear([1], View([1]), design, [scale, -1], noise, [3 * scale, -1]));
-        Assert.Equal(new[] { scale, -1 }, result.Residual);
+        Assert.Equal<double>([scale, -1], result.Residual);
         Assert.Equal(15.0 / 16, result.Mean[0], Tolerance);
         CheckCovariance(result.Covariance, 11.0 / 16);
         Assert.Equal(-3.630421427529236 - Math.Log(scale), result.LogDensity, Tolerance);
         var only = LinearCovariance(View([1]), design, noise);
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         CheckCovariance(only.Covariance, 11.0 / 16);
     }
 
@@ -192,7 +191,7 @@ public sealed class GaussianConditioningTests
         var first = Success(Linear([1], prior, View([1 / firstScale]), [b[0] / firstScale], prior, [y[0] / firstScale]));
         double Second(double left, double right) => (right - left / firstScale / firstScale) / secondScale;
 
-        var second = Success(Linear(first.Mean, first.Covariance.AsTensorSpan(), View([Second(1, 1)]),
+        var second = Success(Linear(first.Mean, first.Covariance, View([Second(1, 1)]),
             [Second(b[0], b[1])], prior, [Second(y[0], y[1])]));
         Assert.Equal(block.Mean[0], second.Mean[0], Tolerance);
         Assert.Equal(block.Covariance[0, 0], second.Covariance[0, 0], Tolerance);
@@ -211,8 +210,8 @@ public sealed class GaussianConditioningTests
         var cross = View([1, 1]);
         var linear = LinearCovariance(prior, design, noise);
         var joint = JointCovariance(prior, cross, innovation);
-        Assert.Equal(ConditioningStatus.Success, linear.Status);
-        Assert.Equal(ConditioningStatus.Success, joint.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, linear.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, joint.Status);
 
         foreach (var y in new double[][] { [3, -1], [2, 0] })
         {
@@ -228,7 +227,7 @@ public sealed class GaussianConditioningTests
         }
 
         var independent = LinearCovariance(prior, design, View([4, 0, 0, 3], 2));
-        Assert.Equal(ConditioningStatus.Success, independent.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, independent.Status);
         CheckCovariance(independent.Covariance, 12.0 / 19);
     }
 
@@ -241,7 +240,7 @@ public sealed class GaussianConditioningTests
         var joint = Success(Joint([1, 2], prior, View([4, 2, 3, -1], 2), [5, -2], View([9, 1, 1, 7], 2), [7, 3]));
         foreach (var result in new[] { block, joint })
         {
-            Assert.Equal(new double[] { 2, 5 }, result.Residual);
+            Assert.Equal<double>([2, 5], result.Residual);
             Assert.Equal(92.0 / 31, result.Mean[0], Tolerance);
             Assert.Equal(54.0 / 31, result.Mean[1], Tolerance);
             CheckCovariance(result.Covariance, 27.0 / 31, -1.0 / 31, -1.0 / 31, 23.0 / 31);
@@ -249,7 +248,7 @@ public sealed class GaussianConditioningTests
         }
 
         var first = Success(Linear([1, 2], prior, View([1, 1]), [2], View([2]), [7]));
-        var second = Success(Linear(first.Mean, first.Covariance.AsTensorSpan(), View([1, -1]), [-1], View([4]), [3]));
+        var second = Success(Linear(first.Mean, first.Covariance, View([1, -1]), [-1], View([4]), [3]));
         for (var i = 0; i < 2; i++)
         {
             Assert.Equal(block.Mean[i], second.Mean[i], Tolerance);
@@ -266,12 +265,12 @@ public sealed class GaussianConditioningTests
     public void RepeatedUpdatesMatchTheScalarPrecisionAndTheJointDensity()
     {
         const int Count = 64;
-        var posterior = new NumericMatrix<double>(new double[] { 1 }, 1, 1);
-        double[] mean = [0];
+        var posterior = View([1]);
+        ReadOnlySpan<double> mean = [0];
         var density = 0.0;
         for (var i = 1; i <= Count; i++)
         {
-            var result = Success(Linear(mean, posterior.AsTensorSpan(), View([1]), [0], View([1]), [2]));
+            var result = Success(Linear(mean, posterior, View([1]), [0], View([1]), [2]));
             mean = result.Mean;
             posterior = result.Covariance;
             density += result.LogDensity;
@@ -291,8 +290,8 @@ public sealed class GaussianConditioningTests
         var observed = Success(Joint([0], prior, prior, [0], prior, [2]));
         Assert.Equal(0, observed.Covariance[0, 0]);
         Assert.Equal(2, observed.Mean[0]);
-        var repeated = LinearCovariance(observed.Covariance.AsTensorSpan(), View([1]), View([0]));
-        Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
+        var repeated = LinearCovariance(observed.Covariance, View([1]), View([0]));
+        Assert.Equal(GaussianConditioningStatus.SingularInnovation, repeated.Status);
     }
 
     [Fact]
@@ -304,11 +303,10 @@ public sealed class GaussianConditioningTests
         var joint = Success(Joint([0, 0], prior, View([1, 1], 2), [0], View([1]), [3]));
         foreach (var result in new[] { linear, joint })
         {
-            Assert.Equal(new double[] { 3, 3 }, result.Mean);
+            Assert.Equal<double>([3, 3], result.Mean);
             CheckCovariance(result.Covariance, 0, 0, 0, 0);
-            var repeated = Linear(result.Mean, result.Covariance.AsTensorSpan(), design, [0], View([0]), [3]);
-            Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
-            Assert.Null(repeated.Update);
+            var repeated = Linear(result.Mean, result.Covariance, design, [0], View([0]), [3]);
+            Assert.Equal(GaussianConditioningStatus.SingularInnovation, repeated.Status);
         }
     }
 
@@ -328,7 +326,7 @@ public sealed class GaussianConditioningTests
         Assert.Equal(scalar.Mean[0], result.Mean[0]);
         Assert.Equal(0, result.Covariance[0, 0]);
         var only = JointCovariance(prior, cross, innovation);
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         Assert.Equal(0, only.Covariance[0, 0]);
     }
 
@@ -343,16 +341,15 @@ public sealed class GaussianConditioningTests
         var noise = View([error, 0, 0, 1], 2);
         var result = Success(Linear([1e16], prior, design, [0, 0], noise, [49, 0]));
         var only = LinearCovariance(prior, design, noise);
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         CheckCovariance(result.Covariance, error / (error / p + 49 * 49));
         Assert.Equal(result.Covariance[0, 0], only.Covariance[0, 0]);
         Assert.Equal(1, result.Mean[0], Tolerance);
         if (error == 0)
         {
             Assert.Equal(0, result.Covariance[0, 0]);
-            var repeated = Linear(result.Mean, result.Covariance.AsTensorSpan(), design, [0, 0], noise, [49, 0]);
-            Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
-            Assert.Null(repeated.Update);
+            var repeated = Linear(result.Mean, result.Covariance, design, [0, 0], noise, [49, 0]);
+            Assert.Equal(GaussianConditioningStatus.SingularInnovation, repeated.Status);
         }
     }
 
@@ -364,12 +361,12 @@ public sealed class GaussianConditioningTests
         var design = View([1e16, 1, -1e16]);
         var result = Success(Linear([0, 0, 0], prior, design, [0], View([1]), [2]));
         var direct = Success(Linear([0, 0, 0], prior, View([0, 1, 0]), [0], View([1]), [2]));
-        Assert.Equal(new double[] { 1, 1, 1 }, result.Mean);
+        Assert.Equal<double>([1, 1, 1], result.Mean);
         Assert.Equal(direct.Mean, result.Mean);
         Assert.Equal(-0.5 * (Math.Log(4 * Math.PI) + 2), result.LogDensity, Tolerance);
         CheckCovariance(result.Covariance, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
         var only = LinearCovariance(prior, design, View([1]));
-        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(GaussianConditioningStatus.Success, only.Status);
         Assert.Equal(0.5, only.Covariance[0, 1]);
     }
 
@@ -413,7 +410,7 @@ public sealed class GaussianConditioningTests
         var joint = Success(Joint([0, 0], prior, cross, new double[4], View(innovation, 4), readings));
         foreach (var result in new[] { linear, joint })
         {
-            Assert.Equal(readings, result.Residual);
+            Assert.Equal<double>(readings, result.Residual);
             Assert.Equal(1.0 / 3, result.Mean[0], Tolerance);
             Assert.Equal(1.0 / 6, result.Mean[1], Tolerance);
             CheckCovariance(result.Covariance, 5.0 / 9, 5.0 / 18, 5.0 / 18, 8.0 / 9);

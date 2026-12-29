@@ -7,23 +7,39 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics;
 
-/// <summary>
-/// Builds an agglomerative hierarchy using a nearest-neighbor chain and a condensed distance matrix.
-/// </summary>
+/// <summary>Builds a tree of clusters by successively merging pairs of groups.</summary>
 /// <remarks>
+/// Start with each observation in its own cluster. The distance metric compares individual observations. The
+/// linkage method defines how to compare whole clusters. For example, single linkage uses the closest pair across
+/// two clusters, while complete linkage uses the farthest. Cut the resulting <see cref="Dendrogram"/> to assign a
+/// group to each observation.
+/// The algorithm follows a chain of nearest neighbors and stores one distance per pair of observations.
 /// Each row is one observation. Distances must be finite and nonnegative. Time and space are quadratic
 /// in the number of observations, and <c>Fit</c> also takes time in proportion to the number of columns to compute the
 /// distances. On ties the previous neighbor in the chain is preferred, then the lowest active slot. The merged cluster
 /// keeps the higher slot.
 /// </remarks>
+/// <example>
+/// <code>
+/// using System.Numerics.Tensors;
+/// using Axiotypic.Statistics;
+///
+/// double[] data = [1, 2, 10];
+/// var rows = new ReadOnlyTensorSpan&lt;double&gt;(data, [3, 1]);
+/// var tree = HierarchicalClustering.Fit(rows, LinkageMethod.Single);
+/// int[] labels = tree.CutByDistance(2);
+/// </code>
+/// The first two rows share a label because their distance is 1. The last row is at least 8 units from either of
+/// them and stays in a cluster of its own.
+/// </example>
 public static class HierarchicalClustering
 {
     // At most 2 MiB of distances per copy or validation check.
     private const int ChunkLength = 262_144;
 
     /// <summary>Clusters at least two rows. Ward linkage requires the Euclidean metric.</summary>
-    /// <exception cref="NumericsArgumentException">There are fewer than two rows, a distance is not finite, or Ward
-    /// linkage has another metric.</exception>
+    /// <exception cref="NumericsArgumentException">The input is not a matrix with at least two rows and one
+    /// column, a distance is negative or nonfinite, or Ward linkage has another metric.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method or metric is not a named one.</exception>
     /// <exception cref="OverflowException">There are more than 65,536 rows, or a Ward distance is outside the range of a
     /// double.</exception>
@@ -35,8 +51,8 @@ public static class HierarchicalClustering
 
     /// <summary>Clusters at least two rows, checking for cancellation while computing distances and merging
     /// clusters. Ward linkage requires the Euclidean metric.</summary>
-    /// <exception cref="NumericsArgumentException">There are fewer than two rows, a distance is not finite, or Ward
-    /// linkage has another metric.</exception>
+    /// <exception cref="NumericsArgumentException">The input is not a matrix with at least two rows and one
+    /// column, a distance is negative or nonfinite, or Ward linkage has another metric.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method or metric is not a named one.</exception>
     /// <exception cref="OverflowException">There are more than 65,536 rows, or a Ward distance is outside the range of a
     /// double.</exception>

@@ -25,11 +25,11 @@ public sealed class ReportContentTests
         Assert.True(check.Passed);
         Assert.Equal(
             """
-            Passed. The report has no failures.
+            The model passed the check.
 
-            Note: TreatmentInteraction: On the Logit scale the treatment main effect uses prior = 0. Include the interaction when predicting at other values. Variables: tutoring, prior.
+            Note: Advisory (TreatmentInteraction). On the Logit scale the treatment main effect uses prior = 0. Include the interaction when predicting at other values. Affected variables tutoring, prior.
 
-            Note: ConditionalOddsRatio: The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0. Average predictions to compare probabilities. Variable: tutoring.
+            Note: Advisory (ConditionalOddsRatio). The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0. Average predictions to compare probabilities. Affected variable tutoring.
 
             """, check.ToString(), ignoreLineEndingDifferences: true);
     }
@@ -44,15 +44,15 @@ public sealed class ReportContentTests
         Assert.Equal(ModelResult.Fail, check.Result);
         Assert.Equal(
             """
-            Failed. The report has 3 failures.
+            The model failed the check.
 
-            Warning: SetMismatch: Reconcile the declared set with the predictor sources. Variables: practice, reply.
+            Warning: Failure (SetMismatch). Reconcile the declared set with the predictor sources. Affected variables practice, reply.
 
-            Warning: OutcomeDescendant: Remove this descendant of the outcome. Variable: reply. Path: passed -> reply.
+            Warning: Failure (OutcomeDescendant). Remove this descendant of the outcome. Affected variable reply. Path passed -> reply.
 
-            Warning: OpenedCollider: Remove the inputs that open this path and check the remaining set. Variable: reply. Path: tutoring -> reply <- passed.
+            Warning: Failure (OpenedCollider). Remove the inputs that open this path and check the remaining set. Affected variable reply. Path tutoring -> reply <- passed.
 
-            Note: ConditionalOddsRatio: The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0, reply = 0. Average predictions to compare probabilities. Variable: tutoring.
+            Note: Advisory (ConditionalOddsRatio). The treatment coefficient is a conditional log odds ratio in the fitted coding. Reference values are tutoring = 0, prior = 0, reply = 0. Average predictions to compare probabilities. Affected variable tutoring.
 
             """, check.ToString(), ignoreLineEndingDifferences: true);
     }
@@ -68,12 +68,12 @@ public sealed class ReportContentTests
             .BindOutcome(Formula.Bernoulli("passed").On(Formula.Intercept + Tutoring + Prior), students);
 
         Assert.False(binding.TryGetPlan(out _));
-        Assert.StartsWith("Passed. The report has no failures.\n", binding.Report.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("The model passed the check.\n", binding.Report.ToString(), StringComparison.Ordinal);
         Assert.Equal(
             """
-            Failed. The report has 1 failure.
+            The data failed the checks.
 
-            Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
+            Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
 
             """, binding.DataReport.ToString(), ignoreLineEndingDifferences: true);
     }
@@ -93,9 +93,9 @@ public sealed class ReportContentTests
             """
             No comparison plan. Check the graph and data reports for SetMismatch, EmptyStratum.
 
-            Warning: SetMismatch: Reconcile the declared set with the predictor sources. Variable: prior.
+            Warning: Failure (SetMismatch). Reconcile the declared set with the predictor sources. Affected variable prior.
 
-            Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
+            Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
             """, Assert.Throws<OutcomeBindingException>(binding.RequirePlan).Message, ignoreLineEndingDifferences: true);
     }
 
@@ -120,9 +120,9 @@ public sealed class ReportContentTests
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(
             Enumerable.Range(0, 5).Select(row =>
-                $"Warning: MissingValues: Resolve the missing value before comparing outcomes. Variable: practice. Row: {row}."),
-            lines.Where(line => line.StartsWith("Warning: MissingValues", StringComparison.Ordinal)));
-        Assert.Single(lines, line => line.StartsWith("Warning: OpenBackDoor: ", StringComparison.Ordinal));
+                $"Warning: Failure (MissingValues). Resolve the missing value before comparing outcomes. Affected variable practice. Row {row} (zero-based)."),
+            lines.Where(line => line.StartsWith("Warning: Failure (MissingValues)", StringComparison.Ordinal)));
+        Assert.Single(lines, line => line.StartsWith("Warning: Failure (OpenBackDoor). ", StringComparison.Ordinal));
         Assert.Equal(rest, lines[^1].StartsWith("Warning: ", StringComparison.Ordinal) ? null : lines[^1]);
     }
 
@@ -133,7 +133,7 @@ public sealed class ReportContentTests
             Formula.Bernoulli("passed").On(Formula.Intercept + Tutoring + Prior), Students());
 
         Assert.True(binding.DataReport.Passed);
-        Assert.Equal("Passed. The report has no failures.\n", binding.DataReport.ToString());
+        Assert.Equal("The data passed the checks.\n", binding.DataReport.ToString());
     }
 
     [Fact]
@@ -146,9 +146,9 @@ public sealed class ReportContentTests
         Assert.Equal(ModelResult.Unverified, unverified.Result);
         Assert.Equal(
             """
-            Unverified. The report has no failures and 1 unverified finding.
+            The model could not be verified.
 
-            Warning: UnverifiedInput (unverified): The sources of 'height' are unknown. Include its inputs in the formula and check it again. Source: height.
+            Warning: Unverified (UnverifiedInput). The sources of 'height' are unknown. Include its inputs in the formula and check it again.
 
             """, unverified.ToString(), ignoreLineEndingDifferences: true);
 
@@ -156,7 +156,7 @@ public sealed class ReportContentTests
             .WithUnverifiedInput("height").WithUnverifiedInput("age");
         Assert.Equal(ModelResult.Fail, both.Result);
         Assert.StartsWith(
-            "Failed. The report has 1 failure and 2 unverified findings.\n\nWarning: OpenBackDoor: ", both.ToString(), StringComparison.Ordinal);
+            "The model failed the check.\n\nWarning: Failure (OpenBackDoor). ", both.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -172,13 +172,13 @@ public sealed class ReportContentTests
 
         Assert.Equal(
             """
-            Failed. The report has 3 failures.
+            The model failed the check.
 
-            Warning: ResponseMismatch: Map the response to the intended variable. Variable: y. Source: score.
+            Warning: Failure (ResponseMismatch). Map the response to the intended variable. Affected variable y. Source 'score'.
 
-            Warning: UnknownInput: Declare or map this predictor in the graph. Source: extra.
+            Warning: Failure (UnknownInput). Declare or map this predictor in the graph. Source 'extra'.
 
-            Warning: MissingValues: Resolve the missing value before comparing outcomes. Variable: t. Row: 1.
+            Warning: Failure (MissingValues). Resolve the missing value before comparing outcomes. Affected variable t. Row 1 (zero-based).
 
             """, question.CheckOutcome(spec).ToString(), ignoreLineEndingDifferences: true);
     }
@@ -204,21 +204,24 @@ public sealed class ReportContentTests
             })
             {
                 results.Add(check.Result);
-                Agrees(check.Result, check.Diagnostics, check);
+                Agrees(check.Result switch
+                {
+                    ModelResult.Pass => "The model passed the check.",
+                    ModelResult.Fail => "The model failed the check.",
+                    _ => "The model could not be verified.",
+                }, check.Diagnostics, check);
             }
 
             var data = question.BindOutcome(Formula.Bernoulli("passed").On(terms), Students()).DataReport;
-            Agrees(data.Passed ? ModelResult.Pass : ModelResult.Fail, data.Diagnostics, data);
+            Agrees(data.Passed ? "The data passed the checks." : "The data failed the checks.", data.Diagnostics, data);
         }
 
         Assert.Equal(Enum.GetValues<ModelResult>(), results.Order());
 
-        static void Agrees(ModelResult result, IReadOnlyList<ModelDiagnostic> findings, IContentSource source)
+        static void Agrees(string verdict, IReadOnlyList<ModelDiagnostic> findings, IContentSource source)
         {
             var blocks = source.ToContent(ContentOptions.Default).Blocks;
-            var verdict = Assert.Single(Assert.IsType<ParagraphBlock>(blocks[0]).Lines).ToString();
-            var word = result switch { ModelResult.Pass => "Passed.", ModelResult.Fail => "Failed.", _ => "Unverified." };
-            Assert.StartsWith(word, verdict, StringComparison.Ordinal);
+            Assert.Equal(verdict, Assert.Single(Assert.IsType<ParagraphBlock>(blocks[0]).Lines).ToString());
 
             var callouts = blocks.Skip(1).Cast<CalloutBlock>().ToArray();
             Assert.Equal(findings.Select(finding => finding.Severity == ModelSeverity.Advisory ? CalloutKind.Note : CalloutKind.Warning),
@@ -226,8 +229,7 @@ public sealed class ReportContentTests
             Assert.All(findings.Zip(callouts), pair =>
             {
                 var text = pair.Second.Text.ToString();
-                Assert.StartsWith(pair.First.Code.ToString(), text, StringComparison.Ordinal);
-                Assert.Contains($": {pair.First.Message}", text, StringComparison.Ordinal);
+                Assert.StartsWith($"{pair.First.Severity} ({pair.First.Code}). {pair.First.Message}", text, StringComparison.Ordinal);
                 Assert.All(pair.First.Variables, variable => Assert.Contains(variable.Id, text, StringComparison.Ordinal));
             });
         }
@@ -239,7 +241,7 @@ public sealed class ReportContentTests
         var check = Question().Question.CheckOutcome(
             Formula.Gaussian<int>("passed").On(Formula.Intercept + Tutoring).Bind(Students()));
 
-        Assert.Contains("`OpenBackDoor`: ", MarkdownContentWriter.Render(check), StringComparison.Ordinal);
+        Assert.Contains("(`OpenBackDoor`). ", MarkdownContentWriter.Render(check), StringComparison.Ordinal);
         Assert.Contains("<code>tutoring</code> &lt;- <code>prior</code> -&gt; <code>passed</code>", HtmlContentWriter.Render(check),
             StringComparison.Ordinal);
     }
@@ -257,12 +259,12 @@ public sealed class ReportContentTests
         // The first name is in the message of the advisory too, and the second one is only a source.
         var text = check.ToString();
         Assert.Collection(text.Split('\n', StringSplitOptions.RemoveEmptyEntries),
-            line => Assert.Equal("Failed. The report has 1 failure.", line),
-            line => Assert.StartsWith("Warning: UnknownInput: ", line, StringComparison.Ordinal),
-            line => Assert.StartsWith("Note: ConditionalOddsRatio: ", line, StringComparison.Ordinal));
-        Assert.Contains(@"Source: b\u001B[2J\n\n# c.", text, StringComparison.Ordinal);
+            line => Assert.Equal("The model failed the check.", line),
+            line => Assert.StartsWith("Warning: Failure (UnknownInput). ", line, StringComparison.Ordinal),
+            line => Assert.StartsWith("Note: Advisory (ConditionalOddsRatio). ", line, StringComparison.Ordinal));
+        Assert.Contains(@"Source 'b\u001B[2J\n\n# c'.", text, StringComparison.Ordinal);
         Assert.Contains(@"Reference values are t\n\n# a = 0.", text, StringComparison.Ordinal);
-        Assert.EndsWith("Variable: t\\n\\n# a.\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("Affected variable t\\n\\n# a.\n", text, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -46,7 +46,7 @@ let ``A passing check says so`` () =
     let check = question.CheckOutcome(recipe.Bind(students [| 0; 1; 0; 1 |]))
 
     Assert.True check.Passed
-    Assert.Equal(lines [ "Passed. The report has no failures." ], string check)
+    Assert.Equal(lines [ "The model passed the check." ], string check)
 
 [<Fact>]
 let ``A failing check lists every finding with its variables and path`` () =
@@ -56,17 +56,17 @@ let ``A failing check lists every finding with its variables and path`` () =
     let expected =
         lines
             [
-                "Failed. The report has 3 failures."
-                "Warning: OutcomeDescendant: Remove this descendant of the outcome. Variable: reply. Path: passed -> reply."
-                "Warning: OpenBackDoor: Try blocking this path with an observed variable and check the entire set again. "
-                + "Variable: prior. Path: tutoring <- prior -> passed."
-                "Warning: OpenedCollider: Remove the inputs that open this path and check the remaining set. "
-                + "Variable: reply. Path: tutoring -> reply <- passed."
+                "The model failed the check."
+                "Warning: Failure (OutcomeDescendant). Remove this descendant of the outcome. Affected variable reply. Path passed -> reply."
+                "Warning: Failure (OpenBackDoor). Try blocking this path with an observed variable and check the entire set again. "
+                + "Affected variable prior. Path tutoring <- prior -> passed."
+                "Warning: Failure (OpenedCollider). Remove the inputs that open this path and check the remaining set. "
+                + "Affected variable reply. Path tutoring -> reply <- passed."
             ]
 
     Assert.False check.Passed
     Assert.Equal(expected, check.ToString())
-    Assert.Contains("`OpenBackDoor`: ", MarkdownContentWriter.Render check)
+    Assert.Contains("(`OpenBackDoor`). ", MarkdownContentWriter.Render check)
 
 [<Fact>]
 let ``A failed binding names the treatment and the row without support`` () =
@@ -76,12 +76,12 @@ let ``A failed binding names the treatment and the row without support`` () =
     let expected =
         lines
             [
-                "Failed. The report has 1 failure."
-                "Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. "
-                + "Variable: prior. Source: tutoring. Row: 2."
+                "The data failed the checks."
+                "Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. "
+                + "Affected variable prior. Source 'tutoring'. Row 2 (zero-based)."
             ]
 
-    Assert.Equal(lines [ "Passed. The report has no failures." ], string binding.Report)
+    Assert.Equal(lines [ "The model passed the check." ], string binding.Report)
     Assert.Equal(expected, string binding.DataReport)
     Assert.Equal(expected, TextContentWriter.Render binding.DataReport)
 
@@ -93,7 +93,7 @@ let ``The exception for a missing plan explains the finding`` () =
 
     Assert.Equal(
         "No comparison plan. Check the graph and data reports for EmptyStratum.\n\n"
-        + "Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. "
-        + "Variable: prior. Source: tutoring. Row: 2.",
+        + "Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. "
+        + "Affected variable prior. Source 'tutoring'. Row 2 (zero-based).",
         error.Message
     )

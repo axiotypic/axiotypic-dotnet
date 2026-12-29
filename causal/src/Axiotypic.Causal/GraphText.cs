@@ -44,19 +44,27 @@ internal static class GraphText
         // The ID is never blank, so its text is one line and the line break that ends it.
         TextContentWriter.Render(RichText.FromString(variable.Id))[..^1] + (variable.IsLatent ? LatentMark : "");
 
-    /// <summary>The variables of a finding, as a sentence to follow its message. No variables give no text.</summary>
-    public static RichText VariablesSentence(IReadOnlyList<DagVariable> variables) => variables.Count == 0
-        ? RichText.Empty
-        : (variables.Count == 1 ? " Variable: " : " Variables: ") + Join(variables.Select(Name), ", ") + ".";
+    /// <summary>The names of the variables of a finding, with commas between them.</summary>
+    public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");
 
-    /// <summary>The path of a finding with the direction of each arrow, as a sentence. A finding without a path gives no text.</summary>
-    public static RichText PathSentence(AdjustmentDiagnostic finding) =>
-        finding.Path is { Count: > 1 } path ? " Path: " + Follow(path, finding.Arrows) + "." : RichText.Empty;
+    /// <summary>The path of a finding, with the direction of each arrow. The finding must have a path.</summary>
+    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path!, finding.Arrows);
 
-    private static CalloutBlock Callout(AdjustmentDiagnostic finding, ContentOptions options) =>
-        new(finding.IsAdvisory ? CalloutKind.Note : CalloutKind.Warning,
-            options.Text($"{RichText.Code(finding.Code.ToString())}: {finding.Message}")
-                + VariablesSentence(finding.Variables) + PathSentence(finding));
+    private static CalloutBlock Callout(AdjustmentDiagnostic finding, ContentOptions options)
+    {
+        var text = options.Text($"{RichText.Code(finding.Code.ToString())}: {finding.Message}");
+        if (finding.Variables.Count > 0)
+        {
+            text += (finding.Variables.Count == 1 ? " Variable: " : " Variables: ") + Names(finding.Variables) + ".";
+        }
+
+        if (finding.Path is { Count: > 1 })
+        {
+            text += " Path: " + Route(finding) + ".";
+        }
+
+        return new CalloutBlock(finding.IsAdvisory ? CalloutKind.Note : CalloutKind.Warning, text);
+    }
 
     private static IEnumerable<RichText> Arrows(Dag graph) =>
         graph.Variables.SelectMany(from => graph.Children(from).Select(to => Name(from) + " -> " + Name(to)));

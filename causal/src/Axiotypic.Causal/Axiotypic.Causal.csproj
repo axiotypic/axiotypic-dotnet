@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Directed acyclic graphs and conditional independence.</Description>
+    <Description>Causal graphs, conditional independence and adjustment sets.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
-    <!-- A model check names variables and paths in the same words as an adjustment report. -->
+    <!-- A model check writes the names of variables and paths as an adjustment report does. -->
     <InternalsVisibleTo Include="Axiotypic.Causal.Modeling" />
   </ItemGroup>
 </Project>

@@ -8,7 +8,10 @@ namespace Axiotypic.Statistics;
 
 public static partial class Stats
 {
-    /// <summary>Summarizes a non-empty sequence of numbers.</summary>
+    /// <summary>
+    /// Returns the count, mean, sample standard deviation, extremes, quartiles, sample skewness and sample excess
+    /// kurtosis.
+    /// </summary>
     /// <inheritdoc cref="Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<T> Describe<T>(
         this ReadOnlySpan<T> span,
@@ -22,12 +25,24 @@ public static partial class Stats
     /// Summarizes a non-empty sequence of numbers, computed in <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// The method applies to the quartiles and the median. See <see cref="DescriptiveStatistics{T}"/> for small samples
-    /// and missing values. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/>
-    /// result is computed in <see cref="double"/> and converted.
+    /// The <paramref name="method"/> argument selects how to compute the quartiles and the median. See
+    /// <see cref="DescriptiveStatistics{T}"/> for small samples and missing values. A <see cref="Half"/>,
+    /// <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
+    /// <see cref="double"/> and converted.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] times = [2, 3, 7];
+    /// var summary = times.Describe();
+    /// double mean = summary.Mean;        // 4
+    /// double median = summary.Median;    // 3
+    /// double excess = summary.Kurtosis;  // NaN, needs at least four values
+    /// </code>
+    /// </example>
     public static DescriptiveStatistics<TResult> Describe<T, TResult>(
         this ReadOnlySpan<T> span,
         QuantileMethod method = QuantileMethod.Linear)
