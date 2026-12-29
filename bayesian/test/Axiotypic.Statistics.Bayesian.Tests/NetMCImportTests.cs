@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
@@ -656,32 +655,18 @@ public sealed class NetMCImportTests
     {
         // One long file and many short ones hold the same number of chains. If the reader goes through each list once,
         // both take about as long. A reader that found each chain from the start of one of its two lists took at least
-        // 12 times as long for the long file. Both sides do the same work, so other programs slow both alike. Do not
-        // time only one short file: it can end before another program gets the processor, and the long file cannot.
+        // 12 times as long for the long file.
         const int Files = 120;
         const int Chains = 500;
-        const double Limit = 4;
         var shortFile = ManyChains(Chains, 1, weights: null);
         var longFile = ManyChains(Files * Chains, 1, weights: null);
-
-        // The load can change between the two times, so a high ratio counts only if it happens every time.
-        var ratio = double.PositiveInfinity;
-        for (var attempt = 0; attempt < 3 && ratio > Limit; attempt++)
+        TimeRatio.AssertAtMost(4, () => Assert.Equal(Files * Chains, Read(longFile).Chains), () =>
         {
-            // The long file goes first, so that the time to compile the reader cannot hide a slow read of it.
-            var watch = Stopwatch.StartNew();
-            Assert.Equal(Files * Chains, Read(longFile).Chains);
-            var together = watch.Elapsed;
-            watch.Restart();
             for (var i = 0; i < Files; i++)
             {
                 Assert.Equal(Chains, Read(shortFile).Chains);
             }
-
-            ratio = Math.Min(ratio, together / watch.Elapsed);
-        }
-
-        Assert.InRange(ratio, 0, Limit);
+        });
     }
 
     [Fact]
