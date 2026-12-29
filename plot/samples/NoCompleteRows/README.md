@@ -15,5 +15,5 @@ dotnet run --file plot/samples/NoCompleteRows/NoCompleteRows.cs -c Release --
 dotnet fsi plot/samples/NoCompleteRows/NoCompleteRows.fsx
 ```
 
-Both commands write `artifacts/plots/NoCompleteRows.svg` and print its path. Open the file in a browser.
+Both commands write `artifacts/plots/NoCompleteRows.svg` and print its description and path. Open the file in a browser.
 To choose another directory, pass its path after `--` in C# or after the script name in F#.

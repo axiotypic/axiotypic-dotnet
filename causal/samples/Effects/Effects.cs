@@ -10,6 +10,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Causal.Bayesian;
 using Axiotypic.Causal.Plot;
 using Axiotypic.Causal.Regression;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
@@ -25,8 +26,6 @@ if (!posterior.CheckSampling().Passed)
 }
 
 var effects = CausalPlot.Effects(fit.Summary, draws.Summary);
-Console.WriteLine(effects.Summary);
-
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/causal");
 var style = Figure.DefaultTextStyle(14);
 var size = new SizeD(840, 400);
@@ -35,8 +34,21 @@ using (var file = File.Create(Path.Combine(directory.FullName, "estimates.svg"))
     effects.Figure.Layout(size, style, System.Globalization.CultureInfo.InvariantCulture).WriteSvg(file);
 }
 
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteHeading(1, "Two estimates of the effect of tutoring");
+page.WriteLine("estimates.svg");
+page.WriteLine();
+page.WriteLine(effects.Summary);
+
 // Put the graph and its adjustment check beside the same two panels.
 var report = comparison.Plan.Report;
 var diagram = CausalPlot.Diagram(report.Graph).Highlight(report).Layout(new SizeD(340, 400), style);
-using var combined = File.Create(Path.Combine(directory.FullName, "tutoring.svg"));
-effects.WriteSvg(combined, diagram, size, style);
+using (var file = File.Create(Path.Combine(directory.FullName, "tutoring.svg")))
+{
+    effects.WriteSvg(file, diagram, size, style);
+}
+
+page.WriteHeading(1, "The graph beside the same estimates");
+page.WriteLine("tutoring.svg");
+page.WriteLine();
+page.WriteLine(diagram.Summary);

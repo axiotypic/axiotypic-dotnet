@@ -17,5 +17,5 @@ dotnet run --file plot/samples/QqPlot/QqPlot.cs -c Release --
 dotnet fsi plot/samples/QqPlot/QqPlot.fsx
 ```
 
-Both commands write `artifacts/plots/QqPlot.svg` and print its path. Open the file in a browser.
-To choose another directory, pass its path after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/QqPlot.svg` and print its description and path. Open the file in a browser. To
+choose another directory, pass its path after `--` in C# or after the script name in F#.
