@@ -47,34 +47,40 @@ jobs:
           PjwvdHI+CjwvdGJvZHk+CjwvdGFibGU+CjwvYm9keT4KPC9odG1sPgo=
           PAGE
           wc -c "$figure"
-          echo '<!DOCTYPE html><title>Control</title><h1>Control page</h1>' > out/control.html
-          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
-          sudo safaridriver --enable
-          safaridriver -p 4444 &
-          sleep 3
-          api=http://localhost:4444/session
-          capabilities='{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}'
-          session=$(curl -s "$api" -d "$capabilities" | jq -r .value.sessionId)
-          echo "session $session"
-          measure='return JSON.stringify([document.title, document.body.innerText, innerWidth,
-            ...[...document.querySelectorAll("h1,img,table")].map(e => {
-              const r = e.getBoundingClientRect();
-              return [e.tagName, r.x, r.y, r.width, r.height, e.naturalWidth, e.complete]; })])'
-          for name in control figure; do
-            if [ $name = figure ]; then page=$figure; else page=$PWD/out/$name.html; fi
-            echo "== $name $page"
-            curl -s "$api/$session/url" -d "$(jq -n --arg u "file://$page" '{url: $u}')"; echo
-            sleep 2
-            curl -s "$api/$session/execute/sync" -d "$(jq -n --arg s "$measure" '{script: $s, args: []}')" \
-              | jq -r .value
-            curl -s "$api/$session/screenshot" | jq -r .value | base64 -d > "out/safari-$name.png"
-            screencapture -x "out/screen-$name.png"
-          done
-          curl -s -X DELETE "$api/$session"; echo
-          chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-          "$chrome" --version
-          "$chrome" --headless --screenshot=out/chrome-figure.png --window-size=1000,900 "file://$figure" || true
-          file out/*.png
+          cat > page.swift <<'SWIFT'
+          import WebKit
+          let file = URL(fileURLWithPath: CommandLine.arguments[1])
+          let script = """
+            JSON.stringify([document.title, document.body.innerText, innerWidth,
+              ...[...document.querySelectorAll("h1,img,table")].map(e => {
+                const r = e.getBoundingClientRect();
+                return [e.tagName, r.x, r.y, r.width, r.height, e.naturalWidth, e.complete]; })])
+            """
+          class Loader: NSObject, WKNavigationDelegate {
+            func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+              view.evaluateJavaScript(script) { value, error in
+                print(value ?? "none", error ?? "")
+                view.createPDF { result in
+                  try! result.get().write(to: URL(fileURLWithPath: "out/webkit.pdf"))
+                  exit(0)
+                }
+              }
+            }
+            func webView(_ view: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+              print(e); exit(1)
+            }
+          }
+          let app = NSApplication.shared
+          let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 900))
+          let loader = Loader()
+          view.navigationDelegate = loader
+          view.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+          app.run()
+          SWIFT
+          swiftc page.swift -o page
+          ./page "$figure" &
+          (sleep 45; kill %1) 2> /dev/null &
+          wait %1
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
