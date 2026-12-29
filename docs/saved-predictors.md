@@ -365,8 +365,8 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 2. **Is one thousandth of a posterior standard deviation the right limit at export?** The worst case that we tried with
    `float32` was about half of it, for a year as an uncentered predictor. A lower limit would refuse such a model, and
    the caller could then center the predictor or choose `float64`.
-3. **Does anyone need this now?** No issue asked for it when we wrote this page. If nobody plans to serve a Bayesian model, do steps 1 and 2
-   and wait with the rest.
+3. **Does anyone need this now?** No issue asked for it when we wrote this page. If nobody plans to serve a
+   Bayesian model, do steps 1 and 2 and wait with the rest.
 
 ## How we measured
 
