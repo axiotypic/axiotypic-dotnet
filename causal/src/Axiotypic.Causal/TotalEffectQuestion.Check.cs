@@ -14,19 +14,7 @@ public sealed partial class TotalEffectQuestion
     public AdjustmentCheck CheckAdjustment(params IEnumerable<DagVariable> adjustment)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
-        var included = new bool[Graph.Variables.Count];
-        foreach (var variable in adjustment)
-        {
-            ArgumentNullException.ThrowIfNull(variable, nameof(adjustment));
-            if (!variable.BelongsTo(Graph.Variables) || variable == Treatment || variable == Outcome)
-            {
-                throw new ArgumentException("Use variables from this graph other than the endpoints.", nameof(adjustment));
-            }
-
-            included[variable.Index] = true;
-        }
-
-        IReadOnlyList<DagVariable> set = [.. Graph.Variables.Where(v => included[v.Index])];
+        var (set, _) = ReadSet(adjustment, nameof(adjustment));
         if (!IsSupported)
         {
             return new(this, set, Report);
