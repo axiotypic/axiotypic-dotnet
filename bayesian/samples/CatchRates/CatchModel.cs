@@ -45,8 +45,8 @@ internal static class CatchModel
         return new RegressionSpec(design, Response.Poisson(fish), Link.Log, Offset.LogExposure<int>(trips));
     }
 
-    // A normal effect on the log rate of each angler. Both forms describe the same model.
-    internal static Model LogNormalRates(RegressionSpec spec, bool centered)
+    // A normal effect on the log rate of each angler.
+    internal static Model LogNormalRates(RegressionSpec spec)
     {
         var (model, beta) = Start(spec);
 
@@ -54,9 +54,7 @@ internal static class CatchModel
         var precision = model.Parameter("precision", new Gamma(0.001, 0.001));
         var sd = model.Deterministic("sd", Functions.Exp(-0.5 * Functions.Log(precision)));
         var anglers = new Dimension("angler", spec.Design.RowCount);
-        var effect = centered
-            ? model.Parameter("effect", new Normal(0, sd), anglers)
-            : model.Deterministic("effect", sd * model.Parameter("z", new Normal(0, 1), anglers));
+        var effect = model.Deterministic("effect", sd * model.Parameter("z", new Normal(0, 1), anglers));
         model.Observe("fish", spec, beta, additionalPredictor: effect);
         return model;
     }
