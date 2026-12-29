@@ -28,6 +28,7 @@
     <Project Path="causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Collections/">
+    <Project Path="collections/src/Axiotypic.Collections.Analyzers/Axiotypic.Collections.Analyzers.csproj" />
     <Project Path="collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Project Path="collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj" />
   </Folder>

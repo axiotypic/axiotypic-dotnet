@@ -157,6 +157,20 @@ each custom key, value or item type. A converter on a collection hides those typ
 Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
 `Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
 
+If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
+when you build a C# project:
+
+| Diagnostic | Meaning |
+| --- | --- |
+| `AXCA0001` | A JSON context includes a value collection but not a type that it holds. Add the entry that the message names. |
+
+- **Projects it checks.** Every C# project that uses this package, directly or through another package.
+- **Converters it sees.** It reads the `[JsonConverter]` attribute on a collection type. It cannot see a converter on a
+  property or in the options, so it can miss a missing entry or warn about a collection that your own converter handles.
+- **Warnings you can suppress.** Another context in the same options can supply the type for reading, but the context's
+  own generated writer still throws. A record parameter with `[property: JsonIgnore]` works without an entry, but also
+  gives the warning. An entry is safe in both cases.
+
 By default, a JSON schema or an OpenAPI document does not say what these collections hold.
 [Describe the contents](#describe-the-contents-to-systemtextjson) to correct that.
 
@@ -219,6 +233,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.
+- **Schemas of nullable items.** With a generated context, the schema names the type of a nullable built-in item, such as
+  `int?`, only if the context has an entry for it: `[JsonSerializable(typeof(int?))]`. The same applies to dictionary
+  values. Reading and writing need no entry, so the analyzer does not warn about it.
 
 ## Sorted dictionaries
 
