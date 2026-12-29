@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Statistics.Bayesian</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ReferenceValues/CheckHunters.cs" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Compile Include="../../benchmarks/NutsComparison/*.cs" Exclude="../../benchmarks/NutsComparison/Run.cs"
@@ -38,6 +39,7 @@
     <Content Include="../../samples/CatchRates/Catches.csv" Link="ReferenceValues/Catches.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/hunters.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/energy/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/netmc/*.json" CopyToOutputDirectory="PreserveNewest" />

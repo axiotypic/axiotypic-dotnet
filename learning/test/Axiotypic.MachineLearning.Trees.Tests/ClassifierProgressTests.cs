@@ -143,8 +143,7 @@ public sealed class ClassifierProgressTests
         {
             if (++calls == 2)
             {
-                // Hold the first tree's score while another thread reads. Do not take that thread from the pool,
-                // because other tests can keep the pool busy.
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
                 var reader = new Thread(() => initial = progress.Read()) { IsBackground = true };
                 reader.Start();
                 Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
@@ -154,9 +153,9 @@ public sealed class ClassifierProgressTests
         }, BestScore.Largest);
         var (x, y) = MakeLabels(64, 4);
         var plan = Plan.StopEarly(Splits.Holdout(0.25), scores: [score]);
-        var model = plan.FitWithProgress(x, y, progress, options: Options(1), cancellationToken: Token);
 
-        // That was the only read before the fit returned.
+        // Keep the snapshot and leave the monitor unread until the fit returns.
+        var model = plan.FitWithProgress(x, y, progress, options: Options(1), cancellationToken: Token);
         Assert.NotNull(initial);
         Assert.Equal(BoostingPhase.InitialPrediction, initial.Phase);
         Assert.Equal(0, initial.CompletedTrees);

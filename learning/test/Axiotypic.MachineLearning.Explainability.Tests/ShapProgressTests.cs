@@ -51,9 +51,9 @@ public sealed class ShapProgressTests
     [Fact]
     public void ASlowReaderCanSkipFromTheFirstPairToTheFinalCounts()
     {
+        ShapSnapshot? early = null;
         var x = Tensor.Create<double>([1, 2, 3], [1, 3]);
         var progress = new ShapProgress();
-        ShapSnapshot? early = null;
         var limits = new ShapLimits { Progress = progress };
         var calls = 0;
         var model = new TestRegressor(3, row =>
@@ -61,8 +61,7 @@ public sealed class ShapProgressTests
             // The reference and query take two calls. Each pair takes four more.
             if (++calls == 7)
             {
-                // Hold the second pair while another thread reads. Do not take that thread from the pool, because other
-                // tests can keep the pool busy.
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
                 var reader = new Thread(() => early = progress.Read()) { IsBackground = true };
                 reader.Start();
                 Assert.True(reader.Join(TimeSpan.FromSeconds(30)));

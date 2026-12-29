@@ -14,17 +14,22 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// A query is a row whose prediction you want to explain. The starting value is the mean score over
 /// the reference rows for that comparison. Each input receives a share of the difference between
 /// the prediction and that mean. Its Shapley value is the change in mean score when the input takes
-/// its query value, averaged over the possible orders of replacing the inputs.
+/// its query value, averaged over all possible orders of replacing the inputs. Sampling orders gives
+/// an estimate of that average. The result describes how the fitted model scores these rows and
+/// cannot establish cause and effect.
 /// </para>
 /// <para>
 /// Use <see cref="FromDense"/> for a <see cref="ShapResult"/> or <see cref="FromFormula"/> for a
 /// <see cref="FormulaShapResult"/>. The plot keeps the result without retaining or calling the fitted model.
-/// Use <see cref="Waterfall"/> for one query and <see cref="Distribution"/> to compare all queries.
+/// Use <see cref="Waterfall"/> to follow one prediction from the reference mean to the final score.
+/// Use <see cref="Distribution"/> to compare the size and direction of each input's contributions
+/// across queries. A row of the distribution chart represents an input. A point represents a query.
 /// </para>
 /// <para>
 /// For probabilities, the charts multiply both levels and contributions by 100. A probability of 0.70
 /// appears as 70% and a contribution of 0.05 adds five percentage points. Other scales keep their
-/// original values. For example, a change in log odds stays in log odds.
+/// original values. For example, adding <c>ln(2)</c> to log odds doubles the odds. The corresponding
+/// change in probability depends on the starting odds. Choose the scale when computing the explanation.
 /// </para>
 /// </remarks>
 public sealed class ShapPlot
@@ -71,27 +76,39 @@ public sealed class ShapPlot
     /// <param name="units">Optional axis label, such as "kg". Leave null for probabilities.</param>
     /// <returns>A plot that can draw either chart from the same explanation.</returns>
     /// <remarks>
-    /// The title includes the reference label and row count. For a binary classifier it also identifies
-    /// the positive class. Changing the labels leaves the comparison and numerical values unchanged.
-    /// See <see cref="ShapResult.GetColumns"/> to check which columns belong to an input.
+    /// The title includes the reference label and reference row count. For a binary classifier it
+    /// names the class whose probability or log odds you explained, even for queries assigned to
+    /// the other class. Changing a label leaves the values unchanged. To change the comparison,
+    /// compute a new explanation with different reference rows.
+    /// <para>
+    /// Name the inputs in the order of <see cref="ShapResult.GetValues"/>, before the chart sorts them.
+    /// Use <see cref="ShapResult.GetColumns"/> to check which columns belong to an input. The units
+    /// describe the score, even when the inputs have different units.
+    /// </para>
     /// </remarks>
     /// <example>
-    /// Combine two contributions in one step, then inspect the original changes.
-    /// <code>
+    /// Predict weight from length (column 0) and category (columns 1 and 2). Group the two
+    /// category indicators so they change together. This group comes first in <c>groups</c>,
+    /// so it takes the first name. Length contributes more for this query, so the chart
+    /// shows it first even though its input index is 1.
+    /// <code language="csharp">
+    /// using System;
     /// using System.Numerics.Tensors;
     /// using Axiotypic.MachineLearning;
     /// using Axiotypic.MachineLearning.Explainability;
     /// using Axiotypic.MachineLearning.Explainability.Plot;
     ///
-    /// var training = Tensor.Create&lt;double&gt;([0, 0, 0, 2, 2, 0, 2, 2], [4, 2]);
-    /// var queries = Tensor.Create&lt;double&gt;([2, 2, 0, 0], [2, 2]);
-    /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
-    /// var result = Shap.Linear(model, training, queries);
-    /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
-    /// var chart = plots.Waterfall(0, maxInputs: 1);
-    /// var net = chart.Steps[0].Change; // +1 kg
-    /// var first = chart.Steps[0].Members[0].Value; // +3 kg
-    /// var second = chart.Steps[0].Members[1].Value; // -2 kg
+    /// var training = Tensor.Create&lt;double&gt;([1, 1, 0, 1, 0, 1, 3, 1, 0, 3, 0, 1], [4, 3]);
+    /// var query = Tensor.Create&lt;double&gt;([3, 0, 1], [1, 3]);
+    /// var model = Regressors.Ridge(1).Fit(training, [2, 4, 6, 8]);
+    /// var result = Shap.Exact(model, training, query, groups: [[1, 2], [0]]);
+    /// var plots = ShapPlot.FromDense(result, ["Category", "Length"], "Training rows", units: "kg");
+    /// foreach (var step in plots.Waterfall(0).Steps)
+    /// {
+    ///     var input = step.Members[0].Input;
+    ///     var columns = string.Join(", ", result.GetColumns(input).ToArray());
+    ///     Console.WriteLine($"{step.Name} [{columns}] adds {step.Change:F2} kg");
+    /// }
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The result, name list or population label is null.</exception>
@@ -129,12 +146,48 @@ public sealed class ShapPlot
     /// <param name="units">Optional axis label, such as "events per year". Leave null for probabilities.</param>
     /// <returns>A plot with the input names and query order from <paramref name="result"/>.</returns>
     /// <remarks>
-    /// A formula with age, group and their interaction gives two contributions, one for age and one for
-    /// group. Each waterfall uses that query's entry in <see cref="FormulaShapResult.BaseValues"/>.
-    /// The starting value can depend on the query's trial count, exposure or offset. For example, a mean
-    /// probability of 0.4 gives a starting value of 10 expected successes for a query with 25 trials.
-    /// The population and units labels describe the supplied values without changing them.
+    /// The input names come from <see cref="FormulaShapResult.InputNames"/>. For example, a formula
+    /// with age, group and their interaction gives two contributions. As age and group enter in each
+    /// order, their interaction changes with them. It has no separate bar.
+    /// <para>
+    /// Each waterfall starts at that query's entry in <see cref="FormulaShapResult.BaseValues"/>.
+    /// The reference predictions use the query's offset, exposure or trial count where applicable.
+    /// Rates use one unit of exposure. Changing the labels leaves the scale and values unchanged.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// Each training row records successes in eight trials. Without practice (0), there are
+    /// 1 + 3 successes in 16 trials. With practice (1), there are 5 + 7. The model fits probabilities
+    /// of 0.25 and 0.75, so the reference mean is 0.50. Both queries have practice. With four trials,
+    /// the expected number of successes rises from 2 to 3. With twenty, it rises from 10 to 15.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.MachineLearning.Explainability.Plot;
+    /// using Axiotypic.MachineLearning.Modeling;
+    /// using Axiotypic.Statistics;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    ///
+    /// ReadOnlyDataFrame training =
+    /// [
+    ///     ReadOnlySeries.Create([0d, 0, 1, 1], name: "practice"),
+    ///     ReadOnlySeries.Create([1, 3, 5, 7], name: "hits"),
+    /// ];
+    /// var practice = Formula.Continuous&lt;double&gt;("practice", Center.Mean);
+    /// var spec = Formula.Binomial("hits", 8).On(Formula.Intercept + practice).Bind(training);
+    /// var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+    /// ReadOnlyDataFrame queries = [ReadOnlySeries.Create([1d, 1], name: "practice")];
+    /// var result = FormulaShap.Exact(fit, training, queries, PredictionScale.ExpectedSuccesses,
+    ///     trials: [4, 20]);
+    /// var plots = ShapPlot.FromFormula(result, "Training rows");
+    /// for (var row = 0; row &lt; 2; row++)
+    /// {
+    ///     var chart = plots.Waterfall(row);
+    ///     Console.WriteLine($"{chart.BaseValue:F1} + {chart.Steps[0].Change:F1} = {chart.Prediction:F1}");
+    /// }
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The result or population label is null.</exception>
     /// <exception cref="ArgumentException">A label is blank or units were supplied for probabilities.</exception>
     public static ShapPlot FromFormula(FormulaShapResult result, string population, string? units = null)
@@ -161,7 +214,8 @@ public sealed class ShapPlot
     /// An intercept-only formula has no steps.</returns>
     /// <remarks>
     /// <para>
-    /// The chart shows the largest absolute contributions first. Ties keep the original input order.
+    /// The chart sorts by absolute contribution for this query. A change of −6 comes before +4.
+    /// Ties keep input order. The order can differ for another query or for <see cref="Distribution"/>.
     /// Each intermediate level adds another contribution to the running total. Because the contributions
     /// average changes across input orders, these levels can differ from predictions made by changing the
     /// inputs in display order. On a probability chart, a running total can even fall outside 0% to 100%.
@@ -169,9 +223,36 @@ public sealed class ShapPlot
     /// <para>
     /// If four contributions are +8, -5, +2 and 0, a limit of two shows +8 followed by a single change of
     /// -3. The last step keeps all three remaining contributions in <see cref="ShapStep.Members"/>.
-    /// This limit only affects the display.
+    /// This combines contributions after the explanation has been calculated. Grouping columns
+    /// when calling <see cref="Shap.Exact"/> changes which inputs enter together. With interactions,
+    /// the contribution of a group can differ from the sum of the separate contributions.
     /// </para>
     /// </remarks>
+    /// <example>
+    /// Fit <c>5 + 3x − 2y</c>. At (2, 2), both inputs are one unit above their reference means.
+    /// The first raises the score by 3 kg and the second lowers it by 2 kg. A one-step chart
+    /// shows the net change and still lets you inspect both contributions.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    /// using Axiotypic.MachineLearning.Explainability.Plot;
+    ///
+    /// var training = Tensor.Create&lt;double&gt;([0, 0, 0, 2, 2, 0, 2, 2], [4, 2]);
+    /// var queries = Tensor.Create&lt;double&gt;([2, 2, 1, 0], [2, 2]);
+    /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
+    /// var result = Shap.Linear(model, training, queries);
+    /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
+    /// var chart = plots.Waterfall(0, maxInputs: 1);
+    /// var step = chart.Steps[0];
+    /// Console.WriteLine($"{step.Start:F1} + {step.Change:F1} = {step.End:F1} kg"); // 6.0 + 1.0 = 7.0 kg
+    /// foreach (var part in step.Members)
+    /// {
+    ///     Console.WriteLine($"{part.Name} contributes {part.Value:F1} kg");
+    /// }
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentOutOfRangeException">The row is out of range or the step limit is less than one.</exception>
     /// <exception cref="OverflowException">An intermediate level or a group total exceeds the range of a double.</exception>
     public ShapWaterfall Waterfall(int row, int? maxInputs = null)
@@ -228,11 +309,39 @@ public sealed class ShapPlot
     /// <summary>Compares the signed contribution of each input across all query rows.</summary>
     /// <returns>One series per input, with one point per query in each series.</returns>
     /// <remarks>
-    /// Inputs with larger mean absolute contributions appear first. Ties keep the original input order.
-    /// A contribution of +3 for one query and -3 for another places points on opposite sides of zero.
-    /// Their signed mean is zero, but their mean magnitude is 3. Each query has equal weight.
-    /// For sampled explanations the points show estimates. The chart omits the sampling standard errors.
+    /// The chart ranks inputs by mean absolute contribution, largest first. Each query counts
+    /// once. Ties keep the original input order. The dots retain their signs and the values in
+    /// <see cref="ShapSeries.Values"/> follow query order, even when several dots coincide.
+    /// <para>
+    /// For sampled explanations, the dots show estimates. To see how much one estimate might
+    /// vary across repeated samples of input orders, call <see cref="ShapResult.GetStandardErrors"/>
+    /// for that query. If the span is nonempty, read the standard error at <see cref="ShapSeries.Input"/>.
+    /// Multiply by 100 on the probability scale to express it in percentage points.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// At (2, 2), x adds 3 kg and y subtracts 2 kg. At (1, 0), x adds nothing and y adds 2 kg.
+    /// Across the two queries, y ranks first because its mean magnitude is 2 kg compared with
+    /// 1.5 kg for x. The signed mean for y is zero.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    /// using Axiotypic.MachineLearning.Explainability.Plot;
+    ///
+    /// var training = Tensor.Create&lt;double&gt;([0, 0, 0, 2, 2, 0, 2, 2], [4, 2]);
+    /// var queries = Tensor.Create&lt;double&gt;([2, 2, 1, 0], [2, 2]);
+    /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
+    /// var result = Shap.Linear(model, training, queries);
+    /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
+    /// var top = plots.Distribution().Inputs[0];
+    /// Console.WriteLine($"{top.Name} is input {top.Input}"); // y is input 1
+    /// Console.WriteLine(top.MeanAbsoluteContribution); // About 2
+    /// Console.WriteLine(top.Values[0]); // About -2 for the first query
+    /// Console.WriteLine(top.Values[1]); // About +2 for the second query
+    /// </code>
+    /// </example>
     /// <exception cref="InvalidOperationException">An intercept-only result has no inputs to rank.</exception>
     public ShapDistribution Distribution()
     {

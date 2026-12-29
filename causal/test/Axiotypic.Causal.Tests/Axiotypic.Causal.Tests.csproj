@@ -8,6 +8,7 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <Compile Include="../../samples/GaussianNetwork/Networks.cs" Link="Networks.cs" />
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

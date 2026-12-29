@@ -21,10 +21,12 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <para>
 /// For a query x, let b contain the values of the kernel k between x and the training rows. Let A be the
 /// training covariance including noise and y the training responses. The predicted mean is the dot
-/// product bᵀα, where Aα = y. Equivalently, the weights applied to y at this query solve Aw = b.
-/// The function variance is k(x,x) − bᵀA⁻¹b. The first term is the variance before seeing the data
+/// product bᵀα, where Aα = y. In other words, multiply each covariance in b by the corresponding
+/// coefficient in α and add the products. The weights applied directly to y at this query solve Aw = b.
+/// The function variance is k(x,x) − bᵀw. The first term is the variance before seeing the data
 /// (the prior). The second measures how much the observations reduce it. The remaining variance describes
-/// uncertainty after seeing the data (the posterior).
+/// uncertainty after seeing the data (the posterior). With fixed settings and training inputs,
+/// changing the responses can change the mean but leaves this variance unchanged.
 /// See algorithm 2.1 in <see href="https://gaussianprocess.org/gpml/chapters/RW2.pdf">chapter 2 of
 /// Gaussian Processes for Machine Learning</see> by Rasmussen and Williams.
 /// </para>
@@ -39,7 +41,8 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// a 64 MiB budget. Each prediction uses its own workspace, so several threads can predict at once.
 /// </para>
 /// <para>
-/// The model retains copies of the training features and responses for its lifetime.
+/// The model retains the training features and responses for its lifetime. With a trend it stores
+/// the responses after subtracting the prior mean. Treat the fitted model like the original data.
 /// <see cref="FittedPipeline{TModel}.Save"/> throws <see cref="NotSupportedException"/> for a pipeline
 /// containing this model. To recreate it, keep the training data and settings and fit again.
 /// </para>
@@ -153,7 +156,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     public Kernel Kernel { get; }
 
     /// <summary>The prior for a linear trend, or null for a prior mean of zero.</summary>
-    /// <remarks>Every function value includes the trend. The training data have updated its coefficients.</remarks>
+    /// <remarks>Predictions account for what the data say about the coefficients. This property
+    /// still describes the coefficients before seeing the data.</remarks>
     public LinearTrend? Trend { get; }
 
     /// <summary>The fixed variance of each independent measurement error. It affects the fit and
@@ -258,7 +262,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <see cref="PredictLatent(Tensor{double})"/>. The variance is the function variance plus
     /// <see cref="NoiseVariance"/>, even at a training input.</returns>
     /// <remarks>Each new measurement has its own independent error. With zero noise variance the
-    /// function and measurement predictions coincide.</remarks>
+    /// function and measurement predictions coincide. For two new readings at the same input,
+    /// the unknown function value is shared. Subtracting the readings cancels it, leaving a
+    /// difference with mean zero and variance twice <see cref="NoiseVariance"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
     /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value.</exception>
     /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
@@ -288,6 +294,27 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// The call only borrows the inputs and buffers. Invalid arguments leave both buffers unchanged.
     /// A failure during prediction can leave either buffer partly written.
     /// </remarks>
+    /// <example>
+    /// Reuse two buffers for the same queries. Read the latent variance before the second
+    /// call overwrites it. The mean stays the same, and each variance increases by 0.25.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([0, 1], [2, 1]);
+    /// var kernel = Kernels.SquaredExponential(variance: 1, lengthScale: 1);
+    /// var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 0.25).Fit(x, [1.0, 2.0]);
+    /// var queries = Tensor.Create&lt;double&gt;([0.5, 1.5], [2, 1]);
+    /// var means = new double[2];
+    /// var variances = new double[2];
+    /// model.PredictLatentInto(queries, means, variances);
+    /// double latent = variances[0];
+    /// model.PredictObservationsInto(queries, means, variances);
+    /// Console.WriteLine(variances[0] - latent); // About 0.25
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value,
     /// a buffer has the wrong length, or either buffer overlaps the input or the other buffer.</exception>
     /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
@@ -349,6 +376,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// in query order. The diagonal gives the variance at each input.</returns>
     /// <remarks>
     /// Use the covariance to calculate the uncertainty in a difference, sum or average.
+    /// For two new measurements, add <see cref="NoiseVariance"/> to each diagonal entry in
+    /// your calculation. The covariance between different measurements stays the same.
     /// The diagonal estimates the same variances as <see cref="PredictLatent(Tensor{double})"/> but can
     /// differ in the last digits because joint prediction can refine more entries. Repeated queries
     /// can make the matrix singular. A zero variance implies a zero row and column.

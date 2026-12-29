@@ -69,6 +69,7 @@ draw. So the reason for a new file is mostly safety and ease of use, and the sma
 | Drop parts of `axiotypic.posterior` | No new format | The reader promises updates and diagnostics, and would have to refuse them. The file still does not say how to predict. |
 | A file for Bayesian models alone | Smallest change | A program that serves both kinds of model needs two loaders and two sets of calls. |
 | **One file for all regressions** (proposed) | One loader. A program can change from one kind of fit to another. It references only Modeling, and none of the packages that fit models. | Modeling gains prediction code. The file must say which kind of uncertainty it holds. |
+| The same file, in a package of its own | Modeling stays smaller | Regression, Bayesian and `Axiotypic.MachineLearning.Modeling` already reference Modeling. A new package adds a name and removes no dependency. |
 | ONNX | Runs outside .NET | It suits one number for each row. Our [subset](machine-learning-execution.md) leaves out posterior draws. |
 
 One file works because these models share almost everything. Each has a schema, a family, a link, an offset rule and
@@ -124,11 +125,25 @@ groups. The training rows do not enter the file.
 
 **Fits from a file.** A reloaded posterior also works, after the caller declares the model again. The usual checks
 apply, and the predictor records that nothing proved the model to be the fitted one. A reloaded frequentist fit works
-without the model. Its file has the kind of offset but not the name of the column, so the caller gives that name.
+without the model. Its file has the kind of offset but not the name of the column, so the caller gives that name and its
+type. The same option renames a column for the program that predicts.
 
 **Leave out the covariance.** A frequentist fit needs its covariance only for intervals, and the size grows with the
 square of the number of columns. In the trial, a logistic fit with 100 predictors had a file of 173,520 bytes, and its
-coefficients took 808 of them. An option of `ToPredictor` leaves the covariance out.
+coefficients took 808 of them. An option of `ToPredictor` leaves the covariance out:
+
+```csharp
+var small = loaded.ToPredictor(new PredictorOptions
+{
+    IncludeCovariance = false,
+    OffsetColumn = Col.Named<double>("hours"), // The fit came from a file, so it does not know this name.
+});
+```
+
+```fsharp
+let small =
+    loaded.ToPredictor(PredictorOptions(IncludeCovariance = false, OffsetColumn = Col.Named<float>("hours")))
+```
 
 ## Predict
 
@@ -148,22 +163,23 @@ let mixed = predictor.PredictIntervals(frame, level = 0.9, options = PredictionO
 
 | Member | Result |
 | --- | --- |
-| `Inputs` | The name, type and role of each column that the frame needs. A role is a predictor, a group, an offset, an exposure or a number of trials. |
+| `Inputs` | The name, type and roles of each column that the frame needs. A role is a predictor, a group, an offset, an exposure or a number of trials. One column can be both a predictor and a group. |
 | `Predict` and `PredictInto` | One mean for each row |
 | `PredictIntervals` | Means and limits, with the level, the scale and the kind of interval |
 | `PredictDraws` | The mean in every draw, for a caller with its own summary or cost. Only for a posterior. |
 
 - **The level has no default.** Regression uses 0.95 today and Bayesian uses 0.9. A program that changes from one kind
   of fit to the other should not get another level without notice.
-- **A predictor never changes,** and any number of threads can use it at once. Each call rents its own working memory.
+- **A predictor never changes,** and any number of threads can use it at once. Each call has its own working memory.
 - **Types match exactly,** as in `DesignSchema.Transform`. A service that reads JSON uses `Inputs` to build columns of
   the right type.
 - **A missing number or category gives NaN for its row,** as in `PredictMean`. An unknown category is an error, and so
-  is a missing group key.
+  is a missing group key. A missing offset or exposure gives NaN too, and so does a missing number of trials.
 
 ### The scale
 
-If the caller names no scale, the predictor uses the scale of `PredictMean`, and the result names it.
+If the caller names no scale, the predictor uses the scale of `PredictMean`. `Predict` returns plain numbers, which cannot
+name their scale, so the property `DefaultScale` does. The result of `PredictIntervals` names its own scale.
 
 | Family | Scale of `PredictMean` | Other scales |
 | --- | --- | --- |
@@ -215,34 +231,25 @@ outcome.
 
 ## The file
 
-Modeling owns `axiotypic.regression-predictor`. It follows the [rules for saved files](saved-files.md).
+Modeling owns `axiotypic.regression-predictor`. It follows the [rules for saved files](saved-files.md), which list
+[every field](saved-files.md#the-fields-of-a-regression-predictor) for both sources. This section gives the reasons
+behind them.
 
-| Field | Content |
-| --- | --- |
-| `source` | `estimate` or `posterior` |
-| `family` and `link` | As in a [regression fit](saved-files.md#the-fields-of-a-regression-fit) |
-| `response` | The name of the response |
-| `offset` | Absent if the fit had none. Otherwise its `kind`, `fixed` or `logExposure`, and the `name` of its column |
-| `trials` | Binomial only, and optional. The name of the column with the number of trials |
-| `elementType` | `float64` or `float32`, for every array except `weights`. An estimate always uses `float64`. |
-| `draws` | Posterior only. The number of draws |
-| `coefficients` | Shape `[column]` for an estimate, and `[draw, column]` for a posterior |
-| `covarianceFactor` | Estimate only, and optional. A matrix F with F Fᵀ equal to the covariance |
-| `degreesOfFreedom` | Gaussian estimate only, with the covariance factor |
-| `residualScale` | Gaussian only. One standard deviation, or an array with one for each draw |
-| `varying` | One item for each varying block. `effects` has the shape `[group, column]` or `[draw, group, column]`. For a posterior, `factor` holds the spread for new groups. |
-| `weights` | Posterior only, and only if the draws have unequal weights. Always `float64`, with a sum of 1 |
-| `checks` | A short record of the fit |
-| `label` | Optional facts from the caller |
-| `schema` | The design schema, with its groups and varying blocks |
+**Solver of a Gaussian fit.** A Gaussian fit predicts from scaled numbers, because its rounded coefficients can lose
+digits. The file keeps those numbers. Otherwise a prediction could differ from `PredictMean` in its last digits.
+
+**Types of the offset and the trials.** A service that reads JSON must know the type of every column. The schema has the
+types of the predictors and groups, so the file adds those of the offset and the trials.
+
+**No covariance for a mixed fit.** The covariance of the coefficients leaves out the uncertainty in the group effects. An
+interval from it alone would be too narrow, so the file does not offer it.
 
 **Spread for new groups.** A new group in one draw has the effects T z, where z holds standard normal numbers. T is the
-diagonal matrix of the scales times the Cholesky factor of the correlation. `factor` holds its lower triangle by rows,
-so a block of two columns needs three numbers for each draw. In the trial, T times the saved z gave the saved effects to
-within 4.4e-16.
+diagonal matrix of the scales times the Cholesky factor of the correlation. The file keeps T for each draw. In the trial,
+T times the saved z gave the saved effects to within 4.4e-16.
 
-**One axis for draws.** A predictor never compares chains, so it does not keep them apart. This is an exception to the
-shape `[chain, draw, element]` in the rules. `ToPredictor` leaves out any draw with a weight of zero.
+**One axis for draws.** A predictor never compares chains, so it does not keep them apart. `ToPredictor` leaves out any
+draw with a weight of zero.
 
 **Checks.** A posterior records the number of divergences, the largest R-hat and the smallest bulk and tail effective
 sample sizes over the exported values, and whether the model was proved to be the fitted one. A mixed fit records
@@ -254,7 +261,8 @@ The library adds its own version. It never reads the clock, so one version of th
 same fit.
 
 **Training data.** The file says `none`. As with a posterior, this does not mean anonymous. It holds the group keys, and
-each effect describes one group. If a group had one row, its effect describes that row.
+each effect describes one group. If a group had one row, its effect describes that row. The scaled numbers of a Gaussian
+fit can include one training response and one value of each predictor.
 
 **Versions.** The fields for estimates and posteriors should reach the same release. Otherwise the second needs version
 2.
@@ -356,13 +364,10 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 
 ## Questions to settle
 
-1. **Does this belong in Modeling or in a package of its own?** We propose Modeling, because Regression, Bayesian and
-   `Axiotypic.MachineLearning.Modeling` already reference it. A new package would add a name without removing a
-   dependency.
-2. **Is one thousandth of a posterior standard deviation the right limit at export?** The worst case that we tried with
+1. **Is one thousandth of a posterior standard deviation the right limit at export?** The worst case that we tried with
    `float32` was about half of it, for a year as an uncentered predictor. A lower limit would refuse such a model, and
    the caller could then center the predictor or choose `float64`.
-3. **Does anyone need this now?** No issue asked for it when we wrote this page. If nobody plans to serve a
+2. **Does anyone need this now?** No issue asked for it when we wrote this page. If nobody plans to serve a
    Bayesian model, do steps 1 and 2 and wait with the rest.
 
 ## How we measured

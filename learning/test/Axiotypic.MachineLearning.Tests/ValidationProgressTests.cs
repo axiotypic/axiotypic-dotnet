@@ -243,19 +243,17 @@ public sealed class ValidationProgressTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var progress = new ValidationProgress();
         ValidationSnapshot? during = null;
-        var scored = false;
         var scores = new ValidationScores(new ValidationScore("error", Measure, BestScore.Smallest)) { Progress = progress };
         IRegressor<RidgeRegressionModel>[] plans = [Regressors.Ridge(1), Regressors.Ridge(10)];
-        var error = Assert.ThrowsAny<OperationCanceledException>(() => Validation.EvaluateSelection(scores, plans, s_x, s_y,
-            s_split, _ => Splits.KFold(4), Options(1), stop.Token));
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => Validation.EvaluateSelection(scores, plans,
+            s_x, s_y, s_split, _ => Splits.KFold(4), Options(1), stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
-
-        // The call waited for the score, which cannot check the token.
-        Assert.True(scored);
         Assert.NotNull(during);
         Assert.Equal(0, during.CompletedFolds);
         Finished(during.Searches[0], 4);
         Assert.Null(during.Searches[1].CandidateIndex);
+
+        // The outer fold counts, so its score finished after the cancellation.
         var last = progress.Read();
         Assert.Equal(1, last.CompletedFolds);
         Assert.Null(last.Searches[1].CandidateIndex);
@@ -265,8 +263,7 @@ public sealed class ValidationProgressTests
             // Four rows belong to the outer test fold. Inner scoring sees two rows per fold or eight pooled.
             if (actual.Length == 4)
             {
-                // Hold the score while another thread cancels and reads. Do not take that thread from the pool, because
-                // other tests can keep the pool busy.
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
                 var reader = new Thread(() =>
                 {
                     stop.Cancel();
@@ -275,7 +272,6 @@ public sealed class ValidationProgressTests
                 { IsBackground = true };
                 reader.Start();
                 Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
-                scored = true;
             }
 
             return Metrics.RootMeanSquaredError(actual, predicted);

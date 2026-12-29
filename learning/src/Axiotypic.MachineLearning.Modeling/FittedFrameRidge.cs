@@ -8,13 +8,17 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>A fitted encoder and the ridge coefficients for its columns. Neither keeps the training rows.</summary>
-public sealed class FittedFrameRidge
+public sealed class FittedFrameRidge : IFramePredictor
 {
     internal FittedFrameRidge(FittedFeaturePlan encoder, RidgeRegressionModel model) =>
         (Encoder, Model) = (encoder, model);
 
     /// <summary>Gets the learned preparation rules and the schema in coefficient order.</summary>
     public FittedFeaturePlan Encoder { get; }
+
+    /// <summary>Gets the columns that a prediction reads, in the order of the encoder. Each is a predictor.</summary>
+    public IReadOnlyList<PredictorInput> Inputs => field ??= [.. Encoder.Features.Select(feature =>
+        new PredictorInput(feature.Source.Name, feature.Source.ItemType, PredictorInputRoles.Predictor))];
 
     /// <summary>Gets the fitted regression. Slope <c>i</c> multiplies column <c>i</c> of the encoded
     /// matrix. The intercept is stored separately.</summary>

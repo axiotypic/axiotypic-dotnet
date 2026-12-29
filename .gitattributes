@@ -29,6 +29,7 @@
 *.nupkg binary
 *.snupkg binary
 *.fit binary
+*.predictor binary
 *.run binary
 *.posterior binary
 

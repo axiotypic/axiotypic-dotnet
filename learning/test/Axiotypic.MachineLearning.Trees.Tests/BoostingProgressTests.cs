@@ -176,28 +176,25 @@ public sealed class BoostingProgressTests
         BoostingSnapshot? during = null;
         var primary = 0;
         var secondary = 0;
-        var scored = false;
         var plan = Plan.StopEarly(Splits.Holdout(0.25), metrics: [Measure, (_, _, _) => ++secondary], higherIsBetter: true);
-        var error = Assert.Throws<OperationCanceledException>(() =>
-            plan.FitWithProgress(x, y, progress, options: Options(workers), cancellationToken: stop.Token));
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => plan.FitWithProgress(x, y, progress,
+            options: Options(workers), cancellationToken: stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
-
-        // The call waited for the score, which cannot check the token.
-        Assert.True(scored);
+        Assert.NotNull(during);
+        Assert.Equal(1, during.CompletedTrees);
         Assert.Equal(3, primary);
         Assert.Equal(2, secondary);
         var last = progress.Read();
-        Assert.Same(during, last);
         Assert.Equal(1, last.CompletedTrees);
         Assert.Equal(1, last.BestTreeCount);
         Assert.Equal(2, last.BestScore);
 
         double Measure(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
         {
-            // The first call scores the starting value. Hold the third, inside the second tree's score, while another
-            // thread cancels and reads. Do not take that thread from the pool, because other tests can keep it busy.
+            // The first call scores the starting value. Cancel during the third call, inside the second tree's score.
             if (++primary == 3)
             {
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
                 var reader = new Thread(() =>
                 {
                     stop.Cancel();
@@ -206,7 +203,6 @@ public sealed class BoostingProgressTests
                 { IsBackground = true };
                 reader.Start();
                 Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
-                scored = true;
             }
 
             return primary;

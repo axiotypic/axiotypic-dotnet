@@ -14,8 +14,11 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// </remarks>
 /// <example>
 /// For a change from the first input to the second, subtract the means. In the variance, subtract
-/// twice the covariance because uncertainty shared by the two values tends to cancel in the difference.
-/// <code>
+/// twice the covariance. Here the function is a line with an uncertain intercept and slope.
+/// The intercept cancels in the rise from 1 to 2, leaving the slope. The variance is
+/// <c>7/12 + 19/12 − 2 × 11/12 = 1/3</c>. A negative covariance would increase the variance
+/// of a difference.
+/// <code language="csharp">
 /// using System.Numerics.Tensors;
 /// using Axiotypic.MachineLearning.GaussianProcesses;
 /// using Axiotypic.Statistics.GaussianProcesses;
@@ -50,8 +53,9 @@ public sealed class JointGaussianPrediction
     /// <remarks>
     /// A positive covariance means that when one value is above its predicted mean, the other tends
     /// to be above its own mean too. A negative covariance indicates the opposite tendency.
-    /// Repeating a query can make the matrix singular. A zero diagonal entry, even one due to rounding,
-    /// has a zero row and column.
+    /// Repeated inputs refer to the same function value. Their difference has zero variance, so
+    /// the matrix can be singular even when the individual variances are positive. A zero diagonal
+    /// entry, even one due to rounding, has a zero row and column.
     /// </remarks>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_mean.Length, _mean.Length]);
 
