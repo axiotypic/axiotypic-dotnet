@@ -4,7 +4,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Explainability;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
@@ -31,7 +30,7 @@ public sealed class PosteriorBatchTests
         var spec = Formula.Gaussian("y").On(terms).Bind(rows);
         var beta = Tensor.Create<double>([0, 1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 9]);
         PosteriorShapResult Explain(int references, int bytes) => PosteriorShap.ExactFromCoefficients(
-            spec, beta, rows.SliceRows(0, references), rows, FormulaShapOutput.Mean,
+            spec, beta, rows.SliceRows(0, references), rows, PredictionScale.Mean,
             limits: new ShapLimits { MaxBytes = bytes }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Six KiB covers the 256 means, the 64 contribution totals and the other buffers.
@@ -59,7 +58,7 @@ public sealed class PosteriorBatchTests
         // At 2^53 the spacing is two. The exact reference mean falls halfway between the two queries.
         const double Left = 9_007_199_254_740_994;
         ReadOnlyDataFrame rows = [ReadOnlySeries.Create([Left, Left + 2], name: "x")];
-        var result = PosteriorShap.ExactFromCoefficients(spec, beta, rows, rows, FormulaShapOutput.Mean,
+        var result = PosteriorShap.ExactFromCoefficients(spec, beta, rows, rows, PredictionScale.Mean,
             limits: new ShapLimits { MaxBatchRows = batch }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(-1, result.Values[0, 0, 0, 0]);

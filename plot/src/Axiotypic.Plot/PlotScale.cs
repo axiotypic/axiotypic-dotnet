@@ -20,6 +20,9 @@ public sealed class PlotScale
     private readonly Limits<double>? _doubles;
     private readonly Limits<Int128>? _counts;
 
+    // A margin beside doubles gives limits that no double holds. A pair of doubles still finds nearly every share.
+    private readonly NearLimits? _near;
+
     /// <summary>Makes a scale between two page positions.</summary>
     /// <param name="domain">The limits.</param>
     /// <param name="start">The position of the start of the domain.</param>
@@ -41,6 +44,7 @@ public sealed class PlotScale
         _counts = first.Trillionths is { } firstCount && last.Trillionths is { } lastCount
             ? new(firstCount, lastCount, DoublePair.FromInteger(lastCount - firstCount))
             : null;
+        _near = _nonlinear is null && _doubles is null ? NearLimits.Create(domain, _width) : null;
     }
 
     /// <summary>
@@ -261,6 +265,12 @@ public sealed class PlotScale
             return DoublePair.FromInteger(count - counts.Start).TryDivide(counts.Width, out share);
         }
 
+        if (_near is { } near && value.Double is { } real)
+        {
+            side = near.SideOf(real);
+            return DoublePair.SubtractNearest(real, near.Origin, out var uncertainty).TryDivide(near.Width, uncertainty, out share);
+        }
+
         (share, side) = (0, 0);
         return false;
     }
@@ -304,6 +314,32 @@ public sealed class PlotScale
     private int SideOf(ExactNumber value)
     {
         return value.CompareTo(_domain.Start) < 0 ? -1 : value.CompareTo(_domain.End) > 0 ? 1 : 0;
+    }
+
+    /// <summary>Limits that are not both doubles.</summary>
+    /// <param name="First">The smallest double inside the limits.</param>
+    /// <param name="Last">The largest double inside them.</param>
+    /// <param name="Origin">The start, rounded to a pair.</param>
+    /// <param name="Width">The width, rounded to a pair.</param>
+    private readonly record struct NearLimits(double First, double Last, DoublePair Origin, DoublePair Width)
+    {
+        public static NearLimits? Create(PreparedDomain domain, ExactNumber width)
+        {
+            var (first, last) = (domain.Start.ToDouble(), domain.End.ToDouble());
+            if (!double.IsFinite(first) || !double.IsFinite(last))
+            {
+                return null;
+            }
+
+            first = ExactNumber.FromDouble(first).CompareTo(domain.Start) < 0 ? Math.BitIncrement(first) : first;
+            last = ExactNumber.FromDouble(last).CompareTo(domain.End) > 0 ? Math.BitDecrement(last) : last;
+            return new(first, last, DoublePair.FromExact(domain.Start), DoublePair.FromExact(width));
+        }
+
+        public int SideOf(double value)
+        {
+            return value < First ? -1 : value > Last ? 1 : 0;
+        }
     }
 
     private readonly record struct Limits<T>(T Start, T End, DoublePair Width)

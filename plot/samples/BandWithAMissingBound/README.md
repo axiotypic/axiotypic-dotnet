@@ -1,7 +1,8 @@
 # Draw a band with a missing bound
 
 The shaded band shows the range between a lower and an upper bound at each time. At time 2 the lower bound is missing.
-Plot leaves a gap in the band and ignores the upper bound of 99, so the vertical axis still runs from 1 to 6.
+Plot leaves a gap in the band and ignores the upper bound of 99. The other bounds run from 1 to 6. With a margin of 5%
+at each end, the vertical axis runs from 0.75 to 6.25.
 
 The line has a value at all five times. It crosses the gap and peaks at 5.
 

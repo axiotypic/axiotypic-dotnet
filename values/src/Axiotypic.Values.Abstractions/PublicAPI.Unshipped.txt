@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Values.ValueAttribute.TryFormatDefault.get -> bool
+Axiotypic.Values.ValueAttribute.TryFormatDefault.set -> void

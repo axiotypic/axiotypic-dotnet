@@ -1,27 +1,29 @@
 # Axiotypic.Statistics.Regression
 
-Fit Gaussian identity-link, binomial logit-link and Poisson log-link models using the shared
-[specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md),
-[QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
-and [SVD](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md).
+Regression describes how the average of an outcome (the *response*) changes with other variables (the *predictors*).
+Choose the model according to what you observe in each row.
 
-You can [save a fit](#save-and-load-a-fit) and load it in a later run, and so can you with a [mixed-effects
-fit](#save-and-load-a-mixed-effects-fit). Encode new rows with `fit.Schema.Transform(frame)`. You can also [save a
-design
+| Response | Method on `GeneralizedLinearModel` | What `PredictMean` returns |
+| --- | --- | --- |
+| A measurement such as a score | [`FitGaussian`](#fit-a-gaussian-model) | The mean score |
+| Successes in a known number of trials | [`FitBinomial`](#fit-logistic-regression) | The probability of success on one trial |
+| A count such as calls in an hour | [`FitPoisson`](#fit-poisson-regression) | The expected count for the given exposure |
+
+Start with a [model specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md).
+It pairs the response with a design matrix, one row per observation and one column per coefficient. The formula sets
+the columns. Multiplying each column by its coefficient and adding the results gives the *linear predictor*. An
+*offset* adds a known contribution to it. The *link* tells you which quantity the linear predictor describes.
+The three models above use the mean itself, the log odds of success and the logarithm of the expected count.
+
+`GeneralizedLinearModel.Fit(spec)` chooses the method from the response. Its `FitResult<RegressionFit>` holds a fit or
+the [reason the fit failed](#handle-a-failed-fit). Use `FitGaussian` to get Gaussian prediction intervals and nested
+F tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the result](#print-a-fit) in each case.
+For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-mixed-effects-model).
+
+You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
+later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
 schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
-on its own. A loaded schema encodes rows in the same way, but it is a new object. A fit accepts only rows from its own
-schema.
-
-`GeneralizedLinearModel.Fit(spec)` returns a `FitResult<RegressionFit>`. It holds either the fit or the
-[reason why there is none](#handle-a-failed-fit). A `RegressionFit` has the rank, coefficients, covariance, fitted
-means, residuals, likelihood, deviance, predictions, contrasts and Wald tests. For Gaussian-only members such as
-residual variance, prediction intervals and nested F tests, switch calls from `Fit` to `FitGaussian`. Use `FitBinomial`
-or `FitPoisson` for iteration controls. An indexed contrast returns a `MarginalEstimate` with a two-sided test
-and interval. Its degrees of freedom are absent for a normal reference. `WaldTestResult` has denominator degrees
-of freedom only for an F reference.
-
-To see the estimates, [print the fit](#print-a-fit). For varying intercepts or slopes, see [mixed-effects
-models](#fit-a-mixed-effects-model).
+can encode the same values, but a fit accepts only rows from its own schema.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -33,12 +35,15 @@ shows how.
 The [Gaussian regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/GaussianRegression)
 shows how to fit a line with known offsets in C# and F#. Both versions run from a clean checkout.
 
-The builder, series formula and named frame formula all return a `RegressionSpec`.
+Reference the `Axiotypic.Statistics.Regression` package in a C# project. The first example fits a line with a known
+adjustment for each score. Later C# examples reuse these imports. The builder, series formula and named frame formula
+all return a `RegressionSpec`.
 The same specification can be used in the [Bayesian graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
 
 ```csharp
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
@@ -49,18 +54,33 @@ var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
 
 double intercept = fit.Coefficients[0];  // 3
 double slope = fit.Coefficients[1];      // 1.5
-double variance = fit.Covariance[1, 1];  // 0.75
+double slopeVariance = fit.Covariance[1, 1];  // 0.75
+double noiseVariance = fit.ResidualVariance;  // 1.5
 ```
 
-The solver fits the adjusted observations [1, 4, 4]. With an intercept, pass only predictors
-to `MultipleLinearRegression` and let it center the design. Without an intercept, the solver
-uses every column and computes uncentered R². An intercept-only model solves the explicit
-column of ones and has no overall slope test. Pivoting preserves the schema's coefficient order.
+Subtract the offsets from the scores to get [1, 4, 4]. The line that minimizes the sum of squared residuals is
+`3 + 1.5 * x`. The intercept is the adjusted mean at zero. The slope says that the fitted mean increases by 1.5
+points per unit of x when the offset stays fixed.
 
-`FittedValues` includes the original offsets. `Residuals` preserves the solver's compensated
-differences before restoring the offsets. The example has one residual degree of freedom,
-a residual sum of squares of 1.5 and estimated variance of 1.5. `LogLikelihood` uses the
-maximum-likelihood variance RSS / n. The unbiased variance uses RSS / (n − rank).
+| x | Observed score | Line | Offset | Fitted score | Residual |
+| --- | --- | --- | --- | --- | --- |
+| −1 | 2 | 1.5 | 1 | 2.5 | −0.5 |
+| 0 | 3 | 3 | −1 | 2 | 1 |
+| 1 | 6 | 4.5 | 2 | 6.5 | −0.5 |
+
+`FittedValues` includes the offsets. A residual is the observed score minus its fitted value. The solver calculates
+`Residuals` before adding back the offsets to preserve precision. Squaring and adding the residuals gives the residual
+sum of squares (RSS), `0.25 + 1 + 0.25 = 1.5`.
+
+The *rank* counts independent columns. Here the three observations and two independent columns leave one residual
+degree of freedom. Dividing RSS by `n − rank`, where n is the number of rows, estimates the noise variance without
+bias under the model. The slope variance measures uncertainty in the estimated slope. Its square root is the slope's
+standard error. For `LogLikelihood` the maximum-likelihood estimate of the noise variance is RSS / n.
+
+R² compares RSS with the total sum of squared differences in the adjusted response. With an intercept the baseline
+is the adjusted mean. Without one the baseline is zero. A zero total gives an undefined R² (`NaN`). An intercept-only
+model has no overall slope test. The [QR solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md)
+preserves coefficient order in the result even when it rearranges the columns internally.
 
 **The formula decides whether there is an intercept.** R and Patsy add one to `y ~ x`. Here you write it.
 
@@ -135,7 +155,8 @@ let text = TextContentWriter.Render(line, ContentOptions(MaxDigits = 4))
 
 ## Predict on new rows
 
-Transform with the training schema to reuse its centers, scales, factor levels and interactions.
+Use the first [Gaussian fit](#fit-a-gaussian-model). Transform with the training schema to reuse its centers, scales,
+factor levels and interactions.
 An offset model needs one new known contribution per row, including an explicit zero when appropriate.
 
 ```csharp
@@ -147,16 +168,22 @@ var mean = fit.GetConfidenceIntervals(rows, offset, level: 0.95)[0];
 var observation = fit.GetPredictionIntervals(rows, offset, level: 0.95)[0];
 ```
 
-Intervals are pointwise. Both use the residual degrees of freedom and a Student t quantile. At x = 2 the variance of the
+The confidence interval describes uncertainty about the *average* score at x = 2. The prediction interval describes
+one *new* score at that value of x. Both are centered at 6, but an individual score also varies around its mean.
+Pointwise coverage applies separately at each x. For example, over repeated samples under the model, about 95% of
+the 95% confidence intervals at a fixed x would cover the true mean there.
+
+Both use the residual degrees of freedom and a Student t quantile. At x = 2 the variance of the
 estimated mean is 3.5. An independent future observation adds the residual variance, giving 5. Fixed offsets shift both
 bounds equally. Interval calculations apply the prediction row to the covariance factor in scaled QR coordinates. This
 preserves precision when predictors have large origins.
 
 ## Test coefficients and terms
 
-The classical tests and intervals assume independent Gaussian errors with common variance. If yours are not,
-[choose other standard errors](#choose-standard-errors). A contrast acts on the coefficients alone. An offset difference
-must be added separately when comparing response means.
+The classical Gaussian tests and intervals assume independent normal errors with the same variance. For unequal
+variances or related rows, see [other standard errors](#choose-standard-errors). A *contrast* is a weighted sum of
+coefficients. For example, weights [0, 1] select the slope in the first Gaussian example. Add any offset difference
+separately when comparing response means.
 
 ```csharp
 var term = fit.Schema.Term("x");
@@ -168,6 +195,10 @@ var joint = fit.WaldTest(contrast.EqualTo());
 var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term)).GetFitOrThrow();
 var comparison = fit.CompareNested(reduced);
 ```
+
+The t test asks whether the slope could be 1. The joint and nested tests ask whether it could be zero. A p-value is
+the probability, assuming the tested hypothesis and the model, of a statistic as extreme as the observed one or more
+extreme. A large p-value alone cannot establish that the hypothesis is true.
 
 - `Estimate` returns all linear functions and their joint covariance. Each indexed row provides a marginal two-sided t
   test against zero. `TTest` accepts one nonzero row and a chosen target. Its interval refers to the original estimate.
@@ -316,13 +347,14 @@ rounding of the coefficients could move the fitted values of the smaller model b
 
 ## Choose standard errors
 
-A standard error says how far an estimate may be from the truth. The usual one assumes that every row is independent and
-has the variance that the model gives it. If that is wrong, the estimate can still be good, but its interval is often
-too short, and a test then finds effects that are not there. `WithErrors` keeps the estimates and replaces their errors.
+A standard error estimates how much an estimate would vary across repeated samples. The usual calculation assumes
+independent rows and the variance specified by the model. When these assumptions fail, intervals can be too narrow
+and tests can reject a true hypothesis too often. `WithErrors` keeps the coefficients and changes how you estimate
+their uncertainty.
 
 | Your rows | Method | Name in the results |
 | --- | --- | --- |
-| Independent, with equal variance | None. Use the fit itself | |
+| Independent, with the variance specified by the model | Use the fit itself | Usual |
 | Independent, but some vary more than others, such as large customers | `ErrorMethod.UnequalVariance()` | `HC3` |
 | In groups that share something, such as visits by one patient or pupils of one school | `ErrorMethod.Groups(keys)` | `Groups` |
 | One for each month, quarter or other period, in order | `ErrorMethod.NearbyPeriods(periods)` | `Equal-weighted cosine` |
@@ -373,12 +405,12 @@ for months:
 
 ### Unequal variance
 
-- **Variants.** A fit pulls itself toward each row, so residuals are smaller than the errors behind them. The pull is the
+- **Variants.** A fit pulls itself toward each row, so residuals can understate the noise. The pull is the
   leverage of the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p
   coefficients. `HC2` divides each square by 1 − h, and `HC3` by (1 − h)².
 - **Default.** `HC3` usually gives the widest intervals of the four, the safer mistake with few rows. It is also the
   default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). With many rows and no large
-  leverage, all four agree.
+  leverage, the four methods usually give similar answers.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
   zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
   hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
@@ -462,8 +494,10 @@ with SciPy agrees on the cosine method for the same kinds of fit.
 
 ## Fit logistic regression
 
-Use successes and denominators directly. `Bernoulli(y)` is shorthand for one trial per row.
-The response and any offsets follow the same row order as the predictors.
+Supply successes and the number of trials. `Bernoulli(y)` is shorthand for one trial per row. The response and any
+offsets follow the same row order as the predictors. For a success probability p, the odds are `p / (1 − p)`. A
+probability of 0.75 gives odds of 3, or three successes per failure on average. Logistic regression models the
+natural logarithm of these odds, so a difference in log odds becomes an odds ratio when exponentiated.
 
 ```csharp
 var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
@@ -485,14 +519,19 @@ var difference = full.FittedValues[5] - full.FittedValues[2];
 Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets add to log odds.
 `FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
 probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
-predictions by fresh denominators for expected counts. The estimated probability for B at 12 is 0.7. Use the two
-predicted probabilities for their difference. Exponentiating a contrast gives an odds ratio for equal offsets.
+predictions by fresh denominators for expected counts.
+
+At age 12, the fitted probability is 0.7 for B and about 0.403 for A. The observed proportion for A is 4/10. The model
+uses all three ages to fit each group's trend in log odds, so the fitted value can differ from the observed one. The
+probability difference is about 0.297, or 29.7 percentage points. With equal offsets, exponentiating the contrast gives
+an odds ratio of about 3.45.
 
 The [solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/CountSolver.cs)
 uses iteratively reweighted least squares. It divides each nonzero column by a power of two so its largest absolute
-entry is at least 1 and less than 2. It then factors the design by SVD and works in the coordinates of the left
-singular vectors. This preserves precision when predictors have large origins, such as calendar years, or are
-strongly correlated. The start is a projection of finite empirical logits after subtracting offsets.
+entry is at least 1 and less than 2. It then uses a [singular value decomposition
+(SVD)](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md) and works in the coordinates
+of the left singular vectors. This preserves precision when predictors have large origins, such as calendar years, or
+are strongly correlated. The start is a projection of finite empirical logits after subtracting offsets.
 
 Each iteration factors the square-root weighted design by SVD, solves for a change in coefficients and halves the step
 if deviance increases by more than rounding can explain. The default relative rank threshold is the larger matrix
@@ -682,10 +721,13 @@ var ratio = LikelihoodRatioTest.Compare(reduced, fit);
 var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 ```
 
-The mean count is exposure times exp(Xβ). For a unit change in x at fixed g, exp(βₓ) is the rate ratio. Supply
-new positive exposures when predicting. The log link uses the same iteration and convergence controls as logistic
-regression. A separating direction can send fitted counts for some zero rows toward zero while keeping all positive rows
-fixed. Poisson dispersion is fixed at one.
+Exposure is the amount of time or opportunity for events to occur. For example, a rate of three calls per hour gives
+an expected six calls in two hours. `Offset.LogExposure` takes the original exposures and logs them for you.
+
+The mean count is exposure times exp(Xβ), where Xβ is the sum of predictor values times their coefficients. For a
+unit change in x at fixed g, exp(βₓ) is the rate ratio. Supply new positive exposures when predicting. The log link
+uses the same iteration controls as logistic regression. Separation can drive the fitted means for some zero counts
+toward zero while leaving the fitted means for all positive counts fixed. Poisson dispersion is fixed at one.
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use count residuals divided by
 the fitted standard deviation. Squaring and summing the signed deviance residuals gives the deviance. The leverages are
@@ -1029,8 +1071,8 @@ is missing:
 static string Describe(RegressionFit fit) => fit switch
 {
     GaussianFit gaussian => $"Residual variance {gaussian.ResidualVariance}",
-    BinomialFit binomial => $"Log odds {binomial.Coefficients[0]}",
-    PoissonFit poisson => $"Log rate {poisson.Coefficients[0]}",
+    BinomialFit binomial => $"First coefficient on the log odds scale {binomial.Coefficients[0]}",
+    PoissonFit poisson => $"First coefficient on the log count scale {poisson.Coefficients[0]}",
 };
 ```
 
@@ -1213,6 +1255,11 @@ show the exact text of version 1.
 
 ## Fit a mixed-effects model
 
+Pupils in the same school share features that can make their scores similar. A random intercept lets each school
+have a different starting level. The model estimates an overall mean, the variation between schools and the variation
+between pupils within schools. To separate those two sources of variation, the Gaussian random-intercept model
+requires at least two schools and at least one school with more than one pupil.
+
 Pass a [varying specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md) to
 `GeneralizedLinearMixedModel.Fit`. Each block describes a local design, a group lookup and
 a diagonal or unstructured covariance. Blocks can be crossed. For nested groups, use a key
@@ -1236,6 +1283,9 @@ var variance = schools.Covariance[0, 0];  // 19 / 3
 var deviation = schools.Modes[0, 0];      // -2.85
 var conditional = fit.FittedValues[0];    // 1.15
 ```
+
+The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
+the estimate toward the overall mean of 4. This is called *partial pooling*.
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
 Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
@@ -1419,9 +1469,10 @@ separate implementation in Julia.
 
 #### Singular fits
 
-A fit is *singular* if it estimates a group variance as zero, or a correlation between group effects as exactly 1 or -1.
-This is common with few groups. It does not show that the groups are equal. The adjustment works for these fits too, and
-the property `IsFitSingular` of each test says that the fit was singular:
+A *singular* fit has fewer independent sources of group variation than the model allows. A variance of zero or a
+perfect correlation between two group effects can cause this. The solver also flags estimates near this boundary.
+This is common with few groups and does not show that the groups are equal. If the Kenward-Roger adjustment is
+available, check `IsFitSingular` on the test. This example assumes a model with an intercept and an arm coefficient.
 
 ```csharp
 var arm = fit.KenwardRoger.GetCoefficientTest(1);

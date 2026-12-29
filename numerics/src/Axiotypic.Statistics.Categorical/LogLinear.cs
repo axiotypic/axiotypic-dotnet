@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -46,8 +47,108 @@ public static class LogLinear
         return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
     }
 
+    /// <summary>Fits the model again so that its coefficients satisfy a linear hypothesis.</summary>
+    /// <param name="fit">A fit without a restriction. Its table, sampling plan and controls also apply to the new fit.</param>
+    /// <param name="hypothesis">Equations for the coefficients, on the schema of <see cref="TableBasis.ColumnRank"/> of the fit.
+    /// <see cref="TableBasis.Contrast"/> can state them in terms of cells.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <returns>A new fit, or the reason why there is none. The first fit does not change.</returns>
+    /// <remarks>
+    /// <para>
+    /// The new fit has the largest likelihood of all coefficients that satisfy the equations. Compare it with the first fit in
+    /// <see cref="TableComparison.Nested"/> to test the hypothesis. The degrees of freedom are the number of independent
+    /// equations, so an equation that follows from others adds none.
+    /// </para>
+    /// <para>
+    /// If the sampling plan fixes totals, the hypothesis must hold or fail whatever those totals are. An odds ratio has this
+    /// property. The log mean of one cell does not.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The first fit already has a restriction, or the hypothesis has another schema. Or the table cannot determine one of its
+    /// rows, its rows contradict each other, it restricts nothing, it leaves no parameter to fit, or it depends on a total that
+    /// the sampling plan fixes.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The token was canceled. No partial result is returned.</exception>
+    public static TableFitResult FitRestricted(TableFit fit, LinearHypothesis hypothesis,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fit);
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (fit.Restricted is not null)
+            throw new ArgumentException("Restrict the original fit, and give it every equation.", nameof(fit));
+
+        var restriction = TableRestriction.Create(fit.Basis, hypothesis);
+        var width = fit.Rank - restriction.Count;
+        if (width == 0)
+            throw new ArgumentException("The hypothesis leaves no parameter to fit.", nameof(hypothesis));
+
+        var source = fit.Basis.Matrix;
+        var fixedPart = new double[source.RowCount];
+        var columns = new double[width][];
+        for (var j = 0; j < width; j++)
+            columns[j] = new double[source.RowCount];
+        var free = new double[width];
+        for (var row = 0; row < source.RowCount; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            fixedPart[row] = restriction.Reduce(source.RowSpan(row), free);
+            for (var j = 0; j < width; j++)
+                columns[j][row] = free[j];
+        }
+
+        var builder = new DesignMatrixBuilder(source.RowCount);
+        for (var j = 0; j < width; j++)
+            builder.Continuous<double>($"free{j}", columns[j]);
+        var design = builder.Build();
+        if (!KeepsFixedTotals(fit.Spec.Sample, design))
+        {
+            throw new ArgumentException("The hypothesis depends on a total that the sampling plan fixes. Compare cells within " +
+                "a fixed total, as an odds ratio does.", nameof(hypothesis));
+        }
+
+        var offset = fit.Poisson.Specification.Offset;
+        if (Array.TrueForAll(restriction.Targets, value => value == 0))
+            fixedPart = null;
+        else
+        {
+            var sum = (double[])fixedPart.Clone();
+            for (var row = 0; row < sum.Length && offset is not null; row++)
+                sum[row] += offset.Values[row];
+            offset = Offset.Fixed(sum);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var model = new RegressionSpec(design, fit.Poisson.Specification.Response, Link.Log, offset);
+        var recorded = GeneralizedLinearModel.FitPoisson(model, fit.Options.Counts, cancellationToken);
+        return Complete(fit.Basis, fit.Options, fit.EstimatedWorkspaceBytes, recorded.Result, recorded.Record,
+            cancellationToken, restriction, fixedPart);
+    }
+
+    // The Poisson fit keeps a fixed total only if a constant for its cells is a combination of the columns.
+    private static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
+    {
+        if (sample.Kind == SamplingKind.Poisson)
+            return true;
+
+        var basis = ColumnSpace.Orthonormal(design);
+        var vector = new double[design.RowCount];
+        for (var i = 0; i < sample.FixedTotals.Length; i++)
+        {
+            for (var row = 0; row < vector.Length; row++)
+                vector[row] = sample.StratumByCell[sample.ActiveCells[row]] == i ? 1 : 0;
+            var size = TensorPrimitives.Norm<double>(vector);
+            if (!(ColumnSpace.PartOutside(basis, vector) <= ColumnSpace.LargestPartOutside * size))
+                return false;
+        }
+
+        return true;
+    }
+
     internal static TableFitResult Complete(TableBasis basis, LogLinearOptions options, long bytes,
-        FitResult<PoissonFit> result, FitRecord record, CancellationToken cancellationToken)
+        FitResult<PoissonFit> result, FitRecord record, CancellationToken cancellationToken,
+        TableRestriction? restriction = null, double[]? fixedPart = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var spec = basis.Design.Spec;
@@ -73,10 +174,10 @@ public static class LogLinear
                 fixedRank++;
         }
 
-        if (poisson.Rank != basis.ColumnRank.Rank || poisson.Rank < fixedRank)
+        if (poisson.Rank != basis.ColumnRank.Rank - (restriction?.Count ?? 0) || poisson.Rank < fixedRank)
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis, record);
 
-        var fit = new TableFit(basis, options, bytes, poisson, record, fixedRank);
+        var fit = new TableFit(basis, options, bytes, poisson, record, fixedRank, restriction, fixedPart);
         var failure = fit.CheckSolution(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (failure is not null)

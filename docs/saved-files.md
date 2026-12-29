@@ -689,7 +689,8 @@ deviation. The second step uses A as the reference and makes one indicator for B
 columns, so it needs two slopes and an intercept. The `ridge` step keeps the same exact numbers as a dense
 pipeline. As with a dense pipeline, a prediction can throw `FormatException` if an exact solve finds inconsistent
 sums. The [version 1 fixture](../learning/test/Axiotypic.MachineLearning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
-the full manifest and arrays.
+the full manifest and arrays. The [package checks](../learning/eng/README.md) keep the attendance fit as a file, which C#
+and F# must both write and read.
 
 The file omits the original frame, target name and row assignments. Its `trainingData` value follows ridge.
 A fit that needs only the mean reports `none`. A fit with cross products or exact results derived from them

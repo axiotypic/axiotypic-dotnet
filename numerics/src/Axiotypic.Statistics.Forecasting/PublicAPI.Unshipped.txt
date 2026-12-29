@@ -2,6 +2,15 @@
 abstract Axiotypic.Statistics.Forecasting.Forecaster.FitCore(System.ReadOnlySpan<double> history) -> Axiotypic.Statistics.Forecasting.ForecastModel!
 abstract Axiotypic.Statistics.Forecasting.ForecastModel.ForecastCore(int horizon) -> Axiotypic.Statistics.Forecasting.Forecast!
 abstract Axiotypic.Statistics.Forecasting.ForecastValue.GetIntervalCore(double level) -> (double Lower, double Upper)
+Axiotypic.Statistics.Forecasting.AveragedLevelForecaster
+Axiotypic.Statistics.Forecasting.AveragedLevelForecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Statistics.Forecasting.AveragedLevelModel!
+Axiotypic.Statistics.Forecasting.AveragedLevelForecaster.Fit<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! history) -> Axiotypic.Statistics.Forecasting.AveragedLevelModel!
+Axiotypic.Statistics.Forecasting.AveragedLevelModel
+Axiotypic.Statistics.Forecasting.AveragedLevelModel.Average.get -> Axiotypic.Statistics.Forecasting.LevelAverage!
+Axiotypic.Statistics.Forecasting.AveragedLevelModel.Forecast(int horizon, int paths, ulong seed, long run = 0, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Forecasting.SimulatedForecast!
+Axiotypic.Statistics.Forecasting.AveragedLevelModel.GetBestSetting() -> Axiotypic.Statistics.Forecasting.LevelSetting!
+Axiotypic.Statistics.Forecasting.AveragedLevelModel.IsStable.get -> bool
+Axiotypic.Statistics.Forecasting.AveragedLevelModel.Rounds.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.LevelAverage!>!
 Axiotypic.Statistics.Forecasting.Backtest
 Axiotypic.Statistics.Forecasting.BacktestPrediction
 Axiotypic.Statistics.Forecasting.BacktestPrediction.BacktestPrediction() -> void
@@ -62,6 +71,24 @@ Axiotypic.Statistics.Forecasting.ForecastValue.ForecastValue(double point) -> vo
 Axiotypic.Statistics.Forecasting.ForecastValue.GetInterval(double level) -> (double Lower, double Upper)
 Axiotypic.Statistics.Forecasting.ForecastValue.Point.get -> double
 Axiotypic.Statistics.Forecasting.ForecastValue.TryGetInterval(double level, out (double Lower, double Upper) interval) -> bool
+Axiotypic.Statistics.Forecasting.LevelAverage
+Axiotypic.Statistics.Forecasting.LevelAverage.EffectiveCount.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.Gain.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.LargestWeight.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.Level.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.LevelVariance.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.MeasurementVariance.get -> double
+Axiotypic.Statistics.Forecasting.LevelAverage.SettingCount.get -> int
+Axiotypic.Statistics.Forecasting.LevelSetting
+Axiotypic.Statistics.Forecasting.LevelSetting.Gain.get -> double
+Axiotypic.Statistics.Forecasting.LevelSetting.LevelVariance.get -> double
+Axiotypic.Statistics.Forecasting.LevelSetting.LogLikelihood.get -> double
+Axiotypic.Statistics.Forecasting.LevelSetting.MeasurementVariance.get -> double
+Axiotypic.Statistics.Forecasting.LevelSetting.Model.get -> Axiotypic.Statistics.Forecasting.ForecastModel!
+Axiotypic.Statistics.Forecasting.SimulatedForecast
+Axiotypic.Statistics.Forecasting.SimulatedForecast.GetPath(int path) -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Forecasting.SimulatedForecast.PathCount.get -> int
+Axiotypic.Statistics.Forecasting.SimulatedForecast.PathTotals.get -> System.Collections.Generic.IReadOnlyList<double>!
 override Axiotypic.Statistics.Forecasting.BacktestPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Forecasting.BacktestReport.ToString() -> string!
 override Axiotypic.Statistics.Forecasting.Forecast.ToString() -> string!
@@ -70,6 +97,7 @@ static Axiotypic.Statistics.Forecasting.BacktestPrediction.operator !=(Axiotypic
 static Axiotypic.Statistics.Forecasting.BacktestPrediction.operator ==(Axiotypic.Statistics.Forecasting.BacktestPrediction left, Axiotypic.Statistics.Forecasting.BacktestPrediction right) -> bool
 static Axiotypic.Statistics.Forecasting.Forecasters.LastSeason(int season) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LastValue() -> Axiotypic.Statistics.Forecasting.Forecaster!
+static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel() -> Axiotypic.Statistics.Forecasting.AveragedLevelForecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance, double initialLevel, double initialVariance) -> Axiotypic.Statistics.Forecasting.Forecaster!
 static Axiotypic.Statistics.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Statistics.Forecasting.ForecastValue!

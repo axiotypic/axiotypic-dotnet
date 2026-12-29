@@ -609,6 +609,53 @@ declared category order and keeps tied rows in their input order. Text uses ordi
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
 
+### Summarize a column by group
+
+At each site, the participants with a recorded duration spent two hours in total. The shortest visit lasted zero
+hours and the longest lasted two. Use the same groups for all four calculations.
+
+```csharp
+var durations = groups.Summarize(
+    hours.Sum(Missing.Omit),
+    hours.Min(Missing.Omit),
+    hours.Max(Missing.Omit),
+    hours.CountDistinct(Missing.Omit));
+var totals = durations.Column<double>("hours_sum"); // 2, 2
+```
+
+Each summary propagates missing values by default. With `Missing.Omit`, it uses only present values. A group with no
+present values has a missing result in all four columns. Use `CountPresent()` if you need a zero for that group.
+
+| Calculation | Default name | Result |
+| --- | --- | --- |
+| `Sum()` | `hours_sum` | `double` for floating-point numbers, `NaInt<long>` for integers, `NaValue<decimal>` for decimals |
+| `Min()`, `Max()` | `hours_min`, `hours_max` | Original type, categories and labels |
+| `CountDistinct()` | `hours_distinct` | `NaInt<int>`, with the same rules for matching values as `Profile()` |
+
+Integer and decimal sums check each conversion and addition in input order. An integer input or running total must
+fit in a signed 64-bit integer and stay below `long.MaxValue`, which represents NA. A larger `ulong` or a total
+equal to that reserved value throws `OverflowException`. The sum and mean reject categorical columns.
+
+Minima and maxima work for numbers, dates, text and ordered categories. Text uses ordinal order by default.
+Ordered categories follow their declared order. Ties keep the first observation. Unordered categories raise an error.
+
+To define a summary, give the column a result name and a function. This example also uses
+[Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+to reproduce the sum and compute the median.
+
+```csharp
+var comparison = groups.Summarize(
+    hours.Sum(Missing.Omit),
+    hours.Summarize("total", values => Stats.SumChecked<double>(values), Missing.Omit),
+    hours.Median(Missing.Omit));
+```
+
+The function gets a read-only span of present values in input order. The span lasts for one call. The library skips
+the call when the group has no present values or a missing value propagates. Choose a result type that can hold a
+missing value, such as `double` or `NaInt<int>`, if this can happen. Otherwise a missing result raises
+`InvalidOperationException`. A custom calculation returns a new column without category metadata or labels.
+See the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md#summarize-a-column-by-group).
+
 ### Combine and reshape frames
 
 Two score files list the same visits in different orders. A site table gives the fee for each visit.

@@ -19,7 +19,7 @@ public class LayerStyleTests
         var panel = Panel.Create(
             line.WithTitle("Red").WithColor(Colors.Red).WithLineWidth(6),
             line.WithTitle("Blue").WithColor(Colors.Blue).WithLineWidth(4))
-            .WithY(Axis.Linear(new Range<int>(0, 2)));
+            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear(new Range<int>(0, 2)));
         var layout = Layout(Figure.Single(panel));
         var strokes = Read(layout).Descendants().Where(e => e.Attribute("stroke")?.Value is "#ff0000" or "#0000ff");
 

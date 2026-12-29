@@ -1,4 +1,5 @@
 #nullable enable
+Axiotypic.DataFrames.ColumnRef<T>.Summarize<TResult>(string! name, System.Func<System.ReadOnlySpan<T>, TResult>! calculate, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 Axiotypic.DataFrames.FrameGroups.Difference<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
 Axiotypic.DataFrames.FrameGroups.Difference<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameGroups.Lag<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
@@ -33,6 +34,11 @@ static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond>(Axiotypic.DataF
 static Axiotypic.DataFrames.DataFrameExtensions.Join(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.FrameColumnExtensions.AllowMissing(this Axiotypic.DataFrames.ColumnRef! column) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.FrameColumnExtensions.CountDistinct<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!

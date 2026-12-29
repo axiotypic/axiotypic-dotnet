@@ -78,6 +78,18 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
             : new(digits, BigInteger.One << -exponent);
     }
 
+    /// <summary>Reads a finite double as the shortest decimal text that stands for it, so 0.05 is exactly a twentieth.</summary>
+    public static ExactNumber FromShortestText(double value)
+    {
+        // The text has at most 17 digits, and an exponent only when there are more than a few zeros. So the digits fit a decimal.
+        var text = value.ToString("R", CultureInfo.InvariantCulture);
+        var split = text.IndexOf('E', StringComparison.Ordinal);
+        var digits = decimal.Parse(split < 0 ? text : text.AsSpan(0, split), NumberStyles.Float, CultureInfo.InvariantCulture);
+        return split < 0
+            ? FromDecimal(digits)
+            : FromDecimal(digits) * PowerOfTen(int.Parse(text.AsSpan(split + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Returns ten to a power, which can be negative.</summary>
     public static ExactNumber PowerOfTen(int exponent)
     {

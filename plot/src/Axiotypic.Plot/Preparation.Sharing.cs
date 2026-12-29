@@ -12,11 +12,12 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly Dictionary<(bool Explicit, string Key), (int Index, string Panel, Layer Layer)> _entries = [];
     private int _next;
 
-    public int Index(string panel, Layer layer)
+    /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
+    public int? Index(string panel, Layer layer)
     {
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
-            return _next++;
+            return layer.Data.IsRule ? null : _next++;
         }
 
         // Generated keys identify positions within a panel. They say nothing about the identity of a series.
@@ -47,7 +48,7 @@ internal sealed partial class ScalePreparation
 
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
-    /// <summary>Unites observations before single-value padding. A panel with no data or axis can inherit any scale.</summary>
+    /// <summary>Unites observations before single-value padding or margins. A panel with no data or axis can inherit any scale.</summary>
     public static void Share(ScalePreparation[] group)
     {
         // Prefer a declared order over a category axis that has no levels yet.
@@ -58,6 +59,9 @@ internal sealed partial class ScalePreparation
         }
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
+        var marginScale = fixedScale is null && !first.IsCategorical
+            ? group.FirstOrDefault(scale => scale._margin is not null)
+            : null;
         foreach (var scale in group)
         {
             if (!scale.Specified)
@@ -79,15 +83,21 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(fixedScale, PlotDiagnosticCode.InvalidData, "the same fixed limits");
             }
+            else if (scale._margin is not null && marginScale is not null && scale._margin != marginScale._margin)
+            {
+                scale.Conflict(marginScale, PlotDiagnosticCode.InvalidData, "the same margin");
+            }
 
             if (scale._smallest is { } low && scale._largest is { } high)
             {
-                first.Include(low, scale._smallestFromDouble);
-                first.Include(high, scale._largestFromDouble);
+                first.Include(low, scale._smallestFromDouble, scale._smallestIsBaseline);
+                first.Include(high, scale._largestFromDouble, scale._largestIsBaseline);
                 first._hasOnlyIntegers &= scale._hasOnlyIntegers;
             }
         }
 
+        // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
+        first._margin = marginScale?._margin;
         var limits = fixedScale?._limits ?? first.FindTypedLimits();
         foreach (var scale in group)
         {

@@ -11,6 +11,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Marginal confidence intervals from resampling independent observation rows with replacement.</summary>
+/// <remarks>
+/// Each sample draws as many rows as the original data. A row can appear several times or be left out.
+/// The response, predictors, offset and trial count travel together. The spread of the refitted estimates
+/// measures sampling uncertainty. Each interval covers one coefficient or contrast separately.
+/// </remarks>
 public sealed class PairsBootstrap : IContentSource
 {
     /// <summary>Shows the estimates, bootstrap errors and limits, with warnings for failed refits.</summary>
@@ -59,6 +64,12 @@ public sealed class PairsBootstrap : IContentSource
 
     /// <summary>Refits the sampled rows once for all coefficients or for the supplied contrast rows.</summary>
     /// <remarks>
+    /// <para>
+    /// The default percentile interval uses quantiles of the bootstrap estimates. For 95% coverage it
+    /// uses the 2.5th and 97.5th percentiles. The basic interval reflects the percentile limits around the
+    /// observed estimate. The bias-corrected and accelerated (BCa) method adjusts the quantiles using the
+    /// bootstrap distribution and refits that omit one observation at a time.
+    /// </para>
     /// Keeps training transformations and levels fixed. Use only with independent sampling units. Use
     /// <see cref="BlockBootstrap"/> if nearby rows depend on each other.
     /// Cancellation applies to both resampled and delete-one fits. The method waits for the workers to stop before it throws.
@@ -71,6 +82,34 @@ public sealed class PairsBootstrap : IContentSource
     /// </remarks>
     /// <exception cref="InvalidOperationException">The fit was loaded from a file, or rounding could change an interval by more
     /// than 0.01 standard errors.</exception>
+    /// <param name="fit">A fixed-effects fit with its independent training rows.</param>
+    /// <param name="replicates">Number of samples to draw, at least two.</param>
+    /// <param name="seed">Seed for reproducing the row draws.</param>
+    /// <param name="contrast">Rows of weights on coefficients, or null for the coefficients themselves.</param>
+    /// <param name="level">Coverage for each interval, strictly between zero and one.</param>
+    /// <param name="method">How to turn bootstrap estimates into interval limits.</param>
+    /// <param name="alternative">Whether to report both limits or a one-sided bound.</param>
+    /// <param name="maxDegreeOfParallelism">Worker limit, or −1 for the default.</param>
+    /// <param name="cancellationToken">Cancels the calculation without returning partial intervals.</param>
+    /// <exception cref="OperationCanceledException">The caller canceled the run.</exception>
+    /// <example>
+    /// An intercept-only Gaussian fit estimates the mean. Each refit is the mean of seven sampled waits.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var y = Series.Create([1d, 2, 3, 4, 5, 6, 7], name: "wait");
+    /// var fit = GeneralizedLinearModel.FitGaussian(Gaussian(y).On(Intercept)).GetFitOrThrow();
+    /// var result = PairsBootstrap.ConfidenceIntervals(fit, replicates: 999, seed: 17);
+    /// if (result.Failed == 0)
+    /// {
+    ///     var interval = result.Intervals[0];
+    ///     System.Console.WriteLine($"{interval.Estimate} with limits {interval.Lower} and {interval.Upper}");
+    /// }
+    /// </code>
+    /// </example>
     public static PairsBootstrap ConfidenceIntervals(RegressionFit fit, int replicates, ulong seed,
         Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -80,6 +119,11 @@ public sealed class PairsBootstrap : IContentSource
             null, cancellationToken);
 
     /// <summary>Records the controls and outcomes of all resampled and BCa delete-one fits.</summary>
+    /// <remarks>
+    /// See <see cref="ConfidenceIntervals"/> for the sampling procedure. Read <see cref="Refits"/> to
+    /// diagnose failures. A direct Gaussian fit uses <see cref="RefitPolicy.LibraryDefaults"/>. For count
+    /// models, supply replacement options only with <see cref="RefitPolicy.Explicit"/>.
+    /// </remarks>
     /// <exception cref="OperationCanceledException">The caller canceled the run. No partial records are returned.</exception>
     public static PairsBootstrap ConfidenceIntervalsRecorded(RegressionFit fit, int replicates, ulong seed,
         RefitPolicy policy, CountFitOptions? options = null, Contrast? contrast = null, double level = 0.95,

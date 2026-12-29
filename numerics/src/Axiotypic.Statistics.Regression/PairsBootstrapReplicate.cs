@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A refit in bootstrap stream order or jackknife omission order.</summary>
+/// <remarks>
+/// A resample can leave out an entire category and make its coefficient impossible to estimate.
+/// Check <see cref="Succeeded"/> before indexing <see cref="Estimates"/>.
+/// </remarks>
 public sealed class PairsBootstrapReplicate
 {
     private readonly double[]? _estimates;

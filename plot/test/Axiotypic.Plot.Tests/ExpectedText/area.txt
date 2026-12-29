@@ -1,7 +1,7 @@
 figure "Values around the target"
 panel panel-1
-  x: linear from 0 to 3
-  y: linear from 8 to 13
+  x: linear from -0.15 to 3.15
+  y: linear from 7.75 to 13.25
   layer layer-1: area
     source: area to a constant baseline
     rows 0 to 3

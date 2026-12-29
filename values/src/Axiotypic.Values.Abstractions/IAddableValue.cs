@@ -13,7 +13,7 @@ namespace Axiotypic.Values;
 /// <typeparam name="T">The underlying value type being wrapped.</typeparam>
 /// <remarks>
 /// This interface retains unary minus for compatibility. Generated unsigned values throw
-/// <see cref="NotImplementedException"/> on negation. For addition alone, constrain the wrapper to
+/// <see cref="OverflowException"/> on negation, except for zero. For addition alone, constrain the wrapper to
 /// <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>. For negation, require <see cref="INegatableValue{TSelf}"/>.
 /// </remarks>
 public interface IAddableValue<TSelf, T>

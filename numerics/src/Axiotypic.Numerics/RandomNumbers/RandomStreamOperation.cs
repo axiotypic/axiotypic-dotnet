@@ -48,6 +48,8 @@ public enum RandomStreamOperation
     NumericsPermutation = 513,
     /// <summary>Drawing multinomial counts. The job identifies a draw or an independent group.</summary>
     NumericsMultinomial = 514,
+    /// <summary>Simulating the future of a time series. The job is the zero-based path.</summary>
+    NumericsForecast = 515,
     /// <summary>Regression block bootstrap replicates.</summary>
     RegressionBlockBootstrap = 0x424C4F4B,
     /// <summary>Fixed-effect parametric bootstrap replicates.</summary>

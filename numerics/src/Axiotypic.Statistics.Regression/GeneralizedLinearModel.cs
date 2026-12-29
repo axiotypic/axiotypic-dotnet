@@ -10,9 +10,16 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Fits fixed-effect specifications.</summary>
+/// <summary>Fits regression models whose coefficients are shared by all observations.</summary>
 /// <remarks>
-/// Gaussian fits solve one least-squares problem. Binomial and Poisson fits use iteratively reweighted least squares. See
+/// <para>
+/// A specification pairs a response with a design matrix, one row per observation and one column per
+/// coefficient. The linear predictor adds the products of column values and coefficients, plus any known
+/// offset. It models a mean for Gaussian data, log odds for binomial data or a log mean for Poisson data.
+/// For coefficients that vary by group, use <see cref="GeneralizedLinearMixedModel"/>.
+/// </para>
+/// Gaussian fits use least squares. Binomial and Poisson fits repeatedly solve weighted least-squares
+/// problems, updating the weights as the fitted means change. See
 /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.
 /// </remarks>
 public static class GeneralizedLinearModel
@@ -26,7 +33,15 @@ public static class GeneralizedLinearModel
         }
     }
 
-    /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
+    /// <summary>Fits the model that the response family specifies, with the default solver settings.</summary>
+    /// <param name="spec">A Gaussian, binomial or Poisson model without varying coefficients.</param>
+    /// <returns>A fit or the reason the data could not be fitted. Missing inputs give a failure.</returns>
+    /// <remarks>
+    /// Use <see cref="FitGaussian"/> for Gaussian prediction intervals, or the typed binomial and Poisson methods
+    /// to control the iteration limit. To handle missing data, dependent columns or a solver failure, inspect the
+    /// result before calling <see cref="FitResult{TFit}.GetFitOrThrow"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A coefficient varies by group or a binomial row has no trials.</exception>
     public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
 
     /// <inheritdoc cref="Fit(RegressionSpec)"/>
@@ -60,6 +75,11 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a design whose columns can be combinations of each other, to estimate the contrasts that have one value.</summary>
     /// <remarks>
     /// <para>
+    /// For example, an intercept and an indicator for each of two groups give three columns, but the two
+    /// indicators add up to the intercept. Many sets of coefficients give the same two group means. Their
+    /// difference is estimable because every such set gives the same difference.
+    /// </para>
+    /// <para>
     /// The other methods refuse such a design. Rounding can hide a combination from
     /// <see cref="FitPoisson(RegressionSpec,int,double)"/> and <see cref="FitBinomial(RegressionSpec,int,double)"/>,
     /// and then their coefficients have no meaning. This fit has no coefficients. It uses the
@@ -81,8 +101,22 @@ public static class GeneralizedLinearModel
     /// </remarks>
     /// <param name="spec">The specification, without varying coefficients.</param>
     /// <param name="rankTolerance">The tolerance for the columns and the contrasts. See <see cref="DesignRank.Find"/>.</param>
-    /// <exception cref="ArgumentException">The specification has varying coefficients.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
+    /// <exception cref="ArgumentException">The specification has varying coefficients or a binomial row has no trials.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The tolerance is outside the open interval (0, 1).</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    ///
+    /// var design = new DesignMatrixBuilder().Intercept()
+    ///     .Continuous("A", [1d, 1, 0, 0])
+    ///     .Continuous("B", [0d, 0, 1, 1]).Build();
+    /// var spec = new RegressionSpec(design, Response.Gaussian([1d, 3, 4, 6]), Link.Identity);
+    /// var fit = GeneralizedLinearModel.FitEstimable(spec).GetFitOrThrow();
+    /// var gap = Contrast.Linear(design.Schema, [0, -1, 1], "B minus A");
+    /// double difference = fit.Estimate(gap)[0].Estimate; // 5 - 2 = 3
+    /// </code>
+    /// </example>
     public static FitResult<EstimableFit> FitEstimable(RegressionSpec spec,
         double rankTolerance = DesignRank.DefaultTolerance)
     {
@@ -119,11 +153,36 @@ public static class GeneralizedLinearModel
 
     /// <summary>Fits a Bernoulli or grouped binomial response by iteratively reweighted least squares.</summary>
     /// <remarks>
-    /// <para>Tolerance bounds the largest change in a fitted log odds at a full Newton step.</para>
+    /// <para>
+    /// The model fits log odds, <c>log(p / (1 - p))</c>, where p is the probability of success on one trial.
+    /// A coefficient for a simple numeric predictor is the change in log odds for a one-unit increase with the
+    /// other columns and offset fixed. Exponentiate it to get the odds ratio.
+    /// </para>
+    /// <para>The solver stops when a full Newton step changes every fitted log odds value by at most the tolerance.</para>
     /// <para>See sections 2.1 and 3.3 of
     /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
+    /// <exception cref="ArgumentException">Wrong family, varying coefficients or a row with no trials.</exception>
+    /// <param name="spec">Successes and trial counts, with one trial per row for binary data.</param>
+    /// <param name="maxIterations">Maximum number of scoring steps. The default is 50.</param>
+    /// <param name="tolerance">Stopping tolerance on the linear predictor scale. The default is 1e-9.</param>
+    /// <returns>A fit or a failure such as <see cref="Separated"/> or <see cref="NotConverged"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The iteration limit is below one or the tolerance is outside
+    /// the open interval (0, 1).</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var hits = Series.Create([2, 3, 4], name: "hits");
+    /// var spec = Binomial(hits, 5).On(Intercept);
+    /// var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+    /// double probability = fit.FittedValues[0]; // 9 successes in 15 trials, so 0.6
+    /// double expected = 5 * probability;        // 3 successes per row on average
+    /// </code>
+    /// </example>
 #pragma warning disable RS0027 // The longer overload requires a token in place of the first optional setting.
     public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance) =>
@@ -174,10 +233,37 @@ public static class GeneralizedLinearModel
 
     /// <summary>Fits a log-linear Poisson model with optional exposure using Fisher scoring.</summary>
     /// <remarks>
-    /// <para>Tolerance bounds the largest full-step change in a fitted log mean.</para>
+    /// <para>
+    /// The logarithm of the expected count is the linear predictor. With a log exposure offset the expected
+    /// count equals exposure times the fitted rate. Doubling the exposure doubles the expected count when the
+    /// predictors stay fixed. The model assumes that the conditional variance equals the conditional mean.
+    /// </para>
+    /// <para>The solver stops when a full scoring step changes every fitted log mean by at most the tolerance.</para>
     /// <para>See sections 2.1 and 3.2 of
     /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
     /// </remarks>
+    /// <param name="spec">Event counts, predictors and any fixed offset or log exposure.</param>
+    /// <param name="maxIterations">Maximum number of scoring steps. The default is 50.</param>
+    /// <param name="tolerance">Stopping tolerance on the linear predictor scale. The default is 1e-9.</param>
+    /// <returns>A fit or a failure such as <see cref="Separated"/> or <see cref="NotConverged"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The iteration limit is below one or the tolerance is outside
+    /// the open interval (0, 1).</exception>
+    /// <exception cref="ArgumentException">Wrong family or varying coefficients.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var calls = Series.Create([2, 7, 3], name: "calls");
+    /// var hours = Offset.LogExposure([1d, 2, 1]);
+    /// var spec = Poisson(calls).On(Intercept, offset: hours);
+    /// var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
+    /// double rate = System.Math.Exp(fit.Coefficients[0]); // 12 calls in 4 hours, so 3 per hour
+    /// double count = fit.FittedValues[1];                // 6 calls in 2 hours
+    /// </code>
+    /// </example>
 #pragma warning disable RS0027 // The longer overload requires a token in place of the first optional setting.
     public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance) =>
@@ -229,6 +315,11 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a Gaussian response with identity link, retaining the schema and observation order.</summary>
     /// <remarks>
     /// <para>
+    /// The model predicts the mean response directly. Each residual is the observation minus its fitted mean.
+    /// With an intercept and one predictor, the intercept is the fitted mean at zero and the slope is the change
+    /// per unit of the predictor, holding any offset at zero. Include the intercept explicitly in a formula.
+    /// </para>
+    /// <para>
     /// The estimates minimize the sum of squared residuals. See section 2.2 of
     /// <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>.
     /// </para>
@@ -248,6 +339,27 @@ public static class GeneralizedLinearModel
     /// less than about n × 2e-16 of their size. Then no column is named.
     /// </para>
     /// </remarks>
+    /// <param name="spec">A Gaussian response with an identity link and no varying coefficients.</param>
+    /// <returns>A fit, <see cref="MissingData"/> or <see cref="RankDeficient"/>.</returns>
+    /// <exception cref="ArgumentException">The family, link or varying coefficients are incompatible.</exception>
+    /// <exception cref="OverflowException">An adjusted response or fitted mean overflows.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var hours = Series.Create([0d, 1, 2], name: "hours");
+    /// var scores = Series.Create([1d, 4, 4], name: "score");
+    /// var spec = Gaussian(scores).On(Intercept + hours);
+    /// var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+    /// double start = fit.Coefficients[0];  // 1.5 points at zero hours
+    /// double slope = fit.Coefficients[1];  // 1.5 additional points per hour
+    /// double mean = fit.FittedValues[1];   // 3 points at one hour
+    /// double error = fit.Residuals[1];     // 4 - 3 = 1 point
+    /// </code>
+    /// </example>
     public static FitResult<GaussianFit> FitGaussian(RegressionSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
