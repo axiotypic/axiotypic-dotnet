@@ -36,6 +36,8 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
             first += count;
         }
 
+        // A standardizer centers on the training data. The explanation compares with the supplied
+        // reference rows, whose means can differ from zero even after standardization.
         var means = new (double Center, double Remainder)[width];
         for (var column = 0; column < width; column++)
         {
