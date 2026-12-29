@@ -90,19 +90,19 @@ layer, channel, source map and table as plain text.
 
 | Existing building block | Use in plots | New work |
 | --- | --- | --- |
-| [Series and data frames](../numerics/src/Axiotypic.Numerics/README.md#series-storage), `IReadOnlySeries<T>.AsReadOnlySpan()` | Typed column access without boxing decimal cells | Own a snapshot with copied metadata, source keys and a validity mask |
-| [Category sets and lookups](../numerics/src/Axiotypic.Numerics/README.md#stable-category-positions), `CategoryCounts` | Declared levels, comparers, rank and counts | Stable presentation order for nominal keys, shared palettes and row membership |
-| [`DataPoint<T>`](../numerics/src/Axiotypic.Numerics/DataPoint.T.cs) and [`HighLowDataPoint<T>`](../numerics/src/Axiotypic.Numerics/HighLowDataPoint.cs) | Convenience inputs for homogeneous coordinates and intervals | Separate x and y types in the core. Check low ≤ high. |
+| [Series and data frames](../numerics/src/Axiotypic.DataFrames/README.md#series-storage), `IReadOnlySeries<T>.AsReadOnlySpan()` | Typed column access without boxing decimal cells | Own a snapshot with copied metadata, source keys and a validity mask |
+| [Category sets and lookups](../numerics/src/Axiotypic.DataFrames/README.md#stable-category-positions), `CategoryCounts` | Declared levels, comparers, rank and counts | Stable presentation order for nominal keys, shared palettes and row membership |
+| [`DataPoint<T>`](../numerics/src/Axiotypic.DataFrames/DataPoint.T.cs) and [`HighLowDataPoint<T>`](../numerics/src/Axiotypic.DataFrames/HighLowDataPoint.cs) | Convenience inputs for homogeneous coordinates and intervals | Separate x and y types in the core. Check low ≤ high. |
 | [Ranges](../core/src/Axiotypic.Core/README.md#ranges) | Numeric limits and optional bounds for comparable structs | Axis padding, time zones, tick generation and forward/inverse mapping |
-| [Tensor spans](../numerics/src/Axiotypic.Numerics/README.md#tensor-spans), [tensor reductions](../numerics/Tensor-reductions.md) | Vectors, matrix fields and per-dimension summaries | Define orientation, coordinate edges, colors and missing cells |
-| [Quantiles](../numerics/src/Axiotypic.Numerics/README.md#quantiles), `Describe`, [distributions](../numerics/src/Axiotypic.Numerics/README.md#distributions), `Bootstrap.Mean` | Box summaries, density and probability curves, Q–Q values and bootstrap samples | Explicit-edge bins, ECDF steps, whisker policy, sampling grids and provenance |
-| [Regression and least squares](../numerics/Least-squares.md) and [simple fits](../numerics/src/Axiotypic.Numerics/README.md#simple-linear-regression) | Predictions, residuals and coefficient intervals | Reference lines, diagnostic panels and labeled intervals |
-| [Resampler](../numerics/src/Axiotypic.Numerics/README.md#resampling), `DateTime64` | Explicit calendar aggregation | Date scales, zone-aware ticks and a choice of gaps for absent periods |
-| [Clustering](../numerics/src/Axiotypic.Numerics/README.md#pairwise-distances-and-hierarchical-clustering) | `Dendrogram.Merges` and `Leaves` | Lay out branches and permute the matching heat-map dimension once |
+| [Tensor spans](../numerics/src/Axiotypic.DataFrames/README.md#tensor-spans), [tensor reductions](../numerics/Tensor-reductions.md) | Vectors, matrix fields and per-dimension summaries | Define orientation, coordinate edges, colors and missing cells |
+| [Quantiles](../numerics/src/Axiotypic.Statistics/README.md#quantiles), `Describe`, [distributions](../numerics/src/Axiotypic.Statistics/README.md#distributions), `Bootstrap.Mean` | Box summaries, density and probability curves, Q–Q values and bootstrap samples | Explicit-edge bins, ECDF steps, whisker policy, sampling grids and provenance |
+| [Regression and least squares](../numerics/Least-squares.md) and [simple fits](../numerics/src/Axiotypic.Statistics/README.md#simple-linear-regression) | Predictions, residuals and coefficient intervals | Reference lines, diagnostic panels and labeled intervals |
+| [Resampler](../numerics/src/Axiotypic.DataFrames/README.md#resampling), `DateTime64` | Explicit calendar aggregation | Date scales, zone-aware ticks and a choice of gaps for absent periods |
+| [Clustering](../numerics/src/Axiotypic.Statistics/README.md#pairwise-distances-and-hierarchical-clustering) | `Dendrogram.Merges` and `Leaves` | Lay out branches and permute the matching heat-map dimension once |
 | [Measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md) | Units, precision, masks, category keys, exclusions and source indices | Optional binding and unit-aware axis validation |
 
 Plot owns mappings from numerical results to marks and guides. General-purpose histogram or empirical distribution
-kernels belong in Numerics when they have independent callers and tests. Start with a small reviewed implementation
+kernels belong in Statistics when they have independent callers and tests. Start with a small reviewed implementation
 for explicit edges. Do not make future modeling, Bayesian or learning packages prerequisites. Their adapters can later
 supply prediction grids, draws, weights and labeled intervals.
 
@@ -179,7 +179,7 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
   one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
   draw horizontal edges, medians, caps and points only at their original positions.
-* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits describe a parameter.
+* **Models.** Consume fits and diagnostics already computed by Statistics. Slope confidence limits describe a parameter.
   They cannot supply a confidence band for the fitted mean. Require explicit lower and upper series for uncertainty
   bands. Keep the kind (confidence for the mean, prediction or credible), level and pointwise or simultaneous coverage
   in both the table and the summary. A gap splits the geometry and leaves the interval description unchanged.
@@ -494,7 +494,7 @@ fit must fail preflight without changing the existing native chart.
 
 | Test level | Evidence required |
 | --- | --- |
-| Numerical | Exact edges, keys, masks, counts and table values. Check density area, tied ranks, constant samples and source mapping. Compare fitted values with Numerics within a stated tolerance. |
+| Numerical | Exact edges, keys, masks, counts and table values. Check density area, tied ranks, constant samples and source mapping. Compare fitted values with Statistics within a stated tolerance. |
 | Mapping | Monotonicity and inverse round trips within numerical or pixel tolerance. Include reversed axes, full integer range, decimal neighbors, subnormal and extreme doubles, gaps and clipped segments. |
 | Prepared contract | Compare the [table emitter](#a-second-consumer-for-tests) output for every gallery figure with its checked-in text. Fail the build when the portable layout reads the figure after preparation. |
 | Rendering | Parse SVG and compare element order, finite coordinates, outline geometry, text escaping and clips. Decode PNG independently, verify dimensions and alpha, and compare mark positions at 1× and 2×. Check pixel copies with padded strides. Use pinned fonts and reviewed tolerances for antialiasing. |

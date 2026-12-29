@@ -1,15 +1,15 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
-using static Axiotypic.Bayesian.Functions;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.Functions;
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.
 // Adapted from the Julia version by Max Lapan, under the MIT license. See THIRD-PARTY-NOTICES.txt.

@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 internal sealed record Estimate(double Value, double Signed, double Absolute, bool Miss)
 {

@@ -1,10 +1,10 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian;
 using Axiotypic.Content;
+using Axiotypic.Statistics.Bayesian;
 
 double[] x = [-2, -1, 0, 1, 2, 3];
 double[] noise = [1, 1, 1, 1, 1, 0.35];

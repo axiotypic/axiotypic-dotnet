@@ -12,7 +12,7 @@ open System
 open System.Globalization
 open System.IO
 open System.Numerics.Tensors
-open Axiotypic.Learning
+open Axiotypic.MachineLearning
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Serialization
 

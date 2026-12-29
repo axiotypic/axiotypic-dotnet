@@ -8,6 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal.Modeling/Axiotypic.Causal.Modeling.csproj" />
-    <ProjectReference Include="../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+    <ProjectReference Include="../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
   </ItemGroup>
 </Project>

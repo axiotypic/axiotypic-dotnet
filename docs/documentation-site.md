@@ -29,7 +29,7 @@ The repository has substantial guides in Markdown, but few of them lead to a sou
 - No Markdown page uses mathematical notation.
 
 The [reference values](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) are a strong start on
-validation. They compare Numerics with NumPy, SciPy, pandas, mpmath and NIST.
+validation. They compare Numerics, DataFrames and Statistics with NumPy, SciPy, pandas, mpmath and NIST.
 
 ## Why Quarto and docfx
 
@@ -76,11 +76,12 @@ equation in another chapter and a website did not. A book is
 [a website with chapter numbers](https://quarto.org/docs/books/), so it keeps the navigation and search.
 
 Package READMEs stay in place because NuGet shows them. Shorten the longest, such as that of
-[Numerics](../numerics/src/Axiotypic.Numerics/README.md), to an introduction and links once their content is on the site.
-The [Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md) links to guides beside the family. The plans and
-proposals in `docs/` stay in the repository and are not published on the site.
+[Statistics](../numerics/src/Axiotypic.Statistics/README.md), to an introduction and links once their content is on the
+site. The [Bayesian README](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) links to guides beside the family.
+The plans and proposals in `docs/` stay in the repository and are not published on the site.
 
-Version 0.22.0 and earlier have no package for Bayesian. Say so in a notice on each of its pages.
+Version 0.22.0 and earlier have no package for Bayesian, and versions 0.23.0 and 0.24.0 call it `Axiotypic.Bayesian`.
+Say so in a notice on each of its pages.
 
 ## Citing sources
 
@@ -128,7 +129,7 @@ Each method page has the same sections.
 Label the role of each source. The paper that introduced a method is often not the one that describes the algorithm we
 implement, and neither need be the source of the test values. For example, a page on the Shapiro–Wilk test would cite
 the original test and, separately, the Royston approximation that
-[the code](../numerics/src/Axiotypic.Numerics/Statistics/ShapiroWilkTest.cs) follows.
+[the code](../numerics/src/Axiotypic.Statistics/ShapiroWilkTest.cs) follows.
 
 Read the part of a work that you cite. If you cannot get the work, you can still cite it in two cases:
 
@@ -144,7 +145,7 @@ A method page lists the APIs it documents in its front matter:
 ```yaml
 title: Shapiro–Wilk test
 apis:
-  - Axiotypic.Numerics.Statistics.ShapiroWilkTest
+  - Axiotypic.Statistics.ShapiroWilkTest
 ```
 
 A script reads these lists and the `xrefmap.yml` file that docfx generates. It adds API links to each method page and
@@ -161,8 +162,8 @@ the build script must search its output.
 | Limit in docfx | Effect here | Response |
 | --- | --- | --- |
 | [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Four F# libraries, including the `bayes` computation expression | Document F# use in the guides |
-| F# units of measure are lost. The XML file counts a unit as a type parameter and the compiled method does not, so docfx also drops the text without a warning | Functions in Numerics.FSharp and Values.FSharp | Correct the IDs in the XML file before docfx reads it, and fail if any text is still lost |
-| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modeling/Formulas/SeriesFormula.cs) | Document the operators in the Modeling guide |
+| F# units of measure are lost. The XML file counts a unit as a type parameter and the compiled method does not, so docfx also drops the text without a warning | Functions in DataFrames.FSharp, Statistics.FSharp and Values.FSharp | Correct the IDs in the XML file before docfx reads it, and fail if any text is still lost |
+| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Statistics.Modeling/Formulas/SeriesFormula.cs) | Document the operators in the Modeling guide |
 | [Unions have no special display](https://github.com/dotnet/docfx/pull/11224) | Outcome types that callers declare | Explain the pattern in the Outcomes guide |
 
 ## Examples and computed output
@@ -256,11 +257,11 @@ the PDF as later work and not as part of the first release.
 Each step is one or more pull requests.
 
 1. **Prototype.** Build the site locally with two method areas, Optimization and Bayesian model comparison, and the API
-   reference for Numerics, Numerics.FSharp and Bayesian. Add the bibliography, the links in both directions and the
-   checks that run on every build.
+   reference for Numerics, DataFrames, Statistics, their F# packages and Bayesian. Add the bibliography, the links in
+   both directions and the checks that run on every build.
 2. **Hosting.** Publish `main` on GitHub Pages. Later, publish the latest release beside it and connect a domain.
 3. **Citation audit.** Work through one area at a time, checking each citation against the source. Start with
-   Regression and Bayesian, then hypothesis tests and distributions, then the other Numerics topics.
+   Regression and Bayesian, then hypothesis tests and distributions, then the topics of Numerics.
 4. **Guides.** Move the topic guides and long READMEs to the site, one family at a time.
 5. **Citable releases.** Add `CITATION.cff` and Zenodo, then revisit the PDF.
 

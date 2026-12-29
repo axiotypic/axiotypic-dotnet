@@ -4,8 +4,9 @@
 using System.Globalization;
 using System.Numerics;
 using System.Reflection;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot.Tests;
 

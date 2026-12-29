@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 
 // The methods of this class have the same name as the class of factories.

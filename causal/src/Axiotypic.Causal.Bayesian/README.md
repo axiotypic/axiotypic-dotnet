@@ -13,12 +13,12 @@ and sampling diagnostics.
 ## C#
 
 ```csharp
-using Axiotypic.Bayesian;
+using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
 using Axiotypic.Causal.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.DataFrames;
 
 var builder = new DagBuilder();
 var t = builder.Observed("tutoring");
@@ -68,12 +68,12 @@ else
 ## F\#
 
 ```fsharp
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Bayesian
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 
 let builder = DagBuilder()
 let t = builder.Observed "tutoring"

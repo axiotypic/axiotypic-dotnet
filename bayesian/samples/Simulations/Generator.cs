@@ -3,7 +3,7 @@
 
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.Samples.Simulations;
+namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 // No model, prior sampler or likelihood code enters the generator.
 internal static class Generator

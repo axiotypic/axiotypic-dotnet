@@ -1,13 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.GaussianProcesses;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace NutsAcceptance;
 

@@ -11,6 +11,9 @@ internal static class Replication
 {
     private const string Revision = "7484994c7f9922569fdbb17aaadff7389059113e609eb82aaacb423376fc9b02";
     private const string Original = "63306245878517605c0fe11758956e5eca46769fc904f9dd9d35235b4a1be994";
+
+    // The last revision of the driver that uses the library names of the two revisions above.
+    private const string Driver = "ad934b5431475ac6319e6d28477dc16b7e2a49130e7c605e534698bccad46c0b";
     private const string Study = "notes/performance/nuts-memory";
     private const string Sampling = "bayesian/src/Axiotypic.Bayesian/Sampling";
 
@@ -66,7 +69,8 @@ internal static class Replication
                 return File.Exists(path) ? path : throw new InvalidDataException($"Missing {build} assembly: {path}");
             }).ToArray();
 
-            File.Copy(Path.Combine(study, "Ownership.cs"), Path.Combine(runner, "Ownership.cs"));
+            Archive(root, Driver, At("driver.zip"), $"{Study}/Ownership.cs");
+            ZipFile.ExtractToDirectory(At("driver.zip"), At("main"));
             Execute(At("main"), "dotnet", "build", $"{Study}/Ownership.cs", "-c", "Release");
             using var host = new StreamWriter(File.Open(Path.Combine(output, "machine.txt"), FileMode.CreateNew, FileAccess.Write))
             { AutoFlush = true };

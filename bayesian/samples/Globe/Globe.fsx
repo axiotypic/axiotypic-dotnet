@@ -6,10 +6,11 @@
 #load "../References.fsx"
 
 open System
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 // A finger lands on water in six of nine independent tosses of a globe.
 let counts = Response.Binomial(ReadOnlySpan<int>([| 6 |]), 9)

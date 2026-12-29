@@ -8,11 +8,11 @@
 // What does a test score tell us about growth? Compare the average at each age with a score for one more child.
 open System
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
-open Axiotypic.Modeling
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.GaussianProcesses
 
 let questions = 60
 let random = Random 1

@@ -4,7 +4,7 @@
 module ReferencePopulation
 
 open System
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 
 // The unit is one trial. Each cell of the population names a group and says how many of the trials belong to it.
 // The result is a probability per trial. Multiply it by the total to get the expected number of successes.

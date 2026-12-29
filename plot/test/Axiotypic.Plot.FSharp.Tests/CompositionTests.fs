@@ -5,9 +5,9 @@ module Axiotypic.Plot.FSharp.Tests.CompositionTests
 
 open System
 open Axiotypic
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
-open Axiotypic.Numerics.Statistics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Xunit

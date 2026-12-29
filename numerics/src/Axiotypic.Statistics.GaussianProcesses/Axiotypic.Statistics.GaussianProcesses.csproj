@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Covariance kernels and numerical operations for Gaussian processes.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Benchmarks" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses.Tests" />
+  </ItemGroup>
+</Project>

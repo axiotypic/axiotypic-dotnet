@@ -1,0 +1,189 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Bayesian;
+
+// Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
+// The data are null after a reload, because a file does not hold them.
+internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
+    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null)
+{
+    // Only native scores from the same fitted density can authorize automatic deletion.
+    internal object? DensityId { get; init; }
+    internal object? FitId { get; init; }
+    internal ulong FitSeed { get; init; }
+
+    internal string? Mismatch(ScoringTarget other)
+    {
+        if (Name != other.Name)
+        {
+            return "The response names differ.";
+        }
+
+        // The distributions can differ. A probability and a density have different units, so their ratio means nothing.
+        if (Kind != other.Kind)
+        {
+            return "One model gives probabilities and the other gives densities.";
+        }
+
+        if (!UpperCounts.AsSpan().SequenceEqual(other.UpperCounts))
+        {
+            return "The observed count ranges differ.";
+        }
+
+        if (Columns != other.Columns || !Data.AsSpan().SequenceEqual(other.Data))
+        {
+            return "The observed values or their order differ.";
+        }
+
+        if (!Trials.AsSpan().SequenceEqual(other.Trials))
+        {
+            return "The trial counts differ.";
+        }
+
+        if ((Identity is null) != (other.Identity is null))
+        {
+            return "Both scores must supply observation keys, or neither may supply them.";
+        }
+
+        if (Identity is not null && other.Identity is not null)
+        {
+            if (Identity.Mismatch(other.Identity) is { } mismatch)
+            {
+                return mismatch;
+            }
+
+            // Singleton groups and individual rows have the same held-out membership.
+            for (var i = 0; i < Identity.RowKeys.Count; i++)
+            {
+                if ((Groups?[i] ?? i) != (other.Groups?[i] ?? i))
+                {
+                    return "The held-out rows differ.";
+                }
+            }
+
+            return null;
+        }
+
+        return Groups.AsSpan().SequenceEqual(other.Groups) ? null : "The grouping of observations differs.";
+    }
+}
+
+/// <summary>Paired differences in expected log predictive density across the same sampling units.</summary>
+public sealed class ModelComparison
+{
+    private readonly IReadOnlyList<PairedScore>? _pairs;
+
+    private ModelComparison(double[] differences, PredictiveScore reference, PredictiveScore candidate)
+    {
+        PointwiseDifferences = Array.AsReadOnly(differences);
+        ElpdDifference = PredictiveScore.Total(differences);
+        StandardError = PredictiveScore.Error(differences);
+        HasWarnings = reference.WarningCount != 0 || candidate.WarningCount != 0;
+        HasExactRefits = reference.ExactRefitCount != 0 || candidate.ExactRefitCount != 0;
+        Criterion = reference.Criterion;
+        Target = reference.Target.Identity;
+        if (Target is not null)
+        {
+            _pairs = PairedScore.Create(Target, reference, candidate, differences);
+        }
+    }
+
+    /// <summary>Gets candidate minus reference ELPD. Positive values favor the candidate.</summary>
+    public double ElpdDifference { get; }
+    /// <summary>Gets the standard error of the paired difference, or NaN for one unit.</summary>
+    public double StandardError { get; }
+    /// <summary>Gets candidate minus reference contributions in unit order.</summary>
+    public IReadOnlyList<double> PointwiseDifferences { get; }
+    /// <summary>Whether either score has a diagnostic warning.</summary>
+    public bool HasWarnings { get; }
+    /// <summary>Whether either score includes units scored by exact refits.</summary>
+    public bool HasExactRefits { get; }
+
+    /// <summary>Gets the criterion. A WAIC warning concerns variance, while a PSIS-LOO warning concerns Pareto k.</summary>
+    public PredictiveCriterion Criterion { get; }
+    /// <summary>Gets the shared prediction target, or null for a comparison without row keys.</summary>
+    public ObservationTarget? Target { get; }
+
+    /// <summary>Returns paired contributions in first-appearance order with both local unit keys.</summary>
+    /// <exception cref="InvalidOperationException">The scores lack observation keys.</exception>
+    public IReadOnlyList<PairedScore> ByUnit() => _pairs
+        ?? throw new InvalidOperationException("Declare observation keys on both likelihoods before scoring.");
+
+    /// <summary>Joins a predictor to the paired contributions by ordinal observation key.</summary>
+    /// <param name="predictor">Exactly one entry per observation, in any order.</param>
+    /// <param name="summarize">Required for units with multiple rows. Receives their values in observation order.</param>
+    /// <returns>One pair and predictor value per held-out unit, in score order.</returns>
+    public IReadOnlyList<(PairedScore Pair, T Predictor)> ByUnit<T>(IReadOnlyDictionary<string, T> predictor,
+        Func<IReadOnlyList<T>, T>? summarize = null)
+    {
+        ArgumentNullException.ThrowIfNull(predictor);
+        var pairs = ByUnit();
+        // Do not inherit a caller's case-insensitive comparer. Check the entire join before calling user code.
+        var snapshot = new Dictionary<string, T>(predictor, StringComparer.Ordinal);
+        if (snapshot.Count != Target!.RowKeys.Count || !Target.RowKeys.All(snapshot.ContainsKey))
+        {
+            throw new ArgumentException("Supply exactly the observation keys used for scoring.", nameof(predictor));
+        }
+
+        var result = new (PairedScore, T)[pairs.Count];
+        for (var i = 0; i < pairs.Count; i++)
+        {
+            var keys = pairs[i].RowKeys;
+            var value = snapshot[keys[0]];
+            if (keys.Count > 1)
+            {
+                if (summarize is null)
+                {
+                    throw new ArgumentException("Supply a predictor summary for units with several rows.", nameof(summarize));
+                }
+
+                value = summarize(keys.Select(key => snapshot[key]).ToArray());
+            }
+
+            result[i] = (pairs[i], value);
+        }
+
+        return Array.AsReadOnly(result);
+    }
+
+    /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
+    /// <remarks>
+    /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
+    /// give probabilities or both must give densities.
+    /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
+    /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
+    /// Group labels can differ when they assign the same rows to each unit.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
+    /// </exception>
+    public static ModelComparison Compare(PredictiveScore reference, PredictiveScore candidate)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (reference.Criterion != candidate.Criterion)
+        {
+            throw new ArgumentException("Use the same predictive criterion for both models.", nameof(candidate));
+        }
+
+        if (reference.Target.Data is null || candidate.Target.Data is null)
+        {
+            throw new InvalidOperationException("TrainingDataRequired. A score comes from a file, which does not hold the " +
+                "observed values, so the comparison cannot check that both models have the same ones.");
+        }
+
+        if (reference.Target.Mismatch(candidate.Target) is { } message)
+        {
+            throw new ArgumentException(message, nameof(candidate));
+        }
+
+        var differences = new double[reference.Pointwise.Count];
+        for (var i = 0; i < differences.Length; i++)
+        {
+            differences[i] = candidate.Pointwise[i].Elpd - reference.Pointwise[i].Elpd;
+        }
+
+        return new ModelComparison(differences, reference, candidate);
+    }
+}

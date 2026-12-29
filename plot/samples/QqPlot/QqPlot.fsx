@@ -7,7 +7,7 @@
 
 open System.IO
 open Axiotypic
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot.FSharp
 
 let figure =

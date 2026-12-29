@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]

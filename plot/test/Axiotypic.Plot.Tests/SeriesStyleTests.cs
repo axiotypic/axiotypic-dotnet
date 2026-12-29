@@ -8,7 +8,6 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
-using Axiotypic.Numerics;
 using Axiotypic.Plot.Raster;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;

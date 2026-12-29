@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
-#:project ../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
-#:project ../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
+#:project ../../../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 #:include Workload.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.

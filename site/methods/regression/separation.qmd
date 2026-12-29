@@ -2,7 +2,7 @@
 title: Separation
 description: Recognize data for which a logistic or Poisson regression has no finite estimate.
 apis:
-  - Axiotypic.Numerics.Regression.Separated
+  - Axiotypic.Statistics.Regression.Separated
 ---
 
 ## Definition
@@ -98,7 +98,7 @@ The source code names no source for this test or for the number 32.
 - **Other coefficients can still be of interest.** A fit without the separated rows can give them, as in the table above.
   Then also leave out any column that has become a combination of the others.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#handle-a-failed-fit)
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#handle-a-failed-fit)
 shows how to read the result of a failed fit.
 
 ## Validation
@@ -116,8 +116,8 @@ The tests use problems for which the answer is known from the conditions. They d
 
 : Problems with known answers {tbl-colwidths="[65,35]"}
 
-See the tests for [predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountOriginTests.cs),
-[large counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/LargeCountTests.cs)
-and [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs).
+See the tests for [predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CountOriginTests.cs),
+[large counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/LargeCountTests.cs)
+and [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinomialFitTests.cs).
 
 ## References {.unnumbered}

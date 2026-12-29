@@ -8,7 +8,7 @@
 #load "../TreeStudy.fs"
 
 open System.Globalization
-open Axiotypic.Learning.Trees
+open Axiotypic.MachineLearning.Trees
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 

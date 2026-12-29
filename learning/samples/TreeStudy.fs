@@ -5,7 +5,7 @@ module TreeStudy
 
 open System
 open System.Numerics.Tensors
-open Axiotypic.Learning.Trees
+open Axiotypic.MachineLearning.Trees
 
 let inputs = [| 1.; 2.; 3.; 4. |]
 let targets = [| 0.; 0.; 10.; 10. |]

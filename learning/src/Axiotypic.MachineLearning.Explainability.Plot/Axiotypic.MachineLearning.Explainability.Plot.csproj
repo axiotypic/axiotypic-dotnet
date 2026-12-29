@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Waterfall and distribution plots of contributions to fitted predictions.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.MachineLearning.Explainability/Axiotypic.MachineLearning.Explainability.csproj" />
+    <ProjectReference Include="../Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+  </ItemGroup>
+</Project>

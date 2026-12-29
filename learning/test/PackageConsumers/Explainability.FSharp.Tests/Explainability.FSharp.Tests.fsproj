@@ -2,6 +2,6 @@
   <ItemGroup>
     <Compile Include="Program.fs" />
     <PackageReference Include="FSharp.Core" />
-    <PackageReference Include="Axiotypic.Learning.Explainability" />
+    <PackageReference Include="Axiotypic.MachineLearning.Explainability" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Axiotypic.Learning.GaussianProcesses" />
+    <PackageReference Include="Axiotypic.MachineLearning.GaussianProcesses" />
   </ItemGroup>
 </Project>

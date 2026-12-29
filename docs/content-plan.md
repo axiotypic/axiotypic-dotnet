@@ -52,7 +52,7 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
   [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
   long values and a console that is not Unicode.
 - **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText`
-  in [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
+  in [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/PlanText.cs) does not.
 - **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
@@ -230,7 +230,7 @@ prompts, which are a different job from writing results.
 
 The cost to us is terminal support. Windows needs a call to
 [`SetConsoleMode`](https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences) before an older
-console accepts escape sequences. If the call fails, write plain text. Numerics and Plot also run in a browser, so mark
+console accepts escape sequences. If the call fails, write plain text. DataFrames and Plot also run in a browser, so mark
 each member that needs a terminal as unsupported there.
 
 The first version uses bold and underline but no color. It then needs no theme and does not depend on the background of
@@ -240,14 +240,14 @@ follow [`NO_COLOR`](https://no-color.org/).
 
 ### 4. Let each library describe its own types
 
-`DataFrame` implements `IContentSource` itself, so `page.Write(frame)` works with nothing to register. Numerics, Plot
+`DataFrame` implements `IContentSource` itself, so `page.Write(frame)` works with nothing to register. DataFrames, Plot
 and the others then depend on `Axiotypic.Content`.
 
-The alternative is an adapter package for each library, such as `Axiotypic.Content.Numerics`. It keeps the libraries
+The alternative is an adapter package for each library, such as `Axiotypic.Content.DataFrames`. It keeps the libraries
 apart, but a program that forgets to register one prints the name of the type. All our packages already
 [share one version](versioning.md#one-version), so the two cannot get out of step. The direct dependency has costs.
-Every program that uses Numerics carries one more package, even if it prints nothing. The package contracts of six
-families change: CommandLine, Numerics, Plot, Measurements, Learning and Bayesian.
+Every program that uses DataFrames carries one more package, even if it prints nothing. The package contracts of six
+families change: CommandLine, Numerics (for DataFrames), Plot, Measurements, MachineLearning and Bayesian.
 
 This is why `Axiotypic.Content` must depend on nothing. CommandLine brings in only System.CommandLine today, and would
 add one small package.
@@ -308,7 +308,7 @@ asks.
   culture and no format, write `2026-12-08`, and add the time as `09:00:00` if there is one. Any other culture uses its
   own form.
 - **Missing values.** Write `NA` for a missing value, `NaN` for a number that is not one and `NULL` for a null string,
-  as `SeriesValue` does. The three differ in Numerics.
+  as `SeriesValue` does. The three differ in DataFrames.
 - **Value labels.** A column with value labels shows the stored values. A filter, a formula and a saved file all use
   those, and a value need not have a label. The numbers also stay aligned. A program that wants the labels can make a
   column of them.
@@ -466,7 +466,7 @@ Accepting the plan settled these choices:
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
 3. We build the console writer and do not depend on Spectre.Console.
-4. Numerics, Plot and the other libraries depend on `Axiotypic.Content` directly, with no adapter packages.
+4. DataFrames, Plot and the other libraries depend on `Axiotypic.Content` directly, with no adapter packages.
 5. At a terminal, a figure is saved without being asked. When the output is redirected, nothing is saved.
 6. The summary of a figure shortens a limit that came from a `double`.
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was

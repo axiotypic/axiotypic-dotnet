@@ -3,8 +3,8 @@
 
 using System.Globalization;
 using System.Numerics;
-using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
 

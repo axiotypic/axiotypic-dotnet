@@ -7,8 +7,9 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Forecasting
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Forecasting
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 // Both the level and the error in each reading can change from month to month.
 let readings = Series.Create([| 10.; 12.; 11.; 13. |])

@@ -7,9 +7,12 @@
           "src": "../obj/assemblies",
           "files": [
             "Axiotypic.Numerics.dll",
-            "Axiotypic.Numerics.FSharp.dll",
-            "Axiotypic.Numerics.Regression.dll",
-            "Axiotypic.Bayesian.dll"
+            "Axiotypic.DataFrames.dll",
+            "Axiotypic.DataFrames.FSharp.dll",
+            "Axiotypic.Statistics.dll",
+            "Axiotypic.Statistics.FSharp.dll",
+            "Axiotypic.Statistics.Regression.dll",
+            "Axiotypic.Statistics.Bayesian.dll"
           ]
         }
       ],
@@ -40,8 +43,9 @@
         "../obj/api/*.yml": "../../index.html"
       },
       "_notice": {
-        "../obj/api/Axiotypic.Bayesian*.yml": "Version 0.22.0 and earlier do not include this library.",
-        "../obj/api/Axiotypic.Numerics.FSharp*.yml": "This page shows an F# library in C# syntax. It leaves out units of measure."
+        "../obj/api/Axiotypic.Statistics.Bayesian*.yml": "Versions 0.23.0 to 0.24.0 call this library Axiotypic.Bayesian. Earlier versions do not include it.",
+        "../obj/api/Axiotypic.DataFrames.FSharp*.yml": "This page shows an F# library in C# syntax.",
+        "../obj/api/Axiotypic.Statistics.FSharp*.yml": "This page shows an F# library in C# syntax. It leaves out units of measure."
       }
     }
   }

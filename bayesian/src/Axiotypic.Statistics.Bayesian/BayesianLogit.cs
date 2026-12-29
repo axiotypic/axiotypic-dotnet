@@ -1,0 +1,278 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Plans;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>A method of an <see cref="AnalysisPlan"/> that samples the posterior of a logistic regression.</summary>
+/// <remarks>
+/// It reports the posterior mean of each log odds ratio, with a credible interval that leaves out the same probability at each
+/// end. The sampler is NUTS.
+/// </remarks>
+public static class BayesianLogit
+{
+    /// <summary>The <see cref="MethodSpec.Kind"/> of this method. Compare it with that of a loaded plan to choose what to run.</summary>
+    public const string Kind = "nuts-logit";
+
+    internal const string Coefficients = "coefficients";
+    internal const string Estimands = "estimands";
+
+    private const int Version = 1;
+    private const int MostProblems = 5;
+
+    private const string Level = "level";
+    private const string PriorMean = "priorMean";
+    private const string PriorDeviation = "priorStandardDeviation";
+    private const string Start = "start";
+    private const string Chains = "chains";
+    private const string Warmup = "warmup";
+    private const string Draws = "draws";
+    private const string AdaptMass = "adaptMass";
+    private const string TargetAcceptance = "targetAcceptance";
+    private const string InitialStepSize = "initialStepSize";
+    private const string MaxDepth = "maxDepth";
+    private const string MaxEnergyIncrease = "maxEnergyIncrease";
+    private const string MaxRHat = "maxRHat";
+    private const string MinEssPerChain = "minEssPerChain";
+    private const string MinEbfmi = "minEbfmi";
+    private const string MaxDivergences = "maxDivergencesPerChain";
+    private const string MaxDepthHits = "maxDepthHitsPerChain";
+
+    /// <summary>Describes the method for a plan.</summary>
+    /// <param name="id">The name of the method, which must be the only one with that name in its plan.</param>
+    /// <param name="prior">The prior of the coefficients.</param>
+    /// <param name="recipe">The settings of the sampler. The plan saves each one, so a later default does not change them.</param>
+    /// <param name="level">The level of each interval, such as 0.95.</param>
+    /// <param name="estimandIds">The names of one or more different estimands of the plan.</param>
+    /// <exception cref="ArgumentException">A name is blank or is not valid text, or there is no estimand, or one is repeated.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is out of its range, or the level is not between 0 and 1.</exception>
+    public static MethodSpec Plan(string id, CoefficientPrior prior, NutsRecipe recipe, double level, params string[] estimandIds)
+    {
+        ArgumentNullException.ThrowIfNull(prior);
+        ArgumentNullException.ThrowIfNull(recipe);
+        recipe.Validate();
+        if (!IsFraction(level))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
+        }
+
+        var checks = recipe.Checks;
+        var settings = MethodValues.Empty
+            .With(Level, level)
+            .With(PriorMean, prior.Mean)
+            .With(PriorDeviation, prior.StandardDeviation)
+            .With(Start, SamplingData.Generated)
+            .With(Chains, recipe.Chains)
+            .With(Warmup, recipe.Warmup)
+            .With(Draws, recipe.Draws)
+            .With(AdaptMass, recipe.AdaptMass)
+            .With(TargetAcceptance, recipe.TargetAcceptance)
+            .With(MaxDepth, recipe.MaxDepth)
+            .With(MaxEnergyIncrease, recipe.MaxEnergyIncrease)
+            .With(MaxRHat, checks.MaxRHat)
+            .With(MinEssPerChain, checks.MinEssPerChain)
+            .With(MinEbfmi, checks.MinEbfmi)
+            .With(MaxDivergences, checks.MaxDivergencesPerChain)
+            .With(MaxDepthHits, checks.MaxDepthHitsPerChain);
+        return MethodSpec.Create(id, Kind, Version, estimandIds)
+            .WithSettings(recipe.InitialStepSize is { } step ? settings.With(InitialStepSize, step) : settings)
+            .WithStreams(InferenceOperation.Fit, recipe.Chains);
+    }
+
+    /// <summary>Runs the method on one study, with the settings in the plan and the seed in the request.</summary>
+    /// <remarks>
+    /// <para>The study can stop the method without an exception. Record <see cref="BayesianLogitResult.Outcome"/> in each case.</para>
+    /// <list type="bullet">
+    /// <item>It is <see cref="MethodStatus.Blocked"/> if the check blocked the method. The sampler never starts.</item>
+    /// <item>It is <see cref="MethodStatus.Failed"/> if the sampler gives no draws, or draws that are too large to use.</item>
+    /// <item>It is <see cref="MethodStatus.Canceled"/> if the caller stops the sampler. No draws are kept.</item>
+    /// </list>
+    /// <para>
+    /// It is <see cref="MethodStatus.Succeeded"/> even if the draws do not pass their check. Read
+    /// <see cref="BayesianLogitResult.Check"/> before you use an estimate.
+    /// </para>
+    /// <para>
+    /// The rows do not have to determine every coefficient. The prior alone then decides the others.
+    /// </para>
+    /// </remarks>
+    /// <param name="bound">The study.</param>
+    /// <param name="methodId">The name of the method in the plan.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers to use, or -1 to let the scheduler decide. It does not change the draws.</param>
+    /// <param name="cancellationToken">Stops the sampler.</param>
+    /// <exception cref="ArgumentException">The plan has no such method, or the method is of another kind.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
+    /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or its random
+    /// streams are not those of its chains.</exception>
+    public static BayesianLogitResult Run(BoundAnalysis bound, string methodId, int maxDegreeOfParallelism = -1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bound);
+        ArgumentNullException.ThrowIfNull(methodId);
+        if (maxDegreeOfParallelism is not (-1 or > 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism), maxDegreeOfParallelism, "Use -1 or a positive number.");
+        }
+
+        var block = bound.FindBlock(methodId);
+        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
+        if (block is not null)
+        {
+            return new(MethodOutcome.Blocked(bound, methodId, block));
+        }
+
+        // A plan can come from someone else and ask for any number of draws.
+        var width = Math.Max(bound.Specification.Design.ColumnCount, method.EstimandIds.Count);
+        if ((Int128)recipe.Chains * recipe.Draws * width > Array.MaxLength)
+        {
+            return new(MethodOutcome.Failed(bound, methodId, "The plan asks for more draws than an array can hold."));
+        }
+
+        var estimands = method.EstimandIds.Select(bound.Resolve).ToArray();
+        try
+        {
+            var run = NutsSampler.SampleRecorded(Build(bound.Specification, estimands, prior).Compile(),
+                recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism), null, cancellationToken);
+            return run.Succeeded ? Report(bound, methodId, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
+                : new(MethodOutcome.Failed(bound, methodId, Explain(run)), run.Record);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new(MethodOutcome.Canceled(bound, methodId));
+        }
+    }
+
+    private static Model Build(RegressionSpec specification, BoundEstimand[] estimands, CoefficientPrior prior)
+    {
+        var model = new Model();
+        var coefficients = model.CoefficientsByColumn(Coefficients, specification.Design.Schema, [],
+            new Normal(prior.Mean, prior.StandardDeviation));
+        model.Observe("successes", specification, coefficients);
+
+        // One vector keeps the name of an estimand apart from the names in the model.
+        model.Deterministic(Estimands, Functions.Concat([.. estimands.Select(estimand => estimand.Contrast.Evaluate(coefficients))]),
+            new Dimension("estimand", [.. estimands.Select(estimand => estimand.Estimand.Id)]));
+        return model;
+    }
+
+    private static BayesianLogitResult Report(BoundAnalysis bound, string methodId, BoundEstimand[] estimands, CoefficientPrior prior,
+        SamplingCheckOptions limits, double level, SamplingRecord sampling, Posterior posterior)
+    {
+        var check = posterior.CheckSampling(limits);
+        var details = MethodValues.Empty
+            .With("samplingCheck", check.Passed ? "passed" : "failed")
+            .With("divergences", posterior.Divergences)
+            .With("maximumDepthHits", posterior.MaximumDepthHits);
+        if (!check.Passed)
+        {
+            details = details.With("samplingProblems", ListProblems(check));
+        }
+
+        var effects = new ReportedEffect[estimands.Length];
+        for (var i = 0; i < effects.Length; i++)
+        {
+            if (Describe(posterior[Estimands], i, estimands[i], prior, level) is not { } effect)
+            {
+                return new(MethodOutcome.Failed(bound, methodId, $"The draws of '{estimands[i].Estimand.Id}' are too large to summarize.", details),
+                    sampling, posterior, check);
+            }
+
+            effects[i] = effect;
+        }
+
+        return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check);
+    }
+
+    private static ReportedEffect? Describe(VariableDraws draws, int element, BoundEstimand estimand, CoefficientPrior prior, double level)
+    {
+        var summary = draws.Summary(element, level);
+        if (!double.IsFinite(summary.Mean) || !double.IsFinite(summary.Lower) || !double.IsFinite(summary.Upper))
+        {
+            return null;
+        }
+
+        var tail = (1 - level) / 2;
+        var positive = draws.ProbabilityPrecision(value => value > 0, element);
+        var weights = estimand.Contrast.RowSpan(0);
+        var details = MethodValues.Empty.With("probabilityPositive", draws.Probability(value => value > 0, element));
+        Add("posteriorStandardDeviation", summary.StandardDeviation);
+        Add("rHat", summary.RankNormalizedRHat);
+        Add("bulkEss", summary.BulkEffectiveSampleSize);
+        Add("tailEss", summary.TailEffectiveSampleSize);
+        Add("estimateSimulationError", summary.MonteCarloStandardError);
+        AddError("lowerSimulationError", draws.QuantilePrecision(tail, element));
+        AddError("upperSimulationError", draws.QuantilePrecision(1 - tail, element));
+        AddError("probabilitySimulationError", positive);
+
+        // The centers and the coding of the plan decide what the prior of the coefficients says about the estimand.
+        Add("impliedPriorMean", prior.Mean * Numerics.PinnedPrimitives.Sum(weights));
+        Add("impliedPriorStandardDeviation", prior.StandardDeviation * Math.Sqrt(estimand.UnitPriorVariance));
+        return ReportedEffect.Create(estimand.Estimand.Id, EstimateKind.PosteriorMean, summary.Mean, level, summary.Lower, summary.Upper, details);
+
+        // A saved value is a finite number, or text that says why there is none.
+        void Add(string name, double value) => details = double.IsFinite(value) ? details.With(name, value) : details.With(name, "undefined");
+
+        void AddError(string name, MonteCarloPrecision precision) => details = precision.Failure is { } failure
+            ? details.With(name, failure.ToString()) : details.With(name, precision.MonteCarloStandardError);
+    }
+
+    /// <summary>Lists the first problems. A design can have many columns, and each can have several.</summary>
+    private static string ListProblems(SamplingCheck check)
+    {
+        var problems = check.Findings.Select(finding => finding.ToString()).Concat(check.Unavailable.Select(missing => missing.ToString())).ToArray();
+        var shown = string.Join(" ", problems.Take(MostProblems));
+        return problems.Length <= MostProblems ? shown : FormattableString.Invariant($"{shown} {problems.Length - MostProblems} more.");
+    }
+
+    private static string Explain(SamplingRun run)
+    {
+        foreach (var (chain, record) in run.Record.Chains.Index())
+        {
+            if (record.Attempts is { Length: > 0 } attempts && attempts[^1].Status != StartStatus.Accepted)
+            {
+                return FormattableString.Invariant(
+                    $"Chain {chain} found no valid starting point in {attempts.Length} tries. Check the size of the inputs and of the prior.");
+            }
+        }
+
+        var failure = run.Failure!;
+        return $"The sampler stopped. {((failure as AggregateException)?.InnerExceptions[0] ?? failure).Message}";
+    }
+
+    /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
+    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level) Read(AnalysisPlan plan, string methodId)
+    {
+        var settings = MethodSettings.Open(plan, methodId, Kind, Version, Level, PriorMean, PriorDeviation, Start, Chains, Warmup, Draws,
+            AdaptMass, TargetAcceptance, InitialStepSize, MaxDepth, MaxEnergyIncrease, MaxRHat, MinEssPerChain, MinEbfmi, MaxDivergences, MaxDepthHits);
+        settings.RequireText(Start, SamplingData.Generated);
+        var recipe = new NutsRecipe
+        {
+            Chains = settings.ReadCount(Chains),
+            Warmup = settings.ReadCount(Warmup),
+            Draws = settings.ReadCount(Draws),
+            AdaptMass = settings.ReadBoolean(AdaptMass),
+            TargetAcceptance = settings.ReadNumber(TargetAcceptance, IsFraction),
+            InitialStepSize = settings.Has(InitialStepSize) ? settings.ReadNumber(InitialStepSize, NutsTrajectory.IsValidStepSize) : null,
+            MaxDepth = settings.ReadCount(MaxDepth, maximum: NutsTrajectory.DepthLimit),
+            MaxEnergyIncrease = settings.ReadNumber(MaxEnergyIncrease, IsPositive),
+            Checks = new SamplingCheckOptions(settings.ReadNumber(MaxRHat, value => value >= 1), settings.ReadCount(MinEssPerChain, 0),
+                settings.ReadNumber(MinEbfmi, value => value >= 0), settings.ReadCount(MaxDivergences, 0), settings.ReadCount(MaxDepthHits, 0)),
+        };
+
+        // The check for shared random numbers trusts the streams in the plan, so they must be the ones that the chains use.
+        var streams = settings.Method.FindStreams(0);
+        if (streams is null || streams.Operation != InferenceOperation.Fit || streams.Count != recipe.Chains)
+        {
+            throw settings.Refuse("does not name the random streams that its chains use");
+        }
+
+        var prior = CoefficientPrior.IndependentNormal(settings.ReadNumber(PriorMean, double.IsFinite), settings.ReadNumber(PriorDeviation, IsPositive));
+        return (settings.Method, prior, recipe, settings.ReadNumber(Level, IsFraction));
+
+        static bool IsPositive(double value) => value > 0;
+    }
+
+    private static bool IsFraction(double value) => value is > 0 and < 1;
+}

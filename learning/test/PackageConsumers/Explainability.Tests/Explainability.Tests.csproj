@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Axiotypic.Learning.Explainability" />
+    <PackageReference Include="Axiotypic.MachineLearning.Explainability" />
   </ItemGroup>
 </Project>

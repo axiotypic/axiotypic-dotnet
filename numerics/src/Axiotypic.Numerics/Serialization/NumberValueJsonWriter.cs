@@ -13,6 +13,9 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 internal static class NumberValueJsonWriter
 {
+    // The converters of 128-bit integers need options but read nothing from them.
+    private static readonly JsonSerializerOptions s_options = new();
+
     /// <summary>
     /// Writes the specified <typeparamref name="T"/> value as a JSON number, dispatching to the
     /// appropriate <see cref="Utf8JsonWriter"/> overload for the underlying numeric type.
@@ -161,12 +164,12 @@ internal static class NumberValueJsonWriter
                 if (T.IsNegative(value))
                 {
                     JsonMetadataServices.Int128Converter.Write(
-                        writer, Int128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                        writer, Int128.CreateChecked(value), s_options);
                 }
                 else
                 {
                     JsonMetadataServices.UInt128Converter.Write(
-                        writer, UInt128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                        writer, UInt128.CreateChecked(value), s_options);
                 }
             }
             catch (OverflowException error)

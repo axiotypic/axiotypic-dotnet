@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;

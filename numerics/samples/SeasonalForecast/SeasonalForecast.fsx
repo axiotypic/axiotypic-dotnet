@@ -8,7 +8,7 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Forecasting
+open Axiotypic.Statistics.Forecasting
 
 // Repeat last year's monthly income. Use all five years to estimate the size of a typical change.
 let method = Forecasters.LastSeason(season = 12)

@@ -1,10 +1,10 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
+using Axiotypic.Statistics.Bayesian;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var options = new NutsOptions(72200) { Chains = 4, Warmup = 500, Draws = 2000 };

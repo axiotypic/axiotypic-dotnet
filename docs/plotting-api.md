@@ -20,8 +20,8 @@ Both forms of `WriteSvg` pass the figure's title and description to the [Drawing
 ```csharp
 using Axiotypic;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Plot;
 
 static Figure ResponsePlot(int[] x, double[] y)
@@ -45,8 +45,8 @@ figure.Layout(new SizeD(1200, 800), style).WriteSvg(report);
 open System
 open Axiotypic
 open Axiotypic.Drawing
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -368,7 +368,7 @@ Read the fitted values, residuals and input row indices from the point table, ke
 ### Sample and theoretical quantiles
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
-with a continuous distribution from Numerics. The [normal quantile example](../plot/samples/QqPlot/) keeps
+with a continuous distribution from Statistics. The [normal quantile example](../plot/samples/QqPlot/) keeps
 one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
 
 Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the

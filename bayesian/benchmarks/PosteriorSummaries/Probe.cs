@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 
-namespace Axiotypic.Bayesian.Benchmarks;
+namespace Axiotypic.Statistics.Bayesian.Benchmarks;
 
 internal sealed class Probe
 {

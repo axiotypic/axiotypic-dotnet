@@ -1,6 +1,6 @@
 # Open saved draws in ArviZ
 
-[`saved_draws.py`](saved_draws.py) reads a file that `Axiotypic.Bayesian` saved. It returns the
+[`saved_draws.py`](saved_draws.py) reads a file that `Axiotypic.Statistics.Bayesian` saved. It returns the
 [DataTree](https://docs.xarray.dev/en/stable/generated/xarray.DataTree.html) that [ArviZ](https://python.arviz.org/)
 uses, and can write it as netCDF. The .NET build and tests do not need it.
 
@@ -46,8 +46,8 @@ people. Any predictions and observed values you supply go into the tree and the 
 
 In .NET, [save the log likelihoods](../Saved-draws.md#save-log-likelihoods-for-loo-and-waic) with
 `WithLogLikelihoods`. The script puts each response in `log_likelihood`. For example, `y` has dimensions `chain`, `draw`
-and `y_row`, with rows numbered from 0. For totals from `ByGroup`, the last dimension is `y_group`, with the integer keys
-in their saved order. In that case LOO leaves out a whole group at a time.
+and `y_row`, with rows numbered from 0. For totals from `ByGroup`, the last dimension is `y_group`, with the integer
+keys in their saved order. In that case LOO leaves out a whole group at a time.
 
 These two test fits have the same response `y`. Give `var_name` to choose a response when a file has several.
 

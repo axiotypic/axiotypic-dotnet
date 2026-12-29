@@ -17,8 +17,8 @@ var probability = posterior.Probability(row => row["beta", 1] > 0 && row["mu", 2
 ```
 
 The example uses `design`, `spec`, `beta` and `model` from the
-[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression). `Model.Sample` compiles a snapshot.
-You can also call `Sample` on a compiled graph. If you already have the raw result from
+[Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression). `Model.Sample` compiles
+a snapshot. You can also call `Sample` on a compiled graph. If you already have the raw result from
 `NutsSampler.Sample(compiled, settings)`, call `ToPosterior()` on it to project those same draws without running the
 sampler again. Custom log densities lack the names and transforms needed for this projection. Use their raw positions.
 
@@ -229,4 +229,4 @@ average above counts each draw equally. After an update, multiply each draw by i
 has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
 and that would make the whole sum NaN.
 
-[posterior]: src/Axiotypic.Bayesian/Posterior.cs
+[posterior]: src/Axiotypic.Statistics.Bayesian/Posterior.cs

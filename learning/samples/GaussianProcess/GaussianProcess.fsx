@@ -6,14 +6,14 @@
 #load "../BuildGaussianProcesses.fs"
 #load "../LearningReferences.fsx"
 
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Learning.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.MachineLearning.GaussianProcesses.dll"
 
 #load "../RegressionStudy.fs"
 
 open System.Globalization
-open Axiotypic.Learning.GaussianProcesses
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let kernel = Kernels.Constant(variance = 1.) + Kernels.Linear(variance = 1.)

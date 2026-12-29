@@ -3,8 +3,8 @@
 
 using System;
 using System.IO;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 namespace SchoolMethods;
 

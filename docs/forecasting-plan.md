@@ -114,14 +114,14 @@ let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
 
 | Part | Project | Depends on |
 | --- | --- | --- |
-| Periods, lags, changes and rolling statistics | `Axiotypic.Numerics` | Nothing new |
-| Simple forecasts, tests on past data and the filter | `numerics/src/Axiotypic.Forecasting` | Numerics |
-| Errors that allow for dependence | `Axiotypic.Numerics.Regression` | Modeling, Numerics |
+| Periods, lags, changes and rolling statistics | `Axiotypic.DataFrames` and `Axiotypic.Statistics` | Nothing new |
+| Simple forecasts, tests on past data and the filter | `numerics/src/Axiotypic.Statistics.Forecasting` | DataFrames, Numerics, Statistics |
+| Errors that allow for dependence | `Axiotypic.Statistics.Regression` | Modeling, Statistics |
 | Exact splits of an amount | `Axiotypic.Globalization`, beside `Money` | Nothing new |
 
 - Keep the tests on past data in Forecasting. A row can be forecast from several starting points, so the result does not
-  fit `CrossValidationResult`, which holds one prediction for each row. Forward splits for Learning's own estimators stay
-  in the [machine learning plan](machine-learning-plan.md#feature-priorities).
+  fit `CrossValidationResult`, which holds one prediction for each row. Forward splits for MachineLearning's own
+  estimators stay in the [machine learning plan](machine-learning-plan.md#feature-priorities).
 - Simulated paths need their own operation number in
   [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs), which
   [several streams share](workplan.md#files-that-several-streams-change).
@@ -136,7 +136,7 @@ let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
   periods as missing, or as zero if the caller says so. Keep the current result as the default, because callers may rely
   on it. Warn in its documentation that a lag of one row can then skip a month.
 - A series of `decimal` or plain integers cannot hold a missing value. If a result needs one, throw an error, as the
-  statistics in Numerics do, and suggest `double` or `NaInt<T>`. This applies to lags and changes too.
+  methods in Statistics do, and suggest `double` or `NaInt<T>`. This applies to lags and changes too.
 - Let the caller give the date that the data runs to, and say when the last period ends after it. A half-finished month
   looks like a fall in income. Without that date, do not guess. A last entry on 3 April can belong to a complete month.
 - Add lags, differences and percentage changes that keep the length of the series and mark the undefined first values as
@@ -292,7 +292,7 @@ decimals.
 
 ### 6. Distributions for uncertain inputs (S)
 
-- Add triangular and log-normal distributions to Numerics, for a low, likely and high estimate and for amounts that
+- Add triangular and log-normal distributions to Statistics, for a low, likely and high estimate and for amounts that
   cannot be negative.
 - Write a guide that combines them with a forecast to give a range for a yearly surplus, in C# and F#.
 

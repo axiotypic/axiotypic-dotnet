@@ -34,7 +34,7 @@ static Task<Posterior> SampleAsync(CompiledModel model, NutsOptions options, Can
 ```fsharp
 open System.Threading
 open System.Threading.Tasks
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 
 let sampleAsync (model: CompiledModel) (options: NutsOptions) (ct: CancellationToken) =
     Task.Run<Posterior>((fun () -> model.Sample(options, cancellationToken = ct)), ct)
@@ -76,7 +76,7 @@ still take seconds to stop on a difficult input.
 
 ### Gaussian process predictions
 
-In Learning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
+In MachineLearning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
 When training rows carry nearly the same information, the model can need higher precision to calculate a small
 predictive variance. The first such query can evaluate every pair of training rows. Later queries reuse cached values.
 
@@ -292,42 +292,42 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [run]: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.run
 [wait]: https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/6774d2561ca9ab8b2f74be310e48f4084541bfbc8166f55d75b3f46c8c0d1add
-[compiled]: ../bayesian/src/Axiotypic.Bayesian/CompiledModel.cs
+[compiled]: ../bayesian/src/Axiotypic.Statistics.Bayesian/CompiledModel.cs
 [workers]: machine-learning-execution.md#parallel-execution
 [rows]: ../bayesian/benchmarks/Row-blocks-performance.md
-[fit]: ../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessRegressor.cs
-[predict]: ../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs
-[gp-cancel]: ../learning/src/Axiotypic.Learning.GaussianProcesses/README.md#cancel-a-prediction
+[fit]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessRegressor.cs
+[predict]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessModel.cs
+[gp-cancel]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#cancel-a-prediction
 [noise]: ../learning/benchmarks/Learning-performance.md#little-noise
-[subtract]: ../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs
+[subtract]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/TrainingSystem.cs
 [prediction-study]: ../learning/benchmarks/Cancellation/README.md#a-single-low-noise-prediction
-[bins]: ../learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs
+[bins]: ../learning/src/Axiotypic.MachineLearning.Trees/BinnedColumn.cs
 [tree-study]: ../learning/benchmarks/Cancellation/README.md#requests-during-specific-operations
-[projection]: ../learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs
-[bootstrap]: ../numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
-[mixed]: ../numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
-[permutations]: ../numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+[projection]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/KernelProjection.cs
+[bootstrap]: ../numerics/src/Axiotypic.Statistics.Regression/MixedBootstrap.cs
+[mixed]: ../numerics/src/Axiotypic.Statistics.Regression/MixedModelSolver.cs
+[permutations]: ../numerics/src/Axiotypic.Statistics.Regression/RegressionPermutationTest.cs
 [refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
-[summary]: ../bayesian/src/Axiotypic.Bayesian/DrawSet.cs
-[variables]: ../bayesian/src/Axiotypic.Bayesian/VariableDraws.cs
+[summary]: ../bayesian/src/Axiotypic.Statistics.Bayesian/DrawSet.cs
+[variables]: ../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
-[clustering]: ../numerics/src/Axiotypic.Numerics/HierarchicalClustering.cs
+[clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [ode]: ../numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
 [ode-study]: ../numerics/benchmarks/Differential-equations-performance.md#cancellation-during-a-solve
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
-[recorded]: ../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+[recorded]: ../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsSampler.cs
 [sampling-progress]: ../bayesian/Sampling.md#follow-a-recorded-fit
-[validation]: ../learning/src/Axiotypic.Learning/README.md#follow-validation-progress
-[trees]: ../learning/src/Axiotypic.Learning.Trees/README.md#follow-a-boosted-tree-fit
-[shap]: ../learning/src/Axiotypic.Learning.Explainability/README.md#track-progress-and-cancel-a-call
+[validation]: ../learning/src/Axiotypic.MachineLearning/README.md#follow-validation-progress
+[trees]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#follow-a-boosted-tree-fit
+[shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md#track-progress-and-cancel-a-call
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
-[refits]: ../bayesian/src/Axiotypic.Bayesian/PredictiveScore.Refits.cs
+[refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs
 [refit-progress]: ../bayesian/benchmarks/RefitProgress/README.md#use-from-an-application
-[folds]: ../learning/src/Axiotypic.Learning/Validation.cs
+[folds]: ../learning/src/Axiotypic.MachineLearning/Validation.cs

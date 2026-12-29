@@ -2,10 +2,10 @@
 title: Kenward-Roger tests for mixed models
 description: Test coefficients of a Gaussian mixed model with a larger covariance matrix and a scaled F statistic.
 apis:
-  - Axiotypic.Numerics.Regression.KenwardRogerInference
-  - Axiotypic.Numerics.Regression.KenwardRogerTTest
-  - Axiotypic.Numerics.Regression.KenwardRogerFTest
-  - Axiotypic.Numerics.Regression.MixedModelFit.KenwardRoger
+  - Axiotypic.Statistics.Regression.KenwardRogerInference
+  - Axiotypic.Statistics.Regression.KenwardRogerTTest
+  - Axiotypic.Statistics.Regression.KenwardRogerFTest
+  - Axiotypic.Statistics.Regression.MixedModelFit.KenwardRoger
 ---
 
 ## Definition
@@ -174,7 +174,7 @@ The likelihood ratio test rejected 6.7% and 6.1% of the time. We repeated this s
 and 4.6% of the time. The fit was singular in 21% of the data sets.
 
 The guide has [examples of both
-tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference).
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#small-sample-inference).
 
 ## Validation
 
@@ -210,10 +210,10 @@ $2 \times 10^{-6}$. In the other one, the likelihood has more than one maximum, 
 starting values.
 
 See the tests for [mixed
-models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
 and for [times far from
-zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedRestrictionReferenceTests.cs),
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedRestrictionReferenceTests.cs),
 and the [R
-script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R).
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R).
 
 ## References {.unnumbered}

@@ -2,8 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot.Tests;
 

@@ -1,9 +1,10 @@
 # Replicating a statistical analysis in Axiotypic
 
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
-`Axiotypic.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
-`NutsRecipe` and `CoefficientPrior` in Bayesian. The [Modeling guide](../numerics/src/Axiotypic.Modeling/README.md) says
-how to use them. `BayesianComparison` is a proposal.
+`Axiotypic.Statistics.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
+`NutsRecipe` and `CoefficientPrior` in Bayesian. The
+[Modeling guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md) says how to use them. `BayesianComparison` is
+a proposal.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
 independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing fit and
@@ -191,14 +192,14 @@ execution. A second formula language would create a second set of semantics to t
 
 | Owner | Public types | Responsibility |
 | --- | --- | --- |
-| Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
-| Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
-| Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
+| Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
+| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
+| Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
 
-In Modeling, the types in the table are in the namespace `Axiotypic.Modeling.Plans`, except `Profile`, which is in
-`Axiotypic.Modeling`.
+In Modeling, the types in the table are in the namespace `Axiotypic.Statistics.Modeling.Plans`, except `Profile`, which
+is in `Axiotypic.Statistics.Modeling`.
 
 Both languages consume the same CLR types. Keep the F# computation expression as an optional way of building graphs. Use
 static factories and explicit overloads with unambiguous parameter types. Provide array overloads for descriptors where
@@ -480,11 +481,11 @@ diagonal adaptation, target acceptance, maximum depth and energy threshold.
 ```csharp
 using System;
 using System.IO;
-using Axiotypic.Numerics;
-using Axiotypic.Modeling;
-using Axiotypic.Modeling.Plans;
-using Axiotypic.Numerics.Regression;
-using Axiotypic.Bayesian;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Plans;
+using Axiotypic.Statistics.Regression;
+using Axiotypic.Statistics.Bayesian;
 
 var age = Formula.Continuous<double>("age", Center.At(10));
 var group = Formula.Categorical<string>("group",
@@ -575,11 +576,12 @@ see a partial run with `StreamOverlap` on NUTS and a valid Wald comparison.
 
 ```fsharp
 open System.IO
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Modeling.Plans
-open Axiotypic.Numerics.Regression
-open Axiotypic.Bayesian
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Plans
+open Axiotypic.Statistics.Regression
+open Axiotypic.Statistics.Bayesian
 
 let plan =
     use file = File.OpenRead "study.plan.json"
@@ -796,7 +798,7 @@ of the sum of the two variance contributions. This allows unequal chain counts a
 For each threshold the method also computes each draw's conditional probability over the opposite sample.
 It requires five observations in the smaller tail on both the raw and effective scales of both studies.
 A jump in the empirical distribution at an endpoint as large as its local probability error can also leave
-that endpoint unresolved. The [repeated-fit check](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision)
+that endpoint unresolved. The [repeated-fit check](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision)
 compares these errors with the spread of individual fits.
 
 ## 5. Validation and inference contracts
@@ -914,7 +916,7 @@ run record preserves already-reported results without fabricating that access.
    outside the current saved posterior. For arbitrary graph code, require a versioned source reference, input manifest
    and replay entry point. Mark it as source-dependent. Never deserialize closures.
 
-[calibration]: ../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
+[calibration]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Reproducible streams
 

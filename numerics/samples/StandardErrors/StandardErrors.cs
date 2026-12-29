@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 // Age is measured in years relative to a reference age. Each school contributes two scores.
 var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");

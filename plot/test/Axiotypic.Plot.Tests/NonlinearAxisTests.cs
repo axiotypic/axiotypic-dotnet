@@ -6,7 +6,7 @@ using System.Numerics;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 

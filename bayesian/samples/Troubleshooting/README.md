@@ -48,7 +48,7 @@ was −0.04699 and the expected response was 4.95301. The pilot met the precisio
 the sampling check. The reporting fit passed sampling and estimated the first effect at 0.03205 with
 a mean error of 0.00679. These indices and values can vary with floating-point arithmetic.
 
-The [sample test](../../test/Axiotypic.Bayesian.Samples.Tests/TroubleshootingTests.cs) checks that result
+The [sample test](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/TroubleshootingTests.cs) checks that result
 independently. At each log scale the first effect has conditional mean `0.5 × (v − 4) / v`. Average this
 over the one-dimensional posterior above on a grid of spacing 0.01 out to nine prior standard deviations
 on either side. The reference is about 0.02943. Allow five estimated Monte Carlo errors and rounding in

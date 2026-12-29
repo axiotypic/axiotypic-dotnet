@@ -17,9 +17,10 @@ independent effects. Work on the log scale and subtract the largest term before 
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 
 double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
@@ -335,5 +336,5 @@ predictions for the omitted observation from the refitted model.
 [group-folds]: samples/GroupFolds
 [visit-trends]: samples/VisitTrends
 [batch-forecasts]: samples/BatchForecasts
-[forecast-backtest]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
+[forecast-backtest]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data
 [arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553

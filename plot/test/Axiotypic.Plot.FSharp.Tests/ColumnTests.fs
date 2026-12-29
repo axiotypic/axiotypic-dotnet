@@ -6,7 +6,7 @@ module Axiotypic.Plot.FSharp.Tests.ColumnTests
 open System
 open System.Collections.Immutable
 open System.Runtime.InteropServices
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Xunit

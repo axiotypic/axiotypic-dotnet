@@ -1,19 +1,22 @@
 // Run from the repository root after a Release build of bayesian/bayesian.slnf.
-#I "../bayesian/test/Axiotypic.Bayesian.Tests/bin/Release/net11.0"
+#I "../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 
 open System
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open Axiotypic.Numerics.RandomNumbers
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.Sampling
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Sampling
 
 let check label expected actual =
     if not (Double.IsFinite actual) || abs (actual - expected) > 1e-12 then
@@ -72,7 +75,7 @@ check "cached density" endpoint.LogDensity refreshed.LogDensity
 
 // A formula over series produces the same specification as the explicit builder.
 module GaussianFormulas =
-    open type Axiotypic.Modeling.Formulas.SeriesFormula
+    open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
     let scores = Series.Create([| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |], name = "scores")
     let centered = Continuous(age, center = Center.Mean)
@@ -266,7 +269,7 @@ if simulatedNext["next"].Draws() = future then failwith "Missing new-group noise
 printfn "F# resampling, conditional moves and new-group simulation passed."
 
 module SchoolLines =
-    open type Axiotypic.Modeling.Formulas.SeriesFormula
+    open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
     let age10 = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age10")
     let school =

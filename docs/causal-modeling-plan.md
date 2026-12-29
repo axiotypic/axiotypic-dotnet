@@ -42,7 +42,7 @@ checks.
   of observed variables, the validity of every set of observed variables as an adjustment set, and the implied
   independencies. DAGitty can list more than one statement for a pair, so record every minimal separating set that it
   gives. In the chain `A -> B -> C -> D`, both {B} and {C} separate A and D. Follow the
-  [reference values of Regression](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md): pin
+  [reference values of Regression](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md): pin
   R and the package with `renv.lock`, record the command and the versions in the file, and keep the .NET tests free of
   R. DAGitty uses the GPL. The script runs it, and the repository holds none of its code.
 

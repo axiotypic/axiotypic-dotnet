@@ -1,17 +1,17 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.Content/Axiotypic.Content.csproj
 #:project ../../../causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj
-#:project ../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 #:project ../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 var distance = Series.Create([1d, 2, 3, 4, 5, 6, 7, 8], name: "Kilometers");
 var time = Series.Create([9d, 10, 12, 19, 22, 21, 25, 30], name: "Minutes");

@@ -3,9 +3,10 @@
 
 using System.Numerics.Tensors;
 using System.Text.Json;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
+using static Axiotypic.Numerics.CorrelationFactors;
 
 namespace Axiotypic.Numerics;
 
@@ -358,51 +359,6 @@ public sealed class CorrelationCholeskyTests
             () => new LkjCorrelationDistribution(2, 1)
                 .SampleFactor(new Pcg64Dxsm(1), new TensorSpan<double>(storage, [2, 2], [0, 1])));
         Assert.Equal([Untouched, Untouched], storage);
-    }
-
-    /// <summary>
-    /// Gets row and column strides for a square matrix: dense, padded, transposed, and both together.
-    /// </summary>
-    internal static IEnumerable<(int Row, int Column)> Layouts(int order)
-    {
-        return [(order, 1), (order + 2, 1), (1, order), (1, order + 3), (2 * order, 2), (3, 3 * order)];
-    }
-
-    internal static double[] Constrain(double[] t, int order)
-    {
-        var factor = new double[order * order];
-        Array.Fill(factor, double.NaN);
-        CorrelationCholesky.Constrain(t, new TensorSpan<double>(factor, [order, order]));
-        return factor;
-    }
-
-    internal static ReadOnlyTensorSpan<double> Matrix(double[] values, int order) => new(values, [order, order]);
-
-    internal static double[] Coordinates(int order)
-    {
-        return [.. Enumerable.Range(0, order * (order - 1) / 2).Select(k => 1.5 * Math.Sin(k + 0.4))];
-    }
-
-    internal static void AssertBits(double[] expected, double[] actual)
-    {
-        Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), actual.Select(BitConverter.DoubleToInt64Bits));
-    }
-
-    internal static void AssertWithin(double expected, double actual, double limit)
-    {
-        var error = Math.Abs(actual - expected);
-        Assert.True(error <= limit, $"Expected {expected:R}, got {actual:R}. The error is {error:E2}, not {limit:E2}.");
-    }
-
-    internal static double Correlation(double[] factor, int order, int i, int j)
-    {
-        var sum = 0.0;
-        for (var k = 0; k <= j; k++)
-        {
-            sum += factor[(i * order) + k] * factor[(j * order) + k];
-        }
-
-        return sum;
     }
 
     private static void AssertRoundTrip(double[] t, int order)

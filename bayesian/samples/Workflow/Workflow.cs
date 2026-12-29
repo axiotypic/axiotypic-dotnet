@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 // Can a model predict the spread of batch counts and still miss the difference between processes?
 using System.Globalization;
-using Axiotypic.Bayesian;
 using Axiotypic.Content;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 // The tests stage the fixture beside the published program. In a checkout it is beside this source file.
 var path = Path.Combine(AppContext.BaseDirectory, "Batches.csv");

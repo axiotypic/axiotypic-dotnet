@@ -3,11 +3,11 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
-using Axiotypic.Numerics.Statistics;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 internal sealed record Batch(string Name, Func<int, CancellationToken, object> Run, params string[] Stops)
 {

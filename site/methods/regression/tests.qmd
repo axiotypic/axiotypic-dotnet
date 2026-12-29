@@ -2,17 +2,17 @@
 title: Wald, likelihood ratio and score tests
 description: Test one or more coefficients of a regression, with t and F tests for a Gaussian response.
 apis:
-  - Axiotypic.Numerics.Regression.WaldTestResult
-  - Axiotypic.Numerics.Regression.LikelihoodRatioTest
-  - Axiotypic.Numerics.Regression.ScoreTest
-  - Axiotypic.Numerics.Regression.FTestResult
-  - Axiotypic.Numerics.Regression.ContrastEstimate
-  - Axiotypic.Numerics.Regression.MarginalEstimate
-  - Axiotypic.Numerics.Regression.FittedInterval
-  - Axiotypic.Numerics.Regression.RegressionFit.WaldTest(Axiotypic.Modeling.LinearHypothesis)
-  - Axiotypic.Numerics.Regression.GaussianFit.TTest(Axiotypic.Modeling.LinearHypothesis)
-  - Axiotypic.Numerics.Regression.GaussianFit.CompareNested(Axiotypic.Numerics.Regression.GaussianFit)
-  - Axiotypic.Numerics.Regression.GaussianFit.OverallTest
+  - Axiotypic.Statistics.Regression.WaldTestResult
+  - Axiotypic.Statistics.Regression.LikelihoodRatioTest
+  - Axiotypic.Statistics.Regression.ScoreTest
+  - Axiotypic.Statistics.Regression.FTestResult
+  - Axiotypic.Statistics.Regression.ContrastEstimate
+  - Axiotypic.Statistics.Regression.MarginalEstimate
+  - Axiotypic.Statistics.Regression.FittedInterval
+  - Axiotypic.Statistics.Regression.RegressionFit.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis)
+  - Axiotypic.Statistics.Regression.GaussianFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis)
+  - Axiotypic.Statistics.Regression.GaussianFit.CompareNested(Axiotypic.Statistics.Regression.GaussianFit)
+  - Axiotypic.Statistics.Regression.GaussianFit.OverallTest
 ---
 
 ## Definition
@@ -194,11 +194,11 @@ squared standard error [@sas2015b, p. 54].
   $5 \times 10^{-324}$.
 
 The guide has examples for [Gaussian
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#test-coefficients-and-terms),
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#test-coefficients-and-terms),
 [logistic
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression)
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression)
 and [Poisson
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#fit-poisson-regression).
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-poisson-regression).
 
 ## Validation
 
@@ -228,14 +228,14 @@ other than $T_L$. The error of $T_L$ was at most $3 \times 10^{-13}$, but this i
 near zero has fewer correct digits. This comparison is not one of the tests.
 
 See the tests for [Gaussian
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs),
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianFitTests.cs),
 [logistic
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs),
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinomialFitTests.cs),
 [Poisson
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PoissonFitTests.cs),
+fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/PoissonFitTests.cs),
 [the NIST
-datasets](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/NistAnovaTests.cs)
+datasets](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/NistAnovaTests.cs)
 and [joint tests far from
-zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/DependentRestrictionTests.cs).
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/DependentRestrictionTests.cs).
 
 ## References {.unnumbered}

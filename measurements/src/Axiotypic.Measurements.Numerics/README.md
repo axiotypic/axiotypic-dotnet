@@ -1,12 +1,13 @@
 # Axiotypic.Measurements.Numerics
 
-Project stored values into Numerics while retaining the variable definition, output precision,
-validity and source row indices. The package references Measurements and Numerics. Add
+Project stored values into series and data frames while retaining the variable definition, output precision,
+validity and source row indices. The package references Measurements, DataFrames, Numerics and Statistics. Add
 `Axiotypic.Observations` only when consuming recorded batches. C# callers need no F# runtime.
 
-Install it from the Axiotypic feed on feedz.io. It targets .NET 11 and requires `Axiotypic.Measurements`
-and `Axiotypic.Numerics` at the same version, as every Axiotypic package shares one version. Update any
-central Numerics pin with it. For recorded batches, use `Axiotypic.Observations` at that version too.
+Install it from the Axiotypic feed on feedz.io. It targets .NET 11 and requires `Axiotypic.Measurements`,
+`Axiotypic.DataFrames`, `Axiotypic.Numerics` and `Axiotypic.Statistics` at the same version, as every Axiotypic package
+shares one version. Update any central pins of them with it. For recorded batches, use `Axiotypic.Observations` at that
+version too.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -18,7 +19,7 @@ shows how.
 ```csharp
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 var frequency = Variable.Categorical(
     new DefinitionId("survey.frequency", 1), MeasurementScale.Ordinal,
@@ -41,7 +42,8 @@ in the definition and the series has no reversible value-label lookup. Use the s
 ```csharp
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Observations;
 using Axiotypic.Values.Units;
 
@@ -99,7 +101,8 @@ double interpolated = pair.Values.Quantile(0.5, QuantileMethod.Linear); // 1.5
 ```fsharp
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
 let column = MeasuredColumn.Project(score, [| 10.0; 0.0 |], [| true; false |], "score", MissingPolicy.Preserve)
@@ -167,7 +170,7 @@ separate count columns.
 
 `Data` contains each value series followed by its optional `<name>.present` series. Keep
 `Columns` alongside it for the definition, category keys, storage unit, precision, policy and
-index mapping. A plain Numerics frame export does not carry that companion schema.
+index mapping. A plain data frame export does not carry that companion schema.
 
 Decimal values stay exact by default. `ProjectDouble` accepts only numeric decimal domains. It leaves the storage
 unit unchanged and always marks the output `Approximate`. Keep the original decimals for exact calculations. Convert
@@ -176,14 +179,14 @@ quantities to the intended reference unit before fitting or applying a transform
 ## Use measured results in F#
 
 The same adapter accepts F# arrays and observation batches. This example adds `Axiotypic.Values.FSharp` and
-`Axiotypic.Numerics.FSharp` at the same version to check the runtime unit and recover measured seconds before computing
+`Axiotypic.Statistics.FSharp` at the same version to check the runtime unit and recover measured seconds before computing
 a mean. The result is `None` when no recorded durations remain after omitting missing responses.
 
 ```fsharp
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Observations
-open Axiotypic.Numerics.FSharp
+open Axiotypic.Statistics.FSharp
 open Axiotypic.Values.FSharp
 open Axiotypic.Values.Units
 

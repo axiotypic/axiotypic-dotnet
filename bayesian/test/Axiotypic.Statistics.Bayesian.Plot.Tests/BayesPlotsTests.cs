@@ -1,0 +1,272 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Drawing;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Plot;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Bayesian.Plot;
+
+public sealed class BayesPlotsTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void RankDrawsThePublicBandAndEveryChainOfEachQuantity()
+    {
+        var (_, fit) = Fit();
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), pointCount: 10,
+            iterations: 500, cancellationToken: Token);
+        var figure = BayesPlots.Rank(fit.Quantities, band, 5);
+        var rng = new Philox(5UL);
+        var lines = new List<(double[], double[])>();
+        foreach (var quantity in fit.Quantities)
+        {
+            var ranks = band.Compare(quantity.Draws(), rng);
+            for (var i = 0; i < fit.Chains; i++)
+            {
+                lines.Add((band.Points.ToArray(), ranks.GetCurve(i).ToArray()));
+            }
+        }
+
+        Check(figure, "chains", Lines(lines));
+        Check(figure, "limits", Lines([(band.Points.ToArray(), band.Lower.ToArray()),
+            (band.Points.ToArray(), band.Upper.ToArray())]));
+        var wrongShape = RankBand.Create(fit.Draws, fit.Chains, new Philox(1), iterations: 500, cancellationToken: Token);
+        Assert.Throws<ArgumentException>(() => BayesPlots.Rank(fit.Quantities, wrongShape));
+    }
+
+    [Fact]
+    public void RankNeedsTwoChains()
+    {
+        var (model, _) = Fit();
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 20 }, cancellationToken: Token);
+        foreach (var quantities in new[] { fit.Quantities, model.SamplePrior(20, 5, Token).Quantities })
+        {
+            var error = Assert.Throws<ArgumentException>("quantities", () => BayesPlots.Rank(quantities));
+            Assert.Contains("two chains", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void RankRejectsImportanceSelectionIncludingPredictionsFromThoseDraws()
+    {
+        var (model, fit) = Fit();
+        var weighted = fit.Reweight(draw => -Math.Abs(draw["mu"]), cancellationToken: Token);
+        var selected = weighted.Resample(17, Token);
+        var predictions = model.CheckPredictions(selected, "y", 11, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>(() => BayesPlots.Rank([fit.Quantities[0], selected.Quantities[0]]));
+        Assert.Contains("time order", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => BayesPlots.Rank(predictions.Simulations.Quantities));
+        var check = model.CheckPredictions(weighted, "y", 11, cancellationToken: Token);
+        Assert.Throws<ArgumentException>(() => BayesPlots.Densities(check));
+    }
+
+    [Fact]
+    public void ForestUsesTheSelectedSummaryIncludingTheOrderAndRepeatedNames()
+    {
+        var (_, fit) = Fit();
+        ElementDraws[] items = [fit.Quantities[1], fit.Quantities[0], fit.Quantities[1]];
+        var options = new SummaryOptions(0.8, SummaryInterval.Shortest);
+        var table = items.Summary(options);
+        var figure = BayesPlots.Forest(items, options);
+        string[] names = ["1. twice", "2. mu", "3. twice"];
+        Check(figure, "estimates", Mark.Points(Column.Copy(table.Select(row => row.Mean).ToArray()), Column.Copy(names)));
+        Check(figure, "intervals", Mark.Line(Column.Copy<double>([
+            table[0].Lower, table[0].Upper, double.NaN, table[1].Lower, table[1].Upper, double.NaN,
+            table[2].Lower, table[2].Upper]),
+            Column.Copy<string>([names[0], names[0], names[1], names[1], names[1], names[2], names[2], names[2]])));
+        Assert.Throws<ArgumentException>(() => BayesPlots.Forest([]));
+    }
+
+    [Fact]
+    public void CompareKeepsTheRankingAndSignedDifferencesWithPairedErrors()
+    {
+        var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>(StringComparer.Ordinal)
+        {
+            ["wide"] = Score(4),
+            ["narrow"] = Score(1),
+        });
+        var figure = BayesPlots.Compare(ranking);
+        var best = ranking.Models[0];
+        var next = ranking.Models[1];
+        var difference = next.Comparison.ElpdDifference;
+        var error = next.Comparison.StandardError;
+        Assert.True(difference < 0 && error > 0);
+        Check(figure, "estimates", Mark.Points(Column.Copy<double>([0, difference]),
+            Column.Copy<string>([best.Name, next.Name])));
+        Check(figure, "intervals", Mark.Line(Column.Copy<double>([0, 0, double.NaN, difference - error, difference + error]),
+            Column.Copy<string>([best.Name, best.Name, next.Name, next.Name, next.Name])));
+
+        static PredictiveScore Score(double noise)
+        {
+            var (model, fit) = Fit(noise);
+            return model.LogLikelihood(fit, "y", Token).Waic(Token);
+        }
+    }
+
+    [Fact]
+    public void CompareOmitsTheLineWhenOneObservationHasNoPairedError()
+    {
+        var model = new Model();
+        var mu = model.Parameter("mu", new Normal(0, 1));
+        model.Observe("y", new Normal(mu, 1), [0.1]);
+        var fit = model.Sample(new NutsOptions(31) { Chains = 2, Warmup = 40, Draws = 50 }, cancellationToken: Token);
+        var score = model.LogLikelihood(fit, "y", Token).Waic(Token);
+        var ranking = ModelRanking.Create([new KeyValuePair<string, PredictiveScore>("only", score)]);
+        var figure = BayesPlots.Compare(ranking);
+        Assert.True(double.IsNaN(ranking.Models[0].Comparison.StandardError));
+        Assert.Single(Assert.Single(figure.Panels).Layers);
+        Check(figure, "estimates", Mark.Points(Column.Copy<double>([0]), Column.Copy<string>(["only"])));
+    }
+
+    [Fact]
+    public void DensitiesUseWholeSimulationsFromBothChainsAndTheObservedSample()
+    {
+        var (model, fit) = Fit();
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var options = new KernelDensityOptions { PointCount = 32, Bandwidth = 0.5 };
+        var figure = BayesPlots.Densities(check, 3, options);
+        var observed = KernelDensity.Estimate<double>(check.Observed, options);
+        Check(figure, "observed", Mark.Line(Column.Copy(observed.Points.Span), Column.Copy(observed.Heights.Span)));
+        Check(figure, "simulated", Lines([Curve(0, 0), Curve(1, 0), Curve(0, 1)]));
+
+        (double[], double[]) Curve(int chain, int draw)
+        {
+            var row = check.Simulations.GetDraw(chain, draw);
+            var data = Enumerable.Range(0, check.Observed.Length).Select(i => row["y", i]).ToArray();
+            var density = KernelDensity.Estimate<double>(data, options);
+            return (density.Points.ToArray(), density.Heights.ToArray());
+        }
+    }
+
+    // A small rate gives many simulated data sets of zeros alone. The estimator has no bandwidth for them.
+    [Fact]
+    public void DensitiesCountTheDataSetsWithoutACurve()
+    {
+        var model = new Model();
+        model.Observe("y", new Poisson(model.Parameter("rate", new Gamma(1, 4))), Response.Poisson([0, 0, 1, 0, 0, 0]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var constant = Enumerable.Range(0, 50).Count(i =>
+        {
+            var row = check.Simulations.GetDraw(i % 2, i / 2);
+            return Enumerable.Range(1, 5).All(j => row["y", j] == row["y", 0]);
+        });
+        Assert.InRange(constant, 2, 48);
+        var text = FigureText.Description(BayesPlots.Densities(check));
+        Assert.Contains($"There are {50 - constant} thin curves,", text, StringComparison.Ordinal);
+        Assert.Contains($"Another {constant} simulated data sets had equal values and no curve.", text, StringComparison.Ordinal);
+
+        var smooth = FigureText.Description(BayesPlots.Densities(check, options: new KernelDensityOptions { Bandwidth = 0.5 }));
+        Assert.Contains("There are 50 thin curves,", smooth, StringComparison.Ordinal);
+        Assert.DoesNotContain("no curve", smooth, StringComparison.Ordinal);
+
+        var flat = new Model();
+        flat.Observe("y", new Poisson(flat.Parameter("rate", new Gamma(1, 1e9))), Response.Poisson([0, 0]));
+        var zeros = flat.SamplePrior(40, 5, Token);
+        var none = FigureText.Description(BayesPlots.Densities(flat.CheckPredictions(zeros, "y", 19, cancellationToken: Token)));
+        Assert.StartsWith("The 2 observed values of y are equal and have no curve. 40 simulated data sets had equal values and no curve.",
+            none, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ObservedValuesThatAreEqualHaveNoCurve()
+    {
+        var model = new Model();
+        model.Observe("y", new Normal(model.Parameter("mu", new Normal(0, 1)), 1), [0.5, 0.5, 0.5]);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var text = FigureText.Description(BayesPlots.Densities(check, 1));
+        Assert.Contains("The 3 observed values of y are equal and have no curve.", text, StringComparison.Ordinal);
+        Assert.Contains("There is 1 thin curve,", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALeaveOneOutUnitCannotHaveTwoValues()
+    {
+        LooPitValue[] rows = [new(1, 0.2, 0, false), new(3, 0.4, 0.9, true), new(1, 0.7, 0, false)];
+        var error = Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit(rows, 40, 97));
+        Assert.Contains("Unit 1 has more than one PIT value", error.Message, StringComparison.Ordinal);
+        Assert.Contains("flagged 1 Pareto k warning.", FigureText.Description(BayesPlots.Pit(rows[..2], 40, 97)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PitMarksTheOriginalValuesOfTheLeadingObservations()
+    {
+        var (model, fit) = Fit();
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var values = check.Pit(23, Token);
+        var report = check.CheckCalibration(23, cancellationToken: Token);
+        var marked = report.LeadingObservations.Select(item => values[item.Position]).ToArray();
+        CheckPit(BayesPlots.Pit(check, 23), values.ToArray(), marked);
+    }
+
+    [Fact]
+    public void LeaveOneOutPitKeepsTiesAndEndpointsAndUsesUnitNumbers()
+    {
+        LooPitValue[] rows = [new(81, 1, 0.9, true), new(21, 0.2, 0, false), new(77, 0, 0, false),
+            new(36, 0.2, 0, false), new(2, 0.7, 0, false)];
+        double[] uniforms = [0.7, 0.2, 0.9, 0.1, 0.5];
+        var values = rows.Select(row => row.Value).ToArray();
+        CheckPit(BayesPlots.Pit(rows, 40, uniforms), values, Marks(rows.CheckCalibration(40, uniforms)));
+        CheckPit(BayesPlots.Pit(rows, 40, 97), values, Marks(rows.CheckCalibration(40, 97)));
+
+        double[] Marks(CalibrationReport report) => report.LeadingObservations
+            .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray();
+    }
+
+    private static void CheckPit(Figure figure, double[] values, double[] marked)
+    {
+        var cdf = EmpiricalDistribution.Create<double>(values);
+        var segments = new List<(double[], double[])>();
+        double previous = 0, probability = 0;
+        foreach (var x in cdf.Points)
+        {
+            var next = cdf.CumulativeProbability(x);
+            segments.Add(([previous, x, x], [probability, probability, next]));
+            previous = x;
+            probability = next;
+        }
+
+        if (previous < 1)
+        {
+            segments.Add(([previous, 1], [1, 1]));
+        }
+
+        Check(figure, "pit", Lines(segments));
+        Check(figure, "leading", Mark.Points(Column.Copy(marked),
+            Column.Copy(marked.Select(cdf.CumulativeProbability).ToArray())));
+    }
+
+    private static Layer Lines(List<(double[] X, double[] Y)> lines)
+    {
+        static Column<double> Join(IEnumerable<double[]> parts) =>
+            Column.Copy(parts.SelectMany(part => part.Append(double.NaN)).SkipLast(1).ToArray());
+        return Mark.Line(Join(lines.Select(line => line.X)), Join(lines.Select(line => line.Y)));
+    }
+
+    // Layer equality includes the columns and their missing rows. Normalize presentation before comparing.
+    private static void Check(Figure figure, string key, Layer expected)
+    {
+        var layer = Assert.Single(Assert.Single(figure.Panels).Layers, item => item.Key == key);
+        Assert.Equal(Plain(expected.WithKey(key)), Plain(layer));
+
+        Layer Plain(Layer layer)
+        {
+            var plain = layer.WithTitle("Data").WithColor(new Rgba32(0, 0, 0, 255)).WithOpacity(1);
+            return key is "estimates" or "leading" ? plain : plain.WithLineWidth(2);
+        }
+    }
+
+    private static (Model Model, Posterior Draws) Fit(double noise = 1)
+    {
+        var model = new Model();
+        var mu = model.Parameter("mu", new Normal(0, 1));
+        model.Deterministic("twice", 2 * mu);
+        model.Observe("y", new Normal(mu, noise), [-1d, 0, 0.1, 0.5, 0.8, 1, 2]);
+        var draws = model.Sample(new NutsOptions(689) { Chains = 2, Warmup = 40, Draws = 50 }, cancellationToken: Token);
+        return (model, draws);
+    }
+}

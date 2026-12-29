@@ -1,18 +1,18 @@
-# Learning from C# and F#
+# Machine learning from C# and F#
 
 [Plan and workstreams](machine-learning-plan.md) · [Execution](machine-learning-execution.md) · [Gaussian processes](gaussian-processes.md)
 
-The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and validation
-examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently.
-[`Axiotypic.Learning.Modeling`](../learning/src/Axiotypic.Learning.Modeling/README.md) binds named columns and has no
-package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the result and predict. A fitted
-transform can change the features. A fitted predictor answers a task-specific question. Training a neural network step
-by step and sampling a posterior need their own stateful APIs.
+The [core implementation](../learning/src/Axiotypic.MachineLearning/README.md) supports the dense regression and
+validation examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic
+independently. [`Axiotypic.MachineLearning.Modeling`](../learning/src/Axiotypic.MachineLearning.Modeling/README.md)
+binds named columns and has no package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the
+result and predict. A fitted transform can change the features. A fitted predictor answers a task-specific question.
+Training a neural network step by step and sampling a posterior need their own stateful APIs.
 
 ## The same fit in both languages
 
 ```csharp
-using Axiotypic.Learning;
+using Axiotypic.MachineLearning;
 using System.Numerics.Tensors;
 
 var x = Tensor.Create(new double[] { -1, 0, 1 }, [3, 1]);
@@ -28,7 +28,7 @@ double[] predictions = model.Predict(query);  // [4.5]
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Learning
+open Axiotypic.MachineLearning
 
 let column (data: double[]) =
     Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
@@ -266,9 +266,9 @@ value is near the limits of the double range. It refines an affected group toget
 through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first try a
 scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block. Until every block is
 solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never keeps training rows. The
-comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
-[RidgeNormalEquations](../learning/src/Axiotypic.Learning/RidgeNormalEquations.cs) and
-[RidgeCoefficients](../learning/src/Axiotypic.Learning/RidgeCoefficients.cs) give the tests and error bounds.
+comments in [RidgeRefinement](../learning/src/Axiotypic.MachineLearning/RidgeRefinement.cs),
+[RidgeNormalEquations](../learning/src/Axiotypic.MachineLearning/RidgeNormalEquations.cs) and
+[RidgeCoefficients](../learning/src/Axiotypic.MachineLearning/RidgeCoefficients.cs) give the tests and error bounds.
 
 Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank. For a
 [minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call `LeastSquares.SolveMinimumNorm`
@@ -283,7 +283,7 @@ For wide problems, check the memory needed by the augmented matrix in dense ridg
 likelihood plus the same penalty. The fit is iterative, and it reports a bound on its error instead of the size of the
 last step. Let `g` be the gradient for the slopes at the best intercept for them. The weighted root mean square
 difference from the exact training probabilities is at most `||g|| / (4√(λ Σ aᵢ))`. The comments in
-[LogisticSolver](../learning/src/Axiotypic.Learning/LogisticSolver.cs) prove it. The bound stays the same if a feature
+[LogisticSolver](../learning/src/Axiotypic.MachineLearning/LogisticSolver.cs) prove it. The bound stays the same if a feature
 changes its unit and its penalty changes to match. It relies on the penalty alone, so it is of no use for a feature
 whose penalty is very weak on its own scale. Such a fit throws an exception.
 
@@ -296,7 +296,7 @@ of the exact fit. Two rules keep that fast and sparse:
   deviations from zero. More than 4/5 of the rows then have a value, and the matrix grows by less than a quarter.
 * **Scales.** Only the `n / 2` columns that vary most get a scale of their own. The others share one. The rows determine
   at most `n` slopes, and the penalty alone determines the rest. Scales that differ would make L-BFGS find those one by
-  one. In a [test](../learning/test/Axiotypic.Learning.Tests/SparseLogisticTests.cs) with 60 rows and 300 columns,
+  one. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/SparseLogisticTests.cs) with 60 rows and 300 columns,
   sharing takes 133 iterations instead of 2,797. If rounding stops such a fit too early, the solver goes on with a scale
   for each column.
 
@@ -318,13 +318,13 @@ registration time, so split first. Apply fitted preparation steps to each new fr
 `TransformInto`. Give the intercept to one component only. For example, ridge fits its own intercept, so leave
 it out of the design matrix. Keep offsets separate.
 
-Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
+Preserve the scaling policy of the step that owns the transformation. For a MachineLearning scaler,
 request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
 scaling, apply the fitted design schema directly. Reject two scaling requests for the same column.
 
 | Owner | Spread | Constant column |
 | --- | --- | --- |
-| Learning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
@@ -373,7 +373,7 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 ### Compare plans
 
 `SelectBest` takes a list of plans, and returns the best one fitted to all rows.
-[The README](../learning/src/Axiotypic.Learning/README.md#compare-plans-and-keep-the-best) shows it in both languages.
+[The README](../learning/src/Axiotypic.MachineLearning/README.md#compare-plans-and-keep-the-best) shows it in both languages.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -462,7 +462,7 @@ position, settings and fold. Error messages can include settings, so keep secret
 
 ### Selection on documents
 
-Pass the [original documents](../learning/src/Axiotypic.Learning/README.md#choose-a-text-pipeline) in source
+Pass the [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-pipeline) in source
 order. Each fit counts how many training documents contain each word, applies the plan's minimum and learns any
 scales from the resulting sparse counts. Only then can it count known words in the test documents. An empty
 vocabulary stops the search and identifies the candidate and fold.
@@ -477,7 +477,7 @@ The word counter counts documents once each, so a request for fitting weights fa
 
 ### Score the same predictions several ways
 
-Pass [`ValidationScores`](../learning/src/Axiotypic.Learning/README.md#score-the-same-predictions-several-ways)
+Pass [`ValidationScores`](../learning/src/Axiotypic.MachineLearning/README.md#score-the-same-predictions-several-ways)
 as the first argument to `CrossValidate`, `SelectBest` or `EvaluateSelection`. This leaves calls with a delegate or
 default fit options unambiguous. Each `ValidationScore` names its input, direction and comparison rule. One primary
 measure governs all candidates. In nested validation, each inner search uses that rule. The outer report scores
@@ -497,7 +497,7 @@ the outer refits. The inner reports keep scores and any requested times.
 
 ### Weight fits and scores
 
-[`ValidationScores.WithWeights`](../learning/src/Axiotypic.Learning/README.md#choose-a-plan-with-row-weights)
+[`ValidationScores.WithWeights`](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-plan-with-row-weights)
 copies the weights in source order and retains all score and reporting options. Before a weighted fit, validation
 checks every candidate and identifies the step that cannot use weights. For `ScoreOnly`, no candidate needs a
 weighted fitting method. For `FitOnly`, ranking measures use whole rows. When scoring weights are present, even
@@ -511,7 +511,7 @@ weight has undefined scores. It cannot be dropped from a comparison.
 
 ### Test the selection procedure
 
-[`EvaluateSelection`](../learning/src/Axiotypic.Learning/README.md#test-the-selection-procedure) takes the same
+[`EvaluateSelection`](../learning/src/Axiotypic.MachineLearning/README.md#test-the-selection-procedure) takes the same
 candidate lists, metric and comparison rules as `SelectBest`. It takes two split arguments. The outer split sets aside
 test rows. The inner split function runs once per outer fold. It receives a read-only list of the remaining source
 indices in order. Use these indices to select group or class labels. The returned split indexes only that list.
@@ -544,8 +544,8 @@ function accepts a holdout. A split keeps codes for each row and discards labels
 
 Number the labels in the order in which they first appear. Strings, integers and ordered categories that match in the
 same rows then give the same folds. All kinds draw from the one split stream of the run, in the order that
-[FoldAssignment](../learning/src/Axiotypic.Learning/FoldAssignment.cs) gives. A change to that order would change the
-folds that a seed gives.
+[FoldAssignment](../learning/src/Axiotypic.MachineLearning/FoldAssignment.cs) gives. A change to that order would change
+the folds that a seed gives.
 
 ### Keep groups together while balancing classes
 
@@ -710,7 +710,7 @@ Plot the row count horizontally and error vertically, with a line each for train
 validation curve, use `validation.Points` and plot `point.Setting` horizontally. Settings follow the
 [search space](#search-a-grid-or-sample-settings) order. Use separate lines or panels for each split.
 Overlapping training sets make the scores dependent. Treat an undefined score as a gap and inspect
-`UndefinedReason`. Learning has no dependency on Plot.
+`UndefinedReason`. MachineLearning has no dependency on Plot.
 
 For a learning curve, `Setting` is the requested fraction. Supply strictly increasing fractions above 0 and at
 most 1. Round up within each split. Two fractions can give the same subset. The report keeps both points.
@@ -847,15 +847,15 @@ let estimate =
             Splits.Forward(history, 2, 1, 1, gap = 1) :> SplitSequence))
 ```
 
-[Backtesting](../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data) moves the end
+[Backtesting](../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data) moves the end
 of the training history in the same way. Use Forecasting for errors by forecast horizon, totals over several
 periods or prediction interval coverage.
 
 ### Score yes-or-no predictions
 
-[The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
-the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)` once and
-reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
+[The metrics](../learning/src/Axiotypic.MachineLearning/README.md#score-yes-or-no-predictions) take spans of numbers and
+can score the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)`
+once and reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -870,7 +870,7 @@ reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-deci
 ### Score a fixed decision rule
 
 `Metrics.DecisionsFromLabels` and `Metrics.DecisionsFromProbabilities` return the same
-[table of counts and costs](../learning/src/Axiotypic.Learning/README.md#count-decisions-and-their-costs) when the
+[table of counts and costs](../learning/src/Axiotypic.MachineLearning/README.md#count-decisions-and-their-costs) when the
 labels follow the rule. Separate names distinguish a probability of 1 from the label 1. For example, when 0 is
 the positive label, a probability of 1 means the model is certain the event occurred.
 
@@ -947,13 +947,13 @@ Each addition needs something that ridge does not.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
-| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
+| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | [Word counts](../learning/src/Axiotypic.Learning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 
@@ -989,10 +989,10 @@ defaults, and array and tensor entry points. Keep spans at the synchronous bound
 [reference](machine-learning-reference.fsx) shows where F# needs explicit length spans and `&` for `in` arguments.
 Do not require F# callers to store byref-like values in closures or sequences.
 
-An optional `Axiotypic.Learning.FSharp` can add curried functions without wrapping the fitted types.
+An optional `Axiotypic.MachineLearning.FSharp` can add curried functions without wrapping the fitted types.
 
 ```fsharp
-open Axiotypic.Learning.FSharp
+open Axiotypic.MachineLearning.FSharp
 
 let fit =
     Pipeline.start Transforms.standardize

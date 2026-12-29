@@ -1,0 +1,44 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.MachineLearning;
+
+/// <summary>Predictions from features of any number type, for every fitted regression model.</summary>
+/// <remarks>
+/// Each method converts the features to doubles once, into a new array, and then calls the model's own method. Features
+/// that are already doubles are not copied. The conversion can round, for example a large <see cref="long"/> or a
+/// <see cref="decimal"/>. Predictions stay doubles.
+/// These are extension methods, so a model that implements <see cref="IRegressionModel"/> needs no new member, and a
+/// call that its own methods accept never reaches them.
+/// </remarks>
+public static class RegressionModelExtensions
+{
+    /// <summary>Returns predictions in input row order for features of any number type.</summary>
+    /// <exception cref="ArgumentException">
+    /// The features have the wrong shape, a value is infinite or out of range for a double, or a feature is missing
+    /// and the model does not accept missing features.
+    /// </exception>
+    public static double[] Predict<T>(this IRegressionModel model, Tensor<T> features) where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.Predict(PredictionFeatures.Prepare(features, model.FeatureCount, model.AcceptsMissingFeatures));
+    }
+
+    /// <summary>
+    /// Writes one prediction per row to a destination of exactly that length, for features of any number type.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The features or the destination have the wrong shape, they overlap, a value is infinite or out of range for a
+    /// double, or a feature is missing and the model does not accept it. The destination is then unchanged.
+    /// </exception>
+    public static void PredictInto<T>(this IRegressionModel model, in ReadOnlyTensorSpan<T> features,
+        Span<double> destination) where T : struct, INumberBase<T>
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var view = PredictionFeatures.Prepare(features, destination, model.FeatureCount, model.AcceptsMissingFeatures);
+        model.PredictInto(view, destination);
+    }
+}

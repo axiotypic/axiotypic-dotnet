@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 #:include Cases.cs
 #:include RefinementTrace.cs
 // Licensed to Indelvi under one or more agreements.
@@ -10,9 +10,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
-using Axiotypic.Modeling;
 using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 
 if (args is not ([_, _] or [_, _, "smoke"]) || args[0] is not ("control" or "check" or "trace" or "both"))
 {

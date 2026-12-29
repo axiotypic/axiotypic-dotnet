@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Numerics;
 

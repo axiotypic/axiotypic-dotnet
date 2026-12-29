@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include ../nuts-target-acceptance/Models.cs
 #:include Comparison.cs
 #:include Grid.cs

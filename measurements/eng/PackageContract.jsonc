@@ -9,7 +9,13 @@
   "packages": {
     "Axiotypic.Measurements": ["Axiotypic.Values"],
     "Axiotypic.Observations": ["Axiotypic.Measurements", "Axiotypic.Values"],
-    "Axiotypic.Measurements.Numerics": ["Axiotypic.Measurements", "Axiotypic.Numerics", "System.Numerics.Tensors"]
+    "Axiotypic.Measurements.Numerics": [
+      "Axiotypic.DataFrames",
+      "Axiotypic.Measurements",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "System.Numerics.Tensors"
+    ]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
@@ -19,7 +25,7 @@
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
     "values": ["Axiotypic.Values", "Axiotypic.Values.Abstractions", "Axiotypic.Values.FSharp"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.FSharp"]
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.FSharp"]
   },
 
   // The consumers read these exchange files, from this checkout and from the baseline.
@@ -40,7 +46,9 @@
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
       "Axiotypic.Content",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
       "System.Numerics.Tensors"
     ],
     "Analysis.FSharp.Tests": [
@@ -48,9 +56,11 @@
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
       "Axiotypic.Content",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
       "System.Numerics.Tensors",
-      "Axiotypic.Numerics.FSharp",
+      "Axiotypic.Statistics.FSharp",
       "Axiotypic.Values.FSharp",
       "FSharp.Core"
     ]

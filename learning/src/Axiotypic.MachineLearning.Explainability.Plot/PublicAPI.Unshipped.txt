@@ -1,0 +1,69 @@
+#nullable enable
+Axiotypic.MachineLearning.Explainability.Plot.ShapChart
+Axiotypic.MachineLearning.Explainability.Plot.ShapChart.Figure.get -> Axiotypic.Plot.Figure!
+Axiotypic.MachineLearning.Explainability.Plot.ShapChart.Layout() -> Axiotypic.Plot.PlotLayout!
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.<Clone>$() -> Axiotypic.MachineLearning.Explainability.Plot.ShapContribution!
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Deconstruct(out int Input, out string! Name, out double Value) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Equals(Axiotypic.MachineLearning.Explainability.Plot.ShapContribution? other) -> bool
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Input.get -> int
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Input.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Name.get -> string!
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Name.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.ShapContribution(int Input, string! Name, double Value) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Value.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Value.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapDistribution
+Axiotypic.MachineLearning.Explainability.Plot.ShapDistribution.Inputs.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapSeries!>
+Axiotypic.MachineLearning.Explainability.Plot.ShapPlot
+Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.Distribution() -> Axiotypic.MachineLearning.Explainability.Plot.ShapDistribution!
+Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.Waterfall(int row, int? maxInputs = null) -> Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall!
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.<Clone>$() -> Axiotypic.MachineLearning.Explainability.Plot.ShapSeries!
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Deconstruct(out int Input, out string! Name, out double MeanAbsoluteContribution, out System.Collections.Immutable.ImmutableArray<double> Values) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Equals(Axiotypic.MachineLearning.Explainability.Plot.ShapSeries? other) -> bool
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Input.get -> int
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Input.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.MeanAbsoluteContribution.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.MeanAbsoluteContribution.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Name.get -> string!
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Name.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.ShapSeries(int Input, string! Name, double MeanAbsoluteContribution, System.Collections.Immutable.ImmutableArray<double> Values) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Values.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Values.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.<Clone>$() -> Axiotypic.MachineLearning.Explainability.Plot.ShapStep!
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Change.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Change.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Deconstruct(out string! Name, out double Start, out double Change, out double End, out System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapContribution!> Members) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.End.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.End.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Equals(Axiotypic.MachineLearning.Explainability.Plot.ShapStep? other) -> bool
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Members.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapContribution!>
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Members.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Name.get -> string!
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Name.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.ShapStep(string! Name, double Start, double Change, double End, System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapContribution!> Members) -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Start.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Start.init -> void
+Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall
+Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.BaseValue.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.Prediction.get -> double
+Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.Steps.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapStep!>
+override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Equals(object? obj) -> bool
+override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.GetHashCode() -> int
+override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.ToString() -> string!
+override Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.Equals(object? obj) -> bool
+override Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.GetHashCode() -> int
+override Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.ToString() -> string!
+override Axiotypic.MachineLearning.Explainability.Plot.ShapStep.Equals(object? obj) -> bool
+override Axiotypic.MachineLearning.Explainability.Plot.ShapStep.GetHashCode() -> int
+override Axiotypic.MachineLearning.Explainability.Plot.ShapStep.ToString() -> string!
+static Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.operator !=(Axiotypic.MachineLearning.Explainability.Plot.ShapContribution? left, Axiotypic.MachineLearning.Explainability.Plot.ShapContribution? right) -> bool
+static Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.operator ==(Axiotypic.MachineLearning.Explainability.Plot.ShapContribution? left, Axiotypic.MachineLearning.Explainability.Plot.ShapContribution? right) -> bool
+static Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.FromDense(Axiotypic.MachineLearning.Explainability.ShapResult! result, System.Collections.Generic.IReadOnlyList<string!>! inputNames, string! population, string? units = null) -> Axiotypic.MachineLearning.Explainability.Plot.ShapPlot!
+static Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.FromFormula(Axiotypic.MachineLearning.Modeling.FormulaShapResult! result, string! population, string? units = null) -> Axiotypic.MachineLearning.Explainability.Plot.ShapPlot!
+static Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.operator !=(Axiotypic.MachineLearning.Explainability.Plot.ShapSeries? left, Axiotypic.MachineLearning.Explainability.Plot.ShapSeries? right) -> bool
+static Axiotypic.MachineLearning.Explainability.Plot.ShapSeries.operator ==(Axiotypic.MachineLearning.Explainability.Plot.ShapSeries? left, Axiotypic.MachineLearning.Explainability.Plot.ShapSeries? right) -> bool
+static Axiotypic.MachineLearning.Explainability.Plot.ShapStep.operator !=(Axiotypic.MachineLearning.Explainability.Plot.ShapStep? left, Axiotypic.MachineLearning.Explainability.Plot.ShapStep? right) -> bool
+static Axiotypic.MachineLearning.Explainability.Plot.ShapStep.operator ==(Axiotypic.MachineLearning.Explainability.Plot.ShapStep? left, Axiotypic.MachineLearning.Explainability.Plot.ShapStep? right) -> bool

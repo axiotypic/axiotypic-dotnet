@@ -29,23 +29,23 @@ passed between F# and C# without conversion.
 
 | Task | Package |
 | --- | --- |
-| Construct a design or formula | `Axiotypic.Modeling` |
-| Fit a frequentist model | `Axiotypic.Numerics.Regression` |
-| Build a Bayesian graph using `Model` directly | `Axiotypic.Bayesian` |
-| Compose Bayesian model fragments with `bayes` | `Axiotypic.Bayesian.FSharp` |
+| Construct a design or formula | `Axiotypic.Statistics.Modeling` |
+| Fit a frequentist model | `Axiotypic.Statistics.Regression` |
+| Build a Bayesian graph using `Model` directly | `Axiotypic.Statistics.Bayesian` |
+| Compose Bayesian model fragments with `bayes` | `Axiotypic.Statistics.Bayesian.FSharp` |
 
 The [F# companion](statistical-modelling.md#f-assembly) brings in the core Bayesian package.
 Use the same versions when referencing both directly. A C# library that accepts a `Model` only needs
 the core package, even if an F# caller created the model with `bayes`.
 
-## Start with Numerics series
+## Start with series
 
-These synthetic series use the existing Numerics API. The group keys are unordered. The
+These synthetic series use the existing DataFrames API. The group keys are unordered. The
 [default coding](statistical-modelling.md#coding-categorical-inputs) chooses A as the reference.
 Use age in years throughout this example.
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 let age = Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age")
 let levels = CategorySet<string>([| "C"; "A"; "B" |])
@@ -64,8 +64,8 @@ The [runnable example](design-graph.fsx) uses the same formula API from F# and v
 builder. Given the named age and group series above, a complete Gaussian specification looks like this.
 
 ```fsharp
-open Axiotypic.Modeling
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let score = Series.Create([| 2.; 3.; 4.; 3.; 5.; 7.; 4.; 6.; 8. |], name = "score")
 let spec = Gaussian(score).On(Intercept + Cross(age, group), Link.Identity)
@@ -80,9 +80,9 @@ The series supply the input names, types and level set. The local function close
 and link, leaving a single argument for the pipeline.
 
 ```fsharp
-open Axiotypic.Modeling
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let specFor predictors =
     Binomial(successes, trials).On(predictors, Link.Logit)
@@ -93,7 +93,7 @@ let fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
 
 `Fit` returns either the fit or the reason why there is none. `GetFitOrThrow` returns the fit, or throws an exception
 that gives the reason. To handle a failure yourself,
-[match the result's `Value`](../numerics/src/Axiotypic.Numerics.Regression/README.md#handle-a-failed-fit).
+[match the result's `Value`](../numerics/src/Axiotypic.Statistics.Regression/README.md#handle-a-failed-fit).
 
 For algebraic composition, `Effect` wraps one series in a descriptor and infers its role using the
 same metadata rules. Keep these ordinary operators on the descriptor types.
@@ -186,7 +186,7 @@ Bayesian model. All six coefficients share the illustrative prior below. Check p
 on the relevant age scale before using it.
 
 ```fsharp
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 
 let sample (specification: RegressionSpec) =
     let model = Model()
@@ -242,7 +242,7 @@ to one graph. It still takes the bound `spec` from the formula or builder. First
 independent standard normal priors as in the [direct model](#use-either-inference-package).
 
 ```fsharp
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian.FSharp
 
 let logistic =
     bayes {

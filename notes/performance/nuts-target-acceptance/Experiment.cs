@@ -3,9 +3,9 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace NutsAcceptance;
 

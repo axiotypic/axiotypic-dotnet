@@ -4,7 +4,7 @@
 module Growth
 
 open System
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 
 let private candidate (lowerCap: float option) batches =
     let model = Model()

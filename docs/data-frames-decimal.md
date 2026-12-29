@@ -3,7 +3,7 @@
 [Data frame design](data-frames.md) · [Implementation plan](data-frames-plan.md)
 
 Use `Series<NaValue<decimal>>` or `ReadOnlySeries<NaValue<decimal>>` when a decimal can be missing.
-Use `Series<decimal>` for complete data. [Numerics](../numerics/src/Axiotypic.Numerics/README.md#series-storage)
+Use `Series<decimal>` for complete data. [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md#series-storage)
 supports both in frames and JSON. Choose how to handle missing observations before arithmetic.
 
 ## What works today
@@ -18,7 +18,8 @@ keep the source positions of present values.
 ```csharp
 using System.Linq;
 using Axiotypic;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 var fees = Series.Create<NaValue<decimal>>([0.00m, 12.50m, NaValue<decimal>.Na, 7.50m, 0.00m]);
 var positions = Enumerable.Range(0, fees.Length).Where(i => fees[i].HasValue).ToArray();
@@ -28,7 +29,8 @@ decimal mean = Series.Create(amounts).Mean(); // 5.00
 
 ```fsharp
 open Axiotypic
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let present (value: decimal) = NaValue<decimal>.op_Implicit(value)
 let fees = Series.Create([| present 0.00M; present 12.50M; NaValue<decimal>.Na; present 7.50M; present 0.00M |])
@@ -57,21 +59,21 @@ Here is a single column with six entries. The example omits the name, categories
 
 The following examples write a mutable frame and read it back as a read-only frame. The second row has a missing
 fee. The third row keeps the two decimal places in `12.50`. The default comparer also lets you retrieve its label
-with `12.5`. The [C#][tests] and [F#][fsharp] tests exercise both `NumericsJsonSharedOptions.Reflected` and
-`NumericsJsonSharedOptions.SourceGenerated`.
+with `12.5`. The [C#][tests] and [F#][fsharp] tests exercise both `DataFrameJsonSharedOptions.Reflected` and
+`DataFrameJsonSharedOptions.SourceGenerated`.
 
 ```csharp
 using System.Text.Json;
 using Axiotypic;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Serialization;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Serialization;
 
 NaValue<decimal>[] data = [0m, NaValue<decimal>.Na, 12.50m, 1.0000000000000001m,
     decimal.MinValue, decimal.MaxValue];
 var column = Series.Create(data, name: "fee");
 column.ValueLabels.Add(12.50m, "standard");
 DataFrame frame = [column];
-var options = NumericsJsonSharedOptions.SourceGenerated;
+var options = DataFrameJsonSharedOptions.SourceGenerated;
 var json = JsonSerializer.Serialize(frame, options);
 var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options)!;
 var missing = copy.Rows[1][0].ToNaDecimal().IsNa;      // true
@@ -82,8 +84,8 @@ var scale = copy.Rows[2][0].ToNaDecimal().Value.Scale; // 2
 open System
 open System.Text.Json
 open Axiotypic
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Serialization
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Serialization
 
 let amount (value: decimal) = NaValue<decimal>.op_Implicit(value)
 let data =
@@ -93,7 +95,7 @@ let data =
 let column = Series.Create(data, name = "fee")
 column.ValueLabels.Add(amount 12.50M, "standard")
 let frame = DataFrame.Create(column)
-let options = NumericsJsonSharedOptions.SourceGenerated
+let options = DataFrameJsonSharedOptions.SourceGenerated
 let json = JsonSerializer.Serialize(frame, options)
 let copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options) |> nonNull
 let missing = (copy.Rows[1][0]).ToNaDecimal().IsNa // true
@@ -139,17 +141,17 @@ needed to fit. Preserve scale where possible. For a database reader, check `IsDB
 An adapter cannot recover digits that a database provider already rounded. Require a provider-specific conversion
 or an exact text projection for a source with wider precision.
 
-## Changes in Numerics
+## Changes in DataFrames
 
 | Area | Behavior |
 | --- | --- |
-| [Tags](../numerics/src/Axiotypic.Numerics/SeriesDataType.cs) and [labels](../numerics/src/Axiotypic.Numerics/SeriesDataTypeLabel.cs) | `NaDecimal` has tag 39 and label `"na_decimal"`. `Decimal` keeps tag 38. Older readers reject the new tag. |
-| [Element types](../numerics/src/Axiotypic.Numerics/Series.Helpers.cs) | Both forms of series report `NaValue<decimal>` as numeric and nullable. |
-| [Cells](../numerics/src/Axiotypic.Numerics/SeriesValue.cs) | `FromNaDecimal` stores a shared NA marker or boxes the present decimal. `ToNaDecimal` reads either back. `ToDecimal` rejects the tag even for present values. |
+| [Tags](../numerics/src/Axiotypic.DataFrames/SeriesDataType.cs) and [labels](../numerics/src/Axiotypic.DataFrames/SeriesDataTypeLabel.cs) | `NaDecimal` has tag 39 and label `"na_decimal"`. `Decimal` keeps tag 38. Older readers reject the new tag. |
+| [Element types](../numerics/src/Axiotypic.DataFrames/Series.Helpers.cs) | Both forms of series report `NaValue<decimal>` as numeric and nullable. |
+| [Cells](../numerics/src/Axiotypic.DataFrames/SeriesValue.cs) | `FromNaDecimal` stores a shared NA marker or boxes the present decimal. `ToNaDecimal` reads either back. `ToDecimal` rejects the tag even for present values. |
 | [Category checks](../numerics/src/Axiotypic.Numerics/MissingValue.cs) and [equality](../numerics/src/Axiotypic.Numerics/SeededEqualityComparer.cs) | Under default equality, `1m` and `1.00m` match the same key. Two missing wrappers compare equal by `Equals` and unequal by C# `==`. |
 | [Custom category comparisons](../numerics/src/Axiotypic.Numerics/ExactEqualityComparer.cs) | A set can distinguish values by scale or the sign of zero. When a set hides its comparer, the lookup checks those details before reusing a category position. |
-| [Codec](../numerics/src/Axiotypic.Numerics/Serialization/SeriesJsonCodec.cs) | The decimal reader checks exactness and the same length limits as other series. The generic `NaNumber` reader requires `INaNumber`, which the wrapper does not implement. |
-| [Generated JSON](../numerics/src/Axiotypic.Numerics/Serialization/NumericsJsonSerializationContext.cs) | The context includes the wrapper, mutable series and read-only series. |
+| [Codec](../numerics/src/Axiotypic.DataFrames/Serialization/SeriesJsonCodec.cs) | The decimal reader checks exactness and the same length limits as other series. The generic `NaNumber` reader requires `INaNumber`, which the wrapper does not implement. |
+| [Generated JSON](../numerics/src/Axiotypic.DataFrames/Serialization/DataFrameJsonSerializationContext.cs) | The context includes the wrapper, mutable series and read-only series. |
 
 ### Numeric operations and downstream consumers
 
@@ -157,7 +159,7 @@ or an exact text projection for a source with wider precision.
 does not, and it also lacks the `INumberBase<T>` required by [continuous predictors][builder]. Never dispatch
 an operation on the flag alone. Use the existing decimal reductions after checking or removing missing entries.
 
-The [grouped mean](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows) returns a
+The [grouped mean](../numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows) returns a
 `NaValue<decimal>` column for both `decimal` and `NaValue<decimal>` inputs. `fee.Mean()` returns NA if any
 fee in the group is missing. `fee.Mean(Missing.Omit)` uses the recorded fees and returns NA when there are
 none. Both use the checked arithmetic and rounding of the existing decimal mean. For example, adding
@@ -182,14 +184,14 @@ save before writing anything.
 
 [measured]: ../measurements/src/Axiotypic.Measurements.Numerics/README.md#select-observations
 [scalar]: ../core/src/Axiotypic.Core/Text/Json/Serialization/NaValueJsonConverter.cs
-[number]: ../numerics/src/Axiotypic.Numerics/Serialization/SeriesJsonScalar.cs
+[number]: ../numerics/src/Axiotypic.DataFrames/Serialization/SeriesJsonScalar.cs
 [digits]: ../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs
-[builder]: ../numerics/src/Axiotypic.Modeling/DesignMatrixBuilder.cs
+[builder]: ../numerics/src/Axiotypic.Statistics.Modeling/DesignMatrixBuilder.cs
 [plot]: ../plot/src/Axiotypic.Plot/NumberReader.cs
-[keys]: ../numerics/src/Axiotypic.Modeling/SavedKeyType.cs
-[types]: ../numerics/test/Axiotypic.Numerics.Tests/Coverage.Series.ElementTypeTests.cs
-[tests]: ../numerics/test/Axiotypic.Numerics.Tests/NaDecimalSeriesTests.cs
-[fsharp]: ../numerics/test/Axiotypic.Numerics.FSharp.Tests/NaDecimalSeriesTests.fs
-[tags]: ../numerics/test/Axiotypic.Numerics.Tests/Coverage.Series.TypeTagTests.cs
-[cells]: ../numerics/test/Axiotypic.Numerics.Tests/Coverage.Data.SeriesValueTests.cs
-[json]: ../numerics/test/Axiotypic.Numerics.Tests/Serialization/Coverage.Json.Support.cs
+[keys]: ../numerics/src/Axiotypic.Statistics.Modeling/SavedKeyType.cs
+[types]: ../numerics/test/Axiotypic.DataFrames.Tests/Coverage.Series.ElementTypeTests.cs
+[tests]: ../numerics/test/Axiotypic.DataFrames.Tests/NaDecimalSeriesTests.cs
+[fsharp]: ../numerics/test/Axiotypic.DataFrames.FSharp.Tests/NaDecimalSeriesTests.fs
+[tags]: ../numerics/test/Axiotypic.DataFrames.Tests/Coverage.Series.TypeTagTests.cs
+[cells]: ../numerics/test/Axiotypic.DataFrames.Tests/Coverage.Data.SeriesValueTests.cs
+[json]: ../numerics/test/Axiotypic.DataFrames.Tests/Serialization/Coverage.Json.Support.cs

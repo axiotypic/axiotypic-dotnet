@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Content;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 double[] observations = [5.5, 4.5, 5.25, 4.75];
 var centered = Hierarchy(true);

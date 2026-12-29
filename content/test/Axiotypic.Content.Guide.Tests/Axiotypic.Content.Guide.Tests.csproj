@@ -5,7 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <!-- The guide starts with a data frame. Only the tests may need Numerics. The library depends on nothing. -->
-    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="../../Guide.md" Link="Guide.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../src/Axiotypic.Content/README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />

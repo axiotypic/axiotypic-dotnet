@@ -25,8 +25,9 @@ paired differences across all 200 students. The treatment coefficient alone desc
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
 using Axiotypic.Causal.Regression;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 var builder = new DagBuilder();
 var t = builder.Observed("tutoring");
@@ -73,8 +74,9 @@ else
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Regression
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let builder = DagBuilder()
 let t = builder.Observed "tutoring"

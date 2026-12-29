@@ -1,7 +1,8 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:include GaussianExamples.cs
-#:project ../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj
+#:project ../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj
+#:project ../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 

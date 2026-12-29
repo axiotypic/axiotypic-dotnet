@@ -1,6 +1,6 @@
 # Remaining work on exploring Bayesian models
 
-The [Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md) shows what a program can do today. The
+The [Bayesian guide](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) shows what a program can do today. The
 [design](bayesian-exploration.md) gives the reasons, and the [review](bayesian-exploration-review.md) maps it to ArviZ.
 This page lists what is left. Each row can be a task of its own. Other pages use the task numbers. A number that they use
 and that is missing here belongs to finished work.
@@ -24,8 +24,8 @@ and that is missing here belongs to finished work.
 
 ## Figures
 
-`Axiotypic.Bayesian.Plot` draws ranks, forests, rankings, simulated data, PIT values, traces and score differences. The
-[review](bayesian-exploration-review.md#plots) counts the ArviZ plots that remain:
+`Axiotypic.Statistics.Bayesian.Plot` draws ranks, forests, rankings, simulated data, PIT values, traces and score
+differences. The [review](bayesian-exploration-review.md#plots) counts the ArviZ plots that remain:
 
 - 6.2: other figures of one panel
 - 6.3: calibration curves, regression lines, ridges and rootograms

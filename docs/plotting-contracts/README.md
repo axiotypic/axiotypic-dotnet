@@ -43,8 +43,8 @@ later change to the types that leave it.
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException` and the factories that the examples call |
 | Plot.Raster | Applications, in C# and F# | `WritePng` and `ToBitmap` on `Figure` and `PlotLayout` |
 
-Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
-`IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
+Plot also takes `Range<T>` from Core, and `LinearRegressionResult` from Statistics, and `DataPoint<T>`,
+`IReadOnlySeries<T>` and `IReadOnlyDataFrame` from DataFrames. The check uses the real libraries for those.
 
 ## Choices made while writing the signatures
 

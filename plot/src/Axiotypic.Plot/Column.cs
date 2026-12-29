@@ -4,7 +4,7 @@
 using System.Collections.Immutable;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 namespace Axiotypic.Plot;
 

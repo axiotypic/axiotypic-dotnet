@@ -6,8 +6,8 @@
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
 using Axiotypic.Content;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
 
 var builder = new DagBuilder();
 var prior = builder.Observed("prior");

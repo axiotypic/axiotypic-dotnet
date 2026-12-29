@@ -7,7 +7,7 @@ depth more often. A passing rank test across datasets can hide a seriously wrong
 ## What changed in the comparison
 
 [Issue #874](https://github.com/axiotypic/axiotypic-dotnet/issues/874) tracks the investigation.
-The three runs use the same [calibration fixture](../../../test/Axiotypic.Bayesian.Tests/CalibrationFixture.cs).
+The three runs use the same [calibration fixture](../../../test/Axiotypic.Statistics.Bayesian.Tests/CalibrationFixture.cs).
 Each dataset fixes the observations, random start and sampler seed for all three runs. Later random choices
 can differ as soon as trajectory lengths differ.
 
@@ -196,8 +196,8 @@ SDK 11.0.101 and the Release JIT at its defaults. Exact trajectories can change 
 ```powershell
 $env:CALIBRATION_SEED = '20261222'
 $env:DOTNET_PROCESSOR_COUNT = '12'
-dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release `
-  --explicit on --filter-class Axiotypic.Bayesian.CalibrationTests --output Detailed --show-stdout All
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests -c Release `
+  --explicit on --filter-class Axiotypic.Statistics.Bayesian.CalibrationTests --output Detailed --show-stdout All
 $study = 'bayesian/benchmarks/NutsComparison/Calibration/Run.cs'
 dotnet run --file $study -c Release --
 dotnet run --file $study -c Release -- --trace

@@ -2,7 +2,7 @@
 title: Comparison of two models
 description: Estimate the difference in predictive accuracy between two models of the same data.
 apis:
-  - Axiotypic.Bayesian.ModelComparison
+  - Axiotypic.Statistics.Bayesian.ModelComparison
 ---
 
 {{< include _package.qmd >}}
@@ -62,6 +62,6 @@ There is none in the calculation. The checks are an addition.
 The test compares the difference and its standard error with a direct calculation in the test itself. It uses four units
 and the information criterion, and requires 11 decimal places. No test compares the results with other software.
 
-See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ModelComparisonTests.cs).
 
 ## References {.unnumbered}

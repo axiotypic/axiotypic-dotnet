@@ -13,10 +13,10 @@
 
 open System
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Modeling
 
 let trials = [| 12; 45; 8; 110; 30; 22; 64; 5 |]
 let successes = [| 3; 21; 1; 62; 9; 14; 25; 4 |]

@@ -5,7 +5,7 @@ either operation lets that operation finish. With one worker on 65,536 rows, a s
 sorts. A stop in the first chunk saved 19 chunks.
 
 I compared [the original loops](https://github.com/axiotypic/axiotypic-dotnet/blob/953f2f42e9ebee2cb8b912403a849348c143e6be698dce29cbc013b1253d856a/learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs)
-with the [two new checks](../../src/Axiotypic.Learning.Trees/BinnedColumn.cs). I repeated the
+with the [two new checks](../../src/Axiotypic.MachineLearning.Trees/BinnedColumn.cs). I repeated the
 [boosted tree trial](README.md#boosted-trees) on the same machine with Release JIT, default runtime settings,
 the same data generator, 12 columns, a 20% holdout and seeds 84801 through 84812. I added a 1,024-row case
 with 16 leaves per tree. Both loops run serially at that size even with a limit of four workers.
@@ -76,9 +76,9 @@ for variant in before after; do
   root="$tmp/$variant"
   mkdir "$root"
   git archive 953f2f42e9ebee2cb8b912403a849348c143e6be698dce29cbc013b1253d856a | tar -x -C "$root"
-  cp "$study"/*.cs "$root/$study/"
+  git archive 7f612be8 "$study" | tar -x -C "$root"
 done
-cp "$bins" "$tmp/after/$bins"
+git archive 7f612be8 "$bins" | tar -x -C "$tmp/after"
 for variant in before after; do
   dotnet run --file "$tmp/$variant/$study/Run.cs" -c Release -- "$variant" "$tmp/results"
 done
@@ -93,7 +93,7 @@ echo "$tmp/results"
 
 Append `smoke` after `"$tmp/results"` on both run lines for a single seed. The [driver](Cases.cs) checks the
 serial counts in both builds without testing elapsed time. To see the new check fail on the original loops,
-omit the line that copies `"$bins"`. The first stop then reports 11 extra column starts. Keeping only the
+omit the line that extracts `"$bins"`. The first stop then reports 11 extra column starts. Keeping only the
 column check instead reports two extra chunk starts on 8,192 rows.
 
 The four CSV files use the [original fields](README.md#repeat-the-measurements). Group by size, worker

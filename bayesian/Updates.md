@@ -2,14 +2,14 @@
 
 An update gives each draw of a fit a weight from the new data, so you need not fit again. It works when the new data
 agree with enough of the draws. Start from the `design` of the
-[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) and the `fit` from
+[Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) and the `fit` from
 [Predict means and simulate outcomes](Predictions.md#predict-means-and-simulate-outcomes). Suppose another observation
 arrives at x = 2 with a known zero offset and the same observation standard deviation. Encode it with the training
 schema.
 
 ```csharp
-var batch = new Axiotypic.Numerics.DataFrame();
-batch.Add(Axiotypic.Numerics.Series.Create([2d], name: "x"));
+var batch = new Axiotypic.DataFrames.DataFrame();
+batch.Add(Axiotypic.DataFrames.Series.Create([2d], name: "x"));
 var extraRows = design.Schema.Transform(batch);
 var extra = new RegressionSpec(extraRows, Response.Gaussian([5d]), Link.Identity, Offset.Fixed([0d]));
 var next = fit.BeginUpdate();

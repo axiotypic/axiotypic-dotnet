@@ -31,7 +31,7 @@ An arrow means the package on the left references the one on the right.
 
 ```mermaid
 flowchart LR
-    P["Plot"] --> N["Numerics"]
+    P["Plot"] --> N["Statistics, DataFrames and Numerics"]
     P --> B["Drawing.Text"]
     B --> T["Typography"]
     B --> D["Drawing"]
@@ -183,7 +183,7 @@ calculations. Neither implements the proposed libraries.
 | DEFLATE for PNG | Use the framework's `ZLibStream`. It calls the zlib inside the runtime and is available on every platform .NET supports. The browser probe compressed with it and needed no workload. |
 | Growable temporary buffers | Start with framework buffers. Compare [Collections' experimental ArrayBuilder](../collections/src/Axiotypic.Collections/README.md) for path and glyph scratch space. Copy the written prefix before disposal. Keep it internal and adopt only if the allocation benefit justifies the family dependency. |
 | Language, culture and content | Accept explicit language and direction. An app can pass [LanguageTag](../globalization/src/Axiotypic.Globalization/README.md) as text. Its 35-character limit and dependency on Values make it a poor mandatory type for a general shaper. Use [Localization](../localization/src/Axiotypic.Localization.Resources/README.md) upstream for translated strings. |
-| Data, statistics and units | Leave [Numerics](../numerics/src/Axiotypic.Numerics/README.md) series, `DataPoint<T>`, tensor reductions, measurement units and F# measures with the caller. The graphics libraries should accept plain coordinates and text without importing data-frame support. |
+| Data, statistics and units | Leave [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md) series, `DataPoint<T>`, tensor reductions, measurement units and F# measures with the caller. The graphics libraries should accept plain coordinates and text without importing data-frame support. |
 
 ### Managed package review
 

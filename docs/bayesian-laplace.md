@@ -63,10 +63,11 @@ The [Jacobian option](https://mc-stan.org/cmdstanr/reference/model-method-laplac
 For Axiotypic, include the adjustment throughout. C# and F# callers would build the same model as for NUTS and choose
 the inference method on the compiled model.
 
-1. Let `θ = T(u)` take unconstrained coordinates to declared values. Maximize
-   `ℓ(u) = log p(y, T(u)) + log |det T′(u)|`, including any custom log factors.
-   [`CompiledModel.Evaluate`](../bayesian/src/Axiotypic.Bayesian/CompiledModel.cs) already includes the adjustment once.
-   The identity contributes zero, the exponential contributes `u` and the inverse logit contributes `log(p(1 − p))`.
+1. Let `θ = T(u)` take unconstrained coordinates to declared values. Maximize `ℓ(u) = log p(y, T(u)) + log |det T′(u)|`,
+   including any custom log factors.
+   [`CompiledModel.Evaluate`](../bayesian/src/Axiotypic.Statistics.Bayesian/CompiledModel.cs) already includes the
+   adjustment once. The identity contributes zero, the exponential contributes `u` and the inverse logit contributes
+   `log(p(1 − p))`.
 2. At a local maximum `m`, the precision is `Q = −∇²ℓ(m)` and the covariance is `Q⁻¹`. Factor `Q = LLᵀ`. For each
    independent standard normal vector `z`, solve `Lᵀδ = z` and use `T(m + δ)`. This needs no explicit inverse.
 3. Evaluate derived quantities and predictions on each joint draw. Changing coordinates changes density heights.
@@ -89,7 +90,7 @@ without Monte Carlo noise. The call counts alone establish no speed advantage.
 
 ### A bounded probability
 
-Use the uniform prior in the [globe example](../bayesian/src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses).
+Use the uniform prior in the [globe example](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses).
 After `k` hits in `n` tosses, `p` has a Beta(a, b) posterior with `a = k + 1` and `b = n − k + 1`. On the log odds
 scale the Jacobian changes the log target to `a log p + b log(1 − p)` plus a constant. Its gradient is `a − (a + b)p`.
 The Gaussian has center `log(a/b)` and variance `1/a + 1/b`. Its center maps to `a/(a + b)`, here the exact mean.
@@ -138,15 +139,15 @@ The number of starts reaching each one does not estimate its posterior mass.
 These contracts were possible designs for an API that returns joint draws. None is planned. The trial works with arrays
 of unconstrained coordinates.
 
-- **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Bayesian/ParameterDraws.cs).
+- **Prediction.** Add `LaplaceDraws` as a kind of [`ParameterDraws`](../bayesian/src/Axiotypic.Statistics.Bayesian/ParameterDraws.cs).
   Reserve `Posterior` for NUTS. Preserve the kind through `Keep`. For `PredictExpected` and `Simulate`, expose it
   through `Predictions.Source`. The [evidence checks][reuse] currently test for `Posterior`. Extend them to reject
   an earlier approximation after adding evidence.
   Exclude updates and NUTS model comparison until their assumptions have been checked separately.
 - **Summaries.** Label estimates and predictive intervals "Laplace, local approximation" even for a single variable.
   Show the draw count and fit diagnostics. Give independent draws their own row order. The default `RowOrder.Steps`
-  triggers [chain diagnostics](../bayesian/src/Axiotypic.Bayesian/VariableDraws.cs). Make R-hat, chain ESS, energy and
-  divergences unavailable. Monte Carlo error here measures only precision under the fitted Gaussian.
+  triggers [chain diagnostics](../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs). Make R-hat, chain ESS,
+  energy and divergences unavailable. Monte Carlo error here measures only precision under the fitted Gaussian.
 - **Files.** The [posterior format](saved-files.md#the-fields-of-a-posterior) would need a new `laplace` kind. Save
   draws, transforms, coordinates, seed, mode and fit diagnostics without NUTS transitions. Preserve the label and
   apply the existing checks for reloaded draws. Both `Load<Posterior>` and older readers must reject this kind.

@@ -1,11 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Modeling.Plans;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Modeling.Plans;
 
-namespace Axiotypic.Modeling;
+namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>The plan and the two studies in <c>docs/statistical-replication.md</c>. Both sets of counts are made up.</summary>
 internal static class ReplicationStudy

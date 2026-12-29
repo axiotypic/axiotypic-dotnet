@@ -223,7 +223,7 @@ tmp=$(mktemp -d)
 for version in original probe; do
     mkdir -p "$tmp/$version"
     git archive da78a504 | tar -xf - -C "$tmp/$version"
-    cp "$study/ClusteringBenchmarks.cs" "$tmp/$version/$study/"
+    git archive e9f2a412 "$study/ClusteringBenchmarks.cs" | tar -xf - -C "$tmp/$version"
     head -n 3 "$study/Program.cs" > "$tmp/$version/$study/Program.cs"
     echo 'Axiotypic.Numerics.Benchmarks.ClusteringTrial.Run(args);' >> "$tmp/$version/$study/Program.cs"
 done
@@ -416,7 +416,7 @@ done
 echo 'Axiotypic.Numerics.Benchmarks.ClusteringComparison.Run(args[0]);' >> "$tmp/control/$study/Program.cs"
 cp "$lib"/HierarchicalClustering.cs "$lib"/Distances.Matrix.cs "$lib"/Distances.Lanes.cs "$tmp/revised/$lib/"
 cat "$lib"/PublicAPI.Shipped.txt "$lib"/PublicAPI.Unshipped.txt |
-    grep -F 'static Axiotypic.Numerics.HierarchicalClustering.' |
+    grep -F 'static Axiotypic.Statistics.HierarchicalClustering.' |
     grep -F 'System.Threading.CancellationToken cancellationToken)' >> "$tmp/revised/$lib/PublicAPI.Unshipped.txt"
 project="$tmp/revised/$lib/Axiotypic.Numerics.csproj"
 sed '/Include="Axiotypic.Numerics.Tests"/a\

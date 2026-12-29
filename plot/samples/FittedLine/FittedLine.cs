@@ -4,8 +4,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic;
-using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
+using Axiotypic.Statistics;
 
 int[] x = [0, 1, 10];
 double[] y = [10, -7, 22];

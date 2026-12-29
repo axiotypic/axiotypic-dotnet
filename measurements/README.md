@@ -1,6 +1,6 @@
 # Measurements
 
-The Measurements family defines variables, records observations and projects them into Numerics. All three
+The Measurements family defines variables, records observations and projects them into series and data frames. All three
 packages target .NET 11 and, like every Axiotypic package, share [one version](../docs/versioning.md).
 
 | Task | Package references |
@@ -10,13 +10,13 @@ packages target .NET 11 and, like every Axiotypic package, share [one version](.
 | Analyze an existing survey column or array | [Axiotypic.Measurements.Numerics](src/Axiotypic.Measurements.Numerics/README.md) |
 | Project recorded observations into series and frames | `Axiotypic.Observations` and `Axiotypic.Measurements.Numerics` |
 
-Both recording and analysis bring in the definitions package. Recording works without Numerics.
+Both recording and analysis bring in the definitions package. Recording works without DataFrames.
 Analyzing existing columns works without the recording package. The same .NET APIs serve C# and F#.
 
 ## Install
 
 [Add the Axiotypic feed](../docs/versioning.md#use-the-feed) on feedz.io to your NuGet configuration, alongside
-nuget.org. To record observations and project them into Numerics, run these commands from your project directory.
+nuget.org. To record observations and project them into data frames, run these commands from your project directory.
 
 ```shell
 dotnet package add Axiotypic.Observations
@@ -24,9 +24,9 @@ dotnet package add Axiotypic.Measurements.Numerics
 ```
 
 For definitions alone, run `dotnet package add Axiotypic.Measurements`. Keep every Axiotypic package you reference,
-including Values and Numerics, at the same version. For F# units of measure, add
+including Values, DataFrames, Statistics and Numerics, at the same version. For F# units of measure, add
 [Axiotypic.Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md) for quantity bindings and
-[Axiotypic.Numerics.FSharp](../numerics/src/Axiotypic.Numerics.FSharp/README.md) for measured reductions.
+[Axiotypic.Statistics.FSharp](../numerics/src/Axiotypic.Statistics.FSharp/README.md) for measured reductions.
 
 ## Upgrade from 0.3.0
 

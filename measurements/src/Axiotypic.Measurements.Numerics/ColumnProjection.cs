@@ -3,7 +3,7 @@
 
 using System.Collections;
 using Axiotypic.Collections.Generic;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 namespace Axiotypic.Measurements.Numerics;
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <!-- LibraryImport generates pointer code for the optional LightGBM comparison. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Explainability/Axiotypic.MachineLearning.Explainability.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
+  </ItemGroup>
+</Project>

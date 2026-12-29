@@ -1,20 +1,20 @@
 #!/usr/bin/env -S dotnet --
 #:property PublishAot=false
-#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
-#:project ../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:property AssemblyName=Axiotypic.Statistics.Bayesian.NutsComparison
+#:project ../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include ../benchmarks/NutsComparison/Targets.cs
 #:include ../benchmarks/NutsComparison/Counter.cs
-#:include ../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
+#:include ../test/Axiotypic.Statistics.Bayesian.Tests/PublishedRadon.cs
 #:include SamplingWarnings/*.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Warnings;
-using Axiotypic.Bayesian.WarningStudy;
 using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Warnings;
+using Axiotypic.Statistics.Bayesian.WarningStudy;
 
 const int Chains = 4;
 const int Draws = 1000;

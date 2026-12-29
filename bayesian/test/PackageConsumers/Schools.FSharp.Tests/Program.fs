@@ -9,11 +9,12 @@ open System.Collections.Generic
 open System.Globalization
 open System.IO
 open System.Reflection
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
-open Axiotypic.Modeling.Formulas
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Formulas
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open SchoolMethods
 open SchoolModel
 

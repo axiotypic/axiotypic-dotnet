@@ -1,0 +1,255 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using Axiotypic.Content;
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics.RandomNumbers;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+public sealed class SummaryTableTests
+{
+    [Fact]
+    public void WeightsDetermineMomentsAndBothIntervals()
+    {
+        // The positive draws have the same masses as the four values 0, 0, 2, 4.
+        var variable = new VariableDraws(1, 4, "x", 1, null, null, derived: false);
+        variable.MarkExcluded(0, 0);
+        variable.Store(0, 1, [4], ParameterTransform.Identity);
+        variable.Store(0, 2, [0], ParameterTransform.Identity);
+        variable.Store(0, 3, [2], ParameterTransform.Identity);
+        var weighted = variable.WithEstimation([0, 0.25, 0.5, 0.25], RowOrder.Steps);
+
+        var token = TestContext.Current.CancellationToken;
+        var central = weighted.Summaries(0.5, token);
+        var row = Assert.Single(central);
+        Assert.Equal(1.5, row.Mean);
+        Assert.Equal(Math.Sqrt(2.75), row.StandardDeviation, 14);
+        Assert.Equal((0.0, 2.0), (row.Lower, row.Upper));
+        Assert.True(double.IsNaN(row.RankNormalizedRHat));
+        Assert.True(double.IsNaN(row.BulkEffectiveSampleSize));
+        Assert.True(double.IsNaN(row.TailEffectiveSampleSize));
+        Assert.Contains("- means unavailable", central.ToString(), StringComparison.Ordinal);
+        var columns = central.ToString().Split('\n')[4].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["-", "-", "-"], columns[^3..]);
+
+        var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest), token);
+        Assert.Equal(row with { Upper = 0 }, Assert.Single(shortest));
+        Assert.StartsWith("50% shortest interval", shortest.ToString(), StringComparison.Ordinal);
+        Assert.Contains("lower  upper", shortest.ToString(), StringComparison.Ordinal);
+        Assert.Equal(row, Assert.Single(weighted.Summaries(0.5, token)));
+    }
+
+    [Fact]
+    public void SelectionKeepsOrderAndRepetitionsAcrossFits()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("site", ["A", "B"]));
+        var first = model.SamplePrior(24, 1, TestContext.Current.CancellationToken);
+        var second = model.SamplePrior(9, 2, TestContext.Current.CancellationToken);
+        var quantities = new[] { first.Quantities[1], second.Quantities[0], first.Quantities[1] };
+        var table = quantities.Summary(new SummaryOptions(0.8));
+        Assert.Equal(quantities.Select(q => q.Variable.Summary(q.Element, 0.8)), table);
+        Assert.Equal(0.8, table.Options.Level);
+        Assert.Equal(SummaryInterval.Central, table.Options.Interval);
+        Assert.Contains("80% central interval", table.ToString(), StringComparison.Ordinal);
+        var empty = Array.Empty<ElementDraws>().Summary();
+        Assert.Empty(empty);
+        Assert.Equal(0, empty.ToDataFrame().RowCount);
+        Assert.StartsWith("90% central interval", empty.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(12345.67, 1000, "1.2E+04")]
+    [InlineData(0.000000123456, 0.000000001, "1.23E-07")]
+    [InlineData(1.25, 0, "1.25")]
+    [InlineData(-1.25, double.NaN, "-1.25")]
+    public void TheMeanStaysReadableAtDifferentScales(double mean, double error, string expected)
+    {
+        var row = new ElementSummary("x", mean, error, mean, mean, 1, double.NaN);
+        var table = new SummaryTable([row], new SummaryOptions(Math.BitDecrement(1)));
+        var lines = table.ToString().Split('\n');
+        Assert.DoesNotContain("100% central interval", lines[0], StringComparison.Ordinal);
+        Assert.Equal(expected, lines[4].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+    }
+
+    [Fact]
+    public void AFrameIsAnIndependentCopyOfAllTheUnroundedNumbers()
+    {
+        var row = new ElementSummary("x", Math.PI, 1.2, -9, 10, 40.2, 1.01)
+        {
+            RankNormalizedRHat = 1.001,
+            BulkEffectiveSampleSize = 34.5,
+        };
+        var table = new SummaryTable([row], new SummaryOptions());
+        var frame = table.ToDataFrame();
+        Assert.Equal(["name", "mean", "standardDeviation", "lower", "upper", "monteCarloStandardError",
+            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat"],
+            frame.Select(column => column.Name));
+        Assert.Equal("x", ((Series<string>)frame[0])[0]);
+        Assert.Equal([Math.PI, 1.2, -9, 10, 1.2 / Math.Sqrt(40.2), 40.2, 1.01, 34.5, double.NaN, 1.001],
+            frame.Skip(1).Cast<Series<double>>().Select(column => column[0]));
+        ((Series<double>)frame["mean"]!)[0] = 0;
+        Assert.Equal(Math.PI, table[0].Mean);
+    }
+
+    [Fact]
+    public void TheErrorSetsThePrecisionOfTheMeanInEveryCulture()
+    {
+        var first = new ElementSummary("a", -4.4321, 3, -10, 1, 3600, 1);
+        var second = first with { Name = "b\nc", StandardDeviation = 0.3 };
+        var table = new SummaryTable([first, second], new SummaryOptions());
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            var invariant = table.ToString();
+            CultureInfo.CurrentCulture = new CultureInfo("")
+            {
+                NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = ",", NegativeSign = "minus " },
+            };
+            Assert.Equal(invariant, table.ToString());
+            var lines = invariant.Split('\n');
+            // The rows come after a title, a blank line, the headings and a line. The note on dashes and a line end follow them.
+            Assert.Equal(9, lines.Length);
+            Assert.Empty(lines[^1]);
+            Assert.StartsWith("90% central interval", lines[0], StringComparison.Ordinal);
+            Assert.Contains("5%", lines[2], StringComparison.Ordinal);
+            Assert.Contains("95%", lines[2], StringComparison.Ordinal);
+            Assert.Equal("-4.43", lines[4].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+            Assert.Equal("-4.432", lines[5].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+            Assert.StartsWith(@"b\nc", lines[5], StringComparison.Ordinal);
+            Assert.Equal(lines[2].Length, lines[4].Length);
+            Assert.Equal(lines[4].Length, lines[5].Length);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    [Fact]
+    public void TheContentHoldsEveryNumberWhateverTheLimitsSay()
+    {
+        var first = new ElementSummary("mu", -1234.5678, 3.14159, -1240.123, 1.5E-07, 3600, 1)
+        {
+            BulkEffectiveSampleSize = 3500.4,
+            TailEffectiveSampleSize = 2999.6,
+            RankNormalizedRHat = 1.00149,
+        };
+        var second = new ElementSummary("-", 0.25, 1, 0, 1, double.NaN, double.NaN);
+        var table = new SummaryTable([first, second], new SummaryOptions(0.95));
+
+        // The mean stops at the first digit of its error, and the lower limit at a tenth of the deviation.
+        string[][] expected =
+        [
+            ["mu", "-1234.57", "3.142", "-1240.1", "1.5E-07", "0.052", "3500", "3000", "1.001"],
+            ["-", "0.25", "1", "0", "1", "-", "-", "-", "-"],
+        ];
+        foreach (var options in new[] { ContentOptions.Default, new() { MaxDigits = 1, MaxRows = 1 }, new() { MaxDigits = null } })
+        {
+            var block = Block(options);
+            Assert.Equal("95% central interval", block.Title!.ToString());
+            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rhat"],
+                block.Columns.Select(column => column.Text.ToString()));
+            Assert.Equal(expected, block.Rows.Select(row => row.Select(cell => cell.ToString()).ToArray()));
+            Assert.Equal("- means unavailable.", Assert.Single(block.Notes).ToString());
+            Assert.Null(block.RoundedDigits);
+            Assert.Null(block.Omitted);
+            Assert.Equal(CellAlignment.Start, block.Columns[0].Alignment);
+            Assert.All(block.Columns.Skip(1), column => Assert.Equal(CellAlignment.End, column.Alignment));
+        }
+
+        var german = Block(new() { FormatProvider = CultureInfo.GetCultureInfo("de-DE") });
+        Assert.Equal("-1234,57", german.Rows[0][1].ToString());
+        Assert.Equal("2,5%", german.Columns[3].Text.ToString());
+        // A name that is a dash needs no note.
+        Assert.Empty(Assert.IsType<TableBlock>(Assert.Single(new SummaryTable([first with { Name = "-" }], new SummaryOptions())
+            .ToContent(ContentOptions.Default).Blocks)).Notes);
+        Assert.Throws<ArgumentNullException>("options", () => table.ToContent(null!));
+
+        // A table is also a list, so check that a writer finds its content.
+        TableBlock Block(ContentOptions options) => Assert.IsType<TableBlock>(Assert.Single(options.GetContent(table).Blocks));
+    }
+
+    [Fact]
+    public void AProviderWithoutNumbersDoesNotBringInTheCultureOfTheMachine()
+    {
+        var table = new SummaryTable([new ElementSummary("x", 0.25, 1.5, 0, 1, double.NaN, 1)], new SummaryOptions());
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            Assert.Equal(table.ToString(), TextContentWriter.Render(table, new() { FormatProvider = DateTimeFormatInfo.InvariantInfo }));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    // All rows share one set of buffers of about 200 KB. Buffers of its own would take each row 270 KB.
+    [Theory]
+    [InlineData(SummaryInterval.Central)]
+    [InlineData(SummaryInterval.Shortest)]
+    public void TheRowsOfATableShareTheirBuffersButNotTheirValues(SummaryInterval interval)
+    {
+        const int rows = 40;
+        var random = new Philox(17);
+        var variable = new VariableDraws(4, 1000, "x", rows, null, null, derived: false);
+        var values = new double[rows];
+        for (var i = 0; i < 4000; i++)
+        {
+            foreach (ref var value in values.AsSpan())
+            {
+                value = random.NextDouble();
+            }
+
+            // The undefined diagnostics of a constant must leave no trace in the next row.
+            values[3] = 1;
+            variable.Store(i / 1000, i % 1000, values, ParameterTransform.Identity);
+        }
+
+        var options = new SummaryOptions(0.9, interval);
+        var token = TestContext.Current.CancellationToken;
+        var table = variable.Summaries(options, token);
+        for (var i = 0; i < rows; i++)
+        {
+            var alone = variable.Summary(i, options.Level, variable.CreateRankWorkspace(), interval);
+            Assert.Equal(alone, table[i]);
+        }
+
+        Assert.InRange(AllocationCounter.Allocated(() => variable.Summaries(options, token)), 0, 1_000_000);
+    }
+
+    // Four digits would print both limits of the first row as 8849, and leave its mean outside them.
+    [Theory]
+    [InlineData(8848.86, 0.21, 8848.5145, 8849.2054, "8848.51", "8849.21")]
+    [InlineData(-8848.86, 0.21, -8849.2054, -8848.5145, "-8849.21", "-8848.51")]
+    [InlineData(101325.4, 0.9, 101323.92, 101326.88, "101323.92", "101326.88")]
+    [InlineData(101325.4, 1.2, 101323.42, 101327.38, "101323.4", "101327.4")]
+    [InlineData(2.5, 1.3, 0.36172, 4.63828, "0.3617", "4.638")]
+    [InlineData(52345, 1200, 50371.2, 54318.8, "5.037E+04", "5.432E+04")]
+    [InlineData(5, 0, 5, 5, "5", "5")]
+    public void TheDeviationSetsThePrecisionOfTheLimits(double mean, double deviation, double lower, double upper,
+        string first, string second)
+    {
+        var table = new SummaryTable([new ElementSummary("x", mean, deviation, lower, upper, 1000, 1)], new SummaryOptions());
+        var cells = table.ToString().Split('\n')[4].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal([first, second], cells[3..5]);
+    }
+
+    [Fact]
+    public void InvalidIntervalsAndMissingQuantitiesAreRefusedEvenForEmptySelections()
+    {
+        foreach (var level in new[] { 0, 1, -0.1, double.NaN, double.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("level", () => Array.Empty<ElementDraws>().Summary(level));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("interval", () => new SummaryOptions(interval: (SummaryInterval)42));
+        Assert.Throws<ArgumentNullException>("options", () => Array.Empty<ElementDraws>().Summary(null!));
+        Assert.Throws<ArgumentNullException>("quantities", () => SummaryExtensions.Summary(null!));
+        Assert.Throws<ArgumentException>("quantities", () => new ElementDraws[] { null! }.Summary());
+    }
+}

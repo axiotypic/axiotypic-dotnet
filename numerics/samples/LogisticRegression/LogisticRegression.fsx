@@ -7,10 +7,11 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // At each age, each group makes ten attempts. Does the effect of age differ by group?
 let age = Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age")

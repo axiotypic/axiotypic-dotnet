@@ -9,7 +9,7 @@
 open System
 open System.Globalization
 open System.Numerics.Tensors
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
 
 // Every expected value is at most 5.5, so this absolute tolerance allows for rounding only.
 let tolerance = 1e-12
