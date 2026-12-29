@@ -12,12 +12,11 @@ public sealed class TrainingCategories
 {
     // What a lookup gives for a category that the training rows did not have. It differs from every bin and from Missing.
     internal const int New = 255;
-    private const int TableLimit = 65_536;
     private readonly int[] _codes;
     private readonly byte[] _bins;
     private readonly byte[]? _table;
 
-    private TrainingCategories(int column, int[] codes, byte[] bins)
+    private TrainingCategories(int column, int[] codes, byte[] bins, int tableLimit)
     {
         Column = column;
         _codes = codes;
@@ -25,7 +24,7 @@ public sealed class TrainingCategories
         Codes = ImmutableCollectionsMarshal.AsImmutableArray(codes);
         PooledCodes = ImmutableCollectionsMarshal.AsImmutableArray(
             codes.Where((_, i) => bins[i] == BinnedColumn.Missing).ToArray());
-        if (codes.Length > 0 && codes[^1] < TableLimit)
+        if (codes.Length > 0 && codes[^1] < tableLimit)
         {
             _table = new byte[codes[^1] + 1];
             Array.Fill(_table, (byte)New);
@@ -62,7 +61,7 @@ public sealed class TrainingCategories
             return code < table.Length ? table[code] : New;
         }
 
-        var index = Array.BinarySearch(_codes, code);
+        var index = _codes.Length <= 16 ? _codes.AsSpan().IndexOf(code) : Array.BinarySearch(_codes, code);
         return index >= 0 ? _bins[index] : New;
     }
 
@@ -70,7 +69,10 @@ public sealed class TrainingCategories
     // caller can supply a column of integers. Without weights every row counts once.
     internal static TrainingCategories Learn(int column, ReadOnlySpan<int> rows, ReadOnlySpan<double> weights)
     {
-        var codes = FindDistinct(rows);
+        // For sparse codes, sorting a short column costs less than clearing and scanning a large table.
+        // Allow up to two doubles per row for each byte table and cap the retained table at 64 KiB.
+        var tableLimit = (int)Math.Min(65_536, 16L * rows.Length);
+        var codes = FindDistinct(rows, tableLimit);
         var bins = new byte[codes.Length];
         if (codes.Length <= BinnedColumn.Missing)
         {
@@ -79,7 +81,7 @@ public sealed class TrainingCategories
                 bins[i] = (byte)i;
             }
 
-            return new TrainingCategories(column, codes, bins);
+            return new TrainingCategories(column, codes, bins, tableLimit);
         }
 
         // Break a tie by the first row and not by the code, because a code is only a name.
@@ -125,11 +127,11 @@ public sealed class TrainingCategories
             bins[index] = bin++;
         }
 
-        return new TrainingCategories(column, codes, bins);
+        return new TrainingCategories(column, codes, bins, tableLimit);
     }
 
     // Avoid a hash table, because it is easy to choose numbers that share a hash code.
-    private static int[] FindDistinct(ReadOnlySpan<int> rows)
+    private static int[] FindDistinct(ReadOnlySpan<int> rows, int tableLimit)
     {
         var largest = -1;
         foreach (var code in rows)
@@ -137,7 +139,7 @@ public sealed class TrainingCategories
             largest = Math.Max(largest, code);
         }
 
-        if (largest < Math.Max(TableLimit, rows.Length))
+        if (largest < Math.Max(tableLimit, rows.Length))
         {
             var seen = new bool[largest + 1];
             foreach (var code in rows)

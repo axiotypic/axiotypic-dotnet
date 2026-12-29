@@ -417,6 +417,18 @@ public sealed class CategorySplitTests
     }
 
     [Fact]
+    public void LearningAShortColumnUsesSpaceInProportionToItsRows()
+    {
+        int[] codes = [0, 65_535, -1, 0, 17, 17, 65_535, -1];
+        var learned = TrainingCategories.Learn(0, codes, []);
+        Assert.Equal([0, 17, 65_535], learned.Codes);
+        Assert.Equal((0, 1, 2, TrainingCategories.New),
+            (learned.GetBin(0), learned.GetBin(17), learned.GetBin(65_535), learned.GetBin(1)));
+        // Neither the temporary flags nor the model should allocate one byte per possible code.
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096);
+    }
+
+    [Fact]
     public void CategoryWeightsCanAddToMoreThanTheLargestDouble()
     {
         // The first 254 categories have two rows each. The last has three and must displace the last tie.
