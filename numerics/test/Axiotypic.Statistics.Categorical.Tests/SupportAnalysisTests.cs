@@ -548,6 +548,7 @@ public sealed class SupportAnalysisTests
         Assert.Equal(0, found.Pivots);
         // A repeat costs a few small objects, however many cells there are. One more proof entry per cell would cost far more.
         Assert.InRange(Bytes(1024) - Bytes(1), 0, 1023 * 160);
+        Assert.Equal(Estimate(1), Estimate(1024));
 
         // An axis with one level does not divide a total, so each of these margins has only the grand total.
         TableAxis[] single = [.. Enumerable.Range(0, 512).Select(i => TableAxis.Create<int>($"z{i}", [0]))];
@@ -559,6 +560,8 @@ public sealed class SupportAnalysisTests
         var all = AllocationCounter.Allocated(() => SupportAnalysis.FindFromMargins(single, totals));
         Assert.InRange(all / (double)half, 1, 2.5);
 
+        long? Estimate(int copies) => Assert.IsType<SupportResult.Indeterminate>(SupportAnalysis.FindFromMargins(
+            axes, Repeat(copies), null, Options with { MaxWorkspaceBytes = 1 }, Token)).Requested;
         CountTable[] Repeat(int copies) => [.. Enumerable.Repeat(margin, copies)];
         long Bytes(int copies)
         {
@@ -591,10 +594,16 @@ public sealed class SupportAnalysisTests
             Assert.Equal(totals, result.Contradiction.Select(item => item.Total).Where(total => total != 0).Order());
         }
 
+        // Each total counts three cells here. The first one is lower in the second margin, which any one of its cells allows.
+        CountTable[] conflict = [CountTable.Create([axes[0]], [3, 3]), CountTable.Create([axes[0]], [2, 4])];
+        var infeasible = Assert.IsType<SupportResult.Infeasible>(SupportAnalysis.FindFromMargins(axes, conflict));
+        SupportProof.Check(infeasible, axes, [.. Enumerable.Range(0, 6)], conflict);
+        Assert.Equal([2L, 3L], infeasible.Contradiction.Select(item => item.Total).Order());
+
         // The margins agree about every possible cell. The second also has observations in an impossible one.
-        CountTable[] conflict = [CountTable.Create([axes[0]], [5, 0]), CountTable.Create([axes[0]], [5, 1])];
+        conflict = [CountTable.Create([axes[0]], [5, 0]), CountTable.Create([axes[0]], [5, 1])];
         var mask = CellMask.Create([true, true, true, false, false, false]);
-        var infeasible = Assert.IsType<SupportResult.Infeasible>(
+        infeasible = Assert.IsType<SupportResult.Infeasible>(
             SupportAnalysis.FindFromMargins(axes, conflict, mask, Options, Token));
         SupportProof.Check(infeasible, axes, [0, 1, 2], conflict);
         Assert.Equal(1, Assert.Single(infeasible.Contradiction).Total);
