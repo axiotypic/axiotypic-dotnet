@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.MachineLearning.Explainability;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
@@ -15,10 +16,10 @@ public sealed class FormulaShapResult : IContentSource
     private readonly double[] _predictions;
     private readonly double[] _values;
 
-    internal FormulaShapResult(FormulaShapOutput output, string[] names, double[] baseValues,
+    internal FormulaShapResult(PredictionScale scale, string[] names, double[] baseValues,
         double[] predictions, double[] values, int referenceCount, long evaluationCount, long batchCount)
     {
-        Output = output;
+        Scale = scale;
         _names = names;
         _baseValues = baseValues;
         _predictions = predictions;
@@ -29,7 +30,7 @@ public sealed class FormulaShapResult : IContentSource
     }
 
     /// <summary>The scale of the base values, predictions and contributions.</summary>
-    public FormulaShapOutput Output { get; }
+    public PredictionScale Scale { get; }
 
     /// <summary>The method used for every query.</summary>
     public ShapMethod Method { get; } = ShapMethod.Exact;
@@ -89,7 +90,7 @@ public sealed class FormulaShapResult : IContentSource
 
         return RichContent.Create(new TableBlock(table)
         {
-            Notes = [Description(options, Method, Output, _predictions.Length, ReferenceCount), baseline],
+            Notes = [Description(options, Method, Scale, _predictions.Length, ReferenceCount), baseline],
             RoundedDigits = digits,
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
@@ -98,9 +99,9 @@ public sealed class FormulaShapResult : IContentSource
     /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 
-    internal static RichText Description(ContentOptions options, ShapMethod method, FormulaShapOutput output,
+    internal static RichText Description(ContentOptions options, ShapMethod method, PredictionScale scale,
         int queries, int reference) =>
-        options.Text($"{method} SHAP on the {output} scale for {queries} query {(queries == 1 ? "row" : "rows")} and {reference} reference {(reference == 1 ? "row" : "rows")}.");
+        options.Text($"{method} SHAP on the {scale} scale for {queries} query {(queries == 1 ? "row" : "rows")} and {reference} reference {(reference == 1 ? "row" : "rows")}.");
 
     internal static double MeanAbsolute(ReadOnlySpan<double> values, int input, int inputs)
     {

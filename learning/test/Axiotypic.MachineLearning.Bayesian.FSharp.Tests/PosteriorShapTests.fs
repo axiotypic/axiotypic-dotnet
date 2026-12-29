@@ -7,7 +7,6 @@ open System
 open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -30,7 +29,7 @@ let AgeAndGroupExplainTheProbabilityAtEachJointDraw () =
     let query = DataFrame()
     query.Add(Series.Create([| "B" |], name = "group"))
     query.Add(Series.Create([| 12. |], name = "age"))
-    let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability)
+    let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
     Assert.Contains("95% credible interval", result.ToString(), StringComparison.Ordinal)
     Assert.Equal(TextContentWriter.Render(result), result.ToString())
     Assert.Equal("age", result.InputNames[0])

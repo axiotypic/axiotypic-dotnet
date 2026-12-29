@@ -5,7 +5,7 @@ using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>What <see cref="WaldLogit"/> did with one study.</summary>
+/// <summary>The outcome of a planned logistic regression and the fit, if the method ran to completion.</summary>
 public sealed class WaldLogitResult
 {
     internal WaldLogitResult(MethodOutcome outcome, RecordedFit<BinomialFit>? fit) => (Outcome, Fit) = (outcome, fit);

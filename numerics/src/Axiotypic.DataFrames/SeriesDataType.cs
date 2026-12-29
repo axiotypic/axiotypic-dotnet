@@ -133,4 +133,10 @@ public enum SeriesDataType : byte
     /// <summary>NA-aware decimal number (<see cref="NaValue{T}"/> over <see cref="decimal"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.NaDecimal)]
     NaDecimal,
+    /// <summary>A calendar date without a time or time zone (<see cref="System.DateOnly"/>).</summary>
+    [JsonStringEnumMemberName(SeriesDataTypeLabel.DateOnly)]
+    DateOnly,
+    /// <summary>A calendar date or NA (<see cref="NaValue{T}"/> over <see cref="System.DateOnly"/>).</summary>
+    [JsonStringEnumMemberName(SeriesDataTypeLabel.NaDateOnly)]
+    NaDateOnly,
 }

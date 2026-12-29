@@ -11,6 +11,12 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Upper-tail parametric bootstrap of a nested F or likelihood-ratio statistic for fixed or mixed models.</summary>
+/// <remarks>
+/// The smaller model represents the null hypothesis that the extra terms are unnecessary. Simulate new
+/// responses under that model and fit both models to each simulated data set. The fraction of simulated
+/// improvements as large as the observed one estimates how surprising that improvement is under the null.
+/// Check <see cref="Failed"/> before interpreting <see cref="PValue"/>.
+/// </remarks>
 public sealed partial class ParametricBootstrapTest : IContentSource
 {
     /// <summary>Shows the test statistic, repeat counts and p-value or its bounds if any repeat failed.</summary>
@@ -59,10 +65,15 @@ public sealed partial class ParametricBootstrapTest : IContentSource
     public IReadOnlyList<ParametricBootstrapReplicate> Replicates { get; }
     /// <summary>Gets the number of failed simulations, refits or comparisons.</summary>
     public int Failed { get; }
-    /// <summary>Gets the number of successful statistics at least as large as the observed statistic.</summary>
+    /// <summary>Counts successful simulations with a statistic at least as large as the observed one, including numerical ties.</summary>
     public int Extreme { get; }
     /// <summary>Gets the plus-one Monte Carlo p-value, or NaN if any replicate failed.</summary>
     /// <remarks>
+    /// <para>
+    /// For B simulations and E extreme statistics, the estimate is <c>(E + 1) / (B + 1)</c>. Including
+    /// the observed result prevents a reported probability of zero when none of the simulations is as extreme.
+    /// If simulations fail, the two bounds describe how their unknown outcomes could affect this calculation.
+    /// </para>
     /// This is equation 18 of <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.
     /// </remarks>
     public double PValue => Failed == 0 ? LowerBound : double.NaN;
@@ -85,6 +96,32 @@ public sealed partial class ParametricBootstrapTest : IContentSource
     /// <exception cref="OperationCanceledException">
     /// The caller canceled the run. The method waits for active refits to stop before it throws.
     /// </exception>
+    /// <param name="reduced">Smaller fitted model, obtained by removing terms from the larger specification.</param>
+    /// <param name="full">Larger fitted model with the same training observations and offsets.</param>
+    /// <param name="replicates">Positive number of new responses to simulate.</param>
+    /// <param name="seed">Seed for reproducing the simulated responses.</param>
+    /// <param name="maxDegreeOfParallelism">Worker limit, or −1 for the default.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <exception cref="ArgumentException">The fits are incompatible or the reduction is not strict.</exception>
+    /// <exception cref="InvalidOperationException">Training rows are unavailable or the observed comparison
+    /// or simulation scale is unusable.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var x = Series.Create([0d, 1, 2, 3, 4], name: "x");
+    /// var y = Series.Create([1d, 3, 2, 6, 8], name: "y");
+    /// var spec = Gaussian(y).On(Intercept + x);
+    /// var large = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+    /// var reduced = spec.Without(large.Schema.Term("x"));
+    /// var small = GeneralizedLinearModel.FitGaussian(reduced).GetFitOrThrow();
+    /// var test = ParametricBootstrapTest.Compare(small, large, replicates: 999, seed: 17);
+    /// double p = test.PValue; // (test.Extreme + 1) / 1000.0 if every simulation succeeds
+    /// </code>
+    /// </example>
     // The other overload compares mixed-model fits. No fit is of both types, so a call can match only one of them.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     public static ParametricBootstrapTest Compare(RegressionFit reduced, RegressionFit full, int replicates,

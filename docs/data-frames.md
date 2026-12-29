@@ -237,6 +237,10 @@ CSV uses UTF-8, double quotes and ISO dates. Set the delimiter, numeric culture 
 and can read ahead. Rewind or reopen the input before importing. Skip this step for a one-use stream.
 Only the supplied schema determines the types in the frame.
 
+For a visit date, declare [`DateOnly` or `NaValue<DateOnly>`](../numerics/src/Axiotypic.DataFrames/README.md#plain-dates).
+Import reads a `DateOnly` directly. To use a `DateTime`, choose how to discard the time. Write dates as
+`yyyy-MM-dd` in CSV and JSON. Declare a missing token for CSV. JSON uses `null` for a missing date.
+
 Use [tagged frame JSON](../numerics/src/Axiotypic.DataFrames/README.md#json) for supported types, categories and
 value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.
 Reject a request for an exact round trip if the format cannot preserve the input. A JSON array of row objects
@@ -368,7 +372,7 @@ merges incompatible labeled keys without a new definition. Numeric storage alone
 
 ## Fit a recipe on training rows
 
-The draft [MachineLearning.Modeling adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
+The [MachineLearning.Modeling package](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
 supports [separate transformations for different columns][compose]. It uses [MachineLearning's fitted transforms][learn]
 and [Modeling's design schema][model]. Open `Axiotypic.MachineLearning.Modeling` and use the column references above.
 Only `Fit` reads training values. The resulting encoder can transform other rows without changing what it learned.
@@ -501,7 +505,7 @@ sorting, look up the fold number by identifier for each row in the new order and
 
 ### Save and reuse a fitted rule
 
-The draft adapter can save the fit on all five visits. The program that makes predictions needs just the
+The package can save the fit on all five visits. The program that makes predictions needs just the
 [prediction file](saved-files.md#the-fields-of-a-frame-predictor) and the new `hours` and `site` columns.
 It can read them in either order. The saved encoder trims site names and uses the original training mean,
 population scale and category keys.

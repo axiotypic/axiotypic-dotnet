@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>The outcome of one refit in a bootstrap.</summary>
+/// <summary>The outcome of a recorded fit or a bootstrap refit.</summary>
 public enum FitStatus
 {
     /// <summary>All coefficients have unique estimates. Residual degrees of freedom may be zero.</summary>

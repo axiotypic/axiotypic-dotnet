@@ -31,8 +31,9 @@ internal enum CrossRefinement : byte
 /// </para>
 /// <para>
 /// Create a kernel with <see cref="Kernels"/>. Use <see cref="Symmetric"/> for one set of rows,
-/// <see cref="Cross"/> for two sets, or <see cref="Diagonal"/> for variances alone. For a single real
-/// input you can also use <see cref="StationaryCovariance"/>, which supports Matérn kernels.
+/// <see cref="Cross"/> for two sets, or <see cref="Diagonal"/> for variances alone.
+/// <see cref="OnColumns(ReadOnlySpan{int})"/> applies a kernel to some of the features. For a single real
+/// input you can also use <see cref="StationaryCovariance"/>, which supports Matérn 3/2 and 5/2 kernels.
 /// </para>
 /// <para>
 /// Supply a two-dimensional tensor with at least one feature column and finite values. Zero rows are allowed.
@@ -67,6 +68,25 @@ public abstract class Kernel
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
+    /// <summary>Multiplies two kernels, so that two rows are similar only if both kernels say so.</summary>
+    /// <param name="left">The first kernel.</param>
+    /// <param name="right">The second kernel, applied to the same features.</param>
+    /// <returns>The product of the two kernels, as given by <see cref="Kernels.Product"/>.</returns>
+    /// <exception cref="ArgumentNullException">A kernel is null.</exception>
+    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    public static Kernel operator *(Kernel left, Kernel right) => Kernels.Product(left, right);
+
+    /// <summary>Gets the names of the features, in the column order that every matrix must follow. Empty if the kernel
+    /// uses no names.</summary>
+    /// <remarks>
+    /// The names come from <see cref="OnColumns(ReadOnlySpan{string}, ReadOnlySpan{string})"/>. The matrix must have
+    /// exactly this many columns. It carries no names itself, so the library cannot check their order.
+    /// </remarks>
+    public virtual IReadOnlyList<string> FeatureNames => [];
+
+    // The number of columns that a matrix must have at least.
+    internal virtual int LeastColumns => 1;
+
     /// <summary>
     /// Returns the coefficients when the kernel has the form
     /// linearVariance × dot(x, y) + constantVariance.
@@ -85,7 +105,10 @@ public abstract class Kernel
         return false;
     }
 
-    // No covariance is larger than this.
+    // Whether two rows can have a negative covariance.
+    internal virtual bool CanBeNegative => false;
+
+    // No covariance is larger than this in magnitude.
     internal virtual double Maximum => double.PositiveInfinity;
 
     // The part of a covariance that a negative term can cancel, and a bound on it for every pair of rows.
@@ -101,8 +124,8 @@ public abstract class Kernel
         return false;
     }
 
-    // Whether a negative term leaves less than half of the positive ones, given their sum in units of 2^-512. The
-    // rounding error of the positive terms can then be a much greater part of the sum.
+    // Whether a negative term leaves less than half of the terms that are not affine, given the covariance in units of
+    // 2^-512. The rounding error of those terms can then be a much greater part of the sum.
     internal virtual bool Cancels(ReadOnlySpan<double> x, ReadOnlySpan<double> y, double scaledCovariance) => false;
 
     /// <summary>Adds another kernel on the same features.</summary>
@@ -114,6 +137,126 @@ public abstract class Kernel
     {
         ArgumentNullException.ThrowIfNull(other);
         return Kernels.Sum(this, other);
+    }
+
+    /// <summary>Multiplies this kernel by another one on the same features.</summary>
+    /// <param name="other">The kernel to multiply by.</param>
+    /// <returns>A new kernel that multiplies the two covariances for each pair of rows.
+    /// See <see cref="Kernels.Product"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
+    /// <exception cref="ArgumentException">The kernels name their features differently.</exception>
+    public Kernel Multiply(Kernel other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Kernels.Product(this, other);
+    }
+
+    /// <summary>Applies this kernel to some of the feature columns only.</summary>
+    /// <param name="columns">Positions of the columns, counted from zero, in the order that this kernel sees
+    /// them.</param>
+    /// <returns>A new kernel that ignores the other columns.</returns>
+    /// <remarks>
+    /// Two rows that agree in these columns have the covariance of equal rows, whatever the other columns hold. Every
+    /// matrix must still have all its columns, and all of them must be finite.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A position is negative.</exception>
+    /// <exception cref="ArgumentException">There is no column, a column appears twice, or this kernel needs another
+    /// number of columns.</exception>
+    public Kernel OnColumns(ReadOnlySpan<int> columns)
+    {
+        foreach (var column in columns)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(column, nameof(columns));
+        }
+
+        CheckDistinct(columns.ToArray(), nameof(columns));
+        CheckCount(columns.Length);
+        return new ColumnsKernel(this, columns.ToArray(), []);
+    }
+
+    /// <summary>Applies this kernel to the named features only.</summary>
+    /// <param name="columns">Names of the features to use, in the order that this kernel sees them.</param>
+    /// <param name="featureNames">Names of all the columns of a feature matrix, in order.</param>
+    /// <returns>A new kernel that ignores the other columns and gives all the names in
+    /// <see cref="FeatureNames"/>.</returns>
+    /// <remarks>
+    /// The comparison of names is exact, including case. Kernels that you add or multiply must have the same
+    /// <paramref name="featureNames"/> in the same order.
+    /// </remarks>
+    /// <exception cref="ArgumentException">There is no column, a name is null, unknown or appears twice, or this kernel
+    /// needs other columns.</exception>
+    public Kernel OnColumns(ReadOnlySpan<string> columns, ReadOnlySpan<string> featureNames)
+    {
+        var names = featureNames.ToArray();
+        CheckDistinct(names, nameof(featureNames));
+        CheckDistinct(columns.ToArray(), nameof(columns));
+        var positions = new int[columns.Length];
+        for (var k = 0; k < positions.Length; k++)
+        {
+            positions[k] = Array.IndexOf(names, columns[k]);
+            if (positions[k] < 0)
+            {
+                throw new ArgumentException(
+                    $"There is no feature '{columns[k]}'. The features are {string.Join(", ", names)}.", nameof(columns));
+            }
+        }
+
+        CheckCount(columns.Length);
+        if (FeatureNames.Count != 0 && !FeatureNames.SequenceEqual(columns.ToArray()))
+        {
+            throw new ArgumentException(
+                $"The kernel expects the features {string.Join(", ", FeatureNames)}, in that order.", nameof(columns));
+        }
+
+        return new ColumnsKernel(this, positions, names);
+    }
+
+    private static void CheckDistinct<T>(T[] items, string name)
+    {
+        if (items.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one column.", name);
+        }
+
+        var seen = new HashSet<T>();
+        foreach (var item in items)
+        {
+            if (item is null)
+            {
+                throw new ArgumentException("A name is null.", name);
+            }
+
+            if (!seen.Add(item))
+            {
+                throw new ArgumentException($"The column '{item}' appears twice.", name);
+            }
+        }
+    }
+
+    private void CheckCount(int columns)
+    {
+        if (columns < LeastColumns || (FeatureNames.Count != 0 && columns != FeatureNames.Count))
+        {
+            throw new ArgumentException(
+                $"The kernel needs {Math.Max(LeastColumns, FeatureNames.Count)} columns, not {columns}.", nameof(columns));
+        }
+    }
+
+    // The names that two kernels on the same matrix agree on.
+    private protected static IReadOnlyList<string> CombineNames(Kernel left, Kernel right)
+    {
+        var (first, second) = (left.FeatureNames, right.FeatureNames);
+        if (first.Count == 0 || second.Count == 0)
+        {
+            var names = first.Count == 0 ? second : first;
+            var needed = Math.Max(left.LeastColumns, right.LeastColumns);
+            return names.Count == 0 || needed <= names.Count ? names : throw new ArgumentException(
+                $"One kernel needs {needed} columns, but the other names {names.Count} features.", nameof(right));
+        }
+
+        return first.SequenceEqual(second) ? first : throw new ArgumentException(
+            $"One kernel names the features {string.Join(", ", first)}, and the other {string.Join(", ", second)}.",
+            nameof(right));
     }
 
     /// <summary>Writes the covariance matrix for every pair of rows in one set of inputs.</summary>
@@ -311,7 +454,7 @@ public abstract class Kernel
 
     // Writes the covariances of one row with the leading rows of y, with the same bits as Evaluate. Returns false if
     // one is not finite, and can then leave other values in the rest of the destination.
-    private protected virtual bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
+    internal virtual bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
         for (var j = 0; j < row.Length; j++)
         {
@@ -511,6 +654,39 @@ public abstract class Kernel
         return covariance.GetSum();
     }
 
+    // Returns a covariance of any size as significand × 2^exponent. The significand is zero, or from 1 up to 2 in magnitude.
+    internal virtual (double Significand, int Exponent) EvaluateWide(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var value = Evaluate(x, y);
+        if (double.IsNormal(value))
+        {
+            return Normalize(value);
+        }
+
+        if (value == 0 && IsZero(x, y))
+        {
+            return default;
+        }
+
+        value = EvaluateScaled(x, y);
+        if (double.IsNormal(value))
+        {
+            var (significand, exponent) = Normalize(value);
+            return (significand, exponent - CompensatedSum.ScaledPower);
+        }
+
+        return ExactCovariance(x, y).GetNormalizedSum();
+    }
+
+    private protected static (double Significand, int Exponent) Normalize(double value)
+    {
+        var exponent = Math.ILogB(value);
+        return (Math.ScaleB(value, -exponent), exponent);
+    }
+
+    private protected static double Scale((double Significand, int Exponent) value, int power) =>
+        Math.ScaleB(value.Significand, value.Exponent + power);
+
     // Whether ExactCovariance gives zero. A sum may answer false when its terms cancel exactly.
     internal virtual bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => ExactCovariance(x, y).Sign == 0;
 
@@ -537,11 +713,24 @@ public abstract class Kernel
     private protected double RoundedCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         ExactCovariance(x, y).GetSum();
 
-    private static int RowCount(in ReadOnlyTensorSpan<double> input, string name)
+    private int RowCount(in ReadOnlyTensorSpan<double> input, string name)
     {
         if (input.Rank != 2 || input.Lengths[1] == 0)
         {
             throw new ArgumentException("Expected a matrix with at least one feature column.", name);
+        }
+
+        var columns = input.Lengths[1];
+        if (columns < LeastColumns)
+        {
+            throw new ArgumentException(
+                $"The kernel uses column {LeastColumns - 1}, counted from zero, but there are {columns} columns.", name);
+        }
+
+        if (FeatureNames.Count != 0 && columns != FeatureNames.Count)
+        {
+            throw new ArgumentException(
+                $"The kernel names the features {string.Join(", ", FeatureNames)}, but there are {columns} columns.", name);
         }
 
         return checked((int)input.Lengths[0]);
@@ -555,7 +744,7 @@ public abstract class Kernel
         }
     }
 
-    private static void ValidateCross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+    private void ValidateCross(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
         ReadOnlySpan<double> destination, ReadOnlySpan<double> product = default)
     {
         var length = checked(RowCount(x, nameof(x)) * RowCount(y, nameof(y)));
@@ -569,7 +758,7 @@ public abstract class Kernel
         Validate(y, nameof(y), destination, product);
     }
 
-    private static void ValidateProduct(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
+    private void ValidateProduct(in ReadOnlyTensorSpan<double> x, in ReadOnlyTensorSpan<double> y,
         ScaledLinearSolution weights, ReadOnlySpan<double> destination, ReadOnlySpan<double> product)
     {
         if (weights.Length != RowCount(y, nameof(y)))

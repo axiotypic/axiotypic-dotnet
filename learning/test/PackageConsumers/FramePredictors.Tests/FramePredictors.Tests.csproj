@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.MachineLearning.Modeling" />
+    <!-- A program in the browser has no files beside it. -->
+    <EmbeddedResource Include="$(FixtureDirectory)/attendance-v1.frame" LogicalName="attendance-v1.frame" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
+                      LogicalName="linear_models.json" />
+  </ItemGroup>
+</Project>

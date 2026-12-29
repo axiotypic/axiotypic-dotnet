@@ -239,6 +239,7 @@ public class BugFixesTests
         Assert.True(SeriesValue.FromNaString(default).ToNaString().IsNa);
         Assert.True(SeriesValue.FromNaDateTime(default).ToNaDateTime().IsNa);
         Assert.True(SeriesValue.FromNaDateTimeOffset(default).ToNaDateTimeOffset().IsNa);
+        Assert.True(SeriesValue.FromNaDateOnly(default).ToNaDateOnly().IsNa);
         Assert.True(SeriesValue.FromNaDecimal(default).ToNaDecimal().IsNa);
     }
 
