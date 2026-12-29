@@ -1,6 +1,7 @@
 # Axiotypic.Outcomes
 
-Return a C# union that names each way an operation can end. The compiler then warns a caller that misses a case.
+Return a C# union that names each way an operation can end. In a switch expression like the one below, the compiler
+warns if you miss a case. A catch-all arm such as `_ => ...` hides that warning when you add a case.
 
 ```csharp
 using Axiotypic.Notifications;
@@ -40,25 +41,23 @@ use the shared failures:
 - `ConflictOutcome`
 - `ServiceUnavailableOutcome`
 
-Every case carries a list of [notifications](https://github.com/axiotypic/axiotypic-dotnet/blob/main/outcomes/src/Axiotypic.Notifications/README.md).
-A successful case can hold warnings but not errors: giving it one throws an `ArgumentException`.
+Each case takes an ordered snapshot of its
+[notifications](https://github.com/axiotypic/axiotypic-dotnet/blob/main/outcomes/src/Axiotypic.Notifications/README.md).
+Changes to the original list do not affect the snapshot. A successful case accepts warnings. Assigning an `Error` or
+`Critical` notification to it throws an `ArgumentException`.
 
-Every case also gets a new `ResultId`, which counts in equality. Two calls to `new NotFoundOutcome()` therefore
-return outcomes that are not equal. A copy made with `with` keeps the `ResultId`. To compare only the case, use a type
-pattern such as `is NotFoundOutcome`.
+Equality compares the case, its `ResultId`, its notifications in order and its own values. Two calls to
+`new NotFoundOutcome()` give different identifiers. A `with` expression keeps the identifier unless you replace it.
+To check only the case, use a type pattern such as `is NotFoundOutcome`.
 
 ## The common view
 
-For a `partial` union that implements `IOutcomeUnion`, the generator in this package adds `AsOutcome`, unless the union
-declares it. It returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and `Notifications`
-without knowing the union. A `default` union has no case, and `AsOutcome` throws an `InvalidOperationException` for it.
+For a `partial` union that implements `IOutcomeUnion`, the generator adds `AsOutcome` unless the union implements it.
+The generated property returns the selected case as an `Outcome`, so shared code can read `IsSuccess` and
+`Notifications` without knowing the union. It throws an `InvalidOperationException` for a `default` union, which
+has no case.
 
 The generator checks the cases of every union that implements the contract, even one that declares `AsOutcome`.
-
-Map an outcome to a response type before you send it to a client. `JsonSerializer` writes a union as its selected
-case, with the `ResultId` and every notification, and cannot read a union of several records back. It can read a single
-case, but do not use that for JSON from outside your program. A list of notifications that the case does not allow then
-causes an `ArgumentException`, not a `JsonException`.
 
 | Diagnostic | Meaning |
 | --- | --- |
@@ -75,5 +74,18 @@ To generate `AsOutcome` for other types, set these MSBuild properties to their m
 | `OutcomeUnionSuccessBase` | `SuccessfulOutcome` in the contract's namespace |
 | `OutcomeUnionFailureBase` | `UnsuccessfulOutcome` in the contract's namespace |
 
-The contract must declare or inherit an `AsOutcome` property. The generator then ignores unions that implement
-only `Axiotypic.Outcomes.IOutcomeUnion`.
+The contract must declare or inherit a public instance getter named `AsOutcome`. Its return type must cover every
+case. If the union implements the same generic contract with different type arguments, implement any other return
+types explicitly. The generator can add only one public `AsOutcome` property.
+
+If you name a different contract, the generator ignores unions that implement only `IOutcomeUnion`.
+
+## Sending outcomes to clients
+
+`Outcome.ToString()` returns only the case name. By default, `JsonSerializer` writes the selected case of a union,
+including its public data, `ResultId` and notifications. Map it to a response type that exposes only what the
+client may see.
+
+By default, `JsonSerializer` cannot tell which record to read when several cases use JSON objects. It can read a
+single case, which lets a client supply the `ResultId` and notifications. A list that the case rejects causes an
+`ArgumentException`. Use a separate request type for input from outside your program.

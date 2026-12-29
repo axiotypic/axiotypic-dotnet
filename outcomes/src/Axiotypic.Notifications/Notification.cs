@@ -124,6 +124,8 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Trace"/> notification.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="code"/> or <paramref name="message"/> is empty.</exception>
     public static Notification Trace(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Trace, message);
@@ -141,85 +143,70 @@ public sealed record Notification : INotification
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Debug"/> notification.</summary>
+    /// <inheritdoc cref="Trace(DiagnosticCode, string)" path="/exception"/>
     public static Notification Debug(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Debug, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Debug"/> notification.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
-    /// <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
-    /// <see cref="DiagnosticCode"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <inheritdoc cref="Trace(string, string)" path="/exception"/>
     public static Notification Debug(string code, string message)
     {
         return new(code, NotificationLevel.Debug, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Information"/> notification.</summary>
+    /// <inheritdoc cref="Trace(DiagnosticCode, string)" path="/exception"/>
     public static Notification Information(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Information, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Information"/> notification.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
-    /// <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
-    /// <see cref="DiagnosticCode"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <inheritdoc cref="Trace(string, string)" path="/exception"/>
     public static Notification Information(string code, string message)
     {
         return new(code, NotificationLevel.Information, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Error"/> notification.</summary>
+    /// <inheritdoc cref="Trace(DiagnosticCode, string)" path="/exception"/>
     public static Notification Error(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Error, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Error"/> notification.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
-    /// <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
-    /// <see cref="DiagnosticCode"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <inheritdoc cref="Trace(string, string)" path="/exception"/>
     public static Notification Error(string code, string message)
     {
         return new(code, NotificationLevel.Error, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Critical"/> notification.</summary>
+    /// <inheritdoc cref="Trace(DiagnosticCode, string)" path="/exception"/>
     public static Notification Critical(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Critical, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Critical"/> notification.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
-    /// <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
-    /// <see cref="DiagnosticCode"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <inheritdoc cref="Trace(string, string)" path="/exception"/>
     public static Notification Critical(string code, string message)
     {
         return new(code, NotificationLevel.Critical, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Warning"/> notification.</summary>
+    /// <inheritdoc cref="Trace(DiagnosticCode, string)" path="/exception"/>
     public static Notification Warning(DiagnosticCode code, string message)
     {
         return new(code, NotificationLevel.Warning, message);
     }
 
     /// <summary>Creates a <see cref="NotificationLevel.Warning"/> notification.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="code"/> or <paramref name="message"/> is
-    /// <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid
-    /// <see cref="DiagnosticCode"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="message"/> is empty.</exception>
+    /// <inheritdoc cref="Trace(string, string)" path="/exception"/>
     public static Notification Warning(string code, string message)
     {
         return new(code, NotificationLevel.Warning, message);
