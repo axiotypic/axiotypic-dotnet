@@ -12,9 +12,12 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public sealed class FrequentistComparison
 {
+    private readonly StudyPair _pair;
+
     private FrequentistComparison(RunRecord original, RunRecord replication, string methodId, string estimandId, StudyPair pair,
         ReportedEffect? change)
     {
+        _pair = pair;
         Original = original;
         Replication = replication;
         MethodId = methodId;
@@ -67,7 +70,8 @@ public sealed class FrequentistComparison
     /// <remarks>
     /// <para>
     /// Both estimates must come from <see cref="WaldLogit"/>. The variance of the change is the sum of the two variances, because
-    /// the studies are independent. The interval has the level of the method and uses the standard normal distribution.
+    /// the studies are independent. The interval has the level of the method and uses the standard normal distribution. See
+    /// <see href="https://doi.org/10.1136/bmj.326.7382.219">Altman and Bland (2003)</see>.
     /// </para>
     /// <para>
     /// There is no change in these cases. The replication does not name the first record as the run that it replicates. A study
@@ -138,24 +142,5 @@ public sealed class FrequentistComparison
 
     /// <summary>Lists both estimates, the change, why the studies are independent, and each issue.</summary>
     /// <remarks>The text has one line for each, in English and in the same form in every culture.</remarks>
-    public override string ToString()
-    {
-        var lines = new List<string>
-        {
-            $"Estimand '{EstimandId}', method '{MethodId}'",
-            $"Original '{Original.StudyId}': {Show(OriginalEffect)}",
-            $"Replication '{Replication.StudyId}': {Show(ReplicationEffect)}",
-            $"Change: {Show(Change)}",
-        };
-        if (Evidence is not null)
-        {
-            lines.Add($"Why the studies are independent: {Evidence}");
-        }
-
-        lines.AddRange(Issues.Select(issue => issue.ToString()));
-        return string.Join('\n', lines.Select(Axiotypic.Statistics.Modeling.PlanText.Escape));
-
-        static string Show(ReportedEffect? effect) => effect is null ? "none"
-            : FormattableString.Invariant($"{effect.Estimate}, from {effect.Lower} to {effect.Upper} at level {effect.Level}");
-    }
+    public override string ToString() => _pair.Describe(Original, Replication, MethodId, EstimandId, Change);
 }

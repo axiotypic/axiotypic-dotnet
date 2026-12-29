@@ -8,8 +8,14 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Exact Gaussian conditioning with a cached training factor and residual solution.</summary>
-/// <remarks>Rasmussen and Williams (2006), Gaussian Processes for Machine Learning, algorithm 2.1.</remarks>
+/// <summary>A Gaussian process updated with measurements, ready to predict at new inputs.</summary>
+/// <remarks>
+/// A latent prediction describes the underlying curve. An observation prediction has the same mean and adds
+/// <see cref="NoiseVariance"/> to the variance at each point. <see cref="Jitter"/> applies only during training.
+/// Choose a joint prediction to find how values at different inputs vary together or to sample a whole curve.
+/// The training matrix is factored once and reused for every prediction. See Rasmussen and Williams (2006),
+/// Gaussian Processes for Machine Learning, algorithm 2.1.
+/// </remarks>
 public sealed class ConditionedGaussianProcess
 {
     private readonly double[] _inputs;
@@ -70,7 +76,7 @@ public sealed class ConditionedGaussianProcess
     public double NoiseVariance { get; }
     /// <summary>Gets the fixed training diagonal adjustment.</summary>
     public double Jitter { get; }
-    /// <summary>Gets the joint log density including the Gaussian normalization.</summary>
+    /// <summary>Gets the log density of the training observations after averaging over the unknown curve.</summary>
     public double LogMarginalLikelihood { get; }
 
     /// <summary>Computes only conditional means, without a covariance solve.</summary>

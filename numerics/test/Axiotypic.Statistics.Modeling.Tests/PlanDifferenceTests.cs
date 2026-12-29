@@ -139,6 +139,18 @@ public sealed class PlanDifferenceTests
     }
 
     [Fact]
+    public void DirectionControlsCannotChangeTheOrderOfADescription()
+    {
+        const string Name = "x\u202Ey";
+        Assert.Equal(@"x\u202Ey = 'a\u2069b'", Profile.Empty.With(Name, "a\u2069b").ToString());
+        Assert.Equal("x = '😀\uFFFD'", Profile.Empty.With("x", "😀\uD800").ToString());
+        Assert.Equal(@"MissingValue: x\u202Ey", new RunIssue(RunIssueCode.MissingValue, Name).ToString());
+        var added = Assert.Single(PlanDifference.Find(Plan(), Plan().WithMethod(MethodSpec.Create(Name, "k", 1, Effect))));
+        Assert.StartsWith(@"method 'x\u202Ey': added ", added.ToString(), StringComparison.Ordinal);
+        Assert.Equal(Name, added.Name);
+    }
+
+    [Fact]
     public void ADescriptionIsShortAndHasNoControlCharacters()
     {
         var plan = Plan().WithMethod(MethodSpec.Create("\u001b[31m", "k", 1, Effect));

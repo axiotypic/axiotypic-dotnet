@@ -52,15 +52,25 @@ internal static class CompositeText
             var place = colon < 0 ? hole : hole[..colon];
             var comma = place.IndexOf(',');
             var width = 0;
-            if (!int.TryParse(comma < 0 ? place : place[..comma], NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var argument)
-                || argument >= text.ArgumentCount
-                || (comma >= 0 && !int.TryParse(place[(comma + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out width)))
+            var argument = Digits((comma < 0 ? place : place[..comma]).TrimEnd(' '));
+            if (argument >= text.ArgumentCount || hole.Contains('{'))
             {
                 throw Invalid();
             }
 
+            if (comma >= 0)
+            {
+                var alignment = place[(comma + 1)..].Trim(' ');
+                width = alignment is ['-', .. var digits] ? -Digits(digits) : Digits(alignment);
+            }
+
             return options.InLine(text.GetArgument(argument), width, colon < 0 ? null : hole[(colon + 1)..].ToString());
         }
+
+        // Like string.Format, stop before another digit once the number has reached a million.
+        static int Digits(ReadOnlySpan<char> text) =>
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value < 10_000_000
+                && !text.Contains('\0') ? value : throw Invalid();
 
         static FormatException Invalid() => new("The format of the text is not valid.");
     }

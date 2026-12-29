@@ -8,6 +8,7 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent positive values with a gamma distribution.</summary>
 /// <remarks>
+/// For example, <c>new Gamma(2, 4)</c> has mean 0.5. Doubling the rate halves the mean for the same shape.
 /// For shape a and rate b, the mean is a / b and the variance is a / b². The scale is 1 / b. A prior uses the
 /// logarithm as its coordinate. Observations must be positive because the density at zero depends on the shape.
 /// </remarks>

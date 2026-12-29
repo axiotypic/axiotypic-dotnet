@@ -6,5 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <!-- Both estimators use the same table for the three rows of a comparison. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
   </ItemGroup>
 </Project>

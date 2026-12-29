@@ -8,10 +8,15 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Builds one multinomial No-U-Turn trajectory with a fixed step size and diagonal mass.</summary>
 /// <remarks>
+/// The trajectory starts with one state. Each expansion tries to add as many states as the path already
+/// contains, moving forward or backward in time. A state with energy H has weight exp(−H). The sampler
+/// compares the combined weights of the new and existing parts to decide whether to take the new proposal.
+/// <para>
 /// Doubling and recursive stopping follow Hoffman and Gelman (2014), Algorithm 3,
 /// https://jmlr.org/papers/v15/hoffman14a.html. As in Stan, every join is also checked from each end
 /// to the nearest state across the join. Progressive multinomial selection follows
 /// Betancourt (2017), Appendix A.3–A.4, https://arxiv.org/abs/1701.02434.
+/// </para>
 /// </remarks>
 public sealed class NutsTrajectory
 {

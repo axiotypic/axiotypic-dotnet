@@ -2,6 +2,7 @@
 Axiotypic.MachineLearning.Explainability.Plot.ShapChart
 Axiotypic.MachineLearning.Explainability.Plot.ShapChart.Figure.get -> Axiotypic.Plot.Figure!
 Axiotypic.MachineLearning.Explainability.Plot.ShapChart.Layout() -> Axiotypic.Plot.PlotLayout!
+Axiotypic.MachineLearning.Explainability.Plot.ShapChart.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.Explainability.Plot.ShapContribution
 Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.<Clone>$() -> Axiotypic.MachineLearning.Explainability.Plot.ShapContribution!
 Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Deconstruct(out int Input, out string! Name, out double Value) -> void
@@ -50,6 +51,7 @@ Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall
 Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.BaseValue.get -> double
 Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.Prediction.get -> double
 Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall.Steps.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.MachineLearning.Explainability.Plot.ShapStep!>
+override Axiotypic.MachineLearning.Explainability.Plot.ShapChart.ToString() -> string!
 override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.Equals(object? obj) -> bool
 override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.GetHashCode() -> int
 override Axiotypic.MachineLearning.Explainability.Plot.ShapContribution.ToString() -> string!

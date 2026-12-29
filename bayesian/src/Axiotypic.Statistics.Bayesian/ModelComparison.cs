@@ -90,6 +90,10 @@ public sealed class ModelComparison
     }
 
     /// <summary>Gets candidate minus reference ELPD. Positive values favor the candidate.</summary>
+    /// <remarks>
+    /// For example, a reference score of −25 and a candidate score of −22 give a difference of 3.
+    /// Use <see cref="StandardError"/> to judge the size of that difference relative to its uncertainty.
+    /// </remarks>
     public double ElpdDifference { get; }
     /// <summary>Gets the standard error of the paired difference, or NaN for one unit.</summary>
     public double StandardError { get; }
