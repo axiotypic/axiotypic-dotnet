@@ -11,7 +11,7 @@ namespace Axiotypic.Values;
 /// <remarks>
 /// The generated operators use checked arithmetic. Integer and decimal overflow throw <see cref="OverflowException"/>.
 /// Floating-point operations can still return infinity or NaN. A result that fails validation throws
-/// <see cref="ArgumentOutOfRangeException"/>. Negation of an unsigned built-in type throws <see cref="NotImplementedException"/>.
+/// <see cref="ArgumentOutOfRangeException"/>. Negation of an unsigned built-in type overflows for every value except zero.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class AddableValueAttribute : ValueAttribute;

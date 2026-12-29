@@ -184,14 +184,16 @@ internal sealed partial class ScalePreparation
     /// <summary>Takes a value into the limits.</summary>
     /// <param name="value">The value.</param>
     /// <param name="fromDouble">Whether the value is a double, or was calculated from one.</param>
-    public void Include(ExactNumber value, bool fromDouble = false)
+    /// <param name="isBaseline">Whether a mark grows from this value, so that a margin beyond it would detach the mark.</param>
+    public void Include(ExactNumber value, bool fromDouble = false, bool isBaseline = false)
     {
-        // For equal values, one from a double is enough. The order of the layers then makes no difference.
+        // For equal values, one from a double or one baseline is enough. The order of the layers then makes no difference.
         var below = _smallest is { } first ? value.CompareTo(first) : -1;
         if (below <= 0)
         {
             _smallest = value;
             _smallestFromDouble = fromDouble || (below == 0 && _smallestFromDouble);
+            _smallestIsBaseline = isBaseline || (below == 0 && _smallestIsBaseline);
         }
 
         var above = _largest is { } last ? value.CompareTo(last) : 1;
@@ -199,6 +201,7 @@ internal sealed partial class ScalePreparation
         {
             _largest = value;
             _largestFromDouble = fromDouble || (above == 0 && _largestFromDouble);
+            _largestIsBaseline = isBaseline || (above == 0 && _largestIsBaseline);
         }
     }
 }

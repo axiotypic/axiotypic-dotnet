@@ -1,5 +1,7 @@
 #nullable enable
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.EarlyStopping.get -> Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport?
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.SplitCounts.get -> System.ReadOnlySpan<int>
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.StartingLogOdds.get -> double
@@ -14,6 +16,8 @@ Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.StopEarly(Axiotypic.Machi
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.Tree.get -> Axiotypic.MachineLearning.Trees.RegressionTreeRegressor!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.Trees.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel
+Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
+Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.EarlyStopping.get -> Axiotypic.MachineLearning.Trees.EarlyStoppingReport?
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.SplitCounts.get -> System.ReadOnlySpan<int>
@@ -45,10 +49,17 @@ Axiotypic.MachineLearning.Trees.BoostingSnapshot.CompletedTrees.get -> int
 Axiotypic.MachineLearning.Trees.BoostingSnapshot.Phase.get -> Axiotypic.MachineLearning.Trees.BoostingPhase
 Axiotypic.MachineLearning.Trees.BoostingSnapshot.Score.get -> double?
 Axiotypic.MachineLearning.Trees.BoostingSnapshot.TreeLimit.get -> int
+Axiotypic.MachineLearning.Trees.CategoryCodes
+Axiotypic.MachineLearning.Trees.CategoryColumns
+Axiotypic.MachineLearning.Trees.CategoryColumns.CategoryColumns(System.Collections.Generic.IEnumerable<int>! columns, int minRows = 10, double shrinkage = 10) -> void
+Axiotypic.MachineLearning.Trees.CategoryColumns.Columns.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.CategoryColumns.MinRows.get -> int
+Axiotypic.MachineLearning.Trees.CategoryColumns.Shrinkage.get -> double
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.BestTreeCounts.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.EndedBy.get -> Axiotypic.MachineLearning.ValidationScore?
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.HeldOutRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.NewCategories.get -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.Scores.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<double>!>!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.Watched.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.ValidationScore!>!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier
@@ -71,6 +82,7 @@ Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.Patience.get -> int
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.Plan.get -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressor!
 Axiotypic.MachineLearning.Trees.EarlyStoppingReport
 Axiotypic.MachineLearning.Trees.EarlyStoppingReport.HeldOutRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.EarlyStoppingReport.NewCategories.get -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.EarlyStoppingReport.Scores.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<double>!>!
 Axiotypic.MachineLearning.Trees.HuberThreshold
 Axiotypic.MachineLearning.Trees.HuberThreshold.Deconstruct(out double Value, out bool UsesMeanDeviation) -> void
@@ -81,18 +93,28 @@ Axiotypic.MachineLearning.Trees.HuberThreshold.UsesMeanDeviation.get -> bool
 Axiotypic.MachineLearning.Trees.HuberThreshold.UsesMeanDeviation.init -> void
 Axiotypic.MachineLearning.Trees.HuberThreshold.Value.get -> double
 Axiotypic.MachineLearning.Trees.HuberThreshold.Value.init -> void
+Axiotypic.MachineLearning.Trees.NewCategoryCounts
+Axiotypic.MachineLearning.Trees.NewCategoryCounts.ByColumn.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.NewCategoryCounts.RowCount.get -> int
 Axiotypic.MachineLearning.Trees.RegressionLoss
 Axiotypic.MachineLearning.Trees.RegressionLoss.Score(System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> predictions, System.ReadOnlySpan<double> weights) -> double
 Axiotypic.MachineLearning.Trees.RegressionLoss.Threshold.get -> double?
 Axiotypic.MachineLearning.Trees.RegressionTreeModel
+Axiotypic.MachineLearning.Trees.RegressionTreeModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
+Axiotypic.MachineLearning.Trees.RegressionTreeModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.RegressionTreeModel.LeafCount.get -> int
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor
+Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.Categories.get -> Axiotypic.MachineLearning.Trees.CategoryColumns?
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.L1Penalty.get -> double
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.L2Penalty.get -> double
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.MaxDepth.get -> int
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.MaxLeaves.get -> int
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.MinGain.get -> double
 Axiotypic.MachineLearning.Trees.RegressionTreeRegressor.MinRowsPerLeaf.get -> int
+Axiotypic.MachineLearning.Trees.TrainingCategories
+Axiotypic.MachineLearning.Trees.TrainingCategories.Codes.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.TrainingCategories.Column.get -> int
+Axiotypic.MachineLearning.Trees.TrainingCategories.PooledCodes.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.MachineLearning.Trees.TreeClassifiers
 Axiotypic.MachineLearning.Trees.TreeRegressors
 Axiotypic.MachineLearning.Trees.TreeShap
@@ -119,6 +141,7 @@ override Axiotypic.MachineLearning.Trees.TreeShapLimits.Equals(object? obj) -> b
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.GetHashCode() -> int
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.ToString() -> string!
 static Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
+static Axiotypic.MachineLearning.Trees.CategoryCodes.Encode<T>(System.ReadOnlySpan<T> values, Axiotypic.DataFrames.IReadOnlyCategorySet<T>! categories) -> double[]!
 static Axiotypic.MachineLearning.Trees.HuberThreshold.operator !=(Axiotypic.MachineLearning.Trees.HuberThreshold left, Axiotypic.MachineLearning.Trees.HuberThreshold right) -> bool
 static Axiotypic.MachineLearning.Trees.HuberThreshold.operator ==(Axiotypic.MachineLearning.Trees.HuberThreshold left, Axiotypic.MachineLearning.Trees.HuberThreshold right) -> bool
 static Axiotypic.MachineLearning.Trees.RegressionLoss.Absolute.get -> Axiotypic.MachineLearning.Trees.RegressionLoss!
@@ -127,7 +150,7 @@ static Axiotypic.MachineLearning.Trees.RegressionLoss.Huber(double threshold) ->
 static Axiotypic.MachineLearning.Trees.RegressionLoss.Squared.get -> Axiotypic.MachineLearning.Trees.RegressionLoss!
 static Axiotypic.MachineLearning.Trees.TreeClassifiers.BoostedTrees(int trees = 100, double learningRate = 0.1, double positiveWeight = 1, Axiotypic.MachineLearning.LabelRule? labelRule = null, Axiotypic.MachineLearning.Trees.RegressionTreeRegressor? tree = null, double rowShare = 1, double columnShare = 1) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassifier!
 static Axiotypic.MachineLearning.Trees.TreeRegressors.BoostedTrees(int trees = 100, double learningRate = 0.1, Axiotypic.MachineLearning.Trees.RegressionLoss? loss = null, Axiotypic.MachineLearning.Trees.RegressionTreeRegressor? tree = null, double rowShare = 1, double columnShare = 1) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressor!
-static Axiotypic.MachineLearning.Trees.TreeRegressors.RegressionTree(int maxLeaves = 31, int maxDepth = 2147483647, int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0) -> Axiotypic.MachineLearning.Trees.RegressionTreeRegressor!
+static Axiotypic.MachineLearning.Trees.TreeRegressors.RegressionTree(int maxLeaves = 31, int maxDepth = 2147483647, int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0, Axiotypic.MachineLearning.Trees.CategoryColumns? categories = null) -> Axiotypic.MachineLearning.Trees.RegressionTreeRegressor!
 static Axiotypic.MachineLearning.Trees.TreeShap.Exact(Axiotypic.MachineLearning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.MachineLearning.Trees.TreeShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Explainability.ShapResult!
 static Axiotypic.MachineLearning.Trees.TreeShapLimits.operator !=(Axiotypic.MachineLearning.Trees.TreeShapLimits? left, Axiotypic.MachineLearning.Trees.TreeShapLimits? right) -> bool
 static Axiotypic.MachineLearning.Trees.TreeShapLimits.operator ==(Axiotypic.MachineLearning.Trees.TreeShapLimits? left, Axiotypic.MachineLearning.Trees.TreeShapLimits? right) -> bool

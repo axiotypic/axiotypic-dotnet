@@ -19,8 +19,9 @@ can [report an error][saved-errors].
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 2 of the posterior format and reads versions 1 and 2. Package version 0.23.0 reads only
-version 1. Newer releases can read files from every earlier stable release.
+The library writes version 3 of the posterior format and reads versions 1 to 3. Package version 0.23.0 reads only
+version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. Newer releases can read files from every earlier stable
+release.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:
@@ -64,6 +65,7 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
 - the element names of a parameter, or their order, if both the model and the file have names
+- the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
   draw except those permanently excluded by a log weight of minus infinity
@@ -113,7 +115,51 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
-with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
+with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
+name of its distribution if that is a `CustomDistribution`. `Keep` does not remove these either. If the names must stay
+private, use codes in the model.
+
+## The likelihood of a response
+
+A logistic and a Poisson regression can have the same parameters. The draws of one give wrong predictions in the other.
+The file therefore records the distribution of each response that the original fit observed. For a regression that you
+declare with a `RegressionSpec`, it also records the link and the kind of offset: a fixed offset, a log exposure or none.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2, 3]).Build();
+var logistic = new Model();
+logistic.Observe("y", new RegressionSpec(design, Response.Binomial([1, 2, 4, 7], 8), Link.Logit),
+    logistic.Coefficients("beta", design.Schema, new Normal(0, 1)));
+using var stream = new MemoryStream();
+logistic.Sample(new NutsOptions(1)).Save(stream);
+stream.Position = 0;
+var draws = ParameterDraws.Load<Posterior>(stream);
+
+var poisson = new Model();
+poisson.Observe("y", new RegressionSpec(design, Response.Poisson([1, 2, 4, 7]), Link.Log),
+    poisson.Coefficients("beta", design.Schema, new Normal(0, 1)));
+poisson.PredictExpectedResponse(draws); // Throws ArgumentException.
+```
+
+The error says: "The response 'y' has the distribution 'Poisson' in the model and the distribution 'Binomial' in the
+file."
+
+The library compares a response only if the model observes one with the same name. It compares the link and the offset
+only if both sides have a link. These two uses therefore still work:
+
+- The model leaves out the response and declares only an `Outcome` for new rows.
+- You write the likelihood of a regression by hand, for example `new Binomial(Functions.Logistic(eta))`.
+
+The check has limits:
+
+- It does not see a changed formula, prior or data, or other values of an offset.
+- It does not compare a response with another name, or an `Outcome` with the same name.
+- It knows a `CustomDistribution` only by its name. It cannot tell two with the same name apart. If you rename one, the
+  model no longer matches the files that you saved before.
+- The record describes only the original fit. It leaves out the responses that an update added. If you reweighted the
+  draws to another likelihood, declare the response as an `Outcome` or give it another name.
+- Files of versions 1 and 2, draws from the prior and imported draws have no record, so the library does not compare
+  their responses.
 
 ## Open saved draws in ArviZ
 

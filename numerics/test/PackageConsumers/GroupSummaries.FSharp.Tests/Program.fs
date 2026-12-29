@@ -1,0 +1,39 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+open Axiotypic.Statistics
+
+let site = Col.Named<string>("site")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
+    )
+let result =
+    visits
+    |> Frame.withColumn (site.Trim())
+    |> Frame.groupByColumns [ site ]
+    |> Frame.summarize
+        [
+            score.Sum()
+            score.Variance()
+            score.StandardDeviation()
+            score.Median()
+            score.Quantile(0.25)
+            score.Summarize("total", fun values -> Stats.SumChecked<float>(values))
+        ]
+
+let check (name: string) expected =
+    if (result.Column<float>(name) |> Seq.toArray) <> expected then failwith ("Unexpected scores for " + name)
+
+check "score_sum" [| 18.; 14. |]
+check "total" [| 18.; 14. |]
+check "score_variance" [| 1.; 2. |]
+check "score_standard_deviation" [| 1.; sqrt 2. |]
+check "score_median" [| 6.; 7. |]
+check "score_quantile" [| 5.5; 6.5 |]
+Console.WriteLine("Score medians for A and B are 6 and 7.")

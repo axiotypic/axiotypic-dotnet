@@ -55,12 +55,17 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// one, or is the next double below one. A leaf with few rows can also reveal their targets.</remarks>
     public SavedTrainingData TrainingData => Nodes.Length > 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 
+    /// <summary>Gets the categories that the training rows had, for each column marked as a category, in column order.</summary>
+    public IReadOnlyList<TrainingCategories> Categories => _ensemble.Categories;
+
     /// <inheritdoc/>
     public override bool AcceptsMissingFeatures => true;
 
     internal ReadOnlySpan<int> Roots => _ensemble.Roots;
 
     internal ReadOnlySpan<BoostedNode> Nodes => _ensemble.Nodes;
+
+    internal ReadOnlySpan<CategoryBins> CategorySets => _ensemble.CategorySets;
 
     /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>The new model gives exactly the predictions of the original. It cannot continue training.</remarks>
@@ -71,15 +76,23 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     public static BoostedTreesRegressionModel Load(Stream source, SavedFileLimits? limits = null) =>
         BoostedTreesFormat.Load(source, limits ?? SavedFileLimits.Default);
 
+    /// <summary>Counts the rows with a category that the training rows did not have. Predictions treat it as missing.</summary>
+    /// <exception cref="ArgumentException">The matrix has the wrong shape, or a value is infinite or not a valid
+    /// category.</exception>
+    public NewCategoryCounts CountNewCategories(Tensor<double> features) => _ensemble.CountNewCategories(features);
+
     /// <summary>Writes this model to a stream as one complete file for prediction, and leaves the stream open.</summary>
     /// <remarks>The file leaves out <see cref="EarlyStopping"/>.</remarks>
     /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
-    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The file exceeds a limit, or a column is marked as a category. Files cannot hold
+    /// categories yet.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BoostedTreesFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">A value in a column of categories is not a whole number from 0 to
+    /// <see cref="int.MaxValue"/>, or NaN.</exception>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination) =>
         _ensemble.Predict(features, destination);
 }

@@ -97,7 +97,7 @@ public class FunctionTests
         var panel = Plots.Function(x => x == 1 ? 2 : double.NaN, new(0, 2), 3);
         var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([0, 2], prepared.GetTable("layer-1").OmittedRows);
-        Assert.Contains("X from 0 to 2.", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains("X from -0.1 to 2.1.", prepared.Summary, StringComparison.Ordinal);
         var dot = Assert.Single(SvgFile.Read(Layout(prepared).Picture).Lines);
         Assert.Equal(dot[0], dot[1]);
 

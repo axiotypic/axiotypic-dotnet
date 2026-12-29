@@ -190,7 +190,7 @@ public sealed class KalmanFilterTests
         Check([Intercept, Slope], [
             [140_000_030_000 / Divisor, -6_000_000_000 / Divisor],
             [-6_000_000_000 / Divisor, 300_030_000 / Divisor],
-       ], line, Rounding);
+        ], line, Rounding);
 
         // The readings have a covariance with determinant 9 × Divisor.
         var squares = x.Zip(y, (a, b) => Math.Pow(b - Intercept - Slope * a, 2)).Sum() / 3

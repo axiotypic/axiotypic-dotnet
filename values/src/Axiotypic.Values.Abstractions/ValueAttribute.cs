@@ -45,9 +45,24 @@ public abstract class ValueAttribute : Attribute
     /// <c>IsValidValue</c>. The generated <c>TryGetValue</c> method returns <see langword="false"/> and
     /// sets its output to <see langword="default"/> in these cases. A valid default such as a count of zero
     /// returns <see langword="true"/>. Equality, hashing and comparison still work. Members you write yourself
-    /// are not guarded.
+    /// are not guarded. Set <see cref="TryFormatDefault"/> to write your own text for an uninitialized instance.
     /// </remarks>
     public bool RejectDefault { get; set; }
+
+    /// <summary>
+    /// Defines whether the generated overloads <c>TryFormat(Span&lt;char&gt;, out int)</c> and
+    /// <c>TryFormatInvariant</c> pass an uninitialized instance to the <c>TryFormat</c> method that you write,
+    /// instead of throwing. Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// Set it with <see cref="RejectDefault"/> on a type whose own
+    /// <see cref="ISpanFormattable.TryFormat(Span{char}, out int, ReadOnlySpan{char}, IFormatProvider?)"/> writes text
+    /// such as <c>&lt;uninitialized&gt;</c> for <see langword="default"/>. That method can call <c>TryGetValue</c> to
+    /// test the instance. Generated <c>ToString</c> methods, UTF-8 formatting and conversions to the underlying value
+    /// still throw. The setting has no effect without <see cref="RejectDefault"/>, or if the generator writes
+    /// <c>TryFormat</c>.
+    /// </remarks>
+    public bool TryFormatDefault { get; set; }
 
     /// <summary>
     /// Defines which JSON converter the generator attaches to the type. Defaults to

@@ -26,6 +26,8 @@ module Axis =
 
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title
 
+    let withMargin (margin: float) (axis: Axis) : Axis = axis.WithMargin margin
+
     let category: Axis = Axis.Category()
 
     let reverse (axis: Axis) : Axis = axis.Reverse()

@@ -37,9 +37,9 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial`, `DirichletMultinomial`, `Poisson` and `NegativeBinomial` describe counts, so they cannot be
-priors. To give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`.
-A positive prior such as `LogNormal` makes every coefficient positive, including the intercept.
+`Binomial`, `BetaBinomial`, `DirichletMultinomial`, `Poisson`, `NegativeBinomial` and `CustomCountDistribution` describe
+counts, so they cannot be priors. To give a coefficient vector a prior, use `Coefficients`, which takes the same
+distributions as `Parameter`. A positive prior such as `LogNormal` makes every coefficient positive, including the intercept.
 
 ## Choose a rate or a scale
 

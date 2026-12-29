@@ -14,9 +14,10 @@ internal interface IStepSearchObserver
 
 /// <summary>Adapts the NUTS step size for one chain and optionally its diagonal mass.</summary>
 /// <remarks>
-/// The initial search and log-step updates follow Hoffman and Gelman (2014), Algorithms 4 and 6,
-/// https://jmlr.org/papers/v15/hoffman14a.html. Each multinomial trajectory contributes its mean
-/// acceptance over all attempted leapfrog steps, including attempts in discarded subtrees.
+/// The initial search and log-step updates follow
+/// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithms 4 and 6.
+/// Each multinomial trajectory contributes its mean acceptance over all attempted leapfrog steps, including attempts in
+/// discarded subtrees.
 /// Both methods target a mean acceptance of 0.9 by default, like <see cref="NutsOptions.TargetAcceptance"/>.
 /// </remarks>
 public static class NutsWarmup
@@ -37,7 +38,9 @@ public static class NutsWarmup
     /// <summary>Adapts the inverse mass from position variances in expanding windows during warm-up.</summary>
     /// <remarks>
     /// With fewer than 20 iterations the initial mass stays fixed. Each mass change triggers a new
-    /// step-size search and restarts dual averaging. Only the initial search can be skipped.
+    /// step-size search and restarts dual averaging. Only the initial search can be skipped. The windows follow the
+    /// <see href="https://mc-stan.org/docs/reference-manual/mcmc.html">Stan reference manual</see>, under "Automatic
+    /// parameter tuning".
     /// </remarks>
     /// <exception cref="ArgumentException">A setting is out of range.</exception>
     /// <exception cref="InvalidOperationException">No usable step size or inverse mass was found. A density that cannot be

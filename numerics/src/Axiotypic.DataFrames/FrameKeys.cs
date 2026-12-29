@@ -110,7 +110,7 @@ internal static class FrameKeys
 
         if (codes is not null && sort && !ordered && next > 1)
         {
-            Rank(codes, positions, rules.Sort ?? rules.Equality as IComparer<T> ?? DefaultOrder<T>());
+            Rank(codes, positions, Order(rules));
         }
 
         return (missingCount, positions.Count);
@@ -143,6 +143,9 @@ internal static class FrameKeys
             }
         }
     }
+
+    internal static IComparer<T> Order<T>(CategoryComparers<T> rules) where T : IEquatable<T> =>
+        rules.Sort ?? rules.Equality as IComparer<T> ?? DefaultOrder<T>();
 
     private static IComparer<T> DefaultOrder<T>()
     {
