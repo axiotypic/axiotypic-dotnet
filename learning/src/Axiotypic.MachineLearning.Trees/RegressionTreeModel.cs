@@ -5,7 +5,10 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Predicts by following a cut or a set of categories at each node, and a separate direction for missing values.</summary>
+/// <summary>Predicts a number by following one path from the root of a fitted tree to a leaf.</summary>
+/// <remarks>A numeric value goes left when it is at most the cut. A category goes left if it belongs
+/// to the set stored at that split. Missing values follow the direction chosen during fitting.
+/// Supply the features in the same order and units used for training.</remarks>
 public sealed class RegressionTreeModel : RegressionModel
 {
     private readonly TreeNode[] _nodes;
@@ -25,13 +28,15 @@ public sealed class RegressionTreeModel : RegressionModel
         _encoder = encoder;
     }
 
-    /// <summary>Number of terminal nodes. A constant predictor has one.</summary>
+    /// <summary>Gets the number of terminal nodes. One leaf gives every row the same prediction.</summary>
     public int LeafCount => (_nodes.Length / 2) + 1;
 
-    /// <inheritdoc/>
+    /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
+    /// Infinity is invalid.</summary>
     public override bool AcceptsMissingFeatures => true;
 
-    /// <summary>Gets the categories that the training rows had, for each column marked as a category, in column order.</summary>
+    /// <summary>Gets the training codes for each marked column in increasing column order.
+    /// The list is empty when every column is numeric.</summary>
     public IReadOnlyList<TrainingCategories> Categories => _encoder.Categories;
 
     internal ReadOnlySpan<TreeNode> Nodes => _nodes;
@@ -39,14 +44,19 @@ public sealed class RegressionTreeModel : RegressionModel
     // Each split on categories has the position of its set here, plus 1.
     internal ReadOnlySpan<CategoryBins> CategorySets => _sets;
 
-    /// <summary>Counts the rows with a category that the training rows did not have. Predictions treat it as missing.</summary>
-    /// <exception cref="ArgumentException">The matrix has the wrong shape, or a value is infinite or not a valid
-    /// category.</exception>
+    /// <summary>Counts rows containing category codes that the model never saw during training.</summary>
+    /// <param name="features">A matrix with the training columns in their original order and the same category codes.</param>
+    /// <returns>Counts by column and the number of distinct rows affected. Missing values and known codes
+    /// pooled with missing values do not count as new.</returns>
+    /// <remarks>New codes follow the missing branch during prediction. This check leaves the model unchanged.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The matrix has the wrong shape, a feature is infinite or a marked
+    /// column contains a value other than NaN or an integer from zero to <see cref="int.MaxValue"/>.</exception>
     public NewCategoryCounts CountNewCategories(Tensor<double> features) => _encoder.CountNew(features);
 
     /// <inheritdoc/>
-    /// <exception cref="ArgumentException">A value in a column of categories is not a whole number from 0 to
-    /// <see cref="int.MaxValue"/>, or NaN.</exception>
+    /// <exception cref="ArgumentException">A marked column contains a value other than NaN or an integer
+    /// from zero to <see cref="int.MaxValue"/>.</exception>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         if (!_encoder.IsEmpty)

@@ -18,12 +18,14 @@ The three models above use the mean itself, the log odds of success and the loga
 `GeneralizedLinearModel.Fit(spec)` chooses the method from the response. Its `FitResult<RegressionFit>` holds a fit or
 the [reason the fit failed](#handle-a-failed-fit). Use `FitGaussian` to get Gaussian prediction intervals and nested
 F tests. Use `FitBinomial` or `FitPoisson` to control iteration. You can [print the result](#print-a-fit) in each case.
+If a row stands for several observations or is more precise than another, [give the rows weights](#give-the-rows-weights).
 For intercepts or slopes that vary by group, see [mixed-effects models](#fit-a-mixed-effects-model).
 
 You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-load-a-mixed-effects-fit) and load it
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
 schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
 can encode the same values, but a fit accepts only rows from its own schema.
+For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -843,6 +845,116 @@ compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/librar
 [The same script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R)
 makes these reference values.
 
+## Give the rows weights
+
+`Glm.Fit` fits the same three models to rows that do not all count the same. Four numbers can go with a row, and each has
+its own place:
+
+| Number | Question that it answers | Where to put it |
+| --- | --- | --- |
+| Trials | How many attempts gave these successes? | `Response.Binomial(successes, trials)` |
+| Frequency | How many observations had exactly these values? | `ObservationWeights.Frequency(counts)` |
+| Precision | How much smaller is the variance of this row than that of a row with a precision of 1? | `ObservationWeights.Precision(precisions)` |
+| Exposure | For how long did you count the events? | `Offset.LogExposure(exposure)` |
+
+In this example each score is the mean of a class. The middle class has twice as many pupils, so its mean has half the
+variance.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept().Continuous("hours", [0d, 1, 2]).Build();
+var classes = new RegressionSpec(design, Response.Gaussian([1d, 4, 4]), Link.Identity);
+var fit = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Precision([1d, 2, 1]))).GetFitOrThrow();
+
+double slope = fit.Coefficients[1];           // 1.5
+double? variance = fit.Dispersion;            // 2.25, for a precision of 1
+double slopeVariance = fit.Covariance[1, 1];  // 1.125
+long df = fit.DegreesOfFreedom;               // 1, from three classes and two coefficients
+
+// Now the same numbers say that two pupils had the middle score, and that there are four pupils.
+var pupils = Glm.Fit(GlmSpec.From(classes, ObservationWeights.Frequency([1, 2, 1]))).GetFitOrThrow();
+double sameSlope = pupils.Coefficients[1];    // 1.5
+double? ofPupils = pupils.Dispersion;         // 1.125
+long pupilDf = pupils.DegreesOfFreedom;       // 2
+```
+
+```fsharp
+let design = DesignMatrixBuilder().Intercept().Continuous("hours", ReadOnlySpan [| 0.; 1.; 2. |]).Build()
+let classes = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 1.; 4.; 4. |]), Link.Identity)
+let precisions = ObservationWeights.Precision(ReadOnlySpan [| 1.; 2.; 1. |])
+let fit = Glm.Fit(GlmSpec.From(classes, precisions)).GetFitOrThrow()
+let slope = fit.Coefficients[1] // 1.5
+
+let frequencies = ObservationWeights.Frequency(ReadOnlySpan [| 1; 2; 1 |])
+let pupils = Glm.Fit(GlmSpec.From(classes, frequencies)).GetFitOrThrow()
+let pupilDf = pupils.DegreesOfFreedom // 2
+```
+
+Both fits minimize `1 × r₀² + 2 × r₁² + 1 × r₂²`, where r is a residual, so they have the same line. They differ in how
+much evidence there is. A precision says how to compare the rows, and there are still three of them. A frequency says
+that the row stands for more observations, so the fit has more degrees of freedom and a smaller standard error. **If you
+give precisions as frequencies, the standard errors are wrong.** Use `ObservationWeights.Combine(frequency, precision)`
+if you have both.
+
+Use a frequency to fit a table of people without a row for each of them:
+
+```csharp
+// 30 of 40 treated people recovered, and 20 of 40 others.
+var treated = new DesignMatrixBuilder().Intercept().Continuous("treated", [1d, 1, 0, 0]).Build();
+var spec = GlmSpec.Create(treated, Response.Bernoulli([1, 0, 1, 0]), MeanLink.Logit, VarianceLaw.Binomial,
+    weights: ObservationWeights.Frequency([30, 10, 20, 20]));
+var people = Glm.Fit(spec).GetFitOrThrow();
+double oddsRatio = Math.Exp(people.Coefficients[1]);  // (30 × 20) / (10 × 20) = 3
+```
+
+```fsharp
+let treated = DesignMatrixBuilder().Intercept().Continuous("treated", ReadOnlySpan [| 1.; 1.; 0.; 0. |]).Build()
+let recovered = Response.Bernoulli(ReadOnlySpan [| 1; 0; 1; 0 |])
+let counts = ObservationWeights.Frequency(ReadOnlySpan [| 30; 10; 20; 20 |])
+let spec = GlmSpec.Create(treated, recovered, MeanLink.Logit, VarianceLaw.Binomial, weights = counts)
+let people = Glm.Fit(spec).GetFitOrThrow()
+let oddsRatio = exp people.Coefficients[1] // 3
+```
+
+`GlmSpec.Create` names the link and the variance law, which is how the variance depends on the mean. The three pairs are
+`MeanLink.Identity` with `VarianceLaw.Constant`, `Logit` with `Binomial` and `Log` with `Poisson`. Any other pair throws
+an `ArgumentException`. `GlmSpec.From` takes the pair from a `RegressionSpec`.
+
+The result is one of two types. A failure keeps the model and the reason, with the same meaning as for an
+[ordinary fit](#handle-a-failed-fit):
+
+```csharp
+var message = Glm.Fit(spec) switch
+{
+    ExtendedGlmResult.Fitted fitted => $"Deviance {fitted.Fit.Deviance}",
+    ExtendedGlmResult.Failure { Error: ExtendedGlmError.Separated } => "There is no finite estimate",
+    ExtendedGlmResult.Failure failure => $"No fit: {failure}",
+};
+```
+
+```fsharp
+match Glm.Fit(spec) with
+| :? ExtendedGlmResult.Fitted as fitted -> $"Deviance {fitted.Fit.Deviance}"
+| :? ExtendedGlmResult.Failure as failure -> $"No fit: {failure}"
+| other -> failwith $"Unknown result {other}"
+```
+
+- **Without weights.** `Glm.Fit` passes the model to `GeneralizedLinearModel` and gives the same numbers. The property
+  `Ordinary` holds that fit, with its tests, intervals and files. It is null for a model with weights, because those
+  methods do not allow for them yet.
+- **Zero frequency.** Such a row adds nothing to the estimates, but it has a fitted mean. That mean is infinite if it is
+  too large for a `double`. The columns must be independent on the other rows.
+- **Unit of the precisions.** Only their ratios change the coefficients. In a Gaussian model the dispersion makes up for
+  the unit, so the covariance does not depend on it. A count model fixes the dispersion at 1, so there twice the
+  precision halves the covariance.
+- **Counts with precisions.** A precision changes the variance of a count but does not say which probability distribution
+  the count has. So `LogLikelihood` is null, and you cannot use a likelihood ratio, AIC or BIC.
+- **Missing weights.** `spec.Missing` lists them with the other missing values, and the fit fails with `MissingData`.
+
+The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedGlmTests.cs)
+compare frequencies with repeated rows, and precisions with rows multiplied by a square root.
+[Another test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/WeightedReferenceTests.cs)
+compares seven weighted fits with a calculation to 50 digits.
+
 ## Bootstrap a nested test
 
 Use the reduced and full fits from the Poisson example above. The same entry point accepts two
@@ -1075,6 +1187,34 @@ if fit.DesignRank.IsEstimable gap then
     printfn $"{estimate.Estimate}" // Group B averages 6 and A averages 2, so the gap is 4.
 ```
 
+Print the fit to see which coefficients have one value. Here none of them has:
+
+```csharp
+Console.WriteLine(estimable);
+```
+
+```fsharp
+printfn "%O" fit
+```
+
+```text
+The design has 3 columns and rank 2.
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term            Estimate
+---------  -------------
+Intercept  not estimable
+A          not estimable
+B          not estimable
+
+5 rows, 3 residual degrees of freedom.
+Not estimable means that the data do not give the coefficient a single value.
+```
+
+A coefficient that has one value also gets its standard error, test and 95% interval. These are the numbers that
+`Estimate` gives for `Contrast.ForColumn`.
+
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
 several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
 label the rows that you make with `Contrast.Linear`. The fit has no coefficient vector, because the numbers in it would
@@ -1240,6 +1380,9 @@ let status = run.Record.Status
 let fit = run.GetFitOrThrow()
 ```
 
+If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
+the controls and the outcome from `run.Record`.
+
 `FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
 data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
 `EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
@@ -1361,6 +1504,69 @@ let countResiduals (fit: RegressionFit) =
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
 show the exact text of version 1.
+
+## Make a small file for predictions
+
+A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
+what predictions need. The
+[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+loads the file and predicts from a data frame.
+
+```csharp
+ReadOnlyDataFrame records =
+[
+    ReadOnlySeries.Create(["a", "b"], name: "site", categories: ReadOnlyCategorySet.Create<string>(["a", "b"])),
+    ReadOnlySeries.Create([4, 3], name: "hours"),
+    ReadOnlySeries.Create([2, 9], name: "events"),
+];
+var visits = Formula.Poisson("events").On(Formula.Intercept + Formula.Categorical<string>("site"),
+    offset: Formula.LogExposure<int>("hours"));
+var predictor = GeneralizedLinearModel.Fit(visits.Bind(records)).GetFitOrThrow().ToPredictor();
+using (var file = File.Create("visits.predictor"))
+{
+    predictor.Save(file);
+}
+```
+
+```fsharp
+let export (fit: RegressionFit) path =
+    use file = File.Create path
+    fit.ToPredictor().Save file
+```
+
+Gaussian, logistic, Poisson and [mixed-effects](#fit-a-mixed-effects-model) fits all have `ToPredictor`. A mixed fit
+predicts for the groups that it was fitted to, and an unknown group is an error.
+
+`PredictorOptions` holds what the fit cannot decide or does not know:
+
+- **`OffsetColumn`.** A fit in memory knows its offset or exposure column. A fit from a file knows only that it has one,
+  so give the column. Without it, `ToPredictor` throws `ArgumentException`.
+- **`TrialsColumn`.** In the same way, a binomial fit from a file does not know the column with the number of trials. Give
+  it if you want expected successes. Probabilities do not need it.
+- **`IncludeCovariance`.** Predictions do not need the covariance, and its size grows with the square of the number of
+  columns. Set this to `false` to leave it out. Intervals need it. A mixed fit never writes it, because it leaves out the
+  uncertainty of the group effects.
+- **`ResponseName` and `Label`.** The response of a fit from a file has no name until you give one. A label can hold a
+  name, a time and the SHA-256 hash of the full file.
+
+```csharp
+using var saved = File.OpenRead("visits.fit"); // From fit.Save
+var small = GeneralizedLinearModel.Load<PoissonFit>(saved).ToPredictor(new PredictorOptions
+{
+    OffsetColumn = Col.Named<int>("hours"),
+    IncludeCovariance = false,
+});
+```
+
+```fsharp
+let reduce path =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearModel.Load<PoissonFit> file
+    fit.ToPredictor(PredictorOptions(OffsetColumn = Col.Named<int>("hours"), IncludeCovariance = false))
+```
+
+Keep the full file as well. The small one has no tests, no likelihood and no diagnostics, except whether a mixed fit was
+singular. You cannot turn a predictor back into a fit.
 
 ## Fit a mixed-effects model
 
@@ -1753,6 +1959,8 @@ let shared = fit.PredictPopulationMean(subset.Design)
 For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels absent from training
 have zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
 proportions. `FittedValues` and `Residuals` condition on the group modes.
+
+A [predictor](#make-a-small-file-for-predictions) does all of this from one data frame.
 
 ### Save and load a mixed-effects fit
 

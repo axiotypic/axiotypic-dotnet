@@ -113,24 +113,8 @@ public sealed class TableBasis
     /// <summary>Gets the weights of each row of a contrast on the independent columns alone, one row after the other.</summary>
     /// <param name="contrast">The contrast.</param>
     /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
-    internal double[] Project(Contrast contrast, string parameter)
-    {
-        if (contrast.Schema != ColumnRank.Schema)
-            throw new ArgumentException("Use the schema of Basis.ColumnRank.", parameter);
-
-        // An estimable function has the same value for every solution. Take the one in which the repeated columns are zero.
-        var weights = new double[checked(contrast.RowCount * _basisToCandidate.Length)];
-        for (var i = 0; i < contrast.RowCount; i++)
-        {
-            if (!ColumnRank.IsEstimable(contrast, i))
-                throw new ArgumentException($"The table cannot determine row {i} of the contrast.", parameter);
-
-            for (var j = 0; j < _basisToCandidate.Length; j++)
-                weights[(i * _basisToCandidate.Length) + j] = contrast.RowSpan(i)[_basisToCandidate[j]];
-        }
-
-        return weights;
-    }
+    internal double[] Project(Contrast contrast, string parameter) =>
+        ColumnSpace.Project(ColumnRank, contrast, parameter, "Basis.ColumnRank", "table");
 
     private static DesignMatrix Build(TableDesign design, int[]? selected, CancellationToken cancellationToken)
     {
