@@ -74,6 +74,23 @@ public class FormatTests
         Assert.Equal([day], Sav.Values(whole, "D"));
     }
 
+    // pyreadstat 1.3.9 always drops the time, and gives these dates for these values.
+    [Fact]
+    public void DropsTheTimeFromADateOnlyIfTheCallerAsks()
+    {
+        var file = new SavBuilder { Rows = 4 }.Variable("D", format: SavBuilder.DateFormat)
+            .Variable("M", format: SavBuilder.DateTimeFormat).EndOfDictionary();
+        foreach (double value in (double[])[LeapDay, LeapDay + 1, LeapDay + 86_399, -double.MaxValue])
+        {
+            _ = file.Double(value, value);
+        }
+
+        Assert.Throws<FrameImportException>(() => file.Read());
+        var data = file.Read(new() { DropTimeFromDates = true });
+        Assert.Equal(["2024-02-29", "2024-02-29", "2024-02-29", null], Sav.Values(data, "D"));
+        Assert.Equal(["2024-02-29T00:00:00", "2024-02-29T00:00:01", "2024-02-29T23:59:59", null], Sav.Values(data, "M"));
+    }
+
     [Theory]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
@@ -85,7 +102,8 @@ public class FormatTests
         foreach (int format in (int[])[SavBuilder.DateFormat, SavBuilder.DateTimeFormat])
         {
             var error = Assert.Throws<FrameImportException>(() =>
-                new SavBuilder { Rows = 1 }.Variable("D", format: format).EndOfDictionary().Double(seconds).Read());
+                new SavBuilder { Rows = 1 }.Variable("D", format: format).EndOfDictionary().Double(seconds)
+                    .Read(new() { DropTimeFromDates = true }));
             Assert.Equal(FrameImportReason.OutOfRange, error.Issue.Reason);
         }
     }

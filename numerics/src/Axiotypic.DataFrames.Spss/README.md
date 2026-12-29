@@ -73,8 +73,10 @@ run ()
 SPSS stores no difference between an empty text and a missing one.
 
 A column that SPSS shows as a date can hold a time of day as well. The reader refuses such a value with a
-`FrameImportException`, because a date cannot hold the time. In SPSS, give the column a format with a time, such as
-DATETIME20, and save the file again.
+`FrameImportException`, because a date cannot hold the time. There are two ways to read the file:
+
+- **To drop the time,** set `DropTimeFromDates` in `SpssOptions`. This applies to every such column in the file.
+- **To keep the time,** give the column a format with a time in SPSS, such as DATETIME20, and save the file again.
 
 ## Errors and limits
 

@@ -16,6 +16,11 @@ public sealed record SpssOptions
     /// because such a file looks complete even if it was cut short after a whole row.</summary>
     public bool AllowUnknownRowCount { get; init; }
 
+    /// <summary>Gets whether to drop the time of day from a column that SPSS shows as a date alone. The default is false, and
+    /// the reader then refuses a value with a time, because a <see cref="DateOnly"/> would lose it. This does not change a
+    /// column that SPSS shows as a date with a time.</summary>
+    public bool DropTimeFromDates { get; init; }
+
     /// <summary>Gets the limits on rows, columns and the length of a text, and the optional source label. The reader stops
     /// at the first value that does not fit, so <see cref="FrameImportOptions.MaxIssues"/> has no effect.</summary>
     public FrameImportOptions Limits { get; init; } = new();

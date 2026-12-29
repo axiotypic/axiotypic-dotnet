@@ -46,7 +46,7 @@ internal abstract class SavCells
             }
 
             var value = SavTime.ToDateTime(seconds) ?? throw Reject(row, typeof(DateOnly), FrameImportReason.OutOfRange);
-            return value.TimeOfDay == TimeSpan.Zero
+            return options.DropTimeFromDates || value.TimeOfDay == TimeSpan.Zero
                 ? DateOnly.FromDateTime(value)
                 : throw Reject(row, typeof(DateOnly), FrameImportReason.InvalidFormat);
         }

@@ -16,6 +16,8 @@ Axiotypic.DataFrames.Spss.SpssOptions
 Axiotypic.DataFrames.Spss.SpssOptions.<Clone>$() -> Axiotypic.DataFrames.Spss.SpssOptions!
 Axiotypic.DataFrames.Spss.SpssOptions.AllowUnknownRowCount.get -> bool
 Axiotypic.DataFrames.Spss.SpssOptions.AllowUnknownRowCount.init -> void
+Axiotypic.DataFrames.Spss.SpssOptions.DropTimeFromDates.get -> bool
+Axiotypic.DataFrames.Spss.SpssOptions.DropTimeFromDates.init -> void
 Axiotypic.DataFrames.Spss.SpssOptions.Encoding.get -> System.Text.Encoding?
 Axiotypic.DataFrames.Spss.SpssOptions.Encoding.init -> void
 Axiotypic.DataFrames.Spss.SpssOptions.Equals(Axiotypic.DataFrames.Spss.SpssOptions? other) -> bool

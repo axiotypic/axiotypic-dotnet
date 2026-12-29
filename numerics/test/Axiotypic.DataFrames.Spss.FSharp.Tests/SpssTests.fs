@@ -42,7 +42,12 @@ let ``takes options and a token`` () =
 
         use second = survey ()
         let options =
-            SpssOptions(Encoding = Encoding.UTF8, Limits = FrameImportOptions(MaxRows = 6), MaxBytes = 10_000L)
+            SpssOptions(
+                Encoding = Encoding.UTF8,
+                DropTimeFromDates = true,
+                Limits = FrameImportOptions(MaxRows = 6),
+                MaxBytes = 10_000L
+            )
         let read () = SpssFrames.ReadAsync(second, options, token) :> Threading.Tasks.Task
         let! error = Assert.ThrowsAsync<InvalidOperationException>(read)
         Assert.Contains("6 rows", error.Message)
