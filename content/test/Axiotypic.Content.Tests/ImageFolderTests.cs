@@ -120,6 +120,10 @@ public sealed class ImageFolderTests : IDisposable
     [InlineData("images/", "images/figure.svg")]
     [InlineData("../my images", "../my%20images/figure.svg")]
     [InlineData("a%20b/50%", "a%20b/50%25/figure.svg")]
+    [InlineData("report:2026", "report%3A2026/figure.svg")]
+    [InlineData("//images", "/images/figure.svg")]
+    [InlineData("///", "/figure.svg")]
+    [InlineData("a&copy;", "a&amp;copy;/figure.svg")]
     [InlineData("C#/a?(b)", @"C%23/a%3F\(b\)/figure.svg")]
     [InlineData("a)<b>\"\n\\é", @"a\)%3Cb%3E%22%0A%5C%C3%A9/figure.svg")]
     public void ThePathInTheLinkIsEscaped(string path, string expected) =>
@@ -160,6 +164,24 @@ public sealed class ImageFolderTests : IDisposable
 
         Assert.Equal("Before.\n", markdown);
         Assert.Empty(Directory.GetFiles(Images));
+    }
+
+    [Fact]
+    public void AFailedSaveLeavesTheNameAvailableForAnotherAttempt()
+    {
+        var blocked = Directory.CreateDirectory(Path.Combine(Images, "dose-2.svg"));
+        var markdown = Write("images", page =>
+        {
+            page.Write(Figure("Dose"));
+            var error = Record.Exception(() => page.Write(Figure("Dose")));
+            Assert.True(error is IOException or UnauthorizedAccessException, $"{error}");
+
+            blocked.Delete();
+            page.Write(Figure("Dose"));
+        });
+
+        Assert.Equal(["dose-2.svg", "dose.svg"], Files());
+        Assert.Contains("](images/dose-2.svg)", markdown, StringComparison.Ordinal);
     }
 
     [Fact]

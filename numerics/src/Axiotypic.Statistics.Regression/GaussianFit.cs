@@ -9,6 +9,10 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Least-squares estimates and classical inference for independent Gaussian errors of common variance.</summary>
+/// <remarks>
+/// See section 2.2 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see> for the estimates, their
+/// covariance and the residual variance.
+/// </remarks>
 public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
@@ -74,9 +78,18 @@ public sealed partial class GaussianFit : RegressionFit
     public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance.Span, [Rank, Rank]);
 
     /// <summary>Gets R² for the adjusted response, uncentered without an intercept. Undefined for constant data.</summary>
+    /// <remarks>
+    /// See section 2.4.4 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>. Without an intercept, the
+    /// rule is that of <c>summary.lm</c> in the
+    /// <see href="https://cran.r-project.org/doc/manuals/r-release/fullrefman.pdf">R reference manual (2026)</see>.
+    /// </remarks>
     public double RSquared => State.Slopes is { } slopes ? slopes.RSquared : IsExact ? double.NaN : 0;
 
     /// <summary>Gets the maximized Gaussian log likelihood, unbounded for a perfect fit.</summary>
+    /// <remarks>
+    /// This is equation 2.5 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>. Its variance is the
+    /// residual sum of squares divided by the number of rows, not <see cref="ResidualVariance"/>.
+    /// </remarks>
     public override double LogLikelihood => State.LogLikelihood;
 
     /// <summary>Gets the joint test of all slopes against zero. Absent for exact fits or without slopes or residual degrees of freedom.</summary>

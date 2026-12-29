@@ -34,7 +34,7 @@ public sealed class SamplerDiagnostics
     /// <summary>Gets the energy-based fraction of missing information (E-BFMI) of one chain, excluding warm-up.</summary>
     /// <remarks>
     /// This is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances
-    /// from the mean energy. A low value means that the chain reaches the edges of the posterior slowly. ArviZ gives a
+    /// from the mean energy. A low value suggests that the chain moves slowly between energy levels. ArviZ gives a
     /// rule of thumb that a value below 0.3 points to poor sampling. The result is NaN for a chain with one draw, or
     /// with the same energy at every draw. See Betancourt (2016), https://arxiv.org/abs/1604.00695.
     /// </remarks>

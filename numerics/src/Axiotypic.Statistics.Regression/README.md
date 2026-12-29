@@ -76,17 +76,18 @@ Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 
 ## Print a fit
 
-`Console.WriteLine(fit)` writes the coefficients with their standard errors, tests and 95% intervals:
+Print the result directly. A successful fit shows the coefficients with their standard errors, tests and 95% intervals.
+A failed fit shows a warning with the reason. A formatter for the fit also applies when you print the result.
 
 ```csharp
 var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
 var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
-var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages));
 Console.WriteLine(line);
 ```
 
 ```fsharp
-let line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + Effect ages)).GetFitOrThrow()
+let line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + Effect ages))
 Console.WriteLine line
 ```
 
@@ -341,9 +342,10 @@ var table = bySchool.ToDataFrame();                               // its "method
 ```
 
 ```fsharp
-let robust = line.WithErrors(ErrorMethod.UnequalVariance())
+let fittedLine = line.GetFitOrThrow()
+let robust = fittedLine.WithErrors(ErrorMethod.UnequalVariance())
 let struct (low, high) = robust.GetCoefficientTest(1).GetConfidenceInterval(level = 0.95)
-let table = line.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
+let table = fittedLine.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
 ```
 
 Run the [StandardErrors sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/StandardErrors)

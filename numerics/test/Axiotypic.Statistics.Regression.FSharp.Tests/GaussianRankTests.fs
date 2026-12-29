@@ -5,6 +5,7 @@
 module Axiotypic.Statistics.Regression.FSharp.Tests.GaussianRankTests
 
 open System
+open Axiotypic.Content
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 open Xunit
@@ -34,4 +35,8 @@ let ``a time in milliseconds and in seconds is refused and the later column is n
 
     let error = Assert.Throws<InvalidOperationException>(fun () -> result.GetFitOrThrow() |> ignore)
     Assert.Contains("the column 's' is", error.Message, StringComparison.Ordinal)
-    Assert.Equal(2, (fit [ "ms" ] [ milliseconds ]).GetFitOrThrow().Rank)
+    Assert.Contains("the column 's' is", string result, StringComparison.Ordinal)
+    Assert.Equal(TextContentWriter.Render result, string result)
+    let success = fit [ "ms" ] [ milliseconds ]
+    Assert.Equal(2, success.GetFitOrThrow().Rank)
+    Assert.Equal(string (success.GetFitOrThrow()), string success)

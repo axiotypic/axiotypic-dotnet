@@ -21,6 +21,10 @@ deviation 2. For each draw of the coefficients, the program predicts each studen
 and without tutoring. It averages each set of predictions over the class. The difference is the average
 with tutoring minus the average without it.
 
+For just the estimates and the interval of the difference, write `page.Write(result)` in C# or `page.Write result`
+in F#. If sampling did not run, the same call explains why. The sample prints the full posterior summary so you can
+also check the draws for each quantity.
+
 Expect pass rates near 47% without tutoring and 60% with tutoring. The
 [independent calculation](../../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) gives a mean increase
 of 12.8 percentage points. The sample uses random draws, so its estimate can vary. The central 95% credible interval

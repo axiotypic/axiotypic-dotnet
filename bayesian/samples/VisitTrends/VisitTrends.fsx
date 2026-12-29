@@ -6,11 +6,10 @@
 #load "../References.fsx"
 
 open System
-open System.Globalization
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 // The first six rows are initial visits. Each participant returns two days later.
 let participant = [| 0; 1; 2; 3; 4; 5; 0; 1; 2; 3; 4; 5 |]
 let folds = [| 10; 10; 20; 20; 30; 30; 10; 10; 20; 20; 30; 30 |]
@@ -53,5 +52,11 @@ for attempt in report.Attempts do
     if attempt.Status <> RefitStatus.Succeeded then
         raise (InvalidOperationException($"Fold {attempt.Fold} ended with {attempt.Status}.", attempt.Failure))
 
-    for unit in attempt.Units do
-        printfn "Fold %d | participant %d | %.6f" attempt.Fold unit.Unit unit.Elpd.Value
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteTable(
+        report.Pointwise,
+        ContentColumn("Participant", _.Unit),
+        ContentColumn("Fold", _.Fold),
+        ContentColumn("Joint log score", _.Elpd, Format = "F6")
+    )
