@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.CommandLine.Confirmation
+static Axiotypic.CommandLine.Confirmation.AskAsync(System.CommandLine.ParseResult! parsed, string! question, System.CommandLine.Option<bool>! yes, bool allowNonInteractive = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Axiotypic.CommandLine.ProgressDisplay
 Axiotypic.CommandLine.ProgressDisplay.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Axiotypic.CommandLine.ProgressDisplay.WriteLine(string! message) -> void
