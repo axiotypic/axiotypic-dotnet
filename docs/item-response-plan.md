@@ -17,7 +17,7 @@ that work.
 | --- | --- |
 | How able is this person, and how sure are we? | A score with a standard error, from items whose values are known |
 | How hard is each item, and how well does it tell people apart? | A fit to the answers of many people |
-| Can we compare people who were asked different items? | The same fit. Items that both groups answered link the two |
+| Can we compare people who were asked different items? | The same fit. Items that both groups answered link the two. If the choice of items depends on age or ability, the fit also needs a group for each person |
 | Does an item belong in the test? | Checks of each item, and of pairs of items that are too alike |
 | Is an item harder for one group of equally able people? | A test of the item between groups |
 | Where on the scale does the test measure well? | Its information at each ability. More information means a smaller standard error |
@@ -53,7 +53,7 @@ No guide or API in the repository names these models. Several can be fitted all 
 | Source | What it shows | What follows here |
 | --- | --- | --- |
 | [Fischer and Molenaar (1995)][fischer] | In the Rasch model, the number of yes answers holds all the information about ability. That stops being true once discrimination is estimated (p. 217). Chapters 5 and 6 test the fit of items and people. Items never asked are easy to allow for, but items that a person chose to skip are not (p. 39) | Offer Rasch beside the 2PL. Treat a missing row as "not asked", and say so |
-| [Fox (2010)][fox] | A second analysis that takes estimated abilities as data gives standard errors that are too small (p. 150). Mixed models cover only the Rasch family (p. 145). Checks can compare item pairs, total scores and people with simulated answers (pp. 122-128) | Always return a standard error with a score. Recommend one model where there are predictors. Give Bayesian checks the rows and columns they need |
+| [Fox (2010)][fox] | A second analysis that takes estimated abilities as data gives standard errors that are too small (p. 150). If the items that people get depend on something like their grade, a fit that ignores it gives wrong item values (p. 150). Mixed models cover only the Rasch family (p. 145). Checks can compare item pairs, total scores and people with simulated answers (pp. 122-128) | Always return a standard error with a score. Recommend one model where there are predictors. Let a fit take a group for each person. Give Bayesian checks the rows and columns they need |
 | [Makransky and others (2016)][makransky] | A 2PL for 680 words, from 1,461 children. A test of 50 chosen words correlated .952 with all 680. It never used 386 of the words | A fit must handle hundreds of items. Report which items an adaptive test ignores |
 | [Kachergis and others (2022)][kachergis] | A 2PL for the same checklist from 7,633 children, some of whom had a shorter form. In simulation, an adaptive test correlated .99 with the full form. When 204 families answered both, it was .92 | Accept different items for different people. Do not present a replay of old answers as proof |
 
@@ -91,8 +91,12 @@ test suite. The first task in each step is to reproduce its results from committ
 | Rasch, 1,000 people and 100 items | 0.2 seconds, with the same log likelihood as the mixed model, −48857.79. The mixed model uses one thread and gives standard errors. The prototype used four and gave none here |
 | 2PL with 2,000 people and 12 items, against two other programs | A separate likelihood in SciPy gives the same log likelihood to four decimals, −12732.4374, and the same items within 0.0002. The Python package girth agrees within 0.002 |
 | 2PL with 7,633 people and 680 items, half of the people asked about one item in seven | 2.4 seconds |
-| 95% intervals in 1,000 sets of 500 people and 10 items | They hold the true discrimination in 95.4% of cases and the true difficulty in 95.0% |
+| 95% intervals in 1,000 sets of 500 people and 10 items | They hold the true discrimination in 95.4% of cases and the true difficulty in 95.0%. The errors came from the products of each person's first derivatives, which is not the method that step 3 proposes |
 | An item with 1 yes among 1,461 people | Its values never settle. The answers cannot place it |
+| Such an item beside 40 ordinary ones | It can spoil the others. When the yes came from an average person, the errors of the first ordinary item rose from 0.11 to 0.28 for discrimination and from 0.14 to 1.83 for difficulty |
+| An item with 3 yes answers, from the three ablest people, left in the bank | Its discrimination reached 119. One mistaken yes then moved a person's score from −0.02 to 2.81, with an error of only 0.04 |
+| An item that only the 12 highest scorers said yes to | Its discrimination was 49 after 200 rounds and still rising, so a count of answers does not find every such item |
+| 2PL with 2,000 people in two age groups and 40 items. The mean abilities of the groups are two standard deviations apart, and half of the people get a form with 20 of the items | The largest average error in difficulty over 30 sets is 0.03 if the short form goes to random people and 0.24 if it goes to the younger group. It is 0.03 again if the fit gives each group its own mean and spread |
 | 2PL with 1,461 people and 679 items, on several grids | With 241, 481 and 961 nodes the log likelihood is the same to one decimal, and so are the items. With 61 nodes the fit settles on a wrong answer, where discrimination is 6% too small on average |
 
 A fit has to assume something about how ability is spread. The usual assumption is a normal curve. The trial also drew
@@ -125,6 +129,14 @@ A 15-item 2PL test was simulated 20,000 times at an ability of 2. The mean abili
 The last row leaves out people who answered every item with a yes, so its errors look better than they are. At an
 ability of 0 the first two have the smallest typical error, at 0.39 and 0.38, against 0.46 and 0.47 for the others.
 
+A 95% interval from the mean of the posterior is right for a whole population, but not at every ability. In this test it
+held the true ability of 95.2% of people drawn from the population. At an ability of 0 it held 96.7%, and at an ability
+of 2 only 88.5%. The interval from weighted likelihood held 96.1% and 96.9% at those two abilities.
+
+The error of a score also treats the item values as exact. An adaptive test makes this worse, because it prefers items
+whose discrimination came out too high by chance. In another trial, each person answered 20 of 200 items. The intervals
+held 85.8% when the items had been fitted to 200 people, 92.7% with 500 and 95.3% with 2,000.
+
 An adaptive test then chose from 680 items for 2,000 new people. Its item values came from a separate simulated sample
 of 1,461. After 25 items its scores correlated .990 with the true ability, against .959 for 25 random items. After 50
 items, 361 of the 680 had never been used. Choosing and recording one item took about 17 millionths of a second.
@@ -141,8 +153,15 @@ do worse. Each person had one ability. The times are single runs on four cores.
 - **A missing row means that the item was not asked.** Two answers from one person to one item are an error. The guide
   must warn that a skipped item is different. If people skip what they find hard, leaving out the row makes them look
   more able.
-- **A fit names the items that it could not place.** `Unresolved` lists items with fewer than five yes answers or fewer
-  than five no answers. The fit still returns the others.
+- **A person can belong to a group.** If the items that people get depend on age or on expected ability, the caller
+  gives `Fit` a group for each person. Each group then has its own mean and spread. Over everyone, the scale still has a
+  mean of 0 and a standard deviation of 1. Without the groups the item values are wrong, and nothing in the result shows
+  it, so the guide must say when to use them.
+- **A fit sets aside the items that it cannot place.** These are items with fewer than five yes answers or fewer than
+  five no answers, and items that keep moving after the others have settled. The fit removes the one that moves most and
+  tries again, because it can drag good items with it. `Unresolved` lists what was removed. Those items are not in the
+  bank, so they cannot affect a score. In the trial this rule found each bad item in the table above, left the other
+  items as they were without it, and removed none of 1,600 ordinary items.
 - **The shape of ability is a choice.** A normal curve is the default. `AbilityShape.Estimated` gives each node its own
   weight. The guide should tell callers to run both and to look closer if the items move.
 - **The nodes must suit the length of the test.** With the 680 items of the trial, the standard error of an average
@@ -151,13 +170,17 @@ do worse. Each person had one ability. The times are single runs on four cores.
   record how many it used.
 - **A score has an error, a method and a count of answers.** The default is the mean of the posterior, because it always
   exists and has a small typical error. It pulls extreme people toward the average, so the guide should not recommend it
-  for comparing groups.
+  for comparing groups. The error leaves out the doubt about the item values. The documentation must say so and give the
+  numbers from the trial.
 - **A bank can come from any fit.** The caller can build one from a published list, a classical fit or the draws of a
   Bayesian model. Scoring and adaptive tests then work the same way.
 - **An adaptive test holds one person's state.** It gives the next item and takes the answer. It has no clock, screen or
   storage. The caller can exclude items, such as those asked at the last visit.
-- **A replay is not a validation.** `Replay` runs a test on answers that already exist, so the adaptive test and the
-  full form share the same answers. The report says this. It also lists the items never used.
+- **A replay is not a validation.** `Replay` runs a test on answers that already exist. It offers each person only the
+  items that they answered, and never counts a missing answer as a no. `Correlation` compares the result with the score
+  from all of a person's answers. The two share answers, so it looks better than a comparison with the true ability.
+  `TrueCorrelation` makes that comparison, and has a value only for simulated answers. The report says this. It also
+  counts the items never used.
 - **No published test is included.** Items and their values can belong to a publisher. Samples use invented ones.
 
 ### What a caller might write
@@ -205,7 +228,8 @@ var score = test.Score;                     // 0.52 with an error of 0.25, after
 // Try the same rules on answers that already exist.
 var report = AdaptiveTest.Replay(bank, bank.Simulate(people: 2_000, seed: 7), options);
 double length = report.MeanLength;          // 14.8 words
-double agreement = report.Correlation;      // 0.968 with the true ability
+double agreement = report.Correlation;      // 0.976 with the score from all 200 words
+double? accuracy = report.TrueCorrelation;  // 0.968 with the true ability, which only simulated answers have
 int unused = report.NeverUsed;              // 71 of the 200 words
 
 static bool Says(string word) => int.Parse(word.AsSpan(5)) < 120;   // Stands in for the child's answer.
@@ -286,8 +310,9 @@ invented words and simulated answers.
 leave out a whole person. Give the times from the trial, so that nobody starts a mixed model with 680 items. Show the
 model with age, school and word length, because scores followed by a regression would give errors that are too small.
 
-**Tests.** The sample tests compare the output with a file, as for the other samples. Check that each interval from a
-fixed seed holds the true value of the parameter it describes.
+**Tests.** The sample tests compare the output with a file, as for the other samples. Check that each estimate from a
+fixed seed is within four standard errors of the true value. Do not require every 95% interval to hold it, because one
+in 20 misses even when the code is right.
 
 ### 2. Shared pieces (M)
 
@@ -313,26 +338,29 @@ values from −40 to 10.
 
 ### 3. Items and scores (M)
 
-Add the data type, the fit for Rasch and 2PL, the bank and the scores.
+Add the data type, the fit for Rasch and 2PL with groups of people, the bank and the scores.
 
 **Method.** For each person, weigh a grid of abilities by the answers. From those weights, count the expected yes
 answers for each item at each node, then update each item alone. Repeat. This is called marginal maximum likelihood, and
 Makransky and others used it. The trial found two things that a plain version gets wrong. The scale of ability moves
 very slowly with many items. After each round, set the ability to a mean of 0 and a standard deviation of 1 and adjust
 the items to match. With 679 items the 2PL then took 6 rounds and 0.8 seconds. The plain version took 341 rounds and 40
-seconds, and still stopped too early. The likelihood also becomes flat before the items stop moving. Finish with Newton
-steps on all parameters, and stop on the gradient. The prototype stopped on the likelihood and missed one value below by
-0.0015.
+seconds, and still stopped too early. The likelihood also becomes flat before the items stop moving. Set aside the items
+that cannot be placed. Finish with Newton steps on all remaining parameters, and stop on the gradient. The prototype
+stopped on the likelihood and missed one value below by 0.0015.
 
-Take standard errors from the second derivatives of the likelihood. Give no interval for an unresolved item. Save a bank
-and a fit under the [rules for saved files](saved-files.md).
+Take standard errors from the second derivatives of the likelihood, without the unresolved items. The trial did not test
+this method. It also gave no errors for an estimated shape or for groups of people. Give none for those until a
+simulation shows that their intervals hold. Save a bank and a fit under the [rules for saved files](saved-files.md).
 
 **Tests.** Match the [reference values](#reference-values). Match a Rasch fit with the mixed model, for the likelihood
-and the items. Give half the people a short form, and compare with a fit to complete answers. Convert a bank to each
-published form and back. Check that intervals hold the true value in 95% of simulated sets, within four standard errors.
-Repeat the trial with exponential ability, where an estimated shape must reduce the error. Require `Unresolved` to name
-an item with one yes. Fit 680 items with too few nodes and require the fit to add more. Run on one thread and on four
-with the same result.
+and the items. Give a short form to half the people, first at random and then to the younger half, and compare each with
+a fit to complete answers. Convert a bank to each published form and back. Check that intervals hold the true value in
+95% of simulated sets, within four standard errors. Repeat the trial with exponential ability, where an estimated shape
+must reduce the error. Add an item with one yes, and then one that only the highest scorers said yes to. Require
+`Unresolved` to name each, the bank to leave it out, and the other items to keep the values and errors that they have
+without it. Fit 680 items with too few nodes and require the fit to add more. Run on one thread and on four with the
+same result.
 
 ### 4. Checks of the items (M)
 
@@ -359,9 +387,12 @@ program where one exists.
 Add `AdaptiveTest` and `Replay`. Start with the choice of the most informative item, a start value, the three stopping
 rules and excluded items. Content limits, such as a number of verbs, can follow.
 
-**Tests.** With known items, compare each choice with a search over the whole bank. Check that 95% intervals hold the
-true ability at several abilities, not only on average. Repeat the comparison with random items from the trial. Resume a
-test from saved answers and require the same next item.
+**Tests.** With known items, compare each choice with a search over the whole bank. For people drawn from the
+population, check that 95% intervals hold the true ability in 95% of cases. Report the rate at several abilities too,
+but do not require 95% there, because the default score cannot give it. Report the rate for items fitted to 200, 500 and
+2,000 people as well, because it shows how many people a bank needs. Replay answers in which some people had a short
+form, and require that nobody is asked an item that they did not answer. Repeat the comparison with random items from
+the trial. Resume a test from saved answers and require the same next item.
 
 **Guide.** Say when not to use one. A study that teaches certain words needs those words asked, and an adaptive test may
 leave them out. Advise a trial in which people answer both forms, as Kachergis and others did.
@@ -414,7 +445,7 @@ checks. The trial did not run it. Real answers must come with a license that all
 | Where it goes | A new package | Its data, results and users differ from those of a regression. The alternative is Regression, which already fits the Rasch model |
 | Rasch or 2PL | Both, with no default | The sources disagree. The alternative is a default of 2PL, which both papers used |
 | Shape of ability | Normal by default, with a choice to estimate it | The estimate removed most of the error with exponential ability, but doubled the small error in discrimination with normal ability. The alternative is to run both each time and report the difference |
-| Default score | The mean of the posterior | It always exists. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
+| Default score | The mean of the posterior | It always exists, but its intervals hold too rarely for extreme people. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
 | Ordered outcomes | One definition of thresholds, shared with the categorical plan | Whichever comes first sets the names. The alternative is two definitions, which users would have to convert |
 
 [fischer]: https://doi.org/10.1007/978-1-4612-4230-7
