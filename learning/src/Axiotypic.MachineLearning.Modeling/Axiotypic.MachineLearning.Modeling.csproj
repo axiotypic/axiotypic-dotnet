@@ -1,10 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Feature plans for named data frames and Shapley values for fitted regression formulas.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
+    <Description>Feature plans, ridge regression and saved predictors for named data frames, and Shapley values for fitted regression formulas.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />

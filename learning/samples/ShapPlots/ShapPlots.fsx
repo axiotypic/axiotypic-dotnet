@@ -15,10 +15,11 @@
 open System.IO
 open Axiotypic.MachineLearning.Explainability.Plot
 open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 
 let fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.spec, tolerance = 1e-13).GetFitOrThrow()
-let result = FormulaShap.Exact(fit, AgeAndGroup.reference, AgeAndGroup.queries, FormulaShapOutput.Probability)
+let result = FormulaShap.Exact(fit, AgeAndGroup.reference, AgeAndGroup.queries, PredictionScale.Probability)
 let plots = ShapPlot.FromFormula(result, "Training rows")
 let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/learning")
 

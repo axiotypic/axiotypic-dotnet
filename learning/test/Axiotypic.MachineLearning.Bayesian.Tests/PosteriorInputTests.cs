@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
-using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.MachineLearning.Bayesian;
@@ -17,7 +17,7 @@ public sealed class PosteriorInputTests
         var spec = Gaussian(y).On(Intercept + x);
         ReadOnlyDataFrame query = [ReadOnlySeries.Create([3d], name: "x")];
         return PosteriorShap.ExactFromCoefficients(spec, Tensor.Create<double>([0, 1], [1, 1, 2]),
-            reference, query, FormulaShapOutput.Mean, cancellationToken: token);
+            reference, query, PredictionScale.Mean, cancellationToken: token);
     }
 
     [Fact]

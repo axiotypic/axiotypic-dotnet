@@ -25,7 +25,7 @@ public sealed class ShapPlotTests
     public void BothChartsDescribeTheFigureAndWriteThePictureAtTheSizeThatFitsItsLabels()
     {
         var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 8], ["B", "A"]),
-            FormulaShapOutput.Probability, cancellationToken: Token);
+            PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
         ShapChart[] charts = [plots.Waterfall(0), plots.Distribution()];
         foreach (var chart in charts)
@@ -80,7 +80,7 @@ public sealed class ShapPlotTests
         var first = 100 * ((age - empty) + (both - group)) / 2;
         var second = 100 * ((group - empty) + (both - age)) / 2;
         var queries = Rows([12, 8], ["B", "A"]);
-        var result = FormulaShap.Exact(Fit(), Training(), queries, FormulaShapOutput.Probability, cancellationToken: Token);
+        var result = FormulaShap.Exact(Fit(), Training(), queries, PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
         var waterfall = plots.Waterfall(0);
 
@@ -114,7 +114,7 @@ public sealed class ShapPlotTests
     public void EachQueryUsesItsOwnTrialCount()
     {
         var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 12], ["B", "B"]),
-            FormulaShapOutput.ExpectedSuccesses, trials: [1, 25], cancellationToken: Token);
+            PredictionScale.ExpectedSuccesses, trials: [1, 25], cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
         var second = plots.Waterfall(1);
         Assert.Equal(25 * plots.Waterfall(0).BaseValue, second.BaseValue, Tolerance);
@@ -207,7 +207,7 @@ public sealed class ShapPlotTests
     {
         var spec = Formula.Binomial("hits", 10).On(Formula.Intercept).Bind(Training());
         var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
-        var result = FormulaShap.Exact(fit, Training(), Training(), FormulaShapOutput.Probability, cancellationToken: Token);
+        var result = FormulaShap.Exact(fit, Training(), Training(), PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
         var waterfall = plots.Waterfall(0);
         Assert.Empty(waterfall.Steps);
