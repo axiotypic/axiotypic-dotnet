@@ -484,40 +484,67 @@ public sealed partial class ScoreRanking
     {
         var (highest, lowest) = (_thresholds[first].Score, _thresholds[last].Score);
 
-        // Bring the largest score near 1. Products with a light weight then stay normal, and their sum cannot overflow.
+        // Bring the largest score near 1 so that the sum cannot overflow.
         var largest = Math.Max(Math.Abs(highest), Math.Abs(lowest));
         var scale = Math.ScaleB(1, -Math.Clamp(Math.ILogB(largest), -1022, 1022));
         var scores = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var weights = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-        var positives = 0.0;
+        var positiveWeights = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var tied = 0;
         for (var i = first; i <= last; i++)
         {
             var load = LoadAt(i);
             var weight = load.Positives + load.Negatives;
-            if ((i == last ? lastPart : i == first ? firstPart : null) is { } part)
+            if (PartialWeight(i) is { } part)
             {
-                positives += part * load.Positives / weight;
+                positiveWeights.Add(part * load.Positives / weight);
                 weight = part;
                 tied += RowsAt(i);
             }
             else
             {
-                positives += load.Positives;
+                positiveWeights.Add(load.Positives);
             }
 
             weights.Add(weight);
             scores.Add(weight * (_thresholds[i].Score * scale));
         }
 
-        // Rounding can move the mean of nearly equal scores just outside their range, and a share just above 1.
         var total = weights.GetSum();
-        var mean = Math.Clamp(scores.GetSum() / total / scale, lowest, highest);
+        var positives = positiveWeights.GetSum();
+        var mean = scores.GetSum() / total / scale;
+        // As in TrainingMean, retry when cancellation can cost half the significant bits. Scaling the scores
+        // together can erase a small term that survives the cancellation of two much larger ones.
+        if (lowest < 0 && highest > 0 && Math.Abs(mean) <= Math.ScaleB(largest, -26))
+        {
+            var exact = new ExactProductSum();
+            for (var i = first; i <= last; i++)
+            {
+                var load = LoadAt(i);
+                var score = _thresholds[i].Score;
+                if (PartialWeight(i) is { } part)
+                {
+                    exact.AddProduct(part, score);
+                }
+                else
+                {
+                    exact.AddProduct(load.Positives, score);
+                    exact.AddProduct(load.Negatives, score);
+                }
+            }
+
+            mean = exact.GetSum(total);
+        }
+
+        // Rounding can move the mean of nearly equal scores just outside their range, and a share just above 1.
+        mean = Math.Clamp(mean, lowest, highest);
         return new(count, highest, lowest, mean, Math.ScaleB(positives, _exponent), Math.Min(1, positives / total),
             Math.Min(1, positives / _positiveTotal), tied)
         {
             Weight = Math.ScaleB(total, _exponent),
         };
+
+        double? PartialWeight(int i) => i == last ? lastPart : i == first ? firstPart : null;
     }
 
     private int RowsAt(int index) => _thresholds[index].Rows - (index == 0 ? 0 : _thresholds[index - 1].Rows);

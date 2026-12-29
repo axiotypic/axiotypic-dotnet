@@ -642,6 +642,28 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void EveryPositiveCountsInTheWholeRanking()
+    {
+        // The last two rows together weigh one unit in the last place of the first.
+        var light = Math.ScaleB(1, -53);
+        var ranking = Metrics.Rank([1, 1, 1], [3, 2, 1], [1, light, light]);
+        var all = ranking.Top(3);
+        Assert.Equal(Math.BitIncrement(1), all.Positives);
+        Assert.Equal(1, all.Precision);
+        Assert.Equal(1, all.Recall);
+    }
+
+    [Fact]
+    public void AMeanRetainsTheMiddleScoreWhenOppositeExtremesCancel()
+    {
+        // Scaling the scores down together would round the middle one to zero.
+        double[] scores = [double.MaxValue, 1e-100, -double.MaxValue];
+        double[] labels = [1, 0, 1];
+        Assert.Equal(1e-100 / 3, Metrics.Rank(labels, scores).Top(3).MeanScore);
+        Assert.Equal(1e-100 / 2, Metrics.Rank(labels, scores, [1, 2, 1]).TopShare(1).MeanScore);
+    }
+
+    [Fact]
     public void TheMeanOfTinyScoresKeepsLightRows()
     {
         // The two rows have equal weights, so the mean is (1e-250 + 1e-270) / 2.
