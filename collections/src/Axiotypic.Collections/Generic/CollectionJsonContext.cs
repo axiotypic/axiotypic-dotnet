@@ -57,11 +57,16 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
         };
     }
 
+    internal static JsonTypeInfo? ResolveBuiltIn(Type type, JsonSerializerOptions options)
+    {
+        return ((IJsonTypeInfoResolver)Default).GetTypeInfo(type, options);
+    }
+
     private static JsonTypeInfo Resolve<T>(JsonSerializerOptions options)
     {
         return options.TryGetTypeInfo(typeof(T), out var info)
             ? info
-            : ((IJsonTypeInfoResolver)Default).GetTypeInfo(typeof(T), options)
+            : ResolveBuiltIn(typeof(T), options)
                 ?? ResolveNullable<T>(options)
                 ?? options.GetTypeInfo<T>();
     }
@@ -100,10 +105,17 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
     private static JsonTypeInfo<T?> CreateNullable<T>(JsonSerializerOptions options) where T : struct
     {
         // The source generator supplies this method. It finds a converter that the caller added for T? itself.
-        return TryGetTypeInfoForRuntimeCustomConverter<T?>(options, out var custom)
-            ? custom
-            : JsonMetadataServices.CreateValueInfo<T?>(
-                options, new NullableConverter<T>((JsonTypeInfo<T>)Resolve<T>(options)));
+        if (TryGetTypeInfoForRuntimeCustomConverter<T?>(options, out var custom))
+        {
+            return custom;
+        }
+
+        // A JSON schema can name the type only with the serializer's own converter, which looks for T in the options.
+        return JsonMetadataServices.CreateValueInfo<T?>(
+            options,
+            options.TryGetTypeInfo(typeof(T), out var info)
+                ? JsonMetadataServices.GetNullableConverter((JsonTypeInfo<T>)info)
+                : new NullableConverter<T>((JsonTypeInfo<T>)ResolveBuiltIn(typeof(T), options)!));
     }
 
     // The serializer reads and writes null without calling this converter.
