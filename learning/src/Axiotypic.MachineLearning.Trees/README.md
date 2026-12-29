@@ -2,7 +2,8 @@
 
 A regression tree predicts a number. It asks a series of questions about the features, such as "Is the value at most
 2.5?" Each answer selects a branch. A leaf ends the questions and gives the prediction. You can fit
-[one tree](#fit-one-tree), or [many trees in a sequence](#boost-many-trees) that each correct the ones before.
+[one tree](#fit-one-tree), or [many trees in a sequence](#boost-many-trees) that each correct the ones before. A sequence
+can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcome).
 
 ## Fit one tree
 
@@ -277,6 +278,115 @@ same predictions. The file does not hold the training rows, but it holds numbers
 The [training data](../../../docs/saved-files.md#training-data) field and `TrainingData` report `derived` when the model
 has trees. If early stopping kept no trees, they report `none`, but the file still holds the starting value. Protect
 the file as you would the training data. It leaves out the early stopping report.
+
+## Predict a yes-or-no outcome
+
+`TreeClassifiers.BoostedTrees` predicts how likely an outcome is, such as a birth before 37 weeks. It gives three results
+for each row:
+
+- **Raw score.** `PredictLogOdds` gives the log odds, ln(p / (1 − p)) for a probability p. It can be any number, and 0
+  means that both labels are equally likely.
+- **Probability.** `PredictProbabilities` turns the raw score into a probability of the positive label, from 0 to 1.
+- **Label.** `PredictLabels` compares the probability with a threshold, which is 0.5 by default. A
+  [`LabelRule`](../Axiotypic.MachineLearning/README.md#predict-one-of-two-labels) sets the labels and the threshold.
+
+The start is the log odds of the share of positive rows. Each tree then lowers the log loss. The log loss of a row is −ln
+of the probability that the model gives to its label, so a confident wrong prediction costs the most.
+
+Here half of the rows are positive, so the log odds start at 0. One tree with a learning rate of 1 moves them by 2 in each
+direction.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+double[] labels = [0, 0, 1, 1];
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+var model = TreeClassifiers.BoostedTrees(trees: 1, learningRate: 1, tree: tree).Fit(x, labels);
+var scores = model.PredictLogOdds(x);              // -2, -2, 2, 2
+var probabilities = model.PredictProbabilities(x); // 0.119, 0.119, 0.881, 0.881
+var predicted = model.PredictLabels(x);            // 0, 0, 1, 1
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let labels = [| 0.; 0.; 1.; 1. |]
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+let model = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., tree = tree).Fit(x, labels)
+let scores = model.PredictLogOdds x              // -2, -2, 2, 2
+let probabilities = model.PredictProbabilities x // 0.119, 0.119, 0.881, 0.881
+let predicted = model.PredictLabels x            // 0, 0, 1, 1
+```
+
+The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. It cannot yet
+be saved, explained with TreeSHAP or followed with `BoostingProgress`.
+
+### Limit the trees for a rare outcome
+
+A leaf moves the log odds by S / (C + `l2Penalty`), times the learning rate. S is the number of positive rows in the leaf
+minus the number that the model expected. C is the sum of p(1 − p), which is about the number expected if the outcome is
+rare. Weights multiply both sums. `l1Penalty` first brings S closer to 0.
+
+Suppose that 1 row in 1,000 is positive. A leaf with 20 rows and one of them positive has S = 0.98 and C = 0.02. It
+moves the log odds by 49 times the learning rate, because of one row. With `l2Penalty: 1` it moves them by 0.96 times
+the learning rate. Set that penalty or a larger `minRowsPerLeaf`, and compare settings by cross-validation. A split also
+needs C to be at least 0.001 on both sides.
+
+### Stop a classifier early
+
+`StopEarly` can watch average precision, log loss or both. Average precision says how well the model puts the positive rows
+first. Log loss also says whether the probabilities are right. A stratified holdout keeps positive rows on both
+sides, which matters if there are few.
+
+```csharp
+var stopping = TreeClassifiers.BoostedTrees(trees: 1000, learningRate: 0.05, tree: tree)
+    .StopEarly(Splits.StratifiedHoldout(0.2, labels), patience: 50,
+        scores: [ValidationScore.AveragePrecision, ValidationScore.LogLoss]);
+var stopped = stopping.Fit(features, labels, new FitOptions { Seed = 42 });
+var reason = stopped.EarlyStopping!.EndedBy?.Name; // "AveragePrecision", "LogLoss" or null
+```
+
+```fsharp
+let stopping =
+    TreeClassifiers
+        .BoostedTrees(trees = 1000, learningRate = 0.05, tree = tree)
+        .StopEarly(
+            Splits.StratifiedHoldout(0.2, labels),
+            patience = 50,
+            scores = [| ValidationScore.AveragePrecision; ValidationScore.LogLoss |]
+        )
+
+let stopped = stopping.Fit(features, labels, FitOptions(Seed = 42UL))
+let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision, log loss or null
+```
+
+- **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model keeps
+  the number of trees that was best for that score. If both run out after the same tree, the first in the list
+  decides. LightGBM follows the same rule.
+- **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the largest number of trees, and
+  the first score then decides how many to keep. `BestTreeCounts` gives the best number for each score.
+- **Undefined scores.** Average precision needs a positive row among those held out. Without one the fit throws
+  `InvalidOperationException`.
+- **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified one,
+  works only if you call `Fit` yourself. A random holdout can miss every positive row if there are few.
+
+### Give positive rows more weight
+
+`positiveWeight: 3` has the same effect as three copies of each positive row. It makes the trees work harder on a rare
+outcome.
+
+**The probabilities are then too high.** The model learns from data in which the outcome is more common than it really is.
+A model that fits well gives about three times the true odds. If the true probability is 0.01, the odds are 1 to 99.
+Three times that is 3 to 99, or a probability of 0.029. Subtract ln(3) from the log odds to correct for most of
+this, or leave the weight at 1 if you need probabilities. A weight below 1 makes them too low.
+
+The scores of early stopping leave out this weight, so they describe the rows as they are. The log loss then also counts
+the error in the probabilities. With a large weight, average precision is the better score to watch.
 
 ## Explain a prediction with TreeSHAP
 

@@ -317,16 +317,16 @@ Avoid overloads that make existing `null`, `default` or F# array calls ambiguous
 
 ### Existing breaks to distinguish from this proposal
 
-The [Numerics contract](eng/PackageContract.jsonc) uses v0.24.0 as its package comparison baseline. The following are
-existing migration points. Keep them out of the compatibility claim for the table work.
+The [Numerics contract](eng/PackageContract.jsonc) uses v0.25.0 as its package comparison baseline. The following are
+migration points of that release. Keep them out of the compatibility claim for the table work.
 
 | Existing migration | Caller consequence |
 | --- | --- |
 | [Modeling](src/Axiotypic.Statistics.Modeling/README.md) | The package was `Axiotypic.Modeling` in v0.24.0. Analysis plan types moved to `Axiotypic.Statistics.Modeling.Plans`. Update imports and fully qualified names and rebuild affected binaries. |
-| [Numerics](src/Axiotypic.Numerics/CompatibilitySuppressions.xml) | Series and data frames moved to `Axiotypic.DataFrames`, and statistics, tests and distributions to `Axiotypic.Statistics`. Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
+| [Numerics](https://github.com/axiotypic/axiotypic-dotnet/releases/tag/v0.25.0) | Series and data frames moved to `Axiotypic.DataFrames`, and statistics, tests and distributions to `Axiotypic.Statistics`. Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
 | [Regression](src/Axiotypic.Statistics.Regression/README.md) | The package was `Axiotypic.Numerics.Regression` in v0.24.0. The `Streams` properties on pairs bootstrap, parametric bootstrap tests and permutation tests now reference the moved `PhiloxStreamRange` type. Recompile clients using those signatures. |
 | [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) | The package was `Axiotypic.Bayesian` in v0.24.0. Some summary return types and random source signatures changed. Use the current `SummaryTable` and random source types. Recompile consumers. |
-| [Plot](../plot/src/Axiotypic.Plot/CompatibilitySuppressions.xml) | Figure consumers should use `Figure` or `PlotLayout` for `WriteSvg`. Update callers of `PlotSvg` before comparing graphics. |
+| [Plot](https://github.com/axiotypic/axiotypic-dotnet/releases/tag/v0.25.0) | Figure consumers should use `Figure` or `PlotLayout` for `WriteSvg`. Update callers of `PlotSvg` before comparing graphics. |
 
 The two consumer tests establish current source behavior. They do not prove that previously compiled binaries bind to
 future assemblies. Before any public change compare the new package with the released baseline and a build of its
