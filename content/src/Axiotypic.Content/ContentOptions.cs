@@ -69,8 +69,9 @@ public sealed record ContentOptions
     } = 100;
 
     /// <summary>
-    /// The most significant digits to show of a floating-point number in a table, if its column has no format. Digits before the
-    /// decimal point always stay, up to 1E+15. The table has a note if this changed a number. The default is 6, and
+    /// The target number of significant digits for a <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> in a table
+    /// if its column has no format. Below 1E+15 in magnitude, rounding stops at whole numbers. If rounding would give infinity,
+    /// the number keeps its digits. The table has a note if rounding changed a number. The default is 6, and
     /// <see langword="null"/> removes the limit. A number inside a sentence keeps its digits, because a sentence has no place for
     /// the note.
     /// </summary>
@@ -94,14 +95,14 @@ public sealed record ContentOptions
     /// <summary>Makes text from an interpolated string, with its values in the culture of these options.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <returns>The text.</returns>
-    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text) => text.ToText();
 #pragma warning restore CA1822
 
     /// <summary>Does the same as <see cref="Text(OptionsTextHandler)"/> for F#, which has no interpolated string handlers.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <returns>The text.</returns>
-    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     /// <exception cref="FormatException">The format of the string is not valid. A compiler never makes such a string.</exception>
     public RichText Format(FormattableString text)
     {
