@@ -14,5 +14,8 @@ public abstract class ColumnRef : IFrameField
     /// <inheritdoc/>
     public Type ItemType { get; }
 
+    // Import rules wrap the reference to the column that an operation sees after the read.
+    internal virtual ColumnRef Destination => this;
+
     internal abstract bool Accepts(IReadOnlySeries series);
 }

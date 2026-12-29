@@ -142,6 +142,39 @@ public sealed class RecordTests
     }
 
     [Fact]
+    public void AllowMissingUsesTheDestinationTypeOfAnImportField()
+    {
+        var count = Col.Named<int>("count").Import().ConvertFrom<string>(s => int.Parse(s, CultureInfo.InvariantCulture));
+        var site = Col.Named<string>("site").WithCategories(ReadOnlyCategorySet.CreateOrdered("A", "B"));
+        var schema = FrameSchema.Create(count, site);
+        var records = FrameRows.For<string>().Column(count, s => s).Column(site, _ => "A");
+        var frame = records.Read(["3"]);
+
+        var optional = frame.WithColumn(schema.Fields[0].AllowMissing()).WithColumn(site.AllowMissing());
+        Assert.Equal<NaInt<int>>([3], optional.Column<NaInt<int>>("count"));
+        var sites = Assert.IsType<ReadOnlySeries<NaValue<string>>>(optional["site"]);
+        Assert.Equal("A", sites[0].Value);
+        Assert.True(sites.IsOrdinal);
+        Assert.Equal("B", sites.Categories[1].Value);
+        Assert.Throws<OverflowException>(() => records.Read(["2147483647"]).WithColumn(count.AllowMissing()));
+    }
+
+    [Fact]
+    public void AllowMissingKeepsImportedColumnsThatAlreadyAcceptMissingValues()
+    {
+        var code = Col.Named<NaInt<int>>("code").From(0);
+        var score = Col.Named<double>("score").NullAs(double.NaN);
+        var frame = FrameRows.For<int?>()
+            .Column(code, n => n is { } value ? value : NaInt<int>.Na)
+            .NullableColumn(score, n => n)
+            .Read([1, null]);
+
+        var copy = frame.WithColumn(code.AllowMissing()).WithColumn(score.AllowMissing());
+        Assert.Equal<NaInt<int>>([1, NaInt<int>.Na], copy.Column<NaInt<int>>("code"));
+        Assert.Equal([1d, double.NaN], copy.Column<double>("score").ToArray());
+    }
+
+    [Fact]
     public void ACheckedConverterRejectsOnlyTheRecordWithTheReservedShort()
     {
         var count = Col.Named<NaInt<short>>("count");

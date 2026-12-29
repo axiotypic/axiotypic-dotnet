@@ -18,6 +18,7 @@ public static partial class FrameColumnExtensions
     public static ColumnExpression AllowMissing(this ColumnRef column)
     {
         ArgumentNullException.ThrowIfNull(column);
+        column = column.Destination;
         return column switch
         {
             ColumnRef<sbyte> c => AllowMissingInteger(c),
