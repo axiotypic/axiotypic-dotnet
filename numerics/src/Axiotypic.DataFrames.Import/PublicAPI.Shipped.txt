@@ -1,1 +1,75 @@
 #nullable enable
+Axiotypic.DataFrames.Import.FrameFieldExtensions
+Axiotypic.DataFrames.Import.FrameImportException
+Axiotypic.DataFrames.Import.FrameImportException.Issue.get -> Axiotypic.DataFrames.Import.FrameImportIssue!
+Axiotypic.DataFrames.Import.FrameImportIssue
+Axiotypic.DataFrames.Import.FrameImportIssue.Column.get -> string!
+Axiotypic.DataFrames.Import.FrameImportIssue.ExpectedType.get -> System.Type!
+Axiotypic.DataFrames.Import.FrameImportIssue.InputColumn.get -> int?
+Axiotypic.DataFrames.Import.FrameImportIssue.Reason.get -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportIssue.RecordIndex.get -> int
+Axiotypic.DataFrames.Import.FrameImportIssue.Source.get -> string!
+Axiotypic.DataFrames.Import.FrameImportIssue.StartLine.get -> long?
+Axiotypic.DataFrames.Import.FrameImportOptions
+Axiotypic.DataFrames.Import.FrameImportOptions.FrameImportOptions() -> void
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxColumns.get -> int
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxColumns.init -> void
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxFieldLength.get -> int
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxFieldLength.init -> void
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxIssues.get -> int
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxIssues.init -> void
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxRows.get -> int
+Axiotypic.DataFrames.Import.FrameImportOptions.MaxRows.init -> void
+Axiotypic.DataFrames.Import.FrameImportOptions.Source.get -> string?
+Axiotypic.DataFrames.Import.FrameImportOptions.Source.init -> void
+Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.FieldTooLong = 4 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.InvalidFormat = 1 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.Missing = 0 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.OutOfRange = 2 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.UnknownCategory = 3 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.WrongFieldCount = 5 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.WrongType = 6 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportResult
+Axiotypic.DataFrames.Import.FrameImportResult.AcceptedCount.get -> int
+Axiotypic.DataFrames.Import.FrameImportResult.CountsByReason.get -> System.Collections.Generic.IReadOnlyDictionary<Axiotypic.DataFrames.Import.FrameImportReason, long>!
+Axiotypic.DataFrames.Import.FrameImportResult.Frame.get -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+Axiotypic.DataFrames.Import.FrameImportResult.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.Import.FrameImportIssue!>!
+Axiotypic.DataFrames.Import.FrameImportResult.IssuesTruncated.get -> bool
+Axiotypic.DataFrames.Import.FrameImportResult.RecordCount.get -> int
+Axiotypic.DataFrames.Import.FrameImportResult.RejectedCount.get -> int
+Axiotypic.DataFrames.Import.FrameImportResult.SourceIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.Column<T>(Axiotypic.DataFrames.ColumnRef<T>! column, System.Func<TRow, T?>! selector) -> Axiotypic.DataFrames.Import.FrameMapping<TRow>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.Column<TSource, T>(Axiotypic.DataFrames.Import.ImportField<TSource, T>! field, System.Func<TRow, TSource?>! selector) -> Axiotypic.DataFrames.Import.FrameMapping<TRow>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.NullableColumn<TSource, T>(Axiotypic.DataFrames.Import.ImportField<TSource, T>! field, System.Func<TRow, TSource?>! selector) -> Axiotypic.DataFrames.Import.FrameMapping<TRow>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.Read(System.Collections.Generic.IEnumerable<TRow>! records, Axiotypic.DataFrames.Import.FrameImportOptions? options = null) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, Axiotypic.DataFrames.Import.FrameImportOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadBatchesAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, int batchSize, Axiotypic.DataFrames.Import.FrameImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadBatchesAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, int batchSize, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadWithReport(System.Collections.Generic.IEnumerable<TRow>! records, Axiotypic.DataFrames.Import.FrameImportOptions? options = null) -> Axiotypic.DataFrames.Import.FrameImportResult!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadWithReportAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, Axiotypic.DataFrames.Import.FrameImportOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+Axiotypic.DataFrames.Import.FrameMapping<TRow>.ReadWithReportAsync(System.Collections.Generic.IAsyncEnumerable<TRow>! records, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+Axiotypic.DataFrames.Import.FrameReaderExtensions
+Axiotypic.DataFrames.Import.FrameRows
+Axiotypic.DataFrames.Import.ImportField<TSource, T>
+Axiotypic.DataFrames.Import.ImportField<TSource, T>.ConvertFrom<TInput>(System.Func<TInput, T>! convert) -> Axiotypic.DataFrames.Import.ImportField<TInput, T>!
+Axiotypic.DataFrames.Import.ImportField<TSource, T>.From(int ordinal) -> Axiotypic.DataFrames.Import.ImportField<TSource, T>!
+Axiotypic.DataFrames.Import.ImportField<TSource, T>.From(string! name) -> Axiotypic.DataFrames.Import.ImportField<TSource, T>!
+Axiotypic.DataFrames.Import.ImportField<TSource, T>.NullAs(T value) -> Axiotypic.DataFrames.Import.ImportField<TSource, T>!
+Axiotypic.DataFrames.Import.ImportField<TSource, T>.WithCategories(Axiotypic.DataFrames.ReadOnlyCategorySet<T>! categories) -> Axiotypic.DataFrames.Import.ImportField<TSource, T>!
+static Axiotypic.DataFrames.Import.FrameFieldExtensions.From<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, int ordinal) -> Axiotypic.DataFrames.Import.ImportField<T, T>!
+static Axiotypic.DataFrames.Import.FrameFieldExtensions.From<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, string! name) -> Axiotypic.DataFrames.Import.ImportField<T, T>!
+static Axiotypic.DataFrames.Import.FrameFieldExtensions.Import<T>(this Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.Import.ImportField<T, T>!
+static Axiotypic.DataFrames.Import.FrameFieldExtensions.NullAs<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, T value) -> Axiotypic.DataFrames.Import.ImportField<T, T>!
+static Axiotypic.DataFrames.Import.FrameFieldExtensions.WithCategories<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ReadOnlyCategorySet<T>! categories) -> Axiotypic.DataFrames.Import.ImportField<T, T>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadBatchesAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, Axiotypic.DataFrames.Import.FrameImportOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadBatchesAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadFrame(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Import.FrameImportOptions? options = null) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadFrameAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Import.FrameImportOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadFrameAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadWithReport(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Import.FrameImportOptions? options = null) -> Axiotypic.DataFrames.Import.FrameImportResult!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadWithReportAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Import.FrameImportOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+static Axiotypic.DataFrames.Import.FrameReaderExtensions.ReadWithReportAsync(this System.Data.Common.DbDataReader! reader, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+static Axiotypic.DataFrames.Import.FrameRows.For<TRow>() -> Axiotypic.DataFrames.Import.FrameMapping<TRow>!

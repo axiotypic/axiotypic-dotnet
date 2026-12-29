@@ -273,6 +273,7 @@ Axiotypic.Statistics.Modeling.Plans.PlanCheck
 Axiotypic.Statistics.Modeling.Plans.PlanCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.RunIssue!>!
 Axiotypic.Statistics.Modeling.Plans.PlanCheck.IsValid.get -> bool
 Axiotypic.Statistics.Modeling.Plans.PlanCheck.ThrowIfInvalid() -> void
+Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.PlanDifference
 Axiotypic.Statistics.Modeling.Plans.PlanDifference.Earlier.get -> string?
 Axiotypic.Statistics.Modeling.Plans.PlanDifference.Field.get -> string?
@@ -323,6 +324,7 @@ Axiotypic.Statistics.Modeling.Plans.ReplayComparison.Methods.get -> System.Colle
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.Original.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.Replay.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.Result.get -> Axiotypic.Statistics.Modeling.Plans.ReplayResult
+Axiotypic.Statistics.Modeling.Plans.ReplayComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.Tolerance.get -> double?
 Axiotypic.Statistics.Modeling.Plans.ReplayedEffect
 Axiotypic.Statistics.Modeling.Plans.ReplayedEffect.EstimateDifference.get -> double
@@ -368,6 +370,7 @@ Axiotypic.Statistics.Modeling.Plans.RunIssue.Scope.get -> Axiotypic.Statistics.M
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ColumnUnavailable = 3 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DesignUnavailable = 13 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DuplicateCell = 10 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DuplicateRowKey = 6 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.EstimandUnsupported = 16 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
@@ -413,6 +416,7 @@ Axiotypic.Statistics.Modeling.Plans.RunRecord.RowFingerprint.get -> string!
 Axiotypic.Statistics.Modeling.Plans.RunRecord.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Statistics.Modeling.Plans.RunRecord.Status.get -> Axiotypic.Statistics.Modeling.Plans.RunStatus
 Axiotypic.Statistics.Modeling.Plans.RunRecord.StudyId.get -> string!
+Axiotypic.Statistics.Modeling.Plans.RunRecord.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.RunRequest
 Axiotypic.Statistics.Modeling.Plans.RunRequest.ExpectedGrid.get -> Axiotypic.Statistics.Modeling.Plans.BinomialGrid?
 Axiotypic.Statistics.Modeling.Plans.RunRequest.IsReplay.get -> bool
@@ -443,6 +447,13 @@ Axiotypic.Statistics.Modeling.PoissonResponse.Counts.get -> System.ReadOnlySpan<
 Axiotypic.Statistics.Modeling.PoissonResponse.LogFactorial(int row) -> double
 Axiotypic.Statistics.Modeling.PoissonResponse.Missing.get -> System.ReadOnlySpan<bool>
 Axiotypic.Statistics.Modeling.PoissonResponse.SaturatedLogLikelihood(int row) -> double
+Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.ExpectedCount = 4 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.ExpectedSuccesses = 2 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.LinearPredictor = 5 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Mean = 0 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Probability = 1 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictionScale.Rate = 3 -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.Profile
 Axiotypic.Statistics.Modeling.Profile.Names.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Axiotypic.Statistics.Modeling.Profile.TryGetValue<T>(string! name, out T value) -> bool
@@ -579,11 +590,13 @@ override Axiotypic.Statistics.Modeling.GroupIndex<T>.Count.get -> int
 override Axiotypic.Statistics.Modeling.GroupIndex<T>.SharesLevels(Axiotypic.Statistics.Modeling.GroupIndex! other) -> bool
 override Axiotypic.Statistics.Modeling.MissingObservation.GetHashCode() -> int
 override Axiotypic.Statistics.Modeling.Plans.MethodValues.ToString() -> string!
+override Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.PlanDifference.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.ReplayComparison.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.ReplayedMethod.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.RunEnvironment.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.RunIssue.ToString() -> string!
+override Axiotypic.Statistics.Modeling.Plans.RunRecord.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Profile.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Scale.GetHashCode() -> int
 override Axiotypic.Statistics.Modeling.Term.ToString() -> string!

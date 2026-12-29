@@ -18,7 +18,22 @@ Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IRea
 Axiotypic.CommandLine.CommandLineRunner.RunAsync(System.Collections.Generic.IReadOnlyList<string!>! args, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.get -> System.Func<System.CommandLine.ParseResult!, bool>!
 Axiotypic.CommandLine.CommandLineRunner.ShowsStackTrace.init -> void
+Axiotypic.CommandLine.Confirmation
 Axiotypic.CommandLine.OutputFormat
+Axiotypic.CommandLine.ProgressDisplay
+Axiotypic.CommandLine.ProgressDisplay.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Axiotypic.CommandLine.ProgressDisplay.WriteLine(string! message) -> void
+Axiotypic.CommandLine.ProgressStep
+Axiotypic.CommandLine.ProgressStep.Completed.get -> long
+Axiotypic.CommandLine.ProgressStep.Completed.init -> void
+Axiotypic.CommandLine.ProgressStep.Deconstruct(out string! Name, out long Completed, out long? Total) -> void
+Axiotypic.CommandLine.ProgressStep.Equals(Axiotypic.CommandLine.ProgressStep other) -> bool
+Axiotypic.CommandLine.ProgressStep.Name.get -> string!
+Axiotypic.CommandLine.ProgressStep.Name.init -> void
+Axiotypic.CommandLine.ProgressStep.ProgressStep() -> void
+Axiotypic.CommandLine.ProgressStep.ProgressStep(string! Name, long Completed, long? Total = null) -> void
+Axiotypic.CommandLine.ProgressStep.Total.get -> long?
+Axiotypic.CommandLine.ProgressStep.Total.init -> void
 Axiotypic.CommandLine.ResultContent
 Axiotypic.CommandLine.ResultWriter<T>
 Axiotypic.CommandLine.ResultWriter<T>.Content.get -> System.Func<T, Axiotypic.Content.ContentOptions!, Axiotypic.Content.RichContent!>?
@@ -36,8 +51,15 @@ Axiotypic.CommandLine.ResultWriter<T>.TableWriter.get -> System.Action<Axiotypic
 Axiotypic.CommandLine.ResultWriter<T>.TableWriter.init -> void
 Axiotypic.CommandLine.ResultWriter<T>.WriteAsync(T result, Axiotypic.CommandLine.OutputFormat! format, System.IO.TextWriter! output, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 override Axiotypic.CommandLine.OutputFormat.ToString() -> string!
+override Axiotypic.CommandLine.ProgressStep.GetHashCode() -> int
+static Axiotypic.CommandLine.Confirmation.AskAsync(System.CommandLine.ParseResult! parsed, string! question, System.CommandLine.Option<bool>! yes, bool allowNonInteractive = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 static Axiotypic.CommandLine.OutputFormat.Html.get -> Axiotypic.CommandLine.OutputFormat!
 static Axiotypic.CommandLine.OutputFormat.Json.get -> Axiotypic.CommandLine.OutputFormat!
 static Axiotypic.CommandLine.OutputFormat.Markdown.get -> Axiotypic.CommandLine.OutputFormat!
 static Axiotypic.CommandLine.OutputFormat.Text.get -> Axiotypic.CommandLine.OutputFormat!
+static Axiotypic.CommandLine.ProgressDisplay.Start(System.CommandLine.ParseResult! parsed, System.Func<System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.ProgressStep>!>! read, bool writeToLog = true) -> Axiotypic.CommandLine.ProgressDisplay!
+static Axiotypic.CommandLine.ProgressStep.operator !=(Axiotypic.CommandLine.ProgressStep left, Axiotypic.CommandLine.ProgressStep right) -> bool
+static Axiotypic.CommandLine.ProgressStep.operator ==(Axiotypic.CommandLine.ProgressStep left, Axiotypic.CommandLine.ProgressStep right) -> bool
 static Axiotypic.CommandLine.ResultContent.Lines(System.Collections.Generic.IEnumerable<Axiotypic.Content.RichText!>! lines) -> Axiotypic.Content.RichContent!
+~override Axiotypic.CommandLine.ProgressStep.Equals(object obj) -> bool
+~override Axiotypic.CommandLine.ProgressStep.ToString() -> string
