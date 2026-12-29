@@ -574,6 +574,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   the calculation.
 - **[CatchRates][catch-rates]** fits three models of how anglers differ to the same counts, ranks them and compares their
   predictions for a new angler.
+- **[ItemResponse][item-response]** estimates how hard each word is, how well it separates children and how able each
+  child is. It then scores new children and looks for pairs of words that the model does not explain.
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
@@ -632,6 +634,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/README.md
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/README.md
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/README.md
+[item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
 [samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
