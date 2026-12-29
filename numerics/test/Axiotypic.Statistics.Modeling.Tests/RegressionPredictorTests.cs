@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using static Axiotypic.Statistics.Modeling.PredictorFiles;
@@ -229,6 +230,55 @@ public sealed class RegressionPredictorTests
     }
 
     [Fact]
+    public void AMissingNumberOfTrialsComesBeforeAnOverflow()
+    {
+        // Twice the largest double overflows. The first row is incomplete, so it has no prediction to overflow.
+        var predictor = Load(Wrap(Replace(Binomial, "\"type\":\"int32\"", "\"type\":\"na_int32\""), BinomialArrays()));
+        ReadOnlyDataFrame missing = [Numbers("x", double.MaxValue, 0.25), ReadOnlySeries.Create([NaInt<int>.Na, 1], name: "n")];
+        Check([double.NaN, 0.7310585786300049], predictor.Predict(missing, PredictionScale.ExpectedSuccesses));
+
+        ReadOnlyDataFrame known = [Numbers("x", 0.25, double.MaxValue), ReadOnlySeries.Create<NaInt<int>>([1, 1], name: "n")];
+        Assert.Contains("at row 1.", Assert.Throws<OverflowException>(
+            () => predictor.Predict(known, PredictionScale.ExpectedSuccesses)).Message, StringComparison.Ordinal);
+
+        // The other scales do not use the number of trials.
+        Assert.Contains("at row 0.", Assert.Throws<OverflowException>(() => predictor.Predict(missing)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASeriesOfTheCallerMustDescribeItselfCorrectly()
+    {
+        // Every kind of column goes through the same checks: a predictor, a group, an offset, an exposure and trials.
+        var x = Numbers("x", 0, 0);
+        Refuses(Load(PoissonFile()), PredictionScale.ExpectedCount, "x", new double[2], ReadOnlySeries.Create([1f, 1], name: "hours"));
+        Refuses(Load(MixedFile()), PredictionScale.Mean, "g", ["a", "b"], x);
+        Refuses(Load(GaussianFile()), PredictionScale.Mean, "shift", new int[2], x);
+        Refuses(Load(PoissonFile()), PredictionScale.ExpectedCount, "hours", [1f, 1], x);
+        Refuses(Load(BinomialFile()), PredictionScale.ExpectedSuccesses, "n", [1, 1], x);
+
+        static void Refuses<T>(RegressionPredictor predictor, PredictionScale scale, string name, T[] values, IReadOnlySeries other)
+            where T : IEquatable<T>
+        {
+            Assert.Equal(2, Predict(new CustomSeries<T>(name, 2, values)).Length);
+            for (var supplied = 0; supplied < 2; supplied++)
+            {
+                Fails($"Column '{name}' reports 2 rows but supplies {supplied}.",
+                    () => Predict(new CustomSeries<T>(name, 2, values[..supplied])));
+            }
+
+            Fails($"Column '{name}' reports 2 rows but supplies 3.", () => Predict(new CustomSeries<T>(name, 2, [.. values, values[0]])));
+
+            // The first says that it has another type. The second says the right type and has no values of it.
+            Fails($"Input '{name}' requires {typeof(T).Name} values.",
+                () => Predict(new CustomSeries<T>(name, 2, values) { ItemType = typeof(short) }));
+            Fails($"Input '{name}' requires {typeof(T).Name} values.",
+                () => Predict(new CustomSeries<short>(name, 2, [1, 1]) { ItemType = typeof(T) }));
+
+            double[] Predict(IReadOnlySeries series) => predictor.Predict(new CustomFrame(series, other), scale);
+        }
+    }
+
+    [Fact]
     public void InputsCheckAFrameBeforeAPrediction()
     {
         var schema = FrameSchema.Create([.. Load(PoissonFile()).Inputs]);
@@ -280,4 +330,38 @@ public sealed class RegressionPredictorTests
 
     private static void Fails(string text, Func<double[]> predict) =>
         Assert.Contains(text, Assert.Throws<ArgumentException>(predict).Message, StringComparison.Ordinal);
+
+    /// <summary>A series that a caller wrote. It can report a length and a type that do not match its values.</summary>
+    private sealed class CustomSeries<T>(string name, int length, T[] values) : IReadOnlySeries<T> where T : IEquatable<T>
+    {
+        public string Name => name;
+        public int Length => length;
+        public int Count => length;
+        public bool IsEmpty => length == 0;
+        public bool IsCategorical => false;
+        public bool IsNullable => false;
+        public bool IsNumeric => true;
+        public bool HasValueLabels => false;
+        public SeriesDataType DataType => throw new NotSupportedException();
+        public Type ItemType { get; init; } = typeof(T);
+        public IReadOnlyCategorySet Categories => throw new NotSupportedException();
+        public IReadOnlyValueLabelCollection<T> ValueLabels => throw new NotSupportedException();
+        IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
+        public T this[int index] => values[index];
+        public SeriesValue GetValue(int index) => throw new NotSupportedException();
+        public ReadOnlySpan<T> AsReadOnlySpan() => values;
+        public IReadOnlySeries<T> Slice(int start, int length) => throw new NotSupportedException();
+        public IEnumerator<T> GetEnumerator() => throw new NotSupportedException();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public bool Equals(IReadOnlySeries<T>? other) => ReferenceEquals(this, other);
+    }
+
+    private sealed class CustomFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
+    {
+        public string? Name => null;
+        public int Count => columns.Length;
+        public IReadOnlySeries this[int index] => columns[index];
+        public IReadOnlySeries? this[string name] => throw new NotSupportedException();
+        public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
+    }
 }

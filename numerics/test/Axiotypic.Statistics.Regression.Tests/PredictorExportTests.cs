@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
@@ -147,6 +148,92 @@ public sealed class PredictorExportTests
         CheckBits([.. fit.FittedValues], frame, predictor);
     }
 
+    [Theory]
+    [InlineData("own")]
+    [InlineData("later")]
+    [InlineData("earlier")]
+    public void AGroupAgreesWithEveryDesignThatUsesItsColumn(string place)
+    {
+        // The keys of the group compare without their sign, and the slope uses the sign. PredictMean refuses such a row.
+        var g = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "g",
+            categories: CategorySet.Create(new HashSet<int>([1, 2, 3, 4], new Magnitude())));
+        var numbers = Series.Create(g.AsReadOnlySpan().ToArray(), name: "g");
+        var h = Series.Create(["a", "b", "c", "a", "b", "c", "a", "b", "c", "a", "b", "c"], name: "h");
+        var slope = new DesignMatrixBuilder().Continuous(numbers).Build();
+        var intercept = new DesignMatrixBuilder(12).Intercept().Build();
+        var spec = new RegressionSpec(intercept, Response.Gaussian([1d, 2, 1.5, 4, 3, 5, 2, 2.5, 3, 7, 6, 8]), Link.Identity);
+        var signs = GroupIndex.Create(g);
+        var letters = GroupIndex.Create(h, ["a", "b", "c"]);
+        spec = place switch
+        {
+            "own" => spec.WithVarying(signs, slope),
+            "later" => spec.WithVarying(signs, intercept).WithVarying(letters, slope),
+            _ => spec.WithVarying(letters, slope).WithVarying(signs, intercept),
+        };
+        var fit = GeneralizedLinearMixedModel.Fit(spec, cancellationToken: TestContext.Current.CancellationToken).GetFitOrThrow();
+        var predictor = fit.ToPredictor();
+        CheckSame([.. fit.FittedValues], predictor.Predict(new ReadOnlyDataFrame([numbers, h])));
+
+        ReadOnlyDataFrame changed = [ReadOnlySeries.Create([1, -1], name: "g"), ReadOnlySeries.Create(["a", "b"], name: "h")];
+        const string Conflict = "Conflicting values of 'g' at row 1.";
+        Assert.Contains(Conflict, Assert.Throws<ArgumentException>(() => PredictMean(changed)).Message, StringComparison.Ordinal);
+        Assert.Contains(Conflict, Assert.Throws<ArgumentException>("data", () => predictor.Predict(changed)).Message, StringComparison.Ordinal);
+
+        double[] PredictMean(ReadOnlyDataFrame frame)
+        {
+            var rows = fit.Schema.Transform(2);
+            GroupPredictionRows[] mapped = [.. fit.Varying.Select(effects => effects.ForRows(
+                effects.Schema.Inputs.Count == 0 ? effects.Schema.Transform(2) : effects.Schema.Transform(frame),
+                effects.Groups is GroupIndex<int> keys ? keys.Map(frame.Column<int>("g").AsReadOnlySpan())
+                    : ((GroupIndex<string>)effects.Groups).Map(frame.Column<string>("h").AsReadOnlySpan())))];
+            return fit.PredictMean(rows, mapped);
+        }
+    }
+
+    [Fact]
+    public void ABlankNameIsTheSameAsNone()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [1d, 2, 3, 4]).Build();
+        var response = Response.Gaussian(ReadOnlySeries.Create([0d, 1, 3, 4], name: " "));
+        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, response, Link.Identity), token).GetFitOrThrow();
+        Assert.Null(fit.ToPredictor().ResponseName);
+        Assert.Null(Load(Save(fit.ToPredictor())).ResponseName);
+        Assert.Equal("y", Load(Save(fit.ToPredictor(new PredictorOptions { ResponseName = "y" }))).ResponseName);
+
+        // A predictor has to find the column of an offset, so that one needs a name.
+        var shifted = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian([0d, 1, 3, 4]), Link.Identity,
+            Offset.Fixed(ReadOnlySeries.Create([0d, 1, 0, 1], name: " "))), token).GetFitOrThrow();
+        Assert.Contains("PredictorOptions.OffsetColumn",
+            Assert.Throws<ArgumentException>("options", () => shifted.ToPredictor()).Message, StringComparison.Ordinal);
+        var named = shifted.ToPredictor(new PredictorOptions { OffsetColumn = Col.Named<double>("shift") });
+        Assert.Equal("shift", Load(Save(named)).Inputs[^1].Name);
+    }
+
+    [Fact]
+    public void AColumnOfATypeThatNoFrameCanHoldIsAnError()
+    {
+        var token = TestContext.Current.CancellationToken;
+        double[] y = [0, 1, 3, 4, 2, 5];
+        var design = new DesignMatrixBuilder().Intercept().Continuous<BigInteger>("big", [1, 2, 3, 4, 5, 6]).Build();
+        var fixedFit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian(y), Link.Identity), token).GetFitOrThrow();
+        Refuses("big", "BigInteger", () => fixedFit.ToPredictor());
+
+        var intercept = new DesignMatrixBuilder(6).Intercept().Build();
+        var spec = new RegressionSpec(intercept, Response.Gaussian(y), Link.Identity);
+        var slope = new DesignMatrixBuilder().Continuous<BigInteger>("big", [1, 2, 3, 4, 5, 6]).Build();
+        var letters = GroupIndex.Create(Series.Create(["a", "a", "b", "b", "c", "c"], name: "h"), ["a", "b", "c"]);
+        var local = GeneralizedLinearMixedModel.Fit(spec.WithVarying(letters, slope), cancellationToken: token).GetFitOrThrow();
+        Refuses("big", "BigInteger", () => local.ToPredictor());
+
+        static void Refuses(string name, string type, Action export)
+        {
+            var error = Assert.Throws<NotSupportedException>(export);
+            Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
+            Assert.Contains(type, error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void SelectedRowsKeepTheTypesOfTheirColumns()
     {
@@ -255,6 +342,9 @@ public sealed class PredictorExportTests
         ReadOnlySeries.Create([1.2, 2.9, 5.1, 2.2, 3.3, 6.4, 0.9, 4.8, 5.3, 2.5], name: "score"),
     ];
 
+    private static void CheckSame(double[] expected, double[] actual) =>
+        Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), actual.Select(BitConverter.DoubleToInt64Bits));
+
     /// <summary>Checks each predictor in memory, and again after a save.</summary>
     private static void CheckBits(double[] expected, IReadOnlyDataFrame frame, params RegressionPredictor[] predictors)
     {
@@ -265,8 +355,8 @@ public sealed class PredictorExportTests
             Assert.Equal(bytes, Save(loaded));
             Assert.Equal((SavedTrainingData.None, predictor.HasCovariance, predictor.IsSingular),
                 (loaded.TrainingData, loaded.HasCovariance, loaded.IsSingular));
-            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), predictor.Predict(frame).Select(BitConverter.DoubleToInt64Bits));
-            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), loaded.Predict(frame).Select(BitConverter.DoubleToInt64Bits));
+            CheckSame(expected, predictor.Predict(frame));
+            CheckSame(expected, loaded.Predict(frame));
         }
     }
 
@@ -289,5 +379,12 @@ public sealed class PredictorExportTests
     {
         using var stream = new ForwardOnlyStream(bytes);
         return RegressionPredictor.Load(stream);
+    }
+
+    private sealed class Magnitude : IEqualityComparer<int>
+    {
+        public bool Equals(int x, int y) => Math.Abs(x) == Math.Abs(y);
+
+        public int GetHashCode(int obj) => Math.Abs(obj);
     }
 }

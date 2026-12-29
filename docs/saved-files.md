@@ -634,15 +634,16 @@ correlation. `factor` holds the lower triangle of T by rows, so a block of two c
 A block with a diagonal covariance has the same shape, with zeros off the diagonal.
 
 **Checks of a posterior.** These are the number of divergences, the largest rank-normalized R-hat, and the smallest bulk
-and tail effective sample sizes over the exported values. One of the last three is absent if it has no value.
-`modelProved` is `true` if the library knew that the draws came from this model. It is `false` after a caller declared
-the model again for draws from a file.
+and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for example
+because the chains are too short. R-hat is the string `"Infinity"` if each chain stayed at one value and these values
+differ. That is a failure to converge, so the file must not leave it out. `modelProved` is `true` if the library knew that
+the draws came from this model. It is `false` after a caller declared the model again for draws from a file.
 
 **Names.** The response, the offset and the trials have names that differ from each other and from every input and
 group. One column can be both an input and a group.
 
-**NaN and infinity.** Only `residualScale` can be infinite, if it is too large for a `float64`. No field or array can hold
-NaN.
+**NaN and infinity.** Two fields can be infinite: `residualScale`, if it is too large for a `float64`, and `rHat` in the
+checks of a posterior. Each is then the string `"Infinity"`. No field or array can hold NaN.
 
 **Checks by the reader.** Every array must have the shape that the schema gives. If the file has the residual norm and the
 degrees of freedom, `residualScale` must be exactly what they give. The reader does not check that the coefficients
@@ -1586,7 +1587,7 @@ A changed plan adds this to `parent`:
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
 | Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
-| NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
+| NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
 | Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |

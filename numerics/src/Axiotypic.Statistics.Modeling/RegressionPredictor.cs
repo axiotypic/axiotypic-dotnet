@@ -179,19 +179,20 @@ public sealed class RegressionPredictor : IFramePredictor
         // Read every column before calculating any row, so that a problem with a column comes first.
         const string Parameter = "data";
         var inputs = ReadInputs(_population);
-        var groups = _state.Schema.Groups.ToDictionary(group => group, group => group.MapSeries(Find(group.Name), Parameter));
+        var groups = _state.Schema.Groups.ToDictionary(group => group.Name,
+            group => group.MapSeries(Find(group.Name, group.KeyType), Parameter), StringComparer.Ordinal);
         var blocks = new BlockRows[_state.Effects.Count];
         for (var b = 0; b < blocks.Length; b++)
         {
             var (group, design, _) = _state.Schema.Varying[b];
-            blocks[b] = new BlockRows(design, design == _population ? inputs : ReadInputs(design), groups[group],
-                _state.Effects[b], _population);
+            blocks[b] = new BlockRows(design, design == _population ? inputs : ReadInputs(design), groups[group.Name],
+                _state.Effects[b]);
         }
 
         double[]? offsets = null;
         if (_state.Offset is { } offset && scale != PredictionScale.Rate)
         {
-            offsets = offset.Type.ReadNumbers(offset.Name, Find(offset.Name), Parameter);
+            offsets = offset.Type.ReadNumbers(offset.Name, Find(offset.Name, offset.Type.ItemType), Parameter);
             if (_state.IsLogExposure)
             {
                 Offset.TakeLogs(offset.Name, offsets, allowMissing: true, Parameter);
@@ -199,10 +200,11 @@ public sealed class RegressionPredictor : IFramePredictor
         }
 
         var trials = scale == PredictionScale.ExpectedSuccesses && _state.Trials is { } column
-            ? column.Type.ReadCounts(column.Name, Find(column.Name), Parameter)
+            ? column.Type.ReadCounts(column.Name, Find(column.Name, column.Type.ItemType), Parameter)
             : null;
         var results = new double[frame.RowCount];
         var row = new double[_population.ColumnCount];
+        var sharedColumns = FindSharedColumns(groups, [(_population, row), .. blocks.Select(block => (block.Design, block.Row))]);
         for (var i = 0; i < results.Length; i++)
         {
             _population.WriteRow(i, inputs, row, null);
@@ -214,13 +216,18 @@ public sealed class RegressionPredictor : IFramePredictor
 
             foreach (var block in blocks)
             {
-                predictor = block.Add(i, predictor, row, Parameter);
+                predictor = block.Add(i, predictor);
+            }
+
+            foreach (var shared in sharedColumns)
+            {
+                shared.Check(i, Parameter);
             }
 
             if (!double.IsFinite(predictor))
             {
                 if (!row.Contains(double.NaN) && !(offsets is not null && double.IsNaN(offsets[i])) &&
-                    !Array.Exists(blocks, block => block.HasMissing))
+                    trials?.Missing[i] != true && !Array.Exists(blocks, block => block.HasMissing))
                 {
                     throw new OverflowException($"The predictor overflowed at row {i}.");
                 }
@@ -239,11 +246,34 @@ public sealed class RegressionPredictor : IFramePredictor
         return results;
 
         double[][] ReadInputs(DesignSchema design) =>
-            [.. design.Inputs.Select(input => input.Read(Find(input.Name)))];
+            [.. design.Inputs.Select(input => input.Read(Find(input.Name, input.ItemType)))];
 
-        IReadOnlySeries Find(string name) => !frame.TryFind(name, out var match) ? throw FrameExtensions.Missing(name, Parameter)
-            : match.Second is not null ? throw FrameExtensions.Ambiguous(name, Parameter)
-            : frame[match.First].Series;
+        IReadOnlySeries Find(string name, Type itemType)
+        {
+            var series = !frame.TryFind(name, out var match) ? throw FrameExtensions.Missing(name, Parameter)
+                : match.Second is not null ? throw FrameExtensions.Ambiguous(name, Parameter)
+                : frame[match.First].Series;
+            series.CheckValues(name, itemType, Parameter);
+            return series;
+        }
+    }
+
+    /// <summary>Finds each design that has a predictor with the name of a group.</summary>
+    private static List<SharedColumn> FindSharedColumns(Dictionary<string, GroupIndex> groups, (DesignSchema Schema, double[] Row)[] designs)
+    {
+        var found = new List<SharedColumn>();
+        foreach (var (schema, row) in designs.DistinctBy(design => design.Schema))
+        {
+            foreach (var input in schema.Inputs)
+            {
+                if (groups.TryGetValue(input.Name, out var group))
+                {
+                    found.Add(new SharedColumn(group, input, row.AsMemory(schema.Term(input.Name).ColumnIndices[0], input.ColumnCount)));
+                }
+            }
+        }
+
+        return found;
     }
 
     // Each kind of fit adds its products in its own way, and the last bit can depend on it. See PredictMean of the fits.
@@ -272,52 +302,40 @@ public sealed class RegressionPredictor : IFramePredictor
     }
 
     /// <summary>The rows of one varying block in one call.</summary>
-    private sealed class BlockRows
+    private sealed class BlockRows(DesignSchema design, double[][] inputs, GroupIndex groups, ReadOnlyMemory<double> effects)
     {
-        private readonly DesignSchema _design;
-        private readonly double[][] _inputs;
-        private readonly GroupIndex _groups;
-        private readonly ReadOnlyMemory<double> _effects;
-        private readonly double[] _row;
-        private readonly DesignInput? _shared;
-        private readonly Range _sharedColumns;
-        private readonly double[] _sharedRow = [];
+        public DesignSchema Design => design;
 
-        public BlockRows(DesignSchema design, double[][] inputs, GroupIndex groups, ReadOnlyMemory<double> effects,
-            DesignSchema population)
-        {
-            (_design, _inputs, _groups, _effects) = (design, inputs, groups, effects);
-            _row = new double[design.ColumnCount];
-            if (population.Inputs.FirstOrDefault(input => input.Name == groups.Name) is { } shared)
-            {
-                var first = population.Term(shared.Name).ColumnIndices[0];
-                _shared = shared;
-                _sharedColumns = first..(first + shared.ColumnCount);
-                _sharedRow = new double[shared.ColumnCount];
-            }
-        }
+        /// <summary>Gets the columns of the last row.</summary>
+        public double[] Row { get; } = new double[design.ColumnCount];
 
         /// <summary>Gets whether the last row had a missing value.</summary>
-        public bool HasMissing => _row.Contains(double.NaN);
+        public bool HasMissing => Row.Contains(double.NaN);
 
         /// <summary>Adds the effects of the group of one row to its predictor.</summary>
-        public double Add(int index, double predictor, ReadOnlySpan<double> populationRow, string parameter)
+        public double Add(int index, double predictor)
         {
-            // A group and a predictor can be one column but compare its keys in different ways. PredictMean refuses a row for
-            // which they disagree, and so does this. Only the population design has categories, so no other design can disagree.
-            if (_shared is not null)
+            design.WriteRow(index, inputs, Row, null);
+            var values = effects.Span.Slice(groups.Codes[index] * Row.Length, Row.Length);
+            for (var j = 0; j < Row.Length; j++)
             {
-                _groups.ValidateRow(_shared, index, populationRow[_sharedColumns], _sharedRow, parameter);
-            }
-
-            _design.WriteRow(index, _inputs, _row, null);
-            var effects = _effects.Span.Slice(_groups.Codes[index] * _row.Length, _row.Length);
-            for (var j = 0; j < _row.Length; j++)
-            {
-                predictor += _row[j] * effects[j];
+                predictor += Row[j] * values[j];
             }
 
             return predictor;
         }
+    }
+
+    /// <summary>A column that is both a group and a predictor of one design.</summary>
+    /// <remarks>
+    /// The two can compare values in different ways. For example, a group can ignore the sign of its keys while a slope uses it.
+    /// The fits refuse a row for which the key that they find is not the value of the predictor, and so does this.
+    /// </remarks>
+    private sealed class SharedColumn(GroupIndex groups, DesignInput input, ReadOnlyMemory<double> columns)
+    {
+        private readonly double[] _expected = new double[columns.Length];
+
+        /// <summary>Checks the row that the design holds now.</summary>
+        public void Check(int row, string parameter) => groups.ValidateRow(input, row, columns.Span, _expected, parameter);
     }
 }

@@ -258,9 +258,10 @@ public sealed partial class MixedModelFit : IContentSource
     /// that row.
     /// </remarks>
     /// <param name="options">The columns that this fit does not know, and what to keep. Null for the defaults.</param>
-    /// <exception cref="ArgumentException">The options do not suit the model. Or the fit has an offset and was loaded from a
-    /// file, which does not hold the name of the column, and <see cref="PredictorOptions.OffsetColumn"/> is null.</exception>
-    /// <exception cref="NotSupportedException">The offset or the trials of the fit have a type that no file can name.</exception>
+    /// <exception cref="ArgumentException">The options do not suit the model. Or the fit has an offset and does not know the name
+    /// of its column, and <see cref="PredictorOptions.OffsetColumn"/> is null. A fit from a file never knows it.</exception>
+    /// <exception cref="NotSupportedException">A predictor or a group has a type that no data frame can hold. Or the offset or the
+    /// trials of the fit have a type that no file can name.</exception>
     public RegressionPredictor ToPredictor(PredictorOptions? options = null) =>
         PredictorExport.Create(this, options ?? new PredictorOptions());
 

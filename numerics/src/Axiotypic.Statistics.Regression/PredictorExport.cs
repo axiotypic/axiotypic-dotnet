@@ -68,7 +68,7 @@ internal static class PredictorExport
             Schema = schema,
             Link = summary.Link,
             Coefficients = default,
-            ResponseName = options.ResponseName ?? spec?.Response.Name,
+            ResponseName = options.ResponseName ?? KnownName(spec?.Response.Name),
             Offset = FindOffset(summary, spec, options),
             IsLogExposure = summary.IsLogExposure == true,
             Trials = options.TrialsColumn is { } trials ? Describe(options, trials, nameof(PredictorOptions.TrialsColumn))
@@ -78,6 +78,16 @@ internal static class PredictorExport
             Label = options.Label is { IsEmpty: false } label ? label : null,
             LibraryVersion = RunEnvironment.Current.LibraryVersion,
         };
+        foreach (var input in state.ListInputs())
+        {
+            // A design and a group accept more types than a frame does, so no frame could ever have such a column.
+            if (!Series.TryGetDataType(input.ItemType, out _))
+            {
+                throw new NotSupportedException($"The input '{MessageText.Describe(input.Name)}' has the type {input.ItemType.Name}, " +
+                    "which a data frame cannot hold. Fit the model with a column of another type.");
+            }
+        }
+
         return state.FindRepeatedName() is { } repeated
             ? throw new ArgumentException($"Duplicate input '{MessageText.Describe(repeated)}'.", nameof(options))
             : state;
@@ -92,11 +102,14 @@ internal static class PredictorExport
         }
 
         return summary.IsLogExposure is not { } exposure ? null
-            : spec?.Offset is { } offset ? new PredictorColumn(offset.Name, FindType(offset.Name, offset.ItemType, Option))
+            : spec?.Offset is { } offset && KnownName(offset.Name) is not null ? new PredictorColumn(offset.Name, FindType(offset.Name, offset.ItemType, Option))
             : throw new ArgumentException(
-                $"The model has {(exposure ? "an exposure" : "an offset")}, but a fit from a file does not know the name of its " +
-                $"column. Give it in {nameof(PredictorOptions)}.{Option}.", nameof(options));
+                $"The model has {(exposure ? "an exposure" : "an offset")}, but this fit does not know the name of its column. " +
+                $"Give it in {nameof(PredictorOptions)}.{Option}.", nameof(options));
     }
+
+    // A series can have a blank name, which a file does not accept.
+    private static string? KnownName(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
 
     private static PredictorColumn Describe(PredictorOptions options, ColumnRef column, string option) =>
         SavedNumberType.Find(column.ItemType) is { } type
