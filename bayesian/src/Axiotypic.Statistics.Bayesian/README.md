@@ -18,7 +18,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | Guide | What it covers |
 | --- | --- |
 | [Choose a likelihood][likelihoods] | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
-| [Choose and check priors][priors] | Distributions and bounds, the order of inputs, prior checks and how much the prior matters |
+| [Choose and check priors][priors] | Distributions and bounds, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
 | [Model groups][groups] | Fitted and new groups, which group a rate describes and averages over a population |
 | [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
 | [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities and how a model runs |

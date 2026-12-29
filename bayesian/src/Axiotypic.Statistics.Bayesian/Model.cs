@@ -139,6 +139,27 @@ public sealed partial class Model
         return new CoefficientExpr(schema, values);
     }
 
+    /// <summary>Declares the coefficients of a design from priors for the probabilities at a few profiles.</summary>
+    /// <remarks>
+    /// The coefficients are the parameters of the model, and their joint prior includes the change of variables from the
+    /// probabilities. Observations keep their own whole counts. The prior does not add rows to them.
+    /// </remarks>
+    /// <param name="name">The name of the coefficients.</param>
+    /// <param name="prior">The joint prior. Its anchors supply the schema of the design.</param>
+    /// <returns>The coefficients, in the order of the design columns.</returns>
+    /// <exception cref="ArgumentNullException">The prior is null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use.</exception>
+    public CoefficientExpr Coefficients(string name, InducedPrior prior)
+    {
+        ArgumentNullException.ThrowIfNull(prior);
+        var schema = prior.ProbabilityPrior.Anchors.Schema;
+        var values = Declare(name, new Dimension("coefficient", schema.ColumnCount), Support.Real, schema);
+        var density = prior.LogDensity(values);
+        _priors.Add(new(density, Induced: prior));
+        AddPrior(density);
+        return new CoefficientExpr(schema, values);
+    }
+
     /// <summary>Copies observations and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
     /// Each value must be one that the distribution can give. A <see cref="HalfNormal"/> value is 0 or more, a
@@ -527,7 +548,8 @@ public sealed partial class Model
 
 /// <summary>How to score and draw a block. A flat prior has no entries.</summary>
 internal readonly record struct ParameterPrior(Expr? Density, RealDistribution? Distribution = null,
-    double[]? PartialShapes = null, string? CorrelationName = null, RealDistribution[]? Columns = null);
+    double[]? PartialShapes = null, string? CorrelationName = null, RealDistribution[]? Columns = null,
+    InducedPrior? Induced = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {

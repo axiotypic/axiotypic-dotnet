@@ -36,8 +36,18 @@ Axiotypic.Statistics.Bayesian.ElicitedQuantile.Value.init -> void
 Axiotypic.Statistics.Bayesian.Expr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Expr.this[System.ReadOnlySpan<int> indices].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Expr.this[int index].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.InducedPrior
+Axiotypic.Statistics.Bayesian.InducedPrior.LogDensity(System.ReadOnlySpan<double> coefficients) -> double
+Axiotypic.Statistics.Bayesian.InducedPrior.ProbabilityPrior.get -> Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior!
+Axiotypic.Statistics.Bayesian.InducedPrior.Solve(System.ReadOnlySpan<double> probabilities) -> double[]!
+Axiotypic.Statistics.Bayesian.Model.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.Model.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Anchors.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Probabilities.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Distributions.BetaDistribution!>!
+Axiotypic.Statistics.Bayesian.UpdateModel.Coefficients(string! name, Axiotypic.Statistics.Bayesian.InducedPrior! prior) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.UpdateModel.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 override Axiotypic.Statistics.Bayesian.BayesianComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.BetaElicitation.ToString() -> string!
@@ -70,6 +80,8 @@ override Axiotypic.Statistics.Bayesian.CrossValidationReport.ToString() -> strin
 override Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.InfluenceReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.RefitReport.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.InducedPrior.Logit(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
+static Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Create(Axiotypic.Statistics.Modeling.DesignMatrix! anchors, params System.ReadOnlySpan<Axiotypic.Statistics.Distributions.BetaDistribution!> probabilities) -> Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior!
 virtual Axiotypic.Statistics.Bayesian.CountDrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 ~override Axiotypic.Statistics.Bayesian.ElicitedQuantile.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Bayesian.ElicitedQuantile.ToString() -> string
