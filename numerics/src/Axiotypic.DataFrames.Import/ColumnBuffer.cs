@@ -19,6 +19,10 @@ internal abstract class ColumnBuffer(ColumnRef field, int? ordinal)
 internal sealed class ColumnBuffer<T>(FieldRules<T> rules, int? ordinal, int maxFieldLength)
     : ColumnBuffer(rules.Column, ordinal) where T : IEquatable<T>
 {
+    // For text, 16,384 references occupy 128 KiB on a 64-bit runtime.
+    private const int BlockSize = 16_384;
+    private List<T[]>? _blocks;
+    private int _blockStart;
     private T[] _values = [];
     private int _initialCapacity = 4;
     private T _pending = default!;
@@ -52,27 +56,61 @@ internal sealed class ColumnBuffer<T>(FieldRules<T> rules, int? ordinal, int max
 
     internal override void Reserve(int count) => _values = new T[count];
 
+    // For shared text, copying all earlier references on each resize makes the collector
+    // revisit them. Keep full blocks in place until we know the final column length.
+    internal void GrowInBlocks() => _blocks = [];
+
     internal override void Append(int index, int maxRows)
     {
-        if (index == _values.Length)
+        if (index - _blockStart == _values.Length)
         {
-            int capacity = checked((int)Math.Min(maxRows, index == 0 ? _initialCapacity : 2L * index));
-            Array.Resize(ref _values, capacity);
+            if (_blocks is not null && _values.Length >= BlockSize)
+            {
+                _blocks.Add(_values);
+                _blockStart = index;
+                _values = new T[Math.Min(BlockSize, maxRows - index)];
+            }
+            else
+            {
+                int capacity = checked((int)Math.Min(maxRows, index == 0 ? _initialCapacity : 2L * index));
+                Array.Resize(ref _values, capacity);
+            }
         }
 
-        _values[index] = _pending;
+        _values[index - _blockStart] = _pending;
     }
 
     internal override ReadOnlySeries Freeze(int count)
     {
-        // Transfer the array. Allocate the next one only if another row arrives.
-        var values = _values;
+        var values = TakeValues(count);
         _values = [];
         _pending = default!;
         _initialCapacity = Math.Max(1, count);
-        Array.Resize(ref values, count);
         // Stage checked every accepted value against our private snapshot.
         return new ReadOnlySeries<T>(values, Field.Name, rules.Categories, null, skipCategoryValidation: true);
+    }
+
+    private T[] TakeValues(int count)
+    {
+        if (_blocks is not { Count: > 0 })
+        {
+            // Transfer an exact-sized array, as in successive batches of the same size.
+            Array.Resize(ref _values, count);
+            return _values;
+        }
+
+        var values = new T[count];
+        int offset = 0;
+        foreach (var block in _blocks)
+        {
+            block.CopyTo(values, offset);
+            offset += block.Length;
+        }
+
+        _values.AsSpan(0, count - offset).CopyTo(values.AsSpan(offset));
+        _blocks.Clear();
+        _blockStart = 0;
+        return values;
     }
 }
 

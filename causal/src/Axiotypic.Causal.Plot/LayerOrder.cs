@@ -119,6 +119,12 @@ internal sealed class LayerOrder
             overflow[gap] += item.Width + _em;
         }
 
+        if (overflow.Any(width => CostOf(width) > 0))
+        {
+            // A wide variable can come too late to find room. The page always has room for this other way to fill the gaps.
+            groups = GapPacking.Pack(layer.Free, gaps, _em);
+        }
+
         LayerItem[] pinned = [.. layer.Pinned];
         layer.Items.Clear();
         for (int i = 0; i < gaps.Length; i++)

@@ -13,8 +13,8 @@ Some words used below:
   scales. New rows need the same treatment.
 - A **comparer** is the rule that says whether two category keys are equal, for example whether `North` equals `north`.
 
-The rules start from the [Measurements catalog format](../measurements/src/Axiotypic.Measurements/README.md). They keep
-its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
+The rules start from the [Measurements catalog format](../site/guides/measurements/exchange-data.qmd#catalog-format).
+They keep its strict reader, limits and closed list of types. They add arrays, a format name and a rule for comparers.
 
 Modeling also saves two files that hold no model. An analysis plan states a question. It follows these rules but not the
 layout of the file, as [its section](#the-fields-of-an-analysis-plan) explains. A [run record](#the-fields-of-a-run-record)
@@ -37,9 +37,9 @@ lists the arrays, then the arrays themselves with no gaps. Our manifest and chec
 arrays go in order of value size, largest first. A program can then read each value in place.
 
 **One reader and one writer.** They belong in `Axiotypic.Numerics`, which all four libraries use, and stay internal.
-Four copies of the code that handles untrusted lengths would drift apart. Two small types are public, because callers of
-every library need them: `SavedFileLimits` sets the [limits](#limits), and `SavedTrainingData` gives the
-[training data](#training-data) value.
+Four copies of the code that handles untrusted lengths would drift apart. Three small types are public, because callers
+of every library need them: `SavedFileLimits` sets the [limits](#limits), `SavedTrainingData` gives the
+[training data](#training-data) value, and `SavedFileInfo` [says what a file holds](#ask-what-a-file-holds).
 
 **Checksum.** It finds accidental damage, such as one changed bit in a coefficient. It does not show who wrote the
 file. Other safetensors readers ignore it. If another tool saves the file again, our reader can reject it.
@@ -307,6 +307,63 @@ such as the name of an interaction.
 
 `FormatException` lets us add a more specific exception type later without breaking callers. `InvalidDataException`
 does not, because it is sealed. Messages give the place in the manifest, not the keys or values.
+
+## Ask what a file holds
+
+Each loader accepts only its own formats. A program that receives a file can ask `SavedFileInfo.Read` which format it
+has, and then call the right loader. This example takes a plan from its own file or from the record of a run.
+
+```csharp
+using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Modeling.Plans;
+
+static AnalysisPlan LoadPlan(Stream file)
+{
+    var info = SavedFileInfo.Read(file);
+    file.Position = 0; // Go back to the start, because Read has moved past the manifest.
+    return info.Format switch
+    {
+        "axiotypic.analysis-plan" => AnalysisPlan.Load(file),
+        "axiotypic.run-record" => RunRecord.Load(file).Plan,
+        _ => throw new NotSupportedException("The file holds neither a plan nor a run record."),
+    };
+}
+```
+
+```fsharp
+open System
+open System.IO
+open Axiotypic.Numerics.Serialization
+open Axiotypic.Statistics.Modeling.Plans
+
+let loadPlan (file: Stream) =
+    let info = SavedFileInfo.Read file
+    file.Position <- 0L // Go back to the start, because Read has moved past the manifest.
+
+    match info.Format with
+    | "axiotypic.analysis-plan" -> AnalysisPlan.Load file
+    | "axiotypic.run-record" -> (RunRecord.Load file).Plan
+    | _ -> raise (NotSupportedException "The file holds neither a plan nor a run record.")
+```
+
+| Property | Value |
+| --- | --- |
+| `Format`, `Version` | The name and version of the saved object, as the file gives them |
+| `TrainingData` | The [training data](#training-data) value, or `null` for a file that does not have one, such as an analysis plan |
+| `Length` | The length of the whole file in bytes, as the header gives it. A plan has no header, so for a plan it is the number of bytes read. |
+
+- **It reads only the header and the manifest,** with the limits, strict parsing and errors of a loader. It leaves the
+  stream open just after the manifest. A plan is all manifest, so the call reads it to the end. Go back to the start of
+  the file before loading. If the stream cannot seek, copy it to memory or to a file first.
+- **It describes a format, or a version of a format, that the library does not know.** A version above the one that a
+  loader reads means that a newer library wrote the file. The name is text from the file, so check it before you put it
+  in a log or a page.
+- **It refuses a newer version of the file layout.** The header gives [that version](#versions), and this library cannot
+  read the rest of such a file. The message of the `FormatException` starts with `UnknownVersion`.
+- **It does not check the rest.** The checksum, the arrays and the other fields can be wrong, and the file can still fail
+  to load. If the stream does not know its length, the file can also be cut short. Use the loader before you trust the
+  content.
+- **No method loads every format.** The closed list of types in each library is what makes loading safe.
 
 ## Training data
 

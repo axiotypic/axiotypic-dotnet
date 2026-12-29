@@ -59,6 +59,24 @@ public sealed class SavedPipelineTests
     }
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        SavedArray[] arrays = [Vector<double>("means", 4), Vector<double>("scales", 2)];
+        Check(1, SavedTrainingData.None, Wrap("none", VersionOne(Start + MeanStep), arrays));
+        Check(2, SavedTrainingData.None, Wrap("none", Start + MeanStep, arrays));
+        Check(2, SavedTrainingData.Derived, Save(Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(1))
+            .Fit(Matrix(1, 2, 6), [2, 3], cancellationToken: Token)));
+
+        static void Check(int version, SavedTrainingData trainingData, byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            var info = SavedFileInfo.Read(stream);
+            Assert.Equal(("axiotypic.pipeline", version, trainingData, bytes.Length),
+                (info.Format, info.Version, info.TrainingData, info.Length));
+        }
+    }
+
+    [Fact]
     public void ASolvedRidgeFileHasTheDocumentedText()
     {
         // Intercept 3/1, slope 2/3 and one denominator for each.

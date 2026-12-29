@@ -116,8 +116,8 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
 with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
-name of its distribution if that is a `CustomDistribution`. `Keep` does not remove these either. If the names must stay
-private, use codes in the model.
+name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove these either. If the
+names must stay private, use codes in the model.
 
 ## The likelihood of a response
 
@@ -154,8 +154,8 @@ The check has limits:
 
 - It does not see a changed formula, prior or data, or other values of an offset.
 - It does not compare a response with another name, or an `Outcome` with the same name.
-- It knows a `CustomDistribution` only by its name. It cannot tell two with the same name apart. If you rename one, the
-  model no longer matches the files that you saved before.
+- It knows a `CustomDistribution` or `CustomCountDistribution` only by its name. It cannot tell two with the same name
+  apart. If you rename one, the model no longer matches the files that you saved before.
 - The record describes only the original fit. It leaves out the responses that an update added. If you reweighted the
   draws to another likelihood, declare the response as an `Outcome` or give it another name.
 - Files of versions 1 and 2, draws from the prior and imported draws have no record, so the library does not compare

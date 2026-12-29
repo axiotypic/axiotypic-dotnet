@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
+    <SampleLibrary Include="../../../values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
+    <SampleLibrary Include="../../../numerics/src/Axiotypic.Statistics.FSharp/Axiotypic.Statistics.FSharp.fsproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <!-- The guides on the site include these files. -->
+    <Content Include="../../samples/*/*.txt" Link="programs/samples/%(Filename)/%(Filename).txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
+</Project>

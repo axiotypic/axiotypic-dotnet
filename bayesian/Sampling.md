@@ -146,9 +146,9 @@ value. NUTS keeps the rounding error of each Hamiltonian to handle both cases. I
 enough to hide changes in the log density itself.
 
 If a custom target sets the gradient to zero before it loops over the data, use `gradient.Fill(0)`, not
-`gradient.Clear()`. On .NET 11.0.1, `Clear` can slow every later call to `Math.Exp` or `Math.Log`. A run took five times
-as long in [two of the three builds tested](../numerics/Optimization.md#set-the-gradient-to-zero-with-fill). Models that
-you build with `Model` do not need this.
+`gradient.Clear()`. On .NET 11.0.1, `Clear` can slow every later call to `Math.Exp` or `Math.Log`. A run took about
+five times as long in [two of the three builds tested](../numerics/Optimization.md#set-the-gradient-to-zero-with-fill).
+Models that you build with `Model` do not need this.
 
 - `CreateState` copies the coordinates and evaluates the initial density and gradient once. Inverse masses must be
   finite and positive. Position, momentum and inverse mass have the target's unconstrained dimension.

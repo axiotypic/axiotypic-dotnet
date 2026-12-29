@@ -11,6 +11,7 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
 open Axiotypic.DataFrames
 open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Numerics.Serialization
 open Xunit
 
 [<Literal>]
@@ -98,6 +99,28 @@ let private save (plan: AnalysisPlan) =
 let ``A plan written in FSharp has the documented text`` () =
     let expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "study.plan.json"))
     Assert.Equal(expected.ReplaceLineEndings "\n", Text.Encoding.UTF8.GetString(save (createPlan ())))
+
+/// The example in docs/saved-files.md.
+let private loadPlan (file: Stream) =
+    let info = SavedFileInfo.Read file
+    file.Position <- 0L // Go back to the start, because Read has moved past the manifest.
+
+    match info.Format with
+    | "axiotypic.analysis-plan" -> AnalysisPlan.Load file
+    | "axiotypic.run-record" -> (RunRecord.Load file).Plan
+    | _ -> raise (NotSupportedException "The file holds neither a plan nor a run record.")
+
+[<Theory>]
+[<InlineData "study.plan.json">]
+[<InlineData "original.v1.run">]
+let ``A program can choose the loader`` (name: string) =
+    use file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name))
+    Assert.Equal("task-success-v1", (loadPlan file).Id)
+
+    use schema = new MemoryStream()
+    DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 1.0; 2.0 |]).Build().Schema.Save schema
+    schema.Position <- 0L
+    Assert.Throws<NotSupportedException>(fun () -> loadPlan schema |> ignore) |> ignore
 
 [<Fact>]
 let ``Issues can be matched by code`` () =
