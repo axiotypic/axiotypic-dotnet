@@ -72,10 +72,10 @@ internal static class Iso3166
         "ZAF ZMB ZWE";
 
     private static readonly LetterCodeIndex s_assignedAlpha2 =
-        LetterCodeIndex.Create(LetterCodeIndex.ParseAlpha2($"{OfficiallyAssignedAlpha2} {UserAssignedAlpha2}"));
+        LetterCodeIndex.Create(LetterCodeIndex.Parse<AsciiChar2>($"{OfficiallyAssignedAlpha2} {UserAssignedAlpha2}"));
 
     private static readonly LetterCodeIndex s_officiallyAssignedAlpha3 =
-        LetterCodeIndex.Create(LetterCodeIndex.ParseAlpha3(OfficiallyAssignedAlpha3));
+        LetterCodeIndex.Create(LetterCodeIndex.Parse<AsciiChar3>(OfficiallyAssignedAlpha3));
 
     /// <summary>Returns whether a code is officially assigned or user-assigned, in either case.</summary>
     public static bool IsAssigned(AsciiChar2 code)

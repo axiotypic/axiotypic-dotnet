@@ -9,8 +9,8 @@ namespace Axiotypic.Globalization;
 /// Finds codes of two or three ASCII letters, in either case.
 /// </summary>
 /// <remarks>
-/// This holds one bit for each possible code. It takes far less time to build than a frozen collection, which matters to
-/// the first lookup in a process, and a lookup takes no longer.
+/// One bit per possible code lets the parsers check membership without building the public frozen sets.
+/// The number of set bits before a code gives its position in an alphabetically sorted table.
 /// </remarks>
 internal sealed class LetterCodeIndex
 {
@@ -36,7 +36,7 @@ internal sealed class LetterCodeIndex
 
     public static LetterCodeIndex Create(ReadOnlySpan<AsciiChar2> codes)
     {
-        // The extra word has room for the position of a value that is not a code. Its bit is never set.
+        // Inputs containing anything but letters share the unused bit at Alpha2Count.
         var words = new ulong[(Alpha2Count / BitsPerWord) + 1];
 
         foreach (var code in codes)
@@ -59,16 +59,17 @@ internal sealed class LetterCodeIndex
         return new(words);
     }
 
-    /// <summary>Reads two-letter codes that are separated by spaces.</summary>
-    public static AsciiChar2[] ParseAlpha2(string codes)
+    /// <summary>Reads a space-separated table without allocating a string per code.</summary>
+    public static T[] Parse<T>(ReadOnlySpan<char> codes) where T : ISpanParsable<T>
     {
-        return Array.ConvertAll(codes.Split(' '), static code => (AsciiChar2)code);
-    }
+        var result = new T[codes.Count(' ') + 1];
+        var i = 0;
+        foreach (var range in codes.Split(' '))
+        {
+            result[i++] = T.Parse(codes[range], CultureInfo.InvariantCulture);
+        }
 
-    /// <summary>Reads three-letter codes that are separated by spaces.</summary>
-    public static AsciiChar3[] ParseAlpha3(string codes)
-    {
-        return Array.ConvertAll(codes.Split(' '), static code => (AsciiChar3)code);
+        return result;
     }
 
     public bool Contains(AsciiChar2 code)

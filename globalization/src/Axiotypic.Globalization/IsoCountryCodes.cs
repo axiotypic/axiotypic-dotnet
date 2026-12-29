@@ -18,13 +18,13 @@ public static class IsoCountryCodes
     /// Gets the set of officially assigned alpha-2 ASCII codes.
     /// </summary>
     public static readonly FrozenSet<AsciiChar2> OfficiallyAssignedAlpha2Ascii
-        = LetterCodeIndex.ParseAlpha2(Iso3166.OfficiallyAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
+        = LetterCodeIndex.Parse<AsciiChar2>(Iso3166.OfficiallyAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
 
     /// <summary>
     /// Gets the set of user-assigned alpha-2 ASCII codes.
     /// </summary>
     public static readonly FrozenSet<AsciiChar2> UserAssignedAlpha2Ascii
-        = LetterCodeIndex.ParseAlpha2(Iso3166.UserAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
+        = LetterCodeIndex.Parse<AsciiChar2>(Iso3166.UserAssignedAlpha2).ToFrozenSet(AsciiChar2Comparer.IgnoreCase);
 
     /// <summary>
     /// Gets the set of officially assigned and user-assigned alpha-2 ASCII codes.
@@ -36,7 +36,7 @@ public static class IsoCountryCodes
     /// Gets the set of officially assigned alpha-3 codes.
     /// </summary>
     public static readonly FrozenSet<AsciiChar3> OfficiallyAssignedAlpha3Ascii
-        = LetterCodeIndex.ParseAlpha3(Iso3166.OfficiallyAssignedAlpha3).ToFrozenSet(AsciiChar3Comparer.IgnoreCase);
+        = LetterCodeIndex.Parse<AsciiChar3>(Iso3166.OfficiallyAssignedAlpha3).ToFrozenSet(AsciiChar3Comparer.IgnoreCase);
 
     /// <summary>
     /// Gets the set of officially assigned ISO 3166-1 alpha-2 country codes as <see cref="CountryCode"/> values.
