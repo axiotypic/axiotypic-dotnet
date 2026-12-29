@@ -101,6 +101,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -299,6 +300,7 @@ words:
   - hmean
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
