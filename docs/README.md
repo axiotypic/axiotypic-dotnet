@@ -28,6 +28,7 @@ rules that the streams share.
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Categorical models | [Log-linear models and logistic regression](categorical-models-plan.md) | [Methods and worked checks](categorical-models-checks.md) |
+| Power and sample size | [Plan](power-analysis-plan.md) | |
 | Causal modeling | [Graph and model checks](causal-modeling.md) | [Implementation plan](causal-modeling-plan.md) and [one comparison with both fitters and Plot](causal-modeling-reference.cs) |
 | Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |
