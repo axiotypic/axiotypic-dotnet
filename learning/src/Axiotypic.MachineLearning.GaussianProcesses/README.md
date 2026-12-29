@@ -1,9 +1,14 @@
 # Axiotypic.MachineLearning.GaussianProcesses
 
-Gaussian process regression predicts a number from one or more features, and says how uncertain each prediction is. You
-choose a kernel, which says how strongly the values at two inputs vary together. Each prediction is a weighted sum of the
-training responses, and the kernel sets the weights. With most kernels, the uncertainty grows as the new input moves away
-from the training rows.
+Gaussian process regression predicts a number from one or more features and estimates the uncertainty in that
+prediction. Imagine measuring a curve with a noisy instrument. You might want to know the height of the curve,
+the next reading on the instrument, or how much the curve rises between two points. These questions call for
+different measures of uncertainty.
+
+A Gaussian process models the unknown function behind the measurements. Its values at any finite set of inputs
+have a joint normal distribution. A **kernel** gives the covariance between two function values before fitting.
+Covariance describes how the values tend to vary together. The kernel, training inputs and noise variance
+determine how much weight each training response gets in a prediction.
 
 This package fits the exact model on the CPU with .NET 11. Kernels come from
 [Axiotypic.Statistics.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md).
@@ -23,15 +28,26 @@ shows how.
 **A fitted model keeps its training data, and it cannot be saved yet.** [Training data and saving](#training-data-and-saving)
 says what that means for you.
 
-## Fit and predict in C#
+## Fit a straight line
 
-Run [GaussianProcess](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/GaussianProcess)
-to check the mean and both variances.
+The examples use three measurements, one per row. The feature matrix has three rows and one column, and the
+response at index `i` belongs to row `i`. The two kernel terms describe a line `f(x) = a + b x`. The constant term
+gives the intercept `a` a variance of 1 and the linear term gives the slope `b` a variance of 1. Before fitting,
+both have mean zero and are independent. Each measurement adds independent noise with mean zero and variance 1.
+
+At `x = 2` the fitted line has mean 4.25. The **latent** variance describes how uncertain we are about the
+height of the line. A new measurement has the same expected value and one extra unit of variance from the
+instrument. Run [GaussianProcess](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/GaussianProcess)
+to check all three numbers.
+
+### Fit and predict in C#
 
 ```csharp
+using System;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.GaussianProcesses;
 using Axiotypic.Statistics.GaussianProcesses;
-using System.Numerics.Tensors;
 
 var x = Tensor.Create(new double[] { -1, 0, 1 }, [3, 1]);
 double[] y = [1, 4, 4];
@@ -45,7 +61,7 @@ double latent = model.PredictLatent(query).Variance[0];         // 19/12, about 
 double observed = model.PredictObservations(query).Variance[0]; // 31/12, about 2.583
 ```
 
-## Fit and predict in F#
+### Fit and predict in F#
 
 ```fsharp
 open System
@@ -70,26 +86,65 @@ let observed = model.PredictObservations(query).Variance[0] // 31/12, about 2.58
 
 ## Choose a prediction
 
-| Method | Returns for each query row |
-| --- | --- |
-| `Predict`, `PredictInto` | The mean only. This is the fastest. |
-| `PredictLatent` | The mean, and the variance of the underlying curve |
-| `PredictObservations` | The mean, and the variance of a new measurement: the curve and its noise |
-| `PredictLatentInto`, `PredictObservationsInto` | The same means and variances, written into your own buffers |
-| `PredictJointLatent` | The mean, and the covariance of the curve between every pair of queries |
+| Question | Method | Result |
+| --- | --- | --- |
+| What value do I expect? | `Predict` | One mean per row |
+| How uncertain is the function? | `PredictLatent` | Mean and variance of the function at each input |
+| What might I measure next? | `PredictObservations` | Mean and variance including fresh measurement noise |
+| How do the function values vary together? | `PredictJointLatent` | All means and the covariance of every pair of function values |
 
-Use `PredictLatent` to ask where the curve is, and `PredictObservations` to ask what the next measurement could be. Use
-`PredictJointLatent` for a difference, a sum or an average over several inputs, because the errors at nearby inputs are
-related. It needs memory for the square of the number of queries.
+Use the same feature columns, order and units as in training. The results follow query order. Take the square root
+of a variance to get a standard deviation in the original units. For the line at 2, the standard deviation is about
+1.26 for the function and 1.61 for another measurement.
 
-The `Into` methods suit many small batches, because you can use the same two buffers again. They also accept one part of
-a larger matrix. Give each buffer one element per query row, and keep it apart from the features and the other buffer.
-The methods return the number of variances that rounding took just below zero. Those become zero.
+### How uncertain is the change?
+
+The code below continues the examples above. To estimate the rise from 1 to 2, subtract the two predicted means.
+The intercept cancels, leaving just the slope. Adding the two variances would count uncertainty about the
+intercept twice and miss the fact that both heights depend on the same slope.
+
+`PredictJointLatent` gives a matrix `C`. Its diagonal entries are the individual variances. Entry `C[0, 1]` is
+the covariance between the two function values. Subtract twice that covariance to find the variance of the change.
+
+```csharp
+var pair = Tensor.Create(new double[] { 1, 2 }, [2, 1]);
+var joint = model.PredictJointLatent(pair);
+var c = joint.Covariance;
+double change = joint.Mean[1] - joint.Mean[0];           // 1
+double changeVariance = c[0, 0] + c[1, 1] - 2 * c[0, 1]; // 1/3
+```
+
+```fsharp
+let pair = column [| 1.; 2. |]
+let joint = model.PredictJointLatent(pair)
+let change = joint.Mean[1] - joint.Mean[0] // 1
+
+let varianceOfChange () =
+    let c = joint.Covariance
+    c[[| 0n; 0n |]] + c[[| 1n; 1n |]] - 2. * c[[| 0n; 1n |]]
+
+let changeVariance = varianceOfChange () // 1/3
+```
+
+Here the calculation is `7/12 + 19/12 − 2 × 11/12 = 1/3`. For a difference between two **new measurements**,
+the two independent errors add two more units of variance. The variance of that difference is `7/3`.
+
+### Reuse output buffers
+
+For repeated predictions, `PredictInto` writes just the means to one buffer and returns `void`.
+`PredictLatentInto` and `PredictObservationsInto` each fill two buffers. Sometimes rounding produces a slightly
+negative function variance. The model sets it to zero before adding any new measurement noise. Both methods
+return the number of these corrections. The result objects from `PredictLatent`, `PredictObservations` and
+`PredictJointLatent` report this count in `ClampedVarianceCount`.
+
+You can pass a view of part of a larger input matrix. Give each buffer exactly one element per query row and
+keep it separate from the input and the other buffer.
 
 ```csharp
 double[] means = new double[1];
 double[] variances = new double[1];
-model.PredictLatentInto(query, means, variances); // 4.25 and 19/12
+int corrected = model.PredictLatentInto(query, means, variances);
+// means[0] is 4.25, variances[0] is 19/12 and corrected is 0.
 ```
 
 In F#, pass the address of a view of the features. Create the view inside a function, because F# does not allow one at
@@ -103,11 +158,12 @@ let predictInto () =
     let view = query.AsReadOnlyTensorSpan()
     model.PredictLatentInto(&view, means, variances)
 
-predictInto () |> ignore // 4.25 and 19/12
+let corrected = predictInto ()
+// means[0] is 4.25, variances[0] is 19/12 and corrected is 0.
 ```
 
-Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
-standard deviation before you pass it as `noiseVariance`.
+If the input or buffer is invalid, the call throws `ArgumentException` without writing results. If a calculation
+fails after prediction starts, discard the partial results.
 
 ## Add an uncertain trend
 
@@ -361,7 +417,7 @@ Student t distribution has no finite variance. `Variance` is then infinite and `
 
 Pass a `CancellationToken` as the last argument to any of the prediction methods above. Use the fitted
 `ExactGaussianProcessModel` directly. The base `RegressionModel` and a pipeline do not expose these overloads.
-The call runs on the calling thread. For example, to stop a prediction after a timeout in C#:
+The call runs on the calling thread. In C#, request cancellation after two seconds.
 
 ```csharp
 using var stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -375,6 +431,8 @@ let predictWithTimeout () =
     use stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2.))
     let view = query.AsReadOnlyTensorSpan()
     model.PredictLatentInto(&view, means, variances, stop.Token)
+
+predictWithTimeout () |> ignore
 ```
 
 The model checks the token between blocks of queries, between pairs in a joint prediction and during the
@@ -388,22 +446,26 @@ and a retry can reuse training covariances that the canceled call finished compu
 
 ## What the model assumes
 
-- **Fixed parameters.** You supply the kernel variances, the length scale and the noise variance. The package does not
-  estimate them. `LogMarginalLikelihood` is the log probability density of the training responses, so you can compare
-  settings on the same rows. The variances of an exact fit do not include any uncertainty about the settings.
-  [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes it for the overall variance and a short
-  list of kernels.
-- **A prior mean of zero, unless you add a trend.** Far from the training rows, a squared exponential or exponential
-  kernel predicts zero. [Add a trend](#add-an-uncertain-trend) to change that. With one intercept variance and the same
-  variance for each slope, a constant plus a linear kernel gives the same model.
-- **Equal, independent noise.** Every observation has the same noise variance. Zero asks for a curve through every point.
-- **Feature scaling.** Each distance-based kernel uses one length scale across its features. Put features on a common
-  scale first, for example with a pipeline, or [give each kernel its own
-  columns](#use-different-kernels-for-space-and-time).
+- **Fixed parameters.** You choose the kernel and the noise variance. For a noise standard deviation of 0.5,
+  pass `noiseVariance: 0.25`. An exact fit keeps these settings fixed, and its variances assume you know them.
+  [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes the uncertainty about the overall
+  variance and a short list of kernels.
+- **A prior mean of zero, unless you add a trend.** Before seeing data, the expected function value is zero. With a
+  squared exponential or exponential kernel alone, predictions tend back toward zero far from all training rows.
+  [Add a trend](#add-an-uncertain-trend) for a known baseline or an uncertain line. A constant kernel models an
+  uncertain offset with prior mean zero, as in the line example.
+- **Independent Gaussian noise.** Errors have mean zero and the same variance in every row. With zero noise, the
+  function must pass through the training points. Some data and kernels make such a fit impossible.
+- **Feature units.** Each squared exponential or exponential term uses one length scale across the columns that it
+  uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
+  fitting, or you can [give each kernel its own columns](#use-different-kernels-for-space-and-time).
+
+### Standardize the inputs
+
+The pipeline transforms raw inputs for `Predict`. To get variances from its fitted model, use the pipeline's
+fitted standardizer on the query first. These examples reuse the training data and kernel from the straight line.
 
 ```csharp
-using Axiotypic.MachineLearning;
-
 var pipeline = Pipeline.Start(Transforms.Standardize())
     .Then(GaussianProcessRegressors.Exact(kernel, noiseVariance: 1))
     .Fit(x, y);
@@ -438,26 +500,49 @@ Treat a model in memory as you treat the data that it was fitted to.
 No file format covers the model yet. `Save` on a pipeline that holds one throws `NotSupportedException` and writes
 nothing. To predict in another program, keep the training data and the parameters there, and fit again.
 
+## How fitting and prediction work
+
+An **exact** fit uses the full covariance matrix of the training responses. For n rows, let `K[i, j]` be
+the kernel evaluated at rows i and j. Add the noise variance to every diagonal entry to get the matrix `A`.
+Noise contributes only to the diagonal because the errors in different measurements are independent.
+
+The fit solves `Aα = y` for coefficients `α`, where `y` holds the responses. At a new input x, let `b` be the vector of
+kernel values between x and the training rows. The predicted mean is the dot product `bᵀα`. To get the function
+variance, subtract `bᵀA⁻¹b` from the prior variance `k(x, x)`. The amount subtracted measures the reduction
+in uncertainty from seeing the data. The model reuses a triangular factor of A to solve these systems.
+
+Take one measurement of 3 with prior variance 2 and noise variance 1. At that input, `A = 2 + 1 = 3` and `b = 2`.
+The mean is `2 × 3 / 3 = 2`, partway from the prior mean of zero to the measurement. The function variance
+is `2 − 2² / 3 = 2/3`. A new measurement has variance `2/3 + 1 = 5/3`.
+
+A trend changes two things. The kernel values include the covariance from its uncertain coefficients. The vector `y`
+holds the responses less the prior mean, and the prediction adds the prior mean at x back.
+
+`LogMarginalLikelihood` measures how well the chosen settings explain the training responses. The model averages
+their joint probability density over possible function values, then takes the natural logarithm. Larger values
+indicate higher density. Compare settings on the same data in the same units. For the derivation, see chapter 2
+of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/chapters/RW2.pdf) by Rasmussen and Williams.
+
 ## Size, time and errors
 
-For n training rows, a fit takes time in proportion to n³ and memory in proportion to n². At 10,000 rows, one matrix
-of doubles takes about 763 MiB, and a fit needs two. `GaussianProcessRegressors.EstimateExactFitBytes` estimates the
-memory before you start.
+For a fixed number of features, factoring the full matrix takes time proportional to n³ and storage proportional
+to n². At 10,000 rows, one matrix of doubles takes about 763 MiB, and a fit needs two.
+`GaussianProcessRegressors.EstimateExactFitBytes` estimates the main arrays, excluding temporary calculations
+and the caller's data. A joint prediction for q queries needs a q × q covariance matrix and a q × n workspace.
 
-Little noise makes the matrix close to singular, which means that rounding errors grow. The model then recalculates the
-affected results at higher precision. With noise below about 10⁻⁸ of the kernel variance, the fit needs this too. In one
-test, such a fit took 2.5 seconds with 300 rows and 32 seconds with 1,000. The model keeps up to 64 MiB of intermediate
-values, so later predictions can take less time. The [guide][conditioning] says when this happens, and the
-[measurements][timings] show the cost.
+With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and
+prediction can then require extra work at higher precision. The model can reuse high-precision training
+covariances across calls with a cache budget of 64 MiB. The [guide][conditioning] explains the checks, and
+the [benchmarks][timings] show how much the first and later predictions can cost.
 
-`Fit` adds nothing to the diagonal except your noise. It throws `InvalidOperationException` if the matrix is singular to
-working precision, for example with a repeated row and no noise. It also throws if positive noise is too small relative
-to any diagonal entry of the training covariance. With a linear kernel, those entries grow with the square of the
-features, so a change of units can matter. The "Noise" paragraph of the [guide][conditioning] gives the threshold.
+`Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
+matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
+positive noise too small to resolve relative to any training diagonal entry. With a linear kernel, those
+entries depend on the squared feature values, so changing units can affect the check.
 
-A result outside the range of a `double` throws `OverflowException`. `PredictLatent`, `PredictObservations` and
-`PredictJointLatent` calculate the prior variance of each query row first. They can throw where the prediction itself is
-finite and `Predict` succeeds.
+A result outside the range of a `double` throws `OverflowException`. Methods that report uncertainty need the
+prior variances or covariances too. These can overflow even when the final answers are finite and a call to
+`Predict` alone succeeds.
 
 Several threads can predict from one model at the same time.
 

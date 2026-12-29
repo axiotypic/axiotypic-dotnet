@@ -105,6 +105,7 @@ let ``Issues can be matched by code`` () =
     let changed = StudyData.FromFrame("original", "v2", frame "o" "ABC" [| 8.0; 10.0 |] [| 2; 3; 3; 5; 4; 6 |] 10)
     let check = createPlan().Check(changed.WithUnit("age", "year"), request)
     Assert.False check.IsValid
+    Assert.Contains("cannot be bound", string check)
 
     let missing =
         [
@@ -175,6 +176,7 @@ let private createReplication original =
 let ``A replay compares its numbers with those of the record`` () =
     let original = createRecord (createPlan ())
     let data, _ = List.head (studies ())
+    Assert.Contains("No start had a finite density.", string original)
     let bound = original.Plan.Bind(data, RunRequest.Replay original)
     let run = bound.StartRun()
 
@@ -184,6 +186,7 @@ let ``A replay compares its numbers with those of the record`` () =
     let replay = run.Finish()
 
     for comparison in [ ReplayComparison.Compare(original, replay); ReplayComparison.Compare(original, replay, 1e-9) ] do
+        Assert.Contains("Replay: Inconclusive.", string comparison)
         Assert.Equal<ReplayResult list>(
             [ ReplayResult.Match; ReplayResult.Inconclusive ],
             [ for m in comparison.Methods -> m.Result ]

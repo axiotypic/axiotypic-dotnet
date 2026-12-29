@@ -8,20 +8,44 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-/// <summary>Fits a Gaussian process with fixed parameters by Cholesky factorization of the training covariance.</summary>
+/// <summary>Fits a Gaussian process to one response per training row using the full covariance matrix.</summary>
 /// <remarks>
-/// The training covariance including observation noise must be numerically positive definite.
-/// Scaled diagonal pivoting chooses the largest remaining ratio of residual variance to
-/// original variance. For n observations this ratio, the smallest eigenvalue of the training
-/// correlation matrix, and the fraction of each diagonal due to positive observation noise
-/// must exceed 32 × n × 2⁻⁵². For subnormal variances the tolerance increases with the
-/// relative spacing. Zero noise requests a noiseless fit. A small correlation eigenvalue
-/// can require additional work to refine the likelihood and predictions even when all
-/// individual pivots are well resolved.
 /// <para>
-/// A fit throws <see cref="InvalidOperationException"/> if the covariance does not meet these limits, and
-/// <see cref="OverflowException"/> if it, or the likelihood, is outside the range of a double or if a matrix is
-/// too large for an array. The fitted model keeps a copy of the training rows.
+/// Create a regressor with <see cref="GaussianProcessRegressors.Exact(Kernel, double)"/>. Pass <c>Fit</c> an n × p matrix
+/// of features and a vector of n responses. Each row is one observation and each column one feature.
+/// Both dimensions must be positive and all values finite. The model keeps its own copies of the rows
+/// and responses. It uses the features in the units supplied and does not estimate kernel or noise parameters.
+/// </para>
+/// <para>
+/// Use <c>FitSpan</c> for a view of a matrix, including a slice with gaps between rows.
+/// <c>Fit</c> and <c>FitSpan</c> throw <see cref="ArgumentException"/> for a shape mismatch or a
+/// nonfinite value. The weighted fitting methods throw <see cref="NotSupportedException"/>.
+/// </para>
+/// <para>
+/// Let K[i,j] be the kernel evaluated at training rows i and j. The covariance matrix A of the responses
+/// is K with <see cref="NoiseVariance"/> added to each diagonal entry. Independent errors add variance
+/// to each response without changing the covariance between different responses. Given responses y,
+/// the fit solves Aα = y for coefficients α. It reorders rows and columns together and writes A = LLᵀ
+/// in that order. This Cholesky factorization turns one system into two triangular systems that are
+/// easier to solve. With a <see cref="Trend"/>, K includes the covariance from its coefficients and y holds
+/// the responses less the prior mean.
+/// </para>
+/// <para>
+/// A must be positive definite, meaning that every nonzero linear combination of the responses has
+/// positive variance. For example, two identical inputs with zero noise would give a difference with
+/// zero variance. Such a fit fails even if the responses agree. No extra noise is added automatically.
+/// </para>
+/// <para>
+/// At each step the fit chooses the row with the largest fraction of its original variance still
+/// unexplained by the rows already selected. For n rows, each selected fraction and the smallest
+/// eigenvalue of the training correlation matrix must exceed 32 × n × 2⁻⁵². If the noise variance is
+/// positive, its fraction of each diagonal entry must also exceed this limit. For subnormal variances
+/// the limit increases to account for the wider relative spacing of representable values near zero.
+/// </para>
+/// <para>
+/// Fitting throws <see cref="InvalidOperationException"/> if the matrix fails these checks or a
+/// numerical refinement fails. It throws <see cref="OverflowException"/> if a matrix is too large for
+/// an array or the covariance or log marginal likelihood exceeds the range of a <see cref="double"/>.
 /// </para>
 /// </remarks>
 public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProcessModel>
@@ -37,13 +61,15 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         _covariance = trend?.AddCovariance(kernel) ?? kernel;
     }
 
-    /// <summary>Fixed latent covariance function, without the covariance that the trend adds.</summary>
+    /// <summary>The fixed kernel that gives the covariance of two function values before fitting, without the
+    /// covariance that a trend adds.</summary>
     public Kernel Kernel { get; }
 
-    /// <summary>Prior for a linear trend, or null for a prior mean of zero.</summary>
+    /// <summary>The prior for a linear trend, or null for a prior mean of zero.</summary>
     public LinearTrend? Trend { get; }
 
-    /// <summary>Variance of the independent Gaussian observation noise.</summary>
+    /// <summary>The variance of the independent measurement error in each response, in squared response
+    /// units. Zero requests a noiseless fit.</summary>
     public double NoiseVariance { get; }
 
     /// <inheritdoc/>
@@ -151,7 +177,9 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         }
     }
 
-    // Uses the matrix and the permutation as scratch.
+    // In the normal log density, HalfQuadratic = yᵀA⁻¹y / 2 measures the size of the responses
+    // relative to their covariance. Prediction also uses it because 2 × HalfQuadratic = ‖L⁻¹y‖².
+    // The original matrix and permutation are now available as scratch space.
     private LikelihoodTerms LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
         double[] targets, GaussianProcessCondition condition, double[] matrix, int[] permutation,
         CancellationToken cancellationToken)
