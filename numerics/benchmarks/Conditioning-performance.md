@@ -235,7 +235,7 @@ stops the run. These limits were set before the first run.
 | 20 of the 10,000 settings against a Cholesky solution on differences | 1e-10 |
 
 The Nile limits have [their own command](../test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/README.md#check-the-nile-likelihood),
-which needs uv. No test in the solution has a limit on time.
+which needs uv. This study adds no test, so it adds no limit on time to one.
 
 ## Reproduce
 
