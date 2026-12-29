@@ -500,9 +500,15 @@ public sealed class OutcomePermutationTests
         Assert.ThrowsAny<OperationCanceledException>(() => Validation.TestPermutedOutcomes(ValidationScore.RSquared,
             [1, 2, 3, 4, 5, 6, 7], OutcomeExchange.BetweenRows, (_, _, token) =>
             {
-                if (Interlocked.Increment(ref calls) == 5)
+                var call = Interlocked.Increment(ref calls);
+                if (call == 5)
                 {
                     source.Cancel();
+                }
+                else if (call > 5)
+                {
+                    // The fifth call can pause before it cancels. Without this wait, the other workers would go on.
+                    token.WaitHandle.WaitOne();
                 }
 
                 token.ThrowIfCancellationRequested();

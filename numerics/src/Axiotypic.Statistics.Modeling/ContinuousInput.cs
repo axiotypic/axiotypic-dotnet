@@ -9,6 +9,10 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>A numeric input with the center and divisor fixed at training time.</summary>
+/// <remarks>
+/// The encoded value is (value − <see cref="Center"/>) / <see cref="Divisor"/>. The same numbers
+/// apply to every prediction row, even when the new observations have a different mean or spread.
+/// </remarks>
 public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBase<T>
 {
     internal ContinuousInput(string name, double[] values, Center center, Scale scale)

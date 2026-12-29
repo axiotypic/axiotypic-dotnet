@@ -3,7 +3,11 @@
 
 namespace Axiotypic.Statistics.Modeling.Formulas;
 
-/// <summary>Predictors that refer directly to Numerics series until the specification is bound.</summary>
+/// <summary>Predictors that reference the original series until the formula is bound.</summary>
+/// <remarks>
+/// Combine terms with addition, then pass the result to the response's <c>On</c> method.
+/// Changes to the source series before that call can change the resulting design.
+/// </remarks>
 public class SeriesTerms
 {
     internal SeriesTerms(FormulaTerm[] terms) => Terms = terms;

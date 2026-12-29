@@ -5,7 +5,12 @@ using System.Runtime.InteropServices;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
-/// <summary>A reference population expressed in the fitted coordinates of one study.</summary>
+/// <summary>The reference population encoded with the predictor transformations of one study.</summary>
+/// <remarks>
+/// Use the study rows in <see cref="Specification"/> for fitting and the reference rows in
+/// <see cref="Design"/> for prediction. This lets studies with different mixes of participants
+/// report a prediction for the same mix of trials.
+/// </remarks>
 public sealed class BoundPopulation
 {
     private readonly AnalysisPlan _plan;

@@ -8,6 +8,12 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>Compares the numbers in a record with those of a replay on the same rows. It never changes.</summary>
 /// <remarks>
+/// <para>
+/// For each estimate, compare the point value and both ends of its interval separately.
+/// The largest absolute difference determines whether the numbers agree. For example, a
+/// change of 0.02 in one endpoint exceeds a tolerance of 0.01 even if the point estimate
+/// is identical. A change in the kind of estimate or interval level always gives a mismatch.
+/// </para>
 /// A match shows that the calculation gives these numbers again. It does not show that the plan is a good one, or that a new
 /// study would find the same effect.
 /// </remarks>

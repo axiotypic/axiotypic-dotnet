@@ -19,6 +19,77 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
+## Hunter counts
+
+**C45-synthetic.** The [C#](../HunterTests.cs) and
+[F#](../../Axiotypic.Statistics.Bayesian.FSharp.Tests/HunterTests.fs) tests use original, fictional counts created
+December 29, 2026 under this repository's MIT license. The three blocks have 12, 14 and 12 hunters aged 30, 40 and 50
+with 20, 33 and 50 trips each. Keep every row, including the first zero. The 38 hunters made 1,302 trips. Their mean
+age is 40 when each person counts once. The unequal exposures make weighting age by trips detectable.
+
+### Check the density
+
+At intercept −1.5, slope 0.02 per year and quadratic coefficient −0.006 per year squared, the three log rates before
+individual effects are −2.3, −1.5 and −1.9. Use precision 4, first effect −0.25, remaining effects zero and a fresh
+standard normal variate of zero. Compute the log joint by adding these terms independently of the graph.
+
+- For each hunter add y log λ − λ − log(y!), where λ is trips times the exponential of log rate plus effect.
+- For each coefficient b add −log(2000π)/2 − b²/2000.
+- With a = 0.001, the gamma prior on log precision contributes a log(4a) − 4a − log Γ(a), including the change of
+  variable. The series for log Γ(1 + a) minus log a gives log Γ(a) = 6.907178885383853.
+- In the noncentered case add 39 standard normal log densities, one at −0.5 and 38 at zero. This gives
+  −178.5448912036486. In the centered case add 38 log 2 for the scale of the fitted effects, giving −152.20529834237067.
+  Compare to 10⁻¹⁰. Omitting the log precision Jacobian alone changes the result by log 4.
+
+### Integrate the posterior
+
+The independent reference uses double precision grid sums. Integrate out each hunter separately, then combine the
+three age groups. Let r be the log rate per trip at a given age before any individual effect, t the number of trips,
+s the random-effect standard deviation and v the log count intensity. For each observed y integrate
+`exp(y v − exp(v) − (v − log(t) − r)² / (2s²)) / s` over v. Multiply these integrals within each age group.
+The omitted factorials and normalizing constants cancel from the posterior means.
+
+For log rates (L, M, H) in age order the coefficients are M, b = (H − L)/20 and q = (H + L − 2M)/200. The Jacobian is
+constant. Multiply the three group products by `exp(−(M² + b² + q²)/2000 − 0.002 log(s) − 0.001/s²)`, including the
+gamma prior transformed to log s. Sum the weights, the weights times q and the weights times s over all triples and
+log s. Divide the last two sums by the first.
+
+Use left endpoints from −6 to 2 for each log rate with spacing h and from −5 to 2 for log s with spacing h/2.
+For v use −12 to 6 with spacing min(h, s), including that spacing in each integral to resolve narrow normal densities.
+At each s omit group products smaller than 10⁻¹⁸ times that group's maximum. Halving h from 0.1 to 0.05 gives
+−0.00589859350448 and 0.56023112039. Both means change by less than 10⁻¹¹. Widening the three ranges to
+[−7, 3], [−6, 2.5] and [−20, 8] at h = 0.1 also changes them by less than 10⁻¹¹. These are convergence checks.
+
+Seeds 4501 and 4502 drive separate centered and noncentered fits. Each has four chains of 20,000 draws after 1,000
+warm-up steps. Require no divergences or depth hits, rank-normalized split R-hat at most 1.01 and bulk and tail
+effective sizes of at least 8,000 for both quantities. For each of the four means allow four Monte Carlo standard
+errors plus 10⁻⁹ for q or 10⁻⁶ for s. For simulated counts (seed 4503) allow five conditional standard deviations
+for each total given the draws.
+
+The new hunter's mean rate exp(r + s²/2) at fixed parameters has no finite posterior average here. To see why, keep
+the coefficients and all fitted effects in a bounded box of positive volume. The likelihood has a positive minimum
+there. For s ≥ 1, the 38 normal densities together are bounded below by a positive constant times s⁻³⁸. The gamma
+prior gives s a density proportional to `s^(-1.002) exp(−0.001/s²)`. No such power of s can offset exp(s²/2) in the
+integral. This is why the example uses predictive intervals and the test conditions on the draws.
+
+### Compare mixtures
+
+For C03 fix the log rate at log(0.2) − log(1.5)/2 and s² at log(1.5). Completing the square gives E[exp(sZ)] =
+exp(s²/2) for a standard normal Z. Ten trips then give a random intensity with mean 2 and variance 2. Conditional
+Poisson variation adds 2 to the variance. The [gamma mixture](../../../../numerics/test/Axiotypic.Statistics.Tests/CountMomentsTests.cs)
+has the same moments. Its zero probability is 1/4. For the lognormal mixture integrate exp(−λ) against the standard
+normal density on [−12, 12] at spacing 0.1 to get 0.2289163806762373. A fixed intensity of 2 gives exp(−2).
+For 50,000 draws (latent seed 303, count seed 304) allow 0.05 on each mean, 0.25 on intensity variance, 0.35 on
+count variance and 0.009 on each zero frequency. The two mixtures' zero frequency intervals are disjoint.
+
+### Separate source comparison
+
+**C45, Christensen §13.5 and Table 13.6.** The [original comparison](../../../../docs/categorical-models-checks.md#c45)
+still needs a cleared source, two independent readings and review of all ages, trips and counts. Check 38 hunters
+and 1,302 trips before fitting. Compare the reported posterior means −0.002747 and 0.437528 against independent
+chains on those rows, allowing for sampling and rounding uncertainty. Neither the fictional counts nor a frequentist
+mixed-model fit can establish that comparison.
+
 ## Coal mining counts
 
 [`coal.json`](../../../samples/ChangeYear/coal.json) records the 111 annual counts in Code 1 of
