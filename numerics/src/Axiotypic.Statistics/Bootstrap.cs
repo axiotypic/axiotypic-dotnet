@@ -12,9 +12,33 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Nonparametric bootstrap replicates and confidence intervals for sample statistics.</summary>
 /// <remarks>
+/// <para>
+/// The bootstrap estimates how a statistic might vary if you repeated the study. For n observations, draw n times
+/// from the sample with replacement. An observation can appear several times or be absent. Compute the statistic
+/// on this new sample to obtain one replicate. The spread across replicates estimates the standard error.
+/// </para>
+/// <para>
+/// Resample independent observations. Resampling individual measurements from the same subject or neighboring
+/// points in a time series can lose important dependence.
+/// </para>
 /// Use a deterministic statistic that leaves the observations unchanged. Resamples reuse temporary storage.
 /// Exceptions from the statistic propagate to the caller. A tensor sample must have rank one.
 /// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.Statistics;
+///
+/// double[] times = [4, 5, 5, 6, 7, 9];
+/// var result = Bootstrap.ConfidenceInterval&lt;double&gt;(
+///     times, sample =&gt; sample.Mean(), iterations: 10_000,
+///     seed: 42, maxDegreeOfParallelism: 1);
+/// double mean = result.Estimate; // 6, computed on the original sample
+/// double lower = result.Lower;
+/// double upper = result.Upper;
+/// </code>
+/// By default the limits are the 2.5th and 97.5th percentiles of the replicate means. Reusing the seed repeats the
+/// draws.
+/// </example>
 public static partial class Bootstrap
 {
     /// <summary>

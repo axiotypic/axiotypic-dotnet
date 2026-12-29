@@ -30,6 +30,29 @@ public sealed class RichTextTests
     }
 
     [Fact]
+    public void LinksToDifferentSectionsStaySeparate()
+    {
+        var first = new TextRun("Part", Target: new Uri("https://example.com/book#one"));
+        var second = first with { Target = new Uri("https://example.com/book#two") };
+        var text = RichText.FromRuns(first, second, second with { Text = " two" });
+
+        Assert.NotEqual(first, second);
+        Assert.Equal([first, second with { Text = "Part two" }], text.Runs);
+        Assert.Equal("Part (https://example.com/book#one)Part two (https://example.com/book#two)\n", TextContentWriter.Render(text));
+    }
+
+    [Fact]
+    public void JoiningManyRunsKeepsTheMarksOfEachNumberInPlace()
+    {
+        var number = TextRun.Formatted("\u200E-1");
+        var runs = Enumerable.Repeat(number, 1000).Append(new TextRun("\u200E")).Append(new TextRun("end", RunStyle.Strong));
+        var text = RichText.FromRuns([.. runs]);
+
+        Assert.Equal(2, text.Runs.Length);
+        Assert.Equal(string.Concat(Enumerable.Repeat(number.Text, 1000)) + "\\u200Eend\n", TextContentWriter.Render(text));
+    }
+
+    [Fact]
     public void PartsWithTheSameStyleBecomeOne()
     {
         var text = "a" + RichText.Strong("b") + RichText.Strong("c") + "" + RichText.Strong("") + "d" + "e";
@@ -37,6 +60,8 @@ public sealed class RichTextTests
         Assert.Equal([new("a"), new("bc", RunStyle.Strong), new("de")], text.Runs);
         Assert.Equal("abcde", text.ToString());
         Assert.Empty(((RichText)"").Runs);
+        Assert.Empty(RichText.FromRuns(new TextRun(""), new TextRun("", RunStyle.Code)).Runs);
+        Assert.Equal("ab", Assert.Single(RichText.FromRuns(new("a"), new("", RunStyle.Code), new("b")).Runs).Text);
     }
 
     [Fact]

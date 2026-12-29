@@ -229,6 +229,10 @@ public static class GeneralizedLinearModel
     /// <summary>Fits a Gaussian response with identity link, retaining the schema and observation order.</summary>
     /// <remarks>
     /// <para>
+    /// The estimates minimize the sum of squared residuals. See section 2.2 of
+    /// <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>.
+    /// </para>
+    /// <para>
     /// No row or aliased column is dropped. The result is <see cref="RankDeficient"/> if a column is a combination of the
     /// columns before it, apart from rounding. <see cref="RankDeficient.AliasedColumn"/> names it. The rule is that of
     /// <see cref="DesignRank.Find"/> with its default tolerance.

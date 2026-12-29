@@ -13,7 +13,11 @@ namespace Axiotypic.Statistics.Distributions;
 /// the determinant raised to the power η − 1. Each instance is immutable, so it can be shared between threads.
 /// </summary>
 /// <remarks>
-/// <para>With η = 1 every correlation matrix is equally likely. A larger η favors weaker correlations.</para>
+/// <para>
+/// With η = 1 the density is constant over valid correlation matrices. In more than two dimensions this still
+/// leaves more ways to get an individual correlation near zero than near ±1. Increasing η favors weaker
+/// correlations.
+/// </para>
 /// <para>
 /// The paper is at https://doi.org/10.1016/j.jmva.2009.04.008. Its vine construction makes the partial correlations
 /// independent, and (1 + c) / 2 has a symmetric beta distribution whose shape depends on the column of c.
@@ -68,6 +72,8 @@ public sealed class LkjCorrelationDistribution
 
     /// <summary>Gets the normalized log density of a lower Cholesky factor.</summary>
     /// <remarks>
+    /// A Cholesky factor L stores the correlation matrix as L times its transpose. Entries above the diagonal of L are
+    /// zero. Each row has length one because every variable has correlation one with itself.
     /// The density is with respect to the entries below the diagonal, which determine the others. It includes the
     /// change of variables from the correlations. A value below the range of a double gives negative infinity.
     /// </remarks>

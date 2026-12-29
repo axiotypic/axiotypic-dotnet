@@ -153,13 +153,12 @@ static Expr SchoolLine(
     var omega = scope.CorrelationMatrix("correlation", 2, prior);
     var factor = omega.Cholesky;
 
-    var schools = Dimension.ForGroups(groups);
-    var za = intercept.Parameter("z", new Normal(0, 1), schools);
-    var zb = slope.Parameter("z", new Normal(0, 1), schools);
+    var za = intercept.ParameterBy("z", new Normal(0, 1), groups);
+    var zb = slope.ParameterBy("z", new Normal(0, 1), groups);
     var a = intercept.Deterministic("effect", sa * za);
     var b = slope.Deterministic("effect", sb * (factor[1, 0] * za + factor[1, 1] * zb));
 
-    return Functions.ByRow(groups, a) + age * Functions.ByRow(groups, b);
+    return a[groups] + age * b[groups];
 }
 
 var population = Binomial(successes, trials).On(line, Link.Logit);
@@ -186,7 +185,7 @@ let schoolLine groups (age: Expr) prior =
         let! a = scope "intercept" (deterministic "effect" (sa * za))
         let! b = scope "slope" (deterministic "effect" (sb * (factor[1, 0] * za + factor[1, 1] * zb)))
 
-        return byRow groups a + age * byRow groups b
+        return a[groups] + age * b[groups]
     }
 
 let population = Binomial(successes, trials).On(line, Link.Logit)

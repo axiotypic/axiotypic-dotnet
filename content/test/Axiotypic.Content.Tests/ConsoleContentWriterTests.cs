@@ -380,6 +380,25 @@ public sealed partial class ConsoleContentWriterTests
     }
 
     [Fact]
+    public void WrappingAndAlignmentAccountForBothEncodings()
+    {
+        using var bytes = new MemoryStream();
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("he-IL") };
+        using (var page = new ConsoleContentWriter(new StreamWriter(bytes, Encoding.Latin1) { NewLine = "\n" }, options)
+        {
+            CloseOutput = true,
+            Terminal = new() { Encoding = Encoding.UTF8, Width = 7 },
+        })
+        {
+            page.WriteLine(-1.5);
+            page.WriteBlock(new CodeBlock("東京"));
+            page.WriteBlock(new TableBlock([new("A"), new("B")], [["東京", "é"]]));
+        }
+
+        Assert.Equal("-1.5\n\n    ??\n\nA   B\n--  -\n??  é\n", Encoding.Latin1.GetString(bytes.ToArray()));
+    }
+
+    [Fact]
     public void SettingsWithoutAnEncodingUseThatOfTheOutput()
     {
         using var bytes = new MemoryStream();

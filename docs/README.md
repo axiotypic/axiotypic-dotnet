@@ -32,6 +32,7 @@ rules that the streams share.
 | Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |
 | Curves through noisy data | [Smoothing splines](smoothing-splines.md) | |
+| Predictions from saved models | [One small file for regressions, and what to share with machine learning](saved-predictors.md) | [Rules for saved files](saved-files.md) |
 | Validation | [Datasets and reference software](numerical-validation.md) | |
 | Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |

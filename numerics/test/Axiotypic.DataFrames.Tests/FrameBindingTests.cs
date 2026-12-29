@@ -381,6 +381,23 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void AllReferencesBindBeforeAFilterOrCalculationReadsACustomSeries()
+    {
+        var hours = Col.Named<double>("hours");
+        var id = Col.Named<int>("id");
+        var frame = new CountingFrame(new MetadataOnly());
+        var change = Col.Map(hours, id, "difference", (h, i) => h - i);
+        var both = hours.IsPresent().And(id.IsPresent());
+        // The custom series throws if the operation requests its span before finding the missing id.
+        Assert.Throws<ArgumentException>("frame", () => frame.WithColumn(change));
+        Assert.Throws<ArgumentException>("frame", () => frame.SelectRows(both));
+
+        var shortColumn = new CountingFrame(Series.Create([1], "id"), new MetadataOnly { Values = [] });
+        var skipped = id.Matches(_ => throw new InvalidOperationException()).Or(hours.IsPresent());
+        Assert.Throws<ArgumentException>("frame", () => shortColumn.SelectRows(skipped));
+    }
+
+    [Fact]
     public void CustomSeriesCannotBypassCategoryValidationOrLoseTheirCategories()
     {
         var levels = new ReadOnlyCategorySet<double>([1.0, 2.0], ordered: true);

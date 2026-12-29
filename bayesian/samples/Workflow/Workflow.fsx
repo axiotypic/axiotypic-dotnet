@@ -109,7 +109,7 @@ let run (page: ContentWriter) assignment label =
 
     let rebuild (split: RefitSplit) =
         let model, rates = separatePrior ()
-        let law (labels: int array) = Binomial(Functions.Gather(rates, ReadOnlySpan<int> labels))
+        let law (labels: int array) = Binomial(rates[labels])
         split.Prepare(model, law (split.Training group), law (split.HeldOut group))
 
     let showInfluence (fit: Posterior) (score: PredictiveScore) =
@@ -214,7 +214,7 @@ let run (page: ContentWriter) assignment label =
 
     let separateModel () =
         let model, rates = separatePrior ()
-        model.Observe("y", Binomial(Functions.Gather(rates, ReadOnlySpan<int> group)), counts)
+        model.Observe("y", Binomial(rates[group]), counts)
         model
 
     // Deliberately limit the pilot to a single leapfrog step. Keep its failed diagnostic check visible.

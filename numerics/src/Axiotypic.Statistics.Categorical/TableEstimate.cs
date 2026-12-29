@@ -1,0 +1,81 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Regression;
+
+namespace Axiotypic.Statistics.Categorical;
+
+/// <summary>Estimates from a table fit, with their large-sample covariance under its sampling plan.</summary>
+public sealed class TableEstimate
+{
+    // The largest standard error that counts as rounding, as a share of the size of the terms that cancel in it. Rounding
+    // reached 6e-13 in tables of up to 960 cells with counts from 1 to 1e8. A cell with a fitted count of 1 in a total of 1e10
+    // still has a share of 1e-5.
+    private const double Rounding = 1e-10;
+
+    private readonly double[] _values;
+    private readonly double[] _errors;
+    private readonly double[] _covariance;
+
+    /// <summary>Forms the covariance from one row of independent directions for each value.</summary>
+    /// <param name="values">The estimates. This instance keeps the array.</param>
+    /// <param name="rows">The rows, one after the other. Those that hold only rounding become zero.</param>
+    /// <param name="sizes">The size of the terms that make each row.</param>
+    /// <exception cref="OverflowException">A value or a variance is not finite.</exception>
+    internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes)
+    {
+        _values = values;
+        _errors = new double[values.Length];
+        _covariance = new double[checked(values.Length * values.Length)];
+        var width = rows.Length / values.Length;
+        for (var i = 0; i < values.Length; i++)
+        {
+            var row = rows.AsSpan(i * width, width);
+            foreach (var value in row)
+                _errors[i] = double.Hypot(_errors[i], value);
+
+            if (_errors[i] <= Rounding * sizes[i])
+            {
+                _errors[i] = 0;
+                row.Clear();
+            }
+
+            if (!double.IsFinite(values[i]) || !double.IsFinite(_errors[i] * _errors[i]))
+                throw new OverflowException($"Estimate {i} or its variance is outside the range of a double.");
+
+            _covariance[(i * values.Length) + i] = _errors[i] * _errors[i];
+            for (var j = 0; j < i; j++)
+            {
+                _covariance[(i * values.Length) + j] = _covariance[(j * values.Length) + i] =
+                    TensorPrimitives.Dot(row, rows.AsSpan(j * width, width));
+            }
+        }
+    }
+
+    /// <summary>Gets the estimates in the order of the request.</summary>
+    public ReadOnlySpan<double> Values => _values;
+
+    /// <summary>Gets the joint covariance of the estimates.</summary>
+    public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_values.Length, _values.Length]);
+
+    /// <summary>Gets one estimate with its standard error, a two-sided normal test against zero and its intervals.</summary>
+    /// <remarks>
+    /// The standard error is exactly zero if the sampling plan or the model fixes the value. There is then nothing to test,
+    /// so the statistic and the p-value are NaN.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such estimate.</exception>
+    public MarginalEstimate this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _values.Length);
+            var error = _errors[index];
+            var statistic = error == 0 ? double.NaN : _values[index] / error;
+            var probability = error == 0 ? double.NaN : 2 * NormalDistribution.Standard.UpperProbability(Math.Abs(statistic));
+            return new MarginalEstimate(_values[index], error, statistic, null, probability);
+        }
+    }
+}

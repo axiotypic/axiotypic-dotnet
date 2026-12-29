@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Text;
 
 namespace Axiotypic.Content;
 
@@ -45,16 +46,41 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
             ? new(text) { Marks = [.. Enumerable.Range(0, text.Length).Where(index => DisplayText.DirectionMarks.Contains(text[index]))] }
             : new(text);
 
-    /// <summary>This run with the text of another after its own.</summary>
-    internal TextRun Append(TextRun next) =>
-        this with { Text = Text + next.Text, Marks = [.. Marks, .. next.Marks.Select(index => index + Text.Length)] };
+    // Uri.Equals ignores the fragment, but two links can lead to different sections of the same page.
+    internal bool HasSameStyleAndLink(TextRun other) =>
+        Style == other.Style && Target?.AbsoluteUri == other.Target?.AbsoluteUri;
+
+    /// <summary>Joins two or more runs with the same style and link, keeping each direction mark with its number.</summary>
+    internal static TextRun Combine(IReadOnlyList<TextRun> runs, int start, int end)
+    {
+        var first = runs[start];
+        if (end == start + 2 && first.Marks.IsEmpty && runs[start + 1].Marks.IsEmpty)
+        {
+            return first with { Text = first.Text + runs[start + 1].Text };
+        }
+
+        var text = new StringBuilder();
+        ImmutableArray<int>.Builder? marks = null;
+        for (var position = start; position < end; position++)
+        {
+            var run = runs[position];
+            foreach (var index in run.Marks)
+            {
+                (marks ??= ImmutableArray.CreateBuilder<int>()).Add(text.Length + index);
+            }
+
+            _ = text.Append(run.Text);
+        }
+
+        return first with { Text = text.ToString(), Marks = marks?.ToImmutable() ?? [] };
+    }
 
     /// <inheritdoc/>
     public bool Equals(TextRun? other) =>
-        other is not null && Text == other.Text && Style == other.Style && Target == other.Target;
+        other is not null && Text == other.Text && HasSameStyleAndLink(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Text, Style, Target);
+    public override int GetHashCode() => HashCode.Combine(Text, Style, Target?.AbsoluteUri);
 
     private static string NotNull(string text)
     {

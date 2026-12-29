@@ -115,7 +115,7 @@ public static partial class Validation
             var (index, report, scores) = Compare(fits, assignments, split.Folds, targets, scoring, run,
                 scoring.KeepModels, search: 0);
             return new PlanSelection<TModel>(Refit(index, run, "on all rows, after it had the best score"), index,
-                report, scores);
+                report, scores, scoring.Compared, scoring.Scores?.Primary.Name);
         }
 
         internal NestedValidationResult Evaluate(ValidationSplit outerSplit,

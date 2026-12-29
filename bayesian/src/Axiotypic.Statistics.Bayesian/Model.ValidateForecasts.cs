@@ -9,6 +9,9 @@ public sealed partial class Model
     /// <remarks>
     /// Identify observations in time order, one per period. The first training history has
     /// row count minus horizon minus origins plus one rows. Each later history adds one row.
+    /// For example, with ten observations, a horizon of two and three origins, the training sets contain
+    /// the first six, seven and eight observations. Each fit predicts the next two observations. The forecast
+    /// windows overlap, so the three scores can be dependent.
     /// Use the split's training rows for every fitted transformation. Pass only inputs known at the origin
     /// to the held-out law. The score integrates their joint likelihood over the training draws.
     /// The first origin uses a full fit. Unless refitEveryOrigin is true, later origins try a forward

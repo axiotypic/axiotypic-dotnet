@@ -6,9 +6,9 @@
 #load "../References.fsx"
 
 open System
-open System.Globalization
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -18,21 +18,17 @@ open type Axiotypic.Statistics.Bayesian.Functions
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.
 // Adapted from the Julia version by Max Lapan, under the MIT license. See THIRD-PARTY-NOTICES.txt.
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // The book prints 89% intervals.
-let precis name (shown: string array) (fit: Posterior) =
-    printfn "%s, %d divergences" name fit.Divergences
+let precis (page: ContentWriter) (name: string) (shown: string array) (fit: Posterior) =
     let table = if shown.Length = 0 then fit else fit.Keep shown
-    printfn "%O" (table.Summary 0.89)
-
-    for finding in fit.CheckSampling().Findings do
-        printfn "Check: %O" finding
-
-    printfn ""
+    page.WriteHeading(1, RichText.FromString name)
+    page.WriteLineFormat $"Divergences: {fit.Divergences}"
+    page.Write(table.Summary 0.89)
+    page.Write(fit.CheckSampling())
 
 // m6.1: predict height from two legs that are almost the same length.
-let legs () =
+let legs page =
     let rng = Philox(61)
     let height = Array.init 100 (fun _ -> NormalDistribution(10., 2.).Sample rng)
     let leg = height |> Array.map (fun h -> h * (0.4 + 0.1 * rng.NextDouble()))
@@ -46,7 +42,7 @@ let legs () =
         let! bl = parameter "bl" (Normal(2., 10.))
         let! br = parameter "br" (Normal(2., 10.))
         let! sigma = parameter "sigma" (Exponential 1.)
-        let mu = a + bl * Expr.Constant left + br * Expr.Constant right
+        let mu = a + bl * left + br * right
         do! observeValues "height" (Normal(mu, sigma)) height
         let! _ = deterministic "bl + br" (bl + br)
         return ()
@@ -54,40 +50,39 @@ let legs () =
     |> build
     // The two slopes trade off along a narrow ridge. The default limit of 10 cuts some of the long trajectories short.
     |> _.Sample(NutsOptions(61UL, MaxDepth = 12))
-    |> precis "m6.1" [||]
+    |> precis page "m6.1" [||]
 
 // m11.7 and m11.8: compare admission by gender, first overall and then within departments. The counts are invented.
-let admissions () =
+let admissions page =
     let genders = [| "male"; "female"; "male"; "female"; "male"; "female" |]
     let departments = [| "A"; "A"; "B"; "B"; "C"; "C" |]
     let admitted = Response.Binomial([| 240; 64; 90; 88; 18; 80 |], [| 400; 100; 200; 200; 100; 400 |])
     let gender = GroupIndex.Create(Series.Create(genders, name = "gender"), levels = [| "male"; "female" |])
     let department = GroupIndex.Create(Series.Create(departments, name = "department"), levels = [| "A"; "B"; "C" |])
-    let male, female = [| 0 |], [| 1 |]
 
     let fit name (byDepartment: Step<Expr>) =
         bayes {
             let! a = parameterBy "a" gender (Normal(0., 1.5))
             let! delta = byDepartment
-            do! observeSuccesses "admitted" (Binomial(Logistic(byRow gender a + delta))) admitted
-            let! _ = deterministic "male - female" (Gather(a, male) - Gather(a, female))
+            do! observeSuccesses "admitted" (Binomial(Logistic(a[gender] + delta))) admitted
+            let! _ = deterministic "male - female" (a[0] - a[1])
             return ()
         }
         |> build
         |> _.Sample(NutsOptions(118UL, Draws = 4000))
-        |> precis name [||]
+        |> precis page name [||]
 
-    fit "m11.7" (bayes { return Expr.Constant 0. })
+    fit "m11.7" (bayes { return Expr.Zero })
 
     fit
         "m11.8"
         (bayes {
             let! delta = parameterBy "delta" department (Normal(0., 1.5))
-            return byRow department delta
+            return delta[department]
         })
 
 // m13.3: estimate survival in 60 ponds, and compare the estimates with the truth.
-let ponds () =
+let ponds page =
     let rng = Philox(133)
     let tadpoles = [| 5; 10; 25; 35 |] |> Array.collect (Array.replicate 15)
     let truth = tadpoles |> Array.map (fun _ -> 1. / (1. + exp (-NormalDistribution(1.5, 1.5).Sample(rng))))
@@ -108,18 +103,16 @@ let ponds () =
         |> build
         |> _.Sample(NutsOptions 133UL)
 
-    fit |> precis "m13.3" [| "a_bar"; "sigma" |]
+    fit |> precis page "m13.3" [| "a_bar"; "sigma" |]
     let pooled = fit["p"].Summaries()
 
     for size, ponds in [| 0 .. tadpoles.Length - 1 |] |> Array.groupBy (fun i -> tadpoles[i]) do
         let raw = ponds |> Array.averageBy (fun i -> abs (float survived[i] / float size - truth[i]))
         let partial = ponds |> Array.averageBy (fun i -> abs (pooled[i].Mean - truth[i]))
-        printfn "Mean error in ponds of %d: %.3f from the raw share, %.3f from the model" size raw partial
-
-    printfn ""
+        page.WriteLineFormat $"Mean error in ponds of {size}: {raw:F3} from the raw share, {partial:F3} from the model"
 
 // m12.3: count finished manuscripts. A zero comes from a day of drinking, or from a day of work that finished none.
-let monks () =
+let monks page =
     let rng = Philox(123)
     let y = Array.init 365 (fun _ -> if rng.NextDouble() < 0.2 then 0 else PoissonDistribution(1.).Sample rng)
     let isZero = y |> Array.map (fun count -> if count = 0 then 1. else 0.)
@@ -137,11 +130,13 @@ let monks () =
     }
     |> build
     |> _.Sample(NutsOptions 123UL)
-    |> precis "m12.3" [||]
+    |> precis page "m12.3" [||]
 
-    printfn "Observed share of zeros: %.3f" (Array.average isZero)
+    page.WriteLineFormat $"Observed share of zeros: {Array.average isZero:F3}"
 
-legs ()
-admissions ()
-ponds ()
-monks ()
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    legs page
+    admissions page
+    ponds page
+    monks page

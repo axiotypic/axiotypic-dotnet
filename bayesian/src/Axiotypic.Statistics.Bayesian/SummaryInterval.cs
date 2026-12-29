@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>How to choose the endpoints of a summary interval.</summary>
+/// <remarks>
+/// For a 90% central interval the endpoints are the 5th and 95th percentiles. A shortest interval can
+/// put more than 5% in one tail, for example when a distribution has a long right tail.
+/// </remarks>
 public enum SummaryInterval
 {
     /// <summary>Leave equal probabilities in the two tails.</summary>

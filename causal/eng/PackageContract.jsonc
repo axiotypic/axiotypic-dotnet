@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.24.0",
+  "baseline": "v0.25.0",
 
   // Each package comes after those that it depends on. The graph and the checks never depend on an adapter.
   "releaseOrder": [
@@ -90,6 +90,20 @@
       "Axiotypic.Statistics.Modeling",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Modeling.FSharp.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
       "System.IO.Hashing",
       "System.Numerics.Tensors"
     ],
@@ -212,6 +226,7 @@
     "Graph.Tests",
     "Graph.FSharp.Tests",
     "Modeling.Tests",
+    "Modeling.FSharp.Tests",
     "Regression.Tests",
     "Regression.FSharp.Tests",
     "Bayesian.Tests",
@@ -224,6 +239,7 @@
     "Graph.Tests",
     "Graph.FSharp.Tests",
     "Modeling.Tests",
+    "Modeling.FSharp.Tests",
     "Regression.Tests",
     "Regression.FSharp.Tests",
     "Diagram.FSharp.Tests"

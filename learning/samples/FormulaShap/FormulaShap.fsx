@@ -28,3 +28,5 @@ for row in 0 .. result.Predictions.Length - 1 do
         printfn "%s %+.2f percentage points" result.InputNames[i] (100. * changes[i])
 
     printfn "Prediction %.2f%%" (100. * result.Predictions[row])
+
+System.Console.Write(result)

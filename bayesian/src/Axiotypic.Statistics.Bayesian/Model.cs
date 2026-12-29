@@ -9,6 +9,32 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Declares the parameters, priors and observations of a Bayesian model.</summary>
+/// <remarks>
+/// A prior describes plausible parameter values before seeing the data. The likelihood measures how well each
+/// choice of values explains the observations. To obtain the posterior density, multiply the prior density
+/// by the likelihood and divide the product by its integral over all parameter values.
+/// <see cref="Sample"/> generates approximate posterior draws.
+/// <para>
+/// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
+/// returns an <see cref="Expr"/> that stands for the unknown value. Read its draws by name from the resulting
+/// <see cref="Posterior"/>. Use <see cref="Deterministic"/> to save a calculation on the same draws.
+/// </para>
+/// </remarks>
+/// <example>
+/// Estimate the chance of a hit from six hits in nine independent trials with the same chance p.
+/// Starting with Beta(1, 1), add six hits to the first shape and three misses to the second.
+/// The posterior is Beta(7, 4), so the sampled mean should be near 7/11.
+/// <code>
+/// using Axiotypic.Statistics.Bayesian;
+/// using Axiotypic.Statistics.Modeling;
+/// var model = new Model();
+/// var p = model.Parameter("p", new Beta(1, 1));
+/// model.Observe("hits", new Binomial(p), Response.Binomial([6], 9));
+/// var fit = model.Sample(new NutsOptions(42));
+/// System.Console.WriteLine(fit.CheckSampling());
+/// System.Console.WriteLine(fit["p"].Summary().Mean);
+/// </code>
+/// </example>
 public sealed partial class Model
 {
     private readonly object _owner = new();
@@ -35,7 +61,8 @@ public sealed partial class Model
     /// NUTS checks the compiled log density graph after expression simplification. If only <see cref="Functions.Gather"/>
     /// operations read this vector directly, their combined indices must cover every element. Saved outputs and
     /// predictions alone do not count. Compilation and evaluation still allow a partially used vector. This check
-    /// cannot prove that the posterior is proper.
+    /// cannot prove that the posterior is proper. With a flat prior on the real line, check that the likelihood
+    /// has a finite, positive integral so that the posterior can be scaled to have total probability one.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The name is blank or in use.</exception>
@@ -46,15 +73,21 @@ public sealed partial class Model
         return parameter;
     }
 
-    /// <summary>Declares independent values with any continuous prior.</summary>
+    /// <summary>Declares one parameter or a vector of parameters with a continuous prior.</summary>
     /// <param name="name">The name of the parameter.</param>
     /// <param name="prior">The distribution. Its inputs can depend on parameters that are already declared.</param>
     /// <param name="dimension">The elements, or null for one value.</param>
     /// <returns>The values, on the scale of the prior.</returns>
     /// <remarks>
+    /// The prior treats the elements as independent given its inputs. They can still vary together across
+    /// prior draws if they share an uncertain input, such as a mean.
+    /// <para>
     /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
     /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
     /// number, the logarithm for a positive number and the log odds of the fraction along a bounded interval.
+    /// For example, a beta prior gives the sampler the coordinate ln(p / (1 − p)), but the expression and the
+    /// saved draws both give p.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
@@ -62,6 +95,20 @@ public sealed partial class Model
     /// </exception>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         DeclarePrior(name, prior, dimension, null);
+
+    /// <summary>Declares one independent value per group, with any continuous prior.</summary>
+    /// <param name="name">The name of the parameter.</param>
+    /// <param name="prior">The distribution. Each input is one value for all groups or one for each.</param>
+    /// <param name="groups">The grouping. Its keys give the order of the values and their names in a summary.</param>
+    /// <returns>The values, on the scale of the prior. Index them with the grouping to get one value per row.</returns>
+    /// <remarks>
+    /// This is <see cref="Parameter(string, RealDistribution, Dimension?)"/> with <see cref="Dimension.ForGroups"/>.
+    /// A declared group without rows has a value too.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The prior or the grouping is null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use, or an input of the prior does not fit.</exception>
+    public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
+        Parameter(name, prior, Dimension.ForGroups(groups));
 
     private Expr DeclarePrior(string name, RealDistribution prior, Dimension? dimension, DesignSchema? schema)
     {
@@ -155,8 +202,8 @@ public sealed partial class Model
     /// <remarks>
     /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> with another
     /// distribution, or in a binomial regression, give a model that <see cref="ModelComparison"/> can compare with this
-    /// one. A <see cref="Binomial"/> of the logit of a logistic regression gives the same density as the overload
-    /// that takes a <see cref="RegressionSpec"/>.
+    /// one. For a logistic regression with linear predictor <c>eta</c>, pass
+    /// <c>new Binomial(Functions.Logistic(eta))</c>. The constructor expects a probability between zero and one.
     /// </remarks>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts)
@@ -188,8 +235,8 @@ public sealed partial class Model
     /// </summary>
     /// <remarks>
     /// The same <paramref name="counts"/> with another distribution, or in a Poisson regression, give a model that
-    /// <see cref="ModelComparison"/> can compare with this one. A <see cref="Poisson"/> of the log mean of a
-    /// Poisson regression gives the same density as the overload that takes a <see cref="RegressionSpec"/>.
+    /// <see cref="ModelComparison"/> can compare with this one. For a Poisson regression with log mean <c>eta</c>,
+    /// pass <c>new Poisson(Functions.Exp(eta))</c>. The constructor expects the mean count.
     /// </remarks>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
@@ -330,6 +377,13 @@ public sealed partial class Model
     }
 
     /// <summary>Adds one scalar log factor. Use <see cref="Functions.Sum"/> for vector contributions.</summary>
+    /// <remarks>
+    /// Adding a term to the log density multiplies the density by the exponential of that term. The model cannot
+    /// tell whether the factor represents a prior or data, so it disables <see cref="SamplePrior"/>. To score
+    /// observations separately or draw from the prior, use <see cref="ObserveLogLikelihoods"/> for data.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The factor is null.</exception>
+    /// <exception cref="ArgumentException">The factor has more than one element or belongs to another model.</exception>
     public void AddLogDensity(Expr factor)
     {
         AddFactor(factor);
@@ -392,7 +446,19 @@ public sealed partial class Model
         return names is null ? value : value.WithNames(names);
     }
 
-    /// <summary>Compiles the current graph and draws a named posterior on the declared parameter scales.</summary>
+    /// <summary>Fits the model with the No-U-Turn Sampler (NUTS) and returns draws on the declared scales.</summary>
+    /// <param name="options">The seed, number of chains and settings for each chain.</param>
+    /// <param name="initialPositions">
+    /// One starting vector per chain, copied in unconstrained coordinate order, or null for random starts.
+    /// For example, start a probability at 0.5 by supplying its log odds, zero.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the fit without returning partial chains.</param>
+    /// <returns>One joint draw of the parameters and named calculations per retained step of each chain.</returns>
+    /// <exception cref="ArgumentException">
+    /// The settings or starting points are invalid, or a chain finds no valid start.
+    /// </exception>
+    /// <exception cref="ArithmeticException">A named calculation gives a nonfinite result on a retained draw.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
     /// <exception cref="InvalidOperationException">The graph cannot compile or the density leaves an element of a
     /// <see cref="FreeParameter"/> unused in direct gathers.</exception>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
@@ -400,6 +466,10 @@ public sealed partial class Model
         => Compile().Sample(options, initialPositions, cancellationToken);
 
     /// <summary>Captures the current graph and parameter order for concurrent evaluation.</summary>
+    /// <remarks>Later declarations affect only new compilations. Reuse the result to fit the same model again.</remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The model has no parameters or no log density, or a declared parameter does not contribute to the density.
+    /// </exception>
     public CompiledModel Compile()
     {
         if (_target is null || _count == 0)

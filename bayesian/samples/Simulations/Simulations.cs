@@ -10,17 +10,23 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Axiotypic.Content;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 [SuppressMessage("Maintainability", "CA1515", Justification = "The paired F# script references this app to supply its own models.")]
 public static class SimulationExample
 {
-    private static int Main(string[] args) => Print(args, Candidates.Rate, Candidates.Tutoring);
+    private static int Main(string[] args)
+    {
+        using var page = new ConsoleContentWriter(Console.Out);
+        return Print(page, args, Candidates.Rate, Candidates.Tutoring);
+    }
 
-    public static int Print(string[] args, Func<int, int, bool, bool, Model> rate,
+    public static int Print(ContentWriter page, string[] args, Func<int, int, bool, bool, Model> rate,
         Func<int[], int[], bool, Model> tutoring)
     {
+        ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(args);
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += Cancel;
@@ -30,7 +36,7 @@ public static class SimulationExample
             {
                 var full = args.Length == 1;
                 var results = Experiments.Run(Experiments.Plan(full), rate, tutoring, cancellation.Token);
-                Console.Write(Report.Format(results, full));
+                Report.Write(page, results, full);
                 return Report.ExitCode(results);
             }
 
@@ -47,7 +53,7 @@ public static class SimulationExample
                 }
 
                 var result = Experiments.Run([job], rate, tutoring, cancellation.Token)[0];
-                Console.Write(Report.Single(result, full));
+                Report.WriteSingle(page, result, full);
                 return result.Outcome == Outcome.Completed ? 0 : 1;
             }
 

@@ -1,12 +1,27 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
 
+[assembly: InternalsVisibleTo("Axiotypic.Causal.Bayesian.Tests")]
+
 namespace Axiotypic.Causal.Bayesian;
+
+// A test can request cancellation at a known point in one call without racing a timer.
+internal enum LogisticStep
+{
+    Sampled,
+    SummarizingDifference,
+    SummarizedDifference,
+    ControlMean,
+    TreatedMean,
+}
 
 /// <summary>Estimates a probability difference from joint posterior draws of a logistic regression.</summary>
 public static class LogisticEstimation
@@ -21,13 +36,19 @@ public static class LogisticEstimation
     /// <param name="additionalPredictor">
     /// An expression outside the checked specification. Supplying one gives an unverified result without sampling.
     /// </param>
-    /// <param name="cancellationToken">Cancels sampling.</param>
+    /// <param name="cancellationToken">Cancels sampling and the calculation of the posterior estimates.</param>
     /// <exception cref="ArgumentNullException">The comparison, prior or options are null.</exception>
     /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>
-    /// <exception cref="OperationCanceledException">Sampling was canceled.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled sampling or the posterior summary. The call returns no partial result.
+    /// </exception>
     public static LogisticResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
-        NutsOptions options, Expr? additionalPredictor = null, CancellationToken cancellationToken = default)
+        NutsOptions options, Expr? additionalPredictor = null, CancellationToken cancellationToken = default) =>
+        SampleLogisticCore(comparison, prior, options, additionalPredictor, null, cancellationToken);
+
+    internal static LogisticResult SampleLogisticCore(OutcomeComparison comparison, RealDistribution prior,
+        NutsOptions options, Expr? additionalPredictor, Action<LogisticStep>? observe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(comparison);
         ArgumentNullException.ThrowIfNull(prior);
@@ -48,29 +69,66 @@ public static class LogisticEstimation
         var beta = model.Coefficients("beta", spec.Design.Schema, prior);
         model.Observe("outcome", spec, beta);
 
-        var control = spec.PredictMean(comparison.ControlRows, beta);
-        var treated = spec.PredictMean(comparison.TreatedRows, beta);
+        var controlLogit = spec.LinearPredictor(comparison.ControlRows, beta);
+        var treatedLogit = spec.LinearPredictor(comparison.TreatedRows, beta);
+        var control = spec.InverseLink(controlLogit);
+        var treated = spec.InverseLink(treatedLogit);
         int count = comparison.TreatedRows.RowCount;
         model.Deterministic("control", Functions.Sum(control) / count);
         model.Deterministic("treated", Functions.Sum(treated) / count);
-        // Subtract within each row of each joint draw, before averaging over the target population.
-        model.Deterministic("difference", Functions.Sum(treated - control) / count);
+        // For logits a >= b, p(a) - p(b) = p(a) p(-b) (1 - exp(b - a)). Keep both tails
+        // and use expm1 to retain close contrasts. One term is always zero and the other fixes the sign.
+        var lower = Functions.Min(controlLogit, treatedLogit);
+        var change = Functions.Expm1(lower - controlLogit) - Functions.Expm1(lower - treatedLogit);
+        var difference = Functions.Max(treated, control) * spec.InverseLink(-lower) * change;
+        model.Deterministic("difference", Functions.Sum(difference) / count);
 
         var posterior = model.Sample(options, cancellationToken: cancellationToken);
-        return new(comparison, posterior, Summarize(comparison, posterior));
+        observe?.Invoke(LogisticStep.Sampled);
+        cancellationToken.ThrowIfCancellationRequested();
+        var summary = Summarize(comparison, posterior, observe, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(comparison, posterior, summary);
     }
 
-    private static IReadOnlyList<EffectRow> Summarize(OutcomeComparison comparison, Posterior posterior)
+    private static IReadOnlyList<EffectRow> Summarize(OutcomeComparison comparison, Posterior posterior,
+        Action<LogisticStep>? observe, CancellationToken cancellationToken)
     {
         string treated = comparison.TreatedLabel;
         string control = comparison.ControlLabel;
         string target = comparison.Plan.Target;
-        var difference = posterior["difference"].Summary(level: 0.95);
+        // NUTS draws have equal weights. Reuse one buffer and leave chain diagnostics to the posterior.
+        observe?.Invoke(LogisticStep.SummarizingDifference);
+        cancellationToken.ThrowIfCancellationRequested();
+        var draws = new double[checked(posterior.Chains * posterior.Draws)];
+        var differences = Load("difference");
+        double difference = Mean(differences);
+        cancellationToken.ThrowIfCancellationRequested();
+        Span<double> limits = stackalloc double[2];
+        Stats.Quantiles(differences, [0.025, 0.975], limits);
+        observe?.Invoke(LogisticStep.SummarizedDifference);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        observe?.Invoke(LogisticStep.ControlMean);
+        double controlMean = Mean(Load("control"));
+        cancellationToken.ThrowIfCancellationRequested();
+        observe?.Invoke(LogisticStep.TreatedMean);
+        double treatedMean = Mean(Load("treated"));
         return [
-            new(EffectMeasure.ControlProbability, Stats.Mean<double>(posterior["control"].Draws()), treated, control, target),
-            new(EffectMeasure.TreatedProbability, Stats.Mean<double>(posterior["treated"].Draws()), treated, control, target),
-            new(EffectMeasure.ProbabilityDifference, difference.Mean, treated, control, target,
-                EffectInterval.Credible, difference.Lower, difference.Upper)
+            new(EffectMeasure.ControlProbability, controlMean, treated, control, target),
+            new(EffectMeasure.TreatedProbability, treatedMean, treated, control, target),
+            new(EffectMeasure.ProbabilityDifference, difference, treated, control, target,
+                EffectInterval.Credible, limits[0], limits[1])
         ];
+
+        ReadOnlySpan<double> Load(string name)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            posterior[name].CopyDrawsTo(0, new TensorSpan<double>(draws, [posterior.Chains, posterior.Draws]));
+            return draws;
+        }
+
+        static double Mean(ReadOnlySpan<double> values) =>
+            Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier) / values.Length;
     }
 }
