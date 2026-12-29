@@ -142,7 +142,8 @@ printfn "%g in [%g, %g]? PIT %g" check.Observed[0] first.Lower first.Upper pit[0
 Both methods reuse the same replications. Each result follows `check.Observed` in row order. For a multivariate
 response or a table of category counts, each cell gets a marginal check. A 90% interval for each cell does
 not give 90% simultaneous coverage. Use [a statistic](#check-a-statistic-within-and-across-groups) to check
-relationships between cells.
+relationships between cells. `Intervals` also gives bounds for missing measurements. `Pit` and `CheckCalibration`
+require every measurement because a missing value has no percentile.
 
 - `Intervals` takes the two equal-tail quantiles. At the default level of 0.9 these are the 5th and 95th
   percentiles. Ordinary continuous draws use linear interpolation. For counts and weighted draws each endpoint

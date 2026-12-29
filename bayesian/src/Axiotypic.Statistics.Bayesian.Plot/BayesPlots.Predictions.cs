@@ -182,7 +182,7 @@ public static partial class BayesPlots
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="check"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">The check kept only summary statistics.</exception>
+    /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
     public static Figure Pit(PredictiveCheck check, ulong seed)
     {
         ArgumentNullException.ThrowIfNull(check);

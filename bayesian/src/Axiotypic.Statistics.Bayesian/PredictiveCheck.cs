@@ -204,7 +204,7 @@ public sealed class PredictiveCheck
     /// The seed controls only the uniforms, one per count in row order. Joint responses give marginal values.
     /// Posterior checks reuse the training observations. For held-out calibration see <see cref="PointwiseLogLikelihood.LooPit"/>.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
+    /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
     public IReadOnlyList<double> Pit(ulong seed, CancellationToken cancellationToken = default)
         => Array.AsReadOnly(CalculatePit(seed, correct: false, cancellationToken));
 
@@ -217,7 +217,7 @@ public sealed class PredictiveCheck
     /// draws. A posterior check reuses the training data. Use leave-one-out predictions to check held-out observations.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 0.5).</exception>
-    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
+    /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
     public CalibrationReport CheckCalibration(ulong seed, double level = 0.05, CancellationToken cancellationToken = default)
     {
         CalibrationReport.CheckLevel(level);
@@ -229,6 +229,7 @@ public sealed class PredictiveCheck
     {
         cancellationToken.ThrowIfCancellationRequested();
         var response = Response;
+        CalibrationReport.RequireMeasurements(_observed);
         var result = new double[_observed.Length];
         // A root stream stays separate from the model's child streams even with the same seed.
         var discrete = IsDiscrete;

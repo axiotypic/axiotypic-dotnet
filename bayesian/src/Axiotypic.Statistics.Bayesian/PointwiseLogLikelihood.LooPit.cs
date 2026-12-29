@@ -24,7 +24,7 @@ public sealed partial class PointwiseLogLikelihood
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// The likelihood lacks a single scalar observation per unit or has fewer than two draws.
+    /// The likelihood lacks a single measured value per unit or has fewer than two draws.
     /// </exception>
     /// <exception cref="ArgumentException">The shape is wrong, a prediction is nonfinite or the uniforms are invalid.</exception>
     public IReadOnlyList<LooPitValue> LooPit(ReadOnlyTensorSpan<double> predictions, ReadOnlySpan<double> uniforms = default,
@@ -41,6 +41,7 @@ public sealed partial class PointwiseLogLikelihood
             throw new InvalidOperationException("LOO-PIT requires one scalar observation per unit.");
         }
 
+        CalibrationReport.RequireMeasurements(observations);
         if (!predictions.Lengths.SequenceEqual([Source.Chains, Source.Draws, Units.Count]))
         {
             throw new ArgumentException("Supply one prediction per [chain, draw, observation].", nameof(predictions));

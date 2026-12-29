@@ -174,6 +174,42 @@ public sealed class PredictiveMarginalTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingMeasurementsHavePredictiveIntervalsButNoPercentiles(bool calibrate)
+    {
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var joint = MultivariateNormal.FromFactors(mean, [[1], [2]], 1);
+        model.Observe("y", joint, new ReadOnlyTensorSpan<double>([0, double.NaN], [1, 2]));
+        var check = model.CheckPredictions(model.SamplePrior(32, 81, Token), "y", 82, cancellationToken: Token);
+        Assert.Equal(2, check.Intervals(cancellationToken: Token).Count);
+        if (calibrate)
+        {
+            Assert.Throws<InvalidOperationException>(() => check.CheckCalibration(83, cancellationToken: Token));
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => check.Pit(83, Token));
+        }
+    }
+
+    [Fact]
+    public void LeaveOneOutPercentilesRequireMeasuredValuesEvenForASingleColumn()
+    {
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var joint = MultivariateNormal.FromFactors(mean, [[1]], 1);
+        model.Observe("y", joint, new ReadOnlyTensorSpan<double>([0, double.NaN], [2, 1]));
+        var fit = model.Sample(new NutsOptions(75) { Chains = 1, Warmup = 20, Draws = 20 }, cancellationToken: Token);
+        var likelihood = model.LogLikelihood(fit, "y", Token);
+        var predictions = new double[fit.Draws * 2];
+        model.Simulate(fit, 76, Token)["y"].CopyDrawsTo(new TensorSpan<double>(predictions, [1, fit.Draws, 2]));
+        Assert.Throws<InvalidOperationException>(() => likelihood.LooPit(
+            new ReadOnlyTensorSpan<double>(predictions, [1, fit.Draws, 2]), cancellationToken: Token));
+    }
+
     [Fact]
     public void ChecksRejectInvalidLevelsAndHonorCancellation()
     {

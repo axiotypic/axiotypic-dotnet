@@ -44,10 +44,10 @@ Use the fitted density and keep every parameter block. You can add predictions a
 priors, Jacobians, custom log factors, other observations and prediction-only outcomes. Other factors remain in the
 conditioning data when one unit of this response is held out. Check that they do not leak that unit's outcome.
 
-`AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order. `CopyTo(destination)` accepts a
-writable view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal
-weights remain separate in `Source`. Each continuous value, exact count or count range is one observation. A binomial
-or beta-binomial count includes all trials in its row.
+`AsTensorSpan()` borrows the stored values in **[chain, draw, unit]** order. `CopyTo(destination)` accepts a writable
+view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal weights
+remain separate in `Source`. Each independent row is one unit, including all trials, categories or measurements on
+that row. A Gaussian process integrated over the latent curve gives one joint term for the entire block.
 
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
 likelihoods within each draw before scoring. Group keys follow first appearance.

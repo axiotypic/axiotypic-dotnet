@@ -162,9 +162,13 @@ omitted estimate or change. Read `row.Attempt.Original` for the original score a
 
 ## Predict new participants with grouped cross-validation
 
-Give `CrossValidate` a fold key for each observation in the original order. The model fits once per distinct key,
-leaving out every row in that fold. By default it scores each row separately. Supply `units` to score several
-rows jointly. A unit must lie entirely within one fold. Display groups have no effect on either choice.
+Cross-validation and forecast validation require one scalar response per row. A row of category counts is a joint
+response, even with just two categories. For two categories, model the first count out of the row total with
+[`BetaBinomial`](Likelihoods.md#divide-a-total-among-categories).
+
+Give `CrossValidate` one fold key per row in the original order. It fits once per distinct key, leaving out every
+row in that fold. By default it scores each row separately. Supply `units` to score several rows jointly. A unit
+must lie entirely within one fold. Display groups have no effect on either choice.
 
 For the six participants above, hold out two participants at a time. Rebuild the participant indices using only
 the four training participants. The [C# and F# programs][group-folds] define the visit model and its builder.
@@ -284,9 +288,9 @@ through the last forecast window, here batch 10. To compare two reports, every c
 
 ## Check calibration with LOO
 
-For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in
-the same order. The leave-one-out probability integral transform (LOO-PIT) estimates where the observed value falls
-among predictions made without that observation.
+The leave-one-out probability integral transform (LOO-PIT) estimates where each observed value falls among predictions
+made without that observation. It requires one scalar per row, with no missing measurements. Simulate a response at
+every posterior draw. Use the row likelihoods and keep the predictions in the same order.
 
 ```csharp
 var rows = visits.LogLikelihood(fit, "y");

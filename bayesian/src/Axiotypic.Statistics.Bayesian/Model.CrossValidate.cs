@@ -11,8 +11,8 @@ public sealed partial class Model
     /// For example, to test prediction for a new student, keep all of that student's scores in one fold.
     /// Give them one unit key to score them jointly. A fold can contain several students.
     /// <para>
-    /// Supply one fold key per original row. By default each row is a scoring unit. To predict several rows
-    /// jointly, give them the same unit key and fold. Keys are ordered by first occurrence. The fit seed is
+    /// Supply one scalar response and one fold key per row. By default each row is a scoring unit. To predict
+    /// rows jointly, give them the same unit key and fold. Keys are ordered by first occurrence. The fit seed is
     /// options.Seed plus the zero-based fold position. Progress reports fold keys.
     /// </para>
     /// Automatic deletion requires one independent response with common inputs and fixed priors.
@@ -113,7 +113,9 @@ public sealed partial class Model
     {
         var observed = _observations.FirstOrDefault(o => o.Name == name)
             ?? throw new ArgumentException("Supply a named observation.", nameof(name));
-        if (observed.Terms.Process is not null || observed.Terms.Multivariate is not null)
+        // A row of category counts has one likelihood term but several entries in the response array.
+        if (observed.Terms.Process is not null || observed.Terms.Multivariate is not null ||
+            observed.Data.Length != observed.Terms.Length)
         {
             throw new InvalidOperationException("Validation requires a scalar response per row.");
         }
