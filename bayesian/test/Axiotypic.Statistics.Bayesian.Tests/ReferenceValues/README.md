@@ -9,15 +9,88 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
+| `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
+| `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
+
+## Hunter counts
+
+**C45-synthetic.** The [C#](../HunterTests.cs) and
+[F#](../../Axiotypic.Statistics.Bayesian.FSharp.Tests/HunterTests.fs) tests use original, fictional counts created
+December 29, 2026 under this repository's MIT license. The three blocks have 12, 14 and 12 hunters aged 30, 40 and 50
+with 20, 33 and 50 trips each. Keep every row, including the first zero. The 38 hunters made 1,302 trips. Their mean
+age is 40 when each person counts once. The unequal exposures make weighting age by trips detectable.
+
+### Check the density
+
+At intercept −1.5, slope 0.02 per year and quadratic coefficient −0.006 per year squared, the three log rates before
+individual effects are −2.3, −1.5 and −1.9. Use precision 4, first effect −0.25, remaining effects zero and a fresh
+standard normal variate of zero. Compute the log joint by adding these terms independently of the graph.
+
+- For each hunter add y log λ − λ − log(y!), where λ is trips times the exponential of log rate plus effect.
+- For each coefficient b add −log(2000π)/2 − b²/2000.
+- With a = 0.001, the gamma prior on log precision contributes a log(4a) − 4a − log Γ(a), including the change of
+  variable. The series for log Γ(1 + a) minus log a gives log Γ(a) = 6.907178885383853.
+- In the noncentered case add 39 standard normal log densities, one at −0.5 and 38 at zero. This gives
+  −178.5448912036486. In the centered case add 38 log 2 for the scale of the fitted effects, giving −152.20529834237067.
+  Compare to 10⁻¹⁰. Omitting the log precision Jacobian alone changes the result by log 4.
+
+### Integrate the posterior
+
+The independent reference uses double precision grid sums. Integrate out each hunter separately, then combine the
+three age groups. Let r be the log rate per trip at a given age before any individual effect, t the number of trips,
+s the random-effect standard deviation and v the log count intensity. For each observed y integrate
+`exp(y v − exp(v) − (v − log(t) − r)² / (2s²)) / s` over v. Multiply these integrals within each age group.
+The omitted factorials and normalizing constants cancel from the posterior means.
+
+For log rates (L, M, H) in age order the coefficients are M, b = (H − L)/20 and q = (H + L − 2M)/200. The Jacobian is
+constant. Multiply the three group products by `exp(−(M² + b² + q²)/2000 − 0.002 log(s) − 0.001/s²)`, including the
+gamma prior transformed to log s. Sum the weights, the weights times q and the weights times s over all triples and
+log s. Divide the last two sums by the first.
+
+Use left endpoints from −6 to 2 for each log rate with spacing h and from −5 to 2 for log s with spacing h/2.
+For v use −12 to 6 with spacing min(h, s), including that spacing in each integral to resolve narrow normal densities.
+At each s omit group products smaller than 10⁻¹⁸ times that group's maximum. Halving h from 0.1 to 0.05 gives
+−0.00589859350448 and 0.56023112039. Both means change by less than 10⁻¹¹. Widening the three ranges to
+[−7, 3], [−6, 2.5] and [−20, 8] at h = 0.1 also changes them by less than 10⁻¹¹. These are convergence checks.
+
+Seeds 4501 and 4502 drive separate centered and noncentered fits. Each has four chains of 20,000 draws after 1,000
+warm-up steps. Require no divergences or depth hits, rank-normalized split R-hat at most 1.01 and bulk and tail
+effective sizes of at least 8,000 for both quantities. For each of the four means allow four Monte Carlo standard
+errors plus 10⁻⁹ for q or 10⁻⁶ for s. For simulated counts (seed 4503) allow five conditional standard deviations
+for each total given the draws.
+
+The new hunter's mean rate exp(r + s²/2) at fixed parameters has no finite posterior average here. To see why, keep
+the coefficients and all fitted effects in a bounded box of positive volume. The likelihood has a positive minimum
+there. For s ≥ 1, the 38 normal densities together are bounded below by a positive constant times s⁻³⁸. The gamma
+prior gives s a density proportional to `s^(-1.002) exp(−0.001/s²)`. No such power of s can offset exp(s²/2) in the
+integral. This is why the example uses predictive intervals and the test conditions on the draws.
+
+### Compare mixtures
+
+For C03 fix the log rate at log(0.2) − log(1.5)/2 and s² at log(1.5). Completing the square gives E[exp(sZ)] =
+exp(s²/2) for a standard normal Z. Ten trips then give a random intensity with mean 2 and variance 2. Conditional
+Poisson variation adds 2 to the variance. The [gamma mixture](../../../../numerics/test/Axiotypic.Statistics.Tests/CountMomentsTests.cs)
+has the same moments. Its zero probability is 1/4. For the lognormal mixture integrate exp(−λ) against the standard
+normal density on [−12, 12] at spacing 0.1 to get 0.2289163806762373. A fixed intensity of 2 gives exp(−2).
+For 50,000 draws (latent seed 303, count seed 304) allow 0.05 on each mean, 0.25 on intensity variance, 0.35 on
+count variance and 0.009 on each zero frequency. The two mixtures' zero frequency intervals are disjoint.
+
+### Separate source comparison
+
+**C45, Christensen §13.5 and Table 13.6.** The [original comparison](../../../../docs/categorical-models-checks.md#c45)
+still needs a cleared source, two independent readings and review of all ages, trips and counts. Check 38 hunters
+and 1,302 trips before fitting. Compare the reported posterior means −0.002747 and 0.437528 against independent
+chains on those rows, allowing for sampling and rounding uncertainty. Neither the fictional counts nor a frequentist
+mixed-model fit can establish that comparison.
 
 ## Coal mining counts
 
@@ -46,6 +119,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 uv run --locked distributions.py
 uv run --locked multivariate_normal.py
 uv run --locked negative_binomial_posterior.py
+uv run --locked count_mixtures.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
@@ -53,6 +127,7 @@ uv run --locked --group arviz precision.py
 uv run --locked log_sum_exp.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
+uv run --locked probability_priors.py
 ```
 
 With nothing changed, a script should leave its file as it was. The ArviZ values can differ in their last digits, as
@@ -77,6 +152,42 @@ both parameters. The products are almost zero at the edges of the grid, so the s
 Halving the space between points, or widening the grid, must change no result by more than 1e-14 of its value. SciPy's
 negative binomial distribution and two-dimensional integration must agree to 1e-7. The file holds the posterior mean of
 each parameter, then the mean of its square.
+
+## Fish per trip
+
+The [CatchRates sample](../../../samples/CatchRates/README.md) fits [24 fictional anglers](../../../samples/CatchRates/Catches.csv).
+The ages, trips and counts are original work under the repository's MIT license. They are not the data of the
+[hunter counts](#hunter-counts), which cover case C45. This section checks three laws for the counts against each other,
+and a fit without priors.
+
+The script reads the sample's data file and measures age in years from its mean. Each coefficient has a normal prior with
+mean 0 and variance 1000. The precision of the effects, and the precision of the gamma multipliers, have a gamma prior
+with shape and rate 0.001. For each law the script integrates over the coefficients around their most likely values, and
+over the logarithm of the precision or standard deviation on an even grid. It averages each Poisson probability over the
+normal effect on a second grid. It writes the file only if these checks pass:
+
+- A finer and wider grid must change each result by at most 1e-6 of its size. For the held-out score the limit is 1e-3.
+- SciPy's adaptive integral of its own densities must agree with mpmath to 1e-8 for each probability with a normal effect.
+- The search for the maximum likelihood must reach the same point from two starts.
+
+The file gives the mean and standard deviation of each quantity in `betaInYears`, `sd`, `precision` and `knownRate`.
+`known` stands for angler 19, and `new` for a new angler of the same age. `None` is the probability of no fish in ten
+trips and `Many` of 20 or more. `elpd` is the exact leave-one-out score. The posterior mean of a new angler's rate is
+[infinite](#integrate-the-posterior), so the file gives the probability that the rate is at most 0.5.
+
+We chose the limits below before the first comparison, except for the 15%. We set that after we had seen the output of
+the sample. It is about 4.5 standard errors at the same effective size.
+
+| Comparison | Limit |
+| --- | --- |
+| Log density, against the formula in years | 1e-10 |
+| Averaged log probabilities, against mpmath | 1e-9 |
+| 14 posterior averages, seed 20261229, four chains of 10,000 draws | Total chance of a false alarm 0.001, in Monte Carlo standard errors |
+| Means and probabilities that the sample prints | 4.5 standard errors at an effective size of 1,000, plus rounding |
+| Standard deviations that the sample prints | 15% |
+| Leave-one-out scores of the two mixtures | 0.3 |
+
+The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
 
 ## Distributions
 
@@ -400,6 +511,37 @@ Rscript chain_diagnostics.R --check
 
 The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
 others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+
+## Priors set through probabilities
+
+`probability_priors.py` writes `probability_priors.json` with mpmath at 50 digits. The stated quantiles, the counts and
+the six-profile design are invented. The two priors at 55 and 75 °F are those in the
+[plan for categorical models](../../../../docs/categorical-models-checks.md#c40c45-bayesian-reference-calculations).
+
+- **Beta shapes for two quantiles** solve the two equations for the distribution function.
+- **Beta shapes for three quantiles** are where both derivatives of the sum of squares are zero, for each of the two losses.
+  The script stops if SciPy finds a smaller loss from any of 25 starting points.
+- **Prior densities** of the coefficients come from the determinant of the profiles and the beta functions. The points
+  include log odds in the hundreds.
+- **The posterior mode** comes from Newton's method for a logistic regression that has the shapes of each prior as an extra
+  row of fractional counts. The information is the negative Hessian there. The C# test finds the mode without that extra
+  row. It maximizes the model's log density and takes differences of its gradient.
+- **Posterior integrals** for the two temperatures are over the two probabilities, so they need no density for the
+  coefficients. An error in the change of variables would make the C# integral over the coefficients differ. The script
+  compares two step sizes and stops if they differ by more than 1e-12.
+
+We set these tolerances before the first comparison:
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Shapes from two quantiles | 1e-10, relative |
+| Shapes from three quantiles | 1e-6, relative |
+| Loss at the minimum | 1e-9, relative, plus 1e-18 |
+| Log density and gradient of the prior | 1e-10, plus 1e-8 times the size of the reference |
+| Posterior mode | 1e-6 posterior standard deviations |
+| Hessian entry (i, j) | 1e-6 times the square root of the product of diagonal entries i and j |
+| Posterior integrals | 1e-7, relative |
+| Averages of random draws | 5 standard errors, with a fixed seed |
 
 ## Workflow batches
 

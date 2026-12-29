@@ -73,7 +73,12 @@ public sealed class FitContentTests
         CheckNumbers(fit, fit.Schema, index => [fit.Coefficients[index], Math.Sqrt(fit.Covariance[index, index])],
             ["Term", "Estimate", "Std. error"]);
         CheckDeviations(fit);
-        AssertNotes(fit, method, "no tests or intervals", "Standard errors: usual");
+        AssertNotes(fit, method, "no tests or intervals", "Standard errors: from the curvature of the log likelihood, which includes");
+
+        var known = GeneralizedLinearMixedModel.Fit(fit.Specification,
+            new MixedFitOptions { Method = fit.Method, CovarianceMethod = MixedCovarianceMethod.KnownVariances },
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        AssertNotes(known, "Standard errors: from the formula that takes the estimated variances of the groups as known. They can be too small");
     }
 
     [Theory]
@@ -190,6 +195,126 @@ public sealed class FitContentTests
         Assert.StartsWith("There are no standard errors, tests or intervals for 'treated'. The Groups error of", warning, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Gaussian")]
+    [InlineData("binomial")]
+    [InlineData("Poisson")]
+    public void AnEstimableFitShowsTheNumbersOfItsEstimatesAndNoOtherCoefficient(string family)
+    {
+        var fit = GeneralizedLinearModel.FitEstimable(Study(family, "A", "B")).GetFitOrThrow();
+        var schema = fit.Specification.Design.Schema;
+
+        // The intercept and A have no single value either, although only B is in the list.
+        Assert.Equal(["B"], fit.DesignRank.AliasedColumns.Select(column => column.DisplayName));
+        Assert.Equal("The design has 4 columns and rank 3.", FirstLine(fit));
+        string[] headings = [.. s_headings.Where(heading => family == "Gaussian" || heading != "df")];
+        foreach (var options in new[] { ContentOptions.Default, new() { MaxDigits = null } })
+        {
+            var table = Table(fit, options);
+            Assert.Equal(headings, Headings(table));
+            Assert.Equal(["Intercept", "A", "B", "age"], table.Rows.Select(row => Text(row[0])));
+            foreach (var row in table.Rows[..3])
+            {
+                Assert.Equal("not estimable", Text(row[1]));
+                Assert.All(row[2..], cell => Assert.Equal("", Text(cell)));
+            }
+        }
+
+        var test = fit.Estimate(Contrast.ForColumn(schema.Columns[3]))[0];
+        var (lower, upper) = test.GetConfidenceInterval(0.95);
+        double[] degrees = test.DegreesOfFreedom is { } count ? [count] : [];
+        double[] expected = [test.Estimate, test.StandardError, test.Statistic, .. degrees, test.PValue, lower, upper];
+        var (exact, rounded) = (Table(fit, new() { MaxDigits = null }).Rows[3], Table(fit).Rows[3]);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Check(expected[i], Text(exact[i + 1]), Text(rounded[i + 1]), headings[i + 1] == "p-value");
+        }
+
+        AssertNotes(fit, "6 rows, 3 residual degrees of freedom.", "95% confidence interval", "Standard errors: usual",
+            "Not estimable means that the data do not give the coefficient a single value.",
+            family == "Gaussian" ? "t distribution with 3 degrees" : "normal distribution");
+        Assert.Contains($"a {family} fit", Text(Table(fit).Title!), StringComparison.Ordinal);
+        Assert.Empty(Warnings(fit));
+
+        // The ordinary fit without B has the columns that this fit keeps. Only its coefficient of age has a meaning here.
+        var kept = GeneralizedLinearModel.Fit(Study(family, "A"), TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.Equal(Text(Table(kept).Rows[2][1]), Text(rounded[1]));
+        Assert.All(Table(kept).Rows[..2], row => Assert.DoesNotContain(Text(row[1]), fit.ToString(), StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Fits))]
+    public void AnEstimableFitWithEveryColumnHasTheTextOfTheOrdinaryFitAfterItsRank(string example)
+    {
+        var ordinary = FitExamples.All[example]();
+        var fit = GeneralizedLinearModel.FitEstimable(ordinary.Specification).GetFitOrThrow();
+        var count = ordinary.Schema.ColumnCount;
+        Assert.Equal($"The design has {count} {(count == 1 ? "column" : "columns")} and rank {count}.", FirstLine(fit));
+        Assert.DoesNotContain("ot estimable", fit.ToString(), StringComparison.Ordinal);
+        if (Headings(Table(ordinary)).Contains("Statistic"))
+        {
+            Assert.Equal(Headings(Table(ordinary)), Headings(Table(fit)));
+
+            // Below the normal range, Estimate divides numbers that have lost digits. The ordinary test divides before that.
+            if (example != "slope below the normal range")
+            {
+                Assert.Equal($"{FirstLine(fit)}\n\n{ordinary}", fit.ToString());
+            }
+
+            return;
+        }
+
+        // The ordinary fit still shows its coefficients here. This one refuses to estimate anything.
+        Assert.Equal(["Term", "Estimate"], Headings(Table(fit)));
+        Assert.All(Table(fit).Rows, row => Assert.Equal("estimable", Text(row[1])));
+        Assert.Equal(Assert.Single(Warnings(ordinary)).Replace("no standard errors", "no estimates, standard errors", StringComparison.Ordinal),
+            Assert.Single(Warnings(fit)));
+    }
+
+    [Fact]
+    public void AnEstimableFitWithoutResidualDegreesOfFreedomSaysWhichColumnsAreEstimable()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("A", [1d, 1, 0]).Continuous("B", [0d, 0, 1])
+            .Continuous("age", [30d, 40, 35]).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design, Response.Gaussian([12d, 23, 20]), Link.Identity)).GetFitOrThrow();
+        Assert.Equal(0, fit.DegreesOfFreedom);
+        Assert.Throws<InvalidOperationException>(() => fit.Estimate(Contrast.ForColumn(design.Schema.Columns[3])));
+        Assert.Equal(["Term", "Estimate"], Headings(Table(fit)));
+        Assert.Equal(["not estimable", "not estimable", "not estimable", "estimable"], Table(fit).Rows.Select(row => Text(row[1])));
+        Assert.Equal("There are no estimates, standard errors, tests or intervals. Variance-based inference requires residual degrees of freedom.",
+            Assert.Single(Warnings(fit)));
+        AssertNotes(fit, "3 rows, 0 residual degrees of freedom.");
+        Assert.DoesNotContain("Standard errors:", fit.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEstimateOutOfRangeLeavesAGapInAnEstimableFitWithAReason()
+    {
+        // The response is 1e10 times the age, and the age is in units that make its slope about 1e310.
+        const string Name = "a|b\n\u202Ec";
+        double[] age = [30, 40, 50, 35, 45, 60];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("zero", new double[6])
+            .Continuous(Name, [.. age.Select(value => value * 1e-300)]).Continuous("z", [0d, 1, 0, 1, 1, 0]).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(new(design,
+            Response.Gaussian([.. age.Select((value, i) => (value + Math.Sin(i)) * 1e10)]), Link.Identity)).GetFitOrThrow();
+        Assert.Throws<OverflowException>(() => fit.Estimate(Contrast.ForColumn(design.Schema.Columns[2])));
+        var table = Table(fit);
+        Assert.Equal(("not estimable", "estimable"), (Cell(table, 1, "Estimate"), Cell(table, 2, "Estimate")));
+        Assert.All(s_headings[2..], heading => Assert.Equal("", Cell(table, 2, heading)));
+        Assert.All(s_headings, heading => Assert.NotEqual("", Cell(table, 0, heading)));
+        Assert.All(s_headings, heading => Assert.NotEqual("", Cell(table, 3, heading)));
+        Assert.Equal($"There are no estimates, standard errors, tests or intervals for '{Name}'. Contrast estimate overflowed.",
+            Assert.Single(Warnings(fit)));
+
+        // The name is in the warning and in the table. Each writer escapes it once.
+        AssertCount(2, @"a|b\n\u202Ec", fit.ToString());
+        AssertCount(2, @"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(fit));
+        AssertCount(2, @"a|b\n\u202Ec", HtmlContentWriter.Render(fit));
+
+        static void AssertCount(int expected, string part, string text) =>
+            Assert.Equal(expected, text.Split(part).Length - 1);
+    }
+
     [Fact]
     public void ATerminalOf80ColumnsShowsLongTermsAndWholeNumbers()
     {
@@ -282,6 +407,27 @@ public sealed class FitContentTests
         var notes = string.Join('\n', Table(fit).Notes.Select(Text));
         Assert.All(parts, part => Assert.Contains(part, notes, StringComparison.Ordinal));
     }
+
+    /// <summary>A model of two groups and an age, with a column for each group that is named.</summary>
+    private static RegressionSpec Study(string family, params string[] groups)
+    {
+        var builder = new DesignMatrixBuilder().Intercept();
+        foreach (var group in groups)
+        {
+            builder.Continuous<double>(group, group == "A" ? [1, 1, 1, 0, 0, 0] : [0, 0, 0, 1, 1, 1]);
+        }
+
+        var design = builder.Continuous("age", [30d, 40, 50, 35, 45, 60]).Build();
+        return family switch
+        {
+            "Gaussian" => new(design, Response.Gaussian([12d, 23, 36, 20, 30, 49]), Link.Identity),
+            "binomial" => new(design, Response.Binomial([1, 3, 6, 2, 5, 8], 10), Link.Logit),
+            _ => new(design, Response.Poisson([1, 3, 4, 2, 4, 9]), Link.Log),
+        };
+    }
+
+    private static string FirstLine(EstimableFit fit) =>
+        Text(Assert.Single(Assert.IsType<ParagraphBlock>(fit.ToContent(ContentOptions.Default).Blocks[0]).Lines));
 
     private static TableBlock Table(IContentSource fit, ContentOptions? options = null) =>
         fit.ToContent(options ?? ContentOptions.Default).Blocks.OfType<TableBlock>().First();

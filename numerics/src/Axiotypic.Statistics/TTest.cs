@@ -26,6 +26,8 @@ namespace Axiotypic.Statistics;
 /// <para>Two samples are subtracted from each other before they are converted, so their values can even be too large
 /// for a <see cref="double"/>. The exception is two samples of different types, where one is your own type and is not an
 /// integer type that converts to <see cref="BigInteger"/>. Convert one sample to the type of the other first.</para>
+/// <para>See <see href="https://doi.org/10.2307/2331554">Student (1908)</see> and
+/// <see href="http://hdl.handle.net/2440/15187">Fisher (1925)</see>.</para>
 /// </remarks>
 public static class TTest
 {
@@ -194,15 +196,18 @@ public static class TTest
     /// equals <paramref name="difference"/>. The samples must be independent.
     /// </summary>
     /// <remarks>
-    /// The default is Welch's test, which estimates the two variances separately. Set
-    /// <paramref name="equalVariances"/> to pool the variance estimates.
+    /// <para>The default is Welch's test, which estimates the two variances separately. Set
+    /// <paramref name="equalVariances"/> to pool the variance estimates.</para>
+    /// <para>See <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda353.htm">the NIST handbook, section
+    /// 1.3.5.3</see>, for both tests. <see href="http://hdl.handle.net/2440/15187">Fisher (1925)</see> derives the one with
+    /// equal variances.</para>
     /// </remarks>
     /// <param name="x">The first sample.</param>
     /// <param name="y">The second sample.</param>
     /// <param name="difference">The difference to test.</param>
     /// <param name="alternative">The alternative hypothesis about the difference.</param>
     /// <param name="equalVariances">Whether to assume that both populations have the same variance, and estimate it
-    /// from both samples together. This is Student's original test.</param>
+    /// from both samples together.</param>
     /// <exception cref="NumericsArgumentException">A sample has fewer than two values. With equal variances, a sample
     /// is empty or the two have fewer than three values together.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative is not a named one.</exception>

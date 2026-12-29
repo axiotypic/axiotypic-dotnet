@@ -19,6 +19,7 @@
   "latentButterflyMeasured": "dag {\nT\nP\nC\nQ\nY\nU1 [latent]\nU2 [latent]\nT -> Y\nP -> T\nC -> T\nC -> Y\nQ -> Y\nU1 -> P\nU1 -> C\nU2 -> C\nU2 -> Q\n}\n",
   "latentMediator": "dag {\nT\nD\nA\nY\nL [latent]\nU [latent]\nT -> L\nA -> Y\nL -> Y\nL -> D\nU -> T\nU -> A\n}\n",
   "unequalSizes": "dag {\nT\nA\nB1\nB2\nD\nY\nU1 [latent]\nU2 [latent]\nT -> Y\nA -> T\nA -> B1\nA -> B2\nB1 -> Y\nB2 -> Y\nU1 -> T\nU1 -> D\nU2 -> D\nU2 -> Y\n}\n",
+  "unequalSeparators": "dag {\nX\nB1\nB2\nA\nY\nX -> A\nB1 -> Y\nB2 -> Y\nA -> B1\nA -> B2\n}\n",
   "controlsModel1": "dag {\nX\nY\nZ\nX -> Y\nZ -> X\nZ -> Y\n}\n",
   "controlsModel2": "dag {\nX\nY\nZ\nU [latent]\nX -> Y\nZ -> X\nU -> Z\nU -> Y\n}\n",
   "controlsModel3": "dag {\nX\nY\nZ\nU [latent]\nX -> Y\nZ -> Y\nU -> X\nU -> Z\n}\n",

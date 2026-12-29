@@ -1,4 +1,8 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.IFramePredictor
+Axiotypic.Statistics.Modeling.IFramePredictor.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
+Axiotypic.Statistics.Modeling.IFramePredictor.Predict(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+Axiotypic.Statistics.Modeling.IFramePredictor.PredictInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
 Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
@@ -10,5 +14,54 @@ Axiotypic.Statistics.Modeling.PredictionScale.LinearPredictor = 5 -> Axiotypic.S
 Axiotypic.Statistics.Modeling.PredictionScale.Mean = 0 -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.PredictionScale.Probability = 1 -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.PredictionScale.Rate = 3 -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictorInput
+Axiotypic.Statistics.Modeling.PredictorInput.ItemType.get -> System.Type!
+Axiotypic.Statistics.Modeling.PredictorInput.Name.get -> string!
+Axiotypic.Statistics.Modeling.PredictorInput.PredictorInput(string! name, System.Type! itemType, Axiotypic.Statistics.Modeling.PredictorInputRoles roles) -> void
+Axiotypic.Statistics.Modeling.PredictorInput.Roles.get -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.Exposure = 8 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.Group = 2 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.None = 0 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.Offset = 4 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.Predictor = 1 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorInputRoles.Trials = 16 -> Axiotypic.Statistics.Modeling.PredictorInputRoles
+Axiotypic.Statistics.Modeling.PredictorLabel
+Axiotypic.Statistics.Modeling.PredictorLabel.Created.get -> System.DateTimeOffset?
+Axiotypic.Statistics.Modeling.PredictorLabel.Created.init -> void
+Axiotypic.Statistics.Modeling.PredictorLabel.Name.get -> string?
+Axiotypic.Statistics.Modeling.PredictorLabel.Name.init -> void
+Axiotypic.Statistics.Modeling.PredictorLabel.PredictorLabel() -> void
+Axiotypic.Statistics.Modeling.PredictorLabel.SourceSha256.get -> string?
+Axiotypic.Statistics.Modeling.PredictorLabel.SourceSha256.init -> void
+Axiotypic.Statistics.Modeling.PredictorOptions
+Axiotypic.Statistics.Modeling.PredictorOptions.IncludeCovariance.get -> bool
+Axiotypic.Statistics.Modeling.PredictorOptions.IncludeCovariance.init -> void
+Axiotypic.Statistics.Modeling.PredictorOptions.Label.get -> Axiotypic.Statistics.Modeling.PredictorLabel?
+Axiotypic.Statistics.Modeling.PredictorOptions.Label.init -> void
+Axiotypic.Statistics.Modeling.PredictorOptions.OffsetColumn.get -> Axiotypic.DataFrames.ColumnRef?
+Axiotypic.Statistics.Modeling.PredictorOptions.OffsetColumn.init -> void
+Axiotypic.Statistics.Modeling.PredictorOptions.PredictorOptions() -> void
+Axiotypic.Statistics.Modeling.PredictorOptions.ResponseName.get -> string?
+Axiotypic.Statistics.Modeling.PredictorOptions.ResponseName.init -> void
+Axiotypic.Statistics.Modeling.PredictorOptions.TrialsColumn.get -> Axiotypic.DataFrames.ColumnRef?
+Axiotypic.Statistics.Modeling.PredictorOptions.TrialsColumn.init -> void
+Axiotypic.Statistics.Modeling.RegressionPredictor
+Axiotypic.Statistics.Modeling.RegressionPredictor.DefaultScale.get -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.RegressionPredictor.Family.get -> Axiotypic.Statistics.Modeling.Family
+Axiotypic.Statistics.Modeling.RegressionPredictor.HasCovariance.get -> bool
+Axiotypic.Statistics.Modeling.RegressionPredictor.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
+Axiotypic.Statistics.Modeling.RegressionPredictor.IsSingular.get -> bool
+Axiotypic.Statistics.Modeling.RegressionPredictor.Label.get -> Axiotypic.Statistics.Modeling.PredictorLabel?
+Axiotypic.Statistics.Modeling.RegressionPredictor.LibraryVersion.get -> string!
+Axiotypic.Statistics.Modeling.RegressionPredictor.Link.get -> Axiotypic.Statistics.Modeling.Link
+Axiotypic.Statistics.Modeling.RegressionPredictor.Predict(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+Axiotypic.Statistics.Modeling.RegressionPredictor.Predict(Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.Statistics.Modeling.PredictionScale scale) -> double[]!
+Axiotypic.Statistics.Modeling.RegressionPredictor.PredictInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.Statistics.Modeling.RegressionPredictor.PredictInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination, Axiotypic.Statistics.Modeling.PredictionScale scale) -> void
+Axiotypic.Statistics.Modeling.RegressionPredictor.ResponseName.get -> string?
+Axiotypic.Statistics.Modeling.RegressionPredictor.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Statistics.Modeling.RegressionPredictor.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 override Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.RunRecord.ToString() -> string!
+static Axiotypic.Statistics.Modeling.RegressionPredictor.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!

@@ -1,8 +1,8 @@
 # Causal graphs
 
-`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It depends only on [`Axiotypic.Content`][content], which writes a
-graph or a report as text, Markdown or HTML.
+`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence, lists the independencies that the
+graph implies and finds adjustment sets for a total effect. It depends only on [`Axiotypic.Content`][content], which
+writes a graph or a report as text, Markdown or HTML.
 
 ```shell
 dotnet add package Axiotypic.Causal
@@ -180,6 +180,48 @@ If exactly ten sets exist, a limit of ten gives `IsComplete = true`. If the sear
 returns the first ten with `IsComplete = false`. Cancellation throws `OperationCanceledException` with the
 caller's token in either search. It returns no partial list. You can repeat the call on the same question.
 
+## List the independencies that a graph implies
+
+A missing arrow is an assumption. The [tutoring graph](#check-adjustment-for-a-total-effect) has no arrow between prior
+attainment and practice. It therefore implies that practice is independent of prior attainment among students with the
+same tutoring status. List such statements and test them in your data before you rely on the graph. Here `dag` is the
+tutoring graph.
+
+```csharp
+var implied = dag.ImpliedIndependencies(maxResults: 10);
+Console.Write(implied);
+var given = implied.Statements[0].Given; // tutoring, for prior and practice
+```
+
+```fsharp
+let implied = dag.ImpliedIndependencies(maxResults = 10)
+System.Console.Write implied
+let given = implied.Statements[0].Given // tutoring, for prior and practice
+```
+
+Both print this report.
+
+```text
+The graph implies an independence for 3 pairs of observed variables.
+
+- prior and practice given tutoring
+- prior and reply given tutoring, passed
+- practice and reply given tutoring, passed
+```
+
+- **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. If it is empty, the
+  text says that the pair is unconditionally independent. If several sets are smallest, it is the first in declaration
+  order. In `A -> B -> C -> D`, both B and C separate A and D, and the statement has B.
+- **Some pairs have no statement.** An arrow joins them, or only a latent variable could separate them.
+- **`IsComplete` says whether the list has every pair.** If exactly ten pairs have a statement, a limit of ten gives a
+  complete list. To stop a long search, pass a token, as you can in a [search for adjustment sets](#cancel-a-search).
+- **The text shows 20 pairs.** It says how many it leaves out. Set `MaxRows` in the options to change that.
+
+The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
+or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The
+more statements you test, the more likely it is that this happens at least once. If the data agree, the arrows can still
+point the wrong way. For example, `A -> B -> C` and `A <- B -> C` imply the same statement.
+
 ## Show a graph or a report
 
 Print a graph for a list of its arrows. In Markdown it is a [Mermaid](https://mermaid.js.org/) diagram, which GitHub
@@ -327,7 +369,7 @@ declarations since the last successful build. Before the first success it clears
   a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
 
 For graphs supplied by other people, cap the number of variables and arrows, the length of IDs and the number of
-paths and minimal sets requested. An ID can appear in many arrows. A result limit bounds the number returned.
+paths, minimal sets and independencies requested. An ID can appear in many arrows. A result limit bounds the number returned.
 Finding them can still require many graph searches.
 Explaining a rejected adjustment set can also require a search for each potential collider.
 

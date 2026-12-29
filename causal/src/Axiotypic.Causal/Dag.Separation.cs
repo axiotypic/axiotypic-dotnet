@@ -55,68 +55,43 @@ public sealed partial class Dag
         return trail;
     }
 
+    /// <summary>
+    /// Finds each variable outside the set that is not d-separated from the start given the set. One search answers for
+    /// every variable, so use this to compare many of them with the same start and set.
+    /// </summary>
+    internal HashSet<DagVariable> FindConnected(DagVariable start, IEnumerable<DagVariable> given)
+    {
+        var towardGiven = MarkAncestors(start, start, given);
+        var seen = new bool[checked(2 * Variables.Count)];
+        Search(start, null, towardGiven, allowColliders: true, seen, null);
+        return [.. Variables.Where(v => v != start && towardGiven[v.Index] != v
+            && (seen[new Arrival(v.Index, FromParent: false).State] || seen[new Arrival(v.Index, FromParent: true).State]))];
+    }
+
     private bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given, bool explain,
         bool allowColliders, out OpenTrail? trail)
     {
         trail = null;
         var towardGiven = MarkAncestors(first, second, given);
-
-        // Each arrival direction permits different moves. Only an explanation needs the predecessors.
-        // See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
         var seen = new bool[checked(2 * Variables.Count)];
+
+        // Only an explanation needs the predecessors.
         var predecessors = explain ? new Arrival[seen.Length] : null;
-        Queue<Arrival> pending = new();
-        var start = new Arrival(first.Index, FromParent: false);
-        seen[start.State] = true;
-        pending.Enqueue(start);
-        while (pending.TryDequeue(out var current))
+        if (Search(first, second, towardGiven, allowColliders, seen, predecessors) is not { } end)
         {
-            var index = current.Index;
-            if (index == second.Index)
-            {
-                if (predecessors is not null)
-                {
-                    trail = Trace(current, predecessors);
-                }
-
-                return false;
-            }
-
-            var marked = towardGiven[index] is not null;
-            var conditioned = towardGiven[index]?.Index == index;
-            if (current.FromParent ? marked && allowColliders : !conditioned)
-            {
-                Visit(_parents[index], false, current);
-            }
-
-            if (!conditioned)
-            {
-                Visit(_children[index], true, current);
-            }
+            return true;
         }
 
-        return true;
-
-        void Visit(IReadOnlyList<DagVariable> neighbors, bool forward, Arrival previous)
+        if (predecessors is not null)
         {
-            for (var i = 0; i < neighbors.Count; i++)
-            {
-                var arrival = new Arrival(neighbors[i].Index, forward);
-                if (!seen[arrival.State])
-                {
-                    seen[arrival.State] = true;
-                    if (predecessors is not null)
-                    {
-                        predecessors[arrival.State] = previous;
-                    }
-
-                    pending.Enqueue(arrival);
-                }
-            }
+            trail = Trace(end, predecessors);
         }
+
+        return false;
 
         OpenTrail Trace(Arrival end, Arrival[] links)
         {
+            var start = new Arrival(first.Index, FromParent: false);
             List<DagVariable> variables = [second];
             List<DagVariable> colliders = [];
             while (end != start)
@@ -135,6 +110,57 @@ public sealed partial class Dag
             variables.Reverse();
             colliders.Reverse();
             return new([.. variables], [.. colliders], towardGiven);
+        }
+    }
+
+    // Follows open trails until one arrives at the target, or everywhere if there is no target. Each arrival direction
+    // permits different moves. See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
+    private Arrival? Search(DagVariable first, DagVariable? target, DagVariable?[] towardGiven, bool allowColliders,
+        bool[] seen, Arrival[]? predecessors)
+    {
+        Queue<Arrival> pending = new();
+        var start = new Arrival(first.Index, FromParent: false);
+        seen[start.State] = true;
+        pending.Enqueue(start);
+        while (pending.TryDequeue(out var current))
+        {
+            var index = current.Index;
+            if (index == target?.Index)
+            {
+                return current;
+            }
+
+            var marked = towardGiven[index] is not null;
+            var conditioned = towardGiven[index]?.Index == index;
+            if (current.FromParent ? marked && allowColliders : !conditioned)
+            {
+                Visit(_parents[index], false, current);
+            }
+
+            if (!conditioned)
+            {
+                Visit(_children[index], true, current);
+            }
+        }
+
+        return null;
+
+        void Visit(IReadOnlyList<DagVariable> neighbors, bool forward, Arrival previous)
+        {
+            for (var i = 0; i < neighbors.Count; i++)
+            {
+                var arrival = new Arrival(neighbors[i].Index, forward);
+                if (!seen[arrival.State])
+                {
+                    seen[arrival.State] = true;
+                    if (predecessors is not null)
+                    {
+                        predecessors[arrival.State] = previous;
+                    }
+
+                    pending.Enqueue(arrival);
+                }
+            }
         }
     }
 

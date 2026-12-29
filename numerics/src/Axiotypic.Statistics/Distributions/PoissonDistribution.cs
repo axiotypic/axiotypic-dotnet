@@ -61,12 +61,12 @@ public sealed class PoissonDistribution : DiscreteDistribution
                 - (0.5 * Math.Log(k));
     }
 
-    private protected override (double Lower, double Upper) GetTails(int k)
+    private protected override (double Lower, double Upper) GetScaledTails(int k)
     {
         if (k == 0)
         {
             var none = Math.Exp(-Mean);
-            return (none, GetComplement(none, Mean));
+            return (TailScale * none, TailScale * GetComplement(none, Mean));
         }
 
         // More than k events in a fixed time means that event k + 1 comes before its end, and the wait for that event
@@ -74,6 +74,6 @@ public sealed class PoissonDistribution : DiscreteDistribution
         var shape = k + 1.0;
         var (upper, lower) = GammaFunctions.Tails(
             2.0 * shape, 2.0 * Mean, GammaFunctions.StirlingError(shape), TailScale);
-        return (lower / TailScale, upper / TailScale);
+        return (lower, upper);
     }
 }

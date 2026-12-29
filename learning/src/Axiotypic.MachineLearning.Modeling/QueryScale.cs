@@ -86,19 +86,11 @@ internal sealed class QueryScale
         var trials = _trials[query];
         for (var i = 0; i < scores.Length; i++)
         {
-            if (trials > 1 && !double.IsNormal(scores[i]))
-            {
-                // The logistic denominator rounds to one in the far negative tail. Recover the
-                // log odds only here and apply the trial count before the exponential underflows.
-                var product = Axiotypic.Statistics.Modeling.NumericInput.Dot(design.RowSpan(i), coefficients.AsReadOnlySpan());
-                var logOdds = product + (offset?.Values[i] ?? 0);
-                var half = Math.Exp(logOdds / 2);
-                scores[i] = (trials * half) * half;
-            }
-            else
-            {
-                scores[i] *= trials;
-            }
+            // Only a probability in the far tail needs the log odds.
+            var logOdds = double.IsNormal(scores[i]) ? 0
+                : Axiotypic.Statistics.Modeling.NumericInput.Dot(design.RowSpan(i), coefficients.AsReadOnlySpan()) +
+                    (offset?.Values[i] ?? 0);
+            scores[i] = RegressionSpec.ExpectedSuccesses(scores[i], logOdds, trials);
         }
 
         return scores;
