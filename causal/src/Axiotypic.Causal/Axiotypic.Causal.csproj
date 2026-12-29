@@ -5,5 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <!-- A model check writes the names of variables and paths as an adjustment report does. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Modeling" />
   </ItemGroup>
 </Project>

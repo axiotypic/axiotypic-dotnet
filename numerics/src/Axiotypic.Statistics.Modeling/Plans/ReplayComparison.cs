@@ -94,7 +94,7 @@ public sealed class ReplayComparison : IContentSource
         ArgumentNullException.ThrowIfNull(options);
         var table = PlanContent.Table(options, Methods, Methods.Count,
             new("Method", method => method.MethodId), new("Result", method => method.Result),
-            new("Reason", method => method.Describe(options.FormatProvider)));
+            new("Reason", method => method.Describe(options)));
         var content = RichContent.Create(new ParagraphBlock(options.Text($"Replay: {Result}.")), table);
         return Result == ReplayResult.Match ? content : content.Add(
             new ParagraphBlock($"Environment of the record: {Original.Environment.ToString()}"),

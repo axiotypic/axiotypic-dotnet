@@ -51,6 +51,8 @@ let ``Changing one held-out visit changes its joint score but leaves the trainin
             )
 
         Assert.True(report.IsComplete)
+        Assert.Contains("Cross-validation by fold", string report)
+        Assert.Contains("Total ELPD", string report)
         Assert.Equal(options.Draws * options.Chains, predictions.Count)
         Assert.Equal(23, report.Pointwise[1].Unit)
         predictions.ToArray(), report.Pointwise[1].Elpd.Value

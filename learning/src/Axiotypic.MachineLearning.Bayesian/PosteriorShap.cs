@@ -10,32 +10,77 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
-/// <summary>Explains fixed-effect regression predictions separately for each joint parameter draw.</summary>
+/// <summary>Explains how much each input contributes to a regression prediction and how uncertain
+/// that contribution is under the fitted model.</summary>
 /// <remarks>
-/// Each subset takes its inputs from the query and the remaining inputs together from a reference row.
-/// The fitted schema rebuilds interactions. The draw and the query's measurements stay fixed throughout.
-/// Supply the entire fixed-effect predictor. The methods borrow frames, arrays and tensors for the duration
-/// of the call. Keep them unchanged. The result owns its data and excludes future observation noise.
+/// <para>
+/// A posterior draw is one set of plausible coefficient values given the data, model and prior.
+/// The same input can give different predictions across draws. These methods explain each draw
+/// separately, keeping its coefficients together. They require a fixed-effect model, with one set
+/// of coefficients shared by all rows within a draw.
+/// </para>
+/// <para>
+/// Start at the mean prediction for the reference rows. Replace inputs with the query values one at
+/// a time and record how much the mean changes. The contribution of an input is its average change
+/// over all possible orders. This is its Shapley value. For example, with age and group, measure
+/// the change due to age twice, once when age enters first and once when it enters after group.
+/// The average of these two changes is the contribution of age.
+/// See <see href="https://arxiv.org/abs/1705.07874">Lundberg and Lee on SHAP</see>.
+/// </para>
+/// <para>
+/// The calculation visits every subset of original inputs. Within each comparison the remaining
+/// inputs come together from one reference row. The bound formula rebuilds centered columns, group
+/// indicators and interactions, keeping the query's offset, exposure or trial count fixed as applicable.
+/// Changing the reference group can change a contribution. It describes a model comparison and does
+/// not establish a causal effect.
+/// </para>
+/// <para>
+/// Exact enumeration removes the need to sample input orders. The posterior summaries still depend
+/// on the draws supplied and exclude random variation in a future observation. Leave the frames,
+/// arrays and tensors unchanged until the call returns. The result owns its data.
+/// </para>
 /// </remarks>
 public static class PosteriorShap
 {
-    /// <summary>Explains one named coefficient block, preserving the source's draw order and normalized weights.</summary>
-    /// <param name="spec">The fixed-effect regression specification used to declare the coefficients.</param>
-    /// <param name="source">Joint parameter draws, possibly reweighted.</param>
-    /// <param name="coefficients">Name of the block declared with the same design schema instance as the specification.</param>
-    /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
-    /// <param name="rows">Nonempty frame of original rows to explain.</param>
-    /// <param name="scale">Scale on which predictions and contributions are averaged within each draw.</param>
-    /// <param name="offsets">One fixed offset per query if the model used fixed offsets.</param>
-    /// <param name="exposure">One positive exposure per query if the model used log exposure. Rates use unit exposure.</param>
-    /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
-    /// <param name="limits">Batch, evaluation and storage limits for the entire explanation.</param>
-    /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
-    /// <exception cref="KeyNotFoundException">The source lacks the named coefficient block.</exception>
-    /// <exception cref="ArgumentException">The schema, rows, scale, measurements or limits are invalid.</exception>
-    /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
-    /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
-    /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
+    /// <summary>Explains each draw of a named regression coefficient block from a Bayesian model.</summary>
+    /// <param name="spec">The regression formula bound to the training data. It defines how to
+    /// transform inputs into design columns and how to interpret the response.</param>
+    /// <param name="source">Joint parameter draws. The calculation retains any reweighting.</param>
+    /// <param name="coefficients">The name used to declare the entire coefficient block, including
+    /// the intercept if present, with the same <c>spec.Design.Schema</c> instance.</param>
+    /// <param name="reference">Nonempty comparison group. Each row has equal weight.</param>
+    /// <param name="rows">Nonempty set of queries to explain. Both frames must contain the original
+    /// inputs with the names and types used by the formula. Column order can differ.</param>
+    /// <param name="scale">The scale on which to average predictions and measure changes, for example
+    /// <see cref="PredictionScale.Probability"/> for the probability of one success in one trial.</param>
+    /// <param name="offsets">One finite number to add to the linear predictor per query.
+    /// Supply only for a model with a fixed offset, where it is required.</param>
+    /// <param name="exposure">One finite, positive exposure per query. Required only for a model with
+    /// log exposure. <see cref="PredictionScale.Rate"/> still requires these values but uses one unit
+    /// of exposure for every comparison.</param>
+    /// <param name="trials">One nonnegative trial count per query. Supply exactly when requesting
+    /// <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a constant count.</param>
+    /// <param name="limits">Positive bounds on batch size, scores and array storage. Null uses the
+    /// defaults in <see cref="ShapLimits"/>. This method ignores <see cref="ShapLimits.Progress"/>.</param>
+    /// <param name="cancellationToken">Requests cancellation during input checks and between batches,
+    /// draws and subsets.</param>
+    /// <returns>Reference means, predictions and signed contributions in the original chain, draw
+    /// and query order, with normalized draw weights.</returns>
+    /// <remarks>
+    /// Reuse the specification used to declare the block. Binding the same formula again creates
+    /// a different schema. The block must account for the full linear predictor apart from any known
+    /// offset. To use draws from another source, see <see cref="ExactFromCoefficients"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="KeyNotFoundException">The source has no variable with the given name.</exception>
+    /// <exception cref="ArgumentException">The name is blank, the block uses a different schema,
+    /// or the coefficients, frames, output scale or query measurements are invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A batch, score or storage limit is not positive.</exception>
+    /// <exception cref="NotSupportedException">The model has varying effects, an input type is unsupported,
+    /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>
+    /// <exception cref="OverflowException">A linear predictor, prediction or contribution exceeds the
+    /// finite range of a <see cref="double"/>.</exception>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source, string coefficients,
         IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, double[]? offsets = null,
         double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
@@ -46,23 +91,77 @@ public static class PosteriorShap
             scale, offsets, exposure, trials, limits, cancellationToken);
     }
 
-    /// <summary>Explains supplied joint coefficient draws in the column order of the regression design.</summary>
-    /// <param name="spec">A fixed-effect specification that defines the column order, transformations and link.</param>
-    /// <param name="coefficients">Joint draws by chain, draw and design column. Only zero-weight draws may contain nonfinite values.</param>
-    /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
-    /// <param name="rows">Nonempty frame of original rows to explain.</param>
-    /// <param name="scale">Scale on which predictions and contributions are averaged within each draw.</param>
-    /// <param name="weights">Finite nonnegative weights by chain and draw, with at least one positive entry.
-    /// Weights are normalized across chains. Null gives equal weights.</param>
-    /// <param name="offsets">One fixed offset per query if the model used fixed offsets.</param>
-    /// <param name="exposure">One positive exposure per query if the model used log exposure. Rates use unit exposure.</param>
-    /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
-    /// <param name="limits">Batch, evaluation and storage limits for the entire explanation.</param>
-    /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
-    /// <exception cref="ArgumentException">A tensor, weight, input, scale, measurement or limit is invalid.</exception>
-    /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
-    /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
-    /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
+    /// <summary>Explains predictions from supplied coefficient draws, optionally giving some draws
+    /// more weight than others.</summary>
+    /// <param name="spec">The regression formula bound to the training data. It defines how to
+    /// transform inputs into design columns and how to interpret the response.</param>
+    /// <param name="coefficients">A tensor indexed by [chain, draw, design column]. Supply at least
+    /// one chain and one draw per chain. Each vector must follow the column order of the bound formula,
+    /// including any intercept, indicators and interactions.</param>
+    /// <param name="reference">Nonempty comparison group. Each row has equal weight.</param>
+    /// <param name="rows">Nonempty set of queries to explain. Both frames must contain the original
+    /// inputs with the names and types used by the formula. Column order can differ.</param>
+    /// <param name="scale">The scale on which to average predictions and measure changes, for example
+    /// <see cref="PredictionScale.Probability"/> for the probability of one success in one trial.</param>
+    /// <param name="weights">A [chain, draw] tensor of finite, nonnegative weights with at least one
+    /// positive entry. Weights are normalized across all chains together. Null gives equal weights.</param>
+    /// <param name="offsets">One finite number to add to the linear predictor per query.
+    /// Supply only for a model with a fixed offset, where it is required.</param>
+    /// <param name="exposure">One finite, positive exposure per query. Required only for a model with
+    /// log exposure. <see cref="PredictionScale.Rate"/> still requires these values but uses one unit
+    /// of exposure for every comparison.</param>
+    /// <param name="trials">One nonnegative trial count per query. Supply exactly when requesting
+    /// <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a constant count.</param>
+    /// <param name="limits">Positive bounds on batch size, scores and array storage. Null uses the
+    /// defaults in <see cref="ShapLimits"/>. This method ignores <see cref="ShapLimits.Progress"/>.</param>
+    /// <param name="cancellationToken">Requests cancellation during input checks and between batches,
+    /// draws and subsets.</param>
+    /// <returns>Reference means, predictions and signed contributions in the original chain, draw
+    /// and query order, with normalized draw weights.</returns>
+    /// <remarks>
+    /// Only a draw supplied with weight zero may contain a nonfinite coefficient. Such a draw keeps
+    /// its position with <see cref="double.NaN"/> results. A draw with finite coefficients is scored
+    /// even if its weight is zero. Summaries ignore zero weights. The resource checks include every draw.
+    /// </remarks>
+    /// <example>
+    /// For the two lines 4 − x and 1 + 2x, the average prediction at the reference inputs 0 and 2 is
+    /// 3 for each line. At x = 3 they predict 1 and 7, so the contributions are −2 and 4. Giving the
+    /// second draw three times the weight of the first gives a mean contribution of (−2 + 3 × 4) / 4.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.MachineLearning.Bayesian;
+    /// using Axiotypic.MachineLearning.Modeling;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// ReadOnlyDataFrame reference =
+    /// [
+    ///     ReadOnlySeries.Create([0d, 2], name: "x"),
+    ///     ReadOnlySeries.Create([1d, 5], name: "y"),
+    /// ];
+    /// ReadOnlyDataFrame query = [ReadOnlySeries.Create([3d], name: "x")];
+    /// var x = Formula.Continuous&lt;double&gt;("x");
+    /// var spec = Formula.Gaussian("y").On(Formula.Intercept + x).Bind(reference);
+    ///
+    /// // One chain, two draws, two coefficients per draw (intercept, slope).
+    /// var beta = Tensor.Create&lt;double&gt;([4, -1, 1, 2], [1, 2, 2]);
+    /// var weights = Tensor.Create&lt;double&gt;([1, 3], [1, 2]);
+    /// var result = PosteriorShap.ExactFromCoefficients(
+    ///     spec, beta, reference, query, PredictionScale.Mean, weights);
+    /// var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
+    /// // effect.Mean is 2.5 and effect.ProbabilityPositive is 0.75.
+    /// // effect.Lower is -2 and effect.Upper is 4.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">A tensor has the wrong shape, a weight or coefficient is
+    /// invalid, or the frames, output scale or query measurements are invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A batch, score or storage limit is not positive.</exception>
+    /// <exception cref="NotSupportedException">The model has varying effects, an input type is unsupported,
+    /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>
+    /// <exception cref="OverflowException">A linear predictor, prediction or contribution exceeds the
+    /// finite range of a <see cref="double"/>.</exception>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public static PosteriorShapResult ExactFromCoefficients(RegressionSpec spec, Tensor<double> coefficients,
         IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, Tensor<double>? weights = null,
         double[]? offsets = null, double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
@@ -113,6 +212,8 @@ public static class PosteriorShap
         var coefficients = new double[schema.ColumnCount];
         var vectors = new CoefficientVector?[batch.DrawCount];
         var effects = new ExactContributions(inputs);
+        // Each weight index identifies one (chain, draw) pair. Store all queries for that pair
+        // together so summaries can use the same weight for every prediction and contribution.
         var first = 0;
         while (first < weights.Length)
         {

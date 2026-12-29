@@ -203,10 +203,10 @@ public sealed class TableFitReferenceTests
         Near(expected, TableMargins.LogLikelihood(sample, [n + excess, n], joint: 0, Token));
     }
 
-    private static readonly int[] Totals = [34, 26, 39, 41, 32, 37, 29, 38];
-    private static readonly int[] High = [6, 10, 18, 11, 19, 21, 14, 28];
+    internal static readonly int[] Totals = [34, 26, 39, 41, 32, 37, 29, 38];
+    internal static readonly int[] High = [6, 10, 18, 11, 19, 21, 14, 28];
 
-    private static CountTable Tension()
+    internal static CountTable Tension()
     {
         string[] names = ["W", "M", "D", "T"];
         var axes = names.Select(name => TableAxis.Create<int>(name, [0, 1])).ToArray();

@@ -20,6 +20,16 @@ let private line =
         .GetFitOrThrow()
 
 [<Fact>]
+let ``Resampling tests and intervals print from F#`` () =
+    let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 1.0; 2.0; 3.0; 4.0; 5.0 |]).Build()
+    let spec = RegressionSpec(design, Response.Gaussian(ReadOnlySpan [| 2.0; 3.0; 4.0; 7.0; 6.0 |]), Link.Identity)
+    let full = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+    let reduced = GeneralizedLinearModel.FitGaussian(spec.Without(design.Schema.Term "x")).GetFitOrThrow()
+    Assert.Contains("Parametric bootstrap", string (ParametricBootstrapTest.Compare(reduced, full, 20, 7UL)))
+    Assert.Contains("Pairs bootstrap", string (PairsBootstrap.ConfidenceIntervals(full, 20, 7UL)))
+    Assert.Contains("Permutation test", string (RegressionPermutationTest.Compare(reduced, spec, 20, 7UL)))
+
+[<Fact>]
 let ``A method for unequal variance names itself in its results`` () =
     let robust = line.WithErrors(ErrorMethod.UnequalVariance())
     let test = robust.GetCoefficientTest 1
