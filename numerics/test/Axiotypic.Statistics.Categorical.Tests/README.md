@@ -177,6 +177,45 @@ deviance, the log likelihood for each sampling plan and every criterion from the
 The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
 definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
 
+## Weighted least squares
+
+[CategoricalWlsTests](CategoricalWlsTests.cs), [GskTransformTests](GskTransformTests.cs),
+[EmpiricalLogitsTests](EmpiricalLogitsTests.cs) and [OneStepTests](OneStepTests.cs) use the same tolerances. Arithmetic
+with 60 digits gives the references, from closed forms or from the weighted normal equations with an integer design. Every
+value was fixed before the library produced one. The counts are synthetic.
+
+| Case | Independent reference |
+| --- | --- |
+| C13, C38 | One step for eight binomial groups with three predictors, and for six counts with exposures. Newton's method with 50 digits gives the fit from which the step starts. The sum of squares is the Pearson statistic of that fit plus the Wald statistic of the term. A step from the smaller model gives its score statistic. |
+| C36, observed counts | In a 2 × 2 × 2 table, `[12][3]` gives the four log odds of factor 3 one value. The sum of squares is that of the log odds around their weighted mean. The model of only the first two main effects has two degrees of freedom more. |
+| C36, larger model | The last cell is empty. `[12][23]` has closed-form fitted counts. The sum of squares of `[12][3]` is then the squared difference between two log odds over its variance. |
+| C36, functions | Shares have the covariance −pᵢ pⱼ/N in exact fractions. A model with two effects for four shares leaves one contrast, so its sum of squares is that contrast squared over its variance. The same holds for a line through three mean scores. |
+| C37 | The four observed log odds of the C09 table, with weights N p (1 − p), leave one contrast. The table model `[AB][AC][BC]` gives the same sum of squares. |
+| C38 | In a saturated fit, a log count has the variance 1/n − 1/N under a fixed total N, and a contrast has Σ c²/n. A constant factor in the exposure moves only the intercept. The C29 table of two impossible cells has a dependent column. |
+
+The sum of squares for observed counts also equals the Wald statistic of the saturated fit. With a larger model it equals
+the Wald statistic of that fit. These two checks use other parts of this library, so they come on top of the references.
+
+These tests check the algebra. To check the chi-squared approximation, draw 20,000 tables of 2 × 2 × 2 cells from a true
+model `[12][3]`. This is how often the p-value was below 0.05 in one run.
+
+| Observations | Observed counts | Within `[12][23]` |
+| --- | --- | --- |
+| 76 | 2.6%, after leaving out 208 tables with a zero | 4.5% |
+| 300 | 4.6% | 5.1% |
+| 2,000 | 4.9% | 5.0% |
+
+Then draw 20,000 sets of eight binomial rows whose log odds are a straight line with a slope of 0.7.
+
+| Trials in each row | Observed log odds | After adding 0.5 | One step from a larger model | Mean slope after adding 0.5 |
+| --- | --- | --- | --- | --- |
+| 20 | 2.3%, after leaving out 570 sets | 1.8% | 5.1% | 0.642 |
+| 60 | 4.1%, after leaving out 1 set | 3.6% | 4.9% | 0.680 |
+| 500 | 4.8% | 4.8% | 4.9% | 0.698 |
+
+With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
+not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -192,6 +231,7 @@ two independent readings by key and have another reviewer check the measurements
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
@@ -199,6 +239,8 @@ two independent readings by key and have another reviewer check the measurements
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
+- C36 needs the eight response counts of the three drugs in Example 10.6.1 and their printed sums of squares.
+- C37 needs the grouped injury counts of chapter 11.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
 Boundary estimates remain separate from the regular fit.
