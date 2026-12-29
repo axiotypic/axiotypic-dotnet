@@ -179,9 +179,17 @@ The importer passes the token to asynchronous reads and checks it before request
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
   `WithCategories` copies a read-only category set. It retains unused levels and rejects unknown present values.
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or
-  `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter. A format or overflow
-  exception from the converter rejects the field. A selector or provider exception always stops the read.
-  This includes exceptions from implicit conversions inside a record selector.
+  `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter.
+
+If a converter throws `FormatException`, Import reports `InvalidFormat`. If it throws `OverflowException`, Import reports
+`OutOfRange`. For a `NaInt<T>` column, Import also reports `ArgumentOutOfRangeException` as `OutOfRange`. For example, if
+`score` is a `NaInt<int>` column, `score.Import().ConvertFrom<long>(n => checked((int)n))` rejects 2,147,483,647 because
+`NaInt<int>` reserves it for missing values.
+
+Import cannot tell whether the reserved number or a bug in the converter caused the exception. A bad substring index
+in a converter for `NaInt<T>` also rejects the row. For any other column type, `ArgumentOutOfRangeException` stops the
+read. Exceptions from a selector or provider always stop the read, even if a record selector converts a number to
+`NaInt<T>` implicitly.
 
 ## Choose how to handle a rejected row
 

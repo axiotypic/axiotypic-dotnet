@@ -124,6 +124,31 @@ public sealed class SchemaTests
     }
 
     [Fact]
+    public void ConvertersReportBothReservedIntegersAndSkipOnlyTheirRow()
+    {
+        var score = Col.Named<NaInt<int>>("score");
+        var count = Col.Named<NaInt<short>>("count");
+        var schema = FrameSchema.Create(
+            score.Import().ConvertFrom<string>(text => int.Parse(text, CultureInfo.InvariantCulture)),
+            count.Import().ConvertFrom<int>(n => checked((short)n)));
+        using var input = Text("score,count\n5,1\n2147483647,32767\n8,2");
+
+        var result = CsvFrames.ReadWithReport(input, schema);
+
+        Assert.Equal<NaInt<int>>([5, 8], result.Frame.Column(score));
+        Assert.Equal<NaInt<short>>([(short)1, (short)2], result.Frame.Column(count));
+        Assert.Equal([0, 2], result.SourceIndices);
+        Assert.Equal(1, result.RejectedCount);
+        Assert.Equal(["score", "count"], result.Issues.Select(issue => issue.Column));
+        Assert.All(result.Issues, issue =>
+        {
+            Assert.Equal(1, issue.RecordIndex);
+            Assert.Equal(3, issue.StartLine);
+            Assert.Equal(FrameImportReason.OutOfRange, issue.Reason);
+        });
+    }
+
+    [Fact]
     public void AliasesAndOrdinalsResolveBeforeDataAndConversionsNeverRunForMissingTokens()
     {
         var id = Col.Named<string>("id");
