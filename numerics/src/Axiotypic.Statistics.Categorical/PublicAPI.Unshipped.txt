@@ -38,6 +38,21 @@ Axiotypic.Statistics.Categorical.SamplingInference.Estimate(Axiotypic.Statistics
 Axiotypic.Statistics.Categorical.SamplingInference.ExpectedCovariance(System.ReadOnlySpan<int> cells, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<double>
 Axiotypic.Statistics.Categorical.SamplingInference.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.SamplingInference.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
+Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.CellLimit = 0 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.ConstraintLimit = 1 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.PivotLimit = 2 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportError.UnverifiedCertificate = 3 -> Axiotypic.Statistics.Categorical.SupportError
+Axiotypic.Statistics.Categorical.SupportOptions
+Axiotypic.Statistics.Categorical.SupportOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.SupportOptions!
+Axiotypic.Statistics.Categorical.SupportOptions.Equals(Axiotypic.Statistics.Categorical.SupportOptions? other) -> bool
+Axiotypic.Statistics.Categorical.SupportOptions.MaxCells.get -> int
+Axiotypic.Statistics.Categorical.SupportOptions.MaxCells.init -> void
+Axiotypic.Statistics.Categorical.SupportOptions.MaxConstraints.get -> int
+Axiotypic.Statistics.Categorical.SupportOptions.MaxConstraints.init -> void
+Axiotypic.Statistics.Categorical.SupportOptions.MaxPivots.get -> int
+Axiotypic.Statistics.Categorical.SupportOptions.MaxPivots.init -> void
+Axiotypic.Statistics.Categorical.SupportOptions.SupportOptions() -> void
 Axiotypic.Statistics.Categorical.TableBasis
 Axiotypic.Statistics.Categorical.TableBasis.BasisToCandidate.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadOnlySpan<int>
@@ -95,9 +110,15 @@ Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.St
 Axiotypic.Statistics.Categorical.TableFitResult.Regular
 Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxCells = 256 -> int
+const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxConstraints = 128 -> int
+const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxPivots = 100000 -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
+override Axiotypic.Statistics.Categorical.SupportOptions.Equals(object? obj) -> bool
+override Axiotypic.Statistics.Categorical.SupportOptions.GetHashCode() -> int
+override Axiotypic.Statistics.Categorical.SupportOptions.ToString() -> string!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.FitRestricted(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
@@ -106,4 +127,6 @@ static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.S
 static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest) -> Axiotypic.Statistics.Categorical.ModelCriteria!
 static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest, Axiotypic.Statistics.Categorical.TableFit! largest, Axiotypic.Statistics.Categorical.DispersionEstimator estimator) -> Axiotypic.Statistics.Categorical.ModelCriteria!
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
+static Axiotypic.Statistics.Categorical.SupportOptions.operator !=(Axiotypic.Statistics.Categorical.SupportOptions? left, Axiotypic.Statistics.Categorical.SupportOptions? right) -> bool
+static Axiotypic.Statistics.Categorical.SupportOptions.operator ==(Axiotypic.Statistics.Categorical.SupportOptions? left, Axiotypic.Statistics.Categorical.SupportOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.TableComparison.Nested(Axiotypic.Statistics.Categorical.TableFit! reduced, Axiotypic.Statistics.Categorical.TableFit! full, Axiotypic.Statistics.Categorical.NestedStatistic statistic) -> Axiotypic.Statistics.ChiSquaredTestResult
