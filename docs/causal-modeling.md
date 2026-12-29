@@ -14,8 +14,8 @@ The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
 [Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
 [diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
 [worked calculation](#check-the-calculation-with-existing-libraries). The libraries cover the first three stages of the
-[implementation sequence](#implementation-sequence) and Gaussian outcomes. The rest is a proposal. The
-[implementation plan](causal-modeling-plan.md) gives the tests for each stage.
+[implementation sequence](#implementation-sequence), Gaussian outcomes and advice on precision. The rest is a proposal.
+The [implementation plan](causal-modeling-plan.md) gives the tests for each stage.
 
 ## One graph, two checks
 
@@ -459,6 +459,8 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | A treatment descendant is outside the forbidden set and opens no path in this check. Review whether the set needs it. `BindOutcome` declines it with `PostTreatmentInput`. |
 | `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment main effect depends on the coding and reference of another input. Include the interaction when predicting at other values. |
 | `ConditionalOddsRatio` | `CheckOutcome` | Advisory | The logit coefficients describe conditional log odds in the fitted coding. For a binary treatment coded −1 and +1, the contrast at the reference values is twice the main coefficient. Average paired predictions to compare probabilities. |
+| `PrecisionCost` | `CheckOutcome` | Advisory | An input is likely to make the treatment coefficient less precise, and the set stays valid without it. This applies to a Gaussian outcome with no treatment interaction. |
+| `PrecisionGain` | `CheckOutcome` | Advisory | An observed variable that is not an input is likely to make the treatment coefficient more precise, and the set stays valid with it. The same limits apply. |
 
 Give each input one code for what it is, in this order: `BlockedCausalPath`, `OutcomeDescendant`, `MediatorDescendant`.
 Add `OpenedCollider` where the input also opens a path. Report at most one path for each of the two path codes, the
@@ -471,12 +473,30 @@ averages predictions. Its treatment coefficient is `log(8/3)`, about 0.981. That
 attainment group, where prior attainment is 0. For the higher group, add the interaction coefficient, which gives
 `log(12/7)`, about 0.539. Neither number is the change of 0.15 in the pass probability.
 
-Two advisories wait for a later stage: one for an input that reaches the outcome only through the treatment, and one for
-an omitted cause of the outcome. A test of paths alone gets both wrong. In `U -> Z -> T -> Y` with `U -> Y` and latent
-U, every directed path from Z to Y passes through T. Yet Z is the only observed variable that blocks `T <- Z <- U -> Y`,
-so a warning against it would be wrong. In `Z -> T -> Y`, Z is also an indirect cause of the outcome, and the two rules
-would give opposite advice about it. Each advisory needs a tested rule and stated assumptions about the estimator. The
-[catalog of good and bad controls](https://doi.org/10.1177/00491241221099552) separates a gain in precision from the
+The two advisories on precision each suggest one change to a valid set S. Write T for the treatment and Y for the outcome.
+
+| Code | Conditions |
+| --- | --- |
+| `PrecisionCost`, for Z in S | Z is separated from Y given T and the rest of S. Z is not separated from T given the rest of S. |
+| `PrecisionGain`, for an observed W outside S | S with W is valid. W is separated from T given S. W is not separated from Y given T and S. |
+
+Theorem 3.4 of [Henckel, Perković and Maathuis](https://doi.org/10.1111/rssb.12451) says that neither change raises the
+asymptotic variance of the treatment coefficient. Theorem 3.9 says that S stays valid without Z. The last condition of
+each rule leaves out variables that would change nothing. The theorems cover least squares in a linear model with
+independent errors, so each message names that estimator. Give no advice for another outcome family, for a treatment
+interaction, or in a report that fails or is unverified.
+
+A test of directed paths alone gets both wrong. In `U -> Z -> T -> Y` with `U -> Y` and latent U, every directed path
+from Z to Y passes through T. Yet Z is the only observed variable that blocks `T <- Z <- U -> Y`, so a warning against
+it would be wrong. In `Z -> T -> Y`, Z is also an indirect cause of the outcome, and advice based on directed paths would
+contradict itself.
+
+Each finding holds for one change. In `T -> Z -> W <- U -> Y` with `T -> Y` and latent U, a model with T and Z gets both
+advisories. Removing Z and adding W together opens the path through W, so tell the reader to check again after each
+change. No advisory does not mean that no set is better. In the same graph a model with T alone gets neither, but adding
+both Z and W can lower the variance. `OptimalAdjustmentSet` offers no set there, because U is a latent parent of Y.
+
+The [catalog of good and bad controls](https://doi.org/10.1177/00491241221099552) separates a gain in precision from the
 amplification of bias, and it supplies test graphs for the codes that concern an input. Later stages add codes with
 their features.
 

@@ -46,6 +46,27 @@ public sealed class OracleTests
     }
 
     [Fact]
+    public void TheVarianceOfTheCoefficientMatchesTheHandWorkedCases()
+    {
+        // T = 2Z + noise and Y = 5T + 3W + noise, where Z, W and each noise have variance 1. The variance of T is 5, or 1
+        // given Z. The variance of Y given T is 3 * 3 + 1 = 10, or 1 given W too.
+        var graph = Graph("Z W T Y", ("Z", "T"), ("W", "Y"), ("T", "Y"));
+        var model = new LinearOracle(graph, [2, 3, 5], [1, 1, 1, 1]);
+
+        AssertVariance(10, 5, []);
+        AssertVariance(10, 1, ["Z"]);
+        AssertVariance(1, 5, ["W"]);
+        AssertVariance(1, 1, ["Z", "W"]);
+
+        void AssertVariance(int outcome, int treatment, string[] set)
+        {
+            var (numerator, denominator) = model.CoefficientVariance(2, 3, graph.SetOf(set));
+            Assert.True(denominator > 0);
+            Assert.Equal(outcome * denominator, treatment * numerator);
+        }
+    }
+
+    [Fact]
     public void ThePathsFollowArrowsInEitherDirectionAndRepeatNoVariable()
     {
         var graph = Graph("A B C D", ("A", "B"), ("C", "B"), ("C", "D"), ("B", "D"));

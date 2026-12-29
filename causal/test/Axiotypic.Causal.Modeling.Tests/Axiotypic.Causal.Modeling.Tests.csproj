@@ -5,5 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Causal.Modeling/Axiotypic.Causal.Modeling.csproj" />
+    <!-- The tests of advice on precision use the oracles and the graphs that check the adjustment sets. -->
+    <Compile Include="../Axiotypic.Causal.Tests/GraphRecord.cs" Link="GraphRecord.cs" />
+    <Compile Include="../Axiotypic.Causal.Tests/LinearOracle.cs" Link="LinearOracle.cs" />
+    <Compile Include="../Axiotypic.Causal.Tests/PathOracle.cs" Link="PathOracle.cs" />
+    <Compile Include="../Axiotypic.Causal.Tests/ReferenceGraph.cs" Link="ReferenceGraph.cs" />
+    <Content Include="../Axiotypic.Causal.Tests/ReferenceValues/graphs.json" Link="ReferenceValues/graphs.json"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
