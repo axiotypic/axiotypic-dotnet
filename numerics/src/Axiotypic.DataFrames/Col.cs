@@ -101,24 +101,39 @@ public static class Col
         return Test(first, second, third, (a, b, c) => predicate(a, b, c), null);
     }
 
+    /// <summary>Tests two values per row. Rejects an unknown final result.</summary>
+    /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>
+    public static RowPredicate MatchesNullable<TFirst, TSecond>(
+        ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, bool?> predicate)
+        where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond> =>
+        MatchesNullable(first, second, predicate, UnknownRowPolicy.Reject);
+
     /// <summary>Tests two values per row. A null result means unknown. The policy applies to the final condition.</summary>
     /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     public static RowPredicate MatchesNullable<TFirst, TSecond>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, bool?> predicate,
-        UnknownRowPolicy unknown = UnknownRowPolicy.Reject)
+        UnknownRowPolicy unknown)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond>
     {
         ArgumentNullException.ThrowIfNull(predicate);
         return Test(first, second, (a, b) => predicate(a, b), unknown);
     }
 
+    /// <summary>Tests three values per row. Rejects an unknown final result.</summary>
+    /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>
+    public static RowPredicate MatchesNullable<TFirst, TSecond, TThird>(
+        ColumnRef<TFirst> first, ColumnRef<TSecond> second, ColumnRef<TThird> third,
+        Func<TFirst, TSecond, TThird, bool?> predicate)
+        where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond> where TThird : IEquatable<TThird> =>
+        MatchesNullable(first, second, third, predicate, UnknownRowPolicy.Reject);
+
     /// <summary>Tests three values per row. A null result means unknown. The policy applies to the final condition.</summary>
     /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     public static RowPredicate MatchesNullable<TFirst, TSecond, TThird>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, ColumnRef<TThird> third,
-        Func<TFirst, TSecond, TThird, bool?> predicate, UnknownRowPolicy unknown = UnknownRowPolicy.Reject)
+        Func<TFirst, TSecond, TThird, bool?> predicate, UnknownRowPolicy unknown)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond> where TThird : IEquatable<TThird>
     {
         ArgumentNullException.ThrowIfNull(predicate);
