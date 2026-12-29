@@ -1,8 +1,8 @@
 # Causal graphs
 
-`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It depends only on [`Axiotypic.Content`][content], which writes a
-graph or a report as text, Markdown or HTML.
+`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and looks for adjustment or
+front-door sets for a total effect. It depends only on [`Axiotypic.Content`][content], which writes a graph or a report
+as text, Markdown or HTML.
 
 ```shell
 dotnet add package Axiotypic.Causal
@@ -180,6 +180,87 @@ If exactly ten sets exist, a limit of ten gives `IsComplete = true`. If the sear
 returns the first ten with `IsComplete = false`. Cancellation throws `OperationCanceledException` with the
 caller's token in either search. It returns no partial list. You can repeat the call on the same question.
 
+## Identify a total effect through a mediator
+
+Suppose a hidden cause `U` affects both treatment `T` and outcome `Y`. No observed variable can block `T <- U -> Y`.
+But suppose the treatment affects the outcome only through a measured variable `M`, called a mediator. In this graph,
+the [front-door rule][front-door] gives a formula for the effect.
+
+```text
+T -> M -> Y
+T <- U -> Y
+```
+
+### Check the front-door rule in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var builder = new DagBuilder();
+var t = builder.Observed("T");
+var m = builder.Observed("M");
+var y = builder.Observed("Y");
+var u = builder.Latent("U");
+var dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build();
+var question = dag.TotalEffect(t, y);
+var adjustment = question.HasAdjustmentSet(); // false
+var check = question.CheckFrontDoor(m);
+var found = question.FindFrontDoorSet();
+if (found.Formula is { } formula)
+{
+    Console.WriteLine(formula.Expression);
+    Console.WriteLine(formula.SupportRequirement);
+}
+```
+
+### Check the front-door rule in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let builder = DagBuilder()
+let t = builder.Observed "T"
+let m = builder.Observed "M"
+let y = builder.Observed "Y"
+let u = builder.Latent "U"
+let dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build()
+let question = dag.TotalEffect(t, y)
+let adjustment = question.HasAdjustmentSet() // false
+let check = question.CheckFrontDoor [| m |]
+let found = question.FindFrontDoorSet()
+
+match found.Formula with
+| null -> printfn "%O" found.Report
+| formula ->
+    printfn "%s" formula.Expression
+    printfn "%s" formula.SupportRequirement
+```
+
+### Read the front-door formula
+
+Both calls return the set `{M}`. For discrete variables the formula is
+
+```text
+P(y | do(t)) = sum over m of P(m | t) * sum over t' of P(y | m, t') P(t')
+```
+
+`do(t)` means setting the treatment to `t`. For each value `m`, first average the outcome probabilities over treatment
+levels `t'` in the population. Then weight each average by the probability of `m` at treatment level `t`. With several
+members, `m` is a joint value. Each treatment level must occur with every joint value the formula uses. The graph
+cannot check that requirement. These calls do not fit models or make a failed adjustment check pass.
+
+`CheckFrontDoor` reports one path for each failed condition in `Report.Diagnostics`.
+
+| Code | What the path shows |
+| --- | --- |
+| `UninterceptedCausalPath` | A directed path from treatment to outcome misses the set. A direct arrow always fails this check. |
+| `TreatmentBackDoor` | An open path starts with an arrow into the treatment and reaches a member. |
+| `OutcomeBackDoor` | A path starts with an arrow into a member, avoids the other members and stays open given the treatment. |
+
+Check the whole set again after any change. Removing one member can expose a path to the outcome through that member.
+`FindFrontDoorSet()` returns one checked set, which may contain more variables than necessary. `NoFrontDoorSet` rules
+out this rule alone. If the treatment cannot reach the outcome, both calls report `NoCausalPath` and return no formula.
+
 ## Show a graph or a report
 
 Print a graph for a list of its arrows. In Markdown it is a [Mermaid](https://mermaid.js.org/) diagram, which GitHub
@@ -266,5 +347,6 @@ dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release --
 [adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+[front-door]: https://doi.org/10.1609/aaai.v38i18.30043
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Plot/README.md
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Graph/README.md

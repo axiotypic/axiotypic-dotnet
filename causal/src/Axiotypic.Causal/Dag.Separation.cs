@@ -57,18 +57,40 @@ public sealed partial class Dag
 
     private bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given, bool explain,
         bool allowColliders, out OpenTrail? trail)
+        => IsDSeparated(first, second, MarkAncestors(first, second, given), explain, allowColliders, null, out trail);
+
+    // Start simultaneously at every member and leave only along arrows pointing into the set.
+    internal OpenTrail? FindBackDoorTrail(bool[] members, DagVariable outcome, DagVariable?[] towardGiven)
+    {
+        IsDSeparated(null, outcome, towardGiven, true, true, members, out var trail);
+        return trail;
+    }
+
+    private bool IsDSeparated(DagVariable? first, DagVariable second, DagVariable?[] towardGiven, bool explain,
+        bool allowColliders, bool[]? members, out OpenTrail? trail)
     {
         trail = null;
-        var towardGiven = MarkAncestors(first, second, given);
 
         // Each arrival direction permits different moves. Only an explanation needs the predecessors.
         // See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
         var seen = new bool[checked(2 * Variables.Count)];
         var predecessors = explain ? new Arrival[seen.Length] : null;
         Queue<Arrival> pending = new();
-        var start = new Arrival(first.Index, FromParent: false);
-        seen[start.State] = true;
-        pending.Enqueue(start);
+        if (first is not null)
+        {
+            Start(first.Index);
+        }
+        else
+        {
+            for (var i = 0; i < members!.Length; i++)
+            {
+                if (members[i])
+                {
+                    Start(i);
+                }
+            }
+        }
+
         while (pending.TryDequeue(out var current))
         {
             var index = current.Index;
@@ -89,13 +111,25 @@ public sealed partial class Dag
                 Visit(_parents[index], false, current);
             }
 
-            if (!conditioned)
+            if (!conditioned && members?[index] != true)
             {
                 Visit(_children[index], true, current);
             }
         }
 
         return true;
+
+        void Start(int index)
+        {
+            var start = new Arrival(index, FromParent: false);
+            seen[start.State] = true;
+            if (predecessors is not null)
+            {
+                predecessors[start.State] = start;
+            }
+
+            pending.Enqueue(start);
+        }
 
         void Visit(IReadOnlyList<DagVariable> neighbors, bool forward, Arrival previous)
         {
@@ -119,7 +153,7 @@ public sealed partial class Dag
         {
             List<DagVariable> variables = [second];
             List<DagVariable> colliders = [];
-            while (end != start)
+            while (end != links[end.State])
             {
                 var previous = links[end.State];
                 var variable = Variables[previous.Index];
