@@ -20,6 +20,29 @@ namespace Axiotypic.Statistics.Regression;
 /// See <see href="https://support.sas.com/documentation/onlinedoc/stat/141/introglmest.pdf">SAS Institute (2015)</see>, "Estimability".
 /// </para>
 /// </remarks>
+/// <example>
+/// In F#, use a span of weights in design order. The two group columns add up to the intercept.
+/// Their separate coefficients are ambiguous, but the difference between the group means is 5 − 2.
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+///
+/// let design =
+///     DesignMatrixBuilder()
+///         .Intercept()
+///         .Continuous("A", ReadOnlySpan [| 1.; 1.; 0.; 0. |])
+///         .Continuous("B", ReadOnlySpan [| 0.; 0.; 1.; 1. |])
+///         .Build()
+///
+/// let scores = Response.Gaussian(ReadOnlySpan [| 1.; 3.; 4.; 6. |])
+/// let spec = RegressionSpec(design, scores, Link.Identity)
+/// let fit = GeneralizedLinearModel.FitEstimable(spec).GetFitOrThrow()
+/// let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.; -1.; 1. |], "B - A")
+/// let estimate = fit.Estimate(gap)[0]
+/// let difference = estimate.Estimate // 3
+/// </code>
+/// </example>
 public sealed class EstimableFit
 {
     // This fit uses only the independent columns. Its coefficients depend on which columns were kept, so never return them.
