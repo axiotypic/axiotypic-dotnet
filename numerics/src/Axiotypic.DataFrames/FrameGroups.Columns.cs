@@ -123,30 +123,48 @@ public sealed partial class FrameGroups
         return new(result, column.Name + "_rank");
     }
 
-    /// <summary>Repeats each group's arithmetic mean on all its rows, including rows with missing values.</summary>
+    /// <summary>Repeats each group's arithmetic mean on all its rows. Any missing value makes the group mean missing.</summary>
     /// <returns>A new series in input order with the suffix <c>_mean</c>.</returns>
-    /// <remarks>By default any missing value makes the group mean missing. <see cref="Missing.Omit"/> uses
-    /// present values only. A group with no present values always has a missing mean.</remarks>
     /// <exception cref="ArgumentException">The column does not match or is not numeric.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
-    public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column) where T : struct, IBinaryNumber<T> =>
+        Mean(column, Missing.Propagate);
+
+    /// <summary>Repeats each group's arithmetic mean on all its rows, including rows with missing values.</summary>
+    /// <remarks><see cref="Missing.Propagate"/> makes the mean missing if any value is missing.
+    /// <see cref="Missing.Omit"/> uses present values only. A group with no present values has a missing mean.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column, Missing missing)
         where T : struct, IBinaryNumber<T> =>
         RepeatMean<double>(column, column.Mean(missing));
 
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column)
+        where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T> =>
+        Mean(column, Missing.Propagate);
+
     /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
-    public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column, Missing missing = Missing.Propagate)
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column, Missing missing)
         where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T> =>
         RepeatMean<double>(column, column.Mean(missing));
 
-    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column, Missing missing = Missing.Propagate) =>
-        RepeatMean<NaValue<decimal>>(column, column.Mean(missing));
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column) => Mean(column, Missing.Propagate);
 
     /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column, Missing missing) =>
+        RepeatMean<NaValue<decimal>>(column, column.Mean(missing));
+
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
+    /// <exception cref="OverflowException">The decimal mean overflows.</exception>
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column) => Mean(column, Missing.Propagate);
+
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
+    /// <exception cref="OverflowException">The decimal mean overflows.</exception>
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column, Missing missing) =>
         RepeatMean<NaValue<decimal>>(column, column.Mean(missing));
 
     private ReadOnlySeries<T> RepeatMean<T>(ColumnRef column, GroupSummary summary) where T : IEquatable<T>
