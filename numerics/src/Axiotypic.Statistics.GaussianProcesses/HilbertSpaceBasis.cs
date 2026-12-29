@@ -7,43 +7,82 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-/// <summary>Fixed sine waves on an interval whose weighted sum approximates a squared exponential Gaussian process.</summary>
+/// <summary>Approximates a Gaussian process with a squared exponential kernel using a sum of sine waves.</summary>
 /// <remarks>
 /// <para>
-/// For center c, half-width L and count m, basis function j = 1, …, m is
-/// φⱼ(x) = sin(ωⱼ(x − c + L)) / √L with angular frequency ωⱼ = jπ / (2L). If z₁, …, zₘ are independent
-/// standard normal values, the curve f(x) = Σⱼ wⱼ zⱼ φⱼ(x) has approximately the covariance of
-/// <see cref="StationaryCovariance"/> with the length scale and variance that gave the weights w.
+/// <b>From waves to curves.</b> Each basis function is a sine wave. <see cref="Evaluate"/> gives the
+/// height of every wave at each input. The weights give the standard deviation of each wave's random
+/// coefficient. You can reuse the same matrix of heights as you change the length scale or variance.
+/// Only the weights depend on those parameters.
 /// </para>
 /// <para>
-/// <b>Coefficient order.</b> Element j − 1 of the weights and column j − 1 of the basis matrix belong to ωⱼ, so
-/// frequencies rise from the lowest. The first function has no zero inside the interval and is positive
-/// there. Every function rises from zero at the lower end. Saved coefficients depend on this order and these signs,
-/// and on the center, half-width and count. Saved values of z also need the length scale and variance of the same draw,
-/// or the weights. If the count grows, the earlier functions stay the same.
+/// To draw one curve, draw one independent standard normal value zⱼ (mean zero, variance one) per wave.
+/// Multiply each wave φⱼ by its weight wⱼ and its draw zⱼ, then add the results.
+/// Use the <b>same</b> draws at every input so the curve values are correlated. The resulting curve
+/// f(x) = Σⱼ wⱼ zⱼ φⱼ(x) has mean zero. Independence makes its covariance
+/// Σⱼ wⱼ² φⱼ(x) φⱼ(y), which approximates the squared exponential covariance of
+/// <see cref="StationaryCovariance"/> at x and y.
 /// </para>
 /// <para>
-/// <b>Error.</b> Let the inputs lie within r of the center, with r &lt; L. For length scale ℓ, the covariance differs
-/// from the exact one by at most 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
-/// A half-width of at least r + 2ℓ with a count of at least 2L / ℓ keeps this below 0.5% of the variance.
-/// A half-width of at least r + 3ℓ with a count of at least 4L / ℓ keeps it below 10⁻⁷ of the variance.
-/// These limits hold in exact arithmetic. Rounding adds an error that is usually far smaller, but it can exceed the
-/// variance if the weights are subnormal.
+/// <b>Choosing an interval and a count.</b> Let r be the distance from the center to the farthest input,
+/// including future predictions. For length scale ℓ, choose a half-width L of at least r + 2ℓ and
+/// at least 2L / ℓ waves (round up). This keeps the absolute covariance error below 0.5% of the variance
+/// in exact arithmetic. For an error below 10⁻⁷ of the variance, use L ≥ r + 3ℓ and at least 4L / ℓ waves.
+/// If ℓ is unknown, choose L for the longest plausible length scale and the count for the shortest.
 /// </para>
 /// <para>
-/// <b>Where it fails.</b> If the length scale is short for the count, the waves are too slow to follow the
-/// curve, and variance is lost. At a count of L / (2ℓ) the average variance over the interval is less than 57% of
-/// the exact one. If the length scale is long for the gap between the inputs and the ends of the interval, the
-/// curve is pulled to zero, because every function is zero at both ends. More functions do not correct that. When the
-/// length scale is unknown, choose the half-width for the longest plausible value and the count for the shortest.
+/// Every sine wave is zero at both ends of the interval, so the curve has too little variance near the
+/// ends. Widen the interval to reduce this effect. Adding waves alone cannot remove it.
+/// Too few waves leave out rapid changes.
+/// For example, with just L / (2ℓ) waves, the average variance over the interval is below 57% of the target.
 /// </para>
 /// <para>
-/// The functions and weights follow Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023), Practical Hilbert
-/// space approximate Bayesian Gaussian processes for probabilistic programming, Statistics and Computing 33:17,
-/// arXiv:2004.11408. The error bound adds two terms: the integral of the density above the last frequency, and the
-/// copies of the kernel reflected in the ends that the Poisson summation formula gives for an unlimited count.
+/// <b>Wave order.</b> For center c, half-width L and count m, wave j = 1, …, m has angular frequency
+/// ωⱼ = jπ / (2L) and height φⱼ(x) = sin(ωⱼ(x − c + L)) / √L. Its column and weight both have
+/// zero-based index j − 1. The first wave is positive inside the interval. Every wave rises from zero at the lower end.
+/// Increasing the count adds higher frequencies and leaves the earlier waves unchanged.
+/// </para>
+/// <para>
+/// To reconstruct a curve, keep the coefficients wⱼ zⱼ in this order, with their signs, and save the center,
+/// half-width and count. If you save only the draws zⱼ, also save their weights or the length scale and
+/// variance used to compute them.
+/// </para>
+/// <para>
+/// <b>Error bound.</b> For r &lt; L, the absolute covariance error in exact arithmetic is at most
+/// 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
+/// The complementary error function erfc accounts for omitted high frequencies. The sum bounds the effect
+/// of the ends, from reflected copies of the kernel in the Poisson summation formula. Rounding usually
+/// adds much less error, but it can add more than the variance when weights are so small that a
+/// <see cref="double"/> loses significant digits (subnormal values).
+/// </para>
+/// <para>
+/// The functions and weights follow Riutort-Mayol, Bürkner, Andersen, Solin and Vehtari (2023),
+/// <see href="https://arxiv.org/abs/2004.11408">Practical Hilbert space approximate Bayesian Gaussian processes
+/// for probabilistic programming</see>, Statistics and Computing 33, article 17.
 /// </para>
 /// </remarks>
+/// <example>
+/// Estimate the covariance between inputs 0 and 1 without drawing a curve. The farthest input is one
+/// unit from the center. With length scale 1, a half-width of 4 and 16 waves meet the tighter bound above.
+/// <code>
+/// using System.Numerics.Tensors;
+/// using Axiotypic.Statistics.GaussianProcesses;
+///
+/// var basis = new HilbertSpaceBasis(center: 0, halfWidth: 4, count: 16);
+/// var waves = new TensorSpan&lt;double&gt;(new double[2 * basis.Count], [2, basis.Count]);
+/// basis.Evaluate([0, 1], waves);
+/// var weights = new double[basis.Count];
+/// basis.Weights(lengthScale: 1, variance: 2, weights);
+///
+/// double covariance = 0;
+/// for (int j = 0; j &lt; basis.Count; j++)
+/// {
+///     covariance += weights[j] * weights[j] * waves[0, j] * waves[1, j];
+/// }
+/// var exact = new StationaryCovariance(lengthScale: 1, variance: 2).Evaluate(0, 1);
+/// // Both values are about 1.21306.
+/// </code>
+/// </example>
 public sealed class HilbertSpaceBasis
 {
     private const double HalfPi = Math.PI / 2;
@@ -59,7 +98,7 @@ public sealed class HilbertSpaceBasis
     /// <param name="center">The middle of the interval, in input units.</param>
     /// <param name="halfWidth">The distance from the center to each end. Make it larger than the distance to the
     /// farthest input, including inputs for later predictions.</param>
-    /// <param name="count">The number of basis functions.</param>
+    /// <param name="count">The positive number of waves to include. More waves allow faster variation.</param>
     /// <exception cref="ArgumentOutOfRangeException">The center or half-width is not finite, the half-width or count is
     /// not positive, or double precision cannot represent both ends or tell them from the center.</exception>
     public HilbertSpaceBasis(double center, double halfWidth, int count)
@@ -88,13 +127,22 @@ public sealed class HilbertSpaceBasis
     public double Center { get; }
     /// <summary>Gets the distance from the center to each end of the interval.</summary>
     public double HalfWidth { get; }
-    /// <summary>Gets the number of basis functions.</summary>
+    /// <summary>Gets the number of waves, also the number of weights and columns in the basis matrix.</summary>
     public int Count { get; }
 
-    /// <summary>Evaluates the spectral density of the one-dimensional squared exponential kernel.</summary>
+    /// <summary>Evaluates the spectral density of the squared exponential kernel for a single real input.</summary>
+    /// <param name="angularFrequency">A finite frequency ω in radians per input unit.
+    /// One complete cycle per unit corresponds to 2π.</param>
+    /// <param name="lengthScale">The finite, positive distance scale ℓ of the kernel.</param>
+    /// <param name="variance">The finite, positive variance of the process at any input.</param>
+    /// <returns>The density S(ω) = variance × √(2π) × ℓ × exp(−½(ℓω)²).
+    /// Opposite frequencies give the same density. Very small densities can round to zero.</returns>
     /// <remarks>
-    /// The density is S(ω) = variance × √(2π) × ℓ × exp(−½(ℓω)²), where ω is in radians per input unit and
-    /// k(d) = (1/2π) ∫ S(ω) cos(ωd) dω over all real ω.
+    /// The density describes how the process distributes its variance across frequencies.
+    /// A longer length scale concentrates it near zero, favoring slowly varying waves.
+    /// At a basis frequency, S(ω) is the variance of the wave's coefficient.
+    /// With this convention the covariance at distance d is
+    /// k(d) = (1 / (2π)) ∫ S(ω) cos(ωd) dω over all real ω. At d = 0 the integral divided by 2π gives the variance.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The frequency is not finite, or the length scale or variance is not
     /// finite and positive.</exception>
@@ -115,12 +163,15 @@ public sealed class HilbertSpaceBasis
         return double.IsFinite(density) ? density : CheckResult(ExactDensity(angularFrequency, lengthScale, variance));
     }
 
-    /// <summary>Writes the basis matrix, with one row per input and one column per basis function.</summary>
-    /// <remarks>The destination can have any layout with separate storage for every element, such as a transposed view.
-    /// Nothing is written if an argument is refused.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval. The ends,
-    /// rounded to double precision, are inside it.</exception>
-    /// <exception cref="ArgumentException">The destination has another shape, repeats an element or overlaps the inputs.</exception>
+    /// <summary>Writes the heights of the sine waves at the supplied inputs, before applying weights.</summary>
+    /// <param name="inputs">Positions inside the interval, including the endpoints rounded to double precision.</param>
+    /// <param name="destination">A matrix with one row per input and <see cref="Count"/> columns.
+    /// Entry [i, j] is the height of wave j + 1 at <c>inputs[i]</c>, starting with the lowest frequency.</param>
+    /// <remarks>Any layout with separate storage for every entry is valid, including a transposed view.
+    /// The matrix must share no elements with the inputs. All arguments are checked before writing.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite or lies outside the interval.</exception>
+    /// <exception cref="ArgumentException">The destination has the wrong shape, repeats an element or
+    /// overlaps the inputs.</exception>
     public void Evaluate(ReadOnlySpan<double> inputs, TensorSpan<double> destination)
     {
         MatrixOutput.Validate(destination, inputs.Length, Count);
@@ -173,8 +224,13 @@ public sealed class HilbertSpaceBasis
         }
     }
 
-    /// <summary>Writes the weight of each basis function, which is the standard deviation of its coefficient.</summary>
-    /// <remarks>The weight is wⱼ = √S(ωⱼ), the square root of <see cref="SpectralDensity"/>.</remarks>
+    /// <summary>Writes the standard deviation of each wave's random coefficient.</summary>
+    /// <param name="lengthScale">The finite, positive distance scale of the squared exponential kernel.</param>
+    /// <param name="variance">The finite, positive variance of the process to approximate.</param>
+    /// <param name="weights">Exactly <see cref="Count"/> elements, in the column order of <see cref="Evaluate"/>.</param>
+    /// <remarks>The weight wⱼ is the square root of <see cref="SpectralDensity"/> at frequency ωⱼ.
+    /// Multiply a standard normal draw by wⱼ to get a coefficient with variance wⱼ².
+    /// The method computes the weight directly, so it can remain representable even when its square cannot.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive.</exception>
     /// <exception cref="ArgumentException">The destination does not have one element per basis function.</exception>
     public void Weights(double lengthScale, double variance, Span<double> weights)
@@ -190,12 +246,21 @@ public sealed class HilbertSpaceBasis
         }
     }
 
-    /// <summary>Writes the weights and their partial derivatives with respect to the length scale and the variance.</summary>
-    /// <remarks>The derivatives are those of the weight √S(ωⱼ), not of its logarithm or of the density.</remarks>
+    /// <summary>Writes the weights and how fast each changes with length scale and variance.</summary>
+    /// <param name="lengthScale">The finite, positive distance scale ℓ of the squared exponential kernel.</param>
+    /// <param name="variance">The finite, positive variance v of the process to approximate.</param>
+    /// <param name="weights">The standard deviations wⱼ of the random coefficients.</param>
+    /// <param name="lengthScaleDerivatives">The partial derivatives wⱼ (1 − (ℓωⱼ)²) / (2ℓ) with v fixed.</param>
+    /// <param name="varianceDerivatives">The partial derivatives wⱼ / (2v) with ℓ fixed.</param>
+    /// <remarks>
+    /// Supply three nonoverlapping spans of exactly <see cref="Count"/> elements, in the column order of
+    /// <see cref="Evaluate"/>. Each derivative measures the change in the weight itself per unit change in
+    /// the parameter. For example, for a small increase Δv, the weight changes by about Δv × wⱼ / (2v).
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive.</exception>
-    /// <exception cref="ArgumentException">A destination does not have one element per basis function, or two overlap.</exception>
-    /// <exception cref="OverflowException">A derivative exceeds the range of double precision, or is within a few
-    /// roundings of its end. The contents of the destinations are then unspecified.</exception>
+    /// <exception cref="ArgumentException">A destination has the wrong length or two destinations overlap.</exception>
+    /// <exception cref="OverflowException">A derivative exceeds the range of double precision or rounds
+    /// out of range during the calculation. The contents of the destinations are then unspecified.</exception>
     public void Weights(double lengthScale, double variance, Span<double> weights,
         Span<double> lengthScaleDerivatives, Span<double> varianceDerivatives)
     {
