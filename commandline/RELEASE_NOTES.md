@@ -2,6 +2,11 @@
 
 ## Next release
 
+### Confirmation before an action
+
+`Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
+The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains when the command can proceed without it.
+
 ### Suggestions after a typing error
 
 When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard
