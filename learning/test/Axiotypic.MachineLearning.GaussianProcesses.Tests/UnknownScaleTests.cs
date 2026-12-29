@@ -476,6 +476,23 @@ public sealed class UnknownScaleTests
         }
     }
 
+    [Theory]
+    [InlineData(512, 0.5)]
+    [InlineData(-536, 16)]
+    public void ExtremeResponseUnitsPreserveTheIntegratedDensity(int power, double degrees)
+    {
+        // Multiplying a single response by 2^power divides its density by that factor. Dividing the
+        // quadratic by the prior degrees first would overflow or round to zero.
+        var x = Rows(1, 1);
+        var kernel = Kernels.Constant(1);
+        var plain = GaussianProcessRegressors.UnknownScale([kernel], [1], 0, new VarianceScalePrior(degrees, 0.5))
+            .Fit(x, [1], cancellationToken: Token);
+        var scaled = GaussianProcessRegressors.UnknownScale([kernel], [1], 0,
+            new VarianceScalePrior(degrees, Math.ScaleB(0.5, 2 * power)))
+            .Fit(x, [Math.ScaleB(1, power)], cancellationToken: Token);
+        Assert.Equal(plain.LogMarginalLikelihood - power * Math.Log(2), scaled.LogMarginalLikelihood, 1e-12);
+    }
+
     [Fact]
     public void ThePriorMattersLessWithMoreDataAndMoreWithMoreDegreesOfFreedom()
     {
