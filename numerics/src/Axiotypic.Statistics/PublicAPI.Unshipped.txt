@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.Statistics.GroupStatistics
+static Axiotypic.Statistics.GroupStatistics.Median(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Median<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!

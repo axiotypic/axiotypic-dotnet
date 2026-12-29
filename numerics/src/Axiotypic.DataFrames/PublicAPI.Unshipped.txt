@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.DataFrames.ColumnRef<T>.Summarize<TResult>(string! name, System.Func<System.ReadOnlySpan<T>, TResult>! calculate, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.CountDistinct<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!

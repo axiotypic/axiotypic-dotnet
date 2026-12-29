@@ -37,6 +37,24 @@ public sealed class ColumnRef<T> : ColumnRef where T : IEquatable<T>
         return new(index => RowSelection.Where(index.Values(this), predicate, unknown));
     }
 
+    /// <summary>Builds a named summary from the present values of each group, in input order.</summary>
+    /// <remarks>The function receives a nonempty span valid only during the call. Its result has no inherited
+    /// categories or labels. A missing input skips the call and gives a missing result unless you specify
+    /// <see cref="Missing.Omit"/>. A group with no present values always skips the call. If the result type
+    /// cannot hold a required missing value, evaluation throws <see cref="InvalidOperationException"/>.
+    /// An exception from the function stops evaluation and propagates to the caller.</remarks>
+    /// <exception cref="ArgumentException">The name is blank or the result type is unsupported.</exception>
+    /// <exception cref="ArgumentNullException">The name or function is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
+    public GroupSummary Summarize<TResult>(string name, Func<ReadOnlySpan<T>, TResult> calculate,
+        Missing missing = Missing.Propagate) where TResult : IEquatable<TResult>
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(calculate);
+        Series.ThrowIfNotSupported<TResult>();
+        return FrameColumnExtensions.Reduce(this, name, missing, static value => value, calculate, numeric: false);
+    }
+
     /// <summary>Calculates a replacement with the same name and type. The new values have no categories or labels.</summary>
     public ColumnExpression Map(Func<T, T> transform) => Map(Name, transform);
 

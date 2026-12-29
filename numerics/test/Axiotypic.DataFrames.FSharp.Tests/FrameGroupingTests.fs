@@ -6,6 +6,7 @@ module Axiotypic.DataFrames.FSharp.Tests.FrameGroupingTests
 open System
 open Axiotypic
 open Axiotypic.DataFrames
+open Axiotypic.Numerics
 open Axiotypic.Statistics
 open Axiotypic.DataFrames.FSharp
 open Xunit
@@ -102,3 +103,62 @@ let ``decimal means propagate missing fees by default and never replace them wit
     let known = result.Column<NaValue<decimal>>("known")
     Assert.False(all[0].HasValue)
     Assert.Equal(12.50M, known[0].Value)
+
+[<Fact>]
+let ``a custom sum receives the same present durations as the built in sum`` () =
+    let data = attendance [| 1.; nan; nan; 2.; nan |]
+    let result =
+        data
+        |> Frame.withColumn (site.Trim())
+        |> Frame.groupByColumns [ site ]
+        |> Frame.summarize
+            [
+                hours.Sum(Missing.Omit)
+                hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), Missing.Omit)
+                hours.Summarize("first", fun values -> values[0])
+            ]
+    Assert.Equal<float>([| 3.; nan |], result.Column<float>("hours_sum"))
+    Assert.Equal<float>(result.Column<float>("hours_sum"), result.Column<float>("total"))
+    Assert.All(result.Column<float>("first"), fun x -> Assert.True(Double.IsNaN(x)))
+
+[<Fact>]
+let ``each site keeps its scores and its recorded fees`` () =
+    let score = Col.Named<float>("score")
+    let fee = Col.Named<NaValue<decimal>>("fee")
+    let amount (value: decimal) = NaValue<decimal>.op_Implicit value
+    let visits =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+            ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], "score"),
+            ReadOnlySeries.Create([| amount 0M; amount 12.50M; NaValue<decimal>.Na; amount 7.50M; amount 0M |], "fee")
+        )
+    let result =
+        visits
+        |> Frame.withColumn (site.Trim())
+        |> Frame.groupByColumns [ site ]
+        |> Frame.summarize
+            [
+                score.Sum()
+                score.Min()
+                score.Max()
+                score.Variance()
+                score.StandardDeviation()
+                score.Median()
+                score.Quantile(0.25)
+                fee.Sum(Missing.Omit)
+                fee.CountDistinct(Missing.Omit)
+                fee.Quantile(0.5, QuantileMethod.Linear, Missing.Omit)
+            ]
+    Assert.Equal<float>([| 18.; 14. |], result.Column<float>("score_sum"))
+    Assert.Equal<float>([| 5.; 6. |], result.Column<float>("score_min"))
+    Assert.Equal<float>([| 7.; 8. |], result.Column<float>("score_max"))
+    Assert.Equal<float>([| 1.; 2. |], result.Column<float>("score_variance"))
+    Assert.Equal<float>([| 1.; sqrt 2. |], result.Column<float>("score_standard_deviation"))
+    Assert.Equal<float>([| 6.; 7. |], result.Column<float>("score_median"))
+    Assert.Equal<float>([| 5.5; 6.5 |], result.Column<float>("score_quantile"))
+    Assert.Equal<NaValue<decimal>>([| amount 7.50M; amount 12.50M |], result.Column<NaValue<decimal>>("fee_sum"))
+    Assert.Equal<float>([| 0.; 12.5 |], result.Column<float>("fee_quantile"))
+    Assert.Equal<NaInt<int>>(
+        [| NaInt<int>.FromValue 2; NaInt<int>.FromValue 1 |],
+        result.Column<NaInt<int>>("fee_distinct")
+    )

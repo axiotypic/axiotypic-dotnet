@@ -46,45 +46,81 @@ public static partial class FrameColumnExtensions
     public static GroupSummary Mean<T>(this ColumnRef<T> column, Missing missing)
         where T : struct, INumberBase<T>
     {
-        RequireNumeric(column, nameof(column));
+        ArgumentNullException.ThrowIfNull(column);
         if (typeof(T) == typeof(decimal))
         {
-            return DecimalMean<decimal>((ColumnRef<decimal>)(object)column, missing, static x => x);
+            return NumericSummary(column, "_mean", missing,
+                static values => (NaValue<decimal>)Reduction.Mean<T, decimal>(values));
         }
 
-        return Reduce(column, missing, static x => x, double.NaN, static values => Reduction.Mean<T, double>(values));
+        return NumericSummary(column, "_mean", missing, static values => Reduction.Mean<T, double>(values));
     }
 
     /// <summary>Computes a checked decimal mean, returning NA for an all-missing group or a propagated missing value.</summary>
     public static GroupSummary Mean(this ColumnRef<NaValue<decimal>> column, Missing missing) =>
-        DecimalMean(column, missing, static x => x.Value);
+        NumericSummary(column, "_mean", missing,
+            static values => (NaValue<decimal>)Reduction.Mean<decimal, decimal>(values));
 
-    private static GroupSummary DecimalMean<T>(ColumnRef<T> column, Missing missing, Func<T, decimal> unwrap)
-        where T : IEquatable<T> =>
-        Reduce(column, missing, unwrap, NaValue<decimal>.Na, static values => Reduction.Mean<decimal, decimal>(values));
-
-    private static GroupSummary Reduce<T, TValue, TResult>(ColumnRef<T> column, Missing missing,
-        Func<T, TValue> unwrap, TResult absent, Func<ReadOnlySpan<TValue>, TResult> mean)
-        where T : IEquatable<T> where TResult : IEquatable<TResult>
+    /// <summary>Sums each group in input order. A missing value propagates by default. An all-missing group stays missing.</summary>
+    /// <remarks>Integers use checked <c>NaInt&lt;long&gt;</c> arithmetic, decimals use <c>NaValue&lt;decimal&gt;</c>
+    /// and floating-point numbers use <see cref="double"/>. Category codes are rejected.</remarks>
+    /// <exception cref="ArgumentException">The column is not numeric.</exception>
+    /// <exception cref="OverflowException">An input or running total exceeds the integer or decimal range,
+    /// or equals the reserved integer NA value, <see cref="long.MaxValue"/>.</exception>
+    public static GroupSummary Sum<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+        where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(column);
-        if (!Enum.IsDefined(missing))
+        if (typeof(T) == typeof(decimal))
         {
-            throw new ArgumentOutOfRangeException(nameof(missing));
+            return NumericSummary(column, "_sum", missing,
+                static values => (NaValue<decimal>)Reduction.SumChecked<T, decimal>(values));
         }
 
-        return new(column.Name + "_mean", (groups, name) =>
+        return NumericsNumberHelper.IsIntegerType<T>()
+            ? NumericSummary(column, "_sum", missing, static values => Reduction.SumChecked<T, NaInt<long>>(values))
+            : NumericSummary(column, "_sum", missing, static values => Reduction.SumChecked<T, double>(values));
+    }
+
+    /// <summary>Sums decimals in input order. Returns NA for an all-missing group
+    /// or a propagated missing value.</summary>
+    /// <exception cref="OverflowException">A running total exceeds the decimal range.</exception>
+    public static GroupSummary Sum(this ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+        NumericSummary(column, "_sum", missing,
+            static values => (NaValue<decimal>)Reduction.SumChecked<decimal, decimal>(values));
+
+    internal static GroupSummary NumericSummary<T, TResult>(ColumnRef<T> column, string suffix, Missing missing,
+        Func<ReadOnlySpan<T>, TResult> calculate) where T : struct, INumberBase<T> where TResult : IEquatable<TResult>
+    {
+        RequireNumeric(column, nameof(column));
+        return Reduce(column, column.Name + suffix, missing, static value => value, calculate, numeric: true);
+    }
+
+    internal static GroupSummary NumericSummary<TResult>(ColumnRef<NaValue<decimal>> column, string suffix, Missing missing,
+        Func<ReadOnlySpan<decimal>, TResult> calculate) where TResult : IEquatable<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        return Reduce(column, column.Name + suffix, missing, static value => value.Value, calculate, numeric: true);
+    }
+
+    internal static GroupSummary Reduce<T, TValue, TResult>(ColumnRef<T> column, string outputName, Missing missing,
+        Func<T, TValue> unwrap, Func<ReadOnlySpan<TValue>, TResult> calculate, bool numeric)
+        where T : IEquatable<T> where TResult : IEquatable<TResult>
+    {
+        ValidateMissing(missing);
+        return new(outputName, (groups, name) =>
         {
             var series = groups.Source.Typed(column);
-            if (FrameSeries<T>.Categories(series, "frame") is { IsEmpty: false })
+            if (numeric && FrameSeries<T>.Categories(series, "frame") is { IsEmpty: false })
             {
                 throw new InvalidOperationException(
-                    $"Column '{MessageText.Describe(column.Name)}' is categorical. A mean requires numeric measurements.");
+                    $"Column '{MessageText.Describe(column.Name)}' is categorical. This summary requires numeric measurements.");
             }
 
             var values = FrameSeries<T>.Values(series, "frame");
             var result = new TResult[groups.Count];
-            // Reuse one buffer so the library's mean sees the same values in the same order as a selected series.
+            var absent = Series.Missing<TResult>();
+            // Reuse one buffer and preserve input order, including for sums that depend on rounding.
             var buffer = new TValue[groups.MaxSize];
             for (int i = 0; i < result.Length; i++)
             {
@@ -103,10 +139,24 @@ public static partial class FrameColumnExtensions
                     }
                 }
 
-                result[i] = count == 0 ? absent : mean(buffer.AsSpan(0, count));
+                if (count == 0 && !CategorySet.IsMissing(absent))
+                {
+                    throw new InvalidOperationException(
+                        $"Summary '{MessageText.Describe(name)}' needs a type that can store a missing result.");
+                }
+
+                result[i] = count == 0 ? absent : calculate(buffer.AsSpan(0, count));
             }
 
             return new ReadOnlySeries<TResult>(result, name);
         });
+    }
+
+    private static void ValidateMissing(Missing missing)
+    {
+        if (!Enum.IsDefined(missing))
+        {
+            throw new ArgumentOutOfRangeException(nameof(missing));
+        }
     }
 }

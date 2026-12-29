@@ -74,6 +74,9 @@ public partial class Series
     internal static FrameSeries OperationsFor(IReadOnlySeries series) =>
         s_elementTypes[GetDataType(series.ItemType)].Operations;
 
+    internal static T Missing<T>() where T : IEquatable<T> =>
+        ((FrameSeries<T>)s_elementTypes[GetDataType<T>()].Operations).Missing;
+
     /// <summary>Gets the label of every data type.</summary>
     internal static ImmutableArray<string> DataTypeLabels => s_dataTypeByLabel.Keys;
 

@@ -61,6 +61,14 @@
   // Regression.
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
+    "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "GroupSummaries.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.FSharp",
+      "Axiotypic.Statistics",
+      "FSharp.Core"
+    ],
     "GaussianProcesses.Tests": ["Axiotypic.Statistics.GaussianProcesses"],
     "GaussianProcesses.FSharp.Tests": ["Axiotypic.Statistics.GaussianProcesses", "FSharp.Core"],
     "Modeling.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.Modeling"],
@@ -92,6 +100,8 @@
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
+    "GroupSummaries.Tests",
+    "GroupSummaries.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests",
     "Modeling.Tests",

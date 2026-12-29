@@ -13,6 +13,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
+| GroupSummaries.Tests | Check sums, minima, maxima, distinct counts and a custom sum in C# with DataFrames alone. |
+| GroupSummaries.FSharp.Tests | Add Statistics to the F# pipeline and check sample variance, standard deviation, median, quantile and a custom sum. |
 | GaussianProcesses.Tests | Each kernel matches known values in C# |
 | GaussianProcesses.FSharp.Tests | The same kernels and expected values in F# |
 | Modeling.Tests | Bind named columns, then compare the builder and formulas for the same columns, matrix, counts and predictions in C#. Print the frame. |

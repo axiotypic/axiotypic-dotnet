@@ -131,6 +131,59 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
 
+## Summaries by group
+
+How much do scores vary within each site? Trim the site names and keep the same groups for every calculation.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var site = Col.Named<string>("site");
+var score = Col.Named<double>("score");
+var visits = DataFrame.Create(
+    Series.Create([" A ", " B ", "B", "A", "A"], "site"),
+    Series.Create([5d, 8, 6, 7, 6], "score"));
+var groups = visits.WithColumn(site.Trim()).GroupByColumns(site);
+var report = groups.Summarize(score.Variance(), score.StandardDeviation(),
+    score.Median(), score.Quantile(0.25).As("lower_quartile"));
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let site = Col.Named<string>("site")
+let score = Col.Named<float>("score")
+let visits =
+    DataFrame.Create(
+        Series.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        Series.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
+    )
+let groups = visits.WithColumn(site.Trim()).GroupByColumns(site)
+let report =
+    groups.Summarize(
+        score.Variance(), score.StandardDeviation(),
+        score.Median(), score.Quantile(0.25).As("lower_quartile"))
+```
+
+| site | score_variance | score_standard_deviation | score_median | lower_quartile |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1 | 1 | 6 | 5.5 |
+| B | 2 | √2 | 7 | 6.5 |
+
+The sample variance divides the sum of squared distances from the mean by one less than the number of scores.
+The standard deviation is its square root. Both give NaN for fewer than two scores. At B the middle two scores
+are 6 and 8. The median is halfway between them, and the lower quartile is a quarter of the way from 6 to 8.
+To choose a different quantile rule, pass it after the probability, as in
+`score.Quantile(0.25, QuantileMethod.InvertedCdf)`. Use `As` for distinct names when requesting several quantiles.
+
+All four methods return `double` columns and reject category codes. By default, one missing score makes the
+group's result NaN. Use `score.Variance(Missing.Omit)` or `score.Quantile(0.25, missing: Missing.Omit)` in C#
+and `score.Quantile(0.25, missing = Missing.Omit)` in F# to use recorded scores. A group with no recorded scores
+keeps its row and gets NaN. The [DataFrames guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+shows how to add a calculation of your own.
+
 ## Mode and variance
 
 Mode requires at least one value. A missing value makes the mode missing too. For example, the mode of 1, 2, 2 and
