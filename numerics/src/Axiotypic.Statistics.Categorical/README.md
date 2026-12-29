@@ -81,9 +81,9 @@ sampling experiment unchanged. A profile with no active cell gives undefined pro
 - `Record` holds the solver status, iteration count and controls. The largest scaled margin error divides each
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
-- A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection`
-  retains its original failure case. Separation gives no boundary estimate. Cancellation throws
-  `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+- A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection` retains
+  its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
+  Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
 
 ## Covariance under the sampling plan
 
@@ -335,6 +335,79 @@ for candidate in candidates do
 - The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
   choice.
 
+## Find forced zeros
+
+A fitted table has the same margin totals as the data, for every term of the model. Sometimes every table with those
+totals, and no negative numbers, has a zero in the same cell. This guide calls that cell a forced zero. Its fitted
+count is zero, the log of zero is minus infinity, and so the parameters have no finite estimate. `LogLinear.Fit`
+returns `Separated` for such a table. `SupportAnalysis.Find` shows which cells are the cause, and proves it.
+
+The next table has a count of zero in two opposite corners, cells 0 and 7. Continue with the axes from the first
+example.
+
+```csharp
+var sparse = CountTable.Create([a, b, c], [0, 9, 14, 6, 11, 8, 5, 0]);
+var pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c));
+var support = SupportAnalysis.Find(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal));
+if (support is SupportResult.Found found)
+{
+    Console.WriteLine(string.Join(", ", found.ForcedZeros.ToArray())); // 0, 7
+    foreach (var item in found.Exclusion)
+        Console.WriteLine($"{item.Weight} × {item.Total}"); // 1 × 5, then -1 × 16, then 1 × 11
+}
+else if (support is SupportResult.Indeterminate stopped)
+{
+    Console.WriteLine(stopped.Error);
+}
+```
+
+```fsharp
+let sparse = CountTable.Create([| a; b; c |], [| 0L; 9L; 14L; 6L; 11L; 8L; 5L; 0L |])
+let pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c))
+
+match SupportAnalysis.Find(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) with
+| :? SupportResult.Found as found ->
+    printfn "%A" (found.ForcedZeros.ToArray()) // [|0; 7|]
+
+    for item in found.Exclusion do
+        printfn $"{item.Weight} × {item.Total}" // 1 × 5, then -1 × 16, then 1 × 11
+| :? SupportResult.Indeterminate as stopped -> printfn $"{stopped.Error}"
+| _ -> failwith "Unexpected support result"
+```
+
+Every total of two factors is positive here, so a search for empty margins finds nothing. The proof is a weighted sum
+of three totals:
+
+| Weight | Total | Cells that it counts |
+| --- | --- | --- |
+| 1 | 5 with rollover and ejection | 6 and 7 |
+| −1 | 16 with rollover and another outcome | 4 and 6 |
+| 1 | 11 without ejection and with another outcome | 0 and 4 |
+
+Cells 4 and 6 cancel, so the sum is the fitted count of cell 0 plus that of cell 7. The totals give 5 − 16 + 11 = 0.
+Two numbers that are not negative and add up to zero are both zero.
+
+- An observed zero is not always a forced zero. With one observation in cell 7, no zero is forced, and the fitted count
+  of cell 0 is positive.
+- `Cells` has one finding for each cell of the full table. An impossible cell, or one whose profile is empty, is
+  `Inactive` and never a forced zero.
+- `Witness` is a table that proves which cells can be positive. Divided by `WitnessScale`, it has the same margin totals
+  as the data. It is not an estimate.
+- The search uses whole numbers and no tolerance. Separate code checks each proof before you see it. `MarginWeight`
+  also gives the axes and position of each total, so you can check a proof yourself.
+- An offset multiplies each fitted count by a positive number, so it does not change the result.
+- Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
+  change, and the usual large-sample results need not hold.
+
+If you have only the margins, such as those in a published report, use `FindFromMargins`. Pass one table for each term
+of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
+`Contradiction` has the weights that prove it. The search allows fractions, so it can find a table for margins that no
+table of counts has. Finding one does not show that the margins came from real counts.
+
+`Indeterminate` means that the search did not finish or that a proof failed its check. It is not evidence for or against
+a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
+the defaults are 256 possible cells, 128 independent equations and 100,000 pivots. A pivot is one step of the search.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
@@ -350,3 +423,7 @@ array bounds or the solver's per-cell Int32 constraint. Fixed totals and observe
 For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
+
+`SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
+total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
+Int64, the search starts again with `BigInteger`, which needs more memory and time.
