@@ -162,8 +162,10 @@ the model misses. The numbers can differ in the last digits on another processor
   the sine of a parameter, and `Functions` has no sine. The simulation would change too, because the decision time then
   depends on the boundary.
 - **Parameters that vary from trial to trial.** The model gives every trial the same drift, start and delay.
-- **Bayes factors.** `EstimateEvidence` does not accept a custom distribution. You can compare models with
-  `model.LogLikelihood(fit, "trials").Loo()`.
+- **Bayes factors.** `EstimateEvidence` does not accept a custom distribution.
+- **Leave-one-out comparisons.** The fastest trial sets the upper limit on the delay. Leaving it out can allow
+  delays that no draw from the full fit can represent. Reweighting those draws with `Loo()` misses that part of
+  the distribution. Choose a delay prior independently of the held-out trial and refit for each omission.
 
 This is a sample to copy, not a package. If we correct it later, your copy does not change.
 

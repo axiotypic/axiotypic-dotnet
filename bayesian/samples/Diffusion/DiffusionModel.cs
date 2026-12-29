@@ -67,8 +67,8 @@ internal static class DiffusionModel
             return (0.5 * v * ((choice * a) - (v * decision))) - (2 * Log(a)) + logPassage(decision / (a * a));
         }, Draw);
 
-    // The next two return the same value for every ratio u. They give the log density of the time to one boundary, without
-    // drift and with the boundaries one unit apart. For u up to 0.5 the first term left out here is below 1e-16 of the sum.
+    // The two series approximate the same log density over different ranges of u. They assume zero drift and
+    // boundaries one unit apart. For u up to 0.5 the first term left out here is below 1e-16 of the sum.
     private static Expr LogShort(Expr u, int terms = 6) =>
         (-0.5 * Math.Log(8 * Math.PI)) - (1.5 * Log(u)) - (0.125 / u) + LogSeries(1 / u, terms);
 

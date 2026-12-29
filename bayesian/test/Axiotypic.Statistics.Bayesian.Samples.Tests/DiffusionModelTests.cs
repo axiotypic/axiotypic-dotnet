@@ -119,7 +119,7 @@ public sealed class DiffusionModelTests
         var summary = fit["boundary"].Summary(0, 0.9, cancel);
         Assert.InRange(summary.RankNormalizedRHat, 0.99, 1.01);
 
-        // Each chain has at least 100 effective draws, a quarter of the total that the check requires.
+        // Set the tolerance assuming 100 effective draws per chain, a quarter of the required total.
         Assert.All(fit["boundary"].ByChain(), chain =>
             Assert.Equal(summary.Mean, chain.Average(), 5 * summary.StandardDeviation / Math.Sqrt(100)));
         Assert.Equal(boundary, summary.Mean, 5 * summary.StandardDeviation);
