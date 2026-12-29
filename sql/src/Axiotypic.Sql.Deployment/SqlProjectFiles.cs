@@ -80,7 +80,7 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
         var step = _wrapper.Generate(id, side, body, comment);
         try
         {
-            return OnceOnlySteps.EarlyReturn(step, "the step's file") is { } problem
+            return OnceOnlySteps.Analyze(step, "the step's file").EarlyReturn is { } problem
                 ? throw new ArgumentException($"The body is not fit for a step: {problem}", nameof(body))
                 : step;
         }

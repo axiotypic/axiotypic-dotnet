@@ -15,6 +15,8 @@ internal sealed record DacpacColumn(string Name, bool Nullable, bool Identity, b
 internal sealed class Dacpac
 {
     private readonly XDocument _model;
+    private readonly Lazy<StepDeclarations> _preSteps;
+    private readonly Lazy<StepDeclarations> _postSteps;
 
     private Dacpac(string path, string sha256, string? version, XDocument model, string preDeployment, string postDeployment, string? refactorLog)
     {
@@ -25,6 +27,9 @@ internal sealed class Dacpac
         PreDeployment = preDeployment;
         PostDeployment = postDeployment;
         RefactorLog = refactorLog;
+        // The report, publish and journal checks share the declarations, never the parser's syntax trees.
+        _preSteps = new(() => OnceOnlySteps.Analyze(PreDeployment, $"{FileName}'s predeploy.sql"));
+        _postSteps = new(() => OnceOnlySteps.Analyze(PostDeployment, $"{FileName}'s postdeploy.sql"));
     }
 
     public string Path { get; }
@@ -39,6 +44,10 @@ internal sealed class Dacpac
     public string PreDeployment { get; }
 
     public string PostDeployment { get; }
+
+    public StepDeclarations PreSteps => _preSteps.Value;
+
+    public StepDeclarations PostSteps => _postSteps.Value;
 
     /// <summary>The refactor log the build put in the DACPAC, or <see langword="null"/>.</summary>
     public string? RefactorLog { get; }
