@@ -1,0 +1,190 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.MachineLearning.GaussianProcesses;
+
+/// <summary>
+/// A fitted Gaussian process that averages over its unknown variance and over a list of kernels. Every prediction is a
+/// mixture of Student t distributions, one per kernel, weighted by the probability of the kernel given the data.
+/// </summary>
+/// <remarks>
+/// The model holds one exact fit per kernel, and each keeps a copy of the training data. It cannot be saved yet. Several
+/// threads can predict at once.
+/// </remarks>
+public sealed class UnknownScaleGaussianProcessModel : RegressionModel
+{
+    // Each model describes the process at a common variance of one.
+    private readonly ExactGaussianProcessModel[] _models;
+    private readonly KernelCandidate[] _candidates;
+
+    internal UnknownScaleGaussianProcessModel(ExactGaussianProcessModel[] models, KernelCandidate[] candidates,
+        UnknownScaleGaussianProcessRegressor estimator, int observationCount, double logMarginalLikelihood)
+        : base(models[0].FeatureCount)
+    {
+        _models = models;
+        _candidates = candidates;
+        ScalePrior = estimator.Scale;
+        RelativeNoiseVariance = estimator.RelativeNoiseVariance;
+        Trend = estimator.Trend;
+        DegreesOfFreedom = estimator.Scale.DegreesOfFreedom + observationCount;
+        LogMarginalLikelihood = logMarginalLikelihood;
+    }
+
+    /// <summary>Each kernel with its probability before and after the training data, in the order supplied.</summary>
+    public IReadOnlyList<KernelCandidate> Candidates => _candidates.AsReadOnly();
+
+    /// <summary>Degrees of freedom of every predictive distribution, the prior's plus the number of training rows.</summary>
+    public double DegreesOfFreedom { get; }
+
+    /// <summary>Prior for the common variance scale.</summary>
+    public VarianceScalePrior ScalePrior { get; }
+
+    /// <summary>Variance of independent noise in each observation, in units of the common variance scale.</summary>
+    public double RelativeNoiseVariance { get; }
+
+    /// <summary>Prior for a linear trend, or null for a prior mean of zero.</summary>
+    public LinearTrend? Trend { get; }
+
+    /// <summary>Natural log probability density of the training responses, averaged over the variance scale and the
+    /// kernels.</summary>
+    public double LogMarginalLikelihood { get; }
+
+    /// <summary>Returns the distribution of the latent function at each query row.</summary>
+    /// <param name="features">One query per row.</param>
+    /// <param name="cancellationToken">Stops the calculation.</param>
+    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public StudentTMarginals PredictLatent(Tensor<double> features, CancellationToken cancellationToken = default) =>
+        PredictMarginals(features, noisy: false, cancellationToken);
+
+    /// <summary>Returns the distribution of a new noisy observation at each query row.</summary>
+    /// <inheritdoc cref="PredictLatent"/>
+    public StudentTMarginals PredictObservations(Tensor<double> features, CancellationToken cancellationToken = default) =>
+        PredictMarginals(features, noisy: true, cancellationToken);
+
+    /// <summary>Returns the joint distribution of the latent function at all query rows.</summary>
+    /// <inheritdoc cref="PredictLatent"/>
+    public JointStudentTPrediction PredictJointLatent(Tensor<double> features,
+        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: false, cancellationToken);
+
+    /// <summary>Returns the joint distribution of one new noisy observation at every query row.</summary>
+    /// <remarks>The noise is independent between rows, even at equal inputs. It still shares the unknown variance scale, so
+    /// noise added to latent draws afterwards would lose that link.</remarks>
+    /// <inheritdoc cref="PredictLatent"/>
+    public JointStudentTPrediction PredictJointObservations(Tensor<double> features,
+        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: true, cancellationToken);
+
+    /// <inheritdoc/>
+    protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+    {
+        if (_models.Length == 1)
+        {
+            _models[0].PredictInto(features, destination);
+            return;
+        }
+
+        var means = new double[_models.Length][];
+        for (var i = 0; i < means.Length; i++)
+        {
+            means[i] = new double[destination.Length];
+            _models[i].PredictInto(features, means[i]);
+        }
+
+        for (var q = 0; q < destination.Length; q++)
+        {
+            destination[q] = Average(_candidates, means, q);
+        }
+    }
+
+    private StudentTMarginals PredictMarginals(Tensor<double> features, bool noisy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        var means = new double[_models.Length][];
+        var variances = new double[_models.Length][];
+        var clamped = 0;
+        for (var i = 0; i < _models.Length; i++)
+        {
+            var result = noisy ? _models[i].PredictObservations(features, cancellationToken)
+                : _models[i].PredictLatent(features, cancellationToken);
+            means[i] = result.Mean.ToArray();
+            variances[i] = result.Variance.ToArray();
+            clamped += result.ClampedVarianceCount;
+        }
+
+        return new StudentTMarginals(DegreesOfFreedom, _candidates, means, variances, clamped);
+    }
+
+    private JointStudentTPrediction PredictJoint(Tensor<double> features, bool noisy,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        var means = new double[_models.Length][];
+        var covariances = new double[_models.Length][];
+        var clamped = 0;
+        for (var i = 0; i < _models.Length; i++)
+        {
+            var result = _models[i].PredictJointLatent(features, cancellationToken);
+            means[i] = result.Mean.ToArray();
+            var covariance = new double[checked(means[i].Length * means[i].Length)];
+            result.Covariance.FlattenTo(covariance);
+            if (noisy)
+            {
+                for (var q = 0; q < means[i].Length; q++)
+                {
+                    covariance[q * (means[i].Length + 1)] += RelativeNoiseVariance;
+                }
+            }
+
+            covariances[i] = covariance;
+            clamped += result.ClampedVarianceCount;
+        }
+
+        return new JointStudentTPrediction(DegreesOfFreedom, _candidates, means, covariances, clamped);
+    }
+
+    // The mean over the kernels, rounded once. It does not depend on the order of the kernels.
+    internal static double Average(KernelCandidate[] candidates, double[][] values, int index)
+    {
+        if (candidates.Length == 1)
+        {
+            return values[0][index];
+        }
+
+        var sum = new ExactProductSum();
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            sum.AddProduct(candidates[i].PosteriorMass, values[i][index]);
+        }
+
+        return sum.GetSum();
+    }
+
+    // The covariance of two queries over the kernels and the variance scale: the mean of the covariances given each
+    // kernel, plus the covariance of its means. For ν degrees of freedom a unit covariance c becomes ν s² c / (ν - 2).
+    internal static double Covariance(double degreesOfFreedom, KernelCandidate[] candidates, double[][] means,
+        double[][] covariances, int entry, (int Index, double Mean) first, (int Index, double Mean) second)
+    {
+        var sum = new ExactProductSum();
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            var within = new ExactProductSum();
+            within.AddProduct(candidates[i].VarianceScale, covariances[i][entry]);
+            within.Multiply(degreesOfFreedom / (degreesOfFreedom - 2));
+            var between = ExactProductSum.Difference(means[i][first.Index], first.Mean);
+            between.Multiply(ExactProductSum.Difference(means[i][second.Index], second.Mean));
+            within.Add(between);
+            within.Multiply(candidates[i].PosteriorMass);
+            sum.Add(within);
+        }
+
+        var result = sum.GetSum();
+        return double.IsFinite(result) ? result
+            : throw new OverflowException("A predictive covariance exceeded the range of double precision.");
+    }
+}

@@ -11,7 +11,7 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <summary>Fits a Gaussian process to one response per training row using the full covariance matrix.</summary>
 /// <remarks>
 /// <para>
-/// Create a regressor with <see cref="GaussianProcessRegressors.Exact"/>. Pass <c>Fit</c> an n × p matrix
+/// Create a regressor with <see cref="GaussianProcessRegressors.Exact(Kernel, double)"/>. Pass <c>Fit</c> an n × p matrix
 /// of features and a vector of n responses. Each row is one observation and each column one feature.
 /// Both dimensions must be positive and all values finite. The model keeps its own copies of the rows
 /// and responses. It uses the features in the units supplied and does not estimate kernel or noise parameters.
@@ -27,7 +27,8 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// to each response without changing the covariance between different responses. Given responses y,
 /// the fit solves Aα = y for coefficients α. It reorders rows and columns together and writes A = LLᵀ
 /// in that order. This Cholesky factorization turns one system into two triangular systems that are
-/// easier to solve.
+/// easier to solve. With a <see cref="Trend"/>, K includes the covariance from its coefficients and y holds
+/// the responses less the prior mean.
 /// </para>
 /// <para>
 /// A must be positive definite, meaning that every nonzero linear combination of the responses has
@@ -49,14 +50,23 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// </remarks>
 public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProcessModel>
 {
-    internal ExactGaussianProcessRegressor(Kernel kernel, double noiseVariance)
+    // The covariance of two latent values, with the coefficients of the trend integrated out.
+    private readonly Kernel _covariance;
+
+    internal ExactGaussianProcessRegressor(Kernel kernel, double noiseVariance, LinearTrend? trend)
     {
         Kernel = kernel;
         NoiseVariance = noiseVariance;
+        Trend = trend;
+        _covariance = trend?.AddCovariance(kernel) ?? kernel;
     }
 
-    /// <summary>The fixed kernel that gives the covariance of two function values before fitting.</summary>
+    /// <summary>The fixed kernel that gives the covariance of two function values before fitting, without the
+    /// covariance that a trend adds.</summary>
     public Kernel Kernel { get; }
+
+    /// <summary>The prior for a linear trend, or null for a prior mean of zero.</summary>
+    public LinearTrend? Trend { get; }
 
     /// <summary>The variance of the independent measurement error in each response, in squared response
     /// units. Zero requests a noiseless fit.</summary>
@@ -68,9 +78,16 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     {
         var n = targets.Length;
         var width = checked((int)features.Lengths[1]);
+        if (Trend is not null && Trend.FeatureCount != width)
+        {
+            throw new ArgumentException(
+                $"The trend has {Trend.FeatureCount} slopes, but the features have {width} columns.", nameof(features));
+        }
+
         GaussianProcessRegressors.EstimateExactFitBytes(n, width);
+        var responses = Trend is null ? targets : Trend.Residuals(features, targets);
         var matrix = new double[checked(n * n)];
-        Kernel.Symmetric(features, matrix);
+        _covariance.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
         var tolerance = AddNoise(features, matrix, n);
         var (factor, permutation, condition) = Factorize(matrix, n, tolerance, cancellationToken);
@@ -85,19 +102,18 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         for (var i = 0; i < n; i++)
         {
             var row = permutation[i];
-            orderedTargets[i] = targets[row];
+            orderedTargets[i] = responses[row];
             for (var j = 0; j < width; j++)
             {
                 training[i * width + j] = features[row, j];
             }
         }
 
-        var system = new TrainingSystem(Kernel, NoiseVariance, training, width, factor);
+        var system = new TrainingSystem(_covariance, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
-        var (likelihood, halfQuadratic) = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
+        var likelihood = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
             cancellationToken);
-        return new ExactGaussianProcessModel(width, system, weights, likelihood, condition, orderedTargets,
-            halfQuadratic);
+        return new ExactGaussianProcessModel(Kernel, Trend, width, system, weights, likelihood, condition, orderedTargets);
     }
 
     // Adds the noise to the diagonal and returns the tolerance for the pivots.
@@ -111,7 +127,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             if (NoiseVariance > 0 && variance >= double.MaxValue / 2)
             {
                 // The prior can round to either side of the last finite noisy diagonal.
-                var diagonal = Kernel.ExactCovariance(features, i, features, i);
+                var diagonal = _covariance.ExactCovariance(features, i, features, i);
                 diagonal.AddProduct(NoiseVariance, 1);
                 variance = diagonal.GetSum();
             }
@@ -161,10 +177,10 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         }
     }
 
-    // In the normal log density, halfQuadratic = yᵀA⁻¹y / 2 measures the size of the responses
-    // relative to their covariance. Prediction also uses it because 2 × halfQuadratic = ‖L⁻¹y‖².
+    // In the normal log density, HalfQuadratic = yᵀA⁻¹y / 2 measures the size of the responses
+    // relative to their covariance. Prediction also uses it because 2 × HalfQuadratic = ‖L⁻¹y‖².
     // The original matrix and permutation are now available as scratch space.
-    private (double Likelihood, double HalfQuadratic) LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
+    private LikelihoodTerms LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
         double[] targets, GaussianProcessCondition condition, double[] matrix, int[] permutation,
         CancellationToken cancellationToken)
     {
@@ -193,7 +209,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         }
 
         return double.IsFinite(likelihood)
-            ? (likelihood, halfQuadratic)
+            ? new LikelihoodTerms(likelihood, logNormalization, halfQuadratic)
             : throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
     }
 
@@ -215,7 +231,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         for (var i = 0; i < n; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var diagonal = Kernel.ExactCovariance(training, i, training, i);
+            var diagonal = _covariance.ExactCovariance(training, i, training, i);
             diagonal.AddProduct(NoiseVariance, 1);
             var exponent = diagonal.MagnitudeExponent >> 1;
             exponents[i] = exponent;
@@ -232,7 +248,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             var tails = Tails(matrix, n, i);
             for (var j = 0; j < i; j++)
             {
-                var entry = Kernel.ExactCovariance(training, i, training, j);
+                var entry = _covariance.ExactCovariance(training, i, training, j);
                 entry.Multiply(1, -exponent - exponents[j]);
                 var other = matrix.Slice(j * n, j);
                 var otherTails = Tails(matrix, n, j);

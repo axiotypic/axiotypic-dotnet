@@ -178,3 +178,4 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),
 [Gaussian conditioning and weighted level fits](../numerics/benchmarks/Conditioning-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).
+The [causal diagram layout](../causal/benchmarks/Layout-performance.md) has measurements of time and arrow crossings.

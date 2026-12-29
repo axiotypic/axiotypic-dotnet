@@ -96,6 +96,8 @@ public sealed class GaussianProcessTests
         0.0691348652455135, 0.0035676573209097, -0.919920029516052, 0.260193915258807)]
     [InlineData(GaussianProcessKernel.Matern52, -6.386711143641575, -0.315824663196719,
         0.0685756699979745, 0.0116867606094188, -0.893939883266201, 0.327341424188736)]
+    [InlineData(GaussianProcessKernel.Exponential, -6.4666298703159, -0.06299401471247135,
+        0.07022467431633683, 0.0003717533608908752, -0.9737042431898766, 0.10182165774198237)]
     public void ConditioningAndMarginalScoresMatchReference(GaussianProcessKernel kernel, double likelihood,
         double prediction, double variance, double cross, double varianceScore, double scaleScore)
     {
@@ -135,6 +137,7 @@ public sealed class GaussianProcessTests
     [InlineData(GaussianProcessKernel.SquaredExponential)]
     [InlineData(GaussianProcessKernel.Matern32)]
     [InlineData(GaussianProcessKernel.Matern52)]
+    [InlineData(GaussianProcessKernel.Exponential)]
     public void LatentCurveSharesPointsAndDifferentiatesThroughCholesky(GaussianProcessKernel kernel)
     {
         var model = new Model();
@@ -160,6 +163,7 @@ public sealed class GaussianProcessTests
     [InlineData(GaussianProcessKernel.SquaredExponential)]
     [InlineData(GaussianProcessKernel.Matern32)]
     [InlineData(GaussianProcessKernel.Matern52)]
+    [InlineData(GaussianProcessKernel.Exponential)]
     public void GradientsOfALongCurveMatchFiniteDifferences(GaussianProcessKernel kernel)
     {
         // Rows of 16 or more values use vector instructions. Twenty points give rows on both sides of that length.
@@ -185,6 +189,7 @@ public sealed class GaussianProcessTests
     [InlineData(GaussianProcessKernel.SquaredExponential)]
     [InlineData(GaussianProcessKernel.Matern32)]
     [InlineData(GaussianProcessKernel.Matern52)]
+    [InlineData(GaussianProcessKernel.Exponential)]
     public void DerivativesHaveTheBitsOfThePlainRecurrence(GaussianProcessKernel kernel)
     {
         // The lengths give every size of the first block and vectors with every remainder.
@@ -283,6 +288,7 @@ public sealed class GaussianProcessTests
         return kernel switch
         {
             GaussianProcessKernel.SquaredExponential => (gaussian, distance * distance * gaussian),
+            GaussianProcessKernel.Exponential => (Math.Exp(-distance), distance * Math.Exp(-distance)),
             GaussianProcessKernel.Matern32 => (Math.Min(1, (1 + t) * decay), t * t * decay),
             _ => (Math.Min(1, (1 + t + t * t / 3) * decay), t * t * (1 + t) * decay / 3),
         };
