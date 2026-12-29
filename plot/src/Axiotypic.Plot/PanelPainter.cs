@@ -247,15 +247,12 @@ internal static partial class PanelPainter
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                var boxes = FindRectangles(layer, x, y, cancellationToken);
+                var separators = layer.IsHistogram ? new SeparatorPath() : null;
+                var boxes = FindRectangles(layer, x, y, separators, cancellationToken);
                 builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
                 PaintPattern(
                     builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
-                if (layer.IsHistogram)
-                {
-                    PaintSeparators(builder, layer, x, y, color, theme, cancellationToken);
-                }
-
+                separators?.Paint(builder, color, theme);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
@@ -263,8 +260,9 @@ internal static partial class PanelPainter
     }
 
     /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
+    /// <remarks>It gives every rectangle to <paramref name="separators"/>, even one without an area.</remarks>
     private static List<(PointD First, PointD Last)> FindRectangles(
-        PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
+        PreparedLayer layer, PlotScale x, PlotScale y, SeparatorPath? separators, CancellationToken cancellationToken)
     {
         var boxes = new List<(PointD First, PointD Last)>();
         var halfWidth = ExactNumber.FromDecimal(0.4m);
@@ -288,6 +286,7 @@ internal static partial class PanelPainter
 
         foreach (var run in layer.Runs)
         {
+            separators?.StartRun();
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -301,6 +300,7 @@ internal static partial class PanelPainter
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
                 var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
                 var d = y.Clamped(upper.ReadExact(row));
+                separators?.Add(a, b, c, d);
                 if (a == b || c == d)
                 {
                     continue;

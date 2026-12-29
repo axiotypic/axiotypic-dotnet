@@ -122,8 +122,10 @@ public class HistogramSeparatorTests
         var marks = Document(layout).Root!.Elements().ToArray();
         var separator = Assert.Single(marks, IsSeparator);
         Assert.Equal("0.502", separator.Attribute("stroke-opacity")!.Value);
-        Assert.True(Array.IndexOf(marks, separator) > Array.FindLastIndex(marks, mark => mark.Descendants().Any(e => e.Attribute("clip-path") is not null)
-            || mark.Attribute("clip-path") is not null));
+        var pattern = Array.FindLastIndex(
+            marks, mark => mark.DescendantsAndSelf().Any(element => element.Attribute("clip-path") is not null));
+        Assert.True(pattern >= 0, "The histogram has no pattern.");
+        Assert.True(Array.IndexOf(marks, separator) > pattern);
     }
 
     [Fact]
