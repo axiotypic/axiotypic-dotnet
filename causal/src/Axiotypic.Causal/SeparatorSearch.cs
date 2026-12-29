@@ -30,6 +30,8 @@ internal sealed class SeparatorSearch
     private readonly bool[] _stops;
     private readonly int[] _arrivedBy;
     private readonly List<int> _visited = [];
+    private int _start;
+    private int _end;
 
     public SeparatorSearch(Dag graph, Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
@@ -86,28 +88,34 @@ internal sealed class SeparatorSearch
     }
 
     /// <summary>
-    /// Finds the first in declaration order of the smallest sets of observed variables that separate two others, or returns
-    /// null if there is none.
+    /// Returns whether some set of observed variables separates two others. This takes one search, and
+    /// <see cref="FindSmallest"/> can then find a set for the pair.
     /// </summary>
-    public IReadOnlyList<DagVariable>? FindSmallest(DagVariable first, DagVariable second)
+    public bool CanSeparate(DagVariable first, DagVariable second)
     {
+        _start = Exit(first);
+        _end = Entry(second);
         MarkAncestors(first, second);
         Array.Clear(_stops);
-        _stops[Entry(second)] = true;
+        _stops[_end] = true;
 
         // If latent variables alone can carry flow, no observed set can stop it.
         _latentOnly.CopyTo(_capacity);
-        if (SearchFrom(first))
-        {
-            return null;
-        }
+        return !FindsPath();
+    }
 
+    /// <summary>
+    /// Finds the first in declaration order of the smallest sets of observed variables that separate a pair. The last call
+    /// to <see cref="CanSeparate"/> gives the pair and must have returned true. Call this once for each such call.
+    /// </summary>
+    public IReadOnlyList<DagVariable> FindSmallest()
+    {
         _throughObserved.CopyTo(_capacity);
         var size = 0;
-        while (SearchFrom(first))
+        while (FindsPath())
         {
             // Send one unit along the path that the search found.
-            for (var node = Entry(second); node != Exit(first); node = _targets[_arrivedBy[node] ^ 1])
+            for (var node = _end; node != _start; node = _targets[_arrivedBy[node] ^ 1])
             {
                 _capacity[_arrivedBy[node]]--;
                 _capacity[_arrivedBy[node] ^ 1]++;
@@ -117,12 +125,12 @@ internal sealed class SeparatorSearch
         }
 
         return FirstCut(size);
+    }
 
-        bool SearchFrom(DagVariable start)
-        {
-            Array.Clear(_reached);
-            return ReachesStop(Exit(start));
-        }
+    private bool FindsPath()
+    {
+        Array.Clear(_reached);
+        return ReachesStop(_start);
     }
 
     // The nodes on the near side of a smallest cut are a set that no remaining capacity leaves, and each such set gives a

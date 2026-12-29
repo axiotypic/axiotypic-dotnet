@@ -261,9 +261,37 @@ public sealed class GraphContentTests
         Assert.Equal(
             "The graph implies an independence for at least 1 pair of observed variables. The search stopped at its limit of 0.\n",
             graph.ImpliedIndependencies(0, Token).ToString());
-        Assert.EndsWith("\n- passed and weather given no other variable\n", more.ImpliedIndependencies(10, Token).ToString(), StringComparison.Ordinal);
+        Assert.EndsWith("\n- passed and weather are unconditionally independent\n", more.ImpliedIndependencies(10, Token).ToString(), StringComparison.Ordinal);
         Assert.Contains("\n- `prior` and `passed` given `tutoring`, `practice`\n",
             MarkdownContentWriter.Render(graph.ImpliedIndependencies(2, Token)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlainTextTellsAnEmptySetFromAVariableWhoseIdSaysSo()
+    {
+        // Plain text does not mark where an ID starts and ends.
+        var isolated = new DagBuilder();
+        isolated.Observed("X");
+        isolated.Observed("Y");
+        var fork = new DagBuilder();
+        var x = fork.Observed("X");
+        var y = fork.Observed("Y");
+        var z = fork.Observed("no other variable");
+
+        Assert.Equal(
+            """
+            The graph implies an independence for 1 pair of observed variables.
+
+            - X and Y are unconditionally independent
+
+            """, isolated.Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
+        Assert.Equal(
+            """
+            The graph implies an independence for 1 pair of observed variables.
+
+            - X and Y given no other variable
+
+            """, fork.Arrow(z, x).Arrow(z, y).Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
     }
 
     [Fact]
@@ -301,8 +329,8 @@ public sealed class GraphContentTests
             """
             The graph implies an independence for at least 6 pairs of observed variables. The search stopped at its limit of 5.
 
-            - x0 and x1 given no other variable
-            - x0 and x2 given no other variable
+            - x0 and x1 are unconditionally independent
+            - x0 and x2 are unconditionally independent
 
             3 more pairs are not shown.
 
@@ -318,7 +346,7 @@ public sealed class GraphContentTests
         builder.Observed("<b>");
         var report = builder.Build().ImpliedIndependencies(1, Token);
 
-        Assert.EndsWith("- a\\n\\n# b `c` and <b> given no other variable\n", report.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith("- a\\n\\n# b `c` and <b> are unconditionally independent\n", report.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Markdig.Markdown.Parse(MarkdownContentWriter.Render(report)).Count);
     }
 

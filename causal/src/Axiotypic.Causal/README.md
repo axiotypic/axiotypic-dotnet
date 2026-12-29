@@ -209,17 +209,18 @@ The graph implies an independence for 3 pairs of observed variables.
 - practice and reply given tutoring, passed
 ```
 
-- **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed, and it can be empty.
-  If several sets are smallest, it is the first in declaration order. In `A -> B -> C -> D`, both B and C separate A
-  and D, and the statement has B.
+- **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. If it is empty, the
+  text says that the pair is unconditionally independent. If several sets are smallest, it is the first in declaration
+  order. In `A -> B -> C -> D`, both B and C separate A and D, and the statement has B.
 - **Some pairs have no statement.** An arrow joins them, or only a latent variable could separate them.
 - **`IsComplete` says whether the list has every pair.** If exactly ten pairs have a statement, a limit of ten gives a
   complete list. To stop a long search, pass a token, as you can in a [search for adjustment sets](#cancel-a-search).
 - **The text shows 20 pairs.** It says how many it leaves out. Set `MaxRows` in the options to change that.
 
-The library does not test the statements. If the data contradict one, the graph can be wrong, or the measurements or
-the test can be. If the data agree, the arrows can still point the wrong way. For example, `A -> B -> C` and
-`A <- B -> C` imply the same statement.
+The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
+or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The
+more statements you test, the more likely it is that this happens at least once. If the data agree, the arrows can still
+point the wrong way. For example, `A -> B -> C` and `A <- B -> C` imply the same statement.
 
 ## Show a graph or a report
 

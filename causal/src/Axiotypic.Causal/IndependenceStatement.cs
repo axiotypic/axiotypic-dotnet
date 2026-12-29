@@ -5,8 +5,10 @@ namespace Axiotypic.Causal;
 
 /// <summary>Two observed variables that a graph implies are independent, given a smallest set of observed variables.</summary>
 /// <remarks>
-/// Data can contradict the statement, and then some assumption behind the graph or the test is wrong. Agreement does not
-/// establish the direction of an arrow, because different graphs can imply the same statement.
+/// A test that rejects the statement is evidence against the assumptions behind the graph or the test. It is not proof,
+/// because a valid test can also reject a true statement by chance. The more statements you test, the more likely it is
+/// that this happens at least once. Agreement does not establish the direction of an arrow, because different graphs can
+/// imply the same statement.
 /// </remarks>
 public sealed class IndependenceStatement
 {

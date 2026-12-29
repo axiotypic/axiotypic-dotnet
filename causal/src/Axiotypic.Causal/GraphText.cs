@@ -97,8 +97,9 @@ internal static class GraphText
     }
 
     private static RichText Describe(IndependenceStatement statement) =>
-        Name(statement.First) + " and " + Name(statement.Second) + " given "
-            + (statement.Given.Count == 0 ? "no other variable" : Names(statement.Given));
+        // Plain text does not mark an ID, so a reader would take any words after "given" for one.
+        Name(statement.First) + " and " + Name(statement.Second)
+            + (statement.Given.Count == 0 ? " are unconditionally independent" : " given " + Names(statement.Given));
 
     private static IEnumerable<RichText> Arrows(Dag graph) =>
         graph.Variables.SelectMany(from => graph.Children(from).Select(to => Name(from) + " -> " + Name(to)));

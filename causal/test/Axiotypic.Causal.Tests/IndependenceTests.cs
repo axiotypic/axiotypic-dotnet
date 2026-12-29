@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Numerics;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Causal;
 
@@ -207,6 +208,71 @@ public sealed class IndependenceTests
 
         Assert.False(report.IsComplete);
         Assert.Equal(near, Assert.Single(report.Statements).Given);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 3)]
+    public void ThePairBeyondTheLimitNeedsOneSearchAndNotItsSet(int limit, int searches)
+    {
+        // The smallest set for X and Y has all 1,000 variables between them, and finding it takes a search for each one.
+        var builder = new DagBuilder();
+        var x = builder.Observed("X");
+        for (var i = 0; i < limit; i++)
+        {
+            // This pair needs one search to see that a set exists and one to see that the smallest is empty.
+            builder.Observed("alone");
+        }
+
+        var y = builder.Observed("Y");
+        for (var i = 0; i < 1_000; i++)
+        {
+            var middle = builder.Observed($"M{i}");
+            builder.Arrow(x, middle).Arrow(middle, y);
+        }
+
+        var graph = builder.Build();
+        var steps = 0;
+        var report = graph.ImpliedIndependencies(limit, _ => steps++, Token);
+
+        // One search expands each of the three nodes of a variable at most once.
+        Assert.False(report.IsComplete);
+        Assert.Equal(limit, report.Statements.Count);
+        Assert.InRange(steps, 1, searches * 3 * graph.Variables.Count);
+    }
+
+    [Fact]
+    public void AGraphWithoutAPairToSearchNeedsNoNetwork()
+    {
+        var complete = new DagBuilder();
+        DagVariable[] variables = [.. Enumerable.Range(0, 200).Select(i => complete.Observed($"{i}"))];
+        var arrows = 0;
+        for (var i = 0; i < variables.Length; i++)
+        {
+            foreach (var child in variables.AsSpan(i + 1))
+            {
+                complete.Arrow(variables[i], child);
+                arrows++;
+            }
+        }
+
+        var latent = new DagBuilder();
+        for (var i = 0; i < 10_000; i++)
+        {
+            latent.Latent($"{i}");
+        }
+
+        // A network keeps several numbers for each arrow and several lists for each variable.
+        Assert.InRange(Allocated(complete.Build()), 0, arrows);
+        Assert.InRange(Allocated(latent.Build()), 0, 16 * 10_000);
+
+        static long Allocated(Dag graph) => AllocationCounter.Allocated(() =>
+        {
+            var report = graph.ImpliedIndependencies(10, Token);
+            Assert.True(report.IsComplete);
+            Assert.Empty(report.Statements);
+            return report;
+        });
     }
 
     [Fact]
