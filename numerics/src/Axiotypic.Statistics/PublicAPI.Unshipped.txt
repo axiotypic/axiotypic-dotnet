@@ -1,4 +1,5 @@
 #nullable enable
+Axiotypic.Statistics.GroupStatistics
 Axiotypic.Statistics.PairedTable
 Axiotypic.Statistics.ProportionDifference
 Axiotypic.Statistics.ProportionDifference.Difference.get -> double
@@ -32,6 +33,14 @@ Axiotypic.Statistics.TwoWayTable.PowerDivergence(double power) -> Axiotypic.Stat
 Axiotypic.Statistics.TwoWayTable.RowCount.get -> int
 Axiotypic.Statistics.TwoWayTable.Total.get -> long
 override Axiotypic.Statistics.TableTestResult.GetHashCode() -> int
+static Axiotypic.Statistics.GroupStatistics.Median(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Median<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Quantile<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, double probability, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.StandardDeviation<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.Statistics.GroupStatistics.Variance<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.Statistics.PairedTable.MarginalHomogeneity(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.McNemar(Axiotypic.Statistics.TwoWayTable! table, bool continuityCorrection) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.Symmetry(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult

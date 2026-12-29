@@ -3,8 +3,10 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
 using LinearFunction = Axiotypic.Statistics.Modeling.Contrast;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -30,6 +32,10 @@ public sealed class SamplingInference
     // The most of a fixed direction that can lie outside the fitted columns, as a share of its squared length. Rounding
     // leaves about 1e-15 for each column.
     private const double LargestShareOutside = 1e-10;
+
+    // The smallest standard error of a combination of tested values, as a share of the size of its terms. In random tables
+    // with counts from 1 to 1e9, it was below 2e-11 if the plan fixed the combination and above 4e-5 for sums that no plan fixes.
+    private const double SmallestShareLeft = 1e-8;
 
     // One row for each active cell and one column for each parameter. The columns are orthonormal. They span the fitted
     // columns times the root means, without the directions of the fixed totals. For rows u and v of cells with means a and b,
@@ -58,7 +64,7 @@ public sealed class SamplingInference
     {
         ArgumentNullException.ThrowIfNull(fit);
         cancellationToken.ThrowIfCancellationRequested();
-        var design = fit.Basis.Matrix;
+        var design = fit.Columns;
         var means = fit.Poisson.FittedValues;
         var rank = design.ColumnCount;
         var roots = new double[design.RowCount];
@@ -159,36 +165,102 @@ public sealed class SamplingInference
     public TableEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        var decision = Fit.Basis.ColumnRank;
+        var (values, directions, sizes) = Evaluate(Fit.Basis.Project(contrast, nameof(contrast)), contrast.RowCount);
+        return new TableEstimate(values, directions, sizes);
+    }
 
-        // An estimable function has the same value for every solution. Take the one in which the repeated columns are zero.
-        var candidates = Fit.Basis.BasisToCandidate;
-        var reduced = new Contrast[contrast.RowCount];
-        var weights = new double[candidates.Length];
-        var width = _coefficients.Length / weights.Length;
-        var directions = new double[checked(reduced.Length * width)];
-        for (var i = 0; i < reduced.Length; i++)
+    /// <summary>Tests one or more linear equations for the coefficients together, with a chi-squared reference.</summary>
+    /// <param name="hypothesis">Equations on the schema of <see cref="TableBasis.ColumnRank"/>.
+    /// <see cref="TableBasis.Contrast"/> can state them in terms of cells.</param>
+    /// <returns>The Wald statistic. Its degrees of freedom are the number of independent equations.</returns>
+    /// <remarks>
+    /// The statistic is the squared distance between the estimates and their targets, in units of their covariance under the
+    /// sampling plan. It needs only this fit. <see cref="LogLinear.FitRestricted"/> and <see cref="TableComparison.Nested"/>
+    /// test the same hypothesis with a second fit. All of them have the same distribution in large samples. In small samples a
+    /// Wald statistic can be poor, and it can become small when an estimate is far from its target.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The hypothesis has another schema, the table cannot determine one of its rows, its rows contradict each other, or it
+    /// restricts nothing. Or the sampling plan or the restriction of the fit already fixes one of the values that it tests.
+    /// </exception>
+    /// <exception cref="OverflowException">The statistic is outside the range of a double.</exception>
+    public WaldTestResult WaldTest(LinearHypothesis hypothesis)
+    {
+        ArgumentNullException.ThrowIfNull(hypothesis);
+        var restriction = TableRestriction.Create(Fit.Basis, hypothesis);
+        var count = restriction.Count;
+        var (values, directions, sizes) = Evaluate(restriction.GetRestrictedRows(), count);
+        var width = directions.Length / count;
+        if (width < count || sizes.Contains(0))
+            throw AlreadyFixed();
+
+        for (var i = 0; i < count; i++)
         {
-            if (!decision.IsEstimable(contrast, i))
-                throw new ArgumentException($"The table cannot determine row {i} of the contrast.", nameof(contrast));
+            values[i] = (values[i] - restriction.Targets[i]) / sizes[i];
+            TensorPrimitives.Divide(directions.AsSpan(i * width, width), sizes[i], directions.AsSpan(i * width, width));
+        }
 
-            var row = directions.AsSpan(i * width, width);
-            for (var j = 0; j < weights.Length; j++)
+        // The covariance is F Fᵀ for the rows F. With F = U S Vᵀ, the statistic is the squared length of S⁻¹ Uᵀ d.
+        var factors = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(directions, [count, width]));
+        if (!(factors.SingularValues[^1] > SmallestShareLeft))
+            throw AlreadyFixed();
+
+        var scores = new double[count];
+        var left = factors.GetU();
+        for (var i = 0; i < count; i++)
+            TensorPrimitives.MultiplyAdd(left.RowSpan(i), values[i], scores, scores);
+        TensorPrimitives.Divide(scores, factors.SingularValues, scores);
+        var statistic = TensorPrimitives.SumOfSquares<double>(scores);
+        if (!double.IsFinite(statistic))
+            throw new OverflowException("The statistic is outside the range of a double.");
+
+        return new WaldTestResult(statistic, count, null, new ChiSquaredDistribution(count).UpperProbability(statistic));
+
+        static ArgumentException AlreadyFixed() => new("The sampling plan or the restriction of the fit already fixes a value " +
+            "that the hypothesis tests.", nameof(hypothesis));
+    }
+
+    // Gives each row of weights on the independent columns its value, a vector whose length is the standard error, and the
+    // size of the terms that cancel in that vector.
+    private (double[] Values, double[] Directions, double[] Sizes) Evaluate(double[] weights, int count)
+    {
+        var constants = new double[count];
+        if (Fit.Restricted is { } restriction)
+        {
+            var rank = weights.Length / count;
+            var reduced = new double[count * Fit.Rank];
+            for (var i = 0; i < count; i++)
+                constants[i] = restriction.Reduce(weights.AsSpan(i * rank, rank), reduced.AsSpan(i * Fit.Rank, Fit.Rank));
+            weights = reduced;
+        }
+
+        var width = _coefficients.Length / Fit.Rank;
+        var directions = new double[checked(count * width)];
+        var functions = new Contrast[count];
+        var terms = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            var row = weights.AsSpan(i * Fit.Rank, Fit.Rank);
+            var target = directions.AsSpan(i * width, width);
+            for (var j = 0; j < row.Length; j++)
             {
-                weights[j] = contrast.RowSpan(i)[candidates[j]];
-                TensorPrimitives.MultiplyAdd(_coefficients.AsSpan(j * width, width), weights[j], row, row);
+                var direction = _coefficients.AsSpan(j * width, width);
+                TensorPrimitives.MultiplyAdd(direction, row[j], target, target);
             }
 
-            reduced[i] = LinearFunction.Linear(Fit.Poisson.Schema, weights);
+            functions[i] = LinearFunction.Linear(Fit.Poisson.Schema, row);
         }
 
         // The Poisson standard error includes the directions of the fixed totals, so it is the size of the terms that cancel.
-        var poisson = Fit.Poisson.Estimate(LinearFunction.Stack(reduced));
-        var sizes = new double[reduced.Length];
-        for (var i = 0; i < sizes.Length; i++)
-            sizes[i] = poisson[i].StandardError;
+        var poisson = Fit.Poisson.Estimate(LinearFunction.Stack(functions));
+        var values = poisson.Values.ToArray();
+        for (var i = 0; i < count; i++)
+        {
+            values[i] += constants[i];
+            terms[i] = poisson[i].StandardError;
+        }
 
-        return new TableEstimate(poisson.Values.ToArray(), directions, sizes);
+        return (values, directions, terms);
     }
 
     /// <summary>Estimates weighted sums of the logs of fitted counts, such as a log odds ratio.</summary>

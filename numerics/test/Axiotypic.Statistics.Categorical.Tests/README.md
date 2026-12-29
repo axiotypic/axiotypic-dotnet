@@ -165,6 +165,29 @@ model that is true. In one run with 2,000 observations in each table, the three 
 to 5.2% of the tables. With 60 observations it was 6.4% for the likelihood ratio, 5.3% for Pearson and 5.1% for the
 score, after leaving out 419 tables without two regular fits. That run is not part of the test suite.
 
+## Linear restrictions
+
+[TableRestrictionTests](TableRestrictionTests.cs) use the same tolerances. Arithmetic with 60 digits gives the references
+from closed forms, or from one equation in one unknown for each cell or parameter. It does not use the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C06 | Symmetry has closed-form fitted counts, and its Pearson and score statistics are Bowker's statistic. Quasi-symmetry in a 3 × 3 table changes six cells by one amount, the root of a cubic. A 4 × 4 table has four equations and three degrees of freedom. |
+| C22 | A saturated 2⁴ table with sum-to-zero coding has coefficients that are averages of 16 signed log counts, all with one variance. The tests cover one term, all five terms of order three and above, and four terms with a two-factor term. |
+| C35 | Setting the columns of a term to zero gives the model without the term, for both codings, with an offset. In a table with two impossible cells, eight equations for odds ratios have six degrees of freedom and give the model of independence. |
+| Nonzero targets | An odds ratio of 2 gives the same fit as independence with an offset of log 2 in one cell. Given probabilities for four cells give the usual goodness-of-fit statistics. |
+
+One test has counts from 1 to 2 × 10⁹. Symmetry still has a closed form there, so the test checks the precision of each
+statistic.
+
+To check the chi-squared approximation, draw 20,000 tables of 4 × 4 cells from a model of quasi-symmetry. In one run with
+2,000 observations in each table, the four tests with three degrees of freedom had p-values below 0.05 in 4.9% to 5.2% of
+the tables. With 300 observations it was 4.5% for the likelihood ratio, 4.1% for Pearson and the score, and 2.4% for Wald,
+after leaving out 1,203 tables without two regular fits. That run is not part of the test suite.
+
+The tests for C06, C22 and C35 use synthetic tables. The marginal homogeneity test of C06 is not a linear equation for log
+means, so it is not in this package.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -175,6 +198,7 @@ two independent readings by key and have another reviewer check the measurements
 - C01 needs the original joint and marginal frequencies from Table 1.1.
 - C05 needs the original exercise, knee and college tables and their level orders.
 - C04 needs a source review of Example 2.1.1 and its rounding. The test takes its counts from the worked check.
+- C06 needs the original paired tables of Exercises 2.7.10 to 2.7.12 and 10.8.6.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
@@ -182,9 +206,10 @@ two independent readings by key and have another reviewer check the measurements
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
+- C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Joint tests of coefficients, criteria for choosing a model and boundary estimates remain separate from the regular fit.
+Criteria for choosing a model and boundary estimates remain separate from the regular fit.

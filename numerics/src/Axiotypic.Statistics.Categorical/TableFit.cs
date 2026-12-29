@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
@@ -12,10 +13,13 @@ public sealed class TableFit
     private readonly double[] _means;
     private readonly double[] _pearson;
     private readonly double[] _deviance;
+    private readonly double[] _fixedPart;
 
     internal TableFit(TableBasis basis, LogLinearOptions options, long bytes, PoissonFit poisson, FitRecord record,
-        int fixedRank)
+        int fixedRank, TableRestriction? restriction = null, double[]? fixedPart = null)
     {
+        Restricted = restriction;
+        _fixedPart = fixedPart ?? [];
         Basis = basis;
         Options = options;
         EstimatedWorkspaceBytes = bytes;
@@ -33,7 +37,23 @@ public sealed class TableFit
     public LogLinearSpec Spec => Basis.Design.Spec;
 
     /// <summary>Gets the recipes, independent design, aliases and rank tolerance.</summary>
+    /// <remarks>
+    /// A fit with a <see cref="Restriction"/> keeps the basis of the fit that it restricts. That basis has more columns than
+    /// the restricted fit has parameters.
+    /// </remarks>
     public TableBasis Basis { get; }
+
+    /// <summary>Gets the hypothesis that the fitted counts satisfy, or null if <see cref="LogLinear.FitRestricted"/> did not
+    /// make this fit.</summary>
+    public LinearHypothesis? Restriction => Restricted?.Hypothesis;
+
+    internal TableRestriction? Restricted { get; }
+
+    /// <summary>Gets the columns of this fit in active row order. A restricted fit combines those of its basis.</summary>
+    internal DesignMatrix Columns => Poisson.Specification.Design;
+
+    /// <summary>Gets what a restriction adds to the log means, in active row order. It is empty if every target is zero.</summary>
+    internal ReadOnlySpan<double> FixedPart => _fixedPart;
 
     /// <summary>Gets the requested controls.</summary>
     public LogLinearOptions Options { get; }
@@ -45,9 +65,13 @@ public sealed class TableFit
     public FitRecord Record { get; }
 
     /// <summary>Gets the independent Poisson fit in active row order. Its covariance is unconditional.</summary>
+    /// <remarks>
+    /// If this fit has a <see cref="Restriction"/>, these coefficients belong to combinations of the columns of
+    /// <see cref="Basis"/>. Use <see cref="SamplingInference.Estimate"/> for the coefficients of the basis.
+    /// </remarks>
     public PoissonFit Poisson { get; }
 
-    /// <summary>Gets the independent design width, including nuisance parameters for fixed totals.</summary>
+    /// <summary>Gets the number of independent columns, including nuisance parameters for fixed totals.</summary>
     public int Rank => Poisson.Rank;
 
     /// <summary>Gets the rank less the number of positive fixed totals.</summary>
@@ -75,6 +99,10 @@ public sealed class TableFit
     public ReadOnlySpan<double> DevianceResiduals => _deviance;
 
     /// <summary>Gets the largest absolute fitted minus observed margin difference, including the grand total.</summary>
+    /// <remarks>
+    /// A fit with a <see cref="Restriction"/> need not keep those margins. It compares the fixed totals and the weighted sums
+    /// of the counts that it does keep, one for each fitted column.
+    /// </remarks>
     public double MaximumMarginError { get; private set; }
 
     /// <summary>Gets the largest absolute margin difference divided by the larger of one and its observed total.</summary>
@@ -96,7 +124,8 @@ public sealed class TableFit
                 return Invalid(cell);
         }
 
-        (MaximumMarginError, MaximumScaledMarginError) = TableMargins.Errors(Spec, _means, token);
+        (MaximumMarginError, MaximumScaledMarginError) = Restricted is null
+            ? TableMargins.Errors(Spec, _means, token) : TableMargins.Errors(Spec.Sample, Columns, _means, token);
         LogLikelihood = TableMargins.LogLikelihood(Spec.Sample, _means, Poisson.LogLikelihood, token);
         if (!double.IsFinite(Deviance) || !double.IsFinite(LogLikelihood) || !double.IsFinite(MaximumScaledMarginError)
             || MaximumScaledMarginError > Math.Max(1e-9, double.ExpM1(Options.Counts.Tolerance)))

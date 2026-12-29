@@ -6,7 +6,6 @@ using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Explainability;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
@@ -86,7 +85,7 @@ public sealed class PosteriorShapTests
         var beta = Tensor.Create(s_beta.SelectMany(row => row).ToArray(), [2, 3, 6]);
         var weights = Tensor.Create(s_counts.Select(n => (double)n).ToArray(), [2, 3]);
         var result = PosteriorShap.ExactFromCoefficients(Spec(), beta, Reference(), Queries(),
-            FormulaShapOutput.Probability, weights, limits: new ShapLimits { MaxBatchRows = batchSize },
+            PredictionScale.Probability, weights, limits: new ShapLimits { MaxBatchRows = batchSize },
             cancellationToken: Token);
         Assert.Equal(2, result.Chains);
         Assert.Equal(3, result.Draws);
@@ -94,7 +93,7 @@ public sealed class PosteriorShapTests
         Assert.Equal(9, result.ReferenceCount);
         Assert.Equal(282, result.EvaluationCount);
         Assert.Equal(["age", "group"], result.InputNames.ToArray());
-        Assert.Equal(FormulaShapOutput.Probability, result.Output);
+        Assert.Equal(PredictionScale.Probability, result.Scale);
         Assert.Equal(ShapMethod.Exact, result.Method);
 
         for (var query = 0; query < 2; query++)
@@ -153,7 +152,7 @@ public sealed class PosteriorShapTests
         int[] counts = [1, 20, 10, 39, 29, 1];
         var weights = Tensor.Create(counts.Select(n => (double)n).ToArray(), [2, 3]);
         var result = PosteriorShap.ExactFromCoefficients(Spec(), beta, Reference(), Queries(),
-            FormulaShapOutput.Probability, weights, cancellationToken: Token);
+            PredictionScale.Probability, weights, cancellationToken: Token);
         Assert.Contains("95% credible interval", result.ToString(), StringComparison.Ordinal);
         Assert.Equal(TextContentWriter.Render(result), result.ToString());
         Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", result.ToString(), StringComparison.Ordinal);
@@ -198,7 +197,7 @@ public sealed class PosteriorShapTests
         beta[1, 0, 0] = double.NaN;
         var weights = Tensor.Create<double>([1, 2, 0, 1], [2, 2]);
         var result = PosteriorShap.ExactFromCoefficients(Spec(), beta, Reference(), Queries(),
-            FormulaShapOutput.Probability, weights, cancellationToken: Token);
+            PredictionScale.Probability, weights, cancellationToken: Token);
         Assert.Equal(0, result.Weights[1, 0]);
         Assert.True(double.IsNaN(result.Values[1, 0, 0, 0]));
         Assert.DoesNotContain("NaN", result.ToString(), StringComparison.Ordinal);
@@ -223,7 +222,7 @@ public sealed class PosteriorShapTests
         var options = new NutsOptions(42) { Chains = 2, Warmup = 40, Draws = 7 };
         var posterior = model.Sample(options, cancellationToken: Token);
         var source = posterior.Reweight(draw => Math.Log(1 + draw.Chain + draw.Draw), smooth: false, cancellationToken: Token);
-        var result = PosteriorShap.Exact(spec, source, "beta", Reference(), Queries(), FormulaShapOutput.Probability,
+        var result = PosteriorShap.Exact(spec, source, "beta", Reference(), Queries(), PredictionScale.Probability,
             limits: new ShapLimits { MaxBatchRows = 3 }, cancellationToken: Token);
         var weights = source.Weights();
         for (var c = 0; c < source.Chains; c++)
@@ -241,6 +240,6 @@ public sealed class PosteriorShapTests
         }
 
         Assert.Throws<ArgumentException>(() => PosteriorShap.Exact(Spec(), source, "beta", Reference(),
-            Queries(), FormulaShapOutput.Probability, cancellationToken: Token));
+            Queries(), PredictionScale.Probability, cancellationToken: Token));
     }
 }

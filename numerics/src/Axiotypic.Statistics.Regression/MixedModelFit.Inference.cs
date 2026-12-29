@@ -16,11 +16,20 @@ public sealed partial class MixedModelFit
 
     /// <summary>Estimates population contrasts for a nonsingular Gaussian ML or REML fit.</summary>
     /// <remarks>
+    /// <para>
+    /// Each contrast row specifies a weighted sum of the shared coefficients. Its standard error depends
+    /// on estimated variances. The Satterthwaite method uses the uncertainty in those variances to choose
+    /// an approximate number of degrees of freedom for each row. These numbers can be fractional.
+    /// </para>
     /// <para>The observed information is computed on first use and shared across contrasts.</para>
     /// <para>See appendix A of
     /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see> for the
     /// degrees of freedom.</para>
     /// </remarks>
+    /// <param name="contrast">Weights on the population coefficients, from the fitted schema.</param>
+    /// <exception cref="ArgumentException">The contrast belongs to a different schema.</exception>
+    /// <exception cref="InvalidOperationException">The fit cannot provide Satterthwaite tests, for example
+    /// because the response is a count or the fitted covariance is singular.</exception>
     public MixedContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -43,12 +52,19 @@ public sealed partial class MixedModelFit
     }
 
     /// <summary>Tests one Gaussian population coefficient against zero.</summary>
+    /// <param name="index">Zero-based position of the coefficient in the population schema.</param>
+    /// <returns>A two-sided Satterthwaite t test. In a balanced random-intercept model, the number of
+    /// independent groups can matter more for precision than the total row count.</returns>
     /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
     /// of freedom.</exception>
     public SatterthwaiteTTest GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
 
     /// <summary>Tests a single Gaussian population contrast against its specified value.</summary>
     /// <remarks>
+    /// <para>
+    /// Subtract the target from the estimated contrast and divide by its standard error. The resulting
+    /// t statistic uses the approximate degrees of freedom for this contrast.
+    /// </para>
     /// This is the Satterthwaite t test in appendix A of
     /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
     /// </remarks>
@@ -67,6 +83,11 @@ public sealed partial class MixedModelFit
 
     /// <summary>Tests independent Gaussian population restrictions using a small-sample F reference.</summary>
     /// <remarks>
+    /// <para>
+    /// The null hypothesis is that all restrictions on the population coefficients hold together.
+    /// The numerator degrees of freedom count the restrictions. The denominator degrees of freedom
+    /// reflect the uncertainty in the fitted variances.
+    /// </para>
     /// This is the Satterthwaite F test in appendix A of
     /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
     /// </remarks>

@@ -6,8 +6,12 @@ using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Compares the estimate of a study with that of an independent replication. It never changes.</summary>
+/// <summary>Compares the same log odds ratio in an original study and an independent replication.</summary>
 /// <remarks>
+/// <para>
+/// These estimates are on a log scale. For example, a change of zero corresponds to equal estimated
+/// odds ratios. Exponentiating the change divides the replication odds ratio by the original odds ratio.
+/// </para>
 /// An interval that contains zero does not show that the two studies have the same effect. It can also mean that the studies
 /// are too small to tell.
 /// </remarks>

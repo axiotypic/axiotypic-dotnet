@@ -174,10 +174,9 @@ If the caller names no scale, the predictor uses the scale of `PredictMean`, and
 The explicit names matter. For ten trials with a probability of 0.5, `PredictMean` gives 0.5 and the Bayesian
 `PredictExpectedResponse` gives 5. Both are documented, but a caller who changes from one to the other can miss it.
 
-The names come from [`FormulaShapOutput`](../learning/src/Axiotypic.MachineLearning.Modeling/FormulaShapOutput.cs). Move
-that enum to Modeling as `PredictionScale`, and let the explanations use it too. The package that holds it is [not
-published yet](https://github.com/axiotypic/axiotypic-dotnet/issues/1208), so the move breaks no released code if it
-comes first.
+The names come from [`PredictionScale`](../numerics/src/Axiotypic.Statistics.Modeling/README.md#name-the-scale-of-a-prediction)
+in Modeling. The [explanations of a formula](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain)
+use it too.
 
 ### Groups that the fit did not have
 
@@ -331,14 +330,12 @@ Each step can be one or two pull requests. Steps 1 and 2 are useful even if we s
 | --- | --- | --- |
 | 1 | Keep the parts of a regression in the Bayesian graph. Save the likelihood in version 3 of the posterior. | The Poisson model in the trial is refused after a reload. Files of versions 1 and 2 still load. The script for ArviZ reads version 3. |
 | 2 | Add `SavedFileInfo`. | It names every format from its test file, and refuses a damaged header. |
-| 3 | Move the scale names, and add `IFramePredictor`, `RegressionPredictor` and its format, for estimates. | Predictions have the same bits as `PredictMean`, before and after a save, for each family and for mixed fits. |
+| 3 | Add `IFramePredictor`, `RegressionPredictor` and its format, for estimates. | Predictions have the same bits as `PredictMean`, before and after a save, for each family and for mixed fits. |
 | 4 | Add `ToPredictor` for posteriors, with `float64` and `float32`. | On fixed draws, results match values calculated by hand. A deliberate error in one role fails the check at export. |
 | 5 | Add intervals for posteriors and fixed-effect fits. | Posterior limits match `VariableDraws.Quantile`, with and without weights. Gaussian limits match `GetConfidenceIntervals`. Logistic and Poisson limits match standard errors from [`predict.glm`](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html) in R. |
 | 6 | Add new groups and new observations. | With fixed draws, the mean and variance over many seeds match integrals for one and two columns, within an allowance set in advance. |
 
 - Steps 3 and 4 should reach one release, so that version 1 of the format covers both.
-- Step 3 should come before the first release of [the package with
-  `FittedFrameRidge`](https://github.com/axiotypic/axiotypic-dotnet/issues/1208).
 - Step 6 needs a new number in `RandomStreamOperation`, which [several streams
   share](workplan.md#files-that-several-streams-change).
 - Every step tests C# and F#. Steps 3 and 4 also test a program that references only Modeling, with Native AOT.

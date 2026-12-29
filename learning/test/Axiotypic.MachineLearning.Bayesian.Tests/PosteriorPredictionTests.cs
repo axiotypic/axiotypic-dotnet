@@ -4,7 +4,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Explainability;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
@@ -29,7 +28,7 @@ public sealed class PosteriorPredictionTests
     public void FixedOffsetsApplyToEachDrawAndItsEntireReference()
     {
         var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), Coefficients(), Rows(0, 2), Rows(3, 3),
-            FormulaShapOutput.Mean, offsets: [-2, 5], cancellationToken: Token);
+            PredictionScale.Mean, offsets: [-2, 5], cancellationToken: Token);
         Assert.Equal(12, result.EvaluationCount);
         Assert.Equal(0.5, result.Weights[0, 1]);
         Assert.Equal(-0.5, result.BaseValues[0, 0, 0]);
@@ -48,7 +47,7 @@ public sealed class PosteriorPredictionTests
         // intercepts leave half that difference in the mean.
         var beta = Tensor.Create<double>([-1e20, 0, Math.BitIncrement(1e20), 0], [1, 2, 2]);
         var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
-            FormulaShapOutput.Mean, offsets: [0], cancellationToken: Token);
+            PredictionScale.Mean, offsets: [0], cancellationToken: Token);
         Assert.Equal(8192, result.SummarizeBaseValue(0).Mean);
         Assert.Equal(8192, result.SummarizePrediction(0).Mean);
     }
@@ -61,7 +60,7 @@ public sealed class PosteriorPredictionTests
         var beta = Tensor.Create<double>([-scale, 0, scale, 0], [1, 2, 2]);
         var weights = Tensor.Create<double>([1, 7], [1, 2]);
         var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
-            FormulaShapOutput.Mean, weights, offsets: [0], cancellationToken: Token);
+            PredictionScale.Mean, weights, offsets: [0], cancellationToken: Token);
         Assert.Equal(0.75 * scale, result.SummarizePrediction(0).Mean);
     }
 
@@ -73,18 +72,18 @@ public sealed class PosteriorPredictionTests
         var spec = Poisson(y).On(Intercept + x, offset: Offset.LogExposure([1d, 2, 3]));
         var beta = Coefficients();
         double[] exposure = [2, 7];
-        PosteriorShapResult Explain(FormulaShapOutput output, long limit = 12) =>
+        PosteriorShapResult Explain(PredictionScale output, long limit = 12) =>
             PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0, 2), Rows(3, 3), output,
                 exposure: exposure, limits: new ShapLimits { MaxEvaluations = limit }, cancellationToken: Token);
 
         // At unit exposure both queries use the same two reference scores in each draw.
-        var rate = Explain(FormulaShapOutput.Rate, 8);
-        var counts = Explain(FormulaShapOutput.ExpectedCount);
-        var predictor = Explain(FormulaShapOutput.LinearPredictor);
+        var rate = Explain(PredictionScale.Rate, 8);
+        var counts = Explain(PredictionScale.ExpectedCount);
+        var predictor = Explain(PredictionScale.LinearPredictor);
         Assert.Equal(8, rate.EvaluationCount);
         Assert.Equal(12, counts.EvaluationCount);
         Assert.Equal(12, predictor.EvaluationCount);
-        Assert.Throws<NotSupportedException>(() => Explain(FormulaShapOutput.Rate, 7));
+        Assert.Throws<NotSupportedException>(() => Explain(PredictionScale.Rate, 7));
         for (var d = 0; d < 2; d++)
         {
             double Mean(double value) => Math.Exp(beta[0, d, 0] + value * beta[0, d, 1]);
@@ -102,7 +101,7 @@ public sealed class PosteriorPredictionTests
         }
 
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, beta, Rows(1), Rows(1),
-            FormulaShapOutput.Rate, exposure: [0], cancellationToken: Token));
+            PredictionScale.Rate, exposure: [0], cancellationToken: Token));
     }
 
     [Fact]
@@ -112,9 +111,9 @@ public sealed class PosteriorPredictionTests
         var hits = Series.Create([1, 2, 3], name: "hits");
         var spec = Binomial(hits, 10).On(Intercept + x);
         var probability = PosteriorShap.ExactFromCoefficients(spec, Coefficients(), Rows(0), Rows(2, 2),
-            FormulaShapOutput.Probability, cancellationToken: Token);
+            PredictionScale.Probability, cancellationToken: Token);
         var successes = PosteriorShap.ExactFromCoefficients(spec, Coefficients(), Rows(0), Rows(2, 2),
-            FormulaShapOutput.ExpectedSuccesses, trials: [0, 17], cancellationToken: Token);
+            PredictionScale.ExpectedSuccesses, trials: [0, 17], cancellationToken: Token);
         Assert.Equal(0, successes.SummarizeContribution(0, 0).ProbabilityPositive);
         Assert.Equal(1 / (1 + Math.Exp(-2)), probability.Predictions[0, 0, 1], 1e-14);
         for (var d = 0; d < 2; d++)
@@ -126,7 +125,7 @@ public sealed class PosteriorPredictionTests
         }
 
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, Coefficients(),
-            Rows(0), Rows(2), FormulaShapOutput.ExpectedSuccesses, cancellationToken: Token));
+            Rows(0), Rows(2), PredictionScale.ExpectedSuccesses, cancellationToken: Token));
     }
 
     [Fact]
@@ -137,7 +136,7 @@ public sealed class PosteriorPredictionTests
         var spec = Binomial(hits, 10).On(Intercept + x, offset: Offset.Fixed([1d, 0, 3]));
         var beta = Tensor.Create<double>([-740, 1], [1, 1, 2]);
         var result = PosteriorShap.ExactFromCoefficients(spec, beta, Rows(-1), Rows(0),
-            FormulaShapOutput.ExpectedSuccesses, offsets: [-10], trials: [1 << 30], cancellationToken: Token);
+            PredictionScale.ExpectedSuccesses, offsets: [-10], trials: [1 << 30], cancellationToken: Token);
 
         // The denominator rounds to one. Combine the trial count and the odds on the log scale.
         var expected = Math.Exp(-750 + 30 * Math.Log(2));
@@ -151,7 +150,7 @@ public sealed class PosteriorPredictionTests
         var spec = GaussianSpec();
         var beta = Coefficients();
         PosteriorShapResult Explain(Tensor<double>? weights = null) =>
-            PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0), Rows(1), FormulaShapOutput.Mean,
+            PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0), Rows(1), PredictionScale.Mean,
                 weights, offsets: [1], cancellationToken: Token);
 
         Assert.Throws<ArgumentException>(() => Explain(Tensor.Create<double>([1, 2], [2, 1])));
@@ -161,11 +160,11 @@ public sealed class PosteriorPredictionTests
         var large = Explain(Tensor.Create<double>([double.MaxValue, double.MaxValue], [1, 2]));
         Assert.Equal(0.5, large.Weights[0, 0]);
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, beta,
-            Rows(0), Rows(1), FormulaShapOutput.Mean, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, beta,
-            Rows(0), Rows(1), FormulaShapOutput.Probability, offsets: [1], cancellationToken: Token));
+            Rows(0), Rows(1), PredictionScale.Mean, cancellationToken: Token));
+        Assert.Throws<ArgumentException>("scale", () => PosteriorShap.ExactFromCoefficients(spec, beta,
+            Rows(0), Rows(1), PredictionScale.Probability, offsets: [1], cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec,
-            Tensor.Create<double>([1], [1, 1, 1]), Rows(0), Rows(1), FormulaShapOutput.Mean, offsets: [1],
+            Tensor.Create<double>([1], [1, 1, 1]), Rows(0), Rows(1), PredictionScale.Mean, offsets: [1],
             cancellationToken: Token));
         beta[0, 1, 0] = double.NaN;
         Assert.Throws<ArgumentException>(() => Explain());
@@ -179,12 +178,12 @@ public sealed class PosteriorPredictionTests
         var groups = GroupIndex.Create(Series.Create(["A", "A", "B"], name: "site"), ["A", "B"]);
         var varying = spec.WithVarying(groups, spec.Design);
         Assert.Throws<NotSupportedException>(() => PosteriorShap.ExactFromCoefficients(varying, beta, Rows(0), Rows(1),
-            FormulaShapOutput.Mean, offsets: [1], cancellationToken: Token));
+            PredictionScale.Mean, offsets: [1], cancellationToken: Token));
         Assert.Throws<NotSupportedException>(() => PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0, 1), Rows(2),
-            FormulaShapOutput.Mean, offsets: [1], limits: new ShapLimits { MaxEvaluations = 5 }, cancellationToken: Token));
+            PredictionScale.Mean, offsets: [1], limits: new ShapLimits { MaxEvaluations = 5 }, cancellationToken: Token));
         Assert.Throws<NotSupportedException>(() => PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0, 1), Rows(2),
-            FormulaShapOutput.Mean, offsets: [1], limits: new ShapLimits { MaxBytes = 1 }, cancellationToken: Token));
+            PredictionScale.Mean, offsets: [1], limits: new ShapLimits { MaxBytes = 1 }, cancellationToken: Token));
         Assert.Throws<OperationCanceledException>(() => PosteriorShap.ExactFromCoefficients(spec, beta, Rows(0), Rows(1),
-            FormulaShapOutput.Mean, offsets: [1], cancellationToken: new CancellationToken(true)));
+            PredictionScale.Mean, offsets: [1], cancellationToken: new CancellationToken(true)));
     }
 }

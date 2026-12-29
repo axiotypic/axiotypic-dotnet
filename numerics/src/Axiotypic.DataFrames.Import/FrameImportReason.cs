@@ -23,4 +23,7 @@ public enum FrameImportReason
 
     /// <summary>The record has more or fewer fields than its header.</summary>
     WrongFieldCount,
+
+    /// <summary>A database value has a different type from the one that the reader reported for its column.</summary>
+    WrongType,
 }

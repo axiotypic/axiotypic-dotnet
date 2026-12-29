@@ -2,19 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Distributions;
-using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Compares two fits of the same table.</summary>
 public static class TableComparison
 {
-    // The longest part of a unit column of the smaller model that can lie outside the larger model. In tables of up to 540
-    // cells, it was below 1e-13 for nested models and above 0.3 for others.
-    private const double LargestPartOutside = 1e-10;
-
     /// <summary>Tests a model against a larger one that contains it.</summary>
     /// <param name="reduced">The fit of the smaller model, which is the null hypothesis.</param>
     /// <param name="full">The fit of the larger model.</param>
@@ -27,7 +21,8 @@ public static class TableComparison
     /// <para>
     /// Both fits must have the same axis objects in the same order, and the same counts, support, sampling plan and offsets.
     /// The method compares the two sets of fitted columns, so the models can have different codings and need not come from
-    /// <see cref="Modeling.Tables.LogLinearSpec.Reduce"/>. It does not fit a model again.
+    /// <see cref="Modeling.Tables.LogLinearSpec.Reduce"/>. Either fit can be from <see cref="LogLinear.FitRestricted"/>. The
+    /// method does not fit a model again.
     /// </para>
     /// <para>
     /// The probability is for large samples. It can be poor if the expected counts are small. It is not valid if the data
@@ -47,7 +42,7 @@ public static class TableComparison
             throw new ArgumentOutOfRangeException(nameof(statistic), statistic, "Expected a defined statistic.");
 
         CheckExperiment(reduced, full);
-        CheckNesting(reduced.Basis.Matrix, full.Basis.Matrix);
+        CheckNesting(reduced, full);
         var df = full.Rank - reduced.Rank;
         var value = statistic switch
         {
@@ -88,29 +83,41 @@ public static class TableComparison
     }
 
     // Both designs have one row for each active cell, in the same order. The smaller model is inside the larger one if each of
-    // its columns is a combination of the larger model's columns.
-    private static void CheckNesting(DesignMatrix reduced, DesignMatrix full)
+    // its columns is a combination of the larger model's columns. A restriction can also add a fixed part to the log means.
+    // The two fixed parts can then differ only by such a combination.
+    private static void CheckNesting(TableFit reduced, TableFit full)
     {
-        if (reduced.ColumnCount >= full.ColumnCount)
+        if (reduced.Rank >= full.Rank)
             throw new ArgumentException("The first fit does not have fewer parameters than the second.", nameof(reduced));
 
-        var (rows, columns) = (full.RowCount, full.ColumnCount);
-        var basis = Orthonormal(full, null);
-        var column = new double[rows];
-        var inside = new double[columns];
-        for (var j = 0; j < reduced.ColumnCount; j++)
+        var basis = ColumnSpace.Orthonormal(full.Columns);
+        var vector = new double[basis.RowCount];
+        for (var j = 0; j < reduced.Rank; j++)
         {
-            for (var row = 0; row < rows; row++)
-                column[row] = reduced[row, j];
+            for (var row = 0; row < vector.Length; row++)
+                vector[row] = reduced.Columns[row, j];
 
-            TensorPrimitives.Divide(column, TensorPrimitives.Norm(column), column);
-            Array.Clear(inside);
-            for (var row = 0; row < rows; row++)
-                TensorPrimitives.MultiplyAdd(basis.RowSpan(row), column[row], inside, inside);
-            for (var row = 0; row < rows; row++)
-                column[row] -= TensorPrimitives.Dot(basis.RowSpan(row), inside);
+            Check(vector, TensorPrimitives.Norm<double>(vector));
+        }
 
-            if (!(TensorPrimitives.Norm(column) <= LargestPartOutside))
+        if (reduced.FixedPart.IsEmpty && full.FixedPart.IsEmpty)
+            return;
+
+        reduced.FixedPart.CopyTo(vector);
+        if (reduced.FixedPart.IsEmpty)
+            Array.Clear(vector);
+        var size = TensorPrimitives.Norm<double>(vector);
+        if (!full.FixedPart.IsEmpty)
+        {
+            size = Math.Max(size, TensorPrimitives.Norm(full.FixedPart));
+            TensorPrimitives.Subtract(vector, full.FixedPart, vector);
+        }
+
+        Check(vector, size);
+
+        void Check(double[] values, double size)
+        {
+            if (!(ColumnSpace.PartOutside(basis, values) <= ColumnSpace.LargestPartOutside * size))
                 throw new ArgumentException("The second model does not contain the first.", nameof(reduced));
         }
     }
@@ -154,27 +161,11 @@ public static class TableComparison
     // is zero at its maximum, and the fixed totals are in that part, so the sampling plan does not change the statistic.
     private static double Score(TableFit reduced, TableFit full)
     {
-        var basis = Orthonormal(full.Basis.Matrix, reduced.Poisson.FittedValues);
+        var basis = ColumnSpace.Orthonormal(full.Columns, reduced.Poisson.FittedValues);
         var projection = new double[full.Rank];
         for (var row = 0; row < basis.RowCount; row++)
             TensorPrimitives.MultiplyAdd(basis.RowSpan(row), reduced.Poisson.PearsonResiduals[row], projection, projection);
 
         return TensorPrimitives.SumOfSquares(projection);
-    }
-
-    private static NumericMatrix<double> Orthonormal(DesignMatrix design, ReadOnlySpan<double> weights)
-    {
-        var (rows, columns) = (design.RowCount, design.ColumnCount);
-        var values = new double[checked(rows * columns)];
-        for (var row = 0; row < rows; row++)
-        {
-            var target = values.AsSpan(row * columns, columns);
-            if (weights.IsEmpty)
-                design.RowSpan(row).CopyTo(target);
-            else
-                TensorPrimitives.Multiply(design.RowSpan(row), Math.Sqrt(weights[row]), target);
-        }
-
-        return QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [rows, columns])).GetQ();
     }
 }

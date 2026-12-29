@@ -18,7 +18,14 @@ internal sealed record CountState(ReadOnlyMemory<double> Coefficients, ReadOnlyM
     ReadOnlyMemory<double> Covariance, double Deviance, double LogLikelihood);
 
 /// <summary>Maximum-likelihood inference for canonical binomial and Poisson models.</summary>
-/// <remarks>Every one is a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>.</remarks>
+/// <remarks>
+/// <para>
+/// The coefficients describe log odds of success for binomial data and log expected counts for Poisson
+/// data. The usual standard errors use the variance specified by the model. Tests and intervals use
+/// large-sample approximations, which can be poor with few events or nearly separated data.
+/// </para>
+/// Each fit is a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>.
+/// </remarks>
 public closed class CountFit : RegressionFit // F# ignores closed, so the constructors stay private protected.
 {
     // A loaded fit has none of these arrays, which have one entry for each training row.
@@ -79,7 +86,34 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     public override double Deviance => State.Deviance;
     /// <inheritdoc/>
     public override double LogLikelihood => State.LogLikelihood;
-    /// <inheritdoc/>
+    /// <summary>Predicts a probability per trial for binomial data or an expected count for Poisson data.</summary>
+    /// <remarks>
+    /// For a binomial prediction, multiply the probability by the number of new trials to get the expected
+    /// number of successes. For a Poisson fit with an exposure offset, the prediction already includes the
+    /// new exposure. Divide by that exposure to get a rate per unit.
+    /// </remarks>
+    /// <param name="rows">New predictors encoded with the fitted schema.</param>
+    /// <param name="offset">One offset per row of the same kind used in training, or null if none was used.</param>
+    /// <returns>Means in row order, with NaN for rows with missing inputs.</returns>
+    /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
+    /// <example>
+    /// The fitted log odds at x = −1 and x = 1 are opposites. At x = 0 the log odds are zero.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var x = Series.Create([-1d, 1], name: "x");
+    /// var hits = Series.Create([1, 4], name: "hits");
+    /// var spec = Binomial(hits, 5).On(Intercept + x);
+    /// var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+    /// ReadOnlyDataFrame next = [ReadOnlySeries.Create([0d], name: "x")];
+    /// double probability = fit.PredictMean(fit.Schema.Transform(next))[0]; // 0.5
+    /// double expected = 12 * probability; // 6 successes on average in 12 new trials
+    /// </code>
+    /// </example>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
         RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
@@ -88,6 +122,11 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
 
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
     /// <remarks>
+    /// <para>
+    /// A Pearson residual measures a discrepancy in units of the model's standard deviation for that row.
+    /// For grouped binomial data the numerator is observed successes minus expected successes. In contrast,
+    /// <see cref="Residuals"/> subtracts probabilities from observed proportions.
+    /// </para>
     /// See section 5.1 of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green (1984)</see>, and equation 3.18 of
     /// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
     /// </remarks>
@@ -95,6 +134,10 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     public ReadOnlySpan<double> PearsonResiduals => _pearson ?? throw TrainingDataRequired;
     /// <summary>Gets the signed square roots of row contributions to deviance.</summary>
     /// <remarks>
+    /// <para>
+    /// A row above its fitted mean has a positive residual. The sum of the squared deviance residuals equals
+    /// the residual deviance, so a large absolute value identifies a row that contributes heavily to it.
+    /// </para>
     /// See section 5.1 of <see href="https://doi.org/10.1111/j.2517-6161.1984.tb01288.x">Green (1984)</see>, and equation 3.19 of
     /// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
     /// </remarks>
@@ -102,6 +145,11 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     public ReadOnlySpan<double> DevianceResiduals => _signedDeviance ?? throw TrainingDataRequired;
     /// <summary>Gets the diagonal of the weighted projection matrix in observation order.</summary>
     /// <remarks>
+    /// <para>
+    /// Leverage measures how strongly a row can pull its fitted value toward its own observation. Values near
+    /// one indicate high leverage. A high-leverage row can have a small residual. The leverages sum to the
+    /// rank of the fitted design, apart from rounding.
+    /// </para>
     /// See section 3.8.3 of <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see> for logistic regression.
     /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
@@ -109,9 +157,12 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
     internal ReadOnlySpan<CountRow> Rows => _rows ?? throw TrainingDataRequired;
 
     /// <summary>Tests a coefficient against zero with a two-sided normal reference.</summary>
+    /// <param name="index">Zero-based coefficient position in the training schema.</param>
+    /// <returns>A Wald test using the coefficient divided by its estimated standard error as a z statistic.</returns>
     public MarginalEstimate GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
 
     /// <summary>Tests independent linear restrictions with an asymptotic chi-squared reference.</summary>
+    /// <inheritdoc/>
     public override WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);

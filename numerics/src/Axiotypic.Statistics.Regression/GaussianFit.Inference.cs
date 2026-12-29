@@ -637,6 +637,10 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests one coefficient against zero in the fitted schema's column order.</summary>
+    /// <remarks>
+    /// Divide the coefficient by its standard error to get the t statistic. The two-sided p-value counts
+    /// departures from zero in either direction under the null hypothesis. The index starts at zero.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// test.</exception>
     public TTestResult GetCoefficientTest(int index)
@@ -661,6 +665,12 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests one linear restriction against its specified value.</summary>
+    /// <remarks>
+    /// The t statistic is the estimate minus the target, divided by the standard error. The confidence interval
+    /// is for the estimate itself. With one restriction and positive residual variance, squaring the t statistic
+    /// gives the corresponding F statistic.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Supply one nonzero contrast row from this fit's schema.</exception>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// test.</exception>
     public TTestResult TTest(LinearHypothesis hypothesis)
@@ -684,6 +694,7 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests independent linear restrictions jointly with the Gaussian finite-sample F distribution.</summary>
+    /// <inheritdoc/>
     public override WaldTestResult WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -695,12 +706,32 @@ public sealed partial class GaussianFit
 
     /// <summary>Tests the additional columns in this fit against a nested reduction with the same observations.</summary>
     /// <remarks>
+    /// The null hypothesis sets every added coefficient to zero. The F statistic divides the reduction in
+    /// residual sum of squares per added coefficient by the full model's residual variance. A large value
+    /// is evidence against the reduction. Call this method on the larger fit.
     /// Pass a fit of a specification derived with Without. Rows, offsets and retained columns must match. The statistic is
     /// equation 2.13 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>.
     /// </remarks>
     /// <exception cref="ArgumentException">The other fit is not a reduction of this one.</exception>
     /// <exception cref="InvalidOperationException">There is no residual variance, a fit was loaded from a file, or rounding could
     /// change the test.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var x = Series.Create([0d, 1, 2], name: "x");
+    /// var y = Series.Create([1d, 4, 4], name: "y");
+    /// var spec = Gaussian(y).On(Intercept + x);
+    /// var full = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+    /// var reduced = spec.Without(full.Schema.Term("x"));
+    /// var small = GeneralizedLinearModel.FitGaussian(reduced).GetFitOrThrow();
+    /// var test = full.CompareNested(small);
+    /// double f = test.Statistic; // (6 - 1.5) / 1.5 = 3
+    /// </code>
+    /// </example>
     public FTestResult CompareNested(GaussianFit reduced)
     {
         ArgumentNullException.ThrowIfNull(reduced);
@@ -747,6 +778,16 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Calculates pointwise t intervals for the conditional means of new rows.</summary>
+    /// <remarks>
+    /// These bounds describe uncertainty in the average response at the given predictors. Coverage applies
+    /// to each row individually. Use <see cref="GetPredictionIntervals"/> for a single new observation.
+    /// </remarks>
+    /// <param name="rows">New rows encoded with the fitted schema.</param>
+    /// <param name="offset">One offset of the training kind per row, or null for a model without offsets.</param>
+    /// <param name="level">Coverage strictly between zero and one. The default is 0.95.</param>
+    /// <returns>One interval per row, with NaN entries for a missing prediction.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside the open interval (0, 1).</exception>
+    /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// intervals.</exception>
     public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
@@ -754,10 +795,38 @@ public sealed partial class GaussianFit
 
     /// <summary>Calculates pointwise t intervals for independent future observations, including residual variance.</summary>
     /// <remarks>
+    /// <para>
+    /// A future observation varies around its mean. The prediction variance adds the estimated residual
+    /// variance to the variance of the estimated mean, so the bounds are usually wider than the confidence
+    /// bounds for the mean. The requested coverage applies to each observation individually.
+    /// </para>
     /// See page 54 of <see href="https://support.sas.com/documentation/onlinedoc/stat/141/intromod.pdf">SAS Institute (2015)</see>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// intervals.</exception>
+    /// <param name="rows">New rows encoded with the fitted schema.</param>
+    /// <param name="offset">One offset of the training kind per row, or null for a model without offsets.</param>
+    /// <param name="level">Coverage strictly between zero and one. The default is 0.95.</param>
+    /// <returns>One interval per row, with NaN entries for a missing prediction.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside the open interval (0, 1).</exception>
+    /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var x = Series.Create([0d, 1, 2], name: "x");
+    /// var y = Series.Create([1d, 4, 4], name: "y");
+    /// var fit = GeneralizedLinearModel.FitGaussian(Gaussian(y).On(Intercept + x)).GetFitOrThrow();
+    /// ReadOnlyDataFrame next = [ReadOnlySeries.Create([1d], name: "x")];
+    /// var rows = fit.Schema.Transform(next);
+    /// var average = fit.GetConfidenceIntervals(rows)[0];
+    /// var single = fit.GetPredictionIntervals(rows)[0];
+    /// // Both means are 3. The standard errors are sqrt(0.5) and sqrt(0.5 + 1.5).
+    /// </code>
+    /// </example>
     public FittedInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: true);
 
