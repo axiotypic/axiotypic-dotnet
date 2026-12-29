@@ -74,7 +74,11 @@ public sealed class ProbabilityPriorTests
         var target = Posterior(test).Compile();
         var order = target.CoordinateCount;
         var design = Read(test).Spec.Design;
+        var information = test.GetProperty("information").EnumerateArray().SelectMany(ReferenceFile.Doubles).ToArray();
+
         // Search in units of the largest entry of each column, so that ages near 70 and an intercept of 1 are comparable.
+        // Stop while a step still changes the density by more than its rounding error. Closer to the mode it does not, so a
+        // line search can fail there. One Newton step then uses only the gradient.
         double[] units = [.. Enumerable.Range(0, order).Select(
             j => 1 / Enumerable.Range(0, design.RowCount).Max(i => Math.Abs(design[i, j])))];
         var found = new double[order];
@@ -88,11 +92,14 @@ public sealed class ProbabilityPriorTests
             }
 
             return value;
-        }, new double[order], new LbfgsOptions { GradientTolerance = 1e-8 });
+        }, new double[order], new LbfgsOptions { GradientTolerance = 1e-5 });
         Assert.True(result.Converged, result.Status.ToString());
         TensorPrimitives.Multiply(result.Point.Span, units, found);
+        var newton = new double[order];
+        target.Evaluate(found, newton);
+        LuFactorization.Create(new ReadOnlyTensorSpan<double>(NegativeHessian(found), [order, order])).Solve(newton, newton);
+        TensorPrimitives.Add(found, newton, found);
 
-        var information = test.GetProperty("information").EnumerateArray().SelectMany(ReferenceFile.Doubles).ToArray();
         var covariance = LuFactorization.Create(new ReadOnlyTensorSpan<double>(information, [order, order])).GetInverse();
         var mode = ReferenceFile.Doubles(test.GetProperty("mode"));
         for (var i = 0; i < order; i++)
@@ -100,21 +107,37 @@ public sealed class ProbabilityPriorTests
             Assert.Equal(mode[i], found[i], 1e-6 * Math.Sqrt(covariance[i, i]));
         }
 
-        var above = new double[order];
-        var below = new double[order];
-        for (var j = 0; j < order; j++)
+        var hessian = NegativeHessian(mode);
+        for (var i = 0; i < order; i++)
         {
-            var step = 1e-4 / Math.Sqrt(information[(j * order) + j]);
-            var point = (double[])mode.Clone();
-            point[j] = mode[j] + step;
-            target.Evaluate(point, above);
-            point[j] = mode[j] - step;
-            target.Evaluate(point, below);
-            for (var i = 0; i < order; i++)
+            for (var j = 0; j < order; j++)
             {
                 var scale = Math.Sqrt(information[(i * order) + i] * information[(j * order) + j]);
-                Assert.Equal(information[(i * order) + j], (below[i] - above[i]) / (2 * step), 1e-6 * scale);
+                Assert.Equal(information[(i * order) + j], hessian[(i * order) + j], 1e-6 * scale);
             }
+        }
+
+        // Central differences of the gradient. The reference only sets the size of each step.
+        double[] NegativeHessian(double[] center)
+        {
+            var above = new double[order];
+            var below = new double[order];
+            var result = new double[order * order];
+            for (var j = 0; j < order; j++)
+            {
+                var step = 1e-4 / Math.Sqrt(information[(j * order) + j]);
+                var point = (double[])center.Clone();
+                point[j] = center[j] + step;
+                target.Evaluate(point, above);
+                point[j] = center[j] - step;
+                target.Evaluate(point, below);
+                for (var i = 0; i < order; i++)
+                {
+                    result[(i * order) + j] = (below[i] - above[i]) / (2 * step);
+                }
+            }
+
+            return result;
         }
     }
 
