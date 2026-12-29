@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The symbolic lower-triangular factor L of a correlation matrix L Lᵀ.</summary>
+/// <remarks>
+/// The entries above the diagonal of L are zero. Multiplying a vector of independent standard normal draws
+/// by L gives a vector with the desired correlations. Lᵀ denotes L with rows and columns interchanged.
+/// </remarks>
 public sealed class CholeskyExpr
 {
     private readonly Expr[][] _lower;

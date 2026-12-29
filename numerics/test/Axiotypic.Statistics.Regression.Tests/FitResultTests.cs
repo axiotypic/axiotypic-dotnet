@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 
@@ -9,6 +10,66 @@ namespace Axiotypic.Statistics.Regression;
 public sealed class FitResultTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private sealed class Unprintable
+    {
+        public override string ToString() => throw new InvalidOperationException("private message");
+    }
+
+    [Fact]
+    public void ACallersFitCannotMakeToStringThrow()
+    {
+        FitResult<Unprintable> result = new Unprintable();
+        Assert.Equal("The result could not be displayed.\n", result.ToString());
+        Assert.Throws<InvalidOperationException>(() => result.ToContent(ContentOptions.Default));
+    }
+
+    [Fact]
+    public void AResultUsesTheContentAndFormattersOfItsFit()
+    {
+        var result = GeneralizedLinearModel.FitGaussian(Gaussian([1, 4, 4]));
+        var fit = result.GetFitOrThrow();
+        Assert.Equal(fit.ToString(), result.ToString());
+        var summary = RichContent.Create(new ParagraphBlock("Short summary"));
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<GaussianFit>((_, _) => summary),
+        };
+        Assert.Same(summary, options.GetContent(result));
+        Assert.Same(options.GetContent(fit), options.GetContent(result));
+    }
+
+    [Fact]
+    public void AFailureOrEmptyResultGivesOneWarning()
+    {
+        Check(new MissingData([new("x", 2), new("y", 3)]), "Missing input values: 2.");
+        Check(new RankDeficient(), "linearly dependent");
+        Check(new Separated(3), "no finite maximum. Iterations: 3.");
+        Check(new NotConverged(1234), "did not converge. Iterations: 1234.");
+        Check(default, "The result is empty.");
+
+        static void Check(FitResult<GaussianFit> result, string expected)
+        {
+            var warning = Assert.IsType<CalloutBlock>(Assert.Single(ContentOptions.Default.GetContent(result).Blocks));
+            Assert.Equal(CalloutKind.Warning, warning.Kind);
+            Assert.Contains(expected, result.ToString(), StringComparison.Ordinal);
+            Assert.Equal(TextContentWriter.Render(result), result.ToString());
+        }
+    }
+
+    [Fact]
+    public void TheWriterEscapesTheWholeAliasedNameOnce()
+    {
+        var name = new string('a', 250) + "x|y\n\u202Ez";
+        var design = new DesignMatrixBuilder().Continuous(name, [1d, 2, 3]).Build();
+        FitResult<GaussianFit> result = new RankDeficient { AliasedColumn = design.Schema.Columns[0] };
+        var warning = Assert.IsType<CalloutBlock>(Assert.Single(ContentOptions.Default.GetContent(result).Blocks));
+        Assert.Equal(CalloutKind.Warning, warning.Kind);
+        Assert.Contains(name, string.Concat(warning.Text.Runs.Select(run => run.Text)), StringComparison.Ordinal);
+        Assert.Contains(@"x|y\n\u202Ez", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"x\|y\\n\\u202Ez", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
+        Assert.Contains(@"x|y\n\u202Ez", HtmlContentWriter.Render(result), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void GetFitOrThrowReturnsTheFitOrGivesTheReason()

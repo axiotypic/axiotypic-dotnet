@@ -1,51 +1,109 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.LinearAlgebra;
 using MatrixView = System.Numerics.Tensors.ReadOnlyTensorSpan<double>;
-using Status = Axiotypic.Numerics.Conditioning.ConditioningStatus;
+using Status = Axiotypic.Numerics.Conditioning.GaussianConditioningStatus;
 
 namespace Axiotypic.Numerics.Conditioning;
 
-internal static partial class GaussianConditioning
+public static partial class GaussianConditioning
 {
     // The scaled rank bound in docs/bayesian-compendium-plan.md uses 64 times binary64 unit roundoff.
     private static readonly double s_roundoff = Math.ScaleB(64, -53);
 
-    private static bool ValidShapes(in MatrixView prior, in MatrixView relation, in MatrixView variance, bool linear)
+    // The names of the parameters here and in the public methods must match, because the exceptions give them.
+    private static (int StateLength, int ObservationLength) CheckLinear(in MatrixView covariance, in MatrixView design,
+        in MatrixView errorCovariance)
     {
-        if (prior.Rank != 2 || variance.Rank != 2 || relation.Rank != 2)
+        var n = CheckSquare(covariance);
+        var d = CheckSquare(errorCovariance);
+        if (TensorViews.Dimensions(design) != (d, n))
         {
-            return false;
+            throw new NumericsArgumentException(
+                "The design needs a row for each observed entry and a column for each entry of the vector.", nameof(design));
         }
 
-        var n = prior.Lengths[0];
-        var d = variance.Lengths[0];
-        if (n <= 0 || d <= 0 || prior.Lengths[1] != n || variance.Lengths[1] != d
-            || n > Array.MaxLength / n || d > Array.MaxLength / d)
-        {
-            return false;
-        }
-
-        return linear
-            ? relation.Lengths[0] == d && relation.Lengths[1] == n
-            : relation.Lengths[0] == n && relation.Lengths[1] == d && n + d <= Array.MaxLength / (n + d);
+        CheckSymmetric(covariance);
+        CheckEntries(design);
+        CheckSymmetric(errorCovariance);
+        return (n, d);
     }
 
-    private static bool ValidEntries(in MatrixView values, bool symmetric)
+    private static (int StateLength, int ObservationLength) CheckJoint(in MatrixView covariance,
+        in MatrixView crossCovariance, in MatrixView observationCovariance)
     {
-        for (var i = 0; i < values.Lengths[0]; i++)
+        var n = CheckSquare(covariance);
+        var d = CheckSquare(observationCovariance);
+        if (TensorViews.Dimensions(crossCovariance) != (n, d))
         {
-            for (var j = 0; j < values.Lengths[1]; j++)
+            throw new NumericsArgumentException(
+                "The cross-covariance needs a row for each entry of the vector and a column for each observed entry.",
+                nameof(crossCovariance));
+        }
+
+        CheckOrder((long)n + d, nameof(observationCovariance));
+        CheckSymmetric(covariance);
+        CheckEntries(crossCovariance);
+        CheckSymmetric(observationCovariance);
+        return (n, d);
+    }
+
+    private static int CheckSquare(in MatrixView matrix, [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    {
+        var (order, _) = DenseMatrix.Shape(matrix, square: true, name);
+        CheckOrder(order, name);
+        return order;
+    }
+
+    // A view can repeat an entry, so a matrix can have more entries than an array can hold.
+    private static void CheckOrder(long order, string? name)
+    {
+        if (order > Array.MaxLength / order)
+        {
+            throw new NumericsArgumentException("The matrix has too many entries.", name);
+        }
+    }
+
+    private static void CheckSymmetric(in MatrixView matrix,
+        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    {
+        CheckEntries(matrix, name);
+        for (var i = 0; i < matrix.Lengths[0]; i++)
+        {
+            for (var j = 0; j < i; j++)
             {
-                if (!double.IsFinite(values[i, j]) || (symmetric && j < i && values[i, j] != values[j, i]))
+                if (matrix[i, j] != matrix[j, i])
                 {
-                    return false;
+                    throw new NumericsArgumentException("The matrix must be symmetric.", name);
                 }
             }
         }
+    }
 
-        return true;
+    private static void CheckEntries(in MatrixView matrix,
+        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    {
+        for (var i = 0; i < matrix.Lengths[0]; i++)
+        {
+            for (var j = 0; j < matrix.Lengths[1]; j++)
+            {
+                _ = DenseMatrix.Read(matrix[i, j], name);
+            }
+        }
+    }
+
+    private static void CheckVector(ReadOnlySpan<double> values, int length,
+        [CallerArgumentExpression(nameof(values))] string? name = null)
+    {
+        if (values.Length != length)
+        {
+            throw new NumericsArgumentException(
+                "The vector needs an entry for each row of the covariance that goes with it.", name);
+        }
+
+        DenseMatrix.CheckEntries(values, name);
     }
 
     private static bool Finite(NumericMatrix<double> matrix)
@@ -61,7 +119,7 @@ internal static partial class GaussianConditioning
         return true;
     }
 
-    private static Status CheckJoint(in MatrixView prior, in MatrixView relation, in MatrixView variance)
+    private static Status CheckJointCovariance(in MatrixView prior, in MatrixView relation, in MatrixView variance)
     {
         var n = (int)prior.Lengths[0];
         var d = (int)variance.Lengths[0];

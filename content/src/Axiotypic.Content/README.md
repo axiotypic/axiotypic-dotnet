@@ -2,7 +2,7 @@
 
 Let a value describe itself once, as headings, text, tables and images. A writer then turns the description into plain
 text, text for a terminal, Markdown or HTML. The package targets .NET 11, depends on no other package, and works with
-trimming, Native AOT and .NET in the browser.
+trimming and Native AOT. In the browser, use the plain text, Markdown or HTML writer.
 
 This program writes Markdown:
 
