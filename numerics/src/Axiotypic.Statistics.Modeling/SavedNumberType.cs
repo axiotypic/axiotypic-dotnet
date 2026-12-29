@@ -43,11 +43,17 @@ internal abstract class SavedNumberType(string name)
     /// <summary>Gets the name of the type in a file.</summary>
     public string Name { get; } = name;
 
+    /// <summary>Gets the .NET type of the elements.</summary>
+    public abstract Type ItemType { get; }
+
     /// <summary>Finds the saved form of <typeparamref name="T"/>.</summary>
     /// <exception cref="NotSupportedException">The type has none.</exception>
     public static SavedNumberType<T> Of<T>(string input) where T : struct, INumberBase<T> =>
         s_all.OfType<SavedNumberType<T>>().FirstOrDefault() ?? throw SavedFileError.Save(SavedFileError.UnknownType,
             $"The numeric input '{MessageText.Describe(input)}' has the type {typeof(T).Name}, which cannot be saved.");
+
+    /// <summary>Finds the saved form of a type, or returns null if it has none.</summary>
+    public static SavedNumberType? Find(Type itemType) => Array.Find(s_all, type => type.ItemType == itemType);
 
     public static DesignInput Read(SavedField field)
     {
@@ -78,6 +84,14 @@ internal abstract class SavedNumberType(string name)
     /// <summary>Describes a column of counts of this type.</summary>
     public abstract CountColumn CreateCounts(string name, string role);
 
+    /// <summary>Copies the numbers of a column with this exact type. A missing one gives NaN.</summary>
+    /// <exception cref="ArgumentException">The column has another type, or a number is not finite.</exception>
+    public abstract double[] ReadNumbers(string name, IReadOnlySeries series, string parameter);
+
+    /// <summary>Copies the counts of a column with this exact type.</summary>
+    /// <exception cref="ArgumentException">The column has another type, or a value is not a count.</exception>
+    public abstract Counts ReadCounts(string name, IReadOnlySeries series, string parameter);
+
     protected abstract DesignInput Create(string name, double center, double divisor);
 
     protected abstract ReadOnlySeries? TryCopyTyped(IReadOnlySeries series);
@@ -85,6 +99,8 @@ internal abstract class SavedNumberType(string name)
 
 internal sealed class SavedNumberType<T>(string name) : SavedNumberType(name) where T : struct, INumberBase<T>
 {
+    public override Type ItemType => typeof(T);
+
     public void Write(Utf8JsonWriter writer, ContinuousInput<T> input)
     {
         writer.WriteStartObject();
@@ -100,6 +116,15 @@ internal sealed class SavedNumberType<T>(string name) : SavedNumberType(name) wh
         new PlanNumber<T>(name, this, center, scale);
 
     public override CountColumn CreateCounts(string name, string role) => new CountColumn<T>(name, role);
+
+    public override double[] ReadNumbers(string name, IReadOnlySeries series, string parameter) =>
+        NumericInput.Copy(name, series.RequireType<T>(name, parameter), parameter);
+
+    public override Counts ReadCounts(string name, IReadOnlySeries series, string parameter)
+    {
+        var typed = series.RequireType<T>(name, parameter);
+        return typed.Length == 0 ? new Counts(name, typeof(T), [], []) : Counts.Read(name, typed, parameter);
+    }
 
     protected override DesignInput Create(string name, double center, double divisor) =>
         new ContinuousInput<T>(name, [], Center.At(center), Scale.By(divisor));

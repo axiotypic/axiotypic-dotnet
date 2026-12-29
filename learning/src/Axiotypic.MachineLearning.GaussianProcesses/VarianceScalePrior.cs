@@ -6,14 +6,21 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// <summary>A scaled inverse chi-squared prior for a variance that several parts of a model share.</summary>
 /// <remarks>
 /// For degrees of freedom ν₀ and scale s₀², the variance is ν₀ s₀² divided by a chi-squared variable with ν₀ degrees of
-/// freedom. It carries about as much information as ν₀ earlier residuals whose mean square was s₀². The prior is proper
-/// for every positive ν₀. Its mean is finite above two degrees of freedom.
+/// freedom. Think of ν₀ as the weight of earlier information and s₀² as its mean squared residual.
+/// With n training rows, the updated scale gives weight ν₀ to the prior scale and n to the average
+/// squared residual after accounting for the kernel and noise.
+/// <para>
+/// The scale and the mean of this distribution differ. For ν₀ above 2 the prior mean of the variance
+/// is <c>ν₀ s₀² / (ν₀ − 2)</c>. For example, <c>new VarianceScalePrior(4, 1)</c> has scale 1 and mean 2.
+/// At or below 2 there is no finite prior mean, although the updated distribution can have one.
+/// </para>
 /// </remarks>
 public sealed class VarianceScalePrior
 {
     /// <summary>Describes what is known about the variance before the data are seen.</summary>
     /// <param name="degreesOfFreedom">How much is known, as a number of earlier residuals. It can be a fraction.</param>
-    /// <param name="scale">A typical value of the variance, not of the standard deviation.</param>
+    /// <param name="scale">A finite positive value in variance units. Square a typical standard deviation
+    /// to express it on this scale.</param>
     /// <exception cref="ArgumentOutOfRangeException">The degrees of freedom are outside 0.01 to 10¹², or the scale is not
     /// positive and finite.</exception>
     public VarianceScalePrior(double degreesOfFreedom, double scale)
@@ -33,7 +40,7 @@ public sealed class VarianceScalePrior
         Scale = scale;
     }
 
-    /// <summary>Degrees of freedom ν₀.</summary>
+    /// <summary>Prior degrees of freedom ν₀. Each training row adds one when fitting.</summary>
     public double DegreesOfFreedom { get; }
 
     /// <summary>Scale s₀², a variance.</summary>

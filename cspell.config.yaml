@@ -57,6 +57,7 @@ overrides:
       - /\{[#.\w][^}\n]*\}/g
 words:
   - Abril
+  - ADATE
   - addoption
   - Adrain
   - Aitkin
@@ -101,6 +102,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -294,6 +296,7 @@ words:
   - hazen
   - hbopen
   - Heisey
+  - Henckel
   - hermegauss
   - hermeval
   - hermitenorm
@@ -309,6 +312,7 @@ words:
   - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -345,9 +349,11 @@ words:
   - IVXLCDM
   - jacobians
   - Jarratt
+  - Jiang
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kachergis
   - Kackar
   - kahan
   - Kallioinen
@@ -415,8 +421,10 @@ words:
   - lstsq
   - Lundberg
   - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
+  - Makransky
   - Mandel
   - marginaleffects
   - Margossian
@@ -450,15 +458,18 @@ words:
   - minibatch
   - minibatches
   - minqa
+  - mirt
   - misalign
   - misra
   - missingness
   - mnorm
   - Modrák
+  - Molenaar
   - Moler
   - momiq
   - monic
   - Moré
+  - MOYR
   - msbuild
   - msbuilddisablenodereuse
   - multicharacter
@@ -550,10 +561,12 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
   - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro
@@ -600,6 +613,7 @@ words:
   - Raftery
   - ranef
   - rankdata
+  - Rasch
   - rasterizer
   - rasterizes
   - rasterizing
@@ -790,6 +804,7 @@ words:
   - Wermuth
   - wilk
   - winkler
+  - WKYR
   - workdps
   - workplan
   - workstream
@@ -800,6 +815,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - YMDHMS
   - zammitmangion
   - Zeger
   - Zeileis

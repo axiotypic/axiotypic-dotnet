@@ -5,10 +5,14 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Groups each feature into at most 255 bins and learns where to send missing values at each split.</summary>
-/// <remarks>Training borrows the inputs. Prediction uses only the thresholds and leaf values in the fitted model.
-/// Training and prediction accept NaN for a missing feature and reject infinity. Targets must be finite. In a column of
-/// <see cref="Categories"/>, any value other than NaN must be a whole number from 0 to <see cref="int.MaxValue"/>.</remarks>
+/// <summary>A plan for fitting a single regression tree to a matrix of features and one finite target per row.</summary>
+/// <remarks>
+/// Use <see cref="TreeRegressors.RegressionTree"/> to create the plan. Fitting groups values in each
+/// column into at most 254 bins plus a bin for missing values. These groups limit the cuts the tree
+/// needs to try. The model keeps the chosen splits and leaf predictions without retaining the input matrix.
+/// <para>Supply NaN for a missing feature. A nonmissing value in a marked column must be a whole number
+/// from zero to <see cref="int.MaxValue"/>. To fit with row weights, use boosted trees.</para>
+/// </remarks>
 public sealed class RegressionTreeRegressor : Regressor<RegressionTreeModel>
 {
     internal RegressionTreeRegressor(int maxLeaves, int maxDepth, int minRowsPerLeaf, double minGain,
@@ -23,28 +27,33 @@ public sealed class RegressionTreeRegressor : Regressor<RegressionTreeModel>
         Categories = categories;
     }
 
-    /// <summary>Maximum number of leaves.</summary>
+    /// <summary>Gets the maximum number of leaves. The tree may stop sooner if no split qualifies.</summary>
     public int MaxLeaves { get; }
 
-    /// <summary>Maximum number of splits on a path.</summary>
+    /// <summary>Gets the maximum number of splits along a path. The root has depth zero.</summary>
     public int MaxDepth { get; }
 
-    /// <summary>Minimum observations on either side of a split.</summary>
+    /// <summary>Gets the minimum row count on each side of a split, or the minimum total row weight in weighted boosting.</summary>
     public int MinRowsPerLeaf { get; }
 
-    /// <summary>Minimum improvement a split must exceed.</summary>
+    /// <summary>Gets the gain a split must strictly exceed. A gain equal to this limit is insufficient.</summary>
     public double MinGain { get; }
 
-    /// <summary>Amount subtracted from the magnitude of a leaf's target sum, down to zero.</summary>
+    /// <summary>Gets the amount subtracted from the magnitude of a leaf's target sum, down to zero.</summary>
+    /// <remarks>For targets 2 and 4 with this penalty set to 1, the adjusted sum is 5.
+    /// With no other penalties, the leaf predicts 5 / 2 = 2.5.</remarks>
     public double L1Penalty { get; }
 
-    /// <summary>Amount added to a leaf's row count when dividing its adjusted target sum.</summary>
+    /// <summary>Gets the amount added to the denominator when calculating a leaf value.</summary>
+    /// <remarks>In ordinary regression a leaf with target sum 6, two rows and this penalty set to 1
+    /// predicts 6 / (2 + 1) = 2 if <see cref="L1Penalty"/> is zero.</remarks>
     public double L2Penalty { get; }
 
-    /// <summary>The columns that hold categories and the limits for rare ones, or null if every column holds numbers.</summary>
+    /// <summary>Gets the category settings supplied to the plan, or null if none were supplied.</summary>
     public CategoryColumns? Categories { get; }
 
-    /// <inheritdoc/>
+    /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
+    /// Infinity is invalid.</summary>
     public override bool AcceptsMissingFeatures => true;
 
     /// <inheritdoc/>

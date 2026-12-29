@@ -8,6 +8,37 @@ open Axiotypic.Content
 open Xunit
 
 [<Fact>]
+let ``DAGitty keeps the graph roles and positions and locates an unsupported arrow`` () =
+    let document =
+        Dagitty.Read(
+            "dag {\r\n bb=\"0,0,4,3\"\n X [e,pos=\"-.5,2\"] Y [o] U [latent] Z [adjusted]\r U -> {X Y}\n X -> Y [pos=\"3,4\"] }"
+        )
+
+    let graph = document.Graph
+    let x = Assert.Single document.Treatments
+    let y = Assert.Single document.Outcomes
+    let u = graph.Variables[2]
+    Assert.Equal<string>([| "X"; "Y"; "U"; "Z" |], graph.Variables |> Seq.map _.Id)
+    Assert.Same(graph.Variables[3], Assert.Single document.Adjusted)
+    Assert.True u.IsLatent
+    Assert.Equal<DagVariable>([| u |], graph.Parents x)
+    Assert.Equal<DagVariable>([| u; x |], graph.Parents y)
+    let struct (left, top) = document.Positions[x]
+    Assert.Equal(-0.5, left)
+    Assert.Equal(2.0, top)
+    Assert.Equal<int * int>([| 2, 2; 5, 10 |], document.Notes |> Seq.map (fun note -> note.Line, note.Column))
+
+    Assert.Equal(
+        "dag {\nX [exposure,pos=\"-.5,2\"]\nY [outcome]\nU [latent]\nZ [adjusted]\nX -> Y\nU -> X\nU -> Y\n}\n",
+        document.Write()
+    )
+
+    Assert.Equal("dag {\nX\nY\nU [latent]\nZ\nX -> Y\nU -> X\nU -> Y\n}\n", Dagitty.Write graph)
+    let fault = Assert.Throws<DagittyFormatException>(fun () -> Dagitty.Read "dag {\n X <-> Y }" |> ignore)
+    Assert.Equal(2, fault.Line)
+    Assert.Equal(4, fault.Column)
+
+[<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
     let a = builder.Observed "A"
@@ -103,6 +134,54 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
         [| AdjustmentCode.OutcomeDescendant; AdjustmentCode.OpenedCollider |],
         selection.Report.Diagnostics |> Seq.map _.Code
     )
+
+[<Fact>]
+let ``The tutoring graph implies three independencies`` () =
+    let builder = DagBuilder()
+    let prior = builder.Observed "prior"
+    let tutoring = builder.Observed "tutoring"
+    let practice = builder.Observed "practice"
+    let passed = builder.Observed "passed"
+    let reply = builder.Observed "reply"
+
+    let dag =
+        builder
+            .Arrow(prior, tutoring)
+            .Arrow(prior, passed)
+            .Arrow(tutoring, practice)
+            .Arrow(practice, passed)
+            .Arrow(tutoring, passed)
+            .Arrow(tutoring, reply)
+            .Arrow(passed, reply)
+            .Build()
+
+    let token = TestContext.Current.CancellationToken
+    let statements (report: IndependenceReport) =
+        [ for statement in report.Statements -> statement.First, statement.Second, List.ofSeq statement.Given ]
+
+    let expected =
+        [ prior, practice, [ tutoring ]; prior, reply, [ tutoring; passed ]; practice, reply, [ tutoring; passed ] ]
+
+    let all = dag.ImpliedIndependencies 3
+    Assert.True all.IsComplete
+    Assert.True((expected = statements all))
+
+    let cut = dag.ImpliedIndependencies(maxResults = 2, cancellationToken = token)
+    Assert.False cut.IsComplete
+    Assert.True((List.take 2 expected = statements cut))
+
+    Assert.StartsWith(
+        "The graph implies an independence for 3 pairs of observed variables.\n\n- prior and ",
+        string all
+    )
+    Assert.Contains("\n- `prior` and `practice` given `tutoring`\n", MarkdownContentWriter.Render all)
+
+    let canceled = System.Threading.CancellationToken(true)
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () -> dag.ImpliedIndependencies(3, canceled) |> ignore)
+
+    Assert.Equal(canceled, error.CancellationToken)
 
 [<Fact>]
 let ``A graph and a report print as text and Markdown`` () =

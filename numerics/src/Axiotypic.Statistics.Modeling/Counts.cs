@@ -8,7 +8,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-internal sealed record Counts(string Name, int[] Values, bool[] Missing)
+internal sealed record Counts(string Name, Type ItemType, int[] Values, bool[] Missing)
 {
     internal static Counts Read<T>(string role, IReadOnlySeries<T> series,
         [CallerArgumentExpression(nameof(series))] string? parameter = null) where T : struct, INumberBase<T>
@@ -45,7 +45,7 @@ internal sealed record Counts(string Name, int[] Values, bool[] Missing)
             }
         }
 
-        return new Counts(name, values, missing);
+        return new Counts(name, typeof(T), values, missing);
     }
 
     /// <summary>Converts a value that is not missing. It fails for a number that is negative, has a fraction or is too large.</summary>

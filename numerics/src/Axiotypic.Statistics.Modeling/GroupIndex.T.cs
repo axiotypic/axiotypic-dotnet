@@ -60,6 +60,14 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     /// <inheritdoc/>
     public override bool SharesLevels(GroupIndex other) => other is GroupIndex<T> typed && typed.Levels == Levels;
 
+    internal override Type KeyType => typeof(T);
+
+    internal override GroupIndex MapSeries(IReadOnlySeries series, string parameter)
+    {
+        var keys = series.RequireType<T>(Name, parameter).AsReadOnlySpan();
+        return keys.IsEmpty ? WithoutRows() : new GroupIndex<T>(Name, Levels, Encode(Name, Levels, keys, parameter));
+    }
+
     internal override object LevelsIdentity => Levels;
 
     internal override bool CanMatch(DesignInput input) => input.ItemType == typeof(T) &&

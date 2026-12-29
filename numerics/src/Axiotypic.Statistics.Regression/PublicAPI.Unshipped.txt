@@ -2,8 +2,10 @@
 Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
 Axiotypic.Statistics.Regression.FrequentistComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.MixedModelFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.PairsBootstrap.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RegressionFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
 override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
@@ -16,3 +18,7 @@ Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.get -> Axiotypi
 Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.init -> void
 Axiotypic.Statistics.Regression.MixedModelFit.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!
+Axiotypic.Statistics.Regression.EstimableFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.EstimableFit.ToString() -> string!
+override Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToString() -> string!

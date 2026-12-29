@@ -1,8 +1,8 @@
 # Causal graphs
 
-`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It depends only on [`Axiotypic.Content`][content], which writes a
-graph or a report as text, Markdown or HTML.
+`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence, lists the independencies that the
+graph implies and finds adjustment sets for a total effect. It depends only on [`Axiotypic.Content`][content], which
+writes a graph or a report as text, Markdown or HTML.
 
 ```shell
 dotnet add package Axiotypic.Causal
@@ -180,6 +180,48 @@ If exactly ten sets exist, a limit of ten gives `IsComplete = true`. If the sear
 returns the first ten with `IsComplete = false`. Cancellation throws `OperationCanceledException` with the
 caller's token in either search. It returns no partial list. You can repeat the call on the same question.
 
+## List the independencies that a graph implies
+
+A missing arrow is an assumption. The [tutoring graph](#check-adjustment-for-a-total-effect) has no arrow between prior
+attainment and practice. It therefore implies that practice is independent of prior attainment among students with the
+same tutoring status. List such statements and test them in your data before you rely on the graph. Here `dag` is the
+tutoring graph.
+
+```csharp
+var implied = dag.ImpliedIndependencies(maxResults: 10);
+Console.Write(implied);
+var given = implied.Statements[0].Given; // tutoring, for prior and practice
+```
+
+```fsharp
+let implied = dag.ImpliedIndependencies(maxResults = 10)
+System.Console.Write implied
+let given = implied.Statements[0].Given // tutoring, for prior and practice
+```
+
+Both print this report.
+
+```text
+The graph implies an independence for 3 pairs of observed variables.
+
+- prior and practice given tutoring
+- prior and reply given tutoring, passed
+- practice and reply given tutoring, passed
+```
+
+- **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. If it is empty, the
+  text says that the pair is unconditionally independent. If several sets are smallest, it is the first in declaration
+  order. In `A -> B -> C -> D`, both B and C separate A and D, and the statement has B.
+- **Some pairs have no statement.** An arrow joins them, or only a latent variable could separate them.
+- **`IsComplete` says whether the list has every pair.** If exactly ten pairs have a statement, a limit of ten gives a
+  complete list. To stop a long search, pass a token, as you can in a [search for adjustment sets](#cancel-a-search).
+- **The text shows 20 pairs.** It says how many it leaves out. Set `MaxRows` in the options to change that.
+
+The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
+or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The
+more statements you test, the more likely it is that this happens at least once. If the data agree, the arrows can still
+point the wrong way. For example, `A -> B -> C` and `A <- B -> C` imply the same statement.
+
 ## Show a graph or a report
 
 Print a graph for a list of its arrows. In Markdown it is a [Mermaid](https://mermaid.js.org/) diagram, which GitHub
@@ -229,6 +271,92 @@ flowchart LR
 
 [`Axiotypic.Causal.Plot`][plot] draws an image, where you choose the layout.
 
+## Exchange a graph with DAGitty
+
+Paste a single `dag { ... }` block from [DAGitty](https://www.dagitty.net/). Here, prior attainment affects both
+tutoring and passing. The graph marks it for adjustment. Check that choice before using it.
+
+### Read and write in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var document = Dagitty.Read("""
+    dag {
+      tutoring [exposure, pos="1,2"]
+      passed [outcome]
+      "prior attainment" [adjusted]
+      "prior attainment" -> {tutoring passed}
+      tutoring -> passed
+    }
+    """);
+var question = document.Graph.TotalEffect(document.Treatments[0], document.Outcomes[0]);
+var check = question.CheckAdjustment(document.Adjusted);
+var text = document.Write();
+```
+
+### Read and write in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let document =
+    Dagitty.Read """
+        dag {
+          tutoring [exposure, pos="1,2"]
+          passed [outcome]
+          "prior attainment" [adjusted]
+          "prior attainment" -> {tutoring passed}
+          tutoring -> passed
+        }
+        """
+
+let question = document.Graph.TotalEffect(document.Treatments[0], document.Outcomes[0])
+let check = question.CheckAdjustment document.Adjusted
+let text = document.Write()
+```
+
+### What survives a round trip
+
+`document.Write()` keeps the roles and variable positions. `Dagitty.Write(document.Graph)` writes just the variables,
+latent marks and arrows. Both .NET writers preserve variable declaration order and group arrows by source.
+
+Grouping arrows can change the order of a variable's parents. In `dag { A B C D B -> C A -> C B -> D A -> D }`,
+a search from `C` to `D` with `SimplePaths` finds `C <- B -> D` first. After a round trip in .NET, it finds
+`C <- A -> D` first because the writer lists the arrows from `A` before those from `B`.
+
+The DAGitty R package (0.3-4) sorts variable names when it writes a graph. That can change the layout and how a search
+breaks ties.
+
+- Rename a variable called `NA` before exchange. The graph text keeps the name, but `dagitty::exposures()` returns a
+  missing value for that exposure and `dagitty::adjustmentSets()` fails. Quoting `"NA"` has the same effect.
+- `document.Write()` keeps the original decimal spelling of variable positions. The R package rounds coordinates to
+  three decimal places. For example, it reads the x coordinate in `pos="0.00000001,-1.2"` as zero.
+
+### What the reader accepts
+
+- A chain can use either direction, as in `X <- U -> Y`. A group can contain other groups. An arrow between groups
+  connects every member of one to every member of the other. Spaces, tabs and line breaks separate tokens. You can
+  also use semicolons inside the braces, as in `dag { X -> Y; }`.
+- Put `latent`, `exposure` (or `e`), `outcome` (or `o`), `adjusted` and `pos` on variable declarations. You can add
+  properties after the first use of a name. A bracket after an arrow belongs to the arrow, so `X -> Y [outcome]`
+  fails. Write `X -> Y; Y [outcome]`.
+- `Positions` maps a variable to its last pair of coordinates. Use decimal points and no exponent. The reader leaves
+  the graph's bounding box (`bb`) and arrow positions out of the result and records each omission in `Notes`.
+  A chain needs at least one arrow to have a position. The reader accepts `X -> {}` and rejects `X -> {} [pos="1,2"]`.
+  For exchange with R, omit arrow positions on chains with empty groups. The R package rejects
+  `{} -> X -> Y [pos="1,2"]` even though the chain creates `X -> Y`.
+- The writer quotes names such as `"prior attainment"`. Inside quotes, `\"` means a double quote. Other backslashes
+  stay as written. The writer refuses line breaks, ASCII control characters, a final backslash, invalid UTF-16 and
+  names DAGitty reserves, such as `node`, `graph` and `constructor`.
+- DAGitty has no measurement times. To discard them explicitly, use `Dagitty.Write(dag, omitTimes: true)` in C# or
+  `Dagitty.Write(dag, omitTimes = true)` in F#.
+
+`Dagitty.Read` throws `DagittyFormatException` for malformed text, unsupported features such as `<->` and `--`, repeated
+arrows and cycles. `Line` and `Column` start at one. Columns count UTF-16 code units. The limits are 1,000,000 UTF-16
+code units, 10,000 variables, 100,000 arrows after expansion and 64 nested groups. If expanding groups takes the output
+over the text limit, both writers throw `InvalidOperationException`.
+
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a` can
@@ -253,7 +381,7 @@ declarations since the last successful build. Before the first success it clears
   a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
 
 For graphs supplied by other people, cap the number of variables and arrows, the length of IDs and the number of
-paths and minimal sets requested. An ID can appear in many arrows. A result limit bounds the number returned.
+paths, minimal sets and independencies requested. An ID can appear in many arrows. A result limit bounds the number returned.
 Finding them can still require many graph searches.
 Explaining a rejected adjustment set can also require a search for each potential collider.
 
