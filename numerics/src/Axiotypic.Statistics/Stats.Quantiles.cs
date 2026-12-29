@@ -198,6 +198,37 @@ public static partial class Stats
         WriteQuantiles<T, double, double>(span, [], destination, method, dots: true);
     }
 
+    /// <summary>Gets the scaled distance between quartiles, reordering a nonempty buffer without missing values.</summary>
+    internal static double InterquartileRange(Span<double> values, QuantileMethod method, double scale = 1.0)
+    {
+        var first = Math.Clamp(QuantileIndex(values.Length, 1, 4, method), 0, values.Length - 1);
+        var third = Math.Clamp(QuantileIndex(values.Length, 3, 4, method), 0, values.Length - 1);
+        var placed = PlaceNeighbors(values, 0, first);
+        PlaceNeighbors(values, placed, third);
+
+        // Interpolate distances from a common neighbor. Rounding the two quartiles first can lose
+        // the entire difference. Use zero if the offsets would overflow or the neighbor is infinite.
+        var origin = values[placed];
+        var largest = Math.Max(Math.Abs(values[(int)first] - origin), Math.Abs(values[(int)Math.Ceiling(third)] - origin));
+        if (!double.IsFinite(largest))
+        {
+            origin = 0;
+        }
+
+        // A half-step can be smaller than the smallest double even when the whole distance fits.
+        var factor = double.IsSubnormal(largest) ? 1L << 52 : 1.0;
+        var upper = Offset(values, third, origin, factor);
+        var lower = Offset(values, first, origin, factor);
+        return ((upper * scale) - (lower * scale)) / factor;
+
+        static double Offset(ReadOnlySpan<double> values, double index, double origin, double factor)
+        {
+            var lower = (int)index;
+            var upper = (int)Math.Ceiling(index);
+            return Reduction.WeightedMean((values[lower] - origin) * factor, (values[upper] - origin) * factor, index - lower);
+        }
+    }
+
     private static void WriteQuantiles<T, TWork, TResult>(
         ReadOnlySpan<T> span,
         ReadOnlySpan<double> probabilities,
@@ -283,7 +314,7 @@ public static partial class Stats
     /// Writes the values in the result type, or returns <see langword="false"/> as soon as a missing value rules out
     /// every quantile.
     /// </summary>
-    private static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination, out TResult midpoint)
+    internal static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination, out TResult midpoint)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {

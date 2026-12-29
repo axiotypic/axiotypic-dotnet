@@ -16,6 +16,7 @@ internal sealed class ShapPredictor
 
     internal ShapPredictor(IRegressionModel model)
     {
+        LeastSquares = model as OrdinaryLeastSquaresRegressionModel;
         _predict = model.PredictInto;
         Ridge = (model as RidgeRegressionModel)?.Coefficients;
         Width = model.FeatureCount;
@@ -38,6 +39,7 @@ internal sealed class ShapPredictor
     }
 
     internal int Width { get; }
+    internal OrdinaryLeastSquaresRegressionModel? LeastSquares { get; }
     internal RidgeCoefficients? Ridge { get; }
     internal bool AcceptsMissing { get; }
     internal ShapOutput Output { get; }
@@ -45,6 +47,35 @@ internal sealed class ShapPredictor
     internal ShapProgress? Progress { get; set; }
     internal long EvaluationCount => _evaluations;
     internal long BatchCount => _batches;
+
+    internal (double Center, double Remainder) Baseline(in ReadOnlyTensorSpan<double> reference,
+        Span<double> buffer, CancellationToken token)
+    {
+        var total = new CompensatedTotal();
+        var count = (int)reference.Lengths[0];
+        var first = 0;
+        while (first < count)
+        {
+            token.ThrowIfCancellationRequested();
+            var length = Math.Min(count - first, buffer.Length);
+            var scores = buffer[..length];
+            Score(reference.Slice([first..(first + length), 0..]), scores, first, null, null, token);
+            foreach (var score in scores)
+            {
+                total.Add(score);
+            }
+
+            first += length;
+        }
+
+        return total.Mean(count);
+    }
+
+    internal double Query(in ReadOnlyTensorSpan<double> rows, int row, Span<double> predictions, CancellationToken token)
+    {
+        Score(rows.Slice([row..(row + 1), 0..]), predictions.Slice(row, 1), null, row, null, token);
+        return predictions[row];
+    }
 
     // A batch contains reference rows, queries, or reference rows mixed with one fixed query.
     internal void Score(in ReadOnlyTensorSpan<double> features, Span<double> destination,
@@ -69,12 +100,13 @@ internal sealed class ShapPredictor
         Progress?.CompleteBatch();
     }
 
-    private static void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,
+    private void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,
         int? subset, PermutationStep? step, OverflowException? cause)
     {
         for (var row = 0; row < scores.Length; row++)
         {
-            if (double.IsFinite(scores[row]))
+            var finite = double.IsFinite(scores[row]);
+            if (finite && (Output != ShapOutput.Probability || scores[row] is >= 0 and <= 1))
             {
                 continue;
             }
@@ -84,7 +116,7 @@ internal sealed class ShapPredictor
                 : step is { } s ? $"query row {query}, reference row {reference + row}, pair {s.Pair}, " +
                     $"{(s.Reverse ? "reverse" : "forward")} step {s.Step}"
                 : $"query row {query}, reference row {reference + row}, subset {subset}";
-            var message = $"Nonfinite prediction for {source}.";
+            var message = finite ? $"Probability outside [0, 1] for {source}." : $"Nonfinite prediction for {source}.";
             if (cause is not null)
             {
                 throw new OverflowException(message, cause);

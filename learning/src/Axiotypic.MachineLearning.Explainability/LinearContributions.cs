@@ -57,7 +57,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
                 {
                     var group = columns[offsets[input]..offsets[input + 1]];
                     double value;
-                    if (group.Length == 1)
+                    if (group.Length == 1 && double.IsNormal(slopes[group[0]]))
                     {
                         var column = group[0];
                         var (center, remainder) = means[column];
@@ -97,6 +97,20 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         var shift = 0;
         foreach (var column in columns)
         {
+            // A large input can make even a slope that rounded to zero significant.
+            if (!double.IsNormal(slopes[column]))
+            {
+                if (predictor.Ridge is { RequiresRefinement: true } coefficients)
+                {
+                    return coefficients.GroupEffect(features, row, columns, means);
+                }
+
+                if (predictor.LeastSquares is { } fit && fit.HasNonzeroSlope(column))
+                {
+                    return fit.GroupEffect(features, row, columns, means);
+                }
+            }
+
             var largest = Math.Max(Math.Abs(features[row, column]), Math.Abs(means[column].Center));
             if (largest != 0 && slopes[column] != 0)
             {

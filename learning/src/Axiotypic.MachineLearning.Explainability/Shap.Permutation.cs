@@ -54,7 +54,8 @@ public static partial class Shap
     /// <exception cref="ArgumentNullException">The model or either matrix is null.</exception>
     /// <exception cref="ArgumentException">A shape, feature, group, count, scale or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">The request exceeds a work, storage or array limit.</exception>
-    /// <exception cref="ArithmeticException">A prediction, pair average, contribution or error is nonfinite.</exception>
+    /// <exception cref="ArithmeticException">A score, pair average, contribution or error is nonfinite,
+    /// or a probability is outside [0, 1].</exception>
     /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult PermutationBinary(IBinaryClassificationModel model, Tensor<double> reference,

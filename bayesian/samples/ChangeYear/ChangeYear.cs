@@ -4,8 +4,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text.Json;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Samples;
 
@@ -26,17 +26,16 @@ var fit = model.Sample(new NutsOptions(279));
 var before = fit["before"].Summary();
 var after = fit["after"].Summary();
 var highest = Math.Max(before.RankNormalizedRHat, after.RankNormalizedRHat);
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{fit.Divergences} divergences, highest R-hat {highest:F3}"));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Mean rates before {before.Mean:F4} after {after.Mean:F4}"));
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"{fit.Divergences} divergences, highest R-hat {highest:F3}");
+(string Period, double Rate)[] rates = [("Before", before.Mean), ("After", after.Mean)];
+page.WriteTable(rates, new("Period", row => row.Period), new("Mean rate", row => row.Rate) { Format = "F4" });
 
 // The mean of each conditional probability uses the draw weights. The spread is across years.
 var years = fit["year"].Summaries().Select((row, i) => (Year: start + i, Probability: row.Mean)).ToArray();
 var mean = years.Sum(row => row.Year * row.Probability);
 var sd = Math.Sqrt(years.Sum(row => row.Probability * Math.Pow(row.Year - mean, 2)));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Change year mean {mean:F3} SD {sd:F3}"));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{"Year",4}  {"Probability",11}"));
-foreach (var row in years.OrderByDescending(row => row.Probability).Take(5))
-{
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{row.Year,4}  {row.Probability,11:F6}"));
-}
+page.WriteLine($"Mean change year: {mean:F3}");
+page.WriteLine($"Standard deviation in years: {sd:F3}");
+page.WriteTable(years.OrderByDescending(row => row.Probability).Take(5),
+    new("Year", row => row.Year), new("Probability", row => row.Probability) { Format = "F6" });

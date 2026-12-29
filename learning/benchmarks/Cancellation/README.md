@@ -170,6 +170,9 @@ The callback cases spent only 0.213 and 0.218 ms of median runner CPU at limits 
 library must wait for a caller's function to return. More checks cannot shorten that function, a running sort, a single
 kernel evaluation or time waiting for a thread. I would leave the remaining checks alone.
 
+The [follow-up comparison](Preparation.md) tests the two checks in the serial loops against the original code.
+It includes the small inputs that use these loops even when the caller allows several workers.
+
 ## Repeat the measurements
 
 Use the SDK in `global.json`. From the repository root in a POSIX shell, run the following commands. The two copies keep

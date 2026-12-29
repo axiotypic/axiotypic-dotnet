@@ -100,6 +100,7 @@ internal sealed class BinnedColumn
             {
                 for (var j = 0; j < size; j++)
                 {
+                    workers.CancellationToken.ThrowIfCancellationRequested();
                     MakeColumn(j);
                 }
             }
@@ -200,6 +201,7 @@ internal sealed class BinnedColumn
         {
             for (var i = 0; i < chunks; i++)
             {
+                workers.CancellationToken.ThrowIfCancellationRequested();
                 EncodeRows(i);
             }
         }

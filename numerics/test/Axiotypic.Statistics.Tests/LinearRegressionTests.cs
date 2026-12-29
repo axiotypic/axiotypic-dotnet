@@ -285,8 +285,14 @@ public sealed class LinearRegressionTests
         ];
         Assert.Equal(double.CreateChecked(y[0]), double.CreateChecked(y[1]));
 
-        // NaN would say that the response has no spread.
-        Assert.False(double.IsNaN(LinearRegression.Fit([0, 1], y).Correlation));
+        // In either direction the points differ by one in each coordinate.
+        var fit = LinearRegression.Fit([0, 1], y);
+        Assert.Equal(1.0, fit.Correlation);
+        Assert.Equal(1.0, fit.Slope);
+
+        var reverse = LinearRegression.Fit(y, [0, 1]);
+        Assert.Equal(1.0, reverse.Correlation);
+        Assert.Equal(1.0, reverse.Slope);
     }
 
     [Fact]
@@ -838,6 +844,21 @@ public sealed class LinearRegressionTests
         Assert.Equal(1.0, fit.Slope, 1e-15);
         Assert.Equal(199.0, fit.Intercept, 1e-12);
         Assert.Equal(Math.Sqrt(2.0), fit.ResidualStandardDeviation, 1e-14);
+    }
+
+    [Fact]
+    public void ScatteredFit_CancelsLargeOriginsBeforeRoundingAFractionalSlope()
+    {
+        // Centered predictors are -10, 0, 10 and centered responses are 0, -2, 2.
+        // The slope is 20/200, so the intercept is (M/10 + 2) - (M + 10)/10.
+        const long M = 1_000_000_000_000_000_000;
+        long[] x = [M, M + 10, M + 20];
+        long[] y = [(M / 10) + 2, M / 10, (M / 10) + 4];
+        var fit = LinearRegression.Fit(x, y);
+
+        Assert.Equal(0.1, fit.Slope);
+        Assert.Equal(1.0, fit.Intercept);
+        Assert.Equal(Math.Sqrt(6.0), fit.ResidualStandardDeviation, 1e-14);
     }
 
     [Fact]

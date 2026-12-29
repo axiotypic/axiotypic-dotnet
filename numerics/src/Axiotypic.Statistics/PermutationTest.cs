@@ -15,6 +15,8 @@ namespace Axiotypic.Statistics;
 /// consuming random words. Otherwise it samples assignments independently and adds one to both the
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
 /// tail probability, capped at one. A nonfinite statistic gives a NaN p-value without skipping draws.
+/// Use a deterministic statistic that leaves observations unchanged. Permutations reuse temporary storage.
+/// Exceptions from the statistic propagate to the caller.
 /// <para>
 /// Differences up to about 2e-14 times the absolute observed statistic count as ties. Unless both statistics are
 /// whole numbers, so do differences up to 1e-10 times the smaller of that absolute value and the range of all the
@@ -59,7 +61,7 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        Validate(x, y, statistic, iterations, rng, alternative, paired: false);
+        Validate(x.Length, y.Length, statistic, iterations, rng, alternative, paired: false);
 
         var length = checked(x.Length + y.Length);
         var counts = new TailCounts(statistic(x, y));
@@ -124,7 +126,8 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: false);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, rng, alternative,
+            paired: false);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return TwoSample(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -163,11 +166,11 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        Validate(x, y, statistic, iterations, rng, alternative, paired: true);
+        Validate(x.Length, y.Length, statistic, iterations, rng, alternative, paired: true);
 
-        // At 31 pairs even the largest int budget cannot cover all assignments.
-        var exact = x.Length < 31 && (1 << x.Length) <= iterations;
-        var permutations = exact ? 1 << x.Length : iterations;
+        var assignments = SwapCount(x.Length, iterations);
+        var exact = assignments.HasValue;
+        var permutations = assignments ?? iterations;
         var counts = new TailCounts(statistic(x, y));
         using var first = new PooledBuffer<T>(x.Length);
         using var second = new PooledBuffer<T>(y.Length);
@@ -199,7 +202,8 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, rng, alternative,
+            paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Paired(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -238,7 +242,7 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        Validate(x, y, statistic, iterations, rng, alternative, paired: true);
+        Validate(x.Length, y.Length, statistic, iterations, rng, alternative, paired: true);
         var counts = new TailCounts(statistic(x, y));
         using var buffer = new PooledBuffer<T>(y.Length);
         var shuffled = buffer.Values;
@@ -287,7 +291,8 @@ public static partial class PermutationTest
         IRandomSource rng,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
-        ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
+        Validate(TensorViews.VectorLength(x), TensorViews.VectorLength(y), statistic, iterations, rng, alternative,
+            paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
         return Pairings(first.Values, second.Values, statistic, iterations, rng, alternative);
@@ -309,27 +314,23 @@ public static partial class PermutationTest
         return Pairings(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, rng, alternative);
     }
 
-    private static void Validate<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+    private static void Validate<T>(int xLength, int yLength,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic, int iterations, IRandomSource rng,
         AlternativeHypothesis alternative, bool paired)
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
-        Validate(x, y, statistic, iterations, alternative, paired);
+        Validate(xLength, yLength, statistic, iterations, alternative, paired);
     }
 
-    private static void Validate<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
+    private static void Validate<T>(int xLength, int yLength,
         Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic, int iterations,
         AlternativeHypothesis alternative, bool paired)
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(iterations);
         StudentTInference.Validate(alternative);
-        ValidateSizes(x.Length, y.Length, paired);
-    }
 
-    private static void ValidateSizes(int xLength, int yLength, bool paired)
-    {
         if (xLength == 0 || yLength == 0)
         {
             EmptySequenceException.Throw();
@@ -345,6 +346,10 @@ public static partial class PermutationTest
             NumericsArgumentException.Throw("Samples must be the same length.");
         }
     }
+
+    // At 31 pairs even the largest int budget cannot cover all assignments.
+    private static int? SwapCount(int length, int iterations) =>
+        length < 31 && (1 << length) <= iterations ? 1 << length : null;
 
     // The number of pairings, or null if it exceeds the budget.
     private static int? PairingCount(int length, int iterations)

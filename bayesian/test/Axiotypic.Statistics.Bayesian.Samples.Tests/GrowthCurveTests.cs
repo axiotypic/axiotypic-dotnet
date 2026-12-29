@@ -14,19 +14,20 @@ public sealed class GrowthCurveTests
     {
         // The 28-wave model can take more than two minutes on the CI runner without SIMD.
         var lines = await SampleProgram.OutputAsync(sample, TimeSpan.FromMinutes(10));
-        Assert.Equal(2 + (7 * 4) + 1, lines.Length);
-        var diagnostics = lines[0].Split(' ');
-        Assert.InRange(SampleEstimate.Number(diagnostics[4].TrimEnd(',')), 0.95, 1.05);
-        for (var i = 0; i < 7; i++)
+        Assert.InRange(SampleTable.Value(lines, "Highest R-hat: "), 0.95, 1.05);
+        if (SampleTable.Value(lines, "Divergences: ") > 0)
         {
-            var index = 2 + (4 * i);
-            var heading = lines[index].Split(' ');
-            var age = 24 + (12 * i);
-            Assert.Equal((double)age, SampleEstimate.Number(heading[0]));
-            var predictiveSd = SampleEstimate.Number(heading[^1]);
-            var curve = SampleEstimate.Read(lines[index + 1], "logOdds");
-            var expected = SampleEstimate.Read(lines[index + 2], "expected");
-            var simulated = SampleEstimate.Read(lines[index + 3], "simulated");
+            Assert.Contains(lines, line => line.StartsWith("Warning: ", StringComparison.Ordinal));
+        }
+
+        for (var age = 24; age <= 96; age += 12)
+        {
+            var section = SampleTable.Section(lines, $"{age} months");
+            var predictiveSd = SampleTable.Value(section, "Predictive SD: ");
+            var table = new SampleTable(section, "Quantity");
+            var curve = SampleEstimate.Read(table, "logOdds");
+            var expected = SampleEstimate.Read(table, "expected");
+            var simulated = SampleEstimate.Read(table, "simulated");
 
             // The link preserves quantiles. Allow for rounding and interpolation between neighboring draws.
             Assert.Equal(Score(curve.Lower), expected.Lower, 0.002);
@@ -49,6 +50,13 @@ public sealed class GrowthCurveTests
         }
 
         Assert.Equal("Same answers from the saved file: True", lines[^1]);
+    }
+
+    [Fact]
+    public async Task BothLanguagesPrintTheSamePredictions()
+    {
+        var limit = TimeSpan.FromMinutes(10);
+        Assert.Equal(await SampleProgram.OutputAsync("GrowthCurve.cs", limit), await SampleProgram.OutputAsync("GrowthCurve.fsx", limit));
     }
 
     private static double Score(double logOdds) => 60 / (1 + Math.Exp(-logOdds));

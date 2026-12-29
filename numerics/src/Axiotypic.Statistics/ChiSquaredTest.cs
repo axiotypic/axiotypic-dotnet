@@ -76,8 +76,42 @@ public static partial class ChiSquaredTest
             squares += deviation * deviation;
         }
 
+        // The counts can lie outside the range of a double while their squared deviations divided by the mean fit.
+        if (!NumericsNumberHelper.StaysInTheRangeOfDouble<T>() && ExactUnits<T>.IsExact
+            && (expected == 0.0 || !double.IsFinite(expected)))
+        {
+            return ExactGoodnessOfFit(observed);
+        }
+
         return CreateResult(Math.ScaleB(squares / expected, center.Exponent),
             observed.Length - 1, Math.ScaleB(expected, center.Exponent));
+    }
+
+    private static ChiSquaredTestResult ExactGoodnessOfFit<T>(ReadOnlySpan<T> observed)
+        where T : struct, INumber<T>
+    {
+        foreach (var count in observed)
+        {
+            if (!T.IsFinite(count))
+            {
+                return CreateResult(double.NaN, observed.Length - 1, double.NaN);
+            }
+        }
+
+        var units = new ExactUnits<T>(observed);
+        var total = BigInteger.Zero;
+        var squares = BigInteger.Zero;
+        foreach (var item in observed)
+        {
+            var count = units.Count(item);
+            total += count;
+            squares += count * count;
+        }
+
+        // The integer formula gives a statistic in the same units as the counts.
+        var statistic = total.IsZero ? double.NaN
+            : ExactUnits.Divide((observed.Length * squares) - (total * total), total * units.PerOne);
+        return CreateResult(statistic, observed.Length - 1, ExactUnits.Divide(total, observed.Length * units.PerOne));
     }
 
     private static ChiSquaredTestResult IntegerGoodnessOfFit(ReadOnlySpan<int> observed)
@@ -152,10 +186,11 @@ public static partial class ChiSquaredTest
                 observedSum += count;
             }
 
-            // A large integer can round to its expectation even when the two differ.
-            var distance = !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && count >= WholeNumberLimit
+            // A large integer or a decimal fraction can round to its expectation even when the two differ.
+            var distance = !NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+                && (count >= WholeNumberLimit || !T.IsInteger(observed[i]))
                 && double.IsFinite(count) && double.IsFinite(expectation) && ExactUnits<T>.IsExact
-                ? LargeCountDifference(observed[i], expectation)
+                ? CountDifference(observed[i], expectation)
                 : count - expectation;
             var ratio = distance / expectation;
             // A tiny expected count can overflow the ratio even when the contribution fits.
@@ -178,7 +213,7 @@ public static partial class ChiSquaredTest
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static double LargeCountDifference<T>(T observed, double expected) where T : struct, INumber<T>
+    private static double CountDifference<T>(T observed, double expected) where T : struct, INumber<T>
     {
         // Two nonnegative 64-bit integers differ by at most ulong.MaxValue. Subtract before converting.
         if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
@@ -231,8 +266,8 @@ public static partial class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
-    /// With a total of at least 2⁵³ or a positive count below 1e-145, the test keeps margins and deviations
-    /// in whole units. For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
+    /// If summing the counts could round a margin, the test keeps margins and deviations in whole units.
+    /// For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
     /// Other types may need extra storage proportional to the number of cells.
     /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
@@ -280,6 +315,8 @@ public static partial class ChiSquaredTest
         var columns = new double[observed.ColumnCount];
         var isCorrected = continuityCorrection && rows.Length == 2 && columns.Length == 2;
         var total = 0.0;
+        var unitsPerCount = 1.0;
+        var exactLimit = (double)WholeNumberLimit;
 
         for (var row = 0; row < rows.Length; row++)
         {
@@ -291,9 +328,24 @@ public static partial class ChiSquaredTest
                 columns[column] += count;
                 total += count;
 
-                // Smaller whole totals are exact. At the other end of the range, even the smallest positive
-                // expected count stays normal when it is at least (1e-145)² / 2⁵³.
-                if (total >= WholeNumberLimit || (count < 1e-145 && !T.IsZero(item)))
+                // All margins are exact below 2^53 units. For binary fractions, track the finest
+                // unit seen so far. For example, quarter counts are safe up to a total of 2^51.
+                if (!T.IsInteger(item))
+                {
+                    // Even a product of two such small counts can underflow in the fast path.
+                    if (!NumericsNumberHelper.ConvertsExactlyToDouble<T>() || count < 1e-145 || !double.IsFinite(count))
+                    {
+                        exactLimit = 0;
+                    }
+                    else if (!double.IsInteger(count * unitsPerCount))
+                    {
+                        var bits = ExactProductSum.Significand(count, out var power);
+                        unitsPerCount = Math.ScaleB(1.0, -power - BitOperations.TrailingZeroCount((ulong)bits));
+                        exactLimit = WholeNumberLimit / unitsPerCount;
+                    }
+                }
+
+                if (total >= exactLimit)
                 {
                     if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong))
                     {

@@ -36,10 +36,12 @@ same measurement units in both fits. Comparing the standard normals to the cente
 
 ## Read the output
 
-`Warm-up` counts discarded divergences. `Sampling` covers retained transitions and the rank diagnostics of the
-fitted quantities and the first expected response. Each `Retained` row gives the zero-based chain and draw,
-first effect, expected response and termination. It shows the first divergent transition in the chain, or
-draw zero when none diverged. The expected response must be exactly five plus the effect before rounding.
+The program counts divergences during warm-up and in the retained draws separately. The sampling check covers
+retained transitions and the rank diagnostics of the fitted quantities and the first expected response.
+
+Each row in the table shows the first divergent transition in a chain, or draw zero when none diverged.
+`Chain` and `Draw` start at zero. `Termination` gives the reason the transition ended. Before rounding,
+`Response` must equal five plus the first site effect in `Effect`.
 
 On one run the centered pilot had two retained divergences. The first was at chain 0, draw 364. The effect
 was −0.04699 and the expected response was 4.95301. The pilot met the precision tolerance despite failing

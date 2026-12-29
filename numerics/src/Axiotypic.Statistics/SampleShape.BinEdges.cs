@@ -59,13 +59,13 @@ public static partial class SampleShape
         using var buffer = new PooledBuffer<double>(sample.Length);
         var values = buffer.Values;
 
-        if (!TryConvert(sample, values, out var minimum, out var maximum)
-            || !double.IsFinite(minimum)
-            || !double.IsFinite(maximum))
+        if (!Stats.TryConvert(sample, values, out _) || !TensorPrimitives.IsFiniteAll<double>(values))
         {
             throw new NumericsArgumentException("Bins need values that are present and finite.", nameof(sample));
         }
 
+        var minimum = TensorPrimitives.Min<double>(values);
+        var maximum = TensorPrimitives.Max<double>(values);
         if (minimum > -MaxWholeNumber && maximum < MaxWholeNumber && AreWhole(sample))
         {
             return WholeNumberEdges(values, minimum, maximum);
@@ -76,13 +76,11 @@ public static partial class SampleShape
             return SingleBin(minimum);
         }
 
-        var bins = CountBins(values, minimum, maximum);
-        if (!NumericsNumberHelper.ConvertsExactlyToDouble<T>())
-        {
-            (minimum, maximum) = HoldRoundedValues(sample, values, minimum, maximum);
-        }
-
-        return EqualEdges(minimum, maximum, bins);
+        // Compare the original and converted values before selecting quartiles reorders the buffer.
+        var (lower, upper) = NumericsNumberHelper.ConvertsExactlyToDouble<T>()
+            ? (minimum, maximum)
+            : HoldRoundedValues(sample, values, minimum, maximum);
+        return EqualEdges(lower, upper, CountBins(values, minimum, maximum));
     }
 
     /// <summary>Chooses the edges of the bins of a histogram from a rank-one sample.</summary>
@@ -159,7 +157,7 @@ public static partial class SampleShape
             isAbove ? Math.Min(Math.BitIncrement(maximum), double.MaxValue) : maximum);
     }
 
-    private static double[] WholeNumberEdges(ReadOnlySpan<double> values, double minimum, double maximum)
+    private static double[] WholeNumberEdges(Span<double> values, double minimum, double maximum)
     {
         var count = maximum - minimum + 1.0;
         var width = count <= MaxBins ? 1.0 : Math.Ceiling(count / CountBins(values, minimum, maximum));
@@ -201,17 +199,15 @@ public static partial class SampleShape
     }
 
     /// <summary>Gets the number of bins for values that are not all the same.</summary>
-    private static int CountBins(ReadOnlySpan<double> values, double minimum, double maximum)
+    private static int CountBins(Span<double> values, double minimum, double maximum)
     {
         // The logarithm to base two, rounded up, is a count of bits.
         var sturges = 1 + (32 - BitOperations.LeadingZeroCount((uint)values.Length - 1));
 
         // The distance between two finite values can be too large for a double. A quarter of it is not.
         var scale = double.IsFinite(maximum - minimum) ? 1.0 : 0.25;
-        Span<double> quartiles = stackalloc double[2];
-        Stats.Quantiles(values, [0.25, 0.75], quartiles);
         var range = (maximum * scale) - (minimum * scale);
-        var middle = (quartiles[1] * scale) - (quartiles[0] * scale);
+        var middle = Stats.InterquartileRange(values, QuantileMethod.Linear, scale);
 
         // The first is infinite if the interquartile range is zero, and the second then applies.
         var freedmanDiaconis = Math.Min(range / middle * Math.Cbrt(values.Length) / 2.0, 2.0 * Math.Sqrt(values.Length));

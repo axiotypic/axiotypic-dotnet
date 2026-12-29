@@ -35,10 +35,10 @@ public sealed class QuantityTests
     public void TablesKeepEveryBitOfTheIndividualSummaries(string kind)
     {
         var draws = s_kinds[kind]();
-        var table = draws.Summary();
+        var table = draws.Summary(Token);
         var selected = draws.Quantities.Summary();
         var variables = draws.Variables.SelectMany(variable => variable.Summaries()).ToArray();
-        var shortest = draws.Summary(new SummaryOptions(0.75, SummaryInterval.Shortest));
+        var shortest = draws.Summary(new SummaryOptions(0.75, SummaryInterval.Shortest), Token);
         for (var i = 0; i < draws.Quantities.Count; i++)
         {
             var q = draws.Quantities[i];
@@ -70,7 +70,7 @@ public sealed class QuantityTests
     {
         var draws = s_kinds[kind]();
         var quantities = draws.Quantities;
-        Assert.Equal(draws.Summary().Select(summary => summary.Name), quantities.Select(quantity => quantity.Name));
+        Assert.Equal(draws.Summary(Token).Select(summary => summary.Name), quantities.Select(quantity => quantity.Name));
         Assert.Equal(draws.Variables.SelectMany(variable => Enumerable.Range(0, variable.Length).Select(i => (variable, i))),
             quantities.Select(quantity => (quantity.Variable, quantity.Element)));
         foreach (var quantity in quantities)

@@ -23,12 +23,15 @@ internal readonly struct Sampling
     internal int Pairs { get; }
     internal ulong Seed { get; }
 
-    private int Workers(int inputs) => inputs == 1 ? 1 : _workers;
-
     internal Int128 Bytes(long buffers, int inputs, long values)
     {
-        var workers = Workers(inputs);
-        if (workers > Array.MaxLength)
+        var errorBytes = Pairs > 1 ? values * sizeof(double) : 0;
+        if (inputs == 1)
+        {
+            return buffers + errorBytes;
+        }
+
+        if (_workers > Array.MaxLength)
         {
             throw new NotSupportedException("The number of workers exceeds the maximum array length.");
         }
@@ -36,9 +39,8 @@ internal readonly struct Sampling
         // Per worker: its slot, prediction buffers, order, prefix sums and pair averages. The running
         // moments are shared by all workers and reused for the next query.
         var perWorker = IntPtr.Size + buffers +
-            (long)inputs * (sizeof(int) + Unsafe.SizeOf<CompensatedTotal>() + sizeof(double));
-        return (Int128)workers * perWorker + (long)inputs * Unsafe.SizeOf<PairMoments>() +
-            (Pairs > 1 ? values * sizeof(double) : 0);
+            (long)inputs * (sizeof(int) + Unsafe.SizeOf<CompensatedTotal>() + 2 * sizeof(double));
+        return (Int128)_workers * perWorker + (long)inputs * Unsafe.SizeOf<PairMoments>() + errorBytes;
     }
 
     internal double Calculate(ShapPredictor predictor, Tensor<double> reference, Tensor<double> rows,
@@ -46,14 +48,14 @@ internal readonly struct Sampling
         CancellationToken token)
     {
         var inputs = offsets.Length - 1;
-        var workers = new PermutationWorker[Workers(inputs)];
+        var workers = new PermutationWorker[_workers];
         for (var i = 0; i < workers.Length; i++)
         {
             token.ThrowIfCancellationRequested();
             workers[i] = new PermutationWorker(predictor, columns, offsets, batch);
         }
 
-        var baseline = workers[0].Baseline(reference.AsReadOnlyTensorSpan(), token);
+        var baseline = predictor.Baseline(reference.AsReadOnlyTensorSpan(), workers[0].Scores, token);
         var moments = new PairMoments[inputs];
         var options = new ParallelOptions { MaxDegreeOfParallelism = workers.Length, CancellationToken = token };
         var seed = Seed;
@@ -61,17 +63,7 @@ internal readonly struct Sampling
         {
             token.ThrowIfCancellationRequested();
             var row = query;
-            var features = rows.AsReadOnlyTensorSpan().Slice([row..(row + 1), 0..]);
-            predictor.Score(features, predictions.AsSpan(row, 1), null, row, null, token);
-            var prediction = predictions[row];
-            if (inputs == 1)
-            {
-                // The only order and its reverse both go straight from the baseline to the prediction.
-                values[row] = CheckFinite(prediction - baseline, row, 0);
-                predictor.Progress?.CompletePairs(Pairs);
-                continue;
-            }
-
+            var prediction = predictor.Query(rows.AsReadOnlyTensorSpan(), row, predictions, token);
             Array.Clear(moments);
             var first = 0;
             while (first < Pairs)
@@ -107,10 +99,10 @@ internal readonly struct Sampling
             for (var input = 0; input < inputs; input++)
             {
                 var index = row * inputs + input;
-                values[index] = CheckFinite(moments[input].Mean(Pairs), row, input);
+                values[index] = Shap.CheckFinite(moments[input].Mean(Pairs), row, input);
                 if (errors is not null)
                 {
-                    errors[index] = CheckFinite(moments[input].StandardError(Pairs), row, input);
+                    errors[index] = Shap.CheckFinite(moments[input].StandardError(Pairs), row, input);
                 }
             }
 
@@ -122,9 +114,6 @@ internal readonly struct Sampling
             }
         }
 
-        return baseline;
+        return baseline.Center;
     }
-
-    internal static double CheckFinite(double value, int row, int input) => double.IsFinite(value)
-        ? value : throw new OverflowException($"Nonfinite SHAP result for query row {row}, input {input}.");
 }

@@ -1263,7 +1263,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **A plan can be incomplete.** Binding requires a `sample`, units for every numeric input and at least one estimand or
   a population. A study can be bound to a plan with no methods, but it cannot start a run.
 - **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
-  method must check them, and refuse a kind, a version or a setting that it does not know.
+  method must check them, and refuse a kind, a version or a setting that it does not know. The method in this example is
+  shortened, and `BayesianLogit` would refuse it. The [guide to analysis plans](../bayesian/Analysis-plans.md#settings-in-the-plan)
+  lists the settings that it needs.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,

@@ -26,7 +26,8 @@ public sealed partial class VariableDraws
     }
 
     // Both the standalone interval and the table can sort their private draw buffers in place.
-    private CredibleInterval FindShortestInterval(double[] values, double level, double[]? scratch)
+    private CredibleInterval FindShortestInterval(double[] values, double level, double[]? scratch,
+        SummaryCancellation cancellation = default)
     {
         var count = values.Length;
         double[]? weights = null;
@@ -45,7 +46,9 @@ public sealed partial class VariableDraws
             }
         }
 
+        cancellation.Start(SummaryPhase.SortInterval);
         Array.Sort(values, weights, 0, count);
+        cancellation.Start(SummaryPhase.ScanInterval);
         return ShortestWindow(values.AsSpan(0, count), weights, level);
     }
 

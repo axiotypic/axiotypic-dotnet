@@ -464,6 +464,20 @@ public sealed class AgreementTests
     }
 
     [Fact]
+    public void IntraclassConsistency_IgnoresRaterOffsetsBeyondDoubleRange()
+    {
+        // The two raters have identical differences between subjects. Only their offset is too large for a double.
+        var shift = BigInteger.One << 1100;
+        BigInteger[] ratings = [0, shift, 1, shift + 1, 2, shift + 2];
+        var table = new ReadOnlyTensorSpan<BigInteger>(ratings, [3, 2]);
+
+        Assert.Equal(
+            1.0, ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle).Value);
+        Assert.Equal(
+            1.0, ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencyAverage).Value);
+    }
+
+    [Fact]
     public void Intraclass_KeepsTheDigitsOfLargeAndSmallNumbers()
     {
         long[] large = [.. s_published.Select(v => (1L << 60) + (long)v)];

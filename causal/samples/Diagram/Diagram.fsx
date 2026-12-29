@@ -11,21 +11,16 @@
 #r "Axiotypic.Typography.dll"
 #r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
 
+open System
 open System.IO
 open Axiotypic.Causal
 open Axiotypic.Causal.Plot
+open Axiotypic.Content
 open Axiotypic.Drawing
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
 let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/causal")
-
-let save name title (picture: DagDiagram) =
-    let view = picture.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
-    use file = File.Create(Path.Combine(directory.FullName, name))
-    SvgWriter.Write(view.Picture, file, SvgOptions(Title = title, Description = view.Summary))
-    printfn "%s" name
-    printfn "%s" view.Summary
 
 // An unmeasured interest in the subject can affect both study time and the exam result.
 let builder = DagBuilder()
@@ -39,8 +34,6 @@ let mutable trail: OpenTrail | null = null
 
 let highlighted = if graph.IsDSeparated(study, result, [||], &trail) then diagram else diagram.Highlight(nonNull trail)
 
-save "interest.svg" "A common cause of study time and exam results" highlighted
-
 // Prior attainment is a measured common cause. Compare the two ways to block the path through it.
 let exam = DagBuilder()
 let prior = exam.Observed "prior"
@@ -49,7 +42,23 @@ let passed = exam.Observed "passed"
 let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
 let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
+let openCheck = question.CheckAdjustment [||]
 let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
-save "unadjusted.svg" "Tutoring without adjustment" (original.Highlight(question.CheckAdjustment [||]))
-save "adjustment.svg" "Adjust for prior attainment" (adjusted.AdjustmentView())
-save "intervention.svg" "Give everyone tutoring" (adjusted.Intervene(tutoring, value = 1.))
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+
+    let save name (title: string) (picture: DagDiagram) =
+        let view = picture.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
+        use file = File.Create(Path.Combine(directory.FullName, name))
+        SvgWriter.Write(view.Picture, file, SvgOptions(Title = title, Description = view.Summary))
+        page.WriteHeading(1, title)
+        page.WriteLine name
+        page.WriteLine()
+        page.WriteLine view.Summary
+
+    save "interest.svg" "A common cause of study time and exam results" highlighted
+    save "unadjusted.svg" "Tutoring without adjustment" (original.Highlight openCheck)
+    page.Write openCheck.Report
+    save "adjustment.svg" "Adjust for prior attainment" (adjusted.AdjustmentView())
+    save "intervention.svg" "Give everyone tutoring" (adjusted.Intervene(tutoring, value = 1.))

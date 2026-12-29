@@ -61,7 +61,7 @@ public sealed class MarginalizationTests
         var mass = years.Select(i => left[i].Evidence * right[i].Evidence).ToArray();
         var total = mass.Sum();
         var exact = mass.Select(x => x / total).ToArray();
-        var probability = fit["year"].Summaries().Select(s => s.Mean).ToArray();
+        var probability = fit["year"].Summaries(TestContext.Current.CancellationToken).Select(s => s.Mean).ToArray();
         Assert.Equal(1, probability.Sum(), 1e-12);
         foreach (var i in years)
         {

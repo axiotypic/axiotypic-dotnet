@@ -580,6 +580,47 @@ public sealed class SeededResamplingTests
     }
 
     [Fact]
+    public void ZeroDrawsLeaveABroadcastSampleInPlace()
+    {
+        // A broadcast of one value has more elements than any array can hold.
+        var view = new ReadOnlyTensorSpan<double>((double[])[1], [int.MaxValue], [0]);
+        var rng = new Philox(7);
+        var means = new ResamplingProgress();
+        var replicates = new ResamplingProgress();
+        Assert.Empty(Bootstrap.Mean(view, 0, rng));
+        Assert.Empty(Bootstrap.Replicates(view, Stats.Mean, 0, rng));
+        Assert.Empty(Bootstrap.Mean(view, means, 0, 7, 2, Token));
+        Assert.Empty(Bootstrap.Replicates(view, Stats.Mean, replicates, 0, 7, 2, Token));
+        var expected = new ResamplingSnapshot(0, 0, false);
+        Assert.Equal(expected, means.Read());
+        Assert.Equal(expected, replicates.Read());
+        Assert.Equal(new Philox(7).NextUInt32(), rng.NextUInt32());
+    }
+
+    [Fact]
+    public void InvalidArgumentsAreRejectedBeforeGatheringABroadcastSample()
+    {
+        static ReadOnlyTensorSpan<double> View() => new((double[])[1], [int.MaxValue], [0]);
+        static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) => a[0] - b[0];
+        var rng = new Philox(7);
+        var progress = new ResamplingProgress();
+        Assert.Throws<ArgumentOutOfRangeException>("iterations", () => Bootstrap.Mean(View(), -1, rng));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () =>
+            Bootstrap.Replicates(View(), Stats.Mean, progress, 0, 7, 0, Token));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () =>
+            Bootstrap.ConfidenceInterval(View(), Stats.Mean, 2, rng, level: 1));
+        Assert.Throws<ArgumentOutOfRangeException>("iterations", () =>
+            Bootstrap.ConfidenceInterval(View(), Stats.Mean, progress, 1, 7, 1, cancellationToken: Token));
+        Assert.Throws<ArgumentNullException>("statistic", () => Jackknife.Replicates(View(), null!));
+        Assert.Throws<ArgumentNullException>("statistic", () => Jackknife.Estimate(View(), null!));
+        Assert.Throws<ArgumentOutOfRangeException>("iterations", () =>
+            PermutationTest.Paired(View(), View(), Difference, 0, rng));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism", () =>
+            PermutationTest.Pairings(View(), View(), Difference, progress, 1, 7, 0, cancellationToken: Token));
+        Assert.Equal(default, progress.Read());
+    }
+
+    [Fact]
     public void ACanceledTokenStopsBeforeATensorIsGathered()
     {
         // The view repeats one stored value, and its elements would not fit in an array.

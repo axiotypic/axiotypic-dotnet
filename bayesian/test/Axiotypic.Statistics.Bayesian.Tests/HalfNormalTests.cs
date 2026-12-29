@@ -118,7 +118,8 @@ public sealed class HalfNormalTests
         Assert.Same(s_site, spread.Dimension);
         Assert.Same(s_site, fit.Parameters[0].Dimension);
         Assert.Equal(ParameterTransform.Log, fit.Parameters[0].Transform);
-        Assert.Equal(["spread[0]", "spread[1]", "spread[2]"], spread.Summaries().Select(s => s.Name));
+        Assert.Equal(["spread[0]", "spread[1]", "spread[2]"],
+            spread.Summaries(TestContext.Current.CancellationToken).Select(s => s.Name));
         for (var j = 0; j < 3; j++)
         {
             Assert.All(spread.Draws(j), value => Assert.True(value > 0));

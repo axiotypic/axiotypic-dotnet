@@ -4,7 +4,6 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning;

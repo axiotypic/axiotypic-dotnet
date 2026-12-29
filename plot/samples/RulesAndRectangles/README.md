@@ -16,5 +16,5 @@ dotnet run --file plot/samples/RulesAndRectangles/RulesAndRectangles.cs -c Relea
 dotnet fsi plot/samples/RulesAndRectangles/RulesAndRectangles.fsx
 ```
 
-Both commands write `artifacts/plots/RulesAndRectangles.svg` and print its path. Open the file in a browser.
-To choose another directory, pass its path after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/RulesAndRectangles.svg` and print its description and path. Open the file in a
+browser. To choose another directory, pass its path after `--` in C# or after the script name in F#.

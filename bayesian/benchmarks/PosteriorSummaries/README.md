@@ -1,21 +1,87 @@
 # Cancellation during posterior summaries
 
 **Check between quantities and within a large quantity.** A stop during the first of 128 small quantities left
-127 untouched. With as many values in a single quantity, row checks saved no work. For a stop requested as chain
-diagnostics began, a check just after those diagnostics cut the median wait from 23.21 ms to 0.88 ms. It skipped
-ranking, the remaining diagnostics and the interval.
+127 untouched. With as many values in a single quantity, row checks saved no work. The
+[summary overloads](../../Posterior-draws.md#cancel-a-summary-table) also check between steps
+within each quantity. They can skip the rank sort if the request comes during the first chain diagnostics.
+They cannot interrupt a sort already in progress.
 
-For a future cancellation overload, check before shared setup, before each quantity and before returning the table.
-Within a row, check after copying draws, after the original chain diagnostics, on both sides of the rank sort,
-between the tail, score and folded calculations and before computing intervals. For weighted draws, check after
-the effective sample size calculation and around the interval sort. Keep a single synchronous calculation.
-The probe changes no published API.
+## Cost of the public calls
 
-These checks cannot interrupt a sort. Consider splitting a sort or a chain calculation only if callers need a
-shorter delay than that step takes on their data. Row checks alone would suffice if callers work only with small
-rows and can wait for one to finish. Measure the cost again on their inputs before committing to an API.
+[Checks.cs](Checks.cs) repeats the [seven cases](#what-the-runs-cover) with the same seed, draw counts and
+intervals. The control is the library at `953f2f42`, which already shares buffers across rows and reuses the
+sorted draws for intervals. Comparing with the earlier probe would include the effects of those changes.
+
+Each entry gives the median elapsed time in milliseconds and median bytes allocated on the calling thread
+over nine calls after five warmups. The control ran first in a separate process. The revised build alternated
+the existing call and the new overload with a live token. Neither timed call used a phase observer. Every
+complete table matched the control byte for byte, including the names, order, diagnostics and intervals.
+
+| Case | Control (ms) | Existing (ms) | Live (ms) | Control bytes | Existing bytes | Live bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| many | 14.47 | 12.31 | 12.63 | 188,736 | 189,696 | 188,784 |
+| vector | 6.18 | 4.68 | 4.63 | 132,608 | 131,088 | 131,088 |
+| deep | 56.28 | 51.07 | 57.29 | 6,817,008 | 6,817,040 | 6,817,040 |
+| scalar | 29.81 | 46.50 | 24.71 | 6,816,824 | 6,816,840 | 6,816,840 |
+| shortest | 47.21 | 34.34 | 29.35 | 6,816,976 | 6,817,008 | 6,817,008 |
+| weighted | 0.695 | 0.649 | 0.633 | 98,984 | 99,016 | 99,016 |
+| largeWeighted | 12.97 | 10.22 | 10.78 | 3,146,408 | 3,146,440 | 3,146,440 |
+
+The single-row calls allocated 16 more bytes on the variable and 32 more bytes on the draw set. Allocation
+varied between trials for tables with several rows. Other jobs shared the machine. In the deep case, the live call
+ranged from 43.65 ms faster to 86.89 ms slower than the existing call in the same pair. These timings cannot
+resolve the cost of a token check.
+
+## Stops in the revised calculation
+
+Separate runs requested cancellation on the calling thread just after the check at the start of the named
+work. All 189 recorded requests threw with the original token. The current phase finished and no later phase
+began. Requests in setup skipped every row. The table gives median milliseconds to catch the exception and
+counts the later rows spared by a request in the first row.
+
+| Case | Setup (ms) | Chain diagnostics (ms) | Sort (ms) | Later rows spared |
+| --- | ---: | ---: | ---: | ---: |
+| many | 0.023 | 0.011 | 0.045 | 127 |
+| vector | 0.018 | 0.010 | 0.044 | 63 |
+| deep | 0.021 | 0.890 | 7.49 | 0 |
+| scalar | 0.020 | 0.917 | 19.16 | 0 |
+| shortest | 0.019 | 0.891 | 7.59 | 0 |
+| weighted | 0.003 | 0.108 | 0.480 | 0 |
+| largeWeighted | 0.014 | 1.698 | 7.86 | 0 |
+
+For unweighted draws the two requests within a row spared ten phases after the initial chain diagnostics
+or eight after the rank sort. For weighted draws the corresponding counts were four after computing effective
+sample size and one after sorting values with their weights. The latter skipped only the interval scan.
+
+### Repeat the public comparison
+
+The Release JIT run used default settings on an Apple M3 Max with 48 GiB of memory, macOS 27.3.1 Arm64,
+.NET SDK 11.0.101 and runtime 11.0.1. Run from the repository root. Only the temporary copy lets the driver use
+the internal phase observer. Both drivers share [inputs and checks](SummaryCases.cs).
+
+`original.csv` and `checks.csv` record complete calls. `requests.csv` records delays and work skipped.
+All CSV times use microseconds.
+
+```sh
+set -e
+study=bayesian/benchmarks/PosteriorSummaries
+lib=bayesian/src/Axiotypic.Statistics.Bayesian
+tmp=$(mktemp -d)
+mkdir "$tmp/original" "$tmp/current"
+git archive 953f2f42 | tar -xf - -C "$tmp/original"
+git archive HEAD | tar -xf - -C "$tmp/current"
+git archive f3963514 "$study" | tar -xf - -C "$tmp/original"
+head -3 "$lib/DrawSet.cs" > "$tmp/current/$lib/Access.cs"
+printf '%s\n' '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Checks")]' \
+    >> "$tmp/current/$lib/Access.cs"
+dotnet run --file "$tmp/original/$study/Run.cs" -c Release -- original "$tmp/results"
+dotnet run --file "$tmp/current/$study/Checks.cs" -c Release -- "$tmp/results"
+```
 
 ## Measured stops
+
+The earlier probe added checks within each row. When a request came as chain diagnostics began in the deep case,
+the median wait fell from 23.21 ms to 0.88 ms. The probe changed no public API.
 
 The table reports median milliseconds from requesting cancellation to catching it. Each request came just after
 the proposed check at the start of the named work. The last column counts phases of the first row avoided by

@@ -88,7 +88,7 @@ public sealed class ShapContentTests
             TextContentWriter.Render(result, new ContentOptions { MaxDigits = null }), StringComparison.Ordinal);
 
         // Only the base value loses digits here, and the table still says that numbers are rounded.
-        var whole = Shap.Exact(model, Tensor.Create<double>([0, 0, 1], [3, 1]), Tensor.Create<double>([1d / 3], [1, 1]), cancellationToken: Token);
+        var whole = Shap.Exact(model, Tensor.Create<double>([1d / 3], [1, 1]), Tensor.Create<double>([1d / 3], [1, 1]), cancellationToken: Token);
         Assert.Equal("0", Table(whole, ContentOptions.Default).Rows[0][1].ToString());
         Assert.Equal(6, Table(whole, ContentOptions.Default).RoundedDigits);
     }

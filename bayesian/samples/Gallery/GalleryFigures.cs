@@ -19,7 +19,7 @@ internal static class GalleryFigures
         1.4, 0.1, 1.6, 2.8, 1.1, 1.9, 0.5, 2.3, 2.1, 1.3,
     ];
 
-    internal static void Write(string directory, CancellationToken token)
+    internal static void Write(string directory, TextWriter output, CancellationToken token)
     {
         Directory.CreateDirectory(directory);
         var (model, fit) = Fit(0.8, token);
@@ -45,10 +45,13 @@ internal static class GalleryFigures
 
         void Save(string name, Figure figure, int height = 540)
         {
-            using var stream = File.Create(Path.Combine(directory, name + ".svg"));
+            var path = Path.Combine(directory, name + ".svg");
+            using var stream = File.Create(path);
             var layout = figure.Layout(new SizeD(864, height), Figure.DefaultTextStyle(14),
                 CultureInfo.InvariantCulture);
             layout.WriteSvg(stream);
+            output.WriteLine(path);
+            output.WriteLine(figure);
         }
     }
 

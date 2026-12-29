@@ -8,12 +8,8 @@ namespace Axiotypic.Statistics.Bayesian.Samples;
 /// <summary>A row of the score tables. ReferenceValues/README.md gives the error calculation.</summary>
 internal sealed record SampleEstimate(double Mean, double Sd, double Lower, double Upper)
 {
-    public static SampleEstimate Read(string line, string label)
-    {
-        var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(label, fields[0]);
-        return new(Number(fields[1]), Number(fields[2]), Number(fields[3]), Number(fields[4]));
-    }
+    public static SampleEstimate Read(SampleTable table, string label) =>
+        new(table.Number(label, "Mean"), table.Number(label, "SD"), table.Number(label, "5%"), table.Number(label, "95%"));
 
     public static double Number(string field) => double.Parse(field, CultureInfo.InvariantCulture);
 

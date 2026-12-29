@@ -62,6 +62,30 @@ public sealed class SampleShapeTests
     }
 
     [Fact]
+    public void MedianAbsoluteDeviation_KeepsAHalfStepInTheCenter()
+    {
+        // At 2^52 the spacing is one. The center is 1.5 steps above the first value, so the distances
+        // are 1.5, 0.5, 0.5 and 2.5 steps. Rounding the center first would give a deviation of 1.5.
+        const double start = 1L << 52;
+        Assert.Equal(1.0, SampleShape.MedianAbsoluteDeviation([start, start + 1, start + 2, start + 4]));
+        Assert.Equal(double.Epsilon, SampleShape.MedianAbsoluteDeviation(
+            [0.0, double.Epsilon, 2 * double.Epsilon, 4 * double.Epsilon]));
+        Assert.Equal(double.MaxValue, SampleShape.MedianAbsoluteDeviation([double.MinValue, double.MaxValue]));
+    }
+
+    [Fact]
+    public void InterquartileRange_KeepsFractionsOfAStep()
+    {
+        // At 2^52 the quartiles lie between neighboring doubles, a quarter and three quarters along the gap.
+        const double start = 1L << 52;
+        Assert.Equal(0.5, SampleShape.InterquartileRange([start, start + 1]));
+        Assert.Equal(0.5, SampleShape.InterquartileRange([-start - 1, -start]));
+        Assert.Equal(0.5, SampleShape.InterquartileRange([start, start, start + 1]));
+        Assert.Equal(double.Epsilon, SampleShape.InterquartileRange([0.0, double.Epsilon, 2 * double.Epsilon]));
+        Assert.Equal(double.MaxValue, SampleShape.InterquartileRange([double.MinValue, double.MaxValue]));
+    }
+
+    [Fact]
     public void MedianAbsoluteDeviation_OfSmallSamples()
     {
         // The median is 3, and the distances from it are 2, 1, 0, 1 and 97.
@@ -182,6 +206,16 @@ public sealed class SampleShapeTests
         {
             return [.. Enumerable.Range(0, bins + 1).Select(i => last * i / bins)];
         }
+    }
+
+    [Fact]
+    public void BinEdges_UseTheUnroundedDistanceBetweenQuartiles()
+    {
+        // At 2^52 the spacing is one. The quartiles are 1.75 and 3.25 above the first value,
+        // so a range of six needs four bins. Rounding first gives an IQR of one and six bins.
+        const double start = 1L << 52;
+        double[] sample = [start, start + 1, start + 2, start + 2, start + 2, start + 3, start + 4, start + 6];
+        Assert.Equal(5, SampleShape.BinEdges(sample).Length);
     }
 
     [Fact]
@@ -309,6 +343,28 @@ public sealed class SampleShapeTests
         Assert.Equal(edges, SampleShape.BinEdges(series));
         Assert.Equal(edges, SampleShape.BinEdges(tensor));
         Assert.Equal(original, sample);
+    }
+
+    [Fact]
+    public void Spread_PreservesUnitGapsBetweenLargeIntegers()
+    {
+        long[] sample = [long.MaxValue - 1, long.MaxValue];
+        Assert.Equal(0.5, SampleShape.InterquartileRange(sample));
+        Assert.Equal(0.5, SampleShape.MedianAbsoluteDeviation(sample));
+    }
+
+    [Fact]
+    public void TensorArgumentsAreCheckedBeforeReadingABroadcastSample()
+    {
+        static ReadOnlyTensorSpan<double> Sample() => new((double[])[1], [int.MaxValue], [0]);
+        static ReadOnlyTensorSpan<double> Weights() => new((double[])[1], [1]);
+        const QuantileMethod Unknown = (QuantileMethod)99;
+        Assert.Throws<ArgumentOutOfRangeException>("method", () => SampleShape.InterquartileRange(Sample(), Unknown));
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => SampleShape.QuantileDots(Sample(), 0));
+        Assert.Throws<NumericsArgumentException>("weights", () => EmpiricalDistribution.Create(Sample(), Weights()));
+        Assert.Throws<NumericsArgumentException>("weights", () => KernelDensity.Estimate(Sample(), Weights()));
+        Assert.Throws<ArgumentOutOfRangeException>("options",
+            () => KernelDensity.Estimate(Sample(), new KernelDensityOptions { PointCount = 0 }));
     }
 
     [Fact]

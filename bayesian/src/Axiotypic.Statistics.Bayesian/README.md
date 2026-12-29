@@ -30,6 +30,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | [Save and reload draws][saved] | Prediction after a reload, ArviZ, log likelihoods and what a file holds |
 | [Compare models][comparison] | LOO, WAIC, rankings and evidence |
 | [Score held-out data][held-out] | New groups, refits, influence, cross-validation, forecasts and LOO calibration |
+| [Run logistic regression from an analysis plan][plans] | A method and prior set before the data, what to record, repeated draws and saved settings |
 | [Move from NetMC][netmc] | The replacement for each call and the import of a saved fit |
 
 ## Predict the next nine tosses
@@ -319,6 +320,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [saved]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md
 [comparison]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md
 [held-out]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md
+[plans]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md
 [netmc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Move-from-NetMC.md
 [table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table
 [precision]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-the-precision-of-a-reported-statistic

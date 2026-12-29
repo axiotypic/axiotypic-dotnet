@@ -4,6 +4,8 @@ The Numerics, DataFrames and Statistics tests compare their results with the JSO
 scripts write all of them except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`.
 The .NET build and tests only read the files, so they do not need Python or R.
 
+The [finite count checks](FiniteCounts.md) use analytic references and small enumerations in the tests themselves.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), edit a script, and run it from this directory. For example:

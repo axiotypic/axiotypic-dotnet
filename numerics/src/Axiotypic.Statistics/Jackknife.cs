@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics;
 /// <summary>Estimates bias and standard error by leaving out one observation at a time.</summary>
 /// <remarks>
 /// Use a statistic that is defined for both sample sizes. It receives the original element type,
-/// including missing values, and should leave observations unchanged. No random draws are needed.
+/// including missing values, and should leave observations unchanged. Delete-one samples reuse a
+/// temporary buffer. Exceptions from the statistic propagate to the caller. No random draws are needed.
 /// </remarks>
 public static class Jackknife
 {
@@ -35,6 +36,7 @@ public static class Jackknife
     [OverloadResolutionPriority(-1)]
     public static double[] Replicates<T>(ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic)
     {
+        ArgumentNullException.ThrowIfNull(statistic);
         using var values = new TensorSample<T>(sample);
         return Replicates(values.Values, statistic);
     }
@@ -92,6 +94,7 @@ public static class Jackknife
     [OverloadResolutionPriority(-1)]
     public static JackknifeResult Estimate<T>(ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic)
     {
+        ArgumentNullException.ThrowIfNull(statistic);
         using var values = new TensorSample<T>(sample);
         return Estimate(values.Values, statistic);
     }

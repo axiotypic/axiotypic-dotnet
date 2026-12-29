@@ -11,6 +11,7 @@ open System.Text.Json
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Content
 open type Axiotypic.Statistics.Bayesian.Functions
 
 let data = JsonElement.Parse(File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, "coal.json")))
@@ -47,13 +48,24 @@ let fit = model.Sample(NutsOptions(279UL))
 let before = fit["before"].Summary()
 let after = fit["after"].Summary()
 let highest = max before.RankNormalizedRHat after.RankNormalizedRHat
-printfn "%d divergences, highest R-hat %.3f" fit.Divergences highest
-printfn "Mean rates before %.4f after %.4f" before.Mean after.Mean
 
 // Average each conditional probability with the draw weights, then take moments across years.
 let years = fit["year"].Summaries() |> Seq.mapi (fun i row -> start + i, row.Mean) |> Seq.toArray
 let mean = years |> Array.sumBy (fun (year, p) -> float year * p)
 let sd = years |> Array.sumBy (fun (year, p) -> p * (float year - mean) ** 2.) |> sqrt
-printfn "Change year mean %.3f SD %.3f" mean sd
-printfn "Year  Probability"
-years |> Seq.sortByDescending snd |> Seq.take 5 |> Seq.iter (fun (year, p) -> printfn "%4d  %11.6f" year p)
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Divergences} divergences, highest R-hat {highest:F3}"
+    page.WriteTable(
+        [ "Before", before.Mean; "After", after.Mean ],
+        ContentColumn("Period", fun (period, _) -> period),
+        ContentColumn("Mean rate", (fun (_, rate) -> rate), Format = "F4")
+    )
+    page.WriteLineFormat $"Mean change year: {mean:F3}"
+    page.WriteLineFormat $"Standard deviation in years: {sd:F3}"
+    page.WriteTable(
+        years |> Seq.sortByDescending snd |> Seq.take 5,
+        ContentColumn("Year", fun (year, _) -> year),
+        ContentColumn("Probability", (fun (_, p) -> p), Format = "F6")
+    )

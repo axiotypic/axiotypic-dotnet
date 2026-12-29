@@ -24,6 +24,7 @@ internal sealed partial class Probe(bool prediction, string stop = "", int occur
     public CancellationToken Token => _source.Token;
     public int Pairs { get; private set; }
     public int Misses { get; private set; }
+    public int AfterRequest(string point) => _after.GetValueOrDefault(point);
     public BoostingProgress? Progress { get; init; }
     public Action? BeforeStop { get; init; }
     public Action? PeerAtPair { get; init; }

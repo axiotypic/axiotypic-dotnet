@@ -50,7 +50,7 @@ public static partial class ColumnStatistics
         where T : struct, INumber<T>
     {
         var (rows, columns) = GetShape(observations);
-        using var values = new PooledBuffer<double>(checked(rows * columns));
+        using var values = RentColumnBuffer(rows, columns);
         var table = new CenteredColumns(values.Values, rows, columns, keepSmallOffsets: true);
         table.Fill(observations, CorrelationMethod.Pearson);
         return GetCovariance(table);
@@ -72,7 +72,7 @@ public static partial class ColumnStatistics
         where T : struct, INumber<T>
     {
         var rows = GetRowCount(columns);
-        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        using var values = RentColumnBuffer(rows, columns.Count);
         var table = new CenteredColumns(values.Values, rows, columns.Count, keepSmallOffsets: true);
         table.Fill(columns, CorrelationMethod.Pearson);
         return GetCovariance(table);
@@ -95,7 +95,7 @@ public static partial class ColumnStatistics
     {
         ValidateMethod(method);
         var (rows, columns) = GetShape(observations);
-        using var values = new PooledBuffer<double>(checked(rows * columns));
+        using var values = RentColumnBuffer(rows, columns);
         var table = new CenteredColumns(values.Values, rows, columns);
         table.Fill(observations, method);
         return GetCorrelation(table);
@@ -120,7 +120,7 @@ public static partial class ColumnStatistics
     {
         ValidateMethod(method);
         var rows = GetRowCount(columns);
-        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        using var values = RentColumnBuffer(rows, columns.Count);
         var table = new CenteredColumns(values.Values, rows, columns.Count);
         table.Fill(columns, method);
         return GetCorrelation(table);
@@ -158,7 +158,7 @@ public static partial class ColumnStatistics
     {
         ValidateMethod(method);
         var (rows, columns) = GetShape(observations);
-        using var values = new PooledBuffer<double>(checked(rows * columns));
+        using var values = RentColumnBuffer(rows, columns);
         var table = new CenteredColumns(values.Values, rows, columns, measureRoundings: true);
         table.Fill(observations, method);
         return GetPartialCorrelation(table);
@@ -183,13 +183,20 @@ public static partial class ColumnStatistics
     {
         ValidateMethod(method);
         var rows = GetRowCount(columns);
-        using var values = new PooledBuffer<double>(checked(rows * columns.Count));
+        using var values = RentColumnBuffer(rows, columns.Count);
         var table = new CenteredColumns(values.Values, rows, columns.Count, measureRoundings: true);
         table.Fill(columns, method);
         return GetPartialCorrelation(table);
     }
 
 #pragma warning restore RS0026
+
+    private static PooledBuffer<double> RentColumnBuffer(int rows, int columns)
+    {
+        // A wide table can fit even when the square result cannot. Reject it before copying or ranking the columns.
+        _ = checked(columns * columns);
+        return new PooledBuffer<double>(checked(rows * columns));
+    }
 
     private static NumericMatrix<double> GetCovariance(in CenteredColumns table)
     {

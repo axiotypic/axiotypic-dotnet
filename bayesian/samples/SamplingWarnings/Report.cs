@@ -15,6 +15,10 @@ internal sealed record Cost(int? FirstPass, bool Reversed, bool Error)
 // Regenerate small, reviewable tables from the unrounded records. Each table has a single unit of analysis.
 internal static class Report
 {
+    // The archive uses a comma to separate fields and a decimal point within each number.
+    private static string Csv(params object?[] fields) =>
+        string.Join(",", fields.Select(field => FormattableString.Invariant($"{field}")));
+
     internal static void Write(IEnumerable<Fit> rows, IEnumerable<string> table, string directory, bool confirm = false)
     {
         var limits = new Dictionary<Cell, double>();
@@ -44,14 +48,14 @@ internal static class Report
         {
             var t = cell.Key;
             var values = cell.SelectMany(f => f.Values).ToArray();
-            var key = $"{t.Group},{t.Name},{t.Chains},{t.Draws},{t.Width},{t.Rho},{t.Factor},{t.Size},{t.Affected},{t.Warmup}";
+            var key = Csv(t.Group, t.Name, t.Chains, t.Draws, t.Width, t.Rho, t.Factor, t.Size, t.Affected, t.Warmup);
             var p = (double)values.Count(q => q.Warning) / values.Length;
             var projection = 1 - Math.Pow(1 - p, t.Width);
             var finite = values.Select(q => q.RHat).Where(double.IsFinite).Order().ToArray();
             var median = finite.Length == 0 ? double.NaN : Design.Quantile(finite, 0.5);
-            var ess = $"{cell.First().FiniteMeanEss},{Average(q => q.MeanEss)},{Average(q => q.Bulk)},{Average(q => q.Tail)}";
-            cells.WriteLine($"{key},fit,{Counts(cell)},{ess},{median},{projection},{cell.Count(f => f.Nuts?.LowerMiss == true)}");
-            cells.WriteLine($"{key},quantity,{Counts(Quantities(cell))},{ess},{median},,");
+            var ess = Csv(cell.First().FiniteMeanEss, Average(q => q.MeanEss), Average(q => q.Bulk), Average(q => q.Tail));
+            cells.WriteLine(Csv(key, "fit", Counts(cell), ess, median, projection, cell.Count(f => f.Nuts?.LowerMiss == true)));
+            cells.WriteLine(Csv(key, "quantity", Counts(Quantities(cell)), ess, median, "", ""));
 
             double Average(Func<Quantity, double> get) => values.Select(get).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Average();
         }
@@ -105,14 +109,14 @@ internal static class Report
         // At fit level average the worst absolute error on each measure, even on warned fits.
         double Average(Func<Quantity, double> get) => band.Where(f => f.Complete)
             .Select(f => f.Values.Max(get)).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Average();
-        return string.Join(",", Average(q => q.Mean.Absolute), Average(q => q.Q95.Absolute), Average(q => q.Probability.Absolute));
+        return Csv(Average(q => q.Mean.Absolute), Average(q => q.Q95.Absolute), Average(q => q.Probability.Absolute));
     }
 
     private static string Counts(IEnumerable<Fit> source)
     {
         var fits = source.ToArray();
         int N(Func<Fit, bool> test) => fits.Count(test);
-        return string.Join(",", fits.Length, N(f => !f.Accurate && !f.Miss), N(f => f.Failure is not null),
+        return Csv(fits.Length, N(f => !f.Accurate && !f.Miss), N(f => f.Failure is not null),
             N(f => f.RHatWarning), N(f => f.BulkWarning), N(f => f.TailWarning),
             N(f => f.RHatWarning && f.BulkWarning), N(f => f.RHatWarning && f.TailWarning),
             N(f => f.BulkWarning && f.TailWarning), N(f => f.RHatWarning && f.BulkWarning && f.TailWarning),
@@ -145,7 +149,7 @@ internal static class Report
                 // Standard error of the paired difference in proportions for independent control fits.
                 var delta = (double)(removed - added) / n;
                 var se = n < 2 ? double.NaN : Math.Sqrt(((double)(removed + added) / n - delta * delta) / (n - 1));
-                policies.WriteLine(string.Join(",", name, rule, group.Count(), group.Count() - supported.Length,
+                policies.WriteLine(Csv(name, rule, group.Count(), group.Count() - supported.Length,
                     supported.Count(f => Blocks(f) == true), supported.Count(f => rule == Rule.Advisory && f.Note),
                     supported.Count(f => rule == Rule.Advisory && f.Miss && f.Note && Blocks(f) == false),
                     supported.Count(f => f.Miss), supported.Count(f => f.Miss && Blocks(f) == false),
@@ -159,7 +163,7 @@ internal static class Report
                 var gains = errors.Count(f => !f.Warning && Blocks(f) == true);
                 var unknown = family.Count(f => Blocks(f) is null);
                 var upper = Decision.Upper(losses, errors.Length);
-                safety.WriteLine(string.Join(",", rule, family.Key, errors.Length, errors.Count(f => !f.Warning),
+                safety.WriteLine(Csv(rule, family.Key, errors.Length, errors.Count(f => !f.Warning),
                     losses, gains, unknown, upper, unknown == 0 && upper <= 0.01));
             }
         }
@@ -183,7 +187,7 @@ internal static class Report
                 }
 
                 var extra = costs.Where(c => c.FirstPass.HasValue).Select(c => (double)c.FirstPass!.Value - 1000);
-                output.WriteLine(string.Join(",", group.Key, only ? "only" : "any", costs.Count,
+                output.WriteLine(Csv(group.Key, only ? "only" : "any", costs.Count,
                     costs.Count(c => c.FirstPass == 2000), costs.Count(c => c.FirstPass == 4000),
                     costs.Count(c => c.FirstPass is null), costs.Count(c => c.Reversed), costs.Count(c => c.Error),
                     extra.DefaultIfEmpty(double.NaN).Average()));

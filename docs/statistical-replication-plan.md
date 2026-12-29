@@ -289,4 +289,4 @@ AOT results and performance before making cross-platform guarantees. See the exi
 [validation-approach]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/docs/numerical-validation.md
 [posterior-reference-checks]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs#L197-L224
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs#L197-L224

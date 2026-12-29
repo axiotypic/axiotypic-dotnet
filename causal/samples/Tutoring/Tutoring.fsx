@@ -5,8 +5,10 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
+open Axiotypic.Content
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 
@@ -54,15 +56,26 @@ let decision (report: ModelCheck) =
             | _ -> string d.Code)
         |> String.concat ", "
 
-let show label (terms: TermSet) =
+let check predictors (terms: TermSet) =
     let spec = Formula.Bernoulli("passed").On(terms).Bind(students)
-    let effect = question.CheckOutcome(spec)
-    let direct = graph.CheckMechanism(passed, spec)
-    printfn "%s | %s | %s" label (decision effect) (decision direct)
+    {| Predictors = predictors; Effect = question.CheckOutcome(spec); Direct = graph.CheckMechanism(passed, spec) |}
 
-printfn "Predictors | Total effect | Direct inputs"
-show "Tutoring" (Formula.Intercept + t)
-show "Tutoring, prior" (Formula.Intercept + t + s)
-show "Tutoring, prior, practice" (Formula.Intercept + t + s + m)
-show "Tutoring, prior, reply" (Formula.Intercept + t + s + r)
-show "Prior, practice" (Formula.Intercept + s + m)
+let checks =
+    [
+        check "Tutoring" (Formula.Intercept + t)
+        check "Tutoring, prior" (Formula.Intercept + t + s)
+        check "Tutoring, prior, practice" (Formula.Intercept + t + s + m)
+        check "Tutoring, prior, reply" (Formula.Intercept + t + s + r)
+        check "Prior, practice" (Formula.Intercept + s + m)
+    ]
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.Write graph
+    page.WriteHeading(1, "Which predictors pass each check?")
+    page.WriteTable(
+        checks,
+        ContentColumn("Predictors", _.Predictors),
+        ContentColumn("Total effect", fun check -> decision check.Effect),
+        ContentColumn("Direct inputs", fun check -> decision check.Direct)
+    )

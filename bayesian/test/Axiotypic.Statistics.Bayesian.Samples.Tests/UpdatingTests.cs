@@ -16,22 +16,22 @@ public sealed class UpdatingTests
     {
         var lines = await SampleProgram.OutputAsync(sample);
         Assert.StartsWith("New scores: 15 23 27.", lines[0], StringComparison.Ordinal);
-        var prior = SampleEstimate.Read(lines[2], "0");
+        var table = new SampleTable(lines, "Tests");
+        var prior = SampleEstimate.Read(table, "0");
         var previous = prior;
         for (var count = 1; count <= 3; count++)
         {
-            var line = lines[2 + count];
-            var current = SampleEstimate.Read(line, count.ToString(CultureInfo.InvariantCulture));
+            var label = count.ToString(CultureInfo.InvariantCulture);
+            var current = SampleEstimate.Read(table, label);
             Assert.True(current.Mean > prior.Mean);
             Assert.True(current.Sd < previous.Sd);
             Assert.InRange(current.Mean, current.Lower, current.Upper);
-            var diagnostics = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Assert.True(SampleEstimate.Number(diagnostics[^2]) > 0);
-            Assert.True(SampleEstimate.Number(diagnostics[^1]) < 0.7);
+            Assert.True(table.Number(label, "ESS") > 0);
+            Assert.True(table.Number(label, "Pareto k") < 0.7);
             previous = current;
         }
 
-        var refit = SampleEstimate.Read(lines[6], "refit");
+        var refit = SampleEstimate.Read(table, "refit");
         previous.CheckNetMC(30.8, 28.5, 32.9);
         refit.CheckNetMC(30.8, 28.3, 33.0);
         var margin = SampleEstimate.MeanMargin(28.3, 33.0);
@@ -40,4 +40,8 @@ public sealed class UpdatingTests
         Assert.Equal(refit.Upper, previous.Upper, (2.12 * margin) + 0.0001);
         Assert.Equal("Same answers from the saved file: True", lines[^1]);
     }
+
+    [Fact]
+    public async Task BothLanguagesPrintTheSameUpdates() =>
+        Assert.Equal(await SampleProgram.OutputAsync("Updating.cs"), await SampleProgram.OutputAsync("Updating.fsx"));
 }

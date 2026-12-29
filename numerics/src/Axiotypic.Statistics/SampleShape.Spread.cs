@@ -47,20 +47,36 @@ public static partial class SampleShape
         using var buffer = new PooledBuffer<double>(sample.Length);
         var values = buffer.Values;
 
-        if (!TryConvert(sample, values, out _, out _))
+        if (!TryGetOffsets(sample, values))
         {
             return double.NaN;
         }
 
-        var median = Stats.Median<double>(values);
-        for (var i = 0; i < values.Length; i++)
+        var left = (values.Length - 1) / 2;
+        var right = values.Length / 2;
+        Selection.Place(values, left, right);
+        var lower = values[left];
+        var upper = values[right];
+        if (!double.IsFinite(lower) || !double.IsFinite(upper))
         {
-            // A distance can be too large for a double, but one in the middle cannot. The values on the same side of zero as
-            // the median, and beyond it, are at least half of the sample and close enough.
-            values[i] = Math.Abs(values[i] - median);
+            return double.NaN;
         }
 
-        return Stats.Median<double>(values) * (matchNormal ? NormalScale : 1.0);
+        // The midpoint can round to one of its neighbors. Measure to the nearer one and add half the gap
+        // after selecting the middle distances. For an odd sample the gap is zero.
+        foreach (ref var value in values)
+        {
+            value = value <= lower ? lower - value : value - upper;
+        }
+
+        Selection.Place(values, left, right);
+
+        // Halve once to keep subnormal distances. If the sum overflows, the two halves can still fit.
+        var combined = (upper - lower) + values[left];
+        var deviation = double.IsFinite(combined)
+            ? Reduction.WeightedMean(combined, values[right], 0.5)
+            : Reduction.WeightedMean(-lower, upper, 0.5) + Reduction.WeightedMean(values[left], values[right], 0.5);
+        return deviation * (matchNormal ? NormalScale : 1.0);
     }
 
     /// <summary>Gets the median absolute deviation of a rank-one sample.</summary>
@@ -98,9 +114,12 @@ public static partial class SampleShape
         ReadOnlySpan<T> sample, QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
     {
-        Span<double> quartiles = stackalloc double[2];
-        Stats.Quantiles<T, double>(sample, [0.25, 0.75], quartiles, method);
-        return quartiles[1] - quartiles[0];
+        EmptySequenceException.ThrowIfEmpty(sample);
+        Stats.ValidateQuantileMethod(method);
+        using var buffer = new PooledBuffer<double>(sample.Length);
+        return TryGetOffsets(sample, buffer.Values)
+            ? Stats.InterquartileRange(buffer.Values, method)
+            : double.NaN;
     }
 
     /// <summary>Gets the interquartile range of a rank-one sample.</summary>
@@ -110,6 +129,7 @@ public static partial class SampleShape
         ReadOnlyTensorSpan<T> sample, QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
     {
+        Stats.ValidateQuantileMethod(method);
         using var values = new TensorSample<T>(sample);
         return InterquartileRange(values.Values, method);
     }
@@ -125,29 +145,14 @@ public static partial class SampleShape
 
 #pragma warning restore RS0026
 
-    /// <summary>
-    /// Converts the values and finds the smallest and the largest, or returns <see langword="false"/> if one is missing.
-    /// </summary>
-    private static bool TryConvert<T>(
-        ReadOnlySpan<T> sample, Span<double> values, out double minimum, out double maximum)
+    private static bool TryGetOffsets<T>(ReadOnlySpan<T> sample, Span<double> values)
         where T : struct, INumberBase<T>
     {
-        minimum = double.PositiveInfinity;
-        maximum = double.NegativeInfinity;
-
-        for (var i = 0; i < sample.Length; i++)
-        {
-            var value = NumericsNumberHelper.ConvertInputChecked<T, double>(sample[i]);
-            if (double.IsNaN(value))
-            {
-                return false;
-            }
-
-            values[i] = value;
-            minimum = Math.Min(minimum, value);
-            maximum = Math.Max(maximum, value);
-        }
-
-        return true;
+        // Translation leaves both measures unchanged. Subtract a nearby origin before converting
+        // large integers or decimals, since adjacent values can round to the same double.
+        var origin = ExactOffsets.GetOrigin(sample);
+        return T.IsZero(origin)
+            ? Stats.TryConvert(sample, values, out _)
+            : ExactOffsets.TryRead(sample, origin, values);
     }
 }

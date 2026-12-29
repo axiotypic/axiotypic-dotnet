@@ -187,7 +187,7 @@ public sealed class SummaryNameTests
         model.Parameter(name, new Normal(0, 1), new Dimension("site", Elements));
         var variable = model.SamplePrior(2, 1, Token)[name];
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var summaries = variable.Summaries();
+        var summaries = variable.Summaries(Token);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
         Assert.Equal(Elements, summaries.Count);
         Assert.Equal(name + "[7]", summaries[7].Name);

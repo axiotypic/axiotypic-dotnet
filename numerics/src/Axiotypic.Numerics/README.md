@@ -281,14 +281,14 @@ See [integration methods, error estimates and examples](https://github.com/axiot
 
 ## Random numbers and sampling
 
-Use `Pcg64Dxsm` for general simulation. Each sampler takes an `IRandomSource` so the caller
-controls the stream. Pass the same instance through the entire calculation.
+Use `Pcg64Dxsm` for general simulation. Pass the same `IRandomSource` through the calculation to continue its stream.
+For secrets, use `System.Security.Cryptography.RandomNumberGenerator`.
 
 `PhiloxStreams.Create(seed, operation, run, job)` constructs a replayable generator for one indexed job. Bayesian
-inference, MachineLearning and
+inference, machine learning, regression and
 [resampling from a seed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#bootstrap-jackknife-and-permutation-tests)
-use separate `RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw
-sequence.
+use separate `RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to reproduce the raw
+words. To repeat a simulation, also record the library version and repeat the sampler calls in order.
 
 ```csharp
 using Axiotypic.Statistics.Distributions;
@@ -320,8 +320,10 @@ Parallel.For(0, results.Length, i =>
 
 Both generators accept a non-negative integer seed up to 128 bits. With no arguments they choose a fresh 128-bit seed.
 Save the generator type, `Seed` and `Stream`, then replay the same calls on a new instance. A null stream selects the
-root. Child zero is a separate stream. For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Replay
-then depends on the supplied implementation and runtime. Use these APIs for simulation only.
+root. Child zero is a separate stream.
+
+For an existing `System.Random`, use `RandomSource.FromRandom(random)`. Keep the same adapter to preserve any saved
+32-bit half. Replay depends on the supplied implementation and runtime.
 
 | Operation | Result |
 | --- | --- |
@@ -353,8 +355,10 @@ tensor calls consume the same sequence. Tensors fill in row-major order, even wh
 throws, a span or tensor keeps the preceding draws.
 
 NumPy's specialized distribution samplers can consume different draws. To compare in Python, apply SciPy's `ppf` to
-the same uniforms. Floating-point quantiles can differ slightly across platforms. `NextBinomial` uses a different
-method from NumPy, so its draws differ too.
+the same uniforms. Floating-point quantiles can differ slightly across platforms.
+
+The NumPy sequence checks do not cover `NextBinomial` or `NextPoisson`. Both can consume a variable number of words.
+Zero trials, probabilities of zero or one and a Poisson mean of zero consume none.
 
 ## Optimization and root finding
 

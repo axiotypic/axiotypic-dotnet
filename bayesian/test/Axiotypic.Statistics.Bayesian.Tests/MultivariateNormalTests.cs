@@ -182,7 +182,7 @@ public sealed class MultivariateNormalTests
         foreach (var predictions in new[] { expected, model.Simulate(fit, 121, token) })
         {
             Assert.Equal(["y[0, 0]", "y[0, 1]", "y[1, 0]", "y[1, 1]", "y[2, 0]", "y[2, 1]"],
-                predictions.Summary().Select(element => element.Name));
+                predictions.Summary(token).Select(element => element.Name));
         }
 
         var prediction = expected["y"].ChainValues(0);

@@ -154,10 +154,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 
     private protected override (double Lower, double Upper) GetTails(double x, double whole)
     {
-        return x <= 0.0 ? (0.0, whole)
-            : x >= 1.0 ? (whole, 0.0)
-            : IsNearZero(x) ? _function.TailsAtEnd(Math.Log(x), isLower: true, whole)
-            : _function.Tails(x, 1.0 - x, BetaDensity.ValueExcess(x, Alpha, Beta), whole);
+        return _function.Tails(x, whole);
     }
 
     private protected override double GetQuantile(double probability, bool upper)

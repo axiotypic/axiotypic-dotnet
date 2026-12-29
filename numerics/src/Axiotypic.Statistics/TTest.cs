@@ -11,8 +11,9 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics;
 
 /// <summary>
-/// Student's t-tests of means. They assume that the values are independent and that each mean is close to normally
-/// distributed, as it is for normal values or large samples.
+/// Student's t-tests of means. Observations must be independent across samples and within each sample, except
+/// within a pair for a paired test. The tests assume normal observations or, for paired data, normal differences.
+/// They can also be useful approximations for large samples.
 /// </summary>
 /// <remarks>
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
@@ -79,6 +80,7 @@ public static class TTest
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
         where T : struct, INumberBase<T>
     {
+        StudentTInference.Validate(alternative);
         using var values = new TensorSample<T>(sample);
         return OneSample(values.Values, populationMean, alternative);
     }
@@ -144,6 +146,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        StudentTInference.Validate(alternative);
         ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
@@ -169,8 +172,8 @@ public static class TTest
     /// <paramref name="difference"/>, for two separate samples.
     /// </summary>
     /// <remarks>
-    /// This is Welch's test, unless <paramref name="equalVariances"/> is <see langword="true"/>. Welch's test is the
-    /// safer choice, because it is nearly as powerful when the variances are equal and stays valid when they are not.
+    /// The default is Welch's test, which estimates the two variances separately. Set
+    /// <paramref name="equalVariances"/> to pool the variance estimates.
     /// </remarks>
     /// <param name="x">The first sample.</param>
     /// <param name="y">The second sample.</param>
@@ -192,16 +195,7 @@ public static class TTest
     {
         StudentTInference.Validate(alternative);
 
-        if (!equalVariances && (x.Length < 2 || y.Length < 2))
-        {
-            NumericsArgumentException.Throw("Welch's t-test needs at least two values in each sample.");
-        }
-
-        if (equalVariances && (x.IsEmpty || y.IsEmpty || (long)x.Length + y.Length < 3))
-        {
-            NumericsArgumentException.Throw(
-                "A t-test with equal variances needs a value in each sample, and three values in all.");
-        }
+        ValidateSamples(x.Length, y.Length, equalVariances);
 
         var pooled = (double)x.Length + y.Length - 2.0;
 
@@ -228,8 +222,8 @@ public static class TTest
         var scaledRestY = double.ScaleB(restY, exponentY - exponent);
         var estimate = double.ScaleB(Sum(meanX * scale, -meanY * scale, scaledRestX, -scaledRestY), exponent);
         var (distance, distanceExponent) =
-            // With two equal constants, scaling a nonzero difference down could erase it.
-            partX == 0.0 && partY == 0.0 && estimate == 0.0 ? (-difference, 0)
+            // When the means cancel, scaling the tested difference by the observations could erase it.
+            meanX == meanY && scaledRestX == scaledRestY ? TestedDistance(difference)
             : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
             : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
@@ -266,6 +260,8 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        StudentTInference.Validate(alternative);
+        ValidateSamples(TensorViews.VectorLength(x), TensorViews.VectorLength(y), equalVariances);
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return TwoSample(first.Values, second.Values, difference, alternative, equalVariances);
@@ -284,6 +280,26 @@ public static class TTest
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), difference, alternative, equalVariances);
+    }
+
+    private static (double Distance, int Exponent) TestedDistance(double difference)
+    {
+        var exponent = double.IsFinite(difference) ? GetExponent(Math.Abs(difference)) : 0;
+        return (double.ScaleB(-difference, -exponent), exponent);
+    }
+
+    private static void ValidateSamples(int xLength, int yLength, bool equalVariances)
+    {
+        if (!equalVariances && (xLength < 2 || yLength < 2))
+        {
+            NumericsArgumentException.Throw("Welch's t-test needs at least two values in each sample.");
+        }
+
+        if (equalVariances && (xLength == 0 || yLength == 0 || (long)xLength + yLength < 3))
+        {
+            NumericsArgumentException.Throw(
+                "A t-test with equal variances needs a value in each sample, and three values in all.");
+        }
     }
 
     private static void ValidatePairs(int xLength, int yLength)

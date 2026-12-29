@@ -5,6 +5,7 @@
 
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 
@@ -30,23 +31,28 @@ var s = Formula.Continuous<int>("prior");
 var m = Formula.Continuous<int>("practice");
 var r = Formula.Continuous<int>("reply");
 
-PrintRow("Predictors", "Total effect", "Direct inputs");
-Show("Tutoring", Formula.Intercept + t);
-Show("Tutoring, prior", Formula.Intercept + t + s);
-Show("Tutoring, prior, practice", Formula.Intercept + t + s + m);
-Show("Tutoring, prior, reply", Formula.Intercept + t + s + r);
-Show("Prior, practice", Formula.Intercept + s + m);
+var checks = new[]
+{
+    Check("Tutoring", Formula.Intercept + t),
+    Check("Tutoring, prior", Formula.Intercept + t + s),
+    Check("Tutoring, prior, practice", Formula.Intercept + t + s + m),
+    Check("Tutoring, prior, reply", Formula.Intercept + t + s + r),
+    Check("Prior, practice", Formula.Intercept + s + m),
+};
 
-void Show(string label, TermSet terms)
+using var page = new ConsoleContentWriter(Console.Out);
+page.Write(graph);
+page.WriteHeading(1, "Which predictors pass each check?");
+page.WriteTable(checks,
+    new("Predictors", check => check.Predictors),
+    new("Total effect", check => Decision(check.Effect)),
+    new("Direct inputs", check => Decision(check.Direct)));
+
+(string Predictors, ModelCheck Effect, ModelCheck Direct) Check(string predictors, TermSet terms)
 {
     var spec = Formula.Bernoulli("passed").On(terms).Bind(students);
-    var effect = question.CheckOutcome(spec);
-    var direct = graph.CheckMechanism(passed, spec);
-    PrintRow(label, Decision(effect), Decision(direct));
+    return (predictors, question.CheckOutcome(spec), graph.CheckMechanism(passed, spec));
 }
-
-static void PrintRow(string label, string effect, string direct) =>
-    Console.WriteLine($"{label} | {effect} | {direct}");
 
 // Show the verdict on the inputs. The log odds advisory applies to every model that includes tutoring.
 static string Decision(ModelCheck report) => report.Passed ? "Pass" :

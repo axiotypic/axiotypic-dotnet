@@ -11,14 +11,20 @@
 
 #load "../TutoringStudy.fs"
 
+open System
 open Axiotypic.Causal.Regression
+open Axiotypic.Content
 
 let result = (TutoringStudy.compareTutoring ()).FitGlm()
 result.Fit.GetFitOrThrow() |> ignore
 
-for row in result.Summary do
-    printfn "%O %.2f" row.Measure row.Value
-
-let difference = result.Summary[2]
-printfn "Standard error %.7f" result.StandardError.Value
-printfn "95%% confidence interval [%.7f, %.7f]" difference.Lower.Value difference.Upper.Value
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteTable(
+        result.Summary,
+        ContentColumn("Measure", _.Measure),
+        ContentColumn("Estimate", _.Value),
+        ContentColumn("Lower 95%", _.Lower),
+        ContentColumn("Upper 95%", _.Upper)
+    )
+    page.WriteLineFormat $"The standard error of the difference is {result.StandardError.Value:F4}."

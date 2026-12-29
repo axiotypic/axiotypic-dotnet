@@ -86,7 +86,7 @@ internal sealed record Batch(string Name, Func<int, CancellationToken, object> R
         return GeneralizedLinearModel.FitPoisson(new RegressionSpec(design, Response.Poisson(y), Link.Log)).GetFitOrThrow();
     }
 
-    private static (double[], int[], string[]) Data(int n)
+    internal static (double[], int[], string[]) Data(int n)
     {
         var x = new double[n];
         var y = new int[n];

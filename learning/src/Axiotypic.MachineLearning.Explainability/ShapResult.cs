@@ -44,7 +44,10 @@ public sealed class ShapResult : IContentSource
     public ReadOnlySpan<double> Predictions => _predictions;
 
     /// <summary>Signed contributions indexed by query row and input.</summary>
-    /// <remarks>Each row sums to its prediction minus the base value, up to rounding.</remarks>
+    /// <remarks>
+    /// Each row sums to its prediction minus the base value, up to rounding. The calculation can retain
+    /// differences smaller than the spacing between doubles at <see cref="BaseValue"/>.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
 
     /// <summary>Returns the contributions for one query row in input order.</summary>

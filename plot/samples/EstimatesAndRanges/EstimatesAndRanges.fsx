@@ -28,4 +28,5 @@ do
     use output = File.Create path
     figure.WriteSvg(output)
 
+printfn "%O" figure
 printfn "%s" path

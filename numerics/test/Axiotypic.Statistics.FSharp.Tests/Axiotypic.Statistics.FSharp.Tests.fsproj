@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
     <Compile Include="DistributionTests.fs" />
+    <Compile Include="CountStatisticsTests.fs" />
     <Compile Include="KernelDensityTests.fs" />
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SampleShapeTests.fs" />

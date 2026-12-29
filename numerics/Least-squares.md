@@ -127,8 +127,10 @@ other. `Coefficients`, `StandardErrors` and `Covariance` are still available, bu
 
 The residual standard deviation uses n minus the number of estimated coefficients. Adjusted R² uses the ratio of
 residual to total mean squares. A square design has no residual degrees of freedom, so inference and adjusted R² are
-undefined (NaN). Zero total variation makes R² undefined. With positive model variation and exactly zero residual
-variance the F statistic is infinite and its upper-tail probability is zero.
+undefined. The coefficient estimates remain available, but standard errors, test statistics, p-values, interval limits
+and adjusted R² are NaN. `ApplyCovarianceFactor` throws `InvalidOperationException`. Zero total variation makes R²
+undefined. With positive model variation and exactly zero residual variance the F statistic is infinite and its
+upper-tail probability is zero.
 
 ## Numerical behavior of QR and regression
 

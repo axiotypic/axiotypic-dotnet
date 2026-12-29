@@ -16,7 +16,10 @@ values and calculate the gap afterward. The posterior check uses `CheckPredictio
 PIT for batch 01 need its simulated counts. See the [memory measurements](../../benchmarks/PredictiveMemory/README.md)
 for the same calculation with more batches.
 
-## Read the two tables
+## Compare the two assignments
+
+Read `original` and `balanced` separately. Each fit has a table of sampling diagnostics. Compare the `Prior`
+and `Posterior` rows in the next table to see how the predictions change after the fit.
 
 For the common rate, set a tolerance of 0.002 in probability units for the Monte Carlo standard error of the
 mean. The sampling check passes and the mean meets that tolerance. With the original labels, fewer than 1% of
@@ -26,15 +29,15 @@ precisely cannot fix a missing difference between processes.
 1. **Check the fit.** The separate-rate pilot limits each trajectory to one step. See how often it reaches
    that limit. The program keeps the failed attempt visible and withholds its predictions and score. The next
    fit uses a fresh model, a larger depth limit and a different seed.
-2. **Check the predictions.** The first share counts simulated datasets with at least the observed spread.
-   The next two count absolute gaps at least as large and at most as large as the observed gap. Both include
-   ties. With the original labels, the varying and separate rates both reproduce the spread. Only separate rates
-   routinely reproduce the gap of 4.4. With balanced labels every gap reaches zero, but only about 3% of posterior
-   simulations from the varying model tie at zero. The lower tail counts those ties.
+2. **Check the predictions.** `Spread` counts the share of simulations with at least the observed spread.
+   `Gap high` and `Gap low` give the shares with an absolute gap at least as large and at most as large as the
+   observed gap. Both include ties. With the original labels, the varying and separate rates both reproduce the
+   spread. Only separate rates routinely reproduce the gap of 4.4. With balanced labels every gap reaches zero,
+   but only about 3% of posterior simulations from the varying model tie at zero. The lower tail counts those ties.
    For batch 01, compare its one success with each model's 90% predictive interval. The probability integral
    transform (PIT) places it between the shares of replications with zero and with at most one success. The
    program uses the model seed plus four to pick a point in this step. These are checks on the training data.
-3. **Estimate the difference.** The last prediction column gives the posterior mean of the signed difference
+3. **Estimate the difference.** `Expected B-A` gives the posterior mean of the signed difference
    in expected successes, B minus A. The two models that ignore the labels give zero by construction. The
    separate rates give about 4.23 with the original labels and about zero with the balanced labels.
 4. **Compare predictions of held-out batches.** A positive change in expected log predictive density (ELPD)
@@ -54,7 +57,7 @@ give the exact beta calculations, numerical integration and allowances for sampl
 
 ## How much does one batch change the answer?
 
-Read the two `Omit` rows for the separate model. Batches 09 and 11 each have five successes. The programs
+Read the `Omit` column in the influence table for the separate model. Batches 09 and 11 each have five successes. The programs
 remove one batch at a time and estimate the same quantity in each fit, the expected number of successes in ten
 trials of B minus that for A. The table reports **omitted minus full**. A positive change means the omitted
 batch pulled the full estimate down.

@@ -21,11 +21,13 @@
 
 #load "../TutoringStudy.fs"
 
+open System
 open System.IO
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal.Bayesian
 open Axiotypic.Causal.Plot
 open Axiotypic.Causal.Regression
+open Axiotypic.Content
 open Axiotypic.Drawing
 open Axiotypic.Plot
 
@@ -42,15 +44,19 @@ match draws.Posterior with
         failwith "Check the Bayesian sampling diagnostics before plotting the estimates."
 
 let effects = CausalPlot.Effects(fit.Summary, draws.Summary)
-printfn "%s" effects.Summary
-
 let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/causal")
 let style = Figure.DefaultTextStyle 14.
 let size = SizeD(840., 400.)
 
-let save () =
+do
     use file = File.Create(Path.Combine(directory.FullName, "estimates.svg"))
     effects.Figure.Layout(size, style, System.Globalization.CultureInfo.InvariantCulture).WriteSvg(file)
+
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteHeading(1, "Two estimates of the effect of tutoring")
+    page.WriteLine "estimates.svg"
+    page.WriteLine()
+    page.WriteLine effects.Summary
 
     // Put the graph and its adjustment check beside the same two panels.
     let report = comparison.Plan.Report
@@ -58,4 +64,7 @@ let save () =
     use combined = File.Create(Path.Combine(directory.FullName, "tutoring.svg"))
     effects.WriteSvg(combined, diagram, size, style)
 
-save ()
+    page.WriteHeading(1, "The graph beside the same estimates")
+    page.WriteLine "tutoring.svg"
+    page.WriteLine()
+    page.WriteLine diagram.Summary

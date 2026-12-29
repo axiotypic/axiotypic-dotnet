@@ -5,7 +5,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // What changes when we raise A by one unit? Compare letting M respond with setting M ourselves.
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Samples;
 
@@ -25,18 +25,18 @@ model.Observe("M", new Normal(a + (b * x), Scenario.SigmaM), mediator);
 model.Observe("D", new Normal(c + (d * x) + (e * Expr.Constant(mediator)), Scenario.SigmaD), outcome);
 
 var fit = model.Sample(new NutsOptions(1) { Chains = 4, Warmup = 500, Draws = 1000 });
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{fit.Divergences} divergences, highest R-hat {fit.Summary().Max(row => row.RankNormalizedRHat):F3}"));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{"mediator",-12} {"mean D at A=0",15} {"mean D at A=1",15} {"change",8}"));
-Compare("responds", null);
-Compare("set to 1", 1);
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"{fit.Divergences} divergences, highest R-hat {fit.Summary().Max(row => row.RankNormalizedRHat):F3}");
+page.WriteTable([Compare("responds", null), Compare("set to 1", 1)],
+    new("Mediator", row => row.Label),
+    new("Mean D at A=0", row => row.Before) { Format = "F4" },
+    new("Mean D at A=1", row => row.After) { Format = "F4" },
+    new("Change", row => row.After - row.Before) { Format = "F4" });
 
-void Compare(string label, double? fixedM)
+(string Label, double Before, double After) Compare(string label, double? fixedM)
 {
     // Pair scenarios by reusing both the fit and the simulation seed.
     var before = Scenario.MeanD(Scenario.Simulate(fit, 0, seed: 2, fixedM));
     var after = Scenario.MeanD(Scenario.Simulate(fit, 1, seed: 2, fixedM));
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{label,-12} {before,15:F4} {after,15:F4} {after - before,8:F4}"));
+    return (label, before, after);
 }

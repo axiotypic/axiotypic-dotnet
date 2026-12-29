@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using Axiotypic.DataFrames;
@@ -32,8 +33,7 @@ public static partial class Bootstrap
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
-        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
-        EmptySequenceException.ThrowIfEmpty(sample);
+        ValidateSample(sample.Length, iterations);
 
         var values = new double[iterations];
         if (iterations > 0)
@@ -49,6 +49,13 @@ public static partial class Bootstrap
     public static double[] Replicates<T>(
         ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic, int iterations, IRandomSource rng)
     {
+        ArgumentNullException.ThrowIfNull(statistic);
+        ArgumentNullException.ThrowIfNull(rng);
+        if (SkipTensor(sample, iterations))
+        {
+            return [];
+        }
+
         using var values = new TensorSample<T>(sample);
         return Replicates(values.Values, statistic, iterations, rng);
     }
@@ -86,13 +93,7 @@ public static partial class Bootstrap
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentNullException.ThrowIfNull(rng);
-        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 2);
-        EmptySequenceException.ThrowIfEmpty(sample);
-        ValidateInterval(level, method, alternative);
-        if (method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated)
-        {
-            Jackknife.ValidateLength(sample.Length);
-        }
+        ValidateInterval(sample.Length, iterations, level, method, alternative);
 
         var estimate = statistic(sample);
         using var buffer = new PooledBuffer<double>(iterations);
@@ -138,6 +139,17 @@ public static partial class Bootstrap
             double.IsFinite(bias) ? Acceleration(jackknife) : double.NaN);
     }
 
+    private static void ValidateInterval(int length, int iterations, double level, BootstrapIntervalMethod method,
+        AlternativeHypothesis alternative)
+    {
+        ValidateSample(length, iterations, minimum: 2);
+        ValidateInterval(level, method, alternative);
+        if (method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated)
+        {
+            Jackknife.ValidateLength(length);
+        }
+    }
+
     private static void ValidateInterval(double level, BootstrapIntervalMethod method, AlternativeHypothesis alternative)
     {
         StudentTInference.ValidateLevel(level);
@@ -164,12 +176,12 @@ public static partial class Bootstrap
             // even when the upper limit is distinct from the maximum.
             var reverse = !twoSided && level < 0.5;
             var tail = twoSided ? 0.5 * (1.0 - level) : Math.Min(level, 1.0 - level);
-            var left = new Tail(tail, reverse);
-            var right = new Tail(tail, !reverse);
-            if (method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated)
+            var left = new Tail(tail, reverse, twoSided ? level : 0);
+            var right = new Tail(tail, !reverse, twoSided ? level : 0);
+            // With neither correction BCa is the percentile interval, even at an extreme level.
+            if (method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated && (bias != 0 || acceleration != 0))
             {
-                var normal = NormalDistribution.Standard;
-                var z = twoSided ? normal.UpperQuantile(tail) : normal.Quantile(level);
+                var z = twoSided ? NormalFunctions.MagnitudeWithin(level) : NormalDistribution.Standard.Quantile(level);
                 (left, right) = AdjustProbabilities(bias, acceleration, z);
             }
 
@@ -179,15 +191,20 @@ public static partial class Bootstrap
                 (left, right) = (right, left);
             }
 
-            // Only the requested tail must be defined. The pooled buffer
-            // belongs to this call, so sort it in place after computing BCa.
+            // Only the requested tail must be defined.
             var hasLower = alternative != AlternativeHypothesis.Less;
             var hasUpper = alternative != AlternativeHypothesis.Greater;
             if ((!hasLower || double.IsFinite(left.Probability)) && (!hasUpper || double.IsFinite(right.Probability)))
             {
-                values.Sort();
-                lower = hasLower ? Limit(values, left, estimate, reflect) : double.NegativeInfinity;
-                upper = hasUpper ? Limit(values, right, estimate, reflect) : double.PositiveInfinity;
+                // As in Stats.Quantiles, sort a small buffer once instead of selecting twice.
+                var sorted = values.Length < 64;
+                if (sorted)
+                {
+                    values.Sort();
+                }
+
+                lower = hasLower ? Limit(values, left, estimate, reflect, sorted) : double.NegativeInfinity;
+                upper = hasUpper ? Limit(values, right, estimate, reflect, sorted) : double.PositiveInfinity;
             }
         }
 
@@ -216,6 +233,9 @@ public static partial class Bootstrap
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided)
     {
+        ArgumentNullException.ThrowIfNull(statistic);
+        ArgumentNullException.ThrowIfNull(rng);
+        ValidateInterval(TensorViews.VectorLength(sample), iterations, level, method, alternative);
         using var values = new TensorSample<T>(sample);
         return ConfidenceInterval(values.Values, statistic, iterations, rng, level, method, alternative);
     }
@@ -236,33 +256,46 @@ public static partial class Bootstrap
         return ConfidenceInterval(sample.AsReadOnlySpan(), statistic, iterations, rng, level, method, alternative);
     }
 
-    private readonly record struct Tail(double Probability, bool FromUpper);
+    // If CentralLevel is positive, the exact tail probability is (1 - CentralLevel) / 2.
+    private readonly record struct Tail(double Probability, bool FromUpper, double CentralLevel = 0);
 
-    private static double Limit(ReadOnlySpan<double> sorted, Tail tail, double estimate, bool reflect)
+    private static double Limit(Span<double> values, Tail tail, double estimate, bool reflect, bool sorted)
     {
-        // Linear quantile, indexed from either end. Probability is at most
-        // one half, so the next element exists even with two replicates.
-        var position = tail.Probability * (sorted.Length - 1);
-        var offset = (int)position;
-        var fraction = position - offset;
-        var a = tail.FromUpper ? sorted[^(offset + 1)] : sorted[offset];
-        var b = tail.FromUpper ? sorted[^(offset + 2)] : sorted[offset + 1];
-        if (fraction == 0 || a == b)
+        // Measure from the nearest observation. Rounding the position before subtracting
+        // its index can lose the entire gap. So can forming 1 - level for a narrow interval.
+        var last = values.Length - 1;
+        var offset = (int)Math.Round(tail.Probability * last);
+        var gap = tail.CentralLevel > 0
+            ? Math.FusedMultiplyAdd(-tail.CentralLevel, 0.5 * last, 0.5 * last - offset)
+            : Math.FusedMultiplyAdd(tail.Probability, last, -offset);
+        var index = tail.FromUpper ? last - offset : offset;
+        var neighbor = index + Math.Sign(tail.FromUpper ? -gap : gap);
+        if (!sorted)
+        {
+            Selection.Place(values, Math.Min(index, neighbor), Math.Max(index, neighbor));
+        }
+
+        var a = values[index];
+        var b = values[neighbor];
+        if (a == b)
         {
             return reflect ? Math.FusedMultiplyAdd(2, estimate, -a) : a;
         }
 
-        var quantile = Math.FusedMultiplyAdd(fraction, b - a, a);
+        var quantile = Math.FusedMultiplyAdd(Math.Abs(gap), b - a, a);
         var limit = reflect ? Math.FusedMultiplyAdd(2, estimate, -quantile) : quantile;
         if (double.IsNormal(limit) && Math.Abs(limit) > 1e-8 * Math.Max(Math.Abs(a), Math.Abs(b)))
         {
             return limit;
         }
 
-        // Cancellation during interpolation or reflection can expose the
-        // rounding error in b - a. Combine both steps before rounding.
-        var unit = InSubnormalUnits(1);
-        var weight = InSubnormalUnits(fraction);
+        // Cancellation can expose rounding in either the gap or b - a. Keep the
+        // denominator of two so even a subnormal level survives the interpolation.
+        var unit = InSubnormalUnits(2);
+        var probability = tail.CentralLevel > 0
+            ? InSubnormalUnits(1) - InSubnormalUnits(tail.CentralLevel)
+            : 2 * InSubnormalUnits(tail.Probability);
+        var weight = BigInteger.Abs(probability * last - unit * offset);
         var sum = (unit - weight) * InSubnormalUnits(a) + weight * InSubnormalUnits(b);
         return DivideInSubnormalUnits(reflect ? 2 * unit * InSubnormalUnits(estimate) - sum : sum, unit);
     }
@@ -311,7 +344,6 @@ public static partial class Bootstrap
 
     private static (Tail Left, Tail Right) AdjustProbabilities(double bias, double acceleration, double z)
     {
-        var normal = NormalDistribution.Standard;
         return (Adjust(bias - z), Adjust(bias + z));
 
         Tail Adjust(double score)
@@ -323,7 +355,9 @@ public static partial class Bootstrap
             }
 
             var adjusted = bias + score / divisor;
-            return new Tail(normal.UpperProbability(Math.Abs(adjusted)), adjusted > 0);
+            // Keep the central probability when a tail is close to a half.
+            var (within, beyond) = NormalFunctions.MagnitudeTails(Math.Abs(adjusted), 1);
+            return new Tail(0.5 * beyond, adjusted > 0, within < 0.5 ? within : 0);
         }
     }
 

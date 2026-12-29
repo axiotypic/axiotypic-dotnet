@@ -111,6 +111,12 @@ internal static class StudentTInference
 
     private static double GetEnd(double estimate, double errors, double standardError)
     {
+        // Either factor can overflow. A zero in the other still places the limit at the estimate.
+        if (errors == 0 || standardError == 0)
+        {
+            return estimate;
+        }
+
         if (double.IsInfinity(estimate))
         {
             // Nothing here tells how far the estimate lies beyond the range of a double. An end nearer zero can still

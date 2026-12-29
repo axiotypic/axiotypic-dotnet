@@ -67,6 +67,14 @@ let ``A sequence and a variable print the same summary table`` () =
     let shortest = selected.Summary(options)
     Assert.Equal(draws.Summary(options).ToString(), shortest.ToString())
     Assert.Equal(draws["rate"].Summaries(options).ToString(), shortest.ToString())
+    let token = TestContext.Current.CancellationToken
+    let variable = draws["rate"]
+    Assert.Equal<ElementSummary>(table, draws.Summary(token))
+    Assert.Equal<ElementSummary>(table, variable.Summaries(cancellationToken = token))
+    Assert.Equal<ElementSummary>(table, draws.Summary(level = 0.9, cancellationToken = token))
+    Assert.Equal<ElementSummary>(table, variable.Summaries(0.9, token))
+    Assert.Equal<ElementSummary>(shortest, draws.Summary(options = options, cancellationToken = token))
+    Assert.Equal<ElementSummary>(shortest, variable.Summaries(options = options, cancellationToken = token))
     let interval = draws["rate"].ShortestInterval(0.8, 1)
     Assert.Equal(interval.Lower, shortest[1].Lower)
     Assert.Equal(interval.Upper, shortest[1].Upper)

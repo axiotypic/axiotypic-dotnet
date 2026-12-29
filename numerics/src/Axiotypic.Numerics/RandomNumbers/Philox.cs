@@ -88,7 +88,7 @@ public sealed class Philox : RandomSource
         }
     }
 
-    // Philox4x64-10 (Salmon, Moraes, Dror and Shaw). NumPy increments the counter
+    // Philox4x64-10 (Salmon et al., https://doi.org/10.1145/2063384.2063405). NumPy increments the counter
     // before each block and emits its four words from least to most significant.
     private ulong GenerateBlock()
     {

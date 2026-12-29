@@ -44,6 +44,8 @@ public enum RandomStreamOperation
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>
     NumericsPermutation = 513,
+    /// <summary>Drawing multinomial counts. The job identifies a draw or an independent group.</summary>
+    NumericsMultinomial = 514,
     /// <summary>Fixed-effect parametric bootstrap replicates.</summary>
     RegressionParametricBootstrap = 0x42535450,
     /// <summary>Mixed-model parametric bootstrap replicates.</summary>

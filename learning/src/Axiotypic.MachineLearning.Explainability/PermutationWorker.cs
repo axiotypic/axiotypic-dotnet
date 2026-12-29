@@ -15,32 +15,13 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
     private readonly double[] _scores = new double[batch];
     private readonly int[] _order = new int[offsets.Length - 1];
     private readonly CompensatedTotal[] _sums = new CompensatedTotal[offsets.Length - 1];
-    private readonly double[] _changes = new double[offsets.Length - 1];
+    private readonly (double Center, double Remainder)[] _changes = new (double, double)[offsets.Length - 1];
 
-    internal double Baseline(in ReadOnlyTensorSpan<double> reference, CancellationToken token)
-    {
-        var total = new CompensatedTotal();
-        var count = (int)reference.Lengths[0];
-        var first = 0;
-        while (first < count)
-        {
-            token.ThrowIfCancellationRequested();
-            var length = Math.Min(count - first, _scores.Length);
-            var scores = _scores.AsSpan(0, length);
-            predictor.Score(reference.Slice([first..(first + length), 0..]), scores, first, null, null, token);
-            foreach (var score in scores)
-            {
-                total.Add(score);
-            }
-
-            first += length;
-        }
-
-        return total.DivideBy(count);
-    }
+    internal Span<double> Scores => _scores;
 
     internal void Evaluate(in ReadOnlyTensorSpan<double> reference, in ReadOnlyTensorSpan<double> rows,
-        int query, double baseline, double prediction, ulong seed, int pair, CancellationToken token)
+        int query, (double Center, double Remainder) baseline, double prediction, ulong seed, int pair,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         for (var i = 0; i < _order.Length; i++)
@@ -53,26 +34,27 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
         Walk(reference, rows, query, pair, reverse: false, token);
         for (var i = 0; i < _order.Length - 1; i++)
         {
-            _changes[i] = _sums[i].DivideBy(count);
+            _changes[i] = _sums[i].Mean(count);
         }
 
-        _changes[^1] = prediction;
+        _changes[^1] = (prediction, 0);
         Walk(reference, rows, query, pair, reverse: true, token);
 
         // The first input in the forward order enters last in the reverse order. Read the reverse
         // means backwards, so the previous 'before' becomes the next 'after'.
         var before = baseline;
-        var reverseAfter = prediction;
+        var reverseAfter = (prediction, 0.0);
         for (var i = 0; i < _order.Length; i++)
         {
             var after = _changes[i];
-            var reverseBefore = i == _order.Length - 1 ? baseline : _sums[_order.Length - 2 - i].DivideBy(count);
+            var reverseBefore = i == _order.Length - 1 ? baseline : _sums[_order.Length - 2 - i].Mean(count);
             var sum = new CompensatedTotal();
             sum.Add(after);
-            sum.Add(-before);
+            sum.Subtract(before);
             sum.Add(reverseAfter);
-            sum.Add(-reverseBefore);
-            _changes[i] = Sampling.CheckFinite(sum.DivideBy(2), query, _order[i]);
+            sum.Subtract(reverseBefore);
+            _changes[i] = sum.Mean(2);
+            Shap.CheckFinite(_changes[i].Center, query, _order[i]);
             before = after;
             reverseAfter = reverseBefore;
         }

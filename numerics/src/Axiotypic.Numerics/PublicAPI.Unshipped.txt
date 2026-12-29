@@ -2348,6 +2348,7 @@ Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningShapPermutation =
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningSplit = 256 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.None = 0 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsMultinomial = 514 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation

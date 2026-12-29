@@ -456,7 +456,10 @@ using (var file = File.Create("original.run"))
 ```
 
 `WaldLogit` in that package [does the same in one call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
-It reads the settings from the plan, and it also records a study that has no fit.
+It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in Axiotypic.Statistics.Bayesian
+[samples the second method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md).
+Add that method with `BayesianLogit.Plan`, because `BayesianLogit.Run` refuses a plan that leaves out a setting. The one
+above leaves out several to keep the example short.
 
 Another program can read the answers without the data.
 

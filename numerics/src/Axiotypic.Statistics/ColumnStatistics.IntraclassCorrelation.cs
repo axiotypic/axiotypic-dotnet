@@ -34,7 +34,8 @@ public static partial class ColumnStatistics
     /// </para>
     /// <para>
     /// Every result uses every value, so a missing or infinite one makes it NaN. It is also NaN if every score is the
-    /// same. For the consistency forms it is NaN too if the scores of each rater are all the same.
+    /// same. For the consistency forms it is NaN too if the scores of each rater are all the same. Only the consistency
+    /// forms can ignore an offset between raters too large for a <see cref="double"/>.
     /// </para>
     /// <para>
     /// The sums are exact, and only the result is rounded. But a number that a <see cref="double"/> cannot hold
@@ -126,7 +127,9 @@ public static partial class ColumnStatistics
         // Raters can be so far apart that a double cannot hold the small differences between the scores of one. Those
         // differences decide how the rows vary and what is left, and adding a number to a column changes neither. So
         // measure them from an origin for each column. Only the differences between the raters need a common one.
-        var origin = ExactOffsets.GetOrigin(ratings);
+        var compareRaters = form is not (IntraclassCorrelationForm.ConsistencySingle
+            or IntraclassCorrelationForm.ConsistencyAverage);
+        var origin = compareRaters ? ExactOffsets.GetOrigin(ratings) : T.Zero;
         using var buffer = new PooledBuffer<double>(ratings.Length);
         using var columnBuffer = new PooledBuffer<T>(rows);
         using var scoreBuffer = new PooledBuffer<double>(rows);
@@ -136,6 +139,7 @@ public static partial class ColumnStatistics
         var isFinite = true;
         var raterSquares = new ExactProductSum();
         var raterTotal = new ExactProductSum();
+        var columnSquares = new ExactProductSum();
 
         for (var j = 0; j < columns; j++)
         {
@@ -144,23 +148,41 @@ public static partial class ColumnStatistics
                 column[i] = ratings[(i * columns) + j];
             }
 
-            if (!ExactOffsets.TryRead(column, origin, scores))
+            var columnOrigin = ExactOffsets.GetOrigin<T>(column);
+            if (!ExactOffsets.TryRead(column, columnOrigin, scores))
             {
                 isFinite = false;
                 break;
             }
 
-            var sum = ExactDotProduct.Sum(scores, CancellationToken.None);
-            raterTotal.Add(sum);
-            raterSquares.Add(Multiply(sum, sum));
-
-            // The distances from any other origin that keeps more digits are smaller, so these are finite too.
-            _ = ExactOffsets.TryRead(column, ExactOffsets.GetOrigin<T>(column), scores);
-
             for (var i = 0; i < rows; i++)
             {
                 values[(i * columns) + j] = scores[i];
             }
+
+            var sum = ExactDotProduct.Sum(scores, CancellationToken.None);
+            var square = Multiply(sum, sum);
+            columnSquares.Add(square);
+            if (!compareRaters)
+            {
+                continue;
+            }
+
+            // For doubles and small integers both origins are zero, so the same sum serves both purposes.
+            if (origin != columnOrigin)
+            {
+                if (!ExactOffsets.TryRead(column, origin, scores))
+                {
+                    isFinite = false;
+                    break;
+                }
+
+                sum = ExactDotProduct.Sum(scores, CancellationToken.None);
+                square = Multiply(sum, sum);
+            }
+
+            raterTotal.Add(sum);
+            raterSquares.Add(square);
         }
 
         // The sum of squares between the raters, times the number of values.
@@ -168,7 +190,9 @@ public static partial class ColumnStatistics
 
         return new IntraclassCorrelationResult
         {
-            Value = isFinite ? GetIntraclassCorrelation(values, rows, columns, betweenColumns, form) : double.NaN,
+            Value = isFinite
+                ? GetIntraclassCorrelation(values, rows, columns, betweenColumns, columnSquares, form)
+                : double.NaN,
             Form = form,
         };
     }
@@ -178,12 +202,12 @@ public static partial class ColumnStatistics
         int rows,
         int columns,
         ExactProductSum betweenColumns,
+        ExactProductSum columnSquares,
         IntraclassCorrelationForm form)
     {
         // Three ways to split the same total: every value alone, a sum for each row, and a sum for each column.
         var squares = ExactDotProduct.Compute(values, values);
         var rowSquares = new ExactProductSum();
-        var columnSquares = new ExactProductSum();
         var total = new ExactProductSum();
 
         for (var i = 0; i < rows; i++)
@@ -191,20 +215,6 @@ public static partial class ColumnStatistics
             var sum = ExactDotProduct.Sum(values.Slice(i * columns, columns), CancellationToken.None);
             total.Add(sum);
             rowSquares.Add(Multiply(sum, sum));
-        }
-
-        using var columnBuffer = new PooledBuffer<double>(rows);
-        var column = columnBuffer.Values;
-
-        for (var j = 0; j < columns; j++)
-        {
-            for (var i = 0; i < rows; i++)
-            {
-                column[i] = values[(i * columns) + j];
-            }
-
-            var sum = ExactDotProduct.Sum(column, CancellationToken.None);
-            columnSquares.Add(Multiply(sum, sum));
         }
 
         // The other sums of squares of an analysis of variance, each times the number of values. No division is needed.

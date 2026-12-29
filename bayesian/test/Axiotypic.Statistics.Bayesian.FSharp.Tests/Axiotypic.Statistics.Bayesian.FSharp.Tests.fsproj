@@ -23,6 +23,7 @@
     <Compile Include="CrossValidationTests.fs" />
     <Compile Include="SamplingOperationTests.fs" />
     <Compile Include="ReplicationTests.fs" />
+    <Compile Include="BayesianLogitTests.fs" />
     <Compile Include="MonteCarloPrecisionTests.fs" />
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/precision.json"
              Link="ReferenceValues/precision.json" CopyToOutputDirectory="PreserveNewest" />

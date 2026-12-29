@@ -5,8 +5,10 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Content
 open type Axiotypic.Statistics.Bayesian.Functions
 
 // Both instruments measure a known zero, with standard deviations of 1 and 5.
@@ -27,12 +29,17 @@ let model =
 
 let fit = model.Sample(NutsOptions(279UL))
 let p = fit["p"].Summary()
-printfn "%d divergences, R-hat %.3f" fit.Divergences p.RankNormalizedRHat
-printfn "Mean precise fraction %.4f" p.Mean
 
 // Each mean averages the conditional probability for one reading with the posterior draw weights.
-printfn "Reading   Precise    Coarse"
-readings
-|> Array.iteri (fun i reading ->
-    let precise = fit["precise"].Summary(i).Mean
-    printfn "%7.1f  %.6f  %.6f" reading precise (1. - precise))
+let rows = readings |> Array.mapi (fun i reading -> {| Reading = reading; Precise = fit["precise"].Summary(i).Mean |})
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Divergences} divergences, R-hat {p.RankNormalizedRHat:F3}"
+    page.WriteLineFormat $"Mean precise fraction: {p.Mean:F4}"
+    page.WriteTable(
+        rows,
+        ContentColumn("Reading", _.Reading, Format = "F1"),
+        ContentColumn("Precise", _.Precise, Format = "F6"),
+        ContentColumn("Coarse", (fun row -> box (1. - row.Precise)), Format = "F6")
+    )

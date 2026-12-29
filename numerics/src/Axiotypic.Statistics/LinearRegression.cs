@@ -96,7 +96,7 @@ public static class LinearRegression
         var needsExact = centerX.ExceedsResult || centerY.ExceedsResult
             ? double.IsFinite(slope)
             : double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14);
-        if (needsExact && ExactLinearRegression.CanFit(x, y))
+        if (needsExact && ExactLinearRegression.CanFit(x, y, includeIntercept))
         {
             return ExactLinearRegression.Fit(x, y, alternative, includeIntercept);
         }
@@ -118,8 +118,18 @@ public static class LinearRegression
             offset = offsets.GetSum() / x.Length;
             var originDifference = Math.FusedMultiplyAdd(-slope, originX, originY);
             var remainder = Math.FusedMultiplyAdd(-slope, GetOriginRemainder(centerX), GetOriginRemainder(centerY));
-            intercept = Math.ScaleB(originDifference + (remainder + offset), centerY.Exponent);
+            var scaledIntercept = originDifference + (remainder + offset);
             var meanX = originX + centerX.MeanOffset;
+            // Multiplying the rounding error of the slope by a large mean can erase a small intercept,
+            // even on a scattered fit. Retry if the subtraction loses half the significant bits.
+            var contribution = slope * meanX;
+            if (contribution != 0 && Math.Abs(scaledIntercept) <= Math.Abs(contribution) / (1 << 26)
+                && ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
+            {
+                return ExactLinearRegression.Fit(x, y, alternative, includeIntercept);
+            }
+
+            intercept = Math.ScaleB(scaledIntercept, centerY.Exponent);
             interceptFactor = double.Hypot(1.0 / Math.Sqrt(x.Length), meanX / Math.Sqrt(xx));
         }
 
@@ -153,6 +163,7 @@ public static class LinearRegression
     /// <summary>Fits a straight line to a rank-two tensor with X in column zero and Y in column one.</summary>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, at least two rows and exactly
     /// two columns, or the predictor is constant (all zero for a fit through the origin).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The alternative is not a named one.</exception>
     [OverloadResolutionPriority(-1)]
     public static LinearRegressionResult Fit<T>(
         ReadOnlyTensorSpan<T> points,
@@ -193,6 +204,7 @@ public static class LinearRegression
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        StudentTInference.Validate(alternative);
         ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
@@ -234,7 +246,20 @@ public static class LinearRegression
     private static double GetOriginRemainder<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || T.IsZero(center.Origin))
+        {
+            return 0;
+        }
+
         var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
+        if (double.IsFinite(origin) && !INumberConversion<double>.ToSaturating<T>(origin, out _))
+        {
+            // A custom type may only convert in one direction. Recover the low bits if it supplies
+            // exact units, or keep its rounded origin and the differences measured in its own type.
+            var rest = ExactUnits<T>.IsExact ? ExactUnits.Subtract(center.Origin, origin, 1.0) : 0.0;
+            return Math.ScaleB(rest, -center.Exponent);
+        }
+
         return Math.ScaleB(NumericsNumberHelper.GetDistance(center.Origin, origin, 1.0), -center.Exponent);
     }
 

@@ -166,7 +166,7 @@ public sealed class DirichletMultinomialTests
             Assert.Equal(
                 ["words[0, 0]", "words[0, 1]", "words[0, 2]", "words[1, 0]", "words[1, 1]", "words[1, 2]", "next[0, 0]",
                     "next[0, 1]", "share[0]", "share[1]"],
-                predictions.Summary().Select(element => element.Name));
+                predictions.Summary(token).Select(element => element.Name));
             Assert.Equal(("cell", 6), (predictions["words"].Dimension!.Name, predictions["words"].Dimension!.Length));
             // One value for each row.
             Assert.Equal("observation", predictions["share"].Dimension!.Name);

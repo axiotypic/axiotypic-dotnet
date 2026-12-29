@@ -15,8 +15,8 @@ namespace Axiotypic.Statistics;
 /// </summary>
 /// <remarks>
 /// The methods need the counts themselves, and not percentages, but the counts can be weighted and need not be whole.
-/// Each observation counts once. A missing or infinite count makes the result NaN. To test whether an association is
-/// more than chance, use <see cref="ChiSquaredTest.Independence{T}(ReadOnlyNumericMatrix{T}, bool)"/>.
+/// Each observation counts once. A missing count or positive infinity makes the result NaN. A negative count throws.
+/// To test for independence, use <see cref="ChiSquaredTest.Independence{T}(ReadOnlyNumericMatrix{T}, bool)"/>.
 /// </remarks>
 public static partial class ContingencyTableStatistics
 {
@@ -70,8 +70,7 @@ public static partial class ContingencyTableStatistics
     /// </para>
     /// <para>
     /// The result is NaN if a row or a column is all zeros, because it depends on whether that counts as a category.
-    /// Leave it out if it does not. In a small sample the result is well above 0 even if the row and the column are
-    /// independent.
+    /// Leave it out if it does not. Small samples tend to overstate the strength of the association.
     /// </para>
     /// </remarks>
     /// <param name="observed">The number of observations in each cell. It needs at least two rows and two
@@ -118,9 +117,9 @@ public static partial class ContingencyTableStatistics
     /// at most the logarithm of the number of categories.
     /// </para>
     /// <para>
-    /// The shares of the observations take the place of the probabilities, so in a small sample the result is above 0
-    /// even if the row and the column are independent. A row or column that is all zeros changes nothing. If all the
-    /// counts are in one row or one column the result is 0, and if they are all zero it is NaN.
+    /// The shares of the observations take the place of the probabilities, so small samples tend to overstate the
+    /// information. A row or column that is all zeros changes nothing. If all the counts are in one row or one column
+    /// the result is 0, and if they are all zero it is NaN.
     /// </para>
     /// </remarks>
     /// <param name="observed">The number of observations in each cell. It needs at least two rows and two
@@ -233,20 +232,25 @@ public static partial class ContingencyTableStatistics
         // column, has terms of both signs that nearly cancel in a weak association. The shares and the products both
         // add up to one, so adding q - p to each term changes nothing, and then none is negative.
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        var squaredTotal = table.Total * table.Total;
+
+        // A share can round to zero even when its product with a logarithm fits. If a unit of q can be subnormal,
+        // scale both shares by the same power of two until the terms have been added.
+        var shift = squaredTotal.GetBitLength() > 1022 ? Scaled.SplitExponent : 0;
 
         for (var row = 0; row < table.Rows.Length; row++)
         {
             for (var column = 0; column < table.Columns.Length; column++)
             {
-                sum.Add(GetInformation(table, row, column));
+                sum.Add(GetInformation(table, row, column, squaredTotal, shift));
             }
         }
 
-        return sum.GetSum();
+        return Math.ScaleB(sum.GetSum(), -shift);
     }
 
-    /// <summary>Gets p ln(p / q) + q - p for a cell.</summary>
-    private static double GetInformation(ExactCounts table, int row, int column)
+    /// <summary>Gets p ln(p / q) + q - p for a cell, times two to the given power.</summary>
+    private static double GetInformation(ExactCounts table, int row, int column, BigInteger squaredTotal, int shift)
     {
         var product = table.Rows[row] * table.Columns[column];
         var scaled = table[row, column] * table.Total;
@@ -255,13 +259,13 @@ public static partial class ContingencyTableStatistics
         // Take out the larger of p and q, because the smaller can be too small for a double.
         if (ratio > 1.0)
         {
-            var expected = ExactUnits.Divide(product, table.Total * table.Total);
+            var expected = ExactUnits.Divide(product << shift, squaredTotal);
             return double.IsPositiveInfinity(ratio)
                 ? expected
                 : expected * (GammaFunctions.Deviance(ExactUnits.Divide(product - scaled, scaled), ratio) / ratio);
         }
 
-        var share = ExactUnits.Divide(table[row, column], table.Total);
+        var share = ExactUnits.Divide(table[row, column] << shift, table.Total);
 
         // Here q / p is too small for a double, or has lost digits. Next to its logarithm it is nothing.
         return ratio < 1e-300
