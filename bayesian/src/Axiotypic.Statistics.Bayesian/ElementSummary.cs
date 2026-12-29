@@ -6,10 +6,15 @@ using System.Text;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Marginal sample statistics, an interval and diagnostics for one element.</summary>
+/// <summary>Estimates for one quantity across the draws, its interval and its sampling diagnostics.</summary>
 /// <remarks>
+/// The standard deviation measures how much the quantity varies across draws. The Monte Carlo standard error
+/// measures how much the estimated mean might vary across repeated runs. More effective draws reduce this
+/// second source of uncertainty.
+/// <para>
 /// <see cref="RHat"/> is the classic split R-hat on the original scale. Start with <see cref="RankNormalizedRHat"/>,
 /// which can detect differences in spread even when chain means agree.
+/// </para>
 /// </remarks>
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
     double Upper, double EffectiveSampleSize, double RHat)
@@ -36,10 +41,14 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// <summary>Gets the effective sample size of the rank-normalized draws.</summary>
     public double BulkEffectiveSampleSize { get; init; } = double.NaN;
 
-    /// <summary>Gets the smaller effective sample size of the two tail indicators.</summary>
+    /// <summary>Gets the smaller available effective sample size for the lower and upper 5% tails.</summary>
     public double TailEffectiveSampleSize { get; init; } = double.NaN;
 
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
+    /// <remarks>
+    /// Divides the standard deviation by the square root of the effective sample size for the mean.
+    /// The result is NaN when that sample size is unavailable.
+    /// </remarks>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
 
     /// <summary>Tests whether the estimated Monte Carlo error of the mean is at most the tolerance in this quantity's units.</summary>

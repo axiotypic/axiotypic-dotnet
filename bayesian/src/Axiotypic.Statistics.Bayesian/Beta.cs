@@ -5,8 +5,10 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent values between 0 and 1.</summary>
+/// <summary>A continuous distribution between zero and one, often used as a prior for a probability.</summary>
 /// <remarks>
+/// <c>new Beta(1, 1)</c> is uniform. With a Beta(α, β) prior on a fixed success probability, observing s successes
+/// and f failures in independent trials gives a Beta(α + s, β + f) posterior.
 /// With shapes α and β the mean is α / (α + β) and the variance is α β / ((α + β)² (α + β + 1)). To set the mean and
 /// the sum of the shapes, use <see cref="FromMeanAndConcentration"/>. As a prior, the unconstrained coordinate is the
 /// log odds. An observed value cannot be exactly 0 or 1. The density there can be 0, finite or infinite, depending on
@@ -18,8 +20,8 @@ public sealed class Beta : RealDistribution
     private readonly Expr _beta;
 
     /// <summary>Specifies two positive shapes.</summary>
-    /// <param name="alpha">The first shape α. Raising it raises the values.</param>
-    /// <param name="beta">The second shape β. Raising it lowers the values.</param>
+    /// <param name="alpha">The first shape α. Increasing it alone raises the mean.</param>
+    /// <param name="beta">The second shape β. Increasing it alone lowers the mean.</param>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A number is not finite or a constant shape is not positive.
