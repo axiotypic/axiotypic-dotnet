@@ -7,7 +7,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// <remarks>Use <see cref="PlanDifference.Find"/> to list what differs.</remarks>
 public sealed class PlanChange
 {
-    internal PlanChange(PlanChangeKind kind, string reason) => (Kind, Reason) = (kind, PlanText.Escape(reason));
+    internal PlanChange(PlanChangeKind kind, string reason) => (Kind, Reason) = (kind, PlanText.ForRecord(reason));
 
     /// <summary>Gets when the plan was changed.</summary>
     public PlanChangeKind Kind { get; }

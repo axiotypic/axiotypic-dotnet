@@ -12,7 +12,7 @@ public sealed class RunIssue
 {
     // A plan can come from someone else, so the name of a column or an estimand can also have control characters.
     internal RunIssue(RunIssueCode code, string message, bool isBlocking = true) =>
-        (Code, Message, IsBlocking) = (code, PlanText.Escape(message), isBlocking);
+        (Code, Message, IsBlocking) = (code, PlanText.ForRecord(message), isBlocking);
 
     /// <summary>Gets the kind of issue.</summary>
     public RunIssueCode Code { get; }
@@ -49,5 +49,5 @@ public sealed class RunIssue
     internal bool StopsBinding => IsBlocking && Scope == IssueScope.Plan;
 
     /// <summary>Gives the kind of issue and its description.</summary>
-    public override string ToString() => $"{Code}: {Message}";
+    public override string ToString() => $"{Code}: {PlanText.Escape(Message)}";
 }

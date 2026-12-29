@@ -24,7 +24,7 @@ public sealed class RunEnvironment
         VectorBits = vectorBits;
 
         // The text can come from a file or from the settings of a system, and a program can print it.
-        static string Show(string? text) => string.IsNullOrWhiteSpace(text) ? "unknown" : PlanText.Escape(text);
+        static string Show(string? text) => string.IsNullOrWhiteSpace(text) ? "unknown" : PlanText.ForRecord(text);
     }
 
     /// <summary>Gets the facts about this process.</summary>
@@ -62,6 +62,6 @@ public sealed class RunEnvironment
         (other.LibraryVersion, other.Runtime, other.OperatingSystem, other.Architecture, other.VectorBits);
 
     /// <summary>Lists the facts on one line, in English and in the same form in every culture.</summary>
-    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"Axiotypic {LibraryVersion}, {Runtime}, {OperatingSystem}, {Architecture}, {(VectorBits == 0 ? "no" : $"{VectorBits}-bit")} vectors");
+    public override string ToString() => PlanText.Escape(string.Create(CultureInfo.InvariantCulture,
+        $"Axiotypic {LibraryVersion}, {Runtime}, {OperatingSystem}, {Architecture}, {(VectorBits == 0 ? "no" : $"{VectorBits}-bit")} vectors"));
 }
