@@ -20,22 +20,23 @@ public sealed class ColumnRef<T> : ColumnRef where T : IEquatable<T>
     public RowPredicate Matches(Func<T, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return MatchesNullable(value => predicate(value));
+        return Test(value => predicate(value), null);
     }
 
-    /// <summary>Tests values in order. A null result fails unless the rule explicitly keeps or discards unknown rows.</summary>
-    /// <remarks>The default policy throws <see cref="InvalidOperationException"/> at the first unknown result.
+    /// <summary>Tests values in order. A null result means unknown. The policy applies to the final condition.</summary>
+    /// <remarks>The default policy throws <see cref="InvalidOperationException"/> at the first unknown final result.
     /// An exception from the predicate stops selection and propagates to the caller.</remarks>
     public RowPredicate MatchesNullable(Func<T, bool?> predicate, UnknownRowPolicy unknown = UnknownRowPolicy.Reject)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        if (!Enum.IsDefined(unknown))
-        {
-            throw new ArgumentOutOfRangeException(nameof(unknown));
-        }
-
-        return new(index => RowSelection.Where(index.Values(this), predicate, unknown));
+        return Test(value => predicate(value), unknown);
     }
+
+    private RowPredicate Test(Func<T, Trilean> test, UnknownRowPolicy? unknown) => new(columns =>
+    {
+        var values = columns.Bind(this);
+        return i => test(values[i]);
+    }, unknown);
 
     /// <summary>Builds a named summary from the present values of each group, in input order.</summary>
     /// <remarks>The function receives a nonempty span valid only during the call. Its result has no inherited

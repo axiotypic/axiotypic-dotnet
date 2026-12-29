@@ -126,6 +126,13 @@ operation 256, run 1 and job `i` as in ordinary nested validation. The first `Ne
 that choice. It controls the outer refit and the first inner draw. Later inner draws apply `SeedFor` to this search
 seed. With one repetition at each level, the seeds match ordinary nested validation.
 
+A [permutation test of a search](machine-learning-api.md#test-a-search-by-permuting-outcomes) passes the run seed
+unchanged to the procedure for the original outcomes and for every permutation. Each call gets the same candidates and
+the same outcome-independent splits. Random permutation `i` uses operation 261 with run 0 and job `i`. Number the rows
+or groups, and then the blocks, in order of first appearance. In each block, exchange position `j`, from 1 up, with
+position `j - NextInt32(j + 1)`. An exact test uses the digits of the permutation number in place of the draws. The
+worker limit applies to the permutations, and each call of the procedure has one worker.
+
 To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed rule
 repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition run in
 parallel. Each split fit has one worker, and scores combine in a fixed order after the workers finish. A progress
@@ -142,7 +149,7 @@ new operation a permanent ID.
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259, candidate settings 260 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259, candidate settings 260, outcome permutations 261 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Statistics uses operation 512 for

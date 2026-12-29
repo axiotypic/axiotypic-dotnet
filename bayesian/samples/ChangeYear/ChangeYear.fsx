@@ -35,8 +35,8 @@ let model =
         let late = Poisson(after).LogProbabilities(counts)
 
         // Start with every row at the late rate. Each step moves one observed row to the early rate.
-        let changes = CumulativeSum(Concat(Expr.FromDouble 0., early - late))
-        let joint = Sum late + Gather(changes, ReadOnlySpan earlier) - log (float earlier.Length)
+        let changes = CumulativeSum(Concat(Expr.Zero, early - late))
+        let joint = Sum late + changes[earlier] - log (float earlier.Length)
         let total = LogSumExp joint
         do! addLogDensity total
         let! _ = deterministic "year" (Exp(joint - total))

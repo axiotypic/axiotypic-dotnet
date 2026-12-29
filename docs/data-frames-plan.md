@@ -72,6 +72,16 @@ codec list, which excludes 128-bit integers. Compare contiguous slices, general 
 mutating both source values and metadata. Reject an operation that would silently lose the row count. Verify that
 the new frame still feeds Modeling and Plot without either library gaining a dependency on Data.
 
+**Calculate and filter with several columns.** Bind the two or three inputs to `Col.Map`, `Col.Matches` or
+`Col.MatchesNullable` before reading rows. Test both languages with scores that change from `[5, 6, 4]` to
+`[6, 8, 7]`. Expect changes of `[1, 2, 3]`. With sites `[A, B, A]`, site A and a second score above 6 select
+row 2. Using `Or` selects all rows. Negating the site test selects row 1.
+
+Check both sides before the first callback. Evaluate each row from left to right. Skip the right test only
+when the left decides the result. Combine true, false and unknown before applying one policy. Reject conflicting
+policies when building a condition. For hours `[0, 2, 0, 2, missing]`, test for more than one hour and return
+unknown for missing hours. With `Discard`, neither the condition nor its negation selects row 4.
+
 ## Stage 2. Import without losing information
 
 **4. Assemble a frame.** Define a field's logical name, source selector, destination type, missing policy and
