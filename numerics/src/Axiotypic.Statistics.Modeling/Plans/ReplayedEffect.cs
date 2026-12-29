@@ -32,7 +32,7 @@ public sealed class ReplayedEffect
     /// <summary>Gets the new upper end of the interval minus the earlier one.</summary>
     public double UpperDifference => Replay.Upper - Original.Upper;
 
-    /// <summary>Gets the size of the largest of the three differences.</summary>
+    /// <summary>Gets the largest absolute change among the estimate and its two interval endpoints.</summary>
     public double LargestDifference =>
         Math.Max(Math.Abs(EstimateDifference), Math.Max(Math.Abs(LowerDifference), Math.Abs(UpperDifference)));
 

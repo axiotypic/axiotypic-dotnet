@@ -145,6 +145,7 @@ words:
   - configfile
   - corrcoef
   - Correia
+  - Correll
   - counterfactuals
   - covariates
   - Cramér
@@ -161,6 +162,7 @@ words:
   - DACPAC
   - DACPACs
   - DAGitty
+  - datacite
   - datatree
   - davison
   - dblquad
@@ -210,6 +212,7 @@ words:
   - epsabs
   - epsrel
   - erfinv
+  - Eshof
   - estimability
   - estimand
   - estimands
@@ -238,6 +241,7 @@ words:
   - fontconfig
   - Forney
   - Fournier
+  - fprod
   - frequentist
   - Fritsch
   - Frobenius
@@ -271,6 +275,7 @@ words:
   - Gosset
   - gough
   - gpos
+  - größe
   - gsub
   - gtol
   - haemacytometer
@@ -286,6 +291,7 @@ words:
   - Hauck
   - hazen
   - hbopen
+  - Heisey
   - Henckel
   - hermeval
   - hermitenorm
@@ -298,6 +304,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hoenig
   - Hotelling
   - hybr
   - hypergeometric
@@ -331,7 +338,9 @@ words:
   - isneginf
   - isokinetic
   - isposinf
+  - isready
   - itemsize
+  - IVXLCDM
   - jacobians
   - Jarratt
   - Joffrain
@@ -358,6 +367,8 @@ words:
   - krmodcomp
   - kron
   - kronrod
+  - Kruschke
+  - Kunzmann
   - Kurowicka
   - Kuznetsova
   - lakefile
@@ -377,6 +388,7 @@ words:
   - liang
   - libjpeg
   - licence
+  - Liddell
   - liga
   - linalg
   - linearization
@@ -400,6 +412,7 @@ words:
   - lotka
   - lstsq
   - Lundberg
+  - LXXVI
   - Maathuis
   - mackinnon
   - majumdar
@@ -505,6 +518,7 @@ words:
   - noto
   - novakovic
   - npdf
+  - Npgsql
   - nrank
   - nstr
   - nullability
@@ -570,9 +584,11 @@ words:
   - pshome
   - psislw
   - psmdcp
+  - pspp
   - ptgp
   - pvalue
   - pwrss
+  - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
@@ -638,6 +654,7 @@ words:
   - Silvapulle
   - Skaug
   - SLATEC
+  - spss
   - Starmer
   - Stigler
   - subnamespace
@@ -695,6 +712,7 @@ words:
   - subsetted
   - substeps
   - subtable
+  - subtables
   - subtags
   - supersampled
   - supersets
@@ -718,6 +736,7 @@ words:
   - tril
   - trimmable
   - triu
+  - trixie
   - Tsang
   - tstutils
   - ttest
@@ -746,6 +765,7 @@ words:
   - upem
   - uplo
   - vander
+  - Vankelecom
   - vanzee
   - varepsilon
   - vectorizer

@@ -18,6 +18,10 @@ public sealed partial class CountTable
     public ReadOnlySpan<int> SourceRowMap => _sourceRows;
 
     /// <summary>Returns a copy of the marginal counts in the requested axis order. No axes gives the grand total.</summary>
+    /// <remarks>
+    /// Keeping the site axis of a site-by-outcome table gives one total per site, summed over outcomes.
+    /// Use <see cref="Project"/> to retain the axes, support and mappings as well as the counts.
+    /// </remarks>
     public long[] Margin(params TableAxis[] kept)
     {
         ArgumentNullException.ThrowIfNull(kept);

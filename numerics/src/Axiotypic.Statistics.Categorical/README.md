@@ -402,6 +402,177 @@ for candidate in candidates do
 - The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
   choice.
 
+## Fit from margins
+
+A log-linear model uses the table only through some of its totals, its margins. So you can fit the model if you have
+those totals and not the cells, for example from a published report. `Ipf.Fit` does this. Each margin that you give is
+one of the largest interactions of the model. The three margins below ask for every pair of factors to be associated.
+They are the totals of the injury table, and the call uses the axes `a`, `b` and `c` from the first example.
+
+```csharp
+var pairs = CountTable.Create([a, b], [55, 63, 51, 65]);
+var byRollover = CountTable.Create([a, c], [80, 38, 60, 56]);
+var byEjection = CountTable.Create([b, c], [78, 28, 62, 66]);
+
+void Report(CountTable rolloverTotals)
+{
+    var answer = Ipf.Fit(MarginProblem.Create([a, b, c], [pairs, rolloverTotals, byEjection]));
+    if (answer is MarginFitResult.Regular fitted)
+    {
+        var severe = fitted.Fit.ConditionalProbabilities(c, "severe").Select(p => $"{p:F4}");
+        Console.WriteLine(string.Join(", ", severe));
+    }
+    else if (answer is MarginFitResult.Failure refused)
+    {
+        Console.WriteLine($"{refused.Error}: {refused.Conflict?.FirstTotal} and {refused.Conflict?.SecondTotal}");
+    }
+}
+
+Report(byRollover); // 0.2000, 0.4286, 0.3333, 0.6000
+Report(CountTable.Create([a, c], [80, 39, 60, 55])); // IncompatibleMargins: 118 and 119
+```
+
+```fsharp
+let pairs = CountTable.Create([| a; b |], [| 55L; 63L; 51L; 65L |])
+let byRollover = CountTable.Create([| a; c |], [| 80L; 38L; 60L; 56L |])
+let byEjection = CountTable.Create([| b; c |], [| 78L; 28L; 62L; 66L |])
+
+let report rolloverTotals =
+    let problem = MarginProblem.Create([| a; b; c |], [| pairs; rolloverTotals; byEjection |])
+
+    match Ipf.Fit problem with
+    | :? MarginFitResult.Regular as fitted ->
+        let severe = fitted.Fit.ConditionalProbabilities(c, "severe") |> Array.map (sprintf "%.4f")
+        printfn "%s" (String.Join(", ", severe))
+    | :? MarginFitResult.Failure as refused ->
+        match refused.Conflict with
+        | null -> printfn $"{refused.Error}"
+        | conflict -> printfn $"{refused.Error}: {conflict.FirstTotal} and {conflict.SecondTotal}"
+    | _ -> failwith "Unexpected margin fit result"
+
+report byRollover // 0.2000, 0.4286, 0.3333, 0.6000
+report (CountTable.Create([| a; c |], [| 80L; 39L; 60L; 55L |])) // IncompatibleMargins: 118 and 119
+```
+
+The probabilities are those of the first example, 1/5, 3/7, 1/3 and 3/5. In the second call, one severe case has moved.
+One margin then has 118 cases without a rollover and the other has 119, so no table has both margins.
+
+The method is iterative proportional fitting. It takes one margin at a time and multiplies the fitted counts of each
+total by one factor, so that they add up to it. That disturbs the margins before it a little. One pass over all the
+margins is a sweep. The fit repeats sweeps until every margin is right at the same time.
+
+- If you have the cells, use `LogLinear`. A `MarginFit` has no residuals, deviance, Pearson statistic or likelihood,
+  because tables with the same margins have the same fitted counts but not the same values of those.
+- You can still compare two models if the margins of the larger one contain those of the smaller one. The difference
+  between their deviances is 2 Σ μ₁ log(μ₁/μ₀), where μ₁ and μ₀ are the fitted counts of the larger and the smaller
+  model. Use the same support and offset for both. The degrees of freedom are the difference between the ranks.
+- `CountTable.Project` makes a margin from a full table. A margin can have its axes in any order. Its levels must have
+  the same keys in the same order as the axis of the full table.
+- `support` excludes impossible cells. A cell is also impossible if a margin excludes its total. An offset has one value
+  for each cell, on the log scale. The fit starts from its exponential.
+
+### When there is no fit
+
+A failure has no fitted counts. `Error` gives the reason.
+
+| Error | Meaning |
+| --- | --- |
+| `IncompatibleMargins` | Two margins give different values to a total that they share. `Conflict` has both values. |
+| `ImpossibleTotal` | A total is positive, but none of its cells can be. `Margin` and `Cell` locate it. |
+| `EmptySlice` | A total is zero, but it has possible cells. No finite fit exists. `Margin` and `Cell` locate it. |
+| `EmptySupport` | The table has no possible cell. |
+| `NotConverged` | The last sweep left the question open. `Diagnostics` has the errors of every sweep. |
+| `WorkspaceLimit` | The estimated buffers exceed the limit. |
+
+- If the design fixed a total at zero, exclude its cells with `support`. The other cells can then have a fit. If the
+  zero came from the sample, the data cannot determine every parameter of the model, and a smaller model can help.
+- `NotConverged` has three possible causes. The fit can need more sweeps. Three or more margins can contradict each
+  other when every pair agrees. Or the margins can force a cell to zero, so that no finite fit exists. In the last case
+  the margin errors become small, but the smallest fitted count goes on falling. The fit is accepted only if the
+  smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
+- Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
+- `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
+  divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
+  the errors fall slowly from sweep to sweep.
+
+## Map a two-way table
+
+A test of independence says whether the rows and columns of a table are related. A map helps you see how. Two types give
+each row and each column a point.
+
+- `CorrespondenceAnalysis` compares percentages. Two rows are close if their counts have the same proportions, however many
+  observations each row has.
+- `ResidualMap` shows how far each count is from the one that independence expects. Its unit is the Pearson residual, the
+  difference divided by the square root of the expected count. Larger tables have larger residuals.
+
+This example has the main news source of 750 people. The counts are invented.
+
+```csharp
+var age = TableAxis.Create<string>("age", ["18 to 34", "35 to 59", "60 and over"]);
+var source = TableAxis.Create<string>("source", ["online", "television", "radio", "print"]);
+var people = CountTable.Create([age, source], [110, 30, 50, 10, 60, 90, 110, 40, 30, 130, 30, 60]);
+
+var analysis = CorrespondenceAnalysis.Fit(people);
+var first = analysis.SingularValues[0] * analysis.SingularValues[0];
+Console.WriteLine($"{analysis.TotalInertia:F3} {first / analysis.TotalInertia:F2}"); // 0.258 0.81
+var points = analysis.Rows.Principal;
+for (var i = 0; i < age.LevelCount; i++)
+    Console.WriteLine($"{age.Levels<string>().Keys[i]}: {points[i, 0]:F2} {points[i, 1]:F2}");
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
+
+var map = ResidualMap.Fit(people);
+var residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1];
+Console.WriteLine($"{residual:F2}"); // 7.76
+```
+
+```fsharp
+let age = TableAxis.Create("age", [| "18 to 34"; "35 to 59"; "60 and over" |])
+let source = TableAxis.Create("source", [| "online"; "television"; "radio"; "print" |])
+let counts = [| 110L; 30L; 50L; 10L; 60L; 90L; 110L; 40L; 30L; 130L; 30L; 60L |]
+let people = CountTable.Create([| age; source |], counts)
+
+let analysis = CorrespondenceAnalysis.Fit(people)
+let first = analysis.SingularValues[0] ** 2.0
+printfn $"%.3f{analysis.TotalInertia} %.2f{first / analysis.TotalInertia}" // 0.258 0.81
+let points = analysis.Rows.Principal
+
+for i in 0 .. age.LevelCount - 1 do
+    printfn $"{age.Levels<string>().Keys[i]}: %.2f{points[i, 0]} %.2f{points[i, 1]}"
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
+
+let map = ResidualMap.Fit(people)
+let residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1]
+printfn $"%.2f{residual}" // 7.76
+```
+
+The inertia measures how much the percentages differ between rows. It is Pearson's statistic for independence divided by
+the number of observations. The first dimension has 81% of it and separates the youngest group from the oldest. The second
+separates the middle group from the other two. For the first cell, independence expects 53.3 people and the table has 110,
+which gives the residual of 7.76.
+
+- **Test first.** Chance alone also gives a map. `ChiSquaredTest.Independence` in `Axiotypic.Statistics` asks whether there
+  is anything to show.
+- **Distances.** With `Principal` coordinates, compare rows with rows, or columns with columns. The distance between a
+  row and a column has no meaning.
+- **Which levels matter.** `Contributions` gives the share of a dimension's inertia that comes from each level.
+  `SquaredCosines` gives the share of a level's distance from the average that a dimension shows. Here the middle group
+  has 0.0004 on the first dimension, so a map of that dimension alone would place it near the average, where it is not.
+- **Fewer dimensions.** `MaxDimensions` keeps the first ones. `RetainedInertia` and `RetainedPearson` say how much they
+  show. The singular values and the distances from the average still cover all dimensions. `RankTolerance` also leaves out
+  a dimension if its singular value is at most that share of the largest. The default leaves out only rounding and
+  dimensions almost as small.
+- **What is arbitrary.** The signs of a dimension can be reversed for rows and columns together. If two singular values
+  are equal, their two dimensions can also be turned together. Do not keep one and drop the other.
+- **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
+  that has one is refused. With `OmitEmptyLevels`, it keeps its position and its coordinates are undefined (`NaN`).
+- **Impossible cells.** Independence expects some counts in every cell. A table with an impossible cell is refused.
+- **More than two axes.** Use `Project` to add up the table over the others. The map then describes that sum, which can
+  hide or reverse a pattern within them.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
@@ -417,3 +588,14 @@ array bounds or the solver's per-cell Int32 constraint. Fixed totals and observe
 For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
+
+`Ipf.Fit` needs no design matrix for a table without impossible cells. For N cells, of which m are possible, and g
+margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of four bytes and m + 2t flags of one
+byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. If some cells are impossible, the fit
+needs the design matrix to count the parameters, and the estimate then includes the one for `LogLinear`.
+
+A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
+decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
+the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
+160 MB. It took about 10 seconds on one machine, because the time grows faster than the memory. The cancellation token has
+no effect during the decomposition, which is most of that time.

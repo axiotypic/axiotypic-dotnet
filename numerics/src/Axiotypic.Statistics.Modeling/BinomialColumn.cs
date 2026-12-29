@@ -6,7 +6,12 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>A binomial recipe awaiting its predictors.</summary>
+/// <summary>A named response for successes out of a known number of trials.</summary>
+/// <remarks>
+/// Use <c>On</c> to choose predictors and any offset. The resulting <see cref="RegressionFormula"/>
+/// reads the named columns when you call <see cref="RegressionFormula.Bind"/>. The model uses
+/// the logit link.
+/// </remarks>
 public sealed class BinomialColumn
 {
     private readonly string _successes;

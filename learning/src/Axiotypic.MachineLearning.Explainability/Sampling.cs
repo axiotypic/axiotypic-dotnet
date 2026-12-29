@@ -7,6 +7,10 @@ using System.Runtime.ExceptionServices;
 
 namespace Axiotypic.MachineLearning.Explainability;
 
+/// <summary>Schedules pairs of input orders and combines their contributions one query at a time.</summary>
+/// <remarks>The seed and pair index determine the order. Reusing them for each query lets a caller
+/// compare rows using the same sampled orders. The two directions of one pair count as a single
+/// observation when estimating the standard error.</remarks>
 internal readonly struct Sampling
 {
     private readonly int _workers;
