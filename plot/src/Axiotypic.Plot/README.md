@@ -226,9 +226,10 @@ Choose `AxisSharing.Row`, `Column` or `Grid` to share limits, ticks and margins 
 whole grid. Use `Independent` to restore separate axes. A blank cell contributes nothing. A panel with no data or
 axis of its own inherits the scale. Each panel keeps its axis titles.
 
-Supply values in the same units. Number types may differ. Plot combines the observations before expanding a single
-value into a range. A fixed range on any panel applies to the group and can clip marks in other panels. All fixed
-ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
+Supply values in the same units. Number types may differ. Plot combines the observations before expanding a single value
+into a range or adding [the margin](#change-the-margin-around-the-data). One panel can set the margin for the group. If
+several set it, they must agree. A fixed range on any panel applies to the group and can clip marks in other panels. All
+fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
@@ -237,7 +238,47 @@ in one sample. The title, color override, opacity and line width must agree. Unt
 have no entry. Pass `false` to restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
-Conflicting directions, fixed ranges, series titles or styles give `InvalidData`.
+Conflicting directions, margins, fixed ranges, series titles or styles give `InvalidData`.
+
+## Change the margin around the data
+
+Limits that come from the data have a margin of 5% of the data's range at each end, so that no mark sits on an axis
+line. Here the doses run from 1 to 3 and the responses from 2 to 5, so the axes run from 0.9 to 3.1 and from 1.85
+to 5.15. The summary and the SVG description give the limits of the axes. The table keeps the original values.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Points([1, 2, 3], [2, 5, 3]);
+var usual = Figure.Single(panel);
+var tight = Figure.Single(panel.WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0)));
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.points [| 1; 2; 3 |] [| 2; 5; 3 |]
+let usual = panel |> Figure.single
+let tightAxis = Axis.linear |> Axis.withMargin 0.
+let tight = panel |> Panel.withX tightAxis |> Panel.withY tightAxis |> Figure.single
+```
+
+Pass a share from 0 to 1. With zero, the axis starts and ends at the outermost values.
+
+- **Baselines.** Bars, counts, histograms and areas have no margin beyond their baseline when it is the outermost value.
+  Bars of 3 and 5 give 0 to 5.25. Bars of −3 and 5 give −3.4 to 5.4.
+- **Cumulative probabilities.** The zero and one of an empirical distribution are values that the line reaches. Both get
+  a margin.
+- **Nonlinear axes.** The share is of the drawn length: of the decades on a logarithmic axis and of the roots on a
+  square-root axis. A square-root axis never goes below zero, and a UTC axis stays within years 1 through 9999.
+- **Fixed limits and categories.** The setting has no effect on them.
+- **One value.** Data with one distinct value follow [their own rule](#check-a-figure-before-drawing-it).
+- **Shared axes.** Plot combines the data of all panels, then adds the margin once.
+
+Limits on linear and UTC axes are exact. A margin on a logarithmic or square-root axis gives a limit that is rounded
+to a decimal. It keeps at least six significant digits, both of the limit and of its distance from the data. For doses
+from 1 to 1,000, the limits are 0.707946 and 1412.538. Plot then stores the nearest `double` if it keeps those digits,
+and otherwise the decimal.
 
 ## Check a figure before drawing it
 
@@ -292,7 +333,7 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
-| One distinct value on a linear axis | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
 
@@ -350,7 +391,8 @@ Use `DateTimeOffset`, a `DateTime` with `Kind` set to `Utc`, or `DateTime64` (Un
 Resolve local and unspecified times before plotting. On a complete row they give `InvalidData`.
 
 Lines follow row order and a missing instant breaks a line or band. A single instant gets one second
-on either side, clipped to years 1 through 9999.
+on either side, clipped to years 1 through 9999. [The margin](#change-the-margin-around-the-data) can put a limit
+between two 100 ns ticks. The axis uses that exact limit, and the summary rounds it to the nearest tick.
 
 Equal instants share a position. Column equality also checks the original offset or `DateTime.Kind`
 because these can affect the table or determine whether a date is valid.
@@ -819,14 +861,14 @@ in increasing order. Exceptions propagate immediately. The layer stores the resu
 call the function again. A fixed grid cannot detect a discontinuity between samples.
 
 The table gives the full grid in `x` and the results in `y`. A nonfinite result becomes NaN and breaks the line.
-`OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid sets the
+`OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid counts for the
 horizontal limits even when an endpoint is missing. Only finite results contribute to the vertical limits.
 
 ## Read an empirical cumulative distribution
 
-How many readings are at or below 2? In this sample, three out of six. The two readings of 2 make one jump
-from 1/6 to 1/2. The curve stays at 1/2 until it reaches 4. To see the tails at zero and one, extend the
-horizontal limits past the smallest and largest readings.
+How many readings are at or below 2? In this sample, three out of six. The two readings of 2 make one jump from 1/6 to
+1/2. The curve stays at 1/2 until it reaches 4. The margin beside the smallest and largest readings shows the start of
+the tails at zero and one. Extend the horizontal limits to show more of them.
 
 ```csharp
 using Axiotypic.Plot;
@@ -1003,7 +1045,8 @@ not checked.
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
 labels and uses the layer key when there is no title. It writes a limit from a `double` as the shortest text that reads
-back as the same `double`, such as `1.2`, and rounds a limit that it calculates from doubles. A limit that comes only
+back as the same `double`, such as `1.2`, and rounds a limit that it calculates from doubles. A limit with a margin
+comes from both outermost values, so a `double` at either end is enough for that. A limit that comes only
 from integers or decimals is exact, such as `4/15`. In the SVG title and generated summary, characters that XML cannot
 represent become U+FFFD. An explicit description must already be valid XML text.
 

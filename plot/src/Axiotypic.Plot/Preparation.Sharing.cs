@@ -47,7 +47,7 @@ internal sealed partial class ScalePreparation
 
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
-    /// <summary>Unites observations before single-value padding. A panel with no data or axis can inherit any scale.</summary>
+    /// <summary>Unites observations before single-value padding or margins. A panel with no data or axis can inherit any scale.</summary>
     public static void Share(ScalePreparation[] group)
     {
         // Prefer a declared order over a category axis that has no levels yet.
@@ -58,6 +58,9 @@ internal sealed partial class ScalePreparation
         }
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
+        var marginScale = fixedScale is null && !first.IsCategorical
+            ? group.FirstOrDefault(scale => scale._margin is not null)
+            : null;
         foreach (var scale in group)
         {
             if (!scale.Specified)
@@ -79,15 +82,21 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(fixedScale, PlotDiagnosticCode.InvalidData, "the same fixed limits");
             }
+            else if (scale._margin is not null && marginScale is not null && scale._margin != marginScale._margin)
+            {
+                scale.Conflict(marginScale, PlotDiagnosticCode.InvalidData, "the same margin");
+            }
 
             if (scale._smallest is { } low && scale._largest is { } high)
             {
-                first.Include(low, scale._smallestFromDouble);
-                first.Include(high, scale._largestFromDouble);
+                first.Include(low, scale._smallestFromDouble, scale._smallestIsBaseline);
+                first.Include(high, scale._largestFromDouble, scale._largestIsBaseline);
                 first._hasOnlyIntegers &= scale._hasOnlyIntegers;
             }
         }
 
+        // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
+        first._margin = marginScale?._margin;
         var limits = fixedScale?._limits ?? first.FindTypedLimits();
         foreach (var scale in group)
         {

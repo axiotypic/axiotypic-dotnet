@@ -237,7 +237,7 @@ public class MissingDataTests
 
             // The missing rows have no part in the limits, on either axis.
             Assert.All([prepared.Panels[0].X, prepared.Panels[0].Y], scale =>
-                Assert.Equal(("1", "7"), ($"{scale.Domain!.Start}", $"{scale.Domain.End}")));
+                Assert.Equal(("0.7", "7.3"), ($"{scale.Domain!.Start}", $"{scale.Domain.End}")));
 
             var fixedLimits = Prepare(panel.Add(line).WithX(Axis.Linear(_ten)).WithY(Axis.Linear(_ten)));
             var file = Draw(fixedLimits);

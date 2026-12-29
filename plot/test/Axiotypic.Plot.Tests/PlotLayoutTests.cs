@@ -242,7 +242,7 @@ public class PlotLayoutTests
 
         static Figure Ends()
         {
-            return Figure.Single(Plots.Points([0, 10], [0, 5]));
+            return Figure.Single(Plots.Points([0, 10], [0, 5]).WithoutMargins());
         }
     }
 
@@ -252,7 +252,7 @@ public class PlotLayoutTests
         // The largest step with two ticks is 2.5. Its labels of 3 characters need 23 units for each 2.5 of the 8.5. The labels of
         // a step of 2 need 11 for each 2, which comes to 46.75. The margins take 8 + 6 + 9 and 8, and the tick at 8 is far enough
         // from the end for its label.
-        var figure = Figure.Single(Plots.Points([0.5, 9.0], [0, 5]));
+        var figure = Figure.Single(Plots.Points([0.5, 9.0], [0, 5]).WithoutMargins());
 
         Assert.Equal(["2", "4", "6", "8"], Labels(Layout(figure, new(78, 300)), LabelRole.XTick));
         Assert.Equal(
@@ -272,7 +272,7 @@ public class PlotLayoutTests
         decimal[] x = [decimal.Parse(start, CultureInfo.InvariantCulture), decimal.Parse(end, CultureInfo.InvariantCulture)];
 
         Assert.Equal(
-            expected, string.Join(' ', Labels(Layout(Figure.Single(Plots.Points(x, [0, 5])), new(width, 300)), LabelRole.XTick)));
+            expected, string.Join(' ', Labels(Layout(Figure.Single(Plots.Points(x, [0, 5]).WithoutMargins()), new(width, 300)), LabelRole.XTick)));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class PlotLayoutTests
     public void ATallerPageIsNotRefusedForItsLongerLabels()
     {
         // A tall page has room for a step of 0.5 on the vertical axis. Those labels leave too little beside them.
-        var prepared = Figure.Single(Plots.Points([0, 10], [0, 5])).Prepare();
+        var prepared = Figure.Single(Plots.Points([0, 10], [0, 5]).WithoutMargins()).Prepare();
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
         for (var height = 100; height < 2000; height += 20)
@@ -319,7 +319,7 @@ public class PlotLayoutTests
     public void AVerticalAxisGivesUpItsLongLabelsOnlyWhenItMust()
     {
         // The labels with a decimal are 12 units longer. Beside them, the labels 0 and 10 need 14 units, with 6 + 8 on the right.
-        var figure = Figure.Single(Plots.Points([0, 10], [0, 5]));
+        var figure = Figure.Single(Plots.Points([0, 10], [0, 5]).WithoutMargins());
         const int width = 8 + 18 + 9 + 14 + 6 + 8;
 
         var kept = Layout(figure, new(width, 700));
@@ -339,7 +339,7 @@ public class PlotLayoutTests
         string xStart, string xEnd, string yStart, string yEnd, double advance, double ascent, double descent, bool hasTitle, double width, double height)
     {
         var y = hasTitle ? Axis.Linear().WithTitle("T") : Axis.Linear();
-        var panel = Plots.Points([Number(xStart), Number(xEnd)], [Number(yStart), Number(yEnd)]).WithY(y);
+        var panel = Plots.Points([Number(xStart), Number(xEnd)], [Number(yStart), Number(yEnd)]).WithY(y).WithoutMargins();
         var page = new SizeD(width, height);
 
         var layout = FigureLayout.Create(
@@ -358,7 +358,7 @@ public class PlotLayoutTests
     public void AFirstLabelInsideThePlotAreaNeedsNoRoomBesideIt()
     {
         // The ticks are at a quarter and at three quarters, so half of a label fits before the first one and after the last.
-        var prepared = Figure.Single(Plots.Points([100005, 100025], [0, 5])).Prepare();
+        var prepared = Figure.Single(Plots.Points([100005, 100025], [0, 5]).WithoutMargins()).Prepare();
 
         Assert.True(prepared.TryLayout(new(144, 360), new(DejaVuSans.Regular, 12), out var layout, out _));
         Assert.Equal(["100010", "100020"], Labels(layout, LabelRole.XTick));
@@ -370,7 +370,7 @@ public class PlotLayoutTests
     {
         // As for the horizontal axis, but upright. Lines are 50 high, and the labels are at a quarter and at three quarters.
         var text = new FixedTextMeasurer(6, 40, 10);
-        var prepared = Figure.Single(Plots.Points([0, 5], [5, 25])).Prepare();
+        var prepared = Figure.Single(Plots.Points([0, 5], [5, 25]).WithoutMargins()).Prepare();
 
         // The two labels need 100 units. Below them are a tick and a gap, a label and the margin, and above them only the margin.
         var layout = FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 8), text, out _, Token);
@@ -387,7 +387,7 @@ public class PlotLayoutTests
     [InlineData(333.3, 777.7)]
     public void TheLimitsAreExactlyAtTheEdges(double width, double height)
     {
-        var layout = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare().Layout(
+        var layout = Figure.Single(Plots.Points([0, 1], [0, 1]).WithoutMargins()).Prepare().Layout(
             new(width, height), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token);
         var (area, x, y) = (layout.Panels[0].PlotArea, layout.Panels[0].X!, layout.Panels[0].Y!);
 
@@ -463,9 +463,9 @@ public class PlotLayoutTests
 
             PreparedFigure MakeFigure()
             {
-                var panel = Plots.Points([x.Start, x.End], [y.Start, y.End]);
-                panel = xTitle ? panel.WithX(Axis.Linear().WithTitle("T")) : panel;
-                var single = Figure.Single(yTitle ? panel.WithY(Axis.Linear().WithTitle("T")) : panel);
+                var panel = Plots.Points([x.Start, x.End], [y.Start, y.End]).WithoutMargins();
+                panel = xTitle ? panel.WithX(Axis.Linear().WithTitle("T").WithMargin(0)) : panel;
+                var single = Figure.Single(yTitle ? panel.WithY(Axis.Linear().WithTitle("T").WithMargin(0)) : panel);
                 return (title ? single.WithTitle("T") : single).Prepare();
             }
 
@@ -607,7 +607,7 @@ public class PlotLayoutTests
     public void EachIntervalStartsWithFourLinesOfRoomAndThereAreAtMostTen()
     {
         // The margins take 8 above and 9 + 10 + 8 below. A line is 10 high, so 200 units have room for five intervals.
-        var figure = Figure.Single(Plots.Points([0, 11], [0, 10]));
+        var figure = Figure.Single(Plots.Points([0, 11], [0, 10]).WithoutMargins());
         Assert.Equal(["0", "2", "4", "6", "8", "10"], Labels(Layout(figure, new(2000, 235)), LabelRole.YTick));
         Assert.Equal(["0.0", "2.5", "5.0", "7.5", "10.0"], Labels(Layout(figure, new(2000, 234)), LabelRole.YTick));
 
@@ -619,7 +619,7 @@ public class PlotLayoutTests
     public void ALongFirstLabelStaysOnThePage()
     {
         // Half of the label is 30 units. The labels of the other axis, such as "0.5", take only 18 + 9.
-        var layout = Layout(Figure.Single(Plots.Points([1000000000, 1000000010], [0, 5])), new(640, 480));
+        var layout = Layout(Figure.Single(Plots.Points([1000000000, 1000000010], [0, 5]).WithoutMargins()), new(640, 480));
 
         Assert.Equal(8, layout.Labels.First(label => label.Role == LabelRole.XTick).Box.X, Tolerance);
     }
@@ -629,7 +629,7 @@ public class PlotLayoutTests
     {
         var long70 = new string('t', 70);
         var figure = Figure.Single(
-                Plots.Points([0, 10], [0, 5]).WithX(Axis.Linear().WithTitle(long70)).WithY(Axis.Linear().WithTitle("Response")))
+                Plots.Points([0, 10], [0, 5]).WithX(Axis.Linear().WithTitle(long70)).WithY(Axis.Linear().WithTitle("Response")).WithoutMargins())
             .WithTitle(long70);
 
         var faults = Fail(figure, new(44.5, 60));
@@ -923,7 +923,7 @@ public class PlotLayoutTests
     public void NeighborsOnANarrowAxisHaveTheirOwnPositions()
     {
         const long limit = 1L << 53;
-        var layout = Layout(Figure.Single(Plots.Points([limit, limit + 1], [0, 1])), new(640, 480));
+        var layout = Layout(Figure.Single(Plots.Points([limit, limit + 1], [0, 1]).WithoutMargins()), new(640, 480));
         var panel = layout.Panels[0];
 
         // As doubles, the two values are equal.
@@ -944,7 +944,7 @@ public class PlotLayoutTests
 
         static void AssertEnds(double start, double end)
         {
-            var panel = Layout(Figure.Single(Plots.Line([0, 1], [start, end])), new(640, 480)).Panels[0];
+            var panel = Layout(Figure.Single(Plots.Line([0, 1], [start, end]).WithoutMargins()), new(640, 480)).Panels[0];
             Assert.Equal(panel.PlotArea.Bottom, panel.Y!.ToPosition(start));
             Assert.Equal(panel.PlotArea.Y, panel.Y.ToPosition(end), Tolerance);
         }
@@ -1027,7 +1027,7 @@ public class PlotLayoutTests
                 Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])
                     .Add(Mark.FittedLine(fit, _ten))
                     .WithX(Axis.Linear(_ten).WithTitle("Dose"))
-                    .WithY(Axis.Linear().WithTitle("Response")))
+                    .WithY(Axis.Linear().WithTitle("Response").WithMargin(0)))
             .WithTitle("Response by dose");
     }
 

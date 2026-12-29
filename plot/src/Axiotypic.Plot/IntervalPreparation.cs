@@ -136,7 +136,7 @@ internal sealed partial class PanelPreparation
             _x.CheckValue(edges[0], layer.Key!);
             _x.Include(edges[0], data.Bins.FromDouble);
             _x.Include(edges[^1], data.Bins.FromDouble);
-            _y.IncludeBaseline(layer.Key!);
+            _y.IncludeZero(layer.Key!, isBaseline: true);
             for (var i = 0; i < groups.Length; i++)
             {
                 var count = ExactNumber.FromInteger(groups[i].Count);

@@ -22,7 +22,9 @@ public class RangeTests
         var layer = horizontal
             ? Mark.RangeX(positions, lower, upper, caps: false)
             : Mark.RangeY(positions, lower, upper, caps: false);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var values = Axis.Linear().WithMargin(0);
+        var panel = Panel.Create(layer);
+        var prepared = Figure.Single(horizontal ? panel.WithX(values) : panel.WithY(values)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["position", "lower", "upper"], table.Names);
         Assert.Equal([10, 70, 40], table.Values<int>("position"));
@@ -63,7 +65,7 @@ public class RangeTests
         Assert.Equal([5, 8], table.Values<int>("position"));
         Assert.Equal([2, 4], table.Values<int>("lower"));
         Assert.Equal([3, 7], table.Values<int>("upper"));
-        Assert.Equal("X from 5 to 8. Y from 2 to 7. layer-1 (vertical error bars), 2 intervals.", prepared.Summary);
+        Assert.Equal("X from 4.85 to 8.15. Y from 1.75 to 7.25. layer-1 (vertical error bars), 2 intervals.", prepared.Summary);
     }
 
     [Theory]
@@ -119,7 +121,7 @@ public class RangeTests
         long[] upper = [first + 1];
         var layer = Mark.RangeY([0], [first], upper, caps: true);
         upper[0] = first;
-        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse())).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse().WithMargin(0))).Prepare();
         Assert.Contains("1 interval.", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["9007199254740993"], prepared.GetTable("layer-1").ExactValues("upper"));
         var layout = FixedTextLayout.Create(prepared);

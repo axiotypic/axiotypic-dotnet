@@ -18,6 +18,9 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
+An axis that takes its limits from the data has a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data)
+of 5% of the data's range at each end. Set it to zero to start and end the axis at the outermost values.
+
 ## Test the gallery
 
 Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
@@ -59,6 +62,9 @@ They check the SVG page size, title and description and compare the file byte fo
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
 For text on a linear axis, an infinite value and a page too small for both axes, the tests compare the diagnostic
 codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` errors.
+
+[Margin tests](test/Axiotypic.Plot.Tests/MarginTests.cs) check the limits on each kind of axis. They also check that a
+margin of zero and fixed limits give the same SVG bytes as before margins were added.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)
