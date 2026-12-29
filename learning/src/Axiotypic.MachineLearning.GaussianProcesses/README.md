@@ -233,6 +233,10 @@ The [kernel package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/num
 says which columns it rejects. A product assumes that the pattern in time has the same shape at every place. It cannot
 describe something that moves from one place to the next.
 
+[Emulator](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/Emulator) uses such a product to stand
+in for a slow simulator. It checks the predictions at new settings and at new times, and then learns a growth rate from
+measurements.
+
 ## Average over an unknown variance and length scale
 
 `GaussianProcessRegressors.Exact` treats its variances and length scale as known, so its intervals are too narrow when
