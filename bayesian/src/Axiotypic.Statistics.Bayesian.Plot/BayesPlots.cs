@@ -101,8 +101,11 @@ public static partial class BayesPlots
     /// simulations from a common distribution. This coverage applies separately to each quantity. It assumes nearly
     /// independent draws. Correlation between successive draws can push a curve outside even when the chains agree.
     /// Staying inside cannot establish convergence. Check the traces, R-hat for agreement between chains and effective
-    /// sample sizes for precision. The figure description counts curves that leave the band at an evaluated rank.
-    /// A curve can cross a limit between those ranks without being counted.
+    /// sample sizes for precision.
+    /// </para>
+    /// <para>
+    /// The plot connects the evaluated ranks with straight lines. The description counts curves outside the band
+    /// at one or more of those ranks. Both the plot and the count can miss a departure at a rank between them.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="quantities"/> is null.</exception>
@@ -277,8 +280,12 @@ public static partial class BayesPlots
     /// deviation of the n score differences and multiply it by the square root of n. This calculation treats the units
     /// as independent. A single unit gives no error estimate, so only the point appears. Use the lines to judge the
     /// size of the gap relative to its uncertainty. They give no probability that a model is best. Check score
-    /// warnings before interpreting the order. For differences relative to a fixed model, use a paired comparison.
-    /// See <see cref="ScoreDifferences"/> for a worked comparison.
+    /// warnings before interpreting the order.
+    /// </para>
+    /// <para>
+    /// A model always ranks first, even when the scores are close. <see cref="ModelRanking.HasClearBest"/> uses
+    /// a rule of thumb that requires the lead over each alternative to exceed both four natural log units and
+    /// twice the paired standard error. For a comparison with a fixed reference, see <see cref="ScoreDifferences"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="ranking"/> is null.</exception>

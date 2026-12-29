@@ -175,7 +175,10 @@ its own independent measurement error. Reuse these simulations to compare interv
 ```csharp
 var check = model.CheckPredictions(fit, "reading", seed: 43);
 var first = check.Simulations.Quantities[0];
-var both = BayesPlots.Forest([fit.Quantities[0], first], new SummaryOptions(0.95));
+var both = BayesPlots.Forest([fit.Quantities[0], first], new SummaryOptions(0.95))
+    .WithTitle("Sensor level and a new reading")
+    .WithDescription("Points show means. The lines show a 95% credible interval for mu " +
+        "and a 95% prediction interval for reading[0].");
 Save("prediction.svg", both);
 var smoothing = new KernelDensityOptions { Bandwidth = 0.3 };
 Save("densities.svg", BayesPlots.Densities(check, count: 20, options: smoothing));
@@ -186,7 +189,14 @@ var report = check.CheckCalibration(seed: 44);
 ```fsharp
 let check = model.CheckPredictions(fit, "reading", 43UL)
 let first = check.Simulations.Quantities[0]
-let both = BayesPlots.Forest([ fit.Quantities[0]; first ], SummaryOptions(0.95))
+let both =
+    BayesPlots.Forest([ fit.Quantities[0]; first ], SummaryOptions(0.95))
+        .WithTitle("Sensor level and a new reading")
+        .WithDescription(
+            "Points show means. The lines show a 95% credible interval for mu "
+            + "and a 95% prediction interval for reading[0]."
+        )
+
 save "prediction.svg" both
 let smoothing = KernelDensityOptions(Bandwidth = Nullable 0.3)
 save "densities.svg" (BayesPlots.Densities(check, count = 20, options = smoothing))
@@ -291,6 +301,7 @@ var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
     ["SD 1"] = baseline,
     ["SD 0.5"] = candidate
 });
+Console.WriteLine(ranking);
 Save("ranking.svg", BayesPlots.Compare(ranking));
 ```
 
@@ -300,6 +311,7 @@ let otherFit = other.Sample(NutsOptions(45UL))
 let baseline = likelihood.Loo()
 let candidate = other.LogLikelihood(otherFit, "reading").Loo()
 let ranking = ModelRanking.Create(dict [ "SD 1", baseline; "SD 0.5", candidate ])
+printfn "%O" ranking
 save "ranking.svg" (BayesPlots.Compare(ranking))
 ```
 
@@ -316,6 +328,10 @@ deviation of those differences by √6. For SD 1 the result is about 0.43, so th
 This calculation treats the readings as independent units. A single unit gives no standard error. The line
 describes uncertainty in the score difference. It gives no probability that a model is best. Check both fits
 and read the score warnings before interpreting the order, especially with so few readings.
+
+SD 0.5 ranks first, but `ranking.HasClearBest` is `false`. The library's rule of thumb requires the lead over
+each alternative to exceed both 4 nats and twice the paired standard error. Here 2.46 nats exceeds twice 0.43
+but falls short of 4. With only six readings, the standard error itself can be unreliable.
 
 ## Which units favor the candidate?
 
