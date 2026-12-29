@@ -575,6 +575,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
 - **[CatchRates][catch-rates]** fits three models of how anglers differ to the same counts, ranks them and compares their
   predictions for a new angler.
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
+- **[Diffusion][diffusion]** uses choices and response times to estimate how fast evidence builds up and how much of it
+  a person wants before choosing. It also shows how a mistake in a custom density gives a false answer.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
 
@@ -633,6 +635,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/README.md
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
+[diffusion]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Diffusion/README.md
 [samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
