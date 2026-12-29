@@ -106,6 +106,7 @@ Keep changes to them small and merge them quickly.
 | Gaussian conditioning and state-space models | [Bayesian Compendium plan and verification](bayesian-compendium-plan.md) |
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
+| Plot features | [Comparison with Matplotlib](plotting-matplotlib.md) and [annotations and axis controls](plotting-feature-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Text, Markdown and HTML from code | [Implementation plan](content-implementation-plan.md) and [design](content-plan.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
