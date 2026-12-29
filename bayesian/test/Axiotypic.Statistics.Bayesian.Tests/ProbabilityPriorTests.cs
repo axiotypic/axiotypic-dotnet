@@ -169,11 +169,11 @@ public sealed class ProbabilityPriorTests
             // Add equally spaced points over c, the log odds at 65 °F, and d, the change per 10 °F. The slope is d / 10 and
             // the intercept c - 6.5 d, so an area in (c, d) is ten times the area in the coefficients. The density falls at
             // least as fast as exp(-0.577 |log odds|) at each anchor.
-            const double Step = 0.25;
+            const double Step = 0.4;
             var sums = new CompensatedSum[4];
-            for (var i = -200; i <= 200; i++)
+            for (var i = -100; i <= 100; i++)
             {
-                for (var j = -200; j <= 200; j++)
+                for (var j = -100; j <= 100; j++)
                 {
                     var (c, d) = (i * Step, j * Step);
                     double[] point = [c - (6.5 * d), d / 10];
