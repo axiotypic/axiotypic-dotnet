@@ -1,8 +1,12 @@
 # Axiotypic.Statistics.Bayesian.FSharp
 
-Use `bayes` to compose reusable F# model fragments over the [Bayesian graph][core]. This package brings in the core
-package, `Axiotypic.Statistics.Bayesian`, which has no dependency on F#. Versions 0.23.0 and 0.24.0 call the two
-packages `Axiotypic.Bayesian.FSharp` and `Axiotypic.Bayesian`. Earlier versions do not include them.
+Use `bayes` to describe a statistical model in F#. Declare the quantities you want to estimate, give them prior
+distributions and explain how they give rise to the observations. You can then draw samples from the posterior, the
+distribution of those quantities after taking the observations into account.
+
+This package brings in the [core library][core], `Axiotypic.Statistics.Bayesian`, which has no dependency on F#.
+Versions 0.23.0 and 0.24.0 call the two packages `Axiotypic.Bayesian.FSharp` and `Axiotypic.Bayesian`. Earlier versions
+do not include them.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -12,7 +16,11 @@ shows how.
 ## Predict the next nine tosses
 
 In [the globe example][core-globe], six of nine tosses land on water. Start with a uniform prior on the probability of
-water. Register the observed count inside `bayes`.
+water. Assume that the tosses are independent given that probability and that it stays the same for the next nine.
+
+Inside `bayes`, use `let!` to bind the result of a model step. Here `p` is an expression for the unknown probability.
+Use `do!` to add the observation. The call to `build` runs the steps and returns a model. Sampling starts only when
+you call `SamplePrior` or `Sample`.
 
 ```fsharp
 open System
@@ -40,12 +48,20 @@ printfn "Mean hits before observing the data %.2f" (Array.average before)
 printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average expected) (Array.average after)
 ```
 
-`SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
-The [target acceptance](#choose-a-target-acceptance) defaults to 0.9.
-Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
-expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
-observation noise. Run the [Globe sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe)
-or see the [executable checks][globe-tests].
+`SamplePrior` ignores the observed count. In `before`, all ten counts from 0 through 9 are equally likely. The fit uses
+the observation. Starting from the uniform Beta(1, 1) prior, add six successes to the first shape and three failures to
+the second. The posterior is Beta(7, 4), with mean 7 / (7 + 4) = 7/11.
+
+For each draw of `p`, `expected` gives the mean number of hits, 9p. The corresponding entry in `after` is a whole
+number from nine new tosses at that probability. Both arrays should average about 63/11, but `after` also includes
+the variation from one set of tosses to the next.
+
+The No-U-Turn Sampler (NUTS) explores the posterior by taking a series of small steps. The
+[target acceptance](#choose-a-target-acceptance) defaults to 0.9. Check [sampling diagnostics][core-convergence]
+before using the draws. Run the [Globe sample][globe] or see the [executable checks][globe-tests].
+
+The examples below reuse the `open` declarations from this example. Each model has its own parameters. Keep expressions
+such as `p` in the model that declared them.
 
 The [multilevel QuickStart][quickstart] compares [four success rates][group-rates]. Compare the first fitted group's
 `rate[0]` with `zeroRate` at the average log odds. For `newRate`, draw one new group per posterior draw. For
@@ -98,9 +114,13 @@ for sd in [ 10.; 0.1 ] do
         printfn "%s  prior %.3f  likelihood %.3f" row.Name row.Prior row.Likelihood
 ```
 
-Check all four weights before interpreting the scores. With a standard deviation of 10 the prior score should
-exceed 0.05 and the likelihood score should be below 0.01. With 0.1 the scores switch places. If both are high,
-check whether the prior and the data disagree. See the
+The likelihood measures how well each possible mean explains the measurement. `Sensitivity` raises the prior density
+and the likelihood in turn to powers of 0.99 and 1.01. It reuses the original draws, giving them different weights.
+Check that `Passed` is true for all four sets of weights before interpreting the scores.
+
+A larger score means that the posterior distribution changes more. With a measurement standard deviation of 10, the
+prior score should exceed 0.05 and the likelihood score should be below 0.01. With 0.1 the scores switch places.
+If both are high, check whether the prior and the data disagree. See the
 [C# example and interpretation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#how-much-does-the-prior-matter).
 
 Use `let logs = model.LogPrior(fit)` to get the log densities on the declared scale. For the first draw of the first
@@ -181,14 +201,17 @@ let next = model.Simulate(posterior, 43UL).["future.reading"].Draws()
 `observeValues` adds evidence. The scoped `outcomeValues` declares a future reading from the same sensor without adding
 evidence. Each simulated reading in `next` includes noise around the corresponding value in `means`.
 
-A `Step<'T>` runs in a `ModelScope`. Each `build` creates a fresh model. Bind once with `let!` to share a parameter. Run
-the same step under different scopes to declare independent parameters with qualified names. Use `return!` to delegate
-to another component and `do!` to register a likelihood. A construction-time `if` can control an optional declaration.
-Symbolic expressions belong to one graph.
+A `Step<'T>` runs in a `ModelScope` and returns a value of type `'T`. Each `build` creates a fresh model. Bind once
+with `let!` to share a parameter. Run the same step under different scopes to declare distinct parameters. Scopes
+prefix the names, as in `sensor.mu`. Parameters in different scopes can still depend on a shared quantity.
 
-`observeValues`, `observeNumeric` and `approximateGaussianProcess` copy their input arrays when the step
-is created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating
-the program if subsequent builds should see the same values. Sampling is always explicit.
+Use `return` to give a component a result and `return!` to pass on another step's result. An ordinary F# `if` can
+control an optional declaration at build time. At that point an unknown parameter is still a symbolic expression,
+so you cannot use its numerical value in the condition.
+
+Steps that take data arrays, such as `observeValues` and `approximateGaussianProcess`, copy them when the step is
+created. Inside a delayed `bayes` body this happens at build time. Copy mutable data before creating the program if
+subsequent builds should see the same values.
 
 `observeValues` takes any continuous distribution and an array of floats. Each value must be one that the distribution can
 give. For example, a `Beta` value is more than 0 and less than 1. See the [limits of each
@@ -252,6 +275,8 @@ one value, including constants. For this exponential prior with rate 1, the mode
 positive support. The draw function uses `ExponentialDistribution` from `Axiotypic.Statistics.Distributions`.
 
 ```fsharp
+open Axiotypic.Statistics.Distributions
+
 let noisePrior =
     let generator = ExponentialDistribution 1.
     CustomDistribution(
@@ -295,8 +320,7 @@ let passes (counts: BinomialResponse) =
     }
 ```
 
-See the core README for the [mean and variance][core-priors] of each prior and for the
-[beta-binomial][core-beta-binomial] distribution.
+See the guides to [log-normal and beta priors][core-priors] and the [beta-binomial distribution][core-beta-binomial].
 
 ## Counts in several categories
 
@@ -306,9 +330,12 @@ and the concentration, then read predictions in row order.
 
 ## Binomial counts with any probability
 
-`observe` takes the probability of a success from a regression specification. `observeSuccesses` with a `Binomial` takes
-it from any expression. If you have the log odds, pass `Functions.Logistic` of them, because they stay accurate near 0
-and 1.
+For binomial regression, `observe` calculates the success probability from the predictors and coefficients.
+With `observeSuccesses` you can use any expression for that probability. If you have the log odds `x`, use
+`Functions.Logistic x` to get 1 / (1 + exp(−x)). This form lets the model use the log odds directly when a probability
+is close to 0 or 1.
+
+In this example the probability is 0.5 at the middle dose. The positive slope makes it increase with dose.
 
 ```fsharp
 let cures (doses: Expr) (counts: BinomialResponse) =
@@ -319,7 +346,7 @@ let cures (doses: Expr) (counts: BinomialResponse) =
     }
 ```
 
-The core README explains the [limits at 0 and 1][core-probability].
+See the [limits at 0 and 1][core-probability].
 
 The [formula factories][modeling] `Formula` and `SeriesFormula` also have a `Binomial` and a `Poisson`, which make a
 response from counts. F# uses the ones that you open last:
@@ -330,8 +357,8 @@ response from counts. F# uses the ones that you open last:
 
 ## Counts with any rate
 
-`observeCounts` fits counts that have no known upper limit. The expected number of a row is any expression. If you
-have its logarithm, pass `Functions.Exp` of it.
+`observeCounts` fits counts that have no fixed upper limit. Supply the expected count for each row. If you have its
+logarithm `x`, use `Functions.Exp x` to recover the expected count.
 
 ```fsharp
 let detections (strength: Expr) (counts: PoissonResponse) =
@@ -369,14 +396,26 @@ let districts =
 ```
 
 `Simulate` draws the count itself. Use `hidden.Contains` to check whether the table would hide a simulated count.
-The core README explains [rates of 0 and below][core-rate].
+See [rates of 0 and below][core-rate].
 
 ## Smooth curves
 
-`approximateGaussianProcess` declares a smooth curve for any likelihood. The basis gives the interval and the number of
-functions.
+A Gaussian process gives a prior distribution over curves. The length scale controls how far apart two inputs can be
+and still have similar values. The variance describes how much a curve can vary around its mean at one input.
+
+- Use `gaussianProcess` to fit curve values at a set of inputs. Include any prediction points when declaring the curve.
+- Use `observeGaussianProcess` for normal measurement errors when you want to average over the possible curves. The
+  measurements contribute one joint likelihood. Pass the noise **variance**, so a standard deviation of 0.2 gives 0.04.
+- Use `approximateGaussianProcess` to represent the curve with a fixed number of sine waves. Leave room around the
+  data and the prediction points because the curve is zero at the ends of the interval.
+
+Here two measurements at time 2 share one curve value. The model gives each its own measurement error with standard
+deviation 1. Squaring `sd` gives the variance for the curve.
 
 ```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.GaussianProcesses
 
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
@@ -388,17 +427,23 @@ let curve =
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
     }
+
+let draws = (build curve).Sample(NutsOptions(42UL))
+let predictions = draws.PredictCurve("trend", ReadOnlySpan<float> [| 1.; 3. |])
+let atOne = predictions["trend"].Draws(0)
 ```
 
-`draws.PredictCurve("trend", [| 1.; 3. |])` evaluates the curve at new inputs, and `FittedCurve` gives it to an
-[update][core-curve-update].
-
-See [how to choose the basis][core-basis].
+`atOne` holds the curve value at time 1 for each draw, without new measurement noise. Use `FittedCurve` for an
+[update][core-curve-update]. See [how to choose the basis][core-basis].
 
 ## Varying intercepts and slopes
 
-Given a binomial or Poisson specification with one correlated intercept and slope,
-use one scale prior per local column and a joint correlation prior.
+Suppose each school has its own intercept and slope. The intercept is the starting level and the slope is the
+change per unit of the predictor, both on the scale of the linear predictor. A positive correlation means schools
+with higher intercepts tend to have steeper slopes.
+
+This component takes a binomial or Poisson specification with a single block of correlated school effects. Give the
+intercept and slope deviations one scale prior each and use a joint prior for their correlation.
 
 ```fsharp
 open Axiotypic.Statistics.Modeling
@@ -426,9 +471,11 @@ See the [full school example][schools], [public signatures][signatures] and [exe
 
 ## Choose a target acceptance
 
-Start at 0.9. If retained transitions diverge, try 0.95. A higher target usually gives smaller steps, which can
-take longer and hit the depth limit more often. If fits are consistently reliable, compare 0.8 for speed.
-With the model from the globe example, keep the seed and run lengths fixed while changing the target.
+During warmup, the sampler adjusts its step size to approach a target acceptance rate. Start at 0.9. A divergence
+means that a numerical trajectory became unreliable. If divergences occur after warmup, try 0.95. A higher target
+usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
+reliable, compare 0.8 for speed. With the model from the globe example, keep the seed and run lengths fixed while
+changing the target.
 
 ```fsharp
 let compareTarget seed target =
@@ -453,7 +500,8 @@ former default. Changing the target can change the draws even with the same seed
 
 ## Check the sampler
 
-Start with `CheckSampling()`. Inspect both lists so that a missing diagnostic stays visible.
+Use `posterior` from the [sensor example](#compose-model-fragments). Start with `CheckSampling()`. Read both the
+warnings in `Findings` and the checks that could not run in `Unavailable`.
 
 ```fsharp
 let standard = posterior.CheckSampling()
@@ -462,14 +510,18 @@ standard.Unavailable |> Seq.iter (printfn "%O")
 let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
 ```
 
-Rank R-hat checks whether half chains agree in location and spread. A value above 1.01 calls for investigation.
-It does not say how far your estimate is from the truth. Checking many quantities gives more chances for a warning,
-especially if the quantities move independently.
+Each chain is a sequence of draws. Rank R-hat splits each chain in half and uses the ranks of the draws to check for
+differences in location and spread. A value above 1.01 calls for investigation. It does not say how far your estimate
+is from the truth. Checking many quantities gives more chances for a warning, especially if they move independently.
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
 and tail probabilities. If disagreement persists, inspect the starts, scales and parameterization. Investigate
-divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode. Check bulk and
-tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
+divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode.
+
+Successive draws can be correlated. The effective sample size (ESS) estimates how many independent draws would give
+similar precision. Bulk ESS measures sampling in the main part of the distribution. Tail ESS focuses on the extremes.
+The default minimum ESS rises with the number of chains. Monte Carlo error measures the uncertainty in an estimate
+from using a finite number of draws.
 
 **Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
 the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
@@ -481,15 +533,16 @@ precision you need and keep the default findings visible.
 [rhat-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-rhat/README.md
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 
-F# reads the diagnostics of a run from the same members as C#. A low `Ebfmi` means that a chain reaches the edges of the
-posterior slowly:
+The sampler tracks an energy for each draw. The energy-based fraction of missing information (E-BFMI) compares
+changes in energy between successive draws with its variation over the whole chain. A low value can indicate that
+the chain explores the tails slowly. By default, `CheckSampling()` warns below 0.3.
 
 ```fsharp
 for chain in 0 .. posterior.Chains - 1 do
     printfn $"Chain {chain}: E-BFMI = {posterior.Ebfmi chain:F2}"
 ```
 
-The core README says
+See
 [what to try](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-that-the-chains-reach-the-edges).
 
 ## Reweight draws
@@ -506,11 +559,17 @@ let updated =
 let check = updated.UpdateDiagnostics.WeightCheck
 ```
 
-The normalizing constant cancels. If you already have a tensor of log ratios in chain and draw order, pass it to
-`ReweightLogRatios`. Both methods accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights]
-before using the result.
+The function returns the log likelihood of the new reading up to an additive constant. A draw with a mean near 0.5
+gets more weight than one with a mean far from 0.5. The constant cancels when the weights are divided by their sum.
+
+If you already have a tensor of log ratios in chain and draw order, pass it to `ReweightLogRatios`. Both methods
+accept `smooth = false` and a `cancellationToken`. See the [weight checks][core-weights] before using the result.
 
 ## Supply log likelihoods and check calibration
+
+Leave-one-out cross-validation (LOO) asks how well a model predicts each unit when fitted without it. A unit can be
+a single observation or a whole group, depending on what you want to predict. The widely applicable information
+criterion (WAIC) also estimates predictive accuracy from the fitted draws.
 
 Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
 [integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
@@ -535,8 +594,9 @@ let compare (reference: PredictiveScore) (candidate: PredictiveScore) =
 ```
 
 Each refit pairs a group key with its log predictive density under a fit without that group. Check `IsExactRefit`
-on each pointwise score. For [LOO-PIT][core-pit], use individual observations and simulated responses in the same
-order as the likelihoods. For counts, randomize ties with an independent uniform draw per row.
+on each pointwise score. The [leave-one-out probability integral transform (LOO-PIT)][core-pit] locates each observed
+value within its predictive distribution as a percentile. Use individual observations and simulated responses in the
+same order as the likelihoods. For counts, randomize ties with an independent uniform draw per row.
 
 ```fsharp
 let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: float[]) =
@@ -583,8 +643,11 @@ let saveScored path (model: Model) (fit: Posterior) =
 let score path = (load path).LogLikelihood("y").Loo()
 ```
 
-Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][core-saving]. Or build the
-model again and use it with the reloaded draws. It must match the file:
+Use `byRow` and `designColumn` with `loaded.BeginUpdate()` to [predict without the model][core-saving]. Saved group
+indices keep the fitted keys. Call `Map` on the typed index, such as a `GroupIndex<string>`, to associate new rows
+with those keys before calling `byRow`. Each new row must use a known key.
+
+You can also rebuild the model and use it with the reloaded draws. It must match the file.
 
 ```fsharp
 open System
@@ -598,6 +661,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
+[globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
