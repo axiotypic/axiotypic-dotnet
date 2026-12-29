@@ -133,9 +133,10 @@ known noise. It checked regression with normal errors only.
   Its average over a normal planning distribution is infinite, because some significant estimates come from true effects
   very close to zero. A result gives it only for a single nonzero effect.
 - **A size must hold.** Counts are whole numbers, so power for proportions can fall as a study grows. `FindSize` returns
-  the first size from which every larger size that it checked also reaches the target. It also returns the largest size
-  checked, because the answer can depend on it. In the same example, a search up to 88 people gives 86 and cannot see
-  the fall at 89. The documentation should tell callers to set the largest size well above the answer they expect.
+  the first size from which every larger size also reaches the target. It does not check them all. A bound shows that
+  every size from some point on reaches the target, and the search checks the sizes below that point. A lower limit from
+  the caller can therefore hide the answer, but cannot change it. In the same example, a search up to 88 people finds no
+  size, although 88 reaches 80%, because 89 does not.
 - **Regression plans start from rows.** The caller supplies the planned rows, the mean expected in each and the standard
   deviation around it. The calculation then allows for unequal groups and for predictors that overlap. A search for a
   size repeats all the rows, so its answer is a number of copies of the plan. It does not accept f², which the trial
@@ -317,9 +318,10 @@ one sample, pairs and two independent samples. `PlannedProportionTest` can follo
 inputs.
 
 `PlannedProportionTest` takes both proportions, because its power depends on where they are and not only on the
-difference. It gives power and size for one assumed pair. It cannot give a probability of success at first, because that
-needs a one-sided test and the library's test of two proportions is two-sided. A normal planning distribution could also
-reach below 0 or above 1. Add the one-sided test before that.
+difference. It also asks whether the test pools the groups, as `CompareProportions` does, so that the plan and the
+analysis use the same test. It gives power, size, wrong sign and exaggeration for one assumed pair. It cannot give a
+probability of success at first, because that needs a one-sided test and the library's test of two proportions is
+two-sided. A normal planning distribution could also reach below 0 or above 1. Add the one-sided test before that.
 
 **Method.** The distribution of t under an effect is an average of normal tails over the uncertainty in the standard
 deviation. The trial computed that average with `Integrate.GaussKronrod` on a logarithmic scale and split the range
@@ -332,12 +334,13 @@ the library's own test rejects. It therefore plans for the test that the user wi
 
 **Tests.** Use the [reference values](#reference-values). Compare the regression term with the t test for the same
 groups. Compare each calculation with simulation of the library's own test, with `equalVariances: true` for two groups.
-Check that power equals the level when the effect is zero, except for proportions. Check a planning distribution with a
-tiny spread against power at its center. Check a large study with a wide one against an independent integral, because
-the power then climbs within a tiny part of the range, where an integral can miss it. Require an error for a two-sided
-test in `GetProbabilityOfSuccess`. Search for 0.41 against 0.62 with a largest size of 90 and then 500, and for the 96%
-target of the trial. The first and last must give different reasons for finding no size. Require `NaN` for exaggeration
-at an effect of zero.
+For proportions, run that test on every pair of counts in small groups instead, because this covers every decision.
+Compare each size that a search finds with a scan of every size. Check that power equals the level when the effect is
+zero, except for proportions. Check a planning distribution with a tiny spread against power at its center. Check a
+large study with a wide one against an independent integral, because the power then climbs within a tiny part of the
+range, where an integral can miss it. Require an error for a two-sided test in `GetProbabilityOfSuccess`. Search for
+0.41 against 0.62 with a largest size of 90 and then 500, and for the 96% target of the trial. The first and last must
+give different reasons for finding no size. Require `NaN` for exaggeration at an effect of zero.
 
 **Guide.** Explain how to choose an effect, with both views from the sources. Show power over several effects and
 several standard deviations, because both are guesses. Say that `GetPower` for two proportions with no difference gives
