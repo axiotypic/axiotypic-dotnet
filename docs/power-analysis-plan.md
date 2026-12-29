@@ -113,9 +113,10 @@ known noise. It checked regression with normal errors only.
   effect is at least that large. [Kunzmann and others (2021)][kunzmann] compare this definition with others that share
   its name, so the documentation must state the formula.
 - **A search can fail for two reasons.** No size may reach the target, as with 96% in the trial. The result then gives
-  the highest probability that any size could reach. Or a size exists, but it is above the largest one that the caller
-  allowed. For 0.41 and 0.62, a search up to 90 people finds no size with 80% power, and a search up to 500 finds 91.
-  The result says which reason applies.
+  the highest probability that any size could reach. Or no size up to the largest one that the caller allowed reaches
+  the target and holds it, but a larger one might. For 0.41 and 0.62, a search for 80% power up to 90 people finds none.
+  Sizes 86 to 88 reach it, but 89 and 90 fall below it again. A search up to 500 finds 91. The result says which reason
+  applies.
 - **The exact t test assumes equal variances.** `TTest.TwoSample` runs Welch's test unless the caller sets
   `equalVariances`. Welch's test gets its degrees of freedom from the data, so it has less power even when the variances
   are equal. With 5 people in each group and an effect of 0.2, its power is 5.2% and that of the test with equal
@@ -126,7 +127,8 @@ known noise. It checked regression with normal errors only.
   very close to zero. A result gives it only for a single nonzero effect.
 - **A size must hold.** Counts are whole numbers, so power for proportions can fall as a study grows. `FindSize` returns
   the first size from which every larger size that it checked also reaches the target. It also returns the largest size
-  checked.
+  checked, because the answer can depend on it. In the same example, a search up to 88 people gives 86 and cannot see
+  the fall at 89. The documentation should tell callers to set the largest size well above the answer they expect.
 - **Regression plans start from rows.** The caller supplies the planned rows, the mean expected in each and the standard
   deviation around it. The calculation then allows for unequal groups and for predictors that overlap. It does not
   accept f², which the trial shows is easy to misuse. The answer holds for the planned rows, and covariates that differ
@@ -359,6 +361,11 @@ because a flat analysis prior would give 80.1%, which is 3.5 points away. Mark i
 exact posterior to the same simulated data and compares the two decisions for each study. Also simulate a true effect of
 zero and report how often the rule claims a gain. In the closed form that is 1.9% for this rule with 63 people in each
 group.
+
+Test that the probability of success leaves out wrong claims. The two rates are too close to show it on their own, so
+count the claims of a gain in studies whose true effect is zero or less. With 63 people in each group, a planning
+distribution of Normal(0, 0.3) and 100,000 studies analyzed with the exact posterior, expect 156. Four standard errors
+allow 50. A goal that ignored the true effect would leave out none.
 
 **Then decide** whether models with groups are fast enough for this approach. Measure one before promising it in the
 guide.
