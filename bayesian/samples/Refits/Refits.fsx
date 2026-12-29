@@ -46,20 +46,8 @@ let run (page: ContentWriter) last =
     let loo = model.LogLikelihood(fit, "y").Loo()
     let report = loo.RefitFlagged(options 7150UL, rebuild, workers = 2)
     page.WriteHeading(1, page.Options.Format $"Response {last:F2}")
-    page.WriteLineFormat $"Warnings: {loo.WarningCount}. Unresolved: {report.Score.WarningCount}."
-    page.WriteTable(
-        report.Attempts,
-        ContentColumn("Row", fun attempt -> keys[attempt.Original.Unit]),
-        ContentColumn("Seed", fun attempt -> attempt.Options.Seed),
-        ContentColumn("Status", _.Status),
-        ContentColumn("Pareto k", (fun attempt -> attempt.Original.ParetoK), Format = "F3"),
-        ContentColumn("Original", (fun attempt -> attempt.Original.Elpd), Format = "F5"),
-        ContentColumn("Replacement", _.Elpd, Format = "F5")
-    )
+    page.Write report
     for attempt in report.Attempts do
-        match attempt.Failure with
-        | null -> ()
-        | failure -> page.WriteLine(failure.GetType().Name)
         match attempt.Check with
         | null -> ()
         | check -> page.Write check

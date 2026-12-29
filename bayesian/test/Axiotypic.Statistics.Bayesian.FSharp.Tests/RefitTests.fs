@@ -97,6 +97,8 @@ let ``Canceling an automatic refit keeps the nonconsecutive group keys and the o
     Assert.Equal(RefitStatus.NotStarted, result.Attempts[1].Status)
     Assert.Same(score, result.Score)
     Assert.False(result.IsComplete)
+    Assert.Contains("NotStarted", string result)
+    Assert.Contains("Total ELPD", string result)
 
 [<Fact>]
 let ``Selected rows retain their names and full mean after cancellation`` () =
@@ -124,6 +126,8 @@ let ``Selected rows retain their names and full mean after cancellation`` () =
             cancellationToken = stop.Token
         )
     Assert.Equal(full["mu"].Summary().Mean, report.Full.Mean)
+    Assert.Contains("Full mean of mu", string report)
+    Assert.Contains("Warning:", string report)
     Assert.Equal<string>([ "b"; "a" ], report.Rows |> Seq.map _.RowKey)
     Assert.Equal(RefitStatus.Canceled, report.Rows[0].Attempt.Status)
     Assert.Equal(RefitStatus.NotStarted, report.Rows[1].Attempt.Status)
