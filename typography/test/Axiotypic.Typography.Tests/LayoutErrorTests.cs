@@ -84,6 +84,56 @@ public class LayoutErrorTests
         AssertRejected(code, message, file);
     }
 
+    [Theory]
+    [InlineData("GDEF")]
+    [InlineData("GPOS")]
+    [InlineData("GSUB")]
+    public void SharedOffsetsCannotExpandALayoutTableWithoutLimit(string table)
+    {
+        // Each of 256 offsets leads to the same 4,096 entries. Reading them all would exceed a million records.
+        var file = Create(500, 500);
+        file.Tables[table] = table switch
+        {
+            // Mark sets share a coverage. Each offset occupies two words.
+            "GDEF" => TrueTypeFile.Words([
+                1, 2, 0, 0, 0, 0, 14, 1, 256, .. Enumerable.Repeat<int[]>([0, 1028], 256).SelectMany(pair => pair),
+                1, 4096, .. Enumerable.Range(0, 4096)]),
+            // Features share a list of lookup indices.
+            "GPOS" => TrueTypeFile.Words([
+                1, 0, 0, 10, 0, 256, .. Enumerable.Repeat<int[]>([0x6B65, 0x726E, 1538], 256).SelectMany(row => row),
+                0, 4096, .. Enumerable.Range(0, 4096)]),
+            // Single substitutions share a coverage that the reader visits to build the lookup digest.
+            _ => TrueTypeFile.Words([
+                1, 0, 0, 0, 10, 1, 4, 1, 0, 256, .. Enumerable.Repeat(518, 256),
+                1, 6, 0, 1, 4096, .. Enumerable.Range(0, 4096)]),
+        };
+
+        AssertRejected(TextDiagnosticCode.LimitExceeded, $"Table '{table}' has too many layout records.", file);
+    }
+
+    [Fact]
+    public void RepeatedFeaturesCannotExpandAPlanWithoutLimit()
+    {
+        var file = Create(500, 500);
+        file.Tables["GSUB"] = TableOf(
+            [new("latn", null, null, new int[257])], [new("liga", new int[4096])], Replace(1, 1));
+
+        AssertRejected(TextDiagnosticCode.LimitExceeded, "Table 'GSUB' has too many layout records.", file);
+    }
+
+    [Theory]
+    [InlineData(0x0100, "sets reserved position flags")]
+    [InlineData(0x00F0, "refers to data outside the table")]
+    public void APositionRecordMustFitEvenWhenItsFieldsAreIgnored(int format, string reason)
+    {
+        // The coverage starts immediately after the header. The six remaining bytes cannot hold four device offsets.
+        var file = Create(500, 500);
+        file.Tables["GPOS"] = TableOf(
+            [new("latn", null, null, 0)], [new("kern", 0)], new Lookup(1, 1, 6, format, 1, 1, 1));
+
+        AssertRejected(TextDiagnosticCode.UnsupportedFont, $"The font is damaged. Lookup 0 in table 'GPOS' {reason}.", file);
+    }
+
     [Fact]
     public void AFeatureThatSelectsAMissingLookupIsDamaged()
     {

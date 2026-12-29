@@ -13,9 +13,7 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// OpenType Coverage table: the set of glyphs a lookup subtable applies to, with
 /// each covered glyph's ordinal index into the subtable's parallel data arrays.
 /// Format 1 is an explicit sorted glyph list; format 2 is sorted ranges carrying a
-/// running start index. Ranges are kept as ranges (not flattened to a glyph array
-/// like the core's kerning-only GPOS slice does) — CJK fonts cover tens of
-/// thousands of glyphs and shaping holds many coverages alive at once.
+/// running start index. Keeping ranges compact matters for fonts covering thousands of glyphs.
 /// </summary>
 internal sealed class Coverage
 {
@@ -83,13 +81,7 @@ internal sealed class Coverage
 
     public bool Contains(uint glyphId) => GetCoverageIndex(glyphId) >= 0;
 
-    // ---- Span-direct probes (zero-alloc hot path) -------------------------------------
-    // The GSUB/GPOS appliers probe a fresh coverage table on every application attempt — and
-    // most attempts miss. Materializing a Coverage (object + a copied glyph/range array) per
-    // probe was the engine's dominant steady-state allocation; these binary-search the raw
-    // big-endian bytes in place instead, so a failed probe costs one O(log n) walk and no GC.
-    // Parse + the instance methods above are retained for GDEF's mark-glyph sets, which are
-    // parsed once per font and queried per glyph (materialize-once beats re-reading bytes there).
+    // GSUB and GPOS search the original bytes in place. GDEF mark sets are parsed once per font.
 
     /// <summary>Coverage index for <paramref name="glyphId"/> in the coverage table at
     /// <paramref name="offset"/> within <paramref name="table"/>, or −1 when not covered or there
@@ -158,7 +150,7 @@ internal sealed class Coverage
     /// digest — when the table is malformed or an unrecognized format, so a caller building a
     /// lookup digest can conservatively saturate it (never skip that lookup). Zero-allocation.
     /// </summary>
-    public static bool AddToDigest(ReadOnlySpan<byte> table, int offset, ref SetDigest digest)
+    public static bool AddToDigest(ReadOnlySpan<byte> table, int offset, ref SetDigest digest, LayoutBudget budget)
     {
         if (offset <= 0 || offset + 4 > table.Length)
         {
@@ -175,6 +167,7 @@ internal sealed class Coverage
                 return false;
             }
 
+            budget.Spend(count);
             for (var i = 0; i < count; i++)
             {
                 digest.Add(ReadU16(table, arr + i * 2));
@@ -191,6 +184,7 @@ internal sealed class Coverage
                 return false;
             }
 
+            budget.Spend(rangeCount);
             for (var i = 0; i < rangeCount; i++)
             {
                 var rec = arr + i * 6;                 // range: start(2), end(2), startCoverageIndex(2)
@@ -214,7 +208,7 @@ internal sealed class Coverage
     /// (offset relative to the containing subtable, per spec). A zero offset yields
     /// <see cref="Empty"/>.
     /// </summary>
-    public static Coverage Parse(ReadOnlySpan<byte> table, int offset)
+    public static Coverage Parse(ReadOnlySpan<byte> table, int offset, LayoutBudget budget)
     {
         if (offset == 0)
         {
@@ -226,19 +220,12 @@ internal sealed class Coverage
 
         if (format == 1)
         {
-            var count = r.ReadUInt16();
-            var glyphs = new ushort[count];
-            for (var i = 0; i < count; i++)
-            {
-                glyphs[i] = r.ReadUInt16();
-            }
-
-            return new Coverage(glyphs);
+            return new Coverage(budget.ReadIndices(ref r));
         }
 
         if (format == 2)
         {
-            var rangeCount = r.ReadUInt16();
+            var rangeCount = budget.ReadCount(ref r, 6);
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
             {

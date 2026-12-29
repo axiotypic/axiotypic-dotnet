@@ -11,17 +11,9 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// GPOS positioning appliers. H1 built type 1 (single) and 2 (pair); H2 added the
-/// mark-attachment types — 4 (mark-to-base), 5 (mark-to-ligature), 6 (mark-to-mark) — plus
-/// <see cref="Finish"/>, the post-lookup pass that turns anchor-relative offsets into
-/// on-line positions. H3 adds 3 (cursive) and 7/8 (context / chained context, via
-/// <see cref="SequenceContext"/>).
-///
-/// <para>Attachment types (mark, cursive) record a raw offset and an attachment link
-/// (<see cref="ShapeBuffer.AttachMark"/> / <see cref="ShapeBuffer.AttachCursive"/>);
-/// <see cref="Finish"/> then zeroes mark advances and propagates offsets along the chain,
-/// mirroring HarfBuzz's order: apply GPOS → zero mark widths → propagate attachment
-/// offsets.</para>
+/// Apply GPOS subtables in logical order. Mark and cursive lookups record relative offsets
+/// and attachment links. <see cref="Finish"/> zeroes mark advances and resolves these links
+/// after the last lookup has run.
 ///
 /// <para>A result of false means that the subtable does not match here. A subtable that cannot be
 /// read, or that needs an operation we lack, throws a <see cref="LayoutException"/>.</para>
@@ -251,8 +243,7 @@ internal static class GposApplier
     /// anchor with the next glyph's entry anchor: the main-stream (advance) adjustment is
     /// applied in place (by buffer direction), and the cross-stream (y) attachment chains
     /// through <see cref="ShapeBuffer.AttachCursive"/> — which glyph moves is set by the
-    /// lookup's RIGHT_TO_LEFT flag. Mainly a connecting-script (Arabic) feature; no DejaVu
-    /// fixture exercises it, so it's unit-tested here and validated end-to-end at H4.
+    /// lookup's RIGHT_TO_LEFT flag.
     /// </summary>
     private static bool ApplyCursive(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
@@ -313,17 +304,15 @@ internal static class GposApplier
         // deltas, so setting an absolute advance A means delta = A − hmtx advance.
         if (buffer.Direction == ShapeDirection.LeftToRight)
         {
-            adv[i] = exitX + xo[i] - hmtx.GetAdvanceWidth(buffer.GlyphsMutable[i]);
-            var d = entryX + xo[next];
-            adv[next] -= d;
-            xo[next] -= d;
+            adv[i] = ShapeBuffer.Position((long)exitX + xo[i] - hmtx.GetAdvanceWidth(buffer.GlyphsMutable[i]));
+            adv[next] = ShapeBuffer.Position((long)adv[next] - entryX - xo[next]);
+            xo[next] = -entryX;
         }
         else
         {
-            var d = exitX + xo[i];
-            adv[i] -= d;
-            xo[i] -= d;
-            adv[next] = entryX + xo[next] - hmtx.GetAdvanceWidth(buffer.GlyphsMutable[next]);
+            adv[i] = ShapeBuffer.Position((long)adv[i] - exitX - xo[i]);
+            xo[i] = -exitX;
+            adv[next] = ShapeBuffer.Position((long)entryX + xo[next] - hmtx.GetAdvanceWidth(buffer.GlyphsMutable[next]));
         }
 
         // Cross-stream (y) attachment: the RIGHT_TO_LEFT flag decides which glyph moves
@@ -393,10 +382,8 @@ internal static class GposApplier
     }
 
     /// <summary>
-    /// Type 5 — attach the current mark to a preceding ligature. Which ligature component
-    /// the mark belongs to needs per-glyph ligature-component tracking (arrives with the
-    /// H4 shapers); until then we attach to the last component, HarfBuzz's fallback when a
-    /// mark carries no component index.
+    /// Type 5 attaches the mark to the last component of the preceding ligature.
+    /// The buffer does not track which component originally carried the mark.
     /// </summary>
     private static bool ApplyMarkToLigature(ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
@@ -562,7 +549,7 @@ internal static class GposApplier
             return false;
         }
 
-        var comp = componentCount - 1; // last component (no lig-comp tracking until H4)
+        var comp = componentCount - 1;
 
         var anchorOffset = ReadU16(ligAttach, AnchorPosition(comp, markClass, markClassCount));
         return Anchor.TryGet(ligAttach, anchorOffset, out x, out y);
@@ -614,7 +601,7 @@ internal static class GposApplier
         if (buffer.HasAttachments)
         {
             // pens[k] is the sum of the advances before glyph k, so the advances between two glyphs are one subtraction.
-            var pens = new int[glyphs.Length + 1];
+            var pens = new long[glyphs.Length + 1];
             if (hmtx is not null)
             {
                 for (var k = 0; k < glyphs.Length; k++)
@@ -633,7 +620,7 @@ internal static class GposApplier
     }
 
     // A loop and not recursion: a chain can be as long as the run, and a stack overflow ends the process.
-    private static void ResolveChain(int i, ReadOnlySpan<int> pens, Span<int> path, Span<int> xOffsets, Span<int> yOffsets,
+    private static void ResolveChain(int i, ReadOnlySpan<long> pens, Span<int> path, Span<int> xOffsets, Span<int> yOffsets,
         Span<int> chains, ReadOnlySpan<byte> attachTypes, bool backward)
     {
         // Follow the links from this glyph to its last ancestor. Each glyph in the path is followed by its parent.
@@ -659,25 +646,23 @@ internal static class GposApplier
         }
     }
 
-    private static void FollowParent(int i, int j, ReadOnlySpan<int> pens, Span<int> xOffsets, Span<int> yOffsets,
+    private static void FollowParent(int i, int j, ReadOnlySpan<long> pens, Span<int> xOffsets, Span<int> yOffsets,
         ReadOnlySpan<byte> attachTypes, bool backward)
     {
+        // Resolve the parent's height here so the final position is independent of mark lookup order.
+        yOffsets[i] = ShapeBuffer.Position((long)yOffsets[i] + yOffsets[j]);
         if ((AttachType)attachTypes[i] == AttachType.Cursive)
         {
             // Cursive: inherit only the parent's cross-stream (y) offset — the main-stream
             // advance was already adjusted in place. The parent may sit either side of the child.
-            yOffsets[i] += yOffsets[j];
             return;
         }
 
         // Mark: fold in the parent's offset, then account for the advances spanning parent and
         // mark. The parent precedes the mark in logical order either way; what changes is which
         // side of the pen the parent sits on (horizontal layout → y-advance 0 throughout).
-        // HarfBuzz 15 adds the parent's height earlier, when a lookup attaches the mark. If the font stacks marks before it
-        // places the lowest one, HarfBuzz leaves the upper mark too low. Adding it here does not depend on that order.
-        xOffsets[i] += xOffsets[j];
-        yOffsets[i] += yOffsets[j];
-        xOffsets[i] += backward ? pens[i + 1] - pens[j + 1] : pens[j] - pens[i];
+        var advance = backward ? pens[i + 1] - pens[j + 1] : pens[j] - pens[i];
+        xOffsets[i] = ShapeBuffer.Position(advance + xOffsets[i] + xOffsets[j]);
     }
 
     private static void RequireFormat1(ReadOnlySpan<byte> subtable)

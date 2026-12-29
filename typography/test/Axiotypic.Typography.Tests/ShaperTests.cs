@@ -200,6 +200,21 @@ public class ShaperTests
     }
 
     [Fact]
+    public void AChainThatExceedsThePositionRangeIsRejected()
+    {
+        // Each joined letter rises by 65,535 units. The 32,769th step no longer fits in a signed 32-bit offset.
+        var positions = MadeUpFont.LayoutTableOf((3, [
+            1, 10, 1, 16, 22, 1, 1, 1,
+            1, 0, 0x8000,
+            1, 0, 0x7FFF,
+        ]));
+        var font = new MadeUpFont(new Dictionary<uint, ushort> { ['a'] = 1 }, [500], positions: positions);
+        var plan = new ShapePlan(s_latin, [], [new PlannedLookup(0, 1)], []);
+
+        AssertTooMuchWork(() => Shape(font, plan, new string('a', 32_770), ShapeDirection.LeftToRight));
+    }
+
+    [Fact]
     public void EveryMarkOnALetterAttachesToThatLetter()
     {
         // Position type 4 puts mark 2, whose anchor is (10, 10), on letter 1, whose anchor is (100, 200).

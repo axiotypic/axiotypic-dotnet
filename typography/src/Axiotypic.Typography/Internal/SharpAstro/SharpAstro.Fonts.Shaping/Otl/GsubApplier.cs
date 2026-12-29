@@ -11,13 +11,9 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// GSUB substitution appliers. H1 built type 1 (single) and 4 (ligature); H2 added 2
-/// (multiple) and 3 (alternate); H3 adds 5/6 (context / chained context, via
-/// <see cref="SequenceContext"/>) and 8 (reverse chaining, applied back-to-front by the
-/// runner). Each tries to apply one subtable at buffer position <c>i</c>; on success it
-/// mutates the buffer and advances <c>i</c> past the output, returning true. Substituted
-/// glyphs re-derive their GDEF class from the font so downstream mark processing sees the
-/// right classes (e.g. a <c>ccmp</c> that maps a codepoint to a mark glyph).
+/// Apply one GSUB subtable at a time. Forward lookups advance past their output.
+/// <see cref="LookupRunner"/> walks backward for reverse chaining. After a substitution,
+/// update the GDEF class so later lookups use the class of the new glyph.
 ///
 /// <para>A result of false means that the subtable does not match here. A subtable that cannot be
 /// read, or that needs an operation we lack, throws a <see cref="LayoutException"/>.</para>
@@ -295,6 +291,7 @@ internal static class GsubApplier
 
         for (var l = 0; l < ligatureCount; l++)
         {
+            buffer.Spend(1);
             var ligatureOffset = ReadU16(setBase, 2 + l * 2);
             if (ligatureOffset == 0)
             {

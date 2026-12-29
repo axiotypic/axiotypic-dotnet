@@ -11,17 +11,9 @@ namespace Axiotypic.Typography.Internal.SharpAstro;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// The shaping entry point: dispatches a run to the shaper for its script and returns the
-/// shaped <see cref="ShapeBuffer"/> (glyph ids, clusters, and position deltas in font units).
-///
-/// <para><b>H4 status:</b> the full non-variable lookup set is applied — GSUB 1 (single), 2
-/// (multiple), 3 (alternate), 4 (ligature), 5/6 (context/chained context), 8 (reverse chaining)
-/// and GPOS 1 (single), 2 (pair), 3 (cursive), 4/5/6 (mark attachment), 7/8 (context/chained
-/// context). Two shapers select by script: <see cref="ArabicShaper"/> for <c>arab</c> (cursive
-/// joining → positional forms) and <see cref="DefaultShaper"/> for everything else (Latin, Greek,
-/// Cyrillic, CJK, and RTL Hebrew). RTL runs are bracket-mirrored and reversed into visual
-/// order. There is no normalization pass: marks are reordered by canonical combining class, but
-/// nothing is composed/decomposed. <see cref="MappedRun"/> does that before shaping.</para>
+/// Shapes one run in place. <see cref="MappedRun"/> handles normalization before shaping.
+/// Internal comparisons exercise Arabic joining and right-to-left runs. Public layout accepts
+/// only the scripts and direction documented by <see cref="TextLayout"/>.
 /// </summary>
 internal static class Shaper
 {

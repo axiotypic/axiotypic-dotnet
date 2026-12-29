@@ -30,23 +30,9 @@ internal enum AttachType : byte
 }
 
 /// <summary>
-/// The mutable glyph run a shaper works on: parallel arrays of glyph data, reusable
-/// across calls (geometric growth, no steady-state allocation). Fill it with
-/// <see cref="AddText"/>, hand it to <see cref="Shaper.Shape"/>, then read the results.
-///
-/// <para><b>Slots hold codepoints before shaping, glyph ids after</b> — shaping maps
-/// codepoints through cmap in place (HarfBuzz's model). <see cref="Clusters"/> are
-/// UTF-16 code-unit offsets into the source text (plus the <c>clusterOffset</c> passed
-/// to <see cref="AddText"/>) — the same convention DIR.Lib's <c>ShapedGlyph.Cluster</c>
-/// uses; a ligature merges clusters to the minimum (cluster level 0).</para>
-///
-/// <para><b>Positions are deltas in font units.</b> <see cref="XAdvanceDeltas"/> is the
-/// GPOS/kern adjustment <em>relative to the glyph's hmtx advance</em> — deliberately not
-/// the absolute advance, so renderer-side glyph caches stay authoritative for base
-/// advances (the A2 renderer contract). <see cref="XOffsets"/>/<see cref="YOffsets"/>
-/// are placement shifts (Y up, font units).</para>
-///
-/// <para>Not thread-safe; use one buffer per shaping thread.</para>
+/// A reusable run for one shaping thread. <see cref="Shaper.Shape"/> replaces code points with glyph IDs
+/// and records positioning adjustments in font units. <see cref="XAdvanceDeltas"/> are relative to hmtx
+/// advances. <see cref="Clusters"/> hold UTF-16 offsets in the original text.
 /// </summary>
 internal sealed class ShapeBuffer
 {
@@ -106,7 +92,7 @@ internal sealed class ShapeBuffer
     internal bool HasAttachments => _hasAttachments;
 
     /// <summary>Run direction. Set before shaping; RTL runs are reversed into visual
-    /// order by <see cref="Shaper.Shape"/> (mirroring arrives with the H4 shapers).</summary>
+    /// order by <see cref="Shaper.Shape"/>.</summary>
     public ShapeDirection Direction { get; set; } = ShapeDirection.LeftToRight;
 
     /// <summary>Glyph ids after shaping (Unicode codepoints before — see class remarks).</summary>
@@ -216,11 +202,8 @@ internal sealed class ShapeBuffer
         => (int)Math.Clamp((long)length * perCharacter, MinLimit, int.MaxValue);
 
     /// <summary>
-    /// Append one run of text as unshaped codepoints. Ill-formed UTF-16 yields U+FFFD
-    /// (the <see cref="MemoryExtensions.EnumerateRunes(ReadOnlySpan{char})"/> convention —
-    /// the same the pre-seam renderers used). <paramref name="clusterOffset"/> biases the
-    /// recorded cluster values: pass the run's start offset within the full line so
-    /// clusters index the line, not the run.
+    /// Append code points for raw shaping. Ill-formed UTF-16 yields U+FFFD.
+    /// Pass the run's start in the line as <paramref name="clusterOffset"/> to give clusters line offsets.
     /// </summary>
     public void AddText(ReadOnlySpan<char> text, int clusterOffset = 0)
     {
@@ -245,7 +228,7 @@ internal sealed class ShapeBuffer
         }
 
         _clusters[_length] = cluster;
-        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks (H4)
+        _masks[_length] = ushort.MaxValue; // all features apply until a shaper assigns per-glyph masks
         _classes[_length] = 0;
         _inputs[_length] = input;
         _advDeltas[_length] = 0;
@@ -270,10 +253,15 @@ internal sealed class ShapeBuffer
     /// <summary>Add positioning deltas (font units) to the glyph at <paramref name="index"/> (GPOS).</summary>
     internal void AddPosition(int index, int xAdvance, int xOffset, int yOffset)
     {
-        _advDeltas[index] += xAdvance;
-        _xOffsets[index] += xOffset;
-        _yOffsets[index] += yOffset;
+        _advDeltas[index] = Position((long)_advDeltas[index] + xAdvance);
+        _xOffsets[index] = Position((long)_xOffsets[index] + xOffset);
+        _yOffsets[index] = Position((long)_yOffsets[index] + yOffset);
     }
+
+    // A value record contains 16-bit fields. Repeated lookups or long attachment chains can exceed 32 bits.
+    internal static int Position(long value)
+        => value is >= int.MinValue and <= int.MaxValue ? (int)value
+            : throw FontError.TooLarge("The font places a glyph outside the supported range.");
 
     /// <summary>
     /// Record a GPOS mark attachment (types 4/5/6): the mark at <paramref name="markIndex"/>
@@ -413,8 +401,8 @@ internal sealed class ShapeBuffer
     /// non-contiguous); <paramref name="componentIndices"/>[0] receives the ligature glyph and
     /// the remaining component slots are removed. Glyphs <em>between</em> components that were
     /// skipped (marks) are preserved, shifting left to close the gaps. Clusters across the whole
-    /// span [first..last] merge to their minimum — the HarfBuzz cluster-level-0 rule A4's caret
-    /// mapping expects. The rest of the last cluster, such as a mark on the last component, merges too.
+    /// span [first..last] merge to their minimum. The rest of the last cluster, such as a mark on
+    /// the last component, merges too.
     /// Without a class from the font, a glyph joined only with marks keeps its class, so that joined marks stay a mark.
     /// </summary>
     internal void Ligate(ReadOnlySpan<int> componentIndices, uint ligatureGlyph, GlyphClass? glyphClass)

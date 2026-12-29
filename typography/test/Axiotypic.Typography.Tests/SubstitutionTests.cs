@@ -40,6 +40,21 @@ public class SubstitutionTests
         Assert.Equal([1, 25, 2, 3], Glyphs("ABC", RunAt([1, 2, 3], (0, 1), (1, 2)), add, Replace(24, 25)));
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void SkippedRulesStillCountTowardTheWorkLimit(int type)
+    {
+        // Each nested lookup scans 4,096 absent ligatures or contextual rules without comparing a glyph.
+        var rules = new Lookup(type, [1, 8, 1, 14, 1, 1, 1, 4096, .. new int[4096]]);
+        var repeat = RunAt([1], [.. Enumerable.Repeat((0, 1), 257)]);
+
+        var exception = Assert.Throws<TypographyException>(() => Glyphs("A", repeat, rules));
+
+        Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(exception.Diagnostics).Code);
+    }
+
     [Fact]
     public void ASequenceThatGrowsPastTheLimitIsUnsupported()
     {

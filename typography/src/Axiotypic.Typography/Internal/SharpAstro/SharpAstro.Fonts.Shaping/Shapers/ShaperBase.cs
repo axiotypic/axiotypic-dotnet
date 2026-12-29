@@ -46,11 +46,7 @@ internal abstract class ShaperBase
             MirrorCodepoints(buffer);
         }
 
-        // Canonical mark ordering + grapheme-cluster merging run on codepoints, before cmap.
-        // Reordering is the only "normalization" the engine does; merging gives each combining
-        // mark its base's cluster (HarfBuzz cluster level 0 — the model DIR.Lib's caret assumes).
-        // Both are no-ops below U+0300 (no combining marks exist there), so a run that never leaves
-        // Basic Latin..Latin Extended-B skips them entirely — the common UI-text case.
+        // Merge marks into the base cluster before glyph mapping. No combining mark is below U+0300.
         if (buffer.MaxCodepoint >= 0x300)
         {
             CanonicalReorderMarks(buffer);

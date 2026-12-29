@@ -27,8 +27,7 @@ internal enum GlyphClass : byte
 /// OpenType GDEF table — the slices lookup processing needs: GlyphClassDef
 /// (base/ligature/mark/component), MarkAttachClassDef (for the
 /// MarkAttachmentType lookupFlag filter), and MarkGlyphSets (for the
-/// UseMarkFilteringSet flag). AttachList and LigCaretList (caret positions for
-/// A4-era text editing) are not parsed here.
+/// UseMarkFilteringSet flag). Layout needs neither AttachList nor LigCaretList.
 ///
 /// <para>Spec: https://learn.microsoft.com/typography/opentype/spec/gdef</para>
 /// </summary>
@@ -76,7 +75,7 @@ internal sealed class GdefTable
             : throw LayoutException.Damaged($"selects set {setIndex} of {_markGlyphSets.Length} sets of marks");
 
     /// <summary>Parse GDEF.</summary>
-    /// <exception cref="TypographyException">The table is damaged or of an unsupported version.</exception>
+    /// <exception cref="TypographyException">The table is damaged, too large or of an unsupported version.</exception>
     public static GdefTable Parse(ReadOnlySpan<byte> data)
     {
         try
@@ -100,8 +99,7 @@ internal sealed class GdefTable
         }
 
         var glyphClassDefOffset = r.ReadUInt16();
-        r.Skip(2); // attachListOffset — not used
-        r.Skip(2); // ligCaretListOffset — not used (A4-era)
+        r.Skip(4); // attachListOffset and ligCaretListOffset
         var markAttachClassDefOffset = r.ReadUInt16();
 
         // Version 1.2 adds markGlyphSetsDefOffset; 1.3 adds itemVarStoreOffset (unused here).
@@ -111,8 +109,9 @@ internal sealed class GdefTable
             markGlyphSetsDefOffset = r.ReadUInt16();
         }
 
-        var glyphClasses = ClassDef.Parse(data, glyphClassDefOffset);
-        var markAttachClasses = ClassDef.Parse(data, markAttachClassDefOffset);
+        var budget = new LayoutBudget("GDEF");
+        var glyphClasses = ClassDef.Parse(data, glyphClassDefOffset, budget);
+        var markAttachClasses = ClassDef.Parse(data, markAttachClassDefOffset, budget);
 
         var markSets = Array.Empty<Coverage>();
         if (markGlyphSetsDefOffset > 0)
@@ -125,11 +124,11 @@ internal sealed class GdefTable
                 throw LayoutException.Unsupported($"has sets of marks in format {format}");
             }
 
-            markSets = new Coverage[ms.ReadUInt16()];
+            markSets = new Coverage[budget.ReadCount(ref ms, 4)];
             for (var i = 0; i < markSets.Length; i++)
             {
                 // MarkGlyphSets uses 32-bit offsets (unlike most OTL offsets).
-                markSets[i] = Coverage.Parse(setsBase, (int)Math.Min(ms.ReadUInt32(), int.MaxValue));
+                markSets[i] = Coverage.Parse(setsBase, (int)Math.Min(ms.ReadUInt32(), int.MaxValue), budget);
             }
         }
 

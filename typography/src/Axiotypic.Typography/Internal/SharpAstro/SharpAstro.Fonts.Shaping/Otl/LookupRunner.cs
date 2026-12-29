@@ -14,13 +14,12 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// <summary>
 /// Drives lookup application for one layout table (GSUB or GPOS): the spec's outer walk
 /// over the run in lookup-index order, plus the nested-lookup recursion that contextual
-/// lookups (GSUB 5/6, GPOS 7/8) use to invoke other lookups at matched positions. One
-/// runner per table per shaping pass; it holds no per-run mutable state, so it's cheap to
-/// construct.
+/// lookups (GSUB 5/6, GPOS 7/8) use to invoke other lookups at matched positions.
+/// A face shares one stateless runner per table across runs.
 /// </summary>
 internal sealed class LookupRunner
 {
-    // HarfBuzz stops at 6 levels too, but it goes on without an error and leaves the wrong glyphs.
+    // Bound recursion even for a lookup that references itself.
     private const int MaxNestingDepth = 6;
 
     // GSUB type 8 is Reverse Chaining Contextual Single Substitution — applied back-to-front.
@@ -128,6 +127,7 @@ internal sealed class LookupRunner
 
             foreach (var subtable in lookup.Subtables)
             {
+                buffer.Spend(1);
                 if (GsubApplier.ApplyReverseChain(this, lookup, subtable.Span, buffer, i))
                 {
                     break;
@@ -145,6 +145,7 @@ internal sealed class LookupRunner
         {
             foreach (var subtable in lookup.Subtables)
             {
+                buffer.Spend(1);
                 if (_isSubstitution
                     ? GsubApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth)
                     : GposApplier.Apply(this, lookup, subtable.Span, buffer, ref i, depth))
