@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Content Include="Fixtures/expected.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/**/*.sav" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/SpssSurvey/*.sav" Link="Fixtures/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Spss/Axiotypic.DataFrames.Spss.csproj" />
+  </ItemGroup>
+</Project>

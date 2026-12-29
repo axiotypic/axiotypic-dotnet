@@ -1,0 +1,1763 @@
+{
+ "source": "pyreadstat 1.3.9",
+ "files": {
+  "survey.sav": {
+   "label": "Clinic survey",
+   "rows": 7,
+   "columns": [
+    {
+     "name": "respondent",
+     "label": "Respondent number",
+     "level": "nominal",
+     "format": "A3",
+     "values": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "kept": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "clinic",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "A",
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "B"
+     ],
+     "kept": [
+      "A",
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "B"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "satisfaction",
+     "label": "How satisfied were you with your visit?",
+     "level": "ordinal",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      5.0,
+      null,
+      null,
+      4.0,
+      3.0,
+      null
+     ],
+     "kept": [
+      1.0,
+      5.0,
+      98.0,
+      99.0,
+      4.0,
+      3.0,
+      null
+     ],
+     "labels": [
+      [
+       1.0,
+       "Very poor"
+      ],
+      [
+       2.0,
+       "Poor"
+      ],
+      [
+       3.0,
+       "Fair"
+      ],
+      [
+       4.0,
+       "Good"
+      ],
+      [
+       5.0,
+       "Very good"
+      ],
+      [
+       98.0,
+       "Don't know"
+      ],
+      [
+       99.0,
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       98.0,
+       98.0
+      ],
+      [
+       99.0,
+       99.0
+      ]
+     ]
+    },
+    {
+     "name": "wait",
+     "label": "How many minutes did you wait?",
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      12.0,
+      30.5,
+      null,
+      null,
+      null,
+      45.0,
+      null
+     ],
+     "kept": [
+      12.0,
+      30.5,
+      950.0,
+      999.0,
+      900.0,
+      45.0,
+      null
+     ],
+     "labels": [
+      [
+       950.0,
+       "Left before being seen"
+      ],
+      [
+       999.0,
+       "Not recorded"
+      ]
+     ],
+     "missing": [
+      [
+       900.0,
+       999.0
+      ]
+     ]
+    },
+    {
+     "name": "visit",
+     "label": null,
+     "level": "scale",
+     "format": "DATE11",
+     "values": [
+      "2024-02-29",
+      "2024-03-01",
+      null,
+      "2024-03-04",
+      "2024-03-05",
+      "2024-03-06",
+      "2024-03-07"
+     ],
+     "kept": [
+      "2024-02-29",
+      "2024-03-01",
+      null,
+      "2024-03-04",
+      "2024-03-05",
+      "2024-03-06",
+      "2024-03-07"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "größe",
+     "label": "Height in cm",
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      171.0,
+      160.5,
+      182.0,
+      null,
+      158.0,
+      165.0,
+      177.0
+     ],
+     "kept": [
+      171.0,
+      160.5,
+      182.0,
+      null,
+      158.0,
+      165.0,
+      177.0
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "survey-uncompressed.sav": {
+   "label": "Clinic survey",
+   "rows": 7,
+   "columns": [
+    {
+     "name": "respondent",
+     "label": "Respondent number",
+     "level": "nominal",
+     "format": "A3",
+     "values": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "kept": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "clinic",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "A",
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "B"
+     ],
+     "kept": [
+      "A",
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "B"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "satisfaction",
+     "label": "How satisfied were you with your visit?",
+     "level": "ordinal",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      5.0,
+      null,
+      null,
+      4.0,
+      3.0,
+      null
+     ],
+     "kept": [
+      1.0,
+      5.0,
+      98.0,
+      99.0,
+      4.0,
+      3.0,
+      null
+     ],
+     "labels": [
+      [
+       1.0,
+       "Very poor"
+      ],
+      [
+       2.0,
+       "Poor"
+      ],
+      [
+       3.0,
+       "Fair"
+      ],
+      [
+       4.0,
+       "Good"
+      ],
+      [
+       5.0,
+       "Very good"
+      ],
+      [
+       98.0,
+       "Don't know"
+      ],
+      [
+       99.0,
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       98.0,
+       98.0
+      ],
+      [
+       99.0,
+       99.0
+      ]
+     ]
+    },
+    {
+     "name": "wait",
+     "label": "How many minutes did you wait?",
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      12.0,
+      30.5,
+      null,
+      null,
+      null,
+      45.0,
+      null
+     ],
+     "kept": [
+      12.0,
+      30.5,
+      950.0,
+      999.0,
+      900.0,
+      45.0,
+      null
+     ],
+     "labels": [
+      [
+       950.0,
+       "Left before being seen"
+      ],
+      [
+       999.0,
+       "Not recorded"
+      ]
+     ],
+     "missing": [
+      [
+       900.0,
+       999.0
+      ]
+     ]
+    },
+    {
+     "name": "visit",
+     "label": null,
+     "level": "scale",
+     "format": "DATE11",
+     "values": [
+      "2024-02-29",
+      "2024-03-01",
+      null,
+      "2024-03-04",
+      "2024-03-05",
+      "2024-03-06",
+      "2024-03-07"
+     ],
+     "kept": [
+      "2024-02-29",
+      "2024-03-01",
+      null,
+      "2024-03-04",
+      "2024-03-05",
+      "2024-03-06",
+      "2024-03-07"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "größe",
+     "label": "Height in cm",
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      171.0,
+      160.5,
+      182.0,
+      null,
+      158.0,
+      165.0,
+      177.0
+     ],
+     "kept": [
+      171.0,
+      160.5,
+      182.0,
+      null,
+      158.0,
+      165.0,
+      177.0
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "wide.sav": {
+   "label": null,
+   "rows": 9,
+   "columns": [
+    {
+     "name": "q0",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      0.0,
+      1.0,
+      2.0,
+      0.42857142857142855,
+      4.0,
+      5.0,
+      0.8571428571428571,
+      7.0,
+      8.0
+     ],
+     "kept": [
+      0.0,
+      1.0,
+      2.0,
+      0.42857142857142855,
+      4.0,
+      5.0,
+      0.8571428571428571,
+      7.0,
+      8.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q1",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      2.0,
+      1.2857142857142856,
+      4.0,
+      5.0,
+      1.7142857142857144,
+      7.0,
+      8.0,
+      2.142857142857143
+     ],
+     "kept": [
+      1.0,
+      2.0,
+      1.2857142857142856,
+      4.0,
+      5.0,
+      1.7142857142857144,
+      7.0,
+      8.0,
+      2.142857142857143
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q2",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      2.0,
+      2.142857142857143,
+      4.0,
+      5.0,
+      2.571428571428571,
+      7.0,
+      8.0,
+      3.0,
+      10.0
+     ],
+     "kept": [
+      2.0,
+      2.142857142857143,
+      4.0,
+      5.0,
+      2.571428571428571,
+      7.0,
+      8.0,
+      3.0,
+      10.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q3",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      3.0,
+      4.0,
+      5.0,
+      3.4285714285714284,
+      7.0,
+      8.0,
+      3.857142857142857,
+      10.0,
+      11.0
+     ],
+     "kept": [
+      3.0,
+      4.0,
+      5.0,
+      3.4285714285714284,
+      7.0,
+      8.0,
+      3.857142857142857,
+      10.0,
+      11.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q4",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      4.0,
+      5.0,
+      4.285714285714286,
+      7.0,
+      8.0,
+      4.714285714285714,
+      10.0,
+      11.0,
+      5.142857142857142
+     ],
+     "kept": [
+      4.0,
+      5.0,
+      4.285714285714286,
+      7.0,
+      8.0,
+      4.714285714285714,
+      10.0,
+      11.0,
+      5.142857142857142
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q5",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      5.0,
+      5.142857142857143,
+      7.0,
+      8.0,
+      5.571428571428571,
+      10.0,
+      11.0,
+      6.0,
+      13.0
+     ],
+     "kept": [
+      5.0,
+      5.142857142857143,
+      7.0,
+      8.0,
+      5.571428571428571,
+      10.0,
+      11.0,
+      6.0,
+      13.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q6",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      6.0,
+      7.0,
+      8.0,
+      6.428571428571429,
+      10.0,
+      11.0,
+      6.857142857142857,
+      13.0,
+      14.0
+     ],
+     "kept": [
+      6.0,
+      7.0,
+      8.0,
+      6.428571428571429,
+      10.0,
+      11.0,
+      6.857142857142857,
+      13.0,
+      14.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "q7",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      7.0,
+      8.0,
+      7.285714285714286,
+      10.0,
+      11.0,
+      7.714285714285714,
+      13.0,
+      14.0,
+      8.142857142857142
+     ],
+     "kept": [
+      7.0,
+      8.0,
+      7.285714285714286,
+      10.0,
+      11.0,
+      7.714285714285714,
+      13.0,
+      14.0,
+      8.142857142857142
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "texts.sav": {
+   "label": "xééééééééééééééééééééééééééééééé",
+   "rows": 4,
+   "columns": [
+    {
+     "name": "short",
+     "label": null,
+     "level": "ordinal",
+     "format": "A2",
+     "values": [
+      "a",
+      " b",
+      "",
+      "ß"
+     ],
+     "kept": [
+      "a",
+      " b",
+      "",
+      "ß"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "nine",
+     "label": "xééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+     "level": "unknown",
+     "format": "A9",
+     "values": [
+      "123456789",
+      "1234567",
+      "",
+      "12345678"
+     ],
+     "kept": [
+      "123456789",
+      "1234567",
+      "",
+      "12345678"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "full",
+     "label": null,
+     "level": "unknown",
+     "format": "A255",
+     "values": [
+      "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "",
+      " f"
+     ],
+     "kept": [
+      "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "",
+      " f"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "long",
+     "label": null,
+     "level": "unknown",
+     "format": "A451",
+     "values": [
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢",
+      "",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     ],
+     "kept": [
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "x漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢",
+      "",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "longest",
+     "label": null,
+     "level": "unknown",
+     "format": "A1003",
+     "values": [
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz😀",
+      "ab😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     ],
+     "kept": [
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz😀",
+      "ab😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "after",
+     "label": null,
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      2.0,
+      3.0,
+      null
+     ],
+     "kept": [
+      1.0,
+      2.0,
+      3.0,
+      null
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "moments.sav": {
+   "label": null,
+   "rows": 3,
+   "columns": [
+    {
+     "name": "day",
+     "label": null,
+     "level": "unknown",
+     "format": "DATE11",
+     "values": [
+      "1582-10-15",
+      null,
+      "9999-12-31"
+     ],
+     "kept": [
+      "1582-10-15",
+      null,
+      "9999-12-31"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "american",
+     "label": null,
+     "level": "unknown",
+     "format": "ADATE10",
+     "values": [
+      "2024-02-29",
+      "1899-12-31",
+      null
+     ],
+     "kept": [
+      "2024-02-29",
+      "1899-12-31",
+      null
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "moment",
+     "label": null,
+     "level": "unknown",
+     "format": "DATETIME20",
+     "values": [
+      "1582-10-15T00:00:01",
+      "2024-02-29T23:59:59",
+      null
+     ],
+     "kept": [
+      "1582-10-15T00:00:01",
+      "2024-02-29T23:59:59",
+      null
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "iso",
+     "label": null,
+     "level": "unknown",
+     "format": "YMDHMS19",
+     "values": [
+      "9999-12-31T23:59:59",
+      null,
+      "1970-01-01T00:00:00"
+     ],
+     "kept": [
+      "9999-12-31T23:59:59",
+      null,
+      "1970-01-01T00:00:00"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "clock",
+     "label": null,
+     "level": "unknown",
+     "format": "TIME8",
+     "values": [
+      1.0,
+      86399.0,
+      null
+     ],
+     "kept": [
+      1.0,
+      86399.0,
+      null
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "codes.sav": {
+   "label": null,
+   "rows": 6,
+   "columns": [
+    {
+     "name": "answer",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      5.0,
+      null,
+      null,
+      null,
+      2.5
+     ],
+     "kept": [
+      1.0,
+      5.0,
+      98.0,
+      99.0,
+      null,
+      2.5
+     ],
+     "labels": [
+      [
+       1.0,
+       "Bad"
+      ],
+      [
+       5.0,
+       "Good"
+      ],
+      [
+       98.0,
+       "Don't know"
+      ],
+      [
+       99.0,
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       98.0,
+       98.0
+      ],
+      [
+       99.0,
+       99.0
+      ]
+     ]
+    },
+    {
+     "name": "same",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      1.0,
+      2.0,
+      null,
+      null,
+      1.0,
+      2.0
+     ],
+     "kept": [
+      1.0,
+      2.0,
+      97.0,
+      98.0,
+      1.0,
+      2.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "One"
+      ],
+      [
+       97.0,
+       "No answer"
+      ],
+      [
+       98.0,
+       "No answer"
+      ]
+     ],
+     "missing": [
+      [
+       97.0,
+       97.0
+      ],
+      [
+       98.0,
+       98.0
+      ]
+     ]
+    },
+    {
+     "name": "wait",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      899.0,
+      null,
+      null,
+      null,
+      1000.0,
+      12.0
+     ],
+     "kept": [
+      899.0,
+      900.0,
+      999.0,
+      -1.0,
+      1000.0,
+      12.0
+     ],
+     "labels": [
+      [
+       999.0,
+       "Not recorded"
+      ]
+     ],
+     "missing": [
+      [
+       900.0,
+       999.0
+      ],
+      [
+       -1.0,
+       -1.0
+      ]
+     ]
+    },
+    {
+     "name": "low",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      null,
+      0.0,
+      null,
+      1.0,
+      null,
+      null
+     ],
+     "kept": [
+      -5.0,
+      0.0,
+      -0.5,
+      1.0,
+      -1e+300,
+      null
+     ],
+     "labels": [],
+     "missing": [
+      [
+       "-inf",
+       -0.5
+      ]
+     ]
+    },
+    {
+     "name": "short",
+     "label": null,
+     "level": "unknown",
+     "format": "A3",
+     "values": [
+      "yes",
+      "no",
+      null,
+      "",
+      "yes",
+      null
+     ],
+     "kept": [
+      "yes",
+      "no",
+      "ref",
+      "",
+      "yes",
+      "dk"
+     ],
+     "labels": [
+      [
+       "yes",
+       "Yes"
+      ],
+      [
+       "ref",
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       "ref",
+       "ref"
+      ],
+      [
+       "dk",
+       "dk"
+      ]
+     ]
+    },
+    {
+     "name": "nine",
+     "label": null,
+     "level": "unknown",
+     "format": "A9",
+     "values": [
+      null,
+      "other",
+      "",
+      "refused x",
+      "123456789",
+      "é"
+     ],
+     "kept": [
+      "refused",
+      "other",
+      "",
+      "refused x",
+      "123456789",
+      "é"
+     ],
+     "labels": [
+      [
+       "refused",
+       "Would not say"
+      ],
+      [
+       "other",
+       "Something else"
+      ]
+     ],
+     "missing": [
+      [
+       "refused",
+       "refused"
+      ]
+     ]
+    },
+    {
+     "name": "wide",
+     "label": null,
+     "level": "unknown",
+     "format": "A27",
+     "values": [
+      "refusedxxxxxxxxxxxxxxxxxxxx",
+      null,
+      "",
+      null,
+      null,
+      "no"
+     ],
+     "kept": [
+      "refusedxxxxxxxxxxxxxxxxxxxx",
+      "refused",
+      "",
+      "don't",
+      "refused",
+      "no"
+     ],
+     "labels": [
+      [
+       "refused",
+       "Would not say"
+      ],
+      [
+       "refusedxxxxxxxxxxxxxxxxxxxx",
+       "Twenty"
+      ]
+     ],
+     "missing": [
+      [
+       "refused",
+       "refused"
+      ],
+      [
+       "don't",
+       "don't"
+      ]
+     ]
+    },
+    {
+     "name": "longest",
+     "label": null,
+     "level": "unknown",
+     "format": "A300",
+     "values": [
+      null,
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "x",
+      "",
+      "refusedéééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+     ],
+     "kept": [
+      "refused",
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "x",
+      "",
+      "refusedéééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+     ],
+     "labels": [
+      [
+       "refused",
+       "xééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ]
+     ],
+     "missing": [
+      [
+       "refused",
+       "refused"
+      ]
+     ]
+    }
+   ]
+  },
+  "haven/labelled-num-na.sav": {
+   "label": null,
+   "rows": 2,
+   "columns": [
+    {
+     "name": "VAR00002",
+     "label": "Only one value",
+     "level": "unknown",
+     "format": "F8.0",
+     "values": [
+      1.0,
+      null
+     ],
+     "kept": [
+      1.0,
+      9.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "This is one"
+      ]
+     ],
+     "missing": [
+      [
+       9.0,
+       9.0
+      ]
+     ]
+    }
+   ]
+  },
+  "haven/labelled-num.sav": {
+   "label": null,
+   "rows": 1,
+   "columns": [
+    {
+     "name": "VAR00002",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.0",
+     "values": [
+      1.0
+     ],
+     "kept": [
+      1.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "This is one"
+      ]
+     ],
+     "missing": []
+    }
+   ]
+  },
+  "haven/labelled-str.sav": {
+   "label": null,
+   "rows": 2,
+   "columns": [
+    {
+     "name": "gender",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "M",
+      "F"
+     ],
+     "kept": [
+      "M",
+      "F"
+     ],
+     "labels": [
+      [
+       "F",
+       "Female"
+      ],
+      [
+       "M",
+       "Male"
+      ]
+     ],
+     "missing": []
+    }
+   ]
+  },
+  "haven/multiple-response-sets.sav": {
+   "label": null,
+   "rows": 6,
+   "columns": [
+    {
+     "name": "x",
+     "label": "Numeric variable with value labels",
+     "level": "nominal",
+     "format": "F6.0",
+     "values": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      null,
+      9.0
+     ],
+     "kept": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      8.0,
+      9.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "red"
+      ],
+      [
+       2.0,
+       "green"
+      ],
+      [
+       3.0,
+       "blue"
+      ]
+     ],
+     "missing": [
+      [
+       7.0,
+       7.0
+      ],
+      [
+       8.0,
+       8.0
+      ],
+      [
+       99.0,
+       99.0
+      ]
+     ]
+    },
+    {
+     "name": "y",
+     "label": "Date variable",
+     "level": "scale",
+     "format": "ADATE10",
+     "values": [
+      "2000-01-01",
+      "2000-01-02",
+      "1950-12-24",
+      "1776-07-04",
+      null,
+      null
+     ],
+     "kept": [
+      "2000-01-01",
+      "2000-01-02",
+      "1950-12-24",
+      "1776-07-04",
+      null,
+      null
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "z",
+     "label": "Numberic variable with missing value range",
+     "level": "scale",
+     "format": "F6.2",
+     "values": [
+      null,
+      null,
+      1.234,
+      null,
+      3.14159,
+      null
+     ],
+     "kept": [
+      -9.0,
+      null,
+      1.234,
+      999.0,
+      3.14159,
+      null
+     ],
+     "labels": [
+      [
+       999.0,
+       "skipped"
+      ]
+     ],
+     "missing": [
+      [
+       -999.0,
+       0.0
+      ],
+      [
+       999.0,
+       999.0
+      ]
+     ]
+    },
+    {
+     "name": "str",
+     "label": "40 character string",
+     "level": "nominal",
+     "format": "A40",
+     "values": [
+      "red",
+      "green",
+      "reg-green-blue-whatever",
+      "NA",
+      "",
+      "MORE JUNK"
+     ],
+     "kept": [
+      "red",
+      "green",
+      "reg-green-blue-whatever",
+      "NA",
+      "",
+      "MORE JUNK"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "bool1",
+     "label": "Response #1",
+     "level": "nominal",
+     "format": "F6.2",
+     "values": [
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      null,
+      1.0
+     ],
+     "kept": [
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      null,
+      1.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "bool2",
+     "label": "Response #2",
+     "level": "nominal",
+     "format": "F6.2",
+     "values": [
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "kept": [
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "bool3",
+     "label": "Response #3",
+     "level": "nominal",
+     "format": "F6.2",
+     "values": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "kept": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "ca_subvar_1",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "a",
+      "a",
+      "b",
+      "b",
+      "a",
+      "b"
+     ],
+     "kept": [
+      "a",
+      "a",
+      "b",
+      "b",
+      "a",
+      "b"
+     ],
+     "labels": [
+      [
+       "a",
+       "a"
+      ],
+      [
+       "b",
+       "b"
+      ],
+      [
+       "c",
+       "c"
+      ],
+      [
+       "d",
+       "d"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "ca_subvar_2",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "a",
+      "b",
+      "c",
+      "b",
+      "b",
+      "c"
+     ],
+     "kept": [
+      "a",
+      "b",
+      "c",
+      "b",
+      "b",
+      "c"
+     ],
+     "labels": [
+      [
+       "a",
+       "a"
+      ],
+      [
+       "b",
+       "b"
+      ],
+      [
+       "c",
+       "c"
+      ],
+      [
+       "d",
+       "d"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "ca_subvar_3",
+     "label": null,
+     "level": "nominal",
+     "format": "A1",
+     "values": [
+      "b",
+      "c",
+      "d",
+      "b",
+      "d",
+      "d"
+     ],
+     "kept": [
+      "b",
+      "c",
+      "d",
+      "b",
+      "d",
+      "d"
+     ],
+     "labels": [
+      [
+       "a",
+       "a"
+      ],
+      [
+       "b",
+       "b"
+      ],
+      [
+       "c",
+       "c"
+      ],
+      [
+       "d",
+       "d"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "date",
+     "label": null,
+     "level": "unknown",
+     "format": "SDATE10",
+     "values": [
+      "2014-11-01",
+      "2014-11-01",
+      "2014-12-15",
+      "2014-12-15",
+      "2015-01-02",
+      "2015-01-02"
+     ],
+     "kept": [
+      "2014-11-01",
+      "2014-11-01",
+      "2014-12-15",
+      "2014-12-15",
+      "2015-01-02",
+      "2015-01-02"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "quarter",
+     "label": null,
+     "level": "unknown",
+     "format": "QYR8",
+     "values": [
+      "2014-10-01",
+      "2014-10-01",
+      "2014-10-01",
+      "2014-10-01",
+      "2015-01-01",
+      "2015-01-01"
+     ],
+     "kept": [
+      "2014-10-01",
+      "2014-10-01",
+      "2014-10-01",
+      "2014-10-01",
+      "2015-01-01",
+      "2015-01-01"
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
+  "haven/umlauts.sav": {
+   "label": null,
+   "rows": 4,
+   "columns": [
+    {
+     "name": "var1",
+     "label": "This is an ä-umlaut",
+     "level": "unknown",
+     "format": "F8.0",
+     "values": [
+      1.0,
+      2.0,
+      1.0,
+      3.0
+     ],
+     "kept": [
+      1.0,
+      2.0,
+      1.0,
+      3.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "the ä umlaut"
+      ],
+      [
+       2.0,
+       "the ü umlaut"
+      ],
+      [
+       3.0,
+       "the ö umlaut"
+      ]
+     ],
+     "missing": []
+    }
+   ]
+  },
+  "haven/variable-label.sav": {
+   "label": null,
+   "rows": 1,
+   "columns": [
+    {
+     "name": "sex",
+     "label": "Gender",
+     "level": "nominal",
+     "format": "F8.0",
+     "values": [
+      1.0
+     ],
+     "kept": [
+      1.0
+     ],
+     "labels": [
+      [
+       1.0,
+       "female"
+      ]
+     ],
+     "missing": []
+    }
+   ]
+  }
+ }
+}

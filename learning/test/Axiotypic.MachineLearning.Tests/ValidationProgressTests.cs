@@ -235,34 +235,22 @@ public sealed class ValidationProgressTests
     }
 
     [Fact]
-    public async Task CancellationWaitsForAnOuterScoreThatCannotCheckTheToken()
+    public void CancellationWaitsForAnOuterScoreThatCannotCheckTheToken()
     {
-        var token = Token;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var release = new ManualResetEventSlim();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var progress = new ValidationProgress();
+        ValidationSnapshot? during = null;
         var scores = new ValidationScores(new ValidationScore("error", Measure, BestScore.Smallest)) { Progress = progress };
         IRegressor<RidgeRegressionModel>[] plans = [Regressors.Ridge(1), Regressors.Ridge(10)];
-        var task = Task.Run(() => Validation.EvaluateSelection(scores, plans, s_x, s_y, s_split,
-            _ => Splits.KFold(4), Options(1), stop.Token), stop.Token);
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-            await stop.CancelAsync().ConfigureAwait(true);
-            var during = progress.Read();
-            Assert.False(task.IsCompleted);
-            Assert.Equal(0, during.CompletedFolds);
-            Finished(during.Searches[0], 4);
-            Assert.Null(during.Searches[1].CandidateIndex);
-        }
-        finally
-        {
-            release.Set();
-        }
-
-        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task).ConfigureAwait(true);
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => Validation.EvaluateSelection(scores, plans,
+            s_x, s_y, s_split, _ => Splits.KFold(4), Options(1), stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.NotNull(during);
+        Assert.Equal(0, during.CompletedFolds);
+        Finished(during.Searches[0], 4);
+        Assert.Null(during.Searches[1].CandidateIndex);
+
+        // The outer fold counts, so its score finished after the cancellation.
         var last = progress.Read();
         Assert.Equal(1, last.CompletedFolds);
         Assert.Null(last.Searches[1].CandidateIndex);
@@ -272,8 +260,15 @@ public sealed class ValidationProgressTests
             // Four rows belong to the outer test fold. Inner scoring sees two rows per fold or eight pooled.
             if (actual.Length == 4)
             {
-                entered.SetResult();
-                Assert.True(release.Wait(TimeSpan.FromSeconds(30), token));
+                // Other tests can keep the thread pool busy for longer than any limit, so give the reader a thread.
+                var reader = new Thread(() =>
+                {
+                    stop.Cancel();
+                    during = progress.Read();
+                })
+                { IsBackground = true };
+                reader.Start();
+                Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
             }
 
             return Metrics.RootMeanSquaredError(actual, predicted);
