@@ -207,6 +207,24 @@ public sealed class CosmosSessionTokenHandlerTests
     }
 
     [Theory]
+    [InlineData("0:1#100#1=100#2=80", "0:1#100#1=100#2=90")]
+    [InlineData("0:1#99#1=100#2=90", "0:2#5#1=100#2=90")]
+    public async Task ACarriedTokenWaitsForEachRegionAndFollowsANewVersion(string behind, string caughtUp)
+    {
+        var pipeline = new ScriptedPipeline();
+        _ = await pipeline.ReadAsync(null, "0:1#100#1=100#2=90", status: HttpStatusCode.NotFound);
+
+        pipeline.OwnerId = ResourceIds.First;
+        _ = await pipeline.ReadAsync(null, behind);
+        _ = await pipeline.ReadAsync(behind, behind, carriedOwner: ResourceIds.First);
+        Assert.Null(pipeline.SentToken);
+
+        _ = await pipeline.ReadAsync(null, caughtUp);
+        _ = await pipeline.ReadAsync(behind, caughtUp, carriedOwner: ResourceIds.First);
+        Assert.Equal(caughtUp, pipeline.SentToken);
+    }
+
+    [Theory]
     [InlineData("0:-1#100", "0:-1#150")]
     [InlineData("0:-1#101", null)]
     public async Task ALateResponseWithoutAnIdMattersOnlyIfItIsAhead(string late, string? expectedSent)
