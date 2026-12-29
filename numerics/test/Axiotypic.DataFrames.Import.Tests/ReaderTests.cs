@@ -79,6 +79,34 @@ public sealed class ReaderTests
     }
 
     [Fact]
+    public void AReaderCanSupplyDatesAndDatabaseNullsWithoutAConverter()
+    {
+        var first = Col.Named<DateOnly>("first");
+        var last = Col.Named<NaValue<DateOnly>>("last");
+        var leapDay = new DateOnly(2024, 2, 29);
+        using var reader = new SequentialReader([("first", typeof(DateOnly)), ("last", typeof(DateOnly))],
+            [DateOnly.MinValue, leapDay], [leapDay, null], [DateOnly.MaxValue, DateOnly.MinValue]);
+
+        var frame = reader.ReadFrame(FrameSchema.Create(first, last));
+
+        Assert.Equal([DateOnly.MinValue, leapDay, DateOnly.MaxValue], frame.Column(first).ToArray());
+        Assert.Equal<NaValue<DateOnly>>([leapDay, default, DateOnly.MinValue], frame.Column(last).ToArray());
+    }
+
+    [Fact]
+    public void DroppingTheTimeRequiresAnExplicitConversionBeforeReading()
+    {
+        using var reader = new SequentialReader([("visit", typeof(DateTime))], [new DateTime(2024, 2, 29, 15, 30, 0)]);
+        var visit = Col.Named<DateOnly>("visit");
+        Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(FrameSchema.Create(visit)));
+        Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(FrameSchema.Create(Col.Named<NaValue<DateOnly>>("visit"))));
+        Assert.Equal(0, reader.ReadCalls);
+
+        var field = visit.Import().ConvertFrom<DateTime>(DateOnly.FromDateTime);
+        Assert.Equal(new DateOnly(2024, 2, 29), reader.ReadFrame(FrameSchema.Create(field)).Column(visit)[0]);
+    }
+
+    [Fact]
     public void EverySupportedTypeCanBindAndFreezeEvenWithoutData()
     {
         foreach (var kind in Enum.GetValues<SeriesDataType>())

@@ -42,18 +42,17 @@ public static class ReadOnlyDataFrameExtensions
     /// </summary>
     /// <typeparam name="T">The type of the values in the series to resample.</typeparam>
     /// <param name="dataFrame">The data frame containing the series to resample.</param>
-    /// <param name="dateSeriesName">The name of the series containing the <see cref="DateTimeOffset"/> values, in chronological order.</param>
+    /// <param name="dateSeriesName">The name of a <see cref="DateOnly"/> or <see cref="DateTimeOffset"/> series in chronological order.</param>
     /// <param name="valueSeriesName">The name of the series containing the values to resample.</param>
     /// <param name="frequency">The frequency to resample the series to.</param>
     /// <param name="method">The method to use for resampling the series.</param>
-    /// <returns>A new <see cref="ReadOnlyDataFrame"/> containing the resampled series, with a <c>"period"</c> series of type <see cref="ReadOnlySeries{DateTimeOffset}"/> and a <c>"value"</c> series of type <see cref="ReadOnlySeries{T}"/> for the resampled values.</returns>
-    /// <remarks>Dates are converted to UTC first. The periods returned have zero offset, and a calendar day
-    /// is a UTC day, not a day in the offset of the input. An integer <typeparamref name="T"/> drops the
-    /// fraction of a mean.</remarks>
+    /// <returns>A frame with a <c>period</c> column of the input date type and a <c>value</c> column of type <typeparamref name="T"/>.</returns>
+    /// <remarks>Plain dates group by calendar day. For <see cref="DateTimeOffset"/>, periods use UTC and start at
+    /// offset zero. An integer <typeparamref name="T"/> drops the fraction of a mean.</remarks>
     /// <exception cref="ArgumentException">A name is empty or white space, or the dates are out of order.</exception>
     /// <exception cref="KeyNotFoundException">The frame has no series with one of the names.</exception>
     /// <exception cref="InvalidDataException">
-    /// The dates are not <see cref="DateTimeOffset"/> values, or the values are not of type <typeparamref name="T"/>.
+    /// The date column has another type, or the values are not of type <typeparamref name="T"/>.
     /// </exception>
     /// <exception cref="NotSupportedException">The frequency or method is unknown.</exception>
     /// <exception cref="OverflowException">A sum overflows.</exception>
@@ -69,10 +68,7 @@ public static class ReadOnlyDataFrameExtensions
         ResamplingMethod method = ResamplingMethod.Mean)
         where T : struct, INumber<T>, IEquatable<T>
     {
-        var dates = dataFrame.GetRequiredNamedSeriesWithElementType<DateTimeOffset>(dateSeriesName);
-        var values = dataFrame.GetRequiredNamedSeriesWithElementType<T>(valueSeriesName);
-
-        return Resampler.Resample(dates.AsReadOnlySpan(), values.AsReadOnlySpan(), frequency, method);
+        return dataFrame.Resample<T>(dateSeriesName, valueSeriesName, frequency, method, Resampler.DefaultOptions);
     }
 
     /// <summary>
@@ -80,7 +76,7 @@ public static class ReadOnlyDataFrameExtensions
     /// </summary>
     /// <typeparam name="T">The type of the values in the series to resample.</typeparam>
     /// <param name="dataFrame">The data frame containing the series to resample.</param>
-    /// <param name="dateSeriesName">The name of the series containing the <see cref="DateTimeOffset"/> values, in chronological order.</param>
+    /// <param name="dateSeriesName">The name of a <see cref="DateOnly"/> or <see cref="DateTimeOffset"/> series in chronological order.</param>
     /// <param name="valueSeriesName">The name of the series containing the values to resample.</param>
     /// <param name="frequency">The frequency to resample the series to.</param>
     /// <param name="method">The method to use for resampling the series.</param>
@@ -102,9 +98,14 @@ public static class ReadOnlyDataFrameExtensions
         ResamplingOptions options)
         where T : struct, INumber<T>, IEquatable<T>
     {
-        var dates = dataFrame.GetRequiredNamedSeriesWithElementType<DateTimeOffset>(dateSeriesName);
-        var values = dataFrame.GetRequiredNamedSeriesWithElementType<T>(valueSeriesName);
+        var dates = dataFrame.GetRequiredNamedSeries(dateSeriesName);
+        return dates switch
+        {
+            ReadOnlySeries<DateOnly> days => Resampler.Resample(days.AsReadOnlySpan(), Values(), frequency, method, options),
+            ReadOnlySeries<DateTimeOffset> times => Resampler.Resample(times.AsReadOnlySpan(), Values(), frequency, method, options),
+            _ => throw new InvalidDataException($"Expected a DateOnly or DateTimeOffset series but got {dates.ItemType}."),
+        };
 
-        return Resampler.Resample(dates.AsReadOnlySpan(), values.AsReadOnlySpan(), frequency, method, options);
+        ReadOnlySpan<T> Values() => dataFrame.GetRequiredNamedSeriesWithElementType<T>(valueSeriesName).AsReadOnlySpan();
     }
 }

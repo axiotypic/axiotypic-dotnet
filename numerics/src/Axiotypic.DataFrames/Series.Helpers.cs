@@ -53,6 +53,8 @@ public partial class Series
             [SeriesDataType.NaUInt128] = Element<NaInt<UInt128>>(SeriesDataTypeLabel.NaUInt128, isNumeric: true, NaInt<UInt128>.Na),
             [SeriesDataType.Decimal] = Element<decimal>(SeriesDataTypeLabel.Decimal, isNumeric: true),
             [SeriesDataType.NaDecimal] = Element<NaValue<decimal>>(SeriesDataTypeLabel.NaDecimal, isNumeric: true),
+            [SeriesDataType.DateOnly] = Element<DateOnly>(SeriesDataTypeLabel.DateOnly, isNumeric: false),
+            [SeriesDataType.NaDateOnly] = Element<NaValue<DateOnly>>(SeriesDataTypeLabel.NaDateOnly, isNumeric: false),
         }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, SeriesDataType> s_dataTypeByLabel =
@@ -240,11 +242,12 @@ public partial class Series
     /// </summary>
     public static bool IsNullableType(SeriesDataType dataType)
     {
-        // The 128-bit and decimal NA tags lie outside the original range.
+        // Later NA tags lie outside the original range.
         return dataType is (>= SeriesDataType.NaFloat64 and <= SeriesDataType.NaString)
             or SeriesDataType.NaInt128
             or SeriesDataType.NaUInt128
-            or SeriesDataType.NaDecimal;
+            or SeriesDataType.NaDecimal
+            or SeriesDataType.NaDateOnly;
     }
 
     /// <summary>

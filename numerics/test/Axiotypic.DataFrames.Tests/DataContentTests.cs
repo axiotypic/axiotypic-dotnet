@@ -86,6 +86,7 @@ public sealed class DataContentTests
         foreach (var (value, text) in SeriesValuePrintingTests.Recorded)
         {
             var expected = !text.Contains("2024", StringComparison.Ordinal) ? text
+                : value.DataType is SeriesDataType.DateOnly or SeriesDataType.NaDateOnly ? "2024-02-29"
                 : value.DataType is SeriesDataType.DateTime64 or SeriesDataType.NaDateTime64 ? "2024-02-29 13:45:30.25"
                 : value.DataType is SeriesDataType.DateTimeOffset or SeriesDataType.NaDateTimeOffset ? "2024-02-29 13:45:30 +00:00"
                 : "2024-02-29 13:45:30";
