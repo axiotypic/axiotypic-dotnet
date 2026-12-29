@@ -1,0 +1,348 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.SignalProcessing;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>Split-chain diagnostics for one scalar quantity, indexed by [chain, draw].</summary>
+/// <remarks>
+/// See Gelman et al. (2013), Bayesian Data Analysis, section 11.4, and Geyer (1992),
+/// Practical Markov Chain Monte Carlo. SplitRHat and EffectiveSampleSize use the original scale.
+/// https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html
+/// </remarks>
+public static partial class ChainDiagnostics
+{
+    // Chains that mix well need few lags. Past this many, one transform costs less than summing each lag.
+    private const int DirectLags = 64;
+
+    /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
+    public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
+
+    /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
+
+    // Between-chain differences alone cannot establish precision when no split chain varies.
+    internal static double PrecisionSize(ReadOnlyTensorSpan<double> chains)
+    {
+        var (rHat, size) = Calculate(chains, true, Truncation.ArviZ);
+        return double.IsFinite(rHat) ? size : double.NaN;
+    }
+
+    /// <summary>Computes both diagnostics, dropping the central draw of odd-length chains after checking finiteness.</summary>
+    public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
+        => Calculate(chains, true);
+
+    internal static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace)
+        => Calculate(chains, true, centered: workspace?.Centered);
+
+    /// <summary>Computes raw split R-hat for equally long chains.</summary>
+    public static double SplitRHat(IReadOnlyList<double[]> chains) => SplitRHat(Pack(chains));
+
+    /// <summary>Computes the effective sample size for equally long chains.</summary>
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains) => EffectiveSampleSize(Pack(chains));
+
+    private static ReadOnlyTensorSpan<double> Pack(IReadOnlyList<double[]> chains)
+    {
+        ArgumentNullException.ThrowIfNull(chains);
+        ArgumentOutOfRangeException.ThrowIfZero(chains.Count);
+        var draws = chains[0]?.Length ?? throw new ArgumentException("A chain cannot be null.", nameof(chains));
+        var flat = new double[checked(chains.Count * draws)];
+        for (var c = 0; c < chains.Count; c++)
+        {
+            if (chains[c]?.Length != draws)
+            {
+                throw new ArgumentException("Chains must have equal lengths.", nameof(chains));
+            }
+
+            chains[c].CopyTo(flat, c * draws);
+        }
+
+        return new ReadOnlyTensorSpan<double>(flat, [chains.Count, draws]);
+    }
+
+    private static (int Chains, int Draws) Shape(ReadOnlyTensorSpan<double> chains)
+    {
+        if (chains.Rank != 2 || chains.Lengths[0] == 0)
+        {
+            throw new ArgumentException("Supply a [chain, draw] matrix with at least one chain.", nameof(chains));
+        }
+
+        return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
+    }
+
+    private enum Truncation { Classic, Posterior, ArviZ }
+
+    // Writes the centered halves of the chains to the buffer, or to a new one.
+    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
+        Truncation truncation = Truncation.Classic, double[]? centered = null)
+    {
+        var (count, draws) = Shape(chains);
+        var n = draws / 2;
+        if (n < 2)
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        var values = Flatten(chains, checked(count * draws));
+        if (!Numerics.VectorKernels.AllFinite(values))
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        // Scale by an exact power of two before subtracting or squaring. This keeps
+        // both very small and very large coordinates in range without changing ratios.
+        var halves = checked(2 * count);
+        var maximum = 0.0;
+        for (var h = 0; h < halves; h++)
+        {
+            maximum = Math.Max(maximum, Numerics.VectorKernels.MaxAbs(Half(values, count, h)));
+        }
+
+        if (maximum == 0)
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        // A double cannot hold a factor above 2^1023. That is enough for the smallest subnormal draws too.
+        var shift = Math.Min(1023, -Math.ILogB(maximum));
+        var origin = Math.ScaleB(values[0], shift);
+        var data = centered ?? new double[checked(n * halves)];
+        var means = new double[halves];
+        var sumSquares = 0.0;
+        for (var h = 0; h < halves; h++)
+        {
+            var row = data.AsSpan(h * n, n);
+            Scale(Half(values, count, h), shift, row);
+            var first = row[0];
+            PinnedPrimitives.Subtract(row, first, row);
+            var mean = Stats.Mean<double>(row);
+            means[h] = first - origin + mean;
+            PinnedPrimitives.Subtract(row, mean, row);
+            sumSquares += PinnedPrimitives.Dot(row, row);
+        }
+
+        var w = sumSquares / halves / (n - 1);
+        var variance = sumSquares / data.Length + Stats.Variance<double>(means);
+        var rHat = Math.Sqrt(variance / w);
+        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, truncation) : double.NaN);
+    }
+
+    // Borrows the draws with one chain after the other, or copies them if the tensor has another layout.
+    private static ReadOnlySpan<double> Flatten(ReadOnlyTensorSpan<double> chains, int length)
+    {
+        if (chains.TryGetSpan([0, 0], length, out var values))
+        {
+            return values;
+        }
+
+        var copy = new double[length];
+        chains.FlattenTo(copy);
+        return copy;
+    }
+
+    // The first halves of all chains come before the second halves. An odd chain leaves out its middle draw.
+    private static ReadOnlySpan<double> Half(ReadOnlySpan<double> values, int count, int index)
+    {
+        var draws = values.Length / count;
+        var chain = values.Slice(index % count * draws, draws);
+        return index < count ? chain[..(draws / 2)] : chain[^(draws / 2)..];
+    }
+
+    // Writes each value times 2^shift, rounded once as in Math.ScaleB.
+    private static void Scale(ReadOnlySpan<double> values, int shift, Span<double> destination)
+    {
+        PinnedPrimitives.Multiply(values, Math.ScaleB(1, shift), destination);
+    }
+
+    private static double Size(double[] data, int n, double within, double variance, Truncation truncation)
+    {
+        // Truncate at the first non-positive pair and monotonize the retained
+        // sequence. Keep one positive even lag at the truncation boundary.
+        double[]? all = null;
+        double Rho(int lag)
+        {
+            if (lag == 0)
+            {
+                return 1;
+            }
+
+            var products = 0.0;
+            if (lag >= DirectLags)
+            {
+                products = (all ??= LagProducts(data, n))[lag];
+            }
+            else
+            {
+                for (var i = 0; i < data.Length; i += n)
+                {
+                    products += PinnedPrimitives.Dot(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                }
+            }
+
+            return 1 - (within - products / data.Length) / variance;
+        }
+
+        if (truncation != Truncation.Classic && n < 3)
+        {
+            return double.NaN;
+        }
+
+        // With odd half-chain lengths and positive pairs throughout, ArviZ Stats 1.4.0 keeps one more
+        // pair than R posterior. Bulk and tail ESS follow R's posterior here.
+        var last = n - (truncation == Truncation.ArviZ ? 4 : 5);
+        var tau = -1.0;
+        var bound = double.PositiveInfinity;
+        for (var lag = 0; lag < n - 1; lag += 2)
+        {
+            var rho = Rho(lag);
+            var pair = rho + Rho(lag + 1);
+            // Leave the last pair out of the monotone sequence and count its
+            // even lag once. With no complete pairs the estimate uses tau = 2.
+            if (truncation != Truncation.Classic && (lag >= last || pair <= 0))
+            {
+                tau = lag == 0 ? 2 : tau + (pair >= 0 ? rho : Math.Max(0, rho));
+                break;
+            }
+
+            if (pair <= 0)
+            {
+                tau += Math.Max(0, rho);
+                break;
+            }
+
+            bound = Math.Min(bound, pair);
+            tau += 2 * bound;
+        }
+
+        return data.Length / Math.Max(tau, 1 / Math.Log10(data.Length));
+    }
+
+    // Sums the products of each row with itself at every lag. Chains that disagree keep the autocorrelation
+    // positive to the last lag, where direct sums would take quadratic time.
+    private static double[] LagProducts(double[] data, int n)
+    {
+        // Zeros after each row keep the ends from wrapping around.
+        var plan = RealFourierPlan.Create(checked((int)BitOperations.RoundUpToPowerOf2(2 * (uint)n)));
+        var padded = new double[plan.Length];
+        var spectrum = new Complex[plan.SpectrumLength];
+        var power = new Complex[plan.SpectrumLength];
+        for (var i = 0; i < data.Length; i += n)
+        {
+            data.AsSpan(i, n).CopyTo(padded);
+            plan.Forward(padded, spectrum);
+            for (var k = 0; k < power.Length; k++)
+            {
+                var (real, imaginary) = (spectrum[k].Real, spectrum[k].Imaginary);
+                power[k] += real * real + imaginary * imaginary;
+            }
+        }
+
+        plan.Inverse(power, padded);
+        return padded;
+    }
+
+    /// <summary>Estimates ESS for a self-normalized weighted mean using one weight per draw.</summary>
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
+        => EffectiveSampleSize(Pack(chains), Pack(weights));
+
+    /// <summary>Estimates ESS for the weighted mean of one quantity. Both tensors have axes [chain, draw].</summary>
+    /// <remarks>Uses the ratio-estimator variance in Owen (2013), Monte Carlo theory, methods and examples,
+    /// section 9.2, with the serial correlation of the linearized weighted residuals.</remarks>
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
+        => WeightedSize(chains, weights, null);
+
+    internal static double WeightedSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights,
+        double[]? workspace)
+    {
+        var (count, draws) = Shape(chains);
+        if (!chains.Lengths.SequenceEqual(weights.Lengths))
+        {
+            throw new ArgumentException("Supply one weight per draw.", nameof(weights));
+        }
+
+        var maximum = 0.0;
+        var magnitude = 0.0;
+        var anchor = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var w = weights[c, d];
+                if (w < 0 || double.IsNaN(w))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(weights), "Weights must be non-negative.");
+                }
+
+                if (w > 0)
+                {
+                    magnitude = Math.Max(magnitude, Math.Abs(chains[c, d]));
+                    if (w > maximum)
+                    {
+                        maximum = w;
+                        anchor = chains[c, d];
+                    }
+                }
+            }
+        }
+
+        if (maximum == 0 || !double.IsFinite(maximum) || !double.IsFinite(magnitude))
+        {
+            return double.NaN;
+        }
+
+        // Precompute the power of two unless the multiplier itself would overflow.
+        var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
+        var scale = Math.ScaleB(1, shift);
+        anchor = Math.ScaleB(anchor, shift);
+        var centered = workspace ?? new double[checked(count * draws)];
+        var mass = 0.0;
+        var sum = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var w = weights[c, d] / maximum;
+                if (w == 0)
+                {
+                    centered[c * draws + d] = 0;
+                    continue;
+                }
+
+                var value = chains[c, d];
+                var delta = (shift <= 1023 ? value * scale : Math.ScaleB(value, shift)) - anchor;
+                centered[c * draws + d] = delta;
+                sum += w * delta;
+                mass += w;
+            }
+        }
+
+        if (mass == 1)
+        {
+            return 1;
+        }
+
+        var mean = sum / mass;
+        var variance = 0.0;
+        for (var c = 0; c < count; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                var i = c * draws + d;
+                var residual = centered[i] - mean;
+                var probability = weights[c, d] / maximum / mass;
+                centered[i] = probability * residual;
+                variance += centered[i] * residual;
+            }
+        }
+
+        // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most
+        // 1 / max(p)², which is mass² here, so use that as a limit.
+        var independent = Math.Min(mass * mass, variance / PinnedPrimitives.Dot(centered, centered));
+        var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centered, [count, draws]));
+        return independent * (size / centered.Length);
+    }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include GroupPrediction.cs
 #:include ReferencePopulation.cs
 // Licensed to Indelvi under one or more agreements.
@@ -10,10 +10,10 @@
 // A small group's own rate is a noisy estimate. This model also learns how far groups vary, and uses that to pull
 // each estimate toward the average: a long way for small groups, hardly at all for large ones.
 
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Samples;
 using Axiotypic.Content;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Samples;
+using Axiotypic.Statistics.Modeling;
 
 int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
 int[] successes = [3, 21, 1, 62, 9, 14, 25, 4];

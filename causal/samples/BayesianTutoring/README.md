@@ -41,5 +41,5 @@ the draws across processors. Check the following before you interpret the estima
 - A divergence or a hit on the depth limit can signal problems with sampling. Look for zero of each.
 
 The program reports R-hat and ESS for both averages and the difference. It also reports whether the whole fit passed the
-[sampling checks](../../../bayesian/src/Axiotypic.Bayesian/SamplingCheckOptions.cs).
+[sampling checks](../../../bayesian/src/Axiotypic.Statistics.Bayesian/SamplingCheckOptions.cs).
 The [Effects sample](../Effects/README.md) plots this estimate alongside the regression estimate.

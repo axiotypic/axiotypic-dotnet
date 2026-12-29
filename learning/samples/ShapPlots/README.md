@@ -26,5 +26,5 @@ In `distribution.svg`, each input has two dots. The dots to the right of zero ar
 The dots to the left are for age 8 and group A. The number next to each input gives the mean size of its
 contributions, ignoring their signs. For age this is (18.28 + 13.22) / 2 = 15.75 percentage points.
 
-The [plotting guide](../../src/Axiotypic.Learning.Explainability.Plot/README.md) shows how to read the values
+The [plotting guide](../../src/Axiotypic.MachineLearning.Explainability.Plot/README.md) shows how to read the values
 behind each mark. [PosteriorShap](../PosteriorShap/README.md) estimates uncertainty for the first prediction.

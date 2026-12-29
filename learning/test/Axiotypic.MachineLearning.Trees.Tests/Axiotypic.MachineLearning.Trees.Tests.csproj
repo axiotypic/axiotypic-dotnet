@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.MachineLearning.Trees</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Using Include="Axiotypic.Testing" />
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Compile Include="../Axiotypic.MachineLearning.Tests/SavedFiles.cs" Link="SavedFiles.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="TreeShapStudy" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Explainability/Axiotypic.MachineLearning.Explainability.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
+  </ItemGroup>
+</Project>

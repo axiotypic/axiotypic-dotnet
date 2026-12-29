@@ -140,7 +140,7 @@ for variant in control check trace both; do
     root="$tmp/$variant"
     mkdir "$root"
     git archive 953f2f42e9ebee2cb8b912403a849348c143e6be698dce29cbc013b1253d856a | tar -xf - -C "$root"
-    cp "$study"/*.cs "$root/$study/"
+    git archive 5c4d57a5 "$study" | tar -xf - -C "$root"
     case "$variant" in
         check|both) (cd "$root" && git apply -) < "$study/refinement-check.patch" ;;
     esac

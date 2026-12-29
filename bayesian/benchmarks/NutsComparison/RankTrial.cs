@@ -2,9 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 internal sealed record RankTrial(string Metric, Fit Fit, MetricSetup[] Windows, double? ApplyNanoseconds)
 {

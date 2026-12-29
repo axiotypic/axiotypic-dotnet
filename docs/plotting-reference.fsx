@@ -1,15 +1,17 @@
 // Run with dotnet fsi --warnaserror+ --exec docs/plotting-reference.fsx after a Release build.
-#I "../numerics/test/Axiotypic.Numerics.FSharp.Tests/bin/Release/net11.0"
+#I "../numerics/test/Axiotypic.Statistics.FSharp.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Numerics.FSharp.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.FSharp.dll"
 
 open System
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
-open Axiotypic.Numerics.FSharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.FSharp
 
 let check label condition =
     if not condition then failwith label

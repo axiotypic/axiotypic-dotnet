@@ -30,7 +30,7 @@ follow separately.
 ## Condition a Gaussian vector
 
 The internal `GaussianConditioning` in `Axiotypic.Numerics` does this calculation. Forecasting already references it.
-Both Learning and Bayesian can check the calculation without adding a dependency on Forecasting.
+Both MachineLearning and Bayesian can check the calculation without adding a dependency on Forecasting.
 
 Given state mean `m`, covariance `P` and a measurement `y = Hx + b + e` with independent zero-mean Gaussian error of
 covariance `R`, form the following quantities. For joint Gaussian inputs take the observation mean, cross-covariance and
@@ -262,7 +262,7 @@ orient causal arrows.
 | 6 to 10, 12 and 17 | Nonlinear growth, uncertain inputs, model discrepancy, three pooling choices, sensitivity and diagnostic plots | Which simulator adapters or adaptive samplers justify a separate trial |
 | 13 and 14 | Linear Bayes, rejection ABC, information criteria and all thirteen straight-line routes with explicit assumptions | Respect the [Laplace trial](bayesian-laplace.md). Assess variational methods and INLA separately. Keep JAGS as an optional reference. |
 | 18 and 19 | Compare paired risk estimators, expected utility and the value of information with a known optimum | Separate uncertainty about risk from simulation error |
-| 20 and 21 | Compare a [smoothing spline](smoothing-splines.md) with regression, and naive with correlated classification. Check the ten Bernoulli terms after the network softmax. | Additive mixed models need their own design. Follow the [Learning plan](machine-learning-plan.md) for estimators and training. |
+| 20 and 21 | Compare a [smoothing spline](smoothing-splines.md) with regression, and naive with correlated classification. Check the ten Bernoulli terms after the network softmax. | Additive mixed models need their own design. Follow the [MachineLearning plan](machine-learning-plan.md) for estimators and training. |
 | 22 to 25 | Test structural forecasts against baselines and sensor placement against a fixed grid | Require a real failure case before adding ARIMA, nonlinear or particle filters, spatial random fields, active emulation or Bayesian optimization |
 
 ## Verify the references

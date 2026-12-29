@@ -2,12 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
 using Axiotypic.Plot;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 

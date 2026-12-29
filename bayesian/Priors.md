@@ -2,7 +2,7 @@
 
 A prior says which values of a parameter you find plausible before you see the data. This guide shows which distributions
 you can use and how to set their inputs. The last two sections check what a prior implies and how much it affects a fit.
-The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.Statistics.Modeling;`.
 
 ## Choose a prior
 
@@ -284,7 +284,7 @@ of 10, the prior supplies almost all the precision. With a standard deviation of
 posterior mean is zero in both cases. A check of the whole distribution can pick up a change in spread.
 
 ```csharp
-using Axiotypic.Bayesian;
+using Axiotypic.Statistics.Bayesian;
 
 foreach (var sd in new[] { 10.0, 0.1 })
 {
@@ -335,7 +335,7 @@ distance for each quantity and its negative. A constant quantity scores zero. Th
 ArviZ Stats 1.4.0 because `Reweight` estimates the tail length from the effective sample size of the ratios, while
 ArviZ uses the tail effective sample size of the log densities.
 
-Omit `priorNames` to scale every prior. In the [school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models),
+Omit `priorNames` to scale every prior. In the [school model](src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models),
 use `["beta", "school.intercept.scale", "school.slope.scale", "school.correlation"]` to leave the standard normal priors
 on `school.intercept.z` and `school.slope.z` unchanged. The result lists the factors in `PriorNames` and reports
 sensitivities for every retained parameter and calculation, including the school effects.

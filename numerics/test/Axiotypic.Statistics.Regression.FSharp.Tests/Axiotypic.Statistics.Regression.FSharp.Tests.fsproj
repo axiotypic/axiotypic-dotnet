@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FitExchangeTests.fs" />
+    <Compile Include="FitCancellationTests.fs" />
+    <Compile Include="MixedQuadratureTests.fs" />
+    <Compile Include="ErrorMethodTests.fs" />
+    <Compile Include="EstimableFitTests.fs" />
+    <Compile Include="GaussianRankTests.fs" />
+    <Compile Include="InterceptChoiceTests.fs" />
+    <Compile Include="LogLinearConsumerTests.fs" />
+    <Compile Include="WaldLogitTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
+    <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
+    <ProjectReference Include="../Axiotypic.Statistics.Regression.Tests/Axiotypic.Statistics.Regression.Tests.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

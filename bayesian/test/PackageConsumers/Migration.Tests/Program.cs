@@ -7,11 +7,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.GaussianProcesses;
+using Axiotypic.Statistics.Modeling;
 
 // The conditions in docs/statistical-modelling-plan.md for leaving NetMC, and the two functions for curves in
 // bayesian/Move-from-NetMC.md. Two batches of counts update a beta prior, and arithmetic by hand gives the exact answers.

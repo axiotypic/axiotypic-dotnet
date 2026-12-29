@@ -4,12 +4,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Distributions;
 
 namespace LaplaceTrial;
 

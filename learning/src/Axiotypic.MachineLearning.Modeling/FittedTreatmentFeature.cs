@@ -1,0 +1,67 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.DataFrames;
+
+namespace Axiotypic.MachineLearning.Modeling;
+
+/// <summary>Trims strings and matches them against the training keys for treatment coding.</summary>
+public sealed class FittedTreatmentFeature : FittedFeature
+{
+    internal FittedTreatmentFeature(ColumnRef<string> source, CategoryLookup<string> levels, string? unknownLevel)
+        : base(source) => (Levels, UnknownLevel) = (levels, unknownLevel);
+
+    /// <summary>Gets the frozen keys, including the reference and any unknown indicator.</summary>
+    public CategoryLookup<string> Levels { get; }
+
+    /// <summary>Gets the reserved key for unseen values, or null if they fail.</summary>
+    public string? UnknownLevel { get; }
+
+    internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
+    {
+        var series = data.Typed((ColumnRef<string>)Source, nameof(data));
+        var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(data)), nameof(data));
+        if (Membership(rules) != Membership(Levels.Comparers))
+        {
+            throw new ArgumentException($"The comparer for '{Source.Name}' differs from training.", nameof(data));
+        }
+
+        var values = FrameSeries<string>.Values(series, nameof(data));
+        var codes = new double[values.Length];
+        for (var row = 0; row < values.Length; row++)
+        {
+            var key = values[row]?.Trim() ?? throw TreatmentFeature.Missing(Source.Name, sourceRows?[row] ?? row, nameof(data));
+            var position = Levels.IndexOf(key);
+            if (position < 0 && UnknownLevel is null)
+            {
+                throw new ArgumentException($"Unknown level of '{Source.Name}' at row {sourceRows?[row] ?? row}.", nameof(data));
+            }
+
+            codes[row] = position < 0 ? Levels.Keys.Count - 1 : position;
+        }
+
+        return codes;
+    }
+
+    // A custom comparer can implement both interfaces with different rules. Only normalize known equivalents.
+    private static CategoryComparers<string> Membership(CategoryComparers<string> rules)
+    {
+        if (rules.Equality == EqualityComparer<string>.Default)
+        {
+            return new(StringComparer.Ordinal);
+        }
+
+        if (rules.Sort == Comparer<string>.Default)
+        {
+            return new(StringComparer.CurrentCulture);
+        }
+
+        if (rules.Sort is StringComparer comparer && (StringComparer.IsWellKnownOrdinalComparer(comparer, out _)
+            || StringComparer.IsWellKnownCultureAwareComparer(comparer, out _, out _)))
+        {
+            return new(comparer);
+        }
+
+        return rules with { IsExplicit = false };
+    }
+}

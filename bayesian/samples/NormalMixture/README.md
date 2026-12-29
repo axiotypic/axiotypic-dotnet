@@ -36,5 +36,5 @@ NUTS samples p. Conditional on p, the readings choose their instruments independ
 3. At each draw, `Exp(precise - rows)` gives the conditional probability of the precise instrument for each reading.
    The means from `fit["precise"].Summary(i)` average those probabilities with the draw weights.
 
-The [sample tests](../../test/Axiotypic.Bayesian.Samples.Tests/MarginalizationTests.cs) check the output against
+The [sample tests](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/MarginalizationTests.cs) check the output against
 all eight possible assignments. Compare [ChangeYear](../ChangeYear/), where one unknown applies to every observation.

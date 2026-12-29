@@ -1,14 +1,15 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj
+#:project ../../src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj
 #:include ../AgeAndGroup.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Learning.Bayesian;
-using Axiotypic.Learning.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning.Bayesian;
+using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var spec = AgeAndGroup.Spec;

@@ -3,8 +3,9 @@
 
 module AgeAndGroup
 
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 // Each row records the number of successes in ten trials. Give all nine rows equal weight.
 let reference =

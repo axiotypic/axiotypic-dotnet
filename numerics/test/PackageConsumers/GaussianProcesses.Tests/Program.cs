@@ -5,7 +5,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.

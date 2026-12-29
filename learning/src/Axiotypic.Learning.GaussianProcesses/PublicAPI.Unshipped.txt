@@ -1,8 +1,0 @@
-#nullable enable
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.Predict(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> double[]!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination, System.Threading.CancellationToken cancellationToken) -> void
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatentInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservations(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservationsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int

@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj
+#:project ../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj
 #:include ../TreeStudy.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning.Trees;
+using Axiotypic.MachineLearning.Trees;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var model = args switch

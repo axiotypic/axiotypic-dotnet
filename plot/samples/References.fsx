@@ -7,6 +7,8 @@
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Core.dll"
 #r "Axiotypic.Numerics.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
 #r "Axiotypic.Plot.dll"

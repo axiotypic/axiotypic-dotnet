@@ -4,6 +4,8 @@
   "packages": {
     "Axiotypic.Plot": [
       "Axiotypic.Content",
+      "Axiotypic.Statistics",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
@@ -39,7 +41,7 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics"],
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.DataFrames", "Axiotypic.Statistics"],
     "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"],
     "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text", "Axiotypic.Drawing.Raster"]
   },
@@ -47,6 +49,8 @@
     "Empty.Tests": [],
     "Styled.Tests": [
       "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
@@ -65,6 +69,8 @@
     "Bitmap.Tests": [
       "Axiotypic.Plot.Raster",
       "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
@@ -86,6 +92,8 @@
       "Axiotypic.Plot.FSharp",
       "FSharp.Core",
       "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
@@ -106,6 +114,8 @@
       "Axiotypic.Plot.FSharp",
       "FSharp.Core",
       "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",

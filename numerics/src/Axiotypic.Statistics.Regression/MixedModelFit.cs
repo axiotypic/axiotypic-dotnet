@@ -1,0 +1,335 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Content;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Regression;
+
+// The factor is a matrix B for which B Bᵀ is the covariance.
+internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<double> Covariance,
+    ReadOnlyMemory<double> CovarianceFactor, double Dispersion, double LogLikelihood,
+    IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
+
+/// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
+public sealed partial class MixedModelFit : IContentSource
+{
+    // A loaded fit has none of these. The arrays have one entry for each training row.
+    private readonly RegressionSpec? _specification;
+    private readonly double[]? _factors;
+    private readonly double[]? _fitted;
+    private readonly double[]? _residuals;
+    private readonly ModelSchema? _modelSchema;
+
+    internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int order, int iterations, double gradient,
+        MixedEstimates estimates, double[] factors)
+    {
+        _specification = spec;
+        _factors = factors;
+        Summary = new FitSummary(spec.Design.Schema, spec.Link, spec.Offset?.IsLogExposure, spec.Design.RowCount, iterations);
+        Method = method;
+        QuadratureOrder = order;
+        ProjectedGradientNorm = gradient;
+        Estimates = estimates;
+        if (spec.Response is GaussianResponse)
+        {
+            _satterthwaite = new(() => SatterthwaiteInference.Evaluate(this));
+        }
+
+        if (method == MixedModelMethod.RestrictedMaximumLikelihood)
+        {
+            _kenwardRoger = new(() => KenwardRogerInference.Evaluate(this));
+        }
+
+        var training = Varying.Select(e => e.ForRows(e.Block.Design, e.Block.Groups)).ToArray();
+        _fitted = Predict(spec.Design, training, spec.Offset);
+        _residuals = new double[ObservationCount];
+        for (var i = 0; i < ObservationCount; i++)
+        {
+            var observed = spec.Response switch
+            {
+                GaussianResponse g => g.Values[i],
+                BinomialResponse b => (double)b.Successes[i] / b.Trials[i],
+                PoissonResponse p => p.Counts[i],
+            };
+            _residuals[i] = observed - _fitted[i];
+        }
+    }
+
+    internal MixedModelFit(FitSummary summary, ModelSchema schema, MixedModelMethod method, int order, double gradient,
+        MixedEstimates estimates, SmallSampleOutcome<SatterthwaiteSummary>? satterthwaite,
+        SmallSampleOutcome<KenwardRogerSummary>? kenwardRoger)
+    {
+        Summary = summary;
+        _modelSchema = schema;
+        Method = method;
+        QuadratureOrder = order;
+        ProjectedGradientNorm = gradient;
+        Estimates = estimates;
+        _satterthwaite = satterthwaite is null ? null : new(satterthwaite);
+        if (method == MixedModelMethod.RestrictedMaximumLikelihood)
+        {
+            _kenwardRoger = kenwardRoger is not null ? new(kenwardRoger) : new(() => throw FitSummary.TrainingDataRequired(
+                "To use the Kenward-Roger adjustment after a reload, save the fit with includeKenwardRoger."));
+        }
+    }
+
+    internal FitSummary Summary { get; }
+    internal ModelSchema ModelSchema => _modelSchema ?? ModelSchema.From(Specification);
+    internal ReadOnlySpan<double> Factors => _factors ?? throw FitSummary.TrainingDataRequired();
+    internal ReadOnlyMemory<double> CovarianceMemory => Estimates.Covariance;
+    internal ReadOnlyMemory<double> CovarianceFactor => Estimates.CovarianceFactor;
+    internal CoefficientFactor CoefficientFactor => new(Coefficients, CovarianceFactor);
+    private MixedEstimates Estimates { get; }
+
+    /// <summary>Gets whether this fit still has the rows that it was fitted to. It is false after a reload.</summary>
+    /// <remarks>
+    /// These need the rows: <see cref="Specification"/>, <see cref="FittedValues"/>, <see cref="Residuals"/>,
+    /// <see cref="FittedGroupEffects.Block"/> and <see cref="ParametricBootstrapTest"/>. So does <see cref="KenwardRoger"/>,
+    /// unless the file was saved with it. Without the rows, encode new ones with <see cref="Schema"/> to predict, or fit
+    /// the original data again. <see cref="TrainingData"/> does not answer this question, because it describes the file.
+    /// </remarks>
+    public bool HasTrainingRows => _specification is not null;
+    /// <summary>Gets the fitted specification, including the original group lookups.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
+    public RegressionSpec Specification => _specification ?? throw FitSummary.TrainingDataRequired();
+    /// <summary>Gets the fitted population encoding.</summary>
+    public DesignSchema Schema => Summary.Schema;
+    /// <summary>Gets the estimation method after resolving the family default.</summary>
+    public MixedModelMethod Method { get; }
+    /// <summary>Gets the number of quadrature nodes for each group. It is one for Laplace, and zero for a Gaussian fit,
+    /// which needs no quadrature.</summary>
+    public int QuadratureOrder { get; }
+    /// <summary>Gets the factorization used after resolving automatic selection.</summary>
+    public MixedModelFactorization Factorization => Estimates.Factorization;
+    /// <summary>Gets the number of training rows.</summary>
+    public int ObservationCount => Summary.Observations;
+    /// <summary>Gets the number of accepted outer optimization steps.</summary>
+    public int Iterations => Summary.Iterations;
+    /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
+    public FitRecord? Record { get; internal set; }
+    /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates.</summary>
+    public double ProjectedGradientNorm { get; }
+    /// <summary>Gets the fitted population coefficients in schema order.</summary>
+    public CoefficientVector Coefficients => Estimates.Beta;
+    /// <summary>Gets the population design rank.</summary>
+    public int Rank => Coefficients.Length;
+    /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
+    public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
+    /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
+    public double Dispersion => Estimates.Dispersion;
+    /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for counts.</summary>
+    public double LogLikelihood => Estimates.LogLikelihood;
+    /// <summary>Gets fitted effects in specification order.</summary>
+    public IReadOnlyList<FittedGroupEffects> Varying => Estimates.Varying;
+    /// <summary>Whether any estimated group covariance is near a rank boundary.</summary>
+    public bool IsSingular => Varying.Any(x => x.IsSingular);
+
+    /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
+    /// <remarks>
+    /// Rounding in a coefficient β_j moves the fitted values by a small part of the terms X_j β_j. In units of the residual
+    /// standard deviation, the length of that movement limits the change in any t statistic. The solver leaves errors of
+    /// about the same size in the residuals. Both matter for a steep trend whose predictor is far from zero.
+    /// </remarks>
+    internal bool LosesDigits() => !(GetTermLength() * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement);
+
+    /// <summary>Whether a Gaussian response that is made from the population means and the offsets could lose too many of their digits.</summary>
+    /// <remarks>
+    /// <see cref="GaussianFit.LosesMeans"/> has the reason. A mean here is a plain sum, so it has more roundings than one of
+    /// that fit. If the means are this large, the solver can also leave too much rounding in the likelihood ratio.
+    /// </remarks>
+    internal bool LosesMeans()
+    {
+        var offsets = 0.0;
+        for (var i = 0; Specification.Offset is not null && i < ObservationCount; i++)
+        {
+            offsets = double.Hypot(offsets, Specification.OffsetAt(i) / Math.Sqrt(Dispersion));
+        }
+
+        // Each term has one rounding, in its product or its sum. Three more come from the group effects, the offset and the
+        // response less the offset.
+        var length = (Rank + 3) * GetTermLength() + offsets;
+        return !(length * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement);
+    }
+
+    // Adds up the lengths of the terms X_j β_j, in residual standard deviations.
+    private double GetTermLength()
+    {
+        var design = Specification.Design;
+        var terms = 0.0;
+        for (var j = 0; j < Rank; j++)
+        {
+            var scale = Coefficients[j] / Math.Sqrt(Dispersion);
+            var squares = 0.0;
+            for (var i = 0; i < design.RowCount; i++)
+            {
+                var term = design[i, j] * scale;
+                squares += term * term;
+            }
+
+            terms += Math.Sqrt(squares);
+        }
+
+        return terms;
+    }
+
+    /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
+    public ReadOnlySpan<double> FittedValues => _fitted ?? throw FitSummary.TrainingDataRequired();
+    /// <summary>Gets observed means less conditional fitted means.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
+    public ReadOnlySpan<double> Residuals => _residuals ?? throw FitSummary.TrainingDataRequired();
+    /// <summary>Gets what a saved file of this fit keeps from the training rows.</summary>
+    /// <remarks>
+    /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
+    /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
+    /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
+    /// other inputs (predictors, offsets and trial counts) can reveal every response. The value is the same before a save
+    /// and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.
+    /// </remarks>
+    public SavedTrainingData TrainingData => QuadratureOrder == 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
+
+    /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The file has no training rows. For a Gaussian fit this first prepares the small-sample tests, as the first call
+    /// to <see cref="GetCoefficientTest"/> does.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <param name="includeKenwardRoger">
+    /// Whether <see cref="KenwardRoger"/> works after a reload. Its preparation needs memory that grows with the square
+    /// of the number of group effects, so it is left out by default. It cannot work for more than 46,340 of them.
+    /// </param>
+    /// <exception cref="ArgumentException">The adjustment is requested for a fit that is not Gaussian REML.</exception>
+    /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, the file exceeds a limit, or
+    /// there are too many group effects for the adjustment. The message starts with <c>InvalidValue</c> if a number in the
+    /// file would not be finite, as when the squares of a predictor overflow.</exception>
+    /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
+        MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Describes this fit as a table of the population coefficients and one of the standard deviations of the groups.</summary>
+    /// <remarks>
+    /// <para>
+    /// The tests and 95% intervals of a Gaussian fit are those of <see cref="GetCoefficientTest"/>, which uses Satterthwaite's
+    /// method. The first call prepares them, which can take time for a large fit. A fit of counts has no tests or intervals,
+    /// so its table has only the estimates and their standard errors.
+    /// </para>
+    /// <para>
+    /// A warning says if the fit is singular, or why a Gaussian fit has no tests. No number needs the training rows, so a fit
+    /// from a file has the same tables.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The culture and the number of digits. The tables show every coefficient and group term, whatever
+    /// <see cref="ContentOptions.MaxRows"/> says.</param>
+    public RichContent ToContent(ContentOptions options) => FitContent.Describe(this, options);
+
+    /// <summary>Writes the tables from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
+    /// <summary>Predicts with group deviations set to zero. Nonlinear links give a different result from integrating over groups.</summary>
+    public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
+        return Predict(rows, [], offset);
+    }
+
+    /// <summary>Predicts conditional means given a mapped local design for every fitted block in order.</summary>
+    public double[] PredictMean(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        RegressionSpec.ValidateRows(Schema, Summary.IsLogExposure, rows, offset);
+        if (varying.Length != Varying.Count)
+        {
+            throw new ArgumentException("Supply one group mapping per fitted block.", nameof(varying));
+        }
+
+        for (var j = 0; j < varying.Length; j++)
+        {
+            var current = varying[j];
+            if (current is null || current.Effects != Varying[j] || current.Design.RowCount != rows.RowCount)
+            {
+                throw new ArgumentException($"Mismatched block or rows at position {j}.", nameof(varying));
+            }
+
+            current.CheckSharedInputs(rows);
+            foreach (var previous in varying[..j])
+            {
+                if (current.Groups.Name == previous.Groups.Name && !current.Groups.Codes.SequenceEqual(previous.Groups.Codes))
+                {
+                    throw new ArgumentException("Conflicting group memberships.", nameof(varying));
+                }
+
+                previous.Groups.ValidateRows(current.Design);
+                current.CheckSharedInputs(previous.Design);
+            }
+        }
+
+        return Predict(rows, varying, offset);
+    }
+
+    private double[] Predict(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset)
+    {
+        var beta = Coefficients.AsReadOnlySpan();
+        var result = new double[rows.RowCount];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var eta = PinnedPrimitives.Dot(rows.RowSpan(i), beta);
+            if (offset is not null)
+            {
+                eta += offset.Values[i];
+            }
+
+            foreach (var block in varying)
+            {
+                var modes = block.Effects.Modes;
+                var group = block.Groups.Codes[i];
+                for (var j = 0; j < block.Design.ColumnCount; j++)
+                {
+                    eta += block.Design[i, j] * modes[group, j];
+                }
+            }
+
+            if (!double.IsFinite(eta))
+            {
+                if (!HasMissingInput(i, rows, varying, offset))
+                {
+                    throw new OverflowException($"The predictor overflowed at row {i}.");
+                }
+
+                result[i] = double.NaN;
+                continue;
+            }
+
+            result[i] = RegressionSpec.Mean(Summary.Link, eta);
+            if (!double.IsFinite(result[i]))
+            {
+                throw new OverflowException($"The prediction overflowed at row {i}.");
+            }
+        }
+
+        return result;
+    }
+
+    private static bool HasMissingInput(int i, DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset)
+    {
+        if (rows.RowSpan(i).Contains(double.NaN) || (offset is not null && double.IsNaN(offset.Values[i])))
+        {
+            return true;
+        }
+
+        foreach (var block in varying)
+        {
+            if (block.Design.RowSpan(i).Contains(double.NaN))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

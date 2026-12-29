@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ImportTests.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,9 +1,9 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
-#:include ../../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
+#:property AssemblyName=Axiotypic.Statistics.Bayesian.NutsComparison
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
+#:include ../../test/Axiotypic.Statistics.Bayesian.Tests/PublishedRadon.cs
 #:include Targets.cs
 #:include Scoring.cs
 #:include Counter.cs
@@ -22,9 +22,9 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Comparison;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Comparison;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--progress"] or ["--completion"] or ["--rank"]
     or ["--adam"] or ["--adam", "--paths"] or ["--steps"] or ["--steps", _]))
@@ -35,7 +35,7 @@ if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--
 
 var paired = args is ["--fisher"];
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-var fixture = Path.Combine(directory, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/published_posteriors.json");
+var fixture = Path.Combine(directory, "../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/published_posteriors.json");
 var machine = Machine.Read();
 var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 if (args is ["--completion"])

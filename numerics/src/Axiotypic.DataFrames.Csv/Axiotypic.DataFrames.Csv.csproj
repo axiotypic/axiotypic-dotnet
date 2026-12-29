@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Read and write typed data frames as CSV.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+    <ProjectReference Include="../Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
+  </ItemGroup>
+</Project>

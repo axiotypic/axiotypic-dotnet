@@ -3,5 +3,5 @@
 
 #load "LearningReferences.fsx"
 
-#r "Axiotypic.Learning.Explainability.dll"
-#r "Axiotypic.Learning.Trees.dll"
+#r "Axiotypic.MachineLearning.Explainability.dll"
+#r "Axiotypic.MachineLearning.Trees.dll"

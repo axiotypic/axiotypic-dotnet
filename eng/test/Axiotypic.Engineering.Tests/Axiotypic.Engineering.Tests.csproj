@@ -33,8 +33,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <ProjectReference Include="../../src/Axiotypic.Analyzers/Axiotypic.Analyzers.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="../../src/Axiotypic.Engineering/Axiotypic.Engineering.csproj" />
-    <ProjectReference Include="../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
-    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <ProjectReference Include="../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj" />

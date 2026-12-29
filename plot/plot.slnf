@@ -7,6 +7,8 @@
       "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj",
+      "numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj",
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
       "typography/src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj",

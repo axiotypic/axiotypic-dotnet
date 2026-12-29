@@ -1,10 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 internal static class Simulation
 {

@@ -9,8 +9,8 @@ open System
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Content
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 
 let builder = DagBuilder()
 let prior = builder.Observed "prior"

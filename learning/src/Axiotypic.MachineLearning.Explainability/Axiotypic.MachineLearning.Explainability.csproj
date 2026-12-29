@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Exact and sampled Shapley values for predictions from fitted regressors and binary classifiers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Explainability.Plot" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees" />
+  </ItemGroup>
+</Project>

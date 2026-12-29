@@ -1,8 +1,8 @@
 # Reference values
 
-The Numerics tests compare their results with the JSON files in this directory. Python scripts write all of them
-except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`. The .NET build and tests
-only read the files, so they do not need Python or R.
+The Numerics, DataFrames and Statistics tests compare their results with the JSON files in this directory. Python
+scripts write all of them except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`.
+The .NET build and tests only read the files, so they do not need Python or R.
 
 The [finite count checks](FiniteCounts.md) use analytic references and small enumerations in the tests themselves.
 
@@ -41,7 +41,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
 | `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
-| `kernel_density.py` | `kernel_density.json` | SciPy's [density curves](../../../src/Axiotypic.Numerics/README.md#density-curves) at a fixed bandwidth, with and without limits, checked against direct NumPy sums, and the bandwidths that three rules choose. |
+| `kernel_density.py` | `kernel_density.json` | SciPy's [density curves](../../../src/Axiotypic.Statistics/README.md#density-curves) at a fixed bandwidth, with and without limits, checked against direct NumPy sums, and the bandwidths that three rules choose. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
@@ -81,8 +81,8 @@ and a paired t test from `t.test` on the sleep data of [Student (1908)](https://
 `1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
 one with ties and one with a single value.
 
-The [Regression guide](../../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
-install R and the locked packages. Its commands work in this directory too. To check the files, run:
+The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how
+to install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell
 Rscript intervals.R --check

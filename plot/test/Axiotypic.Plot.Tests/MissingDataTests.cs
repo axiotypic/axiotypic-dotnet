@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 

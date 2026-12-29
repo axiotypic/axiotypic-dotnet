@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.MachineLearning.Explainability</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="ReferenceValues/exact.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Explainability/Axiotypic.MachineLearning.Explainability.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
+  </ItemGroup>
+</Project>

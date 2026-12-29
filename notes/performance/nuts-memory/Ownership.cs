@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include ../nuts-target-acceptance/Models.cs
 #:include Comparison.cs
 #:include Grid.cs
@@ -61,4 +61,4 @@ for (var seed = 1; seed <= (smoke ? 1 : 4); seed++)
     }
 }
 
-static string Library(string path) => Path.Combine(Path.GetDirectoryName(path)!, "Axiotypic.Bayesian.dll");
+static string Library(string path) => Path.Combine(Path.GetDirectoryName(path)!, "Axiotypic.Statistics.Bayesian.dll");

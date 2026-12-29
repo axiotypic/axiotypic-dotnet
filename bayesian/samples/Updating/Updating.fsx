@@ -8,10 +8,10 @@
 // A new child joins a study. What do the first three tests tell us about their expected score at 60 months?
 open System
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Modeling
 
 type Test = { Child: int; Age: int; Score: int }
 

@@ -41,7 +41,7 @@ For the two held-out days, subtract the training center to get `a` and `b`. Eval
 at each. The joint predictive covariance has diagonal entries `1.36 + A + B × a²` and `1.36 + A + B × b²`.
 The off-diagonal entry is `0.36 + A + B × a × b`. Giving each visit its own fresh intercept loses the 0.36.
 
-The [sample test](../../test/Axiotypic.Bayesian.Samples.Tests/VisitTrendTests.cs) evaluates the bivariate normal
+The [sample test](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/VisitTrendTests.cs) evaluates the bivariate normal
 density directly. For participant 0 the exact log density is −2.93449. Using independent intercepts gives −3.02277.
 The test allows 0.06 log units for Monte Carlo error in each of the six scores. Seeds 72110 through 72112 give
 four chains per fold with 500 warm-up steps and 2,000 retained draws per chain.

@@ -109,7 +109,7 @@ tmp=$(mktemp -d)
 for variant in baseline bounded; do
     mkdir -p "$tmp/$variant/$study"
     git archive 6774d256 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive ad934b54 "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/bounded" && git apply -) < "$study/bounded.patch"
 dotnet run --file "$tmp/baseline/$study/Compare.cs" -c Release -- path

@@ -1,9 +1,9 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian;
+using Axiotypic.Statistics.Bayesian;
 
 // Three measurements with known standard deviation 1. The posterior for the signal is Normal(0.75, 0.5).
 var model = new Model();

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Batch.cs
 #:include Latest.cs
 #:include Trial.cs
@@ -10,7 +10,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian.Benchmarks;
+using Axiotypic.Statistics.Bayesian.Benchmarks;
 
 if (args is not ["complete" or "stop", var output])
 {

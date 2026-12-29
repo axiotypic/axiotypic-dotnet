@@ -10,9 +10,9 @@ on:
   # A change to the check itself also runs the long version.
   pull_request:
     paths:
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationFixture.cs'
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs'
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/OutcomeCalibrationFixture.cs'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationFixture.cs'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/OutcomeCalibrationFixture.cs'
       - '.github/workflows/calibration.yml'
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     env:
-      PROJECT: bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj
+      PROJECT: bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
@@ -56,4 +56,4 @@ jobs:
           CALIBRATION_SEED: ${{ inputs.seed || github.run_number }}
         run: >
           dotnet test --project "$PROJECT" --no-build --configuration Release --explicit only
-          --filter-class Axiotypic.Bayesian.CalibrationTests --output Detailed --show-stdout All
+          --filter-class Axiotypic.Statistics.Bayesian.CalibrationTests --output Detailed --show-stdout All

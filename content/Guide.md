@@ -28,14 +28,14 @@ In this guide:
 ## Print a data frame
 
 A data frame is a table in memory. Each column has a name, and all its values have one type. Data frames are in
-`Axiotypic.Numerics`, which brings `Axiotypic.Content` with it in each version after 0.24.0. To add it to a project, see
+`Axiotypic.DataFrames`, which brings `Axiotypic.Content` with it. To add it to a project, see
 [Install a package](../README.md#install-a-package).
 
 One call to `Write` prints the frame:
 
 ```csharp
 using Axiotypic.Content;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 DataFrame trial =
 [
@@ -50,7 +50,8 @@ page.Write(trial);
 ```fsharp
 open System
 open Axiotypic.Content
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let trial =
     DataFrame.Create(
@@ -96,7 +97,7 @@ The writer asks the console what it can show. To choose for yourself, for exampl
 `new() { Width = 80, UsesEscapes = true }` in C#, or `TerminalSettings(Width = 80, UsesEscapes = true)` in F#. If your
 program puts the text in memory first, use `TerminalSettings.For(Console.Out)`.
 
-The examples below leave out the lines that import `Axiotypic.Content` and `Axiotypic.Numerics`, and use the same `trial`.
+The examples below leave out the lines that import `Axiotypic.Content` and `Axiotypic.DataFrames`, and use the same `trial`.
 
 ## Write a report
 
@@ -532,10 +533,10 @@ table. Start `dotnet fsi`, then enter this:
 
 ```fsharp
 #i "nuget: https://f.feedz.io/axiotypic/axiotypic-dotnet/nuget/index.json"
-#r "nuget: Axiotypic.Numerics"
+#r "nuget: Axiotypic.DataFrames"
 
 open Axiotypic.Content
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 fsi.AddPrinter(fun (value: IContentSource) -> "\n" + TextContentWriter.Render value);;
 ```

@@ -3,7 +3,9 @@
 
 using System.Numerics;
 using System.Reflection;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 using Axiotypic.Testing;
 using Axiotypic.Values.Units;
 

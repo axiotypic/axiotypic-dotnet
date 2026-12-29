@@ -3,8 +3,8 @@
 
 using Axiotypic.Causal;
 using Axiotypic.Causal.Modeling;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
 
 internal static class TutoringStudy
 {

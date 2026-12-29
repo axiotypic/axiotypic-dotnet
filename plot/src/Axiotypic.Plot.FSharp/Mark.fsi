@@ -6,9 +6,8 @@ namespace Axiotypic.Plot.FSharp
 open System.Numerics
 open Axiotypic
 open Axiotypic.Drawing
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 
 /// Makes explicit histogram intervals.

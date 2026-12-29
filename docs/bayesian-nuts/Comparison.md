@@ -20,7 +20,7 @@ Use fresh seeds for a new decision after tuning on these results.
 | Centered and noncentered funnels | In [Neal’s funnel, equation 29](https://www.jmlr.org/papers/volume27/25-1452/25-1452.pdf), ω is normal with mean 0 and variance 9. The nine conditionally independent coordinates have mean zero and variance exp(ω). The noncentered model samples independent standard normals in their place. Check ω in both. |
 | Independent normals | Check both zero means and variances 1/16 and 16. |
 | Rotated normal | Rotate the same two axes by 45 degrees. Each original coordinate has variance (16 + 1/16) / 2. Check both coordinates and both principal axes, including the narrow direction. |
-| Pooled radon regression | Check the intercept, floor coefficient and residual standard deviation against the [published posterior](../../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) for `radon_mn-radon_pooled`. Use its means, mean squares and Monte Carlo standard errors on the declared scales. |
+| Pooled radon regression | Check the intercept, floor coefficient and residual standard deviation against the [published posterior](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) for `radon_mn-radon_pooled`. Use its means, mean squares and Monte Carlo standard errors on the declared scales. |
 
 ## Acceptance rule
 
@@ -63,7 +63,7 @@ The [work breakdown](../../bayesian/benchmarks/NutsComparison/Work.cs) uses the 
   so at most one call per warm-up divergence can be missing. Add this allowance for the upper bound. Both bounds are
   zero when search is disabled and there are no metric updates.
 
-The [short tests](../../bayesian/test/Axiotypic.Bayesian.Tests/Sampling/NutsComparisonTests.cs) include a rejected
+The [short tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Sampling/NutsComparisonTests.cs) include a rejected
 search trial, an overflow before evaluation and a comparison of one and four workers on the same runtime and machine.
 They also check four shuffled chains with one sixth of their values at each of ±√27 and the rest at zero. Each chain
 has the right first two moments for ω. The check below −6 alone rejects this sample.

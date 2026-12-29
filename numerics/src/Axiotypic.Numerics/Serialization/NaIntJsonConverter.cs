@@ -19,7 +19,7 @@ public sealed class NaIntJsonConverter<T> : JsonConverter<NaInt<T>>
     /// <inheritdoc/>
     public override NaInt<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return DataPointCoordinateJson.TryRead<NaInt<T>>(ref reader, options, out var value)
+        return NumberJson.TryRead<NaInt<T>>(ref reader, options, out var value)
             ? value
             : throw new JsonException($"The value is not valid for a {nameof(NaInt<>)}.");
     }
@@ -28,6 +28,6 @@ public sealed class NaIntJsonConverter<T> : JsonConverter<NaInt<T>>
     public override void Write(Utf8JsonWriter writer, NaInt<T> value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        DataPointCoordinateJson.Write(writer, value, options);
+        NumberJson.Write(writer, value, options);
     }
 }

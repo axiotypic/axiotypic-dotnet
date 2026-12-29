@@ -3,7 +3,7 @@
 
 #load "LearningReferences.fsx"
 
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Numerics.Regression.dll"
-#r "Axiotypic.Learning.Explainability.dll"
-#r "Axiotypic.Learning.Modeling.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Regression.dll"
+#r "Axiotypic.MachineLearning.Explainability.dll"
+#r "Axiotypic.MachineLearning.Modeling.dll"

@@ -6,8 +6,8 @@
 #load "../References.fsx"
 
 open System
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 
 // Three measurements with known standard deviation 1. The posterior for the signal is Normal(0.75, 0.5).
 let model =

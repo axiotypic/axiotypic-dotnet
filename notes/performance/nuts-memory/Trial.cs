@@ -5,9 +5,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Modeling;
 using NutsAcceptance;
 
 namespace NutsMemory;

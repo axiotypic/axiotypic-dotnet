@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 namespace Axiotypic.CommandLine.Tests;
 

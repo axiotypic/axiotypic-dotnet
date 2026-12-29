@@ -7,8 +7,8 @@
 #load "../Income.fs"
 
 open System
-open Axiotypic.Forecasting
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics.Forecasting
+open Axiotypic.Statistics
 
 type StraightLine() =
     inherit Forecaster("Straight line")

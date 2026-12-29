@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- These files never change, so they come from this checkout even when the checks use the fixtures of a release. -->
   <ItemGroup>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/*.json"
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/*.json"
                       LogicalName="%(Filename)%(Extension)" />
-    <PackageReference Include="Axiotypic.Bayesian" />
+    <PackageReference Include="Axiotypic.Statistics.Bayesian" />
   </ItemGroup>
 </Project>

@@ -3,4 +3,4 @@
 
 module BuildGaussianProcesses
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Learning.GaussianProcesses"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.MachineLearning.GaussianProcesses"

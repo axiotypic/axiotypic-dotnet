@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj
+#:project ../../src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
-using Axiotypic.Forecasting;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Forecasting;
 
 // Both the level and the error in each reading can change from month to month.
 var readings = Series.Create([10.0, 12, 11, 13]);

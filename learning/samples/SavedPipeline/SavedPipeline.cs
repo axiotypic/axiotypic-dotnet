@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning/Axiotypic.Learning.csproj
+#:project ../../src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj
 #:include ../RegressionStudy.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning;
+using Axiotypic.MachineLearning;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var ridge = args switch

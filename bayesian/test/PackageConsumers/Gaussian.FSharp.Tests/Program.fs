@@ -2,15 +2,15 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // The same shared Gaussian test as Gaussian.Tests, with the model written as a computation expression. The project
-// references only Axiotypic.Bayesian.FSharp, so the core, Modeling, Numerics and FSharp.Core all come through it.
+// references only Axiotypic.Statistics.Bayesian.FSharp, so the core, Modeling, Numerics and FSharp.Core all come through it.
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
-open Axiotypic.Numerics
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Every exact value is a fraction or a short sum near 1, so this absolute tolerance allows for rounding only.
 let tolerance = 1e-12

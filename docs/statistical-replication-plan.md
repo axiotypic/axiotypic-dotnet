@@ -105,10 +105,10 @@ Keep the short arithmetic and analytic checks in routine CI. Mark the full repea
 Mark tests that start an external program as functional. Ordinary builds can read committed reference values offline.
 Persist both the per-repeat values and aggregate decision so another implementation can recompute it.
 
-Keep the [repeated-fit reference](../bayesian/test/Axiotypic.Bayesian.Tests/ReplicationSimulation.cs) independent of
-the public MCSE calculation and the
-[simulation experiments](bayesian-workflow-plan.md#test-the-analysis-on-constructed-data).
-A repeated fit holds data fixed. A recovery experiment changes the data. Calibration varies truth and data together.
+Keep the [repeated-fit reference](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReplicationSimulation.cs)
+independent of the public MCSE calculation and the
+[simulation experiments](bayesian-workflow-plan.md#test-the-analysis-on-constructed-data). A repeated fit holds data
+fixed. A recovery experiment changes the data. Calibration varies truth and data together.
 
 ## Phase 1. Capture settings at the source
 

@@ -65,12 +65,12 @@ All CSV times use microseconds.
 ```sh
 set -e
 study=bayesian/benchmarks/PosteriorSummaries
-lib=bayesian/src/Axiotypic.Bayesian
+lib=bayesian/src/Axiotypic.Statistics.Bayesian
 tmp=$(mktemp -d)
 mkdir "$tmp/original" "$tmp/current"
 git archive 953f2f42 | tar -xf - -C "$tmp/original"
 git archive HEAD | tar -xf - -C "$tmp/current"
-cp "$study"/*.cs "$tmp/original/$study/"
+git archive f3963514 "$study" | tar -xf - -C "$tmp/original"
 head -3 "$lib/DrawSet.cs" > "$tmp/current/$lib/Access.cs"
 printf '%s\n' '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Checks")]' \
     >> "$tmp/current/$lib/Access.cs"
@@ -153,9 +153,9 @@ accuracy.
 | largeWeighted | Same weighting rule on more draws | 1 | 131,072 | 1 |
 
 The first five cases give every draw equal weight. The last two follow
-[PosteriorBenchmarks](../Axiotypic.Bayesian.Benchmarks/PosteriorBenchmarks.cs). They use independent standard normal
-prior draws and pass `x / 2` as the log weight increment to `Reweight`, with its default smoothing and normalization.
-The driver requests a 90% interval in every case. Only the shortest case changes the default equal tails.
+[PosteriorBenchmarks](../Axiotypic.Statistics.Bayesian.Benchmarks/PosteriorBenchmarks.cs). They use independent standard
+normal prior draws and pass `x / 2` as the log weight increment to `Reweight`, with its default smoothing and
+normalization. The driver requests a 90% interval in every case. Only the shortest case changes the default equal tails.
 
 ## How the probe works
 
@@ -203,7 +203,7 @@ tmp=$(mktemp -d)
 for variant in original probe; do
     mkdir -p "$tmp/$variant/$study"
     git archive f2a7d990 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive da78a504 "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/probe" && git apply -) < "$study/probe.patch"
 for variant in original probe; do

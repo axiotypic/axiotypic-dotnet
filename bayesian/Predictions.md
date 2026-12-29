@@ -1,13 +1,13 @@
 # Predict and check outcomes
 
 Use the draws to predict an average, simulate new data or check whether the model could have given the data you saw.
-The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.Statistics.Modeling;`.
 
 ## Predict means and simulate outcomes
 
-Continue the [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression), where `target` is the
-compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations. Use the
-compiled snapshot for repeated calls on a fixed graph.
+Continue the [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), where
+`target` is the compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations.
+Use the compiled snapshot for repeated calls on a fixed graph.
 
 ```csharp
 var prior = target.SamplePrior(draws: 1000, seed: 91);
@@ -49,8 +49,8 @@ the actual number of new trials.
 
 ```csharp
 var fitted = logistic.Sample(new NutsOptions(123));
-var frame = new Axiotypic.Numerics.DataFrame();
-frame.Add(Axiotypic.Numerics.Series.Create([2d], name: "x"));
+var frame = new Axiotypic.DataFrames.DataFrame();
+frame.Add(Axiotypic.DataFrames.Series.Create([2d], name: "x"));
 var rows = design.Schema.Transform(frame);
 logistic.Outcome("future", counts, rows, effects, trials: [20]);
 var futureMeans = logistic.PredictExpectedResponse(fitted)["future"];
@@ -179,7 +179,7 @@ for row in report.LeadingObservations do
     printfn "Position %d, PIT %g, contribution %g" row.Position row.Pit row.Contribution
 ```
 
-The [PIT test](../numerics/src/Axiotypic.Numerics/README.md#pit-values) asks whether the percentiles spread evenly.
+The [PIT test](../numerics/src/Axiotypic.Statistics/README.md#pit-values) asks whether the percentiles spread evenly.
 `RejectsUniformity` means that `PValue` is below `Level`, by default 0.05. The approximate p-value cannot exceed 0.5. A
 larger p-value does not prove calibration. The report lists up to three positive contributions to the test statistic,
 largest first. Positions start at zero. Inspect these observations in context before drawing conclusions about them.
@@ -368,4 +368,4 @@ give the same distribution of D at a given A and M. That agreement need not hold
 [mediation-csharp]: samples/Mediation/Mediation.cs
 [mediation-fsharp]: samples/Mediation/Mediation.fsx
 [mediation-scenario]: samples/Mediation/Scenario.cs
-[mediation-tests]: test/Axiotypic.Bayesian.Tests/MediationTests.cs
+[mediation-tests]: test/Axiotypic.Statistics.Bayesian.Tests/MediationTests.cs

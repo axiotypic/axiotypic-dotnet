@@ -3,7 +3,7 @@
 [ArviZ](https://www.arviz.org/) is the Python library that people use to check, summarize and plot Bayesian models. This
 page records the comparison used to design the [proposal](bayesian-exploration.md) and the
 [plan](bayesian-exploration-plan.md). The counts describe the [versions below](#what-we-compared). See the
-[Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md) for the current API.
+[Bayesian guide](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) for the current API.
 
 **Result.** ArviZ 1.4.0 has 59 functions for statistics and 38 for plots.
 
@@ -25,7 +25,7 @@ need.
 | | Version |
 | --- | --- |
 | ArviZ | 1.4.0, with the packages `arviz-stats` and `arviz-plots` that it installs |
-| .NET libraries | `Axiotypic.Bayesian`, `Axiotypic.Numerics`, `Axiotypic.Learning` and `Axiotypic.Plot` on the main branch |
+| .NET libraries | `Axiotypic.Statistics.Bayesian`, `Axiotypic.Numerics`, `Axiotypic.MachineLearning` and `Axiotypic.Plot` on the main branch |
 | Date | 27 December 2026 |
 
 1. **List the functions.** We took the public functions of the two ArviZ packages from the installed code, not from its
@@ -52,11 +52,11 @@ The last column gives the task in the [plan](bayesian-exploration-plan.md). The 
 | | | `compare` | `ModelComparison` takes two models. `ModelRanking` takes any number, with weights. | 4.1 |
 | | | `reloo` | `RefitFlagged` | 4.2 |
 | **Add** | 24 | `diagnose` | `CheckSampling` | 1.4 |
-| | | `kde`, `mode` | Numerics. It has the most frequent value now, which suits whole numbers and not continuous draws. | 2.1 |
-| | | `histogram`, `ecdf`, `qds`, `mad`, `iqr` | Numerics. It has the quantiles that `iqr` needs. | 2.2 |
+| | | `kde`, `mode` | Statistics. It has the most frequent value now, which suits whole numbers and not continuous draws. | 2.1 |
+| | | `histogram`, `ecdf`, `qds`, `mad`, `iqr` | Statistics. It has the quantiles that `iqr` needs. | 2.2 |
 | | | `text_ppc_pit`, `text_loo_pit` | A test that PIT values are spread evenly, with a result that prints as a sentence | 3.2 |
-| | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. Learning has the plain errors of point predictions. | 3.4 |
-| | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Numerics, applied to the observed and the simulated data | 3.5 |
+| | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. MachineLearning has the plain errors of point predictions. | 3.4 |
+| | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Statistics, applied to the observed and the simulated data | 3.5 |
 | | | `loo_kfold` | `CrossValidate` | 4.3 |
 | | | `lfo_cv`, `lfo_score` | `ValidateForecasts` | 4.4 |
 | | | `loo_moment_match` | An option of `RefitFlagged` that repairs a score without a new fit where it can | 4.5 |
@@ -119,7 +119,7 @@ These ran in throwaway code on 27 December 2026, on Linux x64 with SDK 11.0.101.
 | Are those figures as good as they should be? | Not all. Fifty curves in one solid color hide each other. A forest of three intervals describes itself as "6 rows", because each end is a row. | 5.2 adds a range mark and 5.3 adds opacity. |
 | Is SVG small enough? | Mostly. For 4 chains of 1,000 draws, a trace took 81 KB and rank curves 143 KB. A scatter of 4,000 points took 243 KB. Compression reduced the trace to 30 KB and the scatter to 39 KB. | Bitmaps do not hold up this work. |
 | Can one web page hold several figures? | Not if the SVG text goes straight into the page. Four figures came out garbled, because their inner names repeat. Separate `img` elements were right. | 5.6 adds a prefix. |
-| Does the package name cause trouble? | Not now. While Plot had a class named `Plot`, a file in the namespace `Axiotypic.Bayesian.Reports` could not call it. The class is now `Plots`, and the same file compiles. | 6.1 can use the name. |
+| Does the package name cause trouble? | Not now. While Plot had a class named `Plot`, a file in the namespace `Axiotypic.Statistics.Bayesian.Reports` could not call it. The class is now `Plots`, and the same file compiles. | 6.1 can use the name. |
 
 ### How often the limits warn about a good sampler
 
@@ -144,9 +144,9 @@ then lower. The chains are also simpler than those of NUTS. Task 1.4 repeats the
 
 ## What this review does not show
 
-- **Agreement of the numbers.** We compared what the functions do, not their results. The [reference
-  values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) already compare the available ones. Each
-  new one needs its own check.
+- **Agreement of the numbers.** We compared what the functions do, not their results. The
+  [reference values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) already compare the
+  available ones. Each new one needs its own check.
 - **What users need.** The tables say what ArviZ has. They do not say how often anyone uses it.
 - **Refits of every model.** The trial used one model with a normal outcome. Counts, groups, censored values and
   Gaussian processes are not tried.

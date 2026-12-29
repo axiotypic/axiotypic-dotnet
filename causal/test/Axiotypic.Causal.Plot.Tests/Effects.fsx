@@ -5,10 +5,12 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Core.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Numerics.Regression.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Regression.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Causal.dll"
 #r "Axiotypic.Causal.Modeling.dll"
@@ -22,15 +24,15 @@
 
 open System
 open System.IO
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal
 open Axiotypic.Causal.Bayesian
 open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Plot
 open Axiotypic.Causal.Regression
 open Axiotypic.Drawing
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 

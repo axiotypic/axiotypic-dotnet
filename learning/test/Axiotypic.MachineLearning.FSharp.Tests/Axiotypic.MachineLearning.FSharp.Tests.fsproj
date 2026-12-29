@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="BoostedTreesTests.fs" />
+    <Compile Include="ClassifierTests.fs" />
+    <Compile Include="LearningTests.fs" />
+    <Compile Include="PipelineExchangeTests.fs" />
+    <Compile Include="PlanSelectionTests.fs" />
+    <Compile Include="SparseRidgeTests.fs" />
+    <Compile Include="TextPipelineTests.fs" />
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
+    <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
+    <ProjectReference Include="../Axiotypic.MachineLearning.Tests/Axiotypic.MachineLearning.Tests.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Axiotypic.MachineLearning.Trees.Tests/Axiotypic.MachineLearning.Trees.Tests.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

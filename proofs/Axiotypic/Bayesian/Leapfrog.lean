@@ -11,7 +11,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 # Leapfrog steps are reversible and preserve volume
 
 This models `LeapfrogIntegrator.TryStep` in
-`bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs`, with exact real numbers in place of `double`.
+`bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs`, with exact real numbers in place of `double`.
 The function `g` stands for the gradient of the log density. Neither theorem assumes that it is the right gradient.
 
 The model leaves out rounding, and the steps that the code rejects because a value is not finite.

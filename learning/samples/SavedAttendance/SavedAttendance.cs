@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj
+#:project ../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Learning;
-using Axiotypic.Learning.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Modeling;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var fitted = args switch

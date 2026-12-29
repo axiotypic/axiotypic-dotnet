@@ -1,7 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 #:include Cases.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.

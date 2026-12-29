@@ -8,7 +8,7 @@
 open System
 open System.IO
 open Axiotypic
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 

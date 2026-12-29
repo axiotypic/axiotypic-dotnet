@@ -158,9 +158,10 @@ For more on distributions of your own, see [CustomDistribution](../CustomDistrib
 
 ## Check the results
 
-The [sample tests](../../test/Axiotypic.Bayesian.Samples.Tests/RethinkingSampleTests.cs) compare all five posteriors
-with [numerical integration](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#rethinking). They
-have not been compared with R.
+The [sample tests](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/RethinkingSampleTests.cs) compare all five
+posteriors with
+[numerical integration](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#rethinking).
+They have not been compared with R.
 
 ## Source and license
 

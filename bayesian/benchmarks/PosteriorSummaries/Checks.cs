@@ -1,15 +1,15 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include SummaryCases.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
 using System.Globalization;
-using Axiotypic.Bayesian;
-using static Axiotypic.Bayesian.Benchmarks.SummaryCases;
+using Axiotypic.Statistics.Bayesian;
+using static Axiotypic.Statistics.Bayesian.Benchmarks.SummaryCases;
 
 // Use the temporary copy in the README. Only the stop trials need access to the internal observer.
 if (args is not [var directory])

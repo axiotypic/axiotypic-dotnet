@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 

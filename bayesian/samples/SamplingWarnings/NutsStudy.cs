@@ -2,10 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using Axiotypic.Bayesian.Comparison;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Comparison;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 internal sealed record ChainWork(double[] Start, long InitialCalls, long WarmCalls, long RetainedCalls,
     long Nonfinite, double InitialMs, double WarmMs, double RetainedMs, int WarmDivergences, int WarmDepth);

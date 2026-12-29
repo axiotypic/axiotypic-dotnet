@@ -35,16 +35,16 @@ There is no second reviewer for now. Frank Buckley reviews every change, so revi
 | Stream | Works in |
 | --- | --- |
 | [F. Foundations](https://github.com/axiotypic/axiotypic-dotnet/issues/33) | `eng/`, `.github/`, root build files |
-| [S. Statistical models](https://github.com/axiotypic/axiotypic-dotnet/issues/34) | `numerics/src/Axiotypic.Modeling`, `numerics/src/Axiotypic.Numerics.Regression` |
+| [S. Statistical models](https://github.com/axiotypic/axiotypic-dotnet/issues/34) | `numerics/src/Axiotypic.Statistics.Modeling`, `numerics/src/Axiotypic.Statistics.Regression` |
 | [N. Bayesian and NetMC](https://github.com/axiotypic/axiotypic-dotnet/issues/35) | `bayesian/`, kernels in `numerics/` |
-| [L. Learning](https://github.com/axiotypic/axiotypic-dotnet/issues/36) | `learning/`, `numerics/src/Axiotypic.Numerics.GaussianProcesses` for its package |
+| [L. Learning](https://github.com/axiotypic/axiotypic-dotnet/issues/36) | `learning/`, `numerics/src/Axiotypic.Statistics.GaussianProcesses` for its package |
 | [V. Validation](https://github.com/axiotypic/axiotypic-dotnet/issues/37) | `numerics/test`, `bayesian/test` |
 | [T. Text](https://github.com/axiotypic/axiotypic-dotnet/issues/38) | `typography/`, the text bridge in `drawing/` |
 | [D. Drawing](https://github.com/axiotypic/axiotypic-dotnet/issues/39) | `drawing/` |
 | [P. Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/40) | `plot/` |
 | [R. First release of Typography, Drawing and Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/41) | `eng/`, `.github/`, consumers and benchmarks of the three families |
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
-| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
+| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | `numerics/src/Axiotypic.Statistics.Forecasting`, and parts of `numerics/` and `globalization/` |
 | [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | `causal/` |
 | [K. Text, Markdown and HTML from code](https://github.com/axiotypic/axiotypic-dotnet/issues/897) | `content/`, `commandline/`, the `status` command in `sql/`, and the result types of the other libraries |
 
@@ -70,11 +70,11 @@ have an exact check, and their issues say so. Keep people closest to the work th
 
 ### Rules for saved files
 
-Design schemas, regression fits, posterior draws and Learning pipelines each need a saved format. All but the last
+Design schemas, regression fits, posterior draws and MachineLearning pipelines each need a saved format. All but the last
 also describe the same design schema. [Rules for saved files](saved-files.md) settles the layout, versions, limits,
 category keys and training data for all four. It also shows how each format follows the rules.
 
-Modeling owns the schema format. Regression, Bayesian and the later Learning adapter embed it and do not define their
+Modeling owns the schema format. Regression, Bayesian and the later MachineLearning adapter embed it and do not define their
 own.
 
 ### Files that several streams change
@@ -100,7 +100,7 @@ Keep changes to them small and merge them quickly.
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
 | Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |
-| Learning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
+| MachineLearning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
 | Gaussian conditioning and state-space models | [Bayesian Compendium plan and verification](bayesian-compendium-plan.md) |
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |

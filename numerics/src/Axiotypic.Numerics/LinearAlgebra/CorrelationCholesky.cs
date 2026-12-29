@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.LinearAlgebra;
 
@@ -18,8 +17,7 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 /// </para>
 /// <para>
 /// The partial correlation in row i and column j allows only for the variables before j.
-/// <see cref="ColumnStatistics.PartialCorrelationMatrix{T}(in ReadOnlyTensorSpan{T}, CorrelationMethod)"/>
-/// allows for all the others.
+/// <c>ColumnStatistics.PartialCorrelationMatrix</c>, in Axiotypic.Statistics, allows for all the others.
 /// </para>
 /// </remarks>
 public static class CorrelationCholesky

@@ -6,10 +6,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
-using Axiotypic.Learning;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics;
 
 // Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed, with Native
 // AOT and for the browser, and every form must print the same lines. The last bits of a sum can depend on the vector

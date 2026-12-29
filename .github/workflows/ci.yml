@@ -123,7 +123,7 @@ jobs:
       tests: ${{ needs.changes.outputs.tests }}
       test-filter: >-
         ${{ matrix.runner != 'windows-11-vs2026-arm'
-        && '--filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests' || '' }}
+        && '--filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
@@ -139,5 +139,5 @@ jobs:
       hardware-intrinsics: false
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Bayesian.PublishedPosteriorTests
+      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

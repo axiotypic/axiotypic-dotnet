@@ -3,4 +3,4 @@
 
 module BuildBayesian
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Learning.Bayesian"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.MachineLearning.Bayesian"

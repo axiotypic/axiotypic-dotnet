@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Numerics.Benchmarks;
 

@@ -6,9 +6,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
-using Axiotypic.Learning;
-using Axiotypic.Learning.GaussianProcesses;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
 
 // Fits, predicts and reads the variances. The package checks also publish this program trimmed, with Native AOT and for
 // the browser, and every form must print the same lines. The last bits of a sum can depend on the vector instructions

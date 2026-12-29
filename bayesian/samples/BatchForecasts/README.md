@@ -51,5 +51,5 @@ R(a, s) × R(b, f) / R(a + b, s + f)
 
 Take the log of the result. Integrating each batch separately would give −5.01560 at batch 5 because it
 would discard the shared uncertainty in the pass probability. The
-[sample test](../../test/Axiotypic.Bayesian.Samples.Tests/BatchForecastTests.cs) checks both languages against
+[sample test](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/BatchForecastTests.cs) checks both languages against
 the joint calculation and full refits. It allows 0.075 passes for each mean and 0.08 log units for each score.

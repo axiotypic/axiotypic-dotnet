@@ -6,10 +6,10 @@ are proposals. The two consumer tests use only existing public APIs.
 
 ## Recommendation
 
-Use a new `Axiotypic.Numerics.Categorical` library for table fitting and inference. Keep ordered cells and the symbolic
-model in `Axiotypic.Modeling.Tables`, a namespace in the existing Modeling assembly. Compile the numerical basis in
-Categorical. A caller should be able to specify a table without loading a fitter, and to fit one without installing Plot
-or Bayesian.
+Use a new `Axiotypic.Statistics.Categorical` library for table fitting and inference. Keep ordered cells and the
+symbolic model in `Axiotypic.Statistics.Modeling.Tables`, a namespace in the existing Modeling assembly. Compile the
+numerical basis in Categorical. A caller should be able to specify a table without loading a fitter, and to fit one
+without installing Plot or Bayesian.
 
 Start with ordinary Poisson counts and one or more fixed totals. Delegate the regular fit to Regression. Preserve the
 existing closed response and result types, including their failure behavior. Return a separate table result that knows
@@ -18,8 +18,8 @@ review.
 
 ## Evidence from current callers
 
-Run the [C# consumer](test/Axiotypic.Numerics.Regression.Tests/LogLinearConsumerTests.cs) and [F#
-consumer](test/Axiotypic.Numerics.Regression.FSharp.Tests/LogLinearConsumerTests.fs). Both use current project
+Run the [C# consumer](test/Axiotypic.Statistics.Regression.Tests/LogLinearConsumerTests.cs) and [F#
+consumer](test/Axiotypic.Statistics.Regression.FSharp.Tests/LogLinearConsumerTests.fs). Both use current project
 references. The C# caller uses the default treatment coding and the F# caller uses sum coding. They exercise the same
 public entry points through different design matrices.
 
@@ -63,18 +63,18 @@ Passing a synthetic test alone cannot qualify it.
 
 | Owner | Put here | Keep outside |
 | --- | --- | --- |
-| `Axiotypic.Numerics` | Finite count distributions, moments, small rectangular statistics and general-purpose numerical kernels. | References to Modeling, table specifications, graph rules and solver-specific outcomes. |
-| `Axiotypic.Modeling.Tables` | Immutable axes, checked table shape, support, sampling, generators, protected terms, term expansion, cell and column identities. Reuse existing frame and coding types. | Numerical rank decisions, convergence controls, p-values and Regression references. |
-| `Axiotypic.Numerics.Regression` | Existing canonical fits and a separate extended GLM entry point. Put shared covariance regression and binary curve inversion here. | Knowledge of table generators, masks, IPF, response order or retrospective classification. |
-| `Axiotypic.Numerics.Categorical` | Numerical reduction, table and joint category likelihoods, adjusted covariance, IPF, support analysis, exact enumeration, graph search, association scores and correspondence analysis. | Presentation code, posterior samplers and a public general LP solver. |
-| `Axiotypic.Bayesian` and its F# companion | Differentiable links, elicited priors, posterior checks and evidence consumers. Pass common labels or data through Modeling. | A new dependency on Regression or Categorical. Use test or sample projects to compare engines. |
+| `Axiotypic.Numerics` and `Axiotypic.Statistics` | General-purpose numerical kernels in the first. Finite count distributions, moments and small rectangular statistics in the second. | References to Modeling, table specifications, graph rules and solver-specific outcomes. |
+| `Axiotypic.Statistics.Modeling.Tables` | Immutable axes, checked table shape, support, sampling, generators, protected terms, term expansion, cell and column identities. Reuse existing frame and coding types. | Numerical rank decisions, convergence controls, p-values and Regression references. |
+| `Axiotypic.Statistics.Regression` | Existing canonical fits and a separate extended GLM entry point. Put shared covariance regression and binary curve inversion here. | Knowledge of table generators, masks, IPF, response order or retrospective classification. |
+| `Axiotypic.Statistics.Categorical` | Numerical reduction, table and joint category likelihoods, adjusted covariance, IPF, support analysis, exact enumeration, graph search, association scores and correspondence analysis. | Presentation code, posterior samplers and a public general LP solver. |
+| `Axiotypic.Statistics.Bayesian` and its F# companion | Differentiable links, elicited priors, posterior checks and evidence consumers. Pass common labels or data through Modeling. | A new dependency on Regression or Categorical. Use test or sample projects to compare engines. |
 | Samples and tests | Plot series, Content figures, numerical references and examples that use more than one engine. | Mandatory external runtimes in ordinary tests. |
 
 The [package contract](eng/PackageContract.jsonc) already separates Modeling and Regression. Make the proposed package
 depend directly on Modeling, Numerics and Regression. Preserve the existing direction from Regression to Modeling and
-from Modeling to Numerics. Regression already brings Content. A table fitter in Regression would expand every Regression
-consumer’s surface and release obligations. A second package for the table data alone would add a release boundary
-before a separate distribution requirement exists.
+from Modeling to Statistics, DataFrames and Numerics. Regression already brings Content. A table fitter in Regression
+would expand every Regression consumer’s surface and release obligations. A second package for the table data alone
+would add a release boundary before a separate distribution requirement exists.
 
 Keep the first assembly unpublished while testing the contract. Add the solution and filter entries, unshipped baseline
 and two test projects with the integrator at T1. Before publication, place it after Regression in the release order,
@@ -85,9 +85,9 @@ implicitly.
 
 ### Resolve the split between T2 and T3
 
-[Modeling terms](src/Axiotypic.Modeling/Term.cs) belong to an existing schema. [Design
-matrices](src/Axiotypic.Modeling/DesignMatrix.cs) have an internal constructor.
-[DesignRank](src/Axiotypic.Numerics.Regression/DesignRank.cs) belongs to Regression. Putting all three responsibilities
+[Modeling terms](src/Axiotypic.Statistics.Modeling/Term.cs) belong to an existing schema. [Design
+matrices](src/Axiotypic.Statistics.Modeling/DesignMatrix.cs) have an internal constructor.
+[DesignRank](src/Axiotypic.Statistics.Regression/DesignRank.cs) belongs to Regression. Putting all three responsibilities
 into `LogLinearSpec.Compile` in Modeling would invert a dependency.
 
 1. T2 in Modeling computes the hierarchical closure, protected margin terms, coding and stable column recipes. Return
@@ -107,9 +107,9 @@ into `LogLinearSpec.Compile` in Modeling would invert a dependency.
 | Draft name | Existing meaning or conflict | Decision |
 | --- | --- | --- |
 | `Axis` | `Axiotypic.Plot.Axis` | `TableAxis` with ordinal identity and declared levels. A displayed label can change without changing a key. |
-| `Term.Of` and `Generators.Maximal` | `Axiotypic.Modeling.Term` identifies a term in one schema. | `Generator.Of` and `GeneratorSet.Maximal` over table axes. Treat duplicates and order canonically. |
-| `FitOptions.Irls` | `Axiotypic.Learning.FitOptions` exists. Regression has `CountFitOptions`. | `LogLinearOptions` with a `Counts` property of type `CountFitOptions`. Select the regular solver by entry point. |
-| `ModelComparison.Nested` | `Axiotypic.Bayesian.ModelComparison` already has different semantics. | `TableComparison.Nested` over two fitted models. Make any refit explicit. |
+| `Term.Of` and `Generators.Maximal` | `Axiotypic.Statistics.Modeling.Term` identifies a term in one schema. | `Generator.Of` and `GeneratorSet.Maximal` over table axes. Treat duplicates and order canonically. |
+| `FitOptions.Irls` | `Axiotypic.MachineLearning.FitOptions` exists. Regression has `CountFitOptions`. | `LogLinearOptions` with a `Counts` property of type `CountFitOptions`. Select the regular solver by entry point. |
+| `ModelComparison.Nested` | `Axiotypic.Statistics.Bayesian.ModelComparison` already has different semantics. | `TableComparison.Nested` over two fitted models. Make any refit explicit. |
 | `GlmResult` | `Axiotypic.Causal.Regression.GlmResult` exists. | `ExtendedGlmResult` in Regression, with explicitly available inference and dispersion. |
 | `LinearHypothesis`, `Contrast` | Modeling already expresses linear functions and nonzero targets. | Reuse them when bound to the actual basis. Translate table effects through a checked map. |
 | `Beta[]` | Bayesian `Beta` takes expression inputs. Numerics has `BetaDistribution`. | For fixed elicitation accept numeric shape pairs or `BetaDistribution`. Construct expressions inside the Bayesian adapter. |
@@ -266,7 +266,7 @@ override representability or platform limits.
 | Exact laws and model search | 1,000,000 visited states or 10,000 candidate models, respectively | Visiting the next node, including rejected or pruned nodes. Charge cache storage to the same byte budget. |
 | First support solver | 256 legal cells, 128 independent constraints and 100,000 pivots across the whole request | Factorization and each pivot, including the initial feasibility solve and per-cell checks. |
 
-For `m` active rows and `p` retained columns, [CountSolver](src/Axiotypic.Numerics.Regression/CountSolver.cs) allocates
+For `m` active rows and `p` retained columns, [CountSolver](src/Axiotypic.Statistics.Regression/CountSolver.cs) allocates
 three dense `m × p` buffers and a `p × p` rotation. Even with the candidate design reused as the retained design, these
 four row-by-column arrays and the rotation cost at least `8 × (4mp + p²)` bytes together. At 65,536 rows and 128 columns
 the lower bound is 268,566,528 bytes. It already exceeds 256 MiB. Checking just the cell count would miss this.
@@ -322,10 +322,10 @@ existing migration points. Keep them out of the compatibility claim for the tabl
 
 | Existing migration | Caller consequence |
 | --- | --- |
-| [Modeling](src/Axiotypic.Modeling/CompatibilitySuppressions.xml) | Analysis plan types moved to `Axiotypic.Modeling.Plans`. Update imports and fully qualified names and rebuild affected binaries. |
-| [Numerics](src/Axiotypic.Numerics/CompatibilitySuppressions.xml) | Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
-| [Regression](src/Axiotypic.Numerics.Regression/CompatibilitySuppressions.xml) | The `Streams` properties on pairs bootstrap, parametric bootstrap tests and permutation tests now reference the moved `PhiloxStreamRange` type. Recompile clients using those signatures. |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/CompatibilitySuppressions.xml) | Some summary return types and random source signatures changed. Use the current `SummaryTable` and random source types. Recompile consumers. |
+| [Modeling](src/Axiotypic.Statistics.Modeling/README.md) | The package was `Axiotypic.Modeling` in v0.24.0. Analysis plan types moved to `Axiotypic.Statistics.Modeling.Plans`. Update imports and fully qualified names and rebuild affected binaries. |
+| [Numerics](src/Axiotypic.Numerics/CompatibilitySuppressions.xml) | Series and data frames moved to `Axiotypic.DataFrames`, and statistics, tests and distributions to `Axiotypic.Statistics`. Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
+| [Regression](src/Axiotypic.Statistics.Regression/README.md) | The package was `Axiotypic.Numerics.Regression` in v0.24.0. The `Streams` properties on pairs bootstrap, parametric bootstrap tests and permutation tests now reference the moved `PhiloxStreamRange` type. Recompile clients using those signatures. |
+| [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) | The package was `Axiotypic.Bayesian` in v0.24.0. Some summary return types and random source signatures changed. Use the current `SummaryTable` and random source types. Recompile consumers. |
 | [Plot](../plot/src/Axiotypic.Plot/CompatibilitySuppressions.xml) | Figure consumers should use `Figure` or `PlotLayout` for `WriteSvg`. Update callers of `PlotSvg` before comparing graphics. |
 
 The two consumer tests establish current source behavior. They do not prove that previously compiled binaries bind to
@@ -350,11 +350,11 @@ to the loaded schema.
 
 | Acceptance check | Existing evidence to rerun |
 | --- | --- |
-| Old and current schemas, comparers, missing and unknown levels | [Saved schema tests](test/Axiotypic.Modeling.Tests/SavedSchemaTests.cs) |
-| Plan versions, column order and unknown fields | [Saved plan tests](test/Axiotypic.Modeling.Tests/SavedPlanTests.cs) |
-| Version-one Poisson and Gaussian files, refusal of unknown `gamma` family, `probit` link and `rate` offset | [Saved fit tests](test/Axiotypic.Numerics.Regression.Tests/SavedFitTests.cs). Require `UnknownType` for those tags and `InvalidValue` for a known incompatible pair. |
-| Versioned mixed fits and refusal of unsupported methods | [Saved mixed fit tests](test/Axiotypic.Numerics.Regression.Tests/SavedMixedFitTests.cs) |
-| Distinct training and reloaded schemas, no original rows or record, original predictions from correctly transformed rows | [C# table consumer](test/Axiotypic.Numerics.Regression.Tests/LogLinearConsumerTests.cs) |
+| Old and current schemas, comparers, missing and unknown levels | [Saved schema tests](test/Axiotypic.Statistics.Modeling.Tests/SavedSchemaTests.cs) |
+| Plan versions, column order and unknown fields | [Saved plan tests](test/Axiotypic.Statistics.Modeling.Tests/SavedPlanTests.cs) |
+| Version-one Poisson and Gaussian files, refusal of unknown `gamma` family, `probit` link and `rate` offset | [Saved fit tests](test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs). Require `UnknownType` for those tags and `InvalidValue` for a known incompatible pair. |
+| Versioned mixed fits and refusal of unsupported methods | [Saved mixed fit tests](test/Axiotypic.Statistics.Regression.Tests/SavedMixedFitTests.cs) |
+| Distinct training and reloaded schemas, no original rows or record, original predictions from correctly transformed rows | [C# table consumer](test/Axiotypic.Statistics.Regression.Tests/LogLinearConsumerTests.cs) |
 
 ## Implementation checks
 

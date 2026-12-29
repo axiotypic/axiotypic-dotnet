@@ -6,7 +6,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot;
 

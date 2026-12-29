@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Axiotypic.Numerics.Regression" />
+    <PackageReference Include="Axiotypic.Statistics.Regression" />
   </ItemGroup>
 </Project>

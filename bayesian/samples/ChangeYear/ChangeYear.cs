@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include ChangeYearModel.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Samples;
 using Axiotypic.Content;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Samples;
 
 // The tests put the data beside the published program. In a checkout the data is beside this file.
 var path = Path.Combine(AppContext.BaseDirectory, "coal.json");

@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 // A sensor reads a reference temperature twelve times. How much of its error is systematic?
-using Axiotypic.Bayesian;
 using Axiotypic.Content;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Distributions;
 
 // Each input can vary by row. The density and generator receive them in the same order.
 static CustomDistribution Gaussian(Expr mu, Expr sd) =>

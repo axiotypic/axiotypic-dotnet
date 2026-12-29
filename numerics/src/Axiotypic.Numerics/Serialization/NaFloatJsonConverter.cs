@@ -20,7 +20,7 @@ public sealed class NaFloatJsonConverter<T> : JsonConverter<NaFloat<T>>
     /// <inheritdoc/>
     public override NaFloat<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return DataPointCoordinateJson.TryRead<NaFloat<T>>(ref reader, options, out var value)
+        return NumberJson.TryRead<NaFloat<T>>(ref reader, options, out var value)
             ? value
             : throw new JsonException($"The value is not valid for a {nameof(NaFloat<>)}.");
     }
@@ -29,6 +29,6 @@ public sealed class NaFloatJsonConverter<T> : JsonConverter<NaFloat<T>>
     public override void Write(Utf8JsonWriter writer, NaFloat<T> value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        DataPointCoordinateJson.Write(writer, value, options);
+        NumberJson.Write(writer, value, options);
     }
 }

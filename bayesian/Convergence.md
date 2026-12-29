@@ -294,7 +294,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md
 [precision-sample]: samples/Precision/README.md
-[precision-check]: test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
-[chain-diagnostics]: src/Axiotypic.Bayesian/ChainDiagnostics.cs
-[rank-diagnostics]: src/Axiotypic.Bayesian/RankDiagnostics.cs
-[unequal-spread]: test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
+[precision-check]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
+[chain-diagnostics]: src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs
+[rank-diagnostics]: src/Axiotypic.Statistics.Bayesian/RankDiagnostics.cs
+[unequal-spread]: test/Axiotypic.Statistics.Bayesian.Tests/RankDiagnosticsTests.cs

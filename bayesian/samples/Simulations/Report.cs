@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Axiotypic.Bayesian.Samples.Simulations;
+namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 internal static class Report
 {

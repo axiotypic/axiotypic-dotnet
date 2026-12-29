@@ -23,8 +23,8 @@ Follow it in new code where it makes the code clearer. Do not rewrite code that 
 
 AX0001 counts public types declared outside any other type. A file can also hold internal helpers and nested types.
 A partial type can span files. A generic type and its non-generic namesake count as two types, as in
-[`CategorySet.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.cs) and
-[`CategorySet.T.cs`](../numerics/src/Axiotypic.Numerics/CategorySet.T.cs). The analyzer skips generated files.
+[`CategorySet.cs`](../numerics/src/Axiotypic.DataFrames/CategorySet.cs) and
+[`CategorySet.T.cs`](../numerics/src/Axiotypic.DataFrames/CategorySet.T.cs). The analyzer skips generated files.
 
 Check this rule by hand in standalone scripts and in the two projects that build without AX0001.
 `Axiotypic.Analyzers` cannot load itself. The publishing tool, `Axiotypic.Engineering`, must restore no packages.

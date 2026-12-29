@@ -4,7 +4,7 @@
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 
-namespace Axiotypic.Bayesian.Benchmarks;
+namespace Axiotypic.Statistics.Bayesian.Benchmarks;
 
 internal sealed class Batch
 {

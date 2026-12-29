@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 
 /// Reads typed columns from a data frame. A source copies each column the first time that it is asked for, and returns the

@@ -7,7 +7,7 @@
 
 open System
 open System.IO
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot.FSharp
 
 // Keep stage 10 between 40 and 70 even though nobody chose it.

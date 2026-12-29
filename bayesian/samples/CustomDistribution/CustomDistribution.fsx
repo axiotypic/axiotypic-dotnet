@@ -7,10 +7,10 @@
 
 // A sensor reads a reference temperature twelve times. How much of its error is systematic?
 open System
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 
 // Each input can vary by row. The density and generator receive them in the same order.
 let gaussian (mu: Expr) (sd: Expr) =

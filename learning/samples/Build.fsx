@@ -3,4 +3,4 @@
 
 #load "../../eng/samples/Sample.fs"
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Learning.Modeling"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.MachineLearning.Modeling"

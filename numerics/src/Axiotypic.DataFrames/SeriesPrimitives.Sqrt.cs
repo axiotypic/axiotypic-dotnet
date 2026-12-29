@@ -1,0 +1,24 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.DataFrames;
+
+public static partial class SeriesPrimitives
+{
+    /// <summary>Element-wise square root.</summary>
+    public static Series<T> Sqrt<T>(this IReadOnlySeries<T> x)
+        where T : struct, IRootFunctions<T>
+    {
+        return Map(x, PinnedPrimitives.Sqrt);
+    }
+
+    /// <summary>Element-wise cube root.</summary>
+    public static Series<T> Cbrt<T>(this IReadOnlySeries<T> x)
+        where T : struct, IRootFunctions<T>
+    {
+        return Map(x, PinnedPrimitives.Cbrt);
+    }
+}

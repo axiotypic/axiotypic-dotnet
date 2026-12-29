@@ -4,11 +4,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Distributions;
 using LaplaceTrial;
 
 namespace LogisticComparison;

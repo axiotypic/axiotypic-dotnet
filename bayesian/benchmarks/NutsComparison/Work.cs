@@ -2,10 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Iteration zero denotes the initial search. Each positive index starts a new dual average.
 internal sealed record MetricTrace(double[] InverseMass, int[] SearchAt, long SearchCalls);

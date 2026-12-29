@@ -61,4 +61,4 @@ With `q = 1 + 2v`, their joint log predictive density is
 The sample test checks both programs against this calculation and compares the first two runs directly. The
 prespecified absolute tolerances for Monte Carlo error are 0.05 for each mean and 0.10 for each joint log score.
 
-[backtest]: ../../../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
+[backtest]: ../../../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data
