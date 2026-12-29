@@ -201,14 +201,16 @@ public sealed class GroupAverageTests
         var difficulty = model.ParameterBy("difficulty", new Normal(0, 2), items);
         model.Observe("says", new Binomial(Functions.Logistic(slope[items] * (z[people] - difficulty[items]))),
             Response.Bernoulli(answers));
-        var fit = model.Sample(new NutsOptions(1447) { Chains = 2, Warmup = 200, Draws = 200 }, cancellationToken: Token);
+        // Systems round differently, so they get different draws. In 40 runs with other seeds and 1,000 draws, the largest
+        // Pareto shape was 0.50, and a warning needs 0.67. With 400 draws a warning needs 0.62, and one run in 40 had one.
+        var fit = model.Sample(new NutsOptions(1447) { Chains = 2, Warmup = 200, Draws = 500 }, cancellationToken: Token);
         var terms = model.LogLikelihood(fit, "says", averageOver: "ability", Token);
         Assert.Equal(0, terms.Loo(Token).WarningCount);
 
         double[][] slopes = [.. Enumerable.Range(0, Items).Select(j => fit["slope"].Draws(j))];
         double[][] difficulties = [.. Enumerable.Range(0, Items).Select(j => fit["difficulty"].Draws(j))];
         var values = Values(terms);
-        for (var draw = 0; draw < fit.Chains * fit.Draws; draw += 20)
+        for (var draw = 0; draw < fit.Chains * fit.Draws; draw += 50)
         {
             for (var i = 0; i < People; i++)
             {
