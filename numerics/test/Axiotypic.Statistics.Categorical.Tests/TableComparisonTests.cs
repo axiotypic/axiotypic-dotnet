@@ -231,7 +231,7 @@ public sealed class TableComparisonTests
         }
     }
 
-    private static (CountTable Table, TableAxis A, TableAxis B, TableAxis C) Injuries()
+    internal static (CountTable Table, TableAxis A, TableAxis B, TableAxis C) Injuries()
     {
         var a = TableAxis.Create<int>("rollover", [0, 1]);
         var b = TableAxis.Create<int>("ejection", [0, 1]);
@@ -239,7 +239,7 @@ public sealed class TableComparisonTests
         return (CountTable.Create([a, b, c], [46, 9, 34, 29, 32, 19, 28, 37]), a, b, c);
     }
 
-    private static TableFit Fit(CountTable table, SamplingPlan plan, Generator[] terms, CodingOptions? coding = null,
+    internal static TableFit Fit(CountTable table, SamplingPlan plan, Generator[] terms, CodingOptions? coding = null,
         Offset? offset = null)
     {
         var options = new LogLinearOptions { Coding = coding ?? CodingOptions.Treatment };
