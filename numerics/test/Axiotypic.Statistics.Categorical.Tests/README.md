@@ -95,6 +95,28 @@ S Z (Zᵀ S Z)⁻¹ Zᵀ S. The same calculation gives the closed forms for C09 
 One test has counts of 1 and 2 × 10⁹ under one fixed total. Both variances are 2 × 10⁹/(2 × 10⁹ + 1). Subtracting μ²/N
 from the Poisson variance in binary64 misses the tolerance for the larger count, so this test protects the method.
 
+## Estimates under the sampling plan
+
+[TableEstimateTests](TableEstimateTests.cs) use the same tolerances and the same exact calculation. For a function with
+derivatives g by the fitted counts, the variance is gᵀ S Z (Zᵀ S Z)⁻¹ Zᵀ S g.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | The log odds ratios of severity are log 2 and log 3, with variances 27331/347392 and 0.0821818963 and covariance 0.0047324060 for every plan. The log odds ratio of the two fixed factors has variance 0.0760146927, or 0.0069674001 if the profile totals are fixed. |
+| C10 | The four conditional probabilities have variances 5183/2714000, 23277/7447216, 1873/586224 and 8079/2714000 for every plan. Derivatives by the counts and by their logs must agree. The share of all counts in one cell depends on the plan. |
+| C35 | An interaction coefficient equals its log odds ratio with treatment coding, and a quarter of it with sum coding. In a saturated table a log odds ratio has the sum of the four reciprocal counts as its variance. |
+| C38 | In the C29 table, the difference between any two design rows is estimable and equals a difference of log means. Two coefficients are not estimable alone, but their sum is. An offset changes a log mean and not a coefficient. |
+
+A value that the plan or the model fixes must have a standard error of exactly zero. The result treats a standard error
+below 10⁻¹⁰ of the terms that cancel in it as rounding. In tables of up to 960 cells with counts from 1 to 10⁸, rounding
+reached 6 × 10⁻¹³ of those terms. One test checks both sides of the limit under a total of 2 × 10⁹, where a real
+standard error is 2 × 10⁻⁵ of them.
+
+These tests check the algebra. To check the theory, draw 40,000 tables from 25 times the C09 means under each of four
+plans and fit each one. In one run with seeds from 1000, the 144 distinct entries of the four covariance matrices were
+all within 2.9 Monte Carlo standard errors of the reported ones. The counts were large, so that run does not show how
+well the covariance describes small tables. It is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -115,4 +137,4 @@ two independent readings by key and have another reviewer check the measurements
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Tests, intervals and contrasts under the sampling plan, and boundary estimates, remain separate from the regular fit.
+Joint tests, comparisons of models and boundary estimates remain separate from the regular fit.
