@@ -168,6 +168,19 @@ public sealed class NullableItemJsonTests
         }
     }
 
+    [Fact]
+    public void NumberHandlingOnAPropertyAppliesToNullableItems()
+    {
+        const string Json = """{"List":["1",null],"Dictionary":{"a":"1","b":null}}""";
+        var options = new JsonSerializerOptions { TypeInfoResolver = NullableItemJsonContext.Default.WithValueCollections() };
+
+        var items = JsonSerializer.Deserialize<NullableNumbersAsText>(Json, options)!;
+
+        Assert.Equal([1, null], items.List);
+        Assert.Equal([new("a", 1), new("b", null)], items.Dictionary);
+        Assert.Equal(Json, JsonSerializer.Serialize(items, options));
+    }
+
     private sealed class HexConverter : JsonConverter<int>
     {
         public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -238,6 +251,10 @@ internal sealed record NullableItemCollections(
     ReadOnlyValueDictionary<string, int?> Dictionary,
     ReadOnlySortedValueDictionary<string, int?> Sorted);
 
+internal sealed record NullableNumbersAsText(
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueCollection<int?> List,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueDictionary<string, int?> Dictionary);
+
 [JsonConverter(typeof(JsonKeyedValueCollectionConverter<NullableKeyedCollection, string, int?>))]
 internal sealed class NullableKeyedCollection : ReadOnlyKeyedValueCollection<string, int?>
 {
@@ -257,4 +274,5 @@ internal sealed class NullableKeyedCollection : ReadOnlyKeyedValueCollection<str
 
 [JsonSerializable(typeof(NullableBuiltInItems))]
 [JsonSerializable(typeof(NullableItemCollections))]
+[JsonSerializable(typeof(NullableNumbersAsText))]
 internal sealed partial class NullableItemJsonContext : JsonSerializerContext;

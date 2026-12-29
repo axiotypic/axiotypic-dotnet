@@ -57,6 +57,7 @@ overrides:
       - /\{[#.\w][^}\n]*\}/g
 words:
   - Abril
+  - ADATE
   - addoption
   - Adrain
   - Aitkin
@@ -101,6 +102,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -295,6 +297,7 @@ words:
   - hazen
   - hbopen
   - Heisey
+  - Henckel
   - hermegauss
   - hermeval
   - hermitenorm
@@ -310,6 +313,7 @@ words:
   - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -417,6 +421,7 @@ words:
   - lstsq
   - Lundberg
   - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
   - Mandel
@@ -461,6 +466,7 @@ words:
   - momiq
   - monic
   - Moré
+  - MOYR
   - msbuild
   - msbuilddisablenodereuse
   - multicharacter
@@ -556,6 +562,7 @@ words:
   - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro
@@ -794,6 +801,7 @@ words:
   - Wermuth
   - wilk
   - winkler
+  - WKYR
   - workdps
   - workplan
   - workstream
@@ -804,6 +812,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - YMDHMS
   - zammitmangion
   - Zeger
   - Zeileis

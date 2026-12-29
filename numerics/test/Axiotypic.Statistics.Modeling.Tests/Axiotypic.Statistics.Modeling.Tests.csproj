@@ -7,8 +7,12 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Compile Include="../Axiotypic.Statistics.Regression.Tests/SavedFitFile.cs" Link="SavedFitFile.cs" />
     <Compile Include="../ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../ModelingReference/ReplicationStudy.cs" Link="ReplicationStudy.cs" />
+    <Content Include="../ModelingReference/line.v1.predictor" Link="line.v1.predictor" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ModelingReference/schools.v1.predictor" Link="schools.v1.predictor" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ModelingReference/visits.v1.predictor" Link="visits.v1.predictor" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/study.plan.v1.json" Link="study.plan.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/original.v1.run" Link="original.v1.run" CopyToOutputDirectory="PreserveNewest" />
