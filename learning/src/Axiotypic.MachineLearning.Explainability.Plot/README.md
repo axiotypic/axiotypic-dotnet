@@ -59,6 +59,19 @@ save "distribution.svg" distribution
 `Layout()` measures the labels with the default fonts of Plot. The SVG contains the glyph outlines.
 You can also use each chart's `Figure` to choose a page size and text style in Plot.
 
+Both charts can print their title and description without drawing the picture. The HTML writer embeds the same SVG
+that `Layout()` produces, at the size that fits the labels.
+
+```csharp
+Console.Write(waterfall);
+var html = Axiotypic.Content.HtmlContentWriter.Render(distribution);
+```
+
+```fsharp
+System.Console.Write(waterfall)
+let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
+```
+
 ## Read the numbers
 
 - `waterfall.BaseValue` is the starting value for the requested row. `waterfall.Prediction` is the fitted value.

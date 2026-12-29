@@ -152,6 +152,22 @@ public sealed class ContentWriterTests
     }
 
     [Fact]
+    public void NestedAlternativesKeepTheirOrderAndStopAtTheWritersFormat()
+    {
+        var inner = new RawBlock("text/html", "<hr>", RichContent.Create(new HeadingBlock(1, "Title")));
+        var content = RichContent.Create(new ParagraphBlock("first"), inner, new ParagraphBlock("last"));
+        for (var depth = 0; depth < 10_000; depth++)
+        {
+            content = RichContent.Create(new RawBlock("application/xml", "<other/>", content));
+        }
+
+        var nested = content.Nest();
+        Assert.Equal("first\n\nTitle\n-----\n\nlast\n", nested.ToString());
+        Assert.Equal("first\n\n## Title\n\nlast\n", MarkdownContentWriter.Render(nested));
+        Assert.Equal("<p>first</p>\n<hr>\n<p>last</p>\n", HtmlContentWriter.Render(nested));
+    }
+
+    [Fact]
     public void AHeadingHasALevelFrom1To6()
     {
         Assert.Throws<ArgumentOutOfRangeException>("level", () => Record(page => page.WriteHeading(0, "a")));

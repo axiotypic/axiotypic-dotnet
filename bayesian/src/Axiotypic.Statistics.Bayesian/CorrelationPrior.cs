@@ -6,15 +6,24 @@ using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A joint prior on the correlation matrix shared by all groups of a varying block.</summary>
+/// <summary>A prior for a correlation matrix, such as the correlations between group deviations.</summary>
+/// <remarks>
+/// With two variables, a single correlation ρ describes how they vary together. With more variables the
+/// pairwise correlations must form a valid matrix. This prior chooses the correlations jointly.
+/// </remarks>
 public sealed class CorrelationPrior
 {
     private CorrelationPrior(double eta) => Eta = eta;
 
-    /// <summary>Gets the shape in the LKJ density proportional to det(Ω) raised to η − 1.</summary>
+    /// <summary>Gets the shape η. The density of a matrix Ω is proportional to det(Ω) raised to η − 1.</summary>
     public double Eta { get; }
 
     /// <summary>Specifies the Lewandowski, Kurowicka and Joe (2009) distribution with positive shape.</summary>
+    /// <remarks>
+    /// At η = 1 the density is uniform over correlation matrices. In two dimensions this gives a uniform
+    /// correlation from −1 to 1. Larger η favors matrices closer to the identity, with correlations closer to zero.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The shape is nonfinite or at most zero.</exception>
     public static CorrelationPrior Lkj(double eta)
     {
         if (!double.IsFinite(eta) || eta <= 0)

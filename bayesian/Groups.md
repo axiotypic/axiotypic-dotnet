@@ -170,18 +170,54 @@ have no mapping to its entries. The program prints how many planned trials depen
 
 You can also write the group effects yourself. Use the design of the
 [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) with a new model. The
-first and last observations belong to group 1. The middle observation belongs to group 0. Both group effects share one
+first and last observations come from the South site and the middle one from the North site. Both site effects share one
 positive scale.
 
 ```csharp
+using Axiotypic.DataFrames;
+
+string[] site = ["South", "North", "South"];
+var sites = GroupIndex.Create(Series.Create(site, name: "site"), levels: ["North", "South"]);
+
 var varying = new Model();
 var population = varying.Coefficients("beta", design.Schema, new Normal(0, 1));
 var scale = varying.Parameter("scale", new HalfNormal(1));
-var z = varying.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
-var byRow = Functions.Gather(scale * z, [1, 0, 1]);
-varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: byRow);
+var z = varying.ParameterBy("z", new Normal(0, 1), sites);
+var effect = scale * z;
+varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: effect[sites]);
 var compiled = varying.Compile(); // beta[0], beta[1], log(scale), z[0], z[1]
 ```
+
+```fsharp
+open Axiotypic.DataFrames
+
+let sites =
+    GroupIndex.Create(Series.Create([| "South"; "North"; "South" |], name = "site"), levels = [| "North"; "South" |])
+
+let varying =
+    bayes {
+        let! population = coefficients "beta" design.Schema (Normal(0., 1.))
+        let! scale = parameter "scale" (HalfNormal 1.)
+        let! z = parameterBy "z" sites (Normal(0., 1.))
+        let effect = scale * z
+        do! observeGaussianWithEffects "y" spec population (Expr.FromDouble 1.) (effect[sites])
+    }
+    |> build
+```
+
+`ParameterBy` declares one value per site. `effect[sites]` then gives each row the value of its site. It is the same as
+`Functions.ByRow(sites, effect)`.
+
+- **A lookup by another grouping throws `ArgumentException`,** even if both groupings have the same number of levels. A
+  second call to `GroupIndex.Create` makes another grouping, so create it once and use it in both places. For new rows,
+  use `sites.Map(keys)`.
+- **Positions count from zero.** `effect[0]` is the value for the North site, and `effect[1] - effect[0]` is the
+  difference between the sites. To look up several positions, pass an array, such as `effect[codes]`. This is the same
+  as `Functions.Gather(effect, codes)`.
+- **Codes are not checked against a grouping.** They only have to be in range. The codes of another grouping, or codes
+  from R that count from 1, can then give a wrong model without an error. Prefer the grouping itself for the groups of
+  rows.
+- **An operator takes an array of numbers.** For a slope `b` and a `double[]` with one dose per row, write `b * dose`.
 
 Each block in `compiled.Parameters` records its coordinate transform and optional named `Dimension`.
 For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.

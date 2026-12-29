@@ -15,8 +15,9 @@ public static partial class BayesPlots
     /// Data sets of equal values have no curve unless you set <see cref="KernelDensityOptions.Bandwidth"/>. The description
     /// of the figure counts them.
     /// </remarks>
-    /// <exception cref="ArgumentException">The draws carry importance weights.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The count is not positive.</exception>
+    /// <exception cref="ArgumentException">The draws carry importance weights, or the estimator refuses a data set, for
+    /// example because a value lies outside the limits in the options.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The count is not positive, or an option is invalid.</exception>
     /// <exception cref="InvalidOperationException">The check kept only summary statistics.</exception>
     public static Figure Densities(PredictiveCheck check, int count = 50, KernelDensityOptions? options = null)
     {
@@ -83,6 +84,7 @@ public static partial class BayesPlots
     /// <param name="seed">Common seed for randomization within ties and the calibration check.</param>
     /// <remarks>Points mark the original PIT values of the observations that contribute most to the
     /// calibration test after its finite simulation correction. A posterior check can reuse the training data.</remarks>
+    /// <exception cref="InvalidOperationException">The check kept only summary statistics.</exception>
     public static Figure Pit(PredictiveCheck check, ulong seed)
     {
         ArgumentNullException.ThrowIfNull(check);
@@ -95,6 +97,9 @@ public static partial class BayesPlots
     /// <param name="values">Leave-one-out PIT values in observation order, with one value per unit.</param>
     /// <param name="draws">Number of predictions per observation across chains.</param>
     /// <param name="seed">Seed for the finite simulation correction.</param>
+    /// <exception cref="ArgumentException">There are no values, or a unit has more than one.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of draws is not positive, or a value is outside
+    /// 0 to 1.</exception>
     public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ulong seed)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -105,6 +110,10 @@ public static partial class BayesPlots
     /// <param name="values">Leave-one-out PIT values in observation order, with one value per unit.</param>
     /// <param name="draws">Number of predictions per observation across chains.</param>
     /// <param name="uniforms">For counts, reuse the uniforms that randomized the PIT values.</param>
+    /// <exception cref="ArgumentException">There are no values, a unit has more than one, or the number of uniforms
+    /// differs from the number of values.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of draws is not positive, or a value or uniform is outside
+    /// 0 to 1.</exception>
     public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ReadOnlySpan<double> uniforms)
     {
         ArgumentNullException.ThrowIfNull(values);

@@ -5,10 +5,10 @@ using System.Globalization;
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
-/// <summary>Reads a sample's plain text table by row label and column heading.</summary>
+/// <summary>Reads a sample's plain text table by row label or position, and by column heading.</summary>
 internal sealed class SampleTable
 {
-    private readonly Dictionary<string, Dictionary<string, string>> _rows = new(StringComparer.Ordinal);
+    private readonly List<(string Label, Dictionary<string, string> Cells)> _rows = [];
 
     public SampleTable(string[] lines, string firstColumn)
     {
@@ -22,7 +22,7 @@ internal sealed class SampleTable
         foreach (var line in lines.Skip(header + 2).TakeWhile(line => line.Length > 0))
         {
             var cells = Cells(line).ToArray();
-            _rows.Add(cells[0], columns.Zip(cells).ToDictionary(StringComparer.Ordinal));
+            _rows.Add((cells[0], columns.Zip(cells).ToDictionary(StringComparer.Ordinal)));
         }
 
         IEnumerable<string> Cells(string line)
@@ -53,9 +53,13 @@ internal sealed class SampleTable
         return double.Parse(line.AsSpan(prefix.Length), CultureInfo.InvariantCulture);
     }
 
-    public IEnumerable<string> Labels => _rows.Keys;
+    /// <summary>The first cell of each row. A label can repeat, but only a unique one finds a row.</summary>
+    public IEnumerable<string> Labels => _rows.Select(row => row.Label);
 
-    public string this[string row, string column] => _rows[row][column];
+    /// <summary>The cells of each row by column heading, in the order that the sample printed them.</summary>
+    public IReadOnlyList<IReadOnlyDictionary<string, string>> Rows => [.. _rows.Select(row => row.Cells)];
+
+    public string this[string row, string column] => Assert.Single(_rows, item => item.Label == row).Cells[column];
 
     public double Number(string row, string column) => double.Parse(this[row, column], CultureInfo.InvariantCulture);
 }
