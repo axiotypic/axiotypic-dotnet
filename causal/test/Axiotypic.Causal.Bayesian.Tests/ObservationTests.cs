@@ -79,6 +79,36 @@ public sealed class ObservationTests
         Assert.Equal(comparison.Plan.Target, result.Summary[2].Target);
     }
 
+    [Theory]
+    [InlineData(40, 41)]
+    [InlineData(1e-17, 2e-17)]
+    [Trait("Tier", "Slow")]
+    public void ADrawRetainsTheDifferenceWhenBothProbabilitiesRoundToTheSameValue(double lower, double upper)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [Series.Create([0, 1], name: "t"), Series.Create([0, 1], name: "y")];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
+        var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+        var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 1 };
+        TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
+        var result = comparison.SampleLogistic(new Uniform(lower, upper), options, cancellationToken: TestContext.Current.CancellationToken);
+
+        // At large logits, subtract failure probabilities. Near zero the logistic slope is 1/4
+        // and the cubic correction is smaller than 1e-49 for every draw in this prior.
+        var draw = Assert.IsType<Posterior>(result.Posterior).GetDraw(0, 0);
+        double intercept = draw["beta", 0];
+        double slope = draw["beta", 1];
+        double expected = lower == 40 ? 1 / (1 + Math.Exp(intercept)) - 1 / (1 + Math.Exp(intercept + slope)) : slope / 4;
+        Assert.Equal(draw["control"], draw["treated"]);
+        Assert.Equal(expected, draw["difference"], 1e-31);
+        Assert.Equal(expected, result.Summary[2].Value, 1e-31);
+        Assert.Equal(expected, result.Summary[2].Lower!.Value, 1e-31);
+        Assert.Equal(expected, result.Summary[2].Upper!.Value, 1e-31);
+    }
+
     [Fact]
     public void AScoreCannotBeSampledAsABinaryObservation()
     {
