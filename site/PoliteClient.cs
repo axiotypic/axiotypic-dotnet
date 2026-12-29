@@ -44,11 +44,9 @@ internal sealed class PoliteClient(HttpClient http, Func<TimeSpan, Task> wait)
         await server.Turn.WaitAsync().ConfigureAwait(false);
         try
         {
-            // A server that is down would otherwise take minutes for each of its pages.
-            if (server.Faults == LongestRunOfFaults)
+            if (server.Refusal is { } refusal)
             {
-                return new(
-                    false, false, $"not asked, because {address.Host} failed {LongestRunOfFaults} times in a row");
+                return new(false, false, $"not asked, because {address.Host} {refusal}");
             }
 
             for (var attempt = 1; ; attempt++)
@@ -61,7 +59,21 @@ internal sealed class PoliteClient(HttpClient http, Func<TimeSpan, Task> wait)
                 }
 
                 server.Faults = retry is null ? 0 : server.Faults + 1;
-                await wait(s_pause).ConfigureAwait(false);
+                if (retry > s_longestRetry)
+                {
+                    server.Refusal = "asked for a long pause";
+                }
+                else if (server.Faults == LongestRunOfFaults)
+                {
+                    // A server that is down would otherwise take minutes for each of its pages.
+                    server.Refusal = $"failed {LongestRunOfFaults} times in a row";
+                }
+                else
+                {
+                    // The pause that a server asks for covers its other pages too.
+                    await wait(retry > s_pause ? retry.Value : s_pause).ConfigureAwait(false);
+                }
+
                 return answer;
             }
         }
@@ -104,7 +116,7 @@ internal sealed class PoliteClient(HttpClient http, Func<TimeSpan, Task> wait)
             when (exception.InnerException is SocketException { SocketErrorCode: SocketError.HostNotFound })
         {
             // The name server says that the name does not exist. A name server that is down gives another error.
-            return (new(false, true, "no such server"), TimeSpan.Zero);
+            return (new(false, true, "no such server"), null);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
@@ -125,5 +137,8 @@ internal sealed class PoliteClient(HttpClient http, Func<TimeSpan, Task> wait)
 
         /// <summary>How many pages in a row failed with a fault that can pass, after every attempt.</summary>
         public int Faults { get; set; }
+
+        /// <summary>Why we ask this server for nothing more, or null while we still ask.</summary>
+        public string? Refusal { get; set; }
     }
 }

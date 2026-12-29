@@ -50,10 +50,8 @@ internal static partial class DoiRecords
     // Asks Crossref for many records at once, because it limits how often anyone can ask.
     private static async Task<Finding[]> CheckAsync(JsonElement[] entries, PoliteClient client)
     {
-        // A comma separates the DOIs in the request, so a DOI that contains one cannot be in it.
-        var dois = entries
-            .Select(static entry => ReadText(entry, "DOI"))
-            .Where(static doi => !doi.Contains(',', StringComparison.Ordinal));
+        // A comma separates the DOIs in the request, so ask for a DOI that contains one on its own.
+        var dois = entries.Select(static entry => ReadText(entry, "DOI")).Where(static doi => !HasComma(doi));
         var filter = string.Join(',', dois.Select(static doi => $"doi:{Uri.EscapeDataString(doi)}"));
         var records = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
         if (filter.Length > 0)
@@ -86,8 +84,9 @@ internal static partial class DoiRecords
         {
             try
             {
-                return records.TryGetValue(ReadText(entry, "DOI"), out var record)
-                    ? Compare(entry, ReadCrossref(record), "Crossref")
+                var doi = ReadText(entry, "DOI");
+                return records.TryGetValue(doi, out var record) ? Compare(entry, ReadCrossref(record), "Crossref")
+                    : HasComma(doi) ? await CheckAloneAsync(entry, client).ConfigureAwait(false)
                     : await CheckElsewhereAsync(entry, client).ConfigureAwait(false);
             }
             catch (Exception exception) when (IsUnreadable(exception))
@@ -96,6 +95,28 @@ internal static partial class DoiRecords
                     Outcome.Uncertain, $"{Name(entry)}: a record that this check cannot read. {exception.Message}");
             }
         })).ConfigureAwait(false);
+    }
+
+    private static bool HasComma(string doi) => doi.Contains(',', StringComparison.Ordinal);
+
+    // Asks Crossref for one record.
+    private static async Task<Finding> CheckAloneAsync(JsonElement entry, PoliteClient client)
+    {
+        var answer = await client.AskAsync(
+            new($"https://api.crossref.org/works/{Uri.EscapeDataString(ReadText(entry, "DOI"))}"), read: true)
+            .ConfigureAwait(false);
+        if (answer.IsMissing)
+        {
+            return await CheckElsewhereAsync(entry, client).ConfigureAwait(false);
+        }
+
+        if (!answer.IsFound)
+        {
+            return new(Outcome.Uncertain, $"{Name(entry)}: Crossref: {answer.Text}");
+        }
+
+        using var json = JsonDocument.Parse(answer.Text);
+        return Compare(entry, ReadCrossref(json.RootElement.GetProperty("message")), "Crossref");
     }
 
     // Checks a work that Crossref does not have.

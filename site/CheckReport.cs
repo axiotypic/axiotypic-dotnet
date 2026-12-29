@@ -60,10 +60,11 @@ internal static class CheckReport
     }
 
     // Some of the text comes from other servers. Keep it on one line, so that it cannot look like part of the report or
-    // like a command to the runner.
+    // like a command to the runner. The runner also accepts an older form, ##[command], anywhere in a line.
     private static string Clean(string text)
     {
         var visible = string.Concat(text.Select(static c => char.IsControl(c) ? ' ' : c));
-        return string.Join(' ', visible.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return string.Join(' ', visible.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Replace("##[", "## [", StringComparison.Ordinal);
     }
 }

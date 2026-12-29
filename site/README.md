@@ -88,7 +88,8 @@ The report is in the log and in the summary of the run. It has two kinds of resu
   but look at one that returns each week.
 
 The script pauses for a second between requests to the same server. After a fault that can pass, it tries up to three
-more times. It gives up on a server when three requests in a row fail like that.
+more times. It gives up on a server when three requests in a row fail like that, or when the server asks for a pause of
+more than a minute.
 
 The comparison ignores case, accents, punctuation, Greek letters and markup. It accepts the year online, the year in
 print or the year of any version of a preprint. For each person it compares the family name and the first initial.

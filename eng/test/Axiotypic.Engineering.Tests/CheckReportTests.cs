@@ -52,4 +52,16 @@ public class CheckReportTests
 
         Assert.Contains("  a: \"One ::error::two [31m\"", text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("a: \"One ##[error]two\"", "a: \"One ## [error]two\"")]
+    [InlineData("a: \"One ###[add-mask]two\"", "a: \"One ### [add-mask]two\"")]
+    [InlineData("a: \"One ##\n[error]two\"", "a: \"One ## [error]two\"")]
+    public void WritesNoCommandToTheRunnerInsideALine(string finding, string expected)
+    {
+        var (text, _) = CheckReport.Write("Works", [new(Outcome.Failed, finding)], new HashSet<string>());
+
+        Assert.Contains($"  {expected}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("##[", text, StringComparison.Ordinal);
+    }
 }

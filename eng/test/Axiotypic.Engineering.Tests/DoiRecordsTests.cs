@@ -162,14 +162,44 @@ public sealed class DoiRecordsTests : IDisposable
     public async Task AsksForManyWorksAtOnceExceptOneWithACommaInItsDoi()
     {
         var entries = Enumerable.Range(0, 41).Select(static i => $$"""{ "id": "a{{i}}", "DOI": "10.1000/{{(i == 0 ? "a,b" : i)}}", "title": "A" }""");
+        Respond();
 
         var findings = await DoiRecords.CheckAsync($"[{string.Join(',', entries)}]", _web.Client);
 
         Assert.Equal(41, findings.Length);
         var requests = _web.Requests.Where(static address => address.StartsWith("https://api.crossref.org/", StringComparison.Ordinal)).ToList();
-        Assert.Equal(2, requests.Count);
-        Assert.Contains("&filter=doi:10.1000%2F1,doi:10.1000%2F2,", requests[0], StringComparison.Ordinal);
-        Assert.EndsWith("&filter=doi:10.1000%2F40", requests[1], StringComparison.Ordinal);
+        Assert.Equal(3, requests.Count);
+        Assert.Contains(requests, static address => address.Contains("&filter=doi:10.1000%2F1,doi:10.1000%2F2,", StringComparison.Ordinal));
+        Assert.Contains(requests, static address => address.EndsWith("&filter=doi:10.1000%2F40", StringComparison.Ordinal));
+        Assert.Contains("https://api.crossref.org/works/10.1000%2Fa%2Cb", requests);
+    }
+
+    [Theory]
+    [InlineData(2005, Outcome.Passed)]
+    [InlineData(2015, Outcome.Failed)]
+    public async Task ComparesAWorkWithACommaInItsDoi(int year, object outcome)
+    {
+        Respond(crossref: $$"""{ "message": { "DOI": "10.1000/a,b", {{Title}}, "issued": { "date-parts": [[{{year}}]] }, {{Authors}} } }""");
+
+        var finding = await CheckAsync(Entry.Replace("10.1000/abc", "10.1000/a,b", StringComparison.Ordinal));
+
+        Assert.Equal(outcome, finding.Outcome);
+        Assert.Equal(["https://api.crossref.org/works/10.1000%2Fa%2Cb"], _web.Requests);
+    }
+
+    [Theory]
+    [InlineData(404, Outcome.Failed, 3)]
+    [InlineData(403, Outcome.Uncertain, 1)]
+    public async Task LooksElsewhereForADoiWithACommaOnlyIfCrossrefHasNone(int status, object outcome, int requests)
+    {
+        _web.Respond = address => new Uri(address).Host == "doi.org"
+            ? new(HttpStatusCode.OK) { Content = new StringContent("[{ \"status\": \"DOI does not exist\" }]") }
+            : new((HttpStatusCode)status);
+
+        var finding = await CheckAsync(Entry.Replace("10.1000/abc", "10.1000/a,b", StringComparison.Ordinal));
+
+        Assert.Equal(outcome, finding.Outcome);
+        Assert.Equal(requests, _web.Requests.Count);
     }
 
     [Theory]

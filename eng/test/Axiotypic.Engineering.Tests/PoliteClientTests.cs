@@ -71,19 +71,56 @@ public sealed class PoliteClientTests : IDisposable
 
         Assert.False(answer.IsFound || answer.IsMissing);
         Assert.Equal(requests, _web.Requests.Count);
-        Assert.Equal(requests - 1, _web.Waits.Count(wait => wait == delay));
+        Assert.Equal(requests - 1, _web.Waits.Take(requests - 1).Count(wait => wait == delay));
+    }
+
+    [Fact]
+    public async Task WaitsBeforeTheNextPageAsLongAsTheServerAsks()
+    {
+        var delay = TimeSpan.FromSeconds(20);
+        _web.Respond = _ => new(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = new RetryConditionHeaderValue(delay) } };
+
+        await _web.Client.AskAsync(s_page);
+
+        Assert.Equal([delay, delay, delay, delay], _web.Waits);
+    }
+
+    [Fact]
+    public async Task AsksForNoOtherPageWhenTheServerWantsALongPause()
+    {
+        _web.Respond = address => address.Contains("example.org", StringComparison.Ordinal)
+            ? new(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromHours(1)) } }
+            : new(HttpStatusCode.OK);
+
+        Assert.Equal(new WebAnswer(false, false, "HTTP 429"), await _web.Client.AskAsync(s_page));
+        Assert.Equal(
+            new WebAnswer(false, false, "not asked, because example.org asked for a long pause"),
+            await _web.Client.AskAsync(new("https://example.org/other")));
+        Assert.Single(_web.Requests);
+        Assert.True((await _web.Client.AskAsync(new("https://example.com/"))).IsFound);
     }
 
     [Theory]
-    [InlineData(SocketError.HostNotFound, true)]
-    [InlineData(SocketError.TryAgain, false)]
-    [InlineData(SocketError.ConnectionRefused, false)]
-    public async Task KnowsThatAServerIsGoneOnlyIfItsNameDoesNotExist(SocketError error, bool isMissing)
+    [InlineData(SocketError.HostNotFound, true, 1)]
+    [InlineData(SocketError.TryAgain, false, 4)]
+    [InlineData(SocketError.ConnectionRefused, false, 4)]
+    public async Task KnowsThatAServerIsGoneOnlyIfItsNameDoesNotExist(SocketError error, bool isMissing, int requests)
     {
         _web.Respond = _ => throw new HttpRequestException("Failed.", new SocketException((int)error));
 
         Assert.Equal(isMissing, (await _web.Client.AskAsync(s_page)).IsMissing);
-        Assert.Equal(4, _web.Requests.Count);
+        Assert.Equal(requests, _web.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ReportsEveryPageOfAServerWhoseNameDoesNotExist()
+    {
+        _web.Respond = _ => throw new HttpRequestException("Failed.", new SocketException((int)SocketError.HostNotFound));
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(new WebAnswer(false, true, "no such server"), await _web.Client.AskAsync(s_page));
+        }
     }
 
     [Fact]
