@@ -3,25 +3,25 @@ Axiotypic.Measurements.Numerics.ColumnProjection
 Axiotypic.Measurements.Numerics.ColumnProjection.Exclusions.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.Numerics.ProjectionExclusion>!
 Axiotypic.Measurements.Numerics.ColumnProjection.MissingCount.get -> int
 Axiotypic.Measurements.Numerics.ColumnProjection.MissingPolicy.get -> Axiotypic.Measurements.Numerics.MissingPolicy
-Axiotypic.Measurements.Numerics.ColumnProjection.Output.get -> Axiotypic.Numerics.ReadOnlySeries!
+Axiotypic.Measurements.Numerics.ColumnProjection.Output.get -> Axiotypic.DataFrames.ReadOnlySeries!
 Axiotypic.Measurements.Numerics.ColumnProjection.Precision.get -> Axiotypic.Measurements.Numerics.ProjectionPrecision
-Axiotypic.Measurements.Numerics.ColumnProjection.Present.get -> Axiotypic.Numerics.ReadOnlySeries<bool>?
+Axiotypic.Measurements.Numerics.ColumnProjection.Present.get -> Axiotypic.DataFrames.ReadOnlySeries<bool>?
 Axiotypic.Measurements.Numerics.ColumnProjection.SourceCount.get -> int
 Axiotypic.Measurements.Numerics.ColumnProjection.SourceDefinition.get -> Axiotypic.Measurements.IVariableDefinition!
 Axiotypic.Measurements.Numerics.ColumnProjection.SourceIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Measurements.Numerics.ColumnProjection<T>
-Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.Numerics.IReadOnlySeries<T>!
-Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
+Axiotypic.Measurements.Numerics.ColumnProjection<T>.PresentValues() -> Axiotypic.DataFrames.IReadOnlySeries<T>!
+Axiotypic.Measurements.Numerics.ColumnProjection<T>.Values.get -> Axiotypic.DataFrames.IReadOnlySeries<T>!
 Axiotypic.Measurements.Numerics.ExclusionReason
 Axiotypic.Measurements.Numerics.ExclusionReason.Missing = 1 -> Axiotypic.Measurements.Numerics.ExclusionReason
 Axiotypic.Measurements.Numerics.ExclusionReason.NotSelected = 0 -> Axiotypic.Measurements.Numerics.ExclusionReason
 Axiotypic.Measurements.Numerics.MeasuredColumn
 Axiotypic.Measurements.Numerics.MeasuredColumn<T>
 Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Definition.get -> Axiotypic.Measurements.VariableDefinition<T>!
-Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Series.get -> Axiotypic.Numerics.IReadOnlySeries<T>!
+Axiotypic.Measurements.Numerics.MeasuredColumn<T>.Series.get -> Axiotypic.DataFrames.IReadOnlySeries<T>!
 Axiotypic.Measurements.Numerics.MeasuredFrame
 Axiotypic.Measurements.Numerics.MeasuredFrame.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Measurements.Numerics.ColumnProjection!>!
-Axiotypic.Measurements.Numerics.MeasuredFrame.Data.get -> Axiotypic.Numerics.ReadOnlyDataFrame!
+Axiotypic.Measurements.Numerics.MeasuredFrame.Data.get -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.Measurements.Numerics.MissingPolicy
 Axiotypic.Measurements.Numerics.MissingPolicy.Omit = 1 -> Axiotypic.Measurements.Numerics.MissingPolicy
 Axiotypic.Measurements.Numerics.MissingPolicy.Preserve = 2 -> Axiotypic.Measurements.Numerics.MissingPolicy

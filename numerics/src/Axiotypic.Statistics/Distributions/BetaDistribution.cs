@@ -10,8 +10,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// concentrates the values around the same mean.
 /// </summary>
 /// <remarks>
-/// Suppose that every probability of a success is equally likely at first. After s successes and f failures, the
-/// probability has the beta distribution with the shapes s + 1 and f + 1. The density at 0 is infinite for an
+/// With shapes a and b the mean is a/(a + b). Suppose independent trials share an unknown probability of success
+/// and you start with a uniform distribution for that probability. After s successes and f failures, its updated
+/// distribution has shapes s + 1 and f + 1.
+/// The density at 0 is infinite for an
 /// <see cref="Alpha"/> below 1, <see cref="Beta"/> for an <see cref="Alpha"/> of 1, and otherwise 0. At 1 the two shapes
 /// swap.
 /// </remarks>

@@ -8,8 +8,11 @@ namespace Axiotypic.Statistics;
 
 public static partial class Sequence
 {
-    /// <summary>Returns the harmonic mean of a non-empty sequence.</summary>
+    /// <summary>Returns the harmonic mean, the reciprocal of the average of the reciprocals.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
+    /// <exception cref="DivideByZeroException">The result type is <see cref="decimal"/> and a value or the sum
+    /// of the reciprocals is zero.</exception>
     public static T HarmonicMean<T>(IEnumerable<T> sequence)
         where T : struct, IFloatingPoint<T>
     {
@@ -21,9 +24,12 @@ public static partial class Sequence
     /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
     /// in <see cref="double"/>. IEEE reciprocals of zero produce infinity. Decimal division by zero throws.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="OverflowException">A value is outside the range of <typeparamref name="TResult"/>, or is
     /// missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
+    /// <exception cref="DivideByZeroException">The result type is <see cref="decimal"/> and a value or the sum
+    /// of the reciprocals is zero.</exception>
     public static TResult HarmonicMean<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPoint<TResult>

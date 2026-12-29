@@ -54,7 +54,11 @@ public sealed class MultipleLinearRegressionPredictor
     }
 
     /// <summary>Predicts one response given one finite value per predictor, excluding any intercept.</summary>
-    /// <remarks>A prediction outside the range of a double is infinite.</remarks>
+    /// <remarks>
+    /// Supply the values in the same column order and units as in the original fit. The method adds any fitted
+    /// intercept automatically.
+    /// A prediction outside the range of a double is infinite.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">There is not one finite value per predictor.</exception>
     public double Predict(ReadOnlySpan<double> predictors)
     {

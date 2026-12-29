@@ -59,8 +59,8 @@ static Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.FromStore(str
 static Axiotypic.Values.EntityFrameworkCore.LabelToStringConverter.ToStore(Axiotypic.Values.Label value) -> string!
 static Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.FromStore(double value) -> Axiotypic.Values.Units.Length
 static Axiotypic.Values.EntityFrameworkCore.LengthToDoubleConverter.ToStore(Axiotypic.Values.Units.Length value) -> double
-static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.FromStore(string! value) -> Axiotypic.Values.Text.LikePattern
-static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.ToStore(Axiotypic.Values.Text.LikePattern value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.FromStore(string! value) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.ToStore(Axiotypic.Values.LikePattern value) -> string!
 static Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.FromStore(double value) -> Axiotypic.Values.Units.Mass
 static Axiotypic.Values.EntityFrameworkCore.MassToDoubleConverter.ToStore(Axiotypic.Values.Units.Mass value) -> double
 static Axiotypic.Values.EntityFrameworkCore.TagToStringConverter.FromStore(string! value) -> Axiotypic.Values.Tag

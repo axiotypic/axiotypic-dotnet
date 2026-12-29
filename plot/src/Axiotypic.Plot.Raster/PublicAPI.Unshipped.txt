@@ -1,7 +1,1 @@
 #nullable enable
-Axiotypic.Plot.Raster.FigureRasterExtensions
-Axiotypic.Plot.Raster.PlotLayoutRasterExtensions
-static Axiotypic.Plot.Raster.FigureRasterExtensions.ToBitmap(this Axiotypic.Plot.Figure! figure, double scale = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Drawing.Raster.RasterBitmap!
-static Axiotypic.Plot.Raster.FigureRasterExtensions.WritePng(this Axiotypic.Plot.Figure! figure, System.IO.Stream! stream, double scale = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
-static Axiotypic.Plot.Raster.PlotLayoutRasterExtensions.ToBitmap(this Axiotypic.Plot.PlotLayout! layout, double scale = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Drawing.Raster.RasterBitmap!
-static Axiotypic.Plot.Raster.PlotLayoutRasterExtensions.WritePng(this Axiotypic.Plot.PlotLayout! layout, System.IO.Stream! stream, double scale = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
