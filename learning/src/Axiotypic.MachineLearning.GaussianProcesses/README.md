@@ -415,9 +415,9 @@ Student t distribution has no finite variance. `Variance` is then infinite and `
 
 ## Cancel a prediction
 
-Pass a `CancellationToken` as the last argument to any of the prediction methods above. Use the fitted
-`ExactGaussianProcessModel` directly. The base `RegressionModel` and a pipeline do not expose these overloads.
-The call runs on the calling thread. In C#, request cancellation after two seconds.
+Pass a `CancellationToken` as the last argument to a prediction method on the fitted `ExactGaussianProcessModel` or
+`UnknownScaleGaussianProcessModel`. The base `RegressionModel` and a pipeline do not expose these overloads. The call
+runs on the calling thread. In C#, request cancellation after two seconds.
 
 ```csharp
 using var stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -435,9 +435,15 @@ let predictWithTimeout () =
 predictWithTimeout () |> ignore
 ```
 
-The model checks the token between blocks of queries, between pairs in a joint prediction and during the
+Each exact fit checks the token between blocks of queries, between pairs in a joint prediction and during the
 high-precision corrections that even one query can need. A kernel call or a linear solve in progress can finish
 before the next check. The timeout requests cancellation. It does not set a strict time limit.
+
+With an unknown scale, `PredictJointLatent` and `PredictJointObservations` also check after each kernel and before
+allocating or copying a covariance matrix. A copy in progress can finish. The model checks every 64 diagonal entries
+when adding observation noise, every 64 means and every 64 pairs when combining covariances. It counts pairs across
+rows, including the diagonal, so even a long row has checks. Both methods check again before returning, even with
+two or fewer degrees of freedom. Cancellation yields no partial prediction and leaves earlier predictions usable.
 
 When a check detects cancellation, the call throws `OperationCanceledException` with your token. If the token
 was already canceled on entry, the buffers stay unchanged. Once work starts, an `Into` method can write part of

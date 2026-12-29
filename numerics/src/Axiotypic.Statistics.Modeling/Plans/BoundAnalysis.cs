@@ -6,6 +6,11 @@ using System.Runtime.InteropServices;
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>A plan with the rows of one study that passed its checks, ready to fit. It never changes.</summary>
+/// <remarks>
+/// Use <see cref="Specification"/> as input to a binomial fitting method. Use
+/// <see cref="Resolve"/> to get the weights that turn its coefficients into a log odds ratio.
+/// Check <see cref="Notes"/> for restrictions on individual methods or comparisons.
+/// </remarks>
 public sealed class BoundAnalysis
 {
     private readonly BoundEstimand[] _estimands;

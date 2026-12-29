@@ -23,7 +23,8 @@ public sealed class JointStudentTPrediction
 
     // The means and covariances are those of each kernel, for a common variance of one.
     internal JointStudentTPrediction(double degreesOfFreedom, KernelCandidate[] candidates, double[][] means,
-        double[][] covariances, int clampedVarianceCount)
+        double[][] covariances, int clampedVarianceCount, Action<JointPredictionStep, int>? completed,
+        CancellationToken cancellationToken)
     {
         DegreesOfFreedom = degreesOfFreedom;
         ClampedVarianceCount = clampedVarianceCount;
@@ -32,13 +33,21 @@ public sealed class JointStudentTPrediction
         _covariances = covariances;
         _factors = Array.ConvertAll(covariances,
             covariance => new Lazy<double[]>(() => Factor(covariance, _means[0].Length)));
+        cancellationToken.ThrowIfCancellationRequested();
         _mean = new double[means[0].Length];
         for (var q = 0; q < _mean.Length; q++)
         {
+            if (q % UnknownScaleGaussianProcessModel.CancellationInterval == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             _mean[q] = UnknownScaleGaussianProcessModel.Average(candidates, means, q);
+            completed?.Invoke(JointPredictionStep.Mean, q + 1);
         }
 
-        _covariance = degreesOfFreedom > 2 ? MixtureCovariance() : [];
+        _covariance = degreesOfFreedom > 2 ? MixtureCovariance(completed, cancellationToken) : [];
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Degrees of freedom of each Student t distribution.</summary>
@@ -124,16 +133,26 @@ public sealed class JointStudentTPrediction
         return last;
     }
 
-    private double[] MixtureCovariance()
+    private double[] MixtureCovariance(Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
     {
         var n = _mean.Length;
+        cancellationToken.ThrowIfCancellationRequested();
         var result = new double[checked(n * n)];
+        // Count the lower triangle continuously. One row can span many checks.
+        var pairs = 0;
         for (var i = 0; i < n; i++)
         {
             for (var j = 0; j <= i; j++)
             {
+                if (pairs % UnknownScaleGaussianProcessModel.CancellationInterval == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 result[i * n + j] = result[j * n + i] = UnknownScaleGaussianProcessModel.Covariance(DegreesOfFreedom,
                     _candidates, _means, _covariances, i * n + j, (i, _mean[i]), (j, _mean[j]));
+                pairs++;
+                completed?.Invoke(JointPredictionStep.Pair, pairs);
             }
         }
 

@@ -7,7 +7,41 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Formulas;
 
-/// <summary>Opt-in formula factories and operators on typed series.</summary>
+/// <summary>Builds regression specifications directly from named series.</summary>
+/// <remarks>
+/// These factories refer to series you already have. <c>On</c> reads the data and creates a
+/// <see cref="RegressionSpec"/>. Use <c>Effect</c> to turn a series into a formula term.
+/// A declared category set takes precedence over numeric storage. Include <see cref="Intercept"/>
+/// explicitly to let a fitted line have a nonzero intercept.
+/// </remarks>
+/// <example>
+/// A line with an intercept and one slope has two columns. The formula supplies the design.
+/// The coefficients below are supplied by the caller to evaluate 2 + 3x.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics.Modeling;
+/// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+///
+/// var x = Series.Create([1d, 2, 3], name: "x");
+/// var y = Series.Create([4d, 9, 11], name: "score");
+/// var spec = Gaussian(y).On(Intercept + x);
+/// var beta = spec.Design.Schema.BindCoefficients([2, 3]);
+/// var means = spec.PredictMean(beta); // [5, 8, 11]
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let x = Series.Create([| 1.; 2.; 3. |], name = "x")
+/// let y = Series.Create([| 4.; 9.; 11. |], name = "score")
+/// let spec = Gaussian(y).On(Intercept + Effect x)
+/// let beta = spec.Design.Schema.BindCoefficients(ReadOnlySpan [| 2.; 3. |])
+/// let means = spec.PredictMean beta // [| 5.; 8.; 11. |]
+/// </code>
+/// </example>
 public static class SeriesFormula
 {
     /// <summary>Includes a column of ones at position zero.</summary>
@@ -128,6 +162,11 @@ public static class SeriesFormula
         Include(Effect(left), Effect(right));
 
     /// <summary>Includes two series and their interaction.</summary>
+    /// <remarks>
+    /// For a numeric predictor and a factor, the main effects allow different intercepts
+    /// and a common slope. The interaction also allows the slope to differ by level.
+    /// Use <c>Cross(age, group)</c> in C# or F# to include all three terms.
+    /// </remarks>
     public static SeriesTerms Cross<TLeft, TRight>(IReadOnlySeries<TLeft> left, IReadOnlySeries<TRight> right)
         where TLeft : notnull, IEquatable<TLeft> where TRight : notnull, IEquatable<TRight> =>
         Cross(Effect(left), Effect(right));

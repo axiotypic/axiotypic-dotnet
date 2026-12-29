@@ -170,7 +170,7 @@ public sealed partial class MixedModelTests
             reference.Check("dispersion", fit.Dispersion, Tolerance);
             reference.Check("logLikelihood", fit.LogLikelihood, 5e-7);
             reference.CheckVector("coefficients", fit.Coefficients.AsReadOnlySpan(), Tolerance);
-            reference.CheckMatrix("covariance", fit.Covariance, Tolerance);
+            MixedCovarianceTests.CheckBothFormulas(reference, fit, Tolerance);
             var effects = fit.Varying[0];
             reference.CheckMatrix("groupCovariance", effects.Covariance, Tolerance);
             reference.CheckVector("firstGroupEffects", [effects.Modes[0, 0], effects.Modes[0, 1]], Tolerance);
@@ -995,7 +995,7 @@ public sealed partial class MixedModelTests
             var covariance = new double[fitted.Length * fitted.Length];
             fit.Covariance.FlattenTo(covariance);
             var estimates = new MixedEstimates(fit.Coefficients, covariance, fit.CovarianceFactor, fit.Dispersion,
-                fit.LogLikelihood, fit.Varying, fit.Factorization);
+                fit.LogLikelihood, fit.Varying, fit.Factorization, fit.CovarianceMethod);
             var atFactor = new MixedModelFit(fit.Specification, fit.Method, fit.QuadratureOrder, 1, 0, estimates, [2.5, 2.1, slope]);
             if (accurate)
             {

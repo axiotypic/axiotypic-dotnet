@@ -16,11 +16,13 @@ namespace Axiotypic.Statistics;
 /// observation must be independent and counted once.
 /// </summary>
 /// <remarks>
-/// Use <c>GoodnessOfFit</c> to compare one set of category counts with a proposed distribution. Use
+/// <para>Use <c>GoodnessOfFit</c> to compare one set of category counts with a proposed distribution. Use
 /// <c>Independence</c> for two categorical variables measured on the same observations. With positive expected
 /// counts and no continuity correction, each cell contributes <c>(observed − expected)² / expected</c>.
 /// The p-value measures how unusual that sum would be for the proposed model and the test's degrees of freedom.
-/// A missing count makes the statistic and the p-value NaN.
+/// A missing count makes the statistic and the p-value NaN.</para>
+/// <para>See <see href="https://doi.org/10.1080/14786440009463897">Pearson (1900)</see> for the statistic and
+/// <see href="https://doi.org/10.2307/2340521">Fisher (1922)</see> for the degrees of freedom.</para>
 /// </remarks>
 public static partial class ChiSquaredTest
 {
@@ -286,12 +288,13 @@ public static partial class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
-    /// Under independence, a cell's expected count is its row total times its column total divided by the overall
+    /// <para>Under independence, a cell's expected count is its row total times its column total divided by the overall
     /// total. For r rows and c columns the test has (r − 1)(c − 1) degrees of freedom. The default applies a
-    /// continuity correction only to 2 by 2 tables.
-    /// If summing the counts could round a margin, the test keeps margins and deviations in whole units.
+    /// continuity correction only to 2 by 2 tables.</para>
+    /// <para>If summing the counts could round a margin, the test keeps margins and deviations in whole units.
     /// For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
-    /// Other types may need extra storage proportional to the number of cells.
+    /// Other types may need extra storage proportional to the number of cells.</para>
+    /// <para>See <see href="https://doi.org/10.2307/2983604">Yates (1934)</see> for the correction.</para>
     /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
     /// row or column is all zeros, the statistic is NaN, so leave it out.</param>

@@ -302,6 +302,136 @@ public sealed class CategorySplitTests
         AssertClose([1, 1, 1000], weighted, 1e-9);
     }
 
+    // The outliers move the center of the node far from the other targets, which differ by 1.
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e10)]
+    [InlineData(1e13)]
+    [InlineData(1e14)]
+    [InlineData(-1e14)]
+    public void OutliersDoNotHideTheOtherCategories(double outlier)
+    {
+        double[] x = [.. Enumerable.Range(0, 205).Select(row => row < 5 ? Missing : row % 2)];
+        double[] y = [.. Enumerable.Range(0, 205).Select(row => row < 5 ? outlier : row % 2)];
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2, minRowsPerLeaf: 10,
+            categories: new CategoryColumns([0], minRows: 10, shrinkage: 0));
+
+        // The five rows cannot have a branch of their own. They join the category whose targets are nearer.
+        double[] expected = outlier > 0 ? [0, ((5 * outlier) + 100) / 105] : [5 * outlier / 105, 1];
+        var models = new IRegressionModel[]
+        {
+            tree.Fit(Column(x), y, cancellationToken: Token),
+            TreeRegressors.BoostedTrees(1, 1, tree: tree).Fit(Column(x), y, cancellationToken: Token),
+        };
+        Assert.All(models, model => AssertClose(expected, model.Predict(Column(0, 1)), 4e-16 * Math.Abs(outlier)));
+    }
+
+    [Fact]
+    public void CategoriesWithEqualMeansStayTogether()
+    {
+        // Categories 0 and 1 have the same targets in another order, so their sums can round differently. Only a cut between them
+        // would leave ten rows on each side.
+        double[] x = [.. Enumerable.Range(0, 25).Select(row => (double)(row / 10))];
+        var tree = TreeRegressors.RegressionTree(minRowsPerLeaf: 10, categories: new CategoryColumns([0], minRows: 1, shrinkage: 0));
+        for (var seed = 0UL; seed < 200; seed++)
+        {
+            var random = new Philox(seed);
+            double[] targets = [.. Enumerable.Range(0, 10).Select(_ => random.NextDouble())];
+            double[] y = [.. targets, .. targets.Reverse(), 10, 10, 10, 10, 10];
+            Assert.Equal(1, tree.Fit(Column(x), y, cancellationToken: Token).LeafCount);
+
+            // A small difference is enough for a cut.
+            y[0] += 1e-9;
+            Assert.Equal(2, tree.Fit(Column(x), y, cancellationToken: Token).LeafCount);
+        }
+    }
+
+    [Fact]
+    public void AHugeShrinkageLeavesNoSplitOrMovesNothing()
+    {
+        // With these penalties a second leaf costs 1e-9 × 1000² = 0.001. The shrinkage keeps the gain of any split below that.
+        var random = new Philox(3);
+        double[] x = [.. Enumerable.Range(0, 400).Select(row => (double)(row % 20))];
+        double[] y = [.. x.Select(_ => 1000 + random.NextDouble())];
+        foreach (var shrinkage in new[] { 1e6, 1e9, 1e15, double.MaxValue })
+        {
+            Assert.Equal(1, TreeRegressors.RegressionTree(l2Penalty: 1e-9, categories: new CategoryColumns([0], 10, shrinkage))
+                .Fit(Column(x), y, cancellationToken: Token).LeafCount);
+        }
+
+        // Without a penalty the split stays, but both sides keep the mean of the node.
+        foreach (var shrinkage in new[] { 1e18, double.MaxValue })
+        {
+            var predictions = Tree(maxLeaves: 2, shrinkage: shrinkage).Fit(Column(0, 0, 1, 1), [1.95, 1.95, 1, 1],
+                cancellationToken: Token).Predict(Column(0, 1));
+            AssertClose([1.475, 1.475], predictions, 1e-15);
+        }
+    }
+
+    [Fact]
+    public void ASplitBelowAnotherPullsTowardTheMeanOfItsOwnNode()
+    {
+        // Ten rows of each pair. The first column separates means of 10 and 0, and then the second one 8 and 12.
+        int[] rows = [.. Enumerable.Range(0, 40)];
+        var x = Tensor.Create<double>([.. rows.SelectMany(row => new double[] { row / 20, row % 2 })], [40, 2]);
+        double[] y = [.. rows.Select(row => row >= 20 ? 0.0 : row % 2 == 0 ? 8 : 12)];
+        var probe = Tensor.Create<double>([0, 0, 0, 1, 1, 0], [3, 2]);
+
+        // Ten more rows count toward each side: with the mean 10 for 8 and 12, and with the mean 5 for the 20 rows of 0.
+        AssertClose([9, 11, 50.0 / 30], Tree(maxLeaves: 3, shrinkage: 10, columns: [0, 1]).Fit(x, y, cancellationToken: Token)
+            .Predict(probe), 1e-14);
+    }
+
+    [Fact]
+    public void EachSideOfASplitKeepsTheLimitsOfTheTree()
+    {
+        // Nine rows of category 1 stand out.
+        double[] x = [.. Enumerable.Range(0, 60).Select(row => row < 9 ? 1.0 : 0)];
+        double[] y = [.. x.Select(code => 1000 * code)];
+        int Leaves(int minRowsPerLeaf) => TreeRegressors.RegressionTree(minRowsPerLeaf: minRowsPerLeaf,
+            categories: new CategoryColumns([0], minRows: 1, shrinkage: 0)).Fit(Column(x), y, cancellationToken: Token).LeafCount;
+        Assert.Equal(2, Leaves(9));
+        Assert.Equal(1, Leaves(10));
+
+        // One label in 5,000 is 1, so a row has a curvature of about 0.0002. Four rows have less than the limit of 0.001, and six more.
+        int Splits(int count)
+        {
+            var codes = Column([.. Enumerable.Range(0, 5000).Select(row => row < count ? 1.0 : 0)]);
+            double[] labels = [.. Enumerable.Range(0, 5000).Select(row => row == 0 ? 1.0 : 0)];
+            return TreeClassifiers.BoostedTrees(1, 1, tree: Tree(maxLeaves: 2)).Fit(codes, labels, cancellationToken: Token)
+                .SplitCounts[0];
+        }
+
+        Assert.Equal(0, Splits(4));
+        Assert.Equal(1, Splits(6));
+    }
+
+    [Fact]
+    public void TenWeightsOfATenthCountAsOneRow()
+    {
+        // Added in doubles, they come to a little less than 1.
+        double[] x = [.. Enumerable.Range(0, 20).Select(row => (double)(row / 10))];
+        var plan = TreeRegressors.BoostedTrees(1, 1, tree: Tree(maxLeaves: 2));
+        var model = plan.FitWeighted(Column(x), x, [.. x.Select(_ => 0.1)], cancellationToken: Token);
+        AssertClose([0, 1], model.Predict(Column(0, 1)), 1e-15);
+    }
+
+    [Fact]
+    public void TheWeightsDecideWhichCategoriesAFitKeeps()
+    {
+        // Without weights the last 46 of 300 categories would count as missing.
+        double[] x = [.. Enumerable.Range(0, 300)];
+        double[] y = [.. x.Select(code => code % 7)];
+        double[] weights = [.. x.Select(code => code >= 290 ? 5.0 : 1)];
+        var tree = Tree(maxLeaves: 4);
+        int[] expected = [.. Enumerable.Range(244, 46)];
+        Assert.Equal(expected, Assert.Single(TreeRegressors.BoostedTrees(1, tree: tree)
+            .FitWeighted(Column(x), y, weights, cancellationToken: Token).Categories).PooledCodes);
+        Assert.Equal(expected, Assert.Single(TreeClassifiers.BoostedTrees(1, tree: tree)
+            .FitWeighted(Column(x), [.. y.Select(value => value > 3 ? 1.0 : 0)], weights, cancellationToken: Token).Categories)
+            .PooledCodes);
+    }
+
     // Follows the training rows through every tree.
     [Theory]
     [InlineData(5, 1)]
@@ -410,6 +540,36 @@ public sealed class CategorySplitTests
         Assert.Equal(numbers.SplitCounts.ToArray(), categories.SplitCounts.ToArray());
         AssertClose(numbers.TotalGains.ToArray(), categories.TotalGains.ToArray(), 1e-9);
         AssertClose(numbers.Predict(x), categories.Predict(x), 1e-12);
+    }
+
+    [Fact]
+    public void MissingValuesActAsACategoryOfTheirOwn()
+    {
+        // Without limits both have the same best splits. Each tree sees 60% of the rows, and its values for the others decide what the
+        // next tree learns. Those rows follow the missing values in one model and a category in the other. There are enough rows for
+        // every category in each node, because a category without rows there would go another way.
+        const int Count = 1000;
+        for (var seed = 0UL; seed < 20; seed++)
+        {
+            var random = new Philox(seed);
+            var (values, y, _) = MakeCategories(ref random, Count, levels: 3);
+            var (missing, named) = (new double[Count * 2], new double[Count * 2]);
+            for (var row = 0; row < Count; row++)
+            {
+                y[row] += random.NextDouble();
+                for (var column = 0; column < 2; column++)
+                {
+                    var i = (row * 2) + column;
+                    missing[i] = values[(row * 3) + column];
+                    named[i] = double.IsNaN(missing[i]) ? 3 : missing[i];
+                }
+            }
+
+            var (x, same) = (Tensor.Create(missing, [Count, 2]), Tensor.Create(named, [Count, 2]));
+            var plan = TreeRegressors.BoostedTrees(10, 0.3, tree: Tree(maxLeaves: 4, columns: [0, 1]), rowShare: 0.6);
+            var options = new FitOptions { Seed = seed };
+            AssertClose(plan.Fit(same, y, options, Token).Predict(same), plan.Fit(x, y, options, Token).Predict(x), 1e-12);
+        }
     }
 
     [Fact]
