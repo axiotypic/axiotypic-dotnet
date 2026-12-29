@@ -77,6 +77,84 @@ The two scopes declare `left.next` and `right.next` without adding observations.
 corresponding station's `mu`. Simulated readings include observation noise. Compare the [C#
 version](bayesian-csharp-api.md#predict-from-a-reusable-component).
 
+### Loop over predictors and predict after the fit
+
+A kiosk counts the hot drinks that it sells on eight days. The model has one slope for each predictor in a list. After
+the fit, it predicts the sales of an average day. The numbers are invented. Temperature and rain are differences from
+their averages.
+
+```fsharp
+let predictors =
+    [ "temperature", [| -6.; -3.; 0.; 2.; 5.; 7.; -4.; -1. |]
+      "rain", [| 1.; -1.; 2.; -2.; 0.; -1.; 0.; 1. |] ]
+let drinks = [| 121.; 105.; 107.; 91.; 83.; 79.; 110.; 106. |]
+
+let effect (name, x: float array) =
+    bayes {
+        let! slope = parameter name (normal 0. 5.)
+        return slope * x
+    }
+
+let struct (kiosk, (usual, noise)) =
+    bayes {
+        let! usual = parameter "usual" (normal 100. 25.)
+        let! effects = Step.traverse effect predictors
+        let! noise = parameter "noise" (exponential 0.1)
+        do! observeValues "drinks" (normal (Array.fold (+) usual effects) noise) drinks
+        return usual, noise
+    }
+    |> buildWith
+
+let kioskFit = kiosk.Sample(NutsOptions 53UL)
+kiosk.Outcome("average day", normal usual noise, 1)
+let predicted = kiosk.PredictExpectedResponse kioskFit
+```
+
+`Step.traverse` runs `effect` for each predictor in order and returns an array of the results. `Array.fold` adds them to
+`usual` one at a time. `buildWith` returns the model with the result of the program, here two expressions. They belong to
+this model, so `Outcome` can use them after the fit.
+
+C# declares the same model with an ordinary loop. The parameters and their draws are the same at the same seed.
+
+```csharp
+using Axiotypic.Statistics.Bayesian;
+
+(string Name, double[] X)[] predictors =
+[
+    ("temperature", [-6, -3, 0, 2, 5, 7, -4, -1]),
+    ("rain", [1, -1, 2, -2, 0, -1, 0, 1]),
+];
+double[] drinks = [121, 105, 107, 91, 83, 79, 110, 106];
+
+var model = new Model();
+var usual = model.Parameter("usual", new Normal(100, 25));
+var mean = usual;
+foreach (var (name, x) in predictors)
+{
+    mean += model.Parameter(name, new Normal(0, 5)) * x;
+}
+
+var noise = model.Parameter("noise", new Exponential(0.1));
+model.Observe("drinks", new Normal(mean, noise), drinks);
+
+var fit = model.Sample(new NutsOptions(53));
+model.Outcome("average day", new Normal(usual, noise), 1);
+var predicted = model.PredictExpectedResponse(fit);
+```
+
+If the body of a loop returns nothing, write `for` inside `bayes`. End the body with `do!` or `return ()`. This program
+gives each shop its own mean.
+
+```fsharp
+let shops (readings: (string * float array) list) =
+    bayes {
+        let! noise = parameter "noise" (exponential 0.1)
+        for name, observed in readings do
+            let! mean = parameter name (normal 100. 25.)
+            do! observeValues $"{name} drinks" (normal mean noise) observed
+    }
+```
+
 ## Bind the school data
 
 Each row records a count of successes in ten trials. The predictor `age10` is age in years minus ten.
@@ -265,13 +343,30 @@ which differentiates the joint transformation.
 Open the namespace `Axiotypic.Statistics.Bayesian.FSharp` so a single `open` brings the functions into scope.
 See the signatures for [model declarations](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Bayes.fsi) and
 [curves](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Curves.fsi). Generic group keys follow the constraints of
-`IReadOnlySeries<'Key>`. `Step<'T>`, `BayesBuilder` and `OutcomeOptions` live in the companion. Other domain types
-come from the public .NET API shared with C#.
+`IReadOnlySeries<'Key>`. `Step<'T>`, `BayesBuilder`, `ObservationOptions` and `OutcomeOptions` live in the companion.
+Other domain types come from the public .NET API shared with C#. The [distribution
+functions](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Distributions.fsi) are in the list below, where `input`
+stands for a float or an expression.
 
 ```text
 bayes                     : BayesBuilder
 build                     : Step<unit> -> Model
+buildWith                 : Step<'T> -> struct (Model * 'T)
+Step.traverse             : ('T -> Step<'U>) -> 'T seq -> Step<'U array>
 scope                     : string -> Step<'T> -> Step<'T>
+
+normal                    : input -> input -> Normal
+halfNormal                : input -> HalfNormal
+logNormal                 : input -> input -> LogNormal
+studentT                  : input -> input -> input -> StudentT
+halfStudentT              : input -> input -> HalfStudentT
+gamma                     : input -> input -> Gamma
+exponential               : input -> Exponential
+beta                      : input -> input -> Beta
+binomial                  : input -> Binomial
+betaBinomial              : input -> input -> BetaBinomial
+poisson                   : input -> Poisson
+negativeBinomial          : input -> input -> NegativeBinomial
 
 freeParameter             : string -> Step<Expr>
 freeParameterOn           : string -> Dimension -> Step<Expr>
@@ -315,6 +410,7 @@ observe                   : string -> RegressionSpec -> CoefficientExpr -> Step<
 observeWithEffects        : string -> RegressionSpec -> CoefficientExpr -> Expr -> Step<unit>
 observeGaussian           : string -> RegressionSpec -> CoefficientExpr -> Expr -> Step<unit>
 observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr -> Expr -> Step<unit>
+observeWith               : string -> RegressionSpec -> CoefficientExpr -> ObservationOptions -> Step<unit>
 ```
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy` takes that
@@ -328,17 +424,20 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   function such as `observeGaussian` needs an expression, so pass `Expr.FromDouble 1.`.
 - `a[groups]` is the same as `byRow groups a`. `a[2]` gives one element and `a[codes]` gives those at an array of
   positions, both counted from zero. `Array.sum`, `List.sum` and `Array.sumBy` add up expressions.
-- A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
-  `Beta(2., 8.)`, `Beta(shape, 8.)` or `Beta(2., shape)`. A bad number raises an error naming its argument.
-- Bind arithmetic and overloaded calls before passing the result to a distribution. For example, use
-  `let mean = a + b` followed by `Normal(mean, 1.)`. In `Normal(a + b, 1.)`, F# can infer the wrong result type
-  for the addition. An explicit `DistributionInput.FromExpr(a + b)` also fixes the expected type.
-- In `let spread scale = HalfNormal scale`, F# infers `DistributionInput` for `scale`. Calling `spread 1.` then gives
-  warning FS3391. Write `let spread (scale: float) = HalfNormal scale` for a numeric helper, or use `(scale: Expr)`
-  to accept an expression.
+- Each argument of a distribution function is a float or an expression, in any mix. It can be a calculation, as in
+  `normal (a + b * x) 1.` or `beta 2. (3. * shape)`. Write a whole number as a float, `0.` and not `0`. A bad number
+  raises an error naming its argument.
+- The constructors take the same inputs, as in `Beta(2., shape)`. They do not take a calculation. In `Normal(a + b, 1.)`,
+  F# looks for an addition that returns a `DistributionInput`, and the code does not compile.
+- To pass a calculation to another method that takes a `DistributionInput`, convert it, as in
+  `Beta.FromMeanAndConcentration(DistributionInput.FromExpr(a / b), 8.)`.
+- A helper such as `let spread scale = halfNormal scale` takes either floats or expressions, whichever its first call
+  uses. Write `let inline spread scale = halfNormal scale` to accept both.
+- A parameter that you name `beta` or `gamma` hides the function of that name for the rest of the block. Write
+  `ModelDistributions.beta 2. 8.` to reach it. `Uniform` takes two fixed floats, so it has no function.
 - `SuccessDistribution` and `CountDistribution` describe data. A prior requires a continuous distribution.
-  After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type has a
-  `Binomial` and a `Poisson` too.
+  `SeriesFormula` also has a `Binomial` and a `Poisson`. After `open type` of `SeriesFormula`, write `binomial p` and
+  `poisson rate` for the distributions, or use `new` with the constructors.
 - `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
   expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability), or a `BetaBinomial` for
   [counts that vary more](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial).
@@ -361,15 +460,41 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   The core `CoefficientExpr` carries
   `Schema` and symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. The core rejects a vector from another schema, even if its width matches.
-- `groupEffects` binds a prior to one varying block. `observeMixed` takes one contribution per block
-  for a response such as binomial with no extra scale. Keep `observeWithEffects` for a population-only
-  specification with a manually constructed additional predictor.
+- `groupEffects` binds a prior to one varying block. `observeMixed` takes one contribution per block for a response such
+  as binomial with no extra scale. Keep `observeWithEffects` for a population-only specification with a manually
+  constructed additional predictor. To use both, call [`observeWith`](#combine-group-effects-with-your-own-predictor).
 - `observe` and `observeWithEffects` accept families fully specified by the response and link.
   Gaussian variants require an explicit standard deviation after the coefficients, followed by the
   additional predictor if present. Pass a positive constant or a symbolic scale. The core rejects a missing or
   inapplicable scale. An additional predictor can have one common value or one value per observation.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
   `schoolEffects` are your own code.
+
+### Combine group effects with your own predictor
+
+`observeWith` takes the standard deviation, the additional predictor and the group effects in one record. Start with
+`ObservationOptions.Default` and set what the model needs. Here each school has its own intercept, and `dose` has a slope
+outside the design.
+
+```fsharp
+let dosed (spec: RegressionSpec) (dose: float array) =
+    bayes {
+        let! coefficients = coefficients "beta" spec.Design.Schema (normal 0. 1.)
+        let! slope = parameter "dose" (normal 0. 1.)
+        let! school = groupEffects "school" spec.Varying[0] (GaussianGroupPrior.Diagonal(halfNormal 1.))
+        let options =
+            { ObservationOptions.Default with
+                AdditionalPredictor = Some(slope * dose)
+                Varying = [| school |] }
+        do! observeWith "successes" spec coefficients options
+    }
+```
+
+For a Gaussian response, also set `StandardDeviation = Some sd`. The step copies the array of group effects when you
+create it. In C#, pass the same values to
+`model.Observe("successes", spec, coefficients, additionalPredictor: slope * dose, varying: [school])`.
+
+### Predict new rows
 
 Use `outcomeValues` or `outcomeCounts` with the number of prediction rows. For successes, pass a trial count per row to
 `outcomeSuccesses`. For divided totals, pass a total per row to `outcomeCategories`. Both copy the array when you create
@@ -379,6 +504,8 @@ For regression rows call `outcome "next" spec rows beta options`. Start with `Ou
 rows write `let options = { OutcomeOptions.Default with Trials = [| 5; 10 |] }`. For a Gaussian response set
 `StandardDeviation = Some sd`. Supply `Offset`, `AdditionalPredictor` and `Varying` as needed for the new rows. The step
 copies the trials and group effects arrays when you create it.
+
+### Curves
 
 `gaussianProcess` declares an exact latent curve. `observeGaussianProcess` integrates out a curve with zero mean and
 adds its joint likelihood. Both copy their data and use the squared exponential kernel with no jitter. Use
@@ -400,11 +527,13 @@ ReturnFrom : Step<'T> -> Step<'T>
 Zero       : unit -> Step<unit>
 Delay      : (unit -> Step<'T>) -> Step<'T>
 Combine    : Step<unit> * Step<'T> -> Step<'T>
+For        : 'T seq * ('T -> Step<unit>) -> Step<unit>
 ```
 
 `Delay` postpones the body until construction. `Bind` evaluates the first step once, then runs its
 continuation in the same context. `Return` passes an ordinary value back to the caller. `ReturnFrom`
-delegates to another step. `Zero` and `Combine` support an optional operation followed by more code.
+delegates to another step. `Zero` and `Combine` support an optional operation followed by more code. `For` runs its body
+for each item in order. `Step.traverse` does the same and keeps the results.
 
 ```fsharp
 let recordIf enabled name value =
@@ -421,6 +550,8 @@ Here `enabled` is a known Boolean. Symbolic parameters cannot control an F# bran
 - `build` accepts a complete `Step<unit>`. Each call allocates a fresh core `Model` and runs the program
   once at the root. A failure discards that model. Keep immutable inputs outside and all graph-owned
   parameters inside the program. Capturing mutable F# state can change subsequent builds.
+- `buildWith` does the same for a program that returns a value. It returns a struct tuple of the model and the value. Use
+  expressions from the value only with that model.
 - `scope "school"` gives its child a longer prefix. Returning restores the caller's prefix even if the
   child returns a record containing symbols. Scope does not allocate a model or change a prior.
 - Use explicit nonblank segments without dots or control characters. Join them with `.`. The core checks full names with
