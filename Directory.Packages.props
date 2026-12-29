@@ -29,6 +29,11 @@
     <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup Label="Samples">
+    <!-- Reads SPSS survey files in numerics/samples/SpssSurvey. No published library uses it. -->
+    <PackageVersion Include="Curiosity.SPSS" Version="1.3.2" />
+  </ItemGroup>
+
   <ItemGroup Label="Benchmarks">
     <!-- The 0.15 runner does not recognize .NET 11. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
