@@ -456,7 +456,10 @@ the log of the derivative. `Support` did that in NetMC.
 | `Positive` | `Functions.Exp(u)` | `u` |
 | `UnitInterval` | `Functions.Logistic(u)` | `Functions.LogLogistic(u) + Functions.Log1mLogistic(u)` |
 
-`Support.Count` marked distributions of counts, which only data can have. This is an exponential prior with rate 2:
+`Support.Count` marked distributions of counts, which only data can have. After version 0.25.0,
+[`CustomCountDistribution`](Custom-models.md#define-a-distribution-of-counts) defines one of your own.
+
+This is an exponential prior with rate 2:
 
 ```csharp
 var u = queue.FreeParameter("log effort");

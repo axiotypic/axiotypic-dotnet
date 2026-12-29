@@ -92,6 +92,15 @@ odds and the probabilities must agree to within 10⁻⁹. We set that tolerance 
 equal gains, and rounding must not decide between them. Another test therefore repeats the comparison for 200 small samples
 with many such ties.
 
+## Splits on categories
+
+[`CategorySplitReferenceTests`](../CategorySplitReferenceTests.cs) holds the limit for a comparison that we have not run
+yet. Both programs will fit boosted trees to made-up data with 40 categories and a yes-or-no outcome, and score the same
+held-out rows.
+
+**The margin.** Our mean held-out log loss can be at most 1% above that of LightGBM, over at least 20 seeds. We set this
+before the first comparison.
+
 ## Update the values
 
 The scripts train each model on generated data and request ordinary predictions. Do not load untrusted models

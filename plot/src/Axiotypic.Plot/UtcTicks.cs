@@ -15,8 +15,9 @@ internal static class UtcTicks
     /// <summary>Offers whole months and years, then shorter steps, each from fine to coarse. No step generates more than the requested number of intervals.</summary>
     public static IEnumerable<ImmutableArray<Tick>> Choices(PreparedDomain domain, int intervals, CultureInfo culture)
     {
-        var start = new DateTime((long)domain.Start.RoundToInteger(), DateTimeKind.Utc);
-        var end = new DateTime((long)domain.End.RoundToInteger(), DateTimeKind.Utc);
+        // A margin can put a limit between two instants. Use the first and last instants inside the limits.
+        var start = new DateTime((long)domain.Start.Ceiling(), DateTimeKind.Utc);
+        var end = new DateTime((long)domain.End.Floor(), DateTimeKind.Utc);
         var span = end.Ticks - start.Ticks;
         // The boundaries are Gregorian even when the display culture uses a different calendar or date range.
         var format = culture.DateTimeFormat.Calendar is GregorianCalendar ? culture : CultureInfo.InvariantCulture;

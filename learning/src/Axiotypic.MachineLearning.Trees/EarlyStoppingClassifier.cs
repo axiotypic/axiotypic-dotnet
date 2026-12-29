@@ -81,6 +81,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         var view = features.AsReadOnlyTensorSpan();
         var (rows, width) = DenseData.TrainingShape(view.Lengths, targets.Length);
         DenseData.CheckFeatures(view, acceptsMissingFeatures: true);
+        Plan.Tree.Categories?.Check(view);
         if (weights is not null)
         {
             RowWeights.Check(weights, rows);
@@ -101,6 +102,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
             trainingTargets, Plan.WeighPositives(trainingTargets, divided.SelectTrainingWeights(weights)), settings,
             cancellationToken);
         var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
+        var newCategories = run.Encode(heldOutFeatures);
         var heldOutTargets = RowWeights.Select(encoded, heldOut);
         var heldOutWeights = weights is null ? null : RowWeights.Select(weights, heldOut);
         var logOdds = new double[heldOut.Length];
@@ -129,7 +131,8 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
             }
         }
 
-        var report = new EarlyStoppingClassificationReport(heldOut, [.. _scores], values, best, ended < 0 ? null : _scores[ended]);
+        var report = new EarlyStoppingClassificationReport(heldOut, [.. _scores], values, best,
+            ended < 0 ? null : _scores[ended], newCategories);
         var model = new BoostedTreesClassificationModel(run.GetEnsemble(best[Math.Max(ended, 0)]), LabelRule, report);
         cancellationToken.ThrowIfCancellationRequested();
         return model;

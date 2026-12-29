@@ -48,5 +48,9 @@ module MeasuredPlot =
     /// the units in it.
     val withTitles: x: string -> y: string -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
+    /// Sets the margins at each end of the horizontal and the vertical axis, as Axis.withMargin does. An axis with fixed limits
+    /// keeps them. Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
+    val withMargins: x: float -> y: float -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
     /// The finished panel. Its values and limits have no units.
     val toPanel: panel: MeasuredPanel<'X, 'Y> -> Panel

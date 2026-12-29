@@ -6,8 +6,13 @@ using Axiotypic.Content;
 
 namespace Axiotypic.MachineLearning.Explainability;
 
-/// <summary>Predictions and their signed contributions, in the order of the query rows.</summary>
-/// <remarks>The result owns its arrays. It retains neither the model nor the caller's data.</remarks>
+/// <summary>Predictions and each input's contribution to the difference from the reference mean.</summary>
+/// <remarks>
+/// A query is a row you asked to explain. An input is a column or a group of columns that change together.
+/// For each query, add its signed <see cref="Values"/> to <see cref="BaseValue"/> to recover its score in
+/// <see cref="Predictions"/> up to rounding. For example, a base of 6 and contributions of 3 and -1 give 8.
+/// The result owns its arrays. It retains neither the model nor the caller's data.
+/// </remarks>
 public sealed class ShapResult : IContentSource
 {
     private readonly int[] _columns;
@@ -37,20 +42,25 @@ public sealed class ShapResult : IContentSource
         _standardErrors = standardErrors;
     }
 
-    /// <summary>Mean prediction over the supplied reference rows, on the selected scale.</summary>
+    /// <summary>Mean score over the equally weighted reference rows, shared by all queries.</summary>
+    /// <remarks>Changing the reference population can change the base and contributions for the same query.</remarks>
     public double BaseValue { get; }
 
-    /// <summary>One prediction per query row, on the selected scale.</summary>
+    /// <summary>One score per query in the supplied row order, on the scale given by <see cref="Output"/>.</summary>
     public ReadOnlySpan<double> Predictions => _predictions;
 
-    /// <summary>Signed contributions indexed by query row and input.</summary>
+    /// <summary>Signed Shapley values in a matrix indexed by zero-based query row and input.</summary>
     /// <remarks>
-    /// Each row sums to its prediction minus the base value, up to rounding. The calculation can retain
-    /// differences smaller than the spacing between doubles at <see cref="BaseValue"/>.
+    /// Each row has <see cref="InputCount"/> entries in column order or in the supplied group order.
+    /// Positive values raise the score and negative values lower it. Even sampled values add up to the
+    /// prediction minus the base up to rounding, so the sum alone cannot tell you how accurate each estimate is.
+    /// The calculation can retain differences smaller than the spacing between doubles at <see cref="BaseValue"/>.
     /// </remarks>
     public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
 
-    /// <summary>Returns the contributions for one query row in input order.</summary>
+    /// <summary>Reads one row of <see cref="Values"/>.</summary>
+    /// <param name="row">Zero-based index in the query matrix.</param>
+    /// <returns>One signed contribution per input, in column or group order.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
     public ReadOnlySpan<double> GetValues(int row)
     {
@@ -62,7 +72,9 @@ public sealed class ShapResult : IContentSource
     /// <summary>Number of inputs after grouping. Each input gets one contribution per row.</summary>
     public int InputCount => _offsets.Length - 1;
 
-    /// <summary>Returns the zero-based column indices for this input in the supplied order.</summary>
+    /// <summary>Identifies the original columns that changed together as one input.</summary>
+    /// <param name="input">Zero-based input index in <see cref="Values"/>.</param>
+    /// <returns>Zero-based column indices in the supplied order, or just the input index without grouping.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The index is outside the inputs.</exception>
     public ReadOnlySpan<int> GetColumns(int input)
     {
@@ -83,18 +95,31 @@ public sealed class ShapResult : IContentSource
     /// <summary>Seed for the sampled orders, or null when the method did not sample.</summary>
     public ulong? Seed { get; }
 
-    /// <summary>Number of order and reverse pairs per query, or zero for an exact calculation.</summary>
+    /// <summary>Number of pairs per query, or zero for an exact calculation.</summary>
+    /// <remarks>Each pair consists of one randomly chosen order and its reverse. All queries share the orders.</remarks>
     public int PairCount { get; }
 
-    /// <summary>Standard errors indexed by row and input. Empty for fewer than two sampled pairs.</summary>
+    /// <summary>Estimated standard errors of <see cref="Values"/>, in the same units and row and input order.</summary>
     /// <remarks>
-    /// Each error measures variation from sampling orders with the fitted model, query and reference held fixed.
-    /// It is the sample standard deviation of the pair averages divided by the square root of the pair count.
+    /// <para>
+    /// Each entry estimates how much the contribution would vary across repeated samples of orders with
+    /// the fitted model, query and reference held fixed. It gives no bound on the error of a particular
+    /// estimate and says nothing about how well the model predicts new observations.
+    /// </para>
+    /// <para>
+    /// The two directions of a pair are dependent. For each input, average the changes in both directions.
+    /// With k independent pairs, divide the sample standard deviation of those k averages by the square root
+    /// of k. The matrix is empty for exact methods and for a single pair. A reported zero means the sampled
+    /// pairs showed no variation at the precision of the calculation.
+    /// </para>
     /// </remarks>
     public ReadOnlyTensorSpan<double> StandardErrors => _standardErrors is null
         ? default : _standardErrors.AsReadOnlyTensorSpan([_predictions.Length, InputCount]);
 
-    /// <summary>Returns one row of standard errors, or an empty span for fewer than two sampled pairs.</summary>
+    /// <summary>Reads one row of <see cref="StandardErrors"/>.</summary>
+    /// <param name="row">Zero-based index in the query matrix.</param>
+    /// <returns>One error per input in the order of <see cref="GetValues"/>, or an empty span
+    /// for fewer than two sampled pairs.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The row index is outside the predictions.</exception>
     public ReadOnlySpan<double> GetStandardErrors(int row)
     {
@@ -106,7 +131,8 @@ public sealed class ShapResult : IContentSource
     /// <summary>Number of equally weighted reference rows.</summary>
     public int ReferenceCount { get; }
 
-    /// <summary>Total number of rows scored, including the reference and the query rows.</summary>
+    /// <summary>Total number of rows scored, counting reference rows, queries and any mixed rows.</summary>
+    /// <remarks>Scoring the same row more than once counts each time. See <see cref="BatchCount"/> for calls.</remarks>
     public long EvaluationCount { get; }
 
     /// <summary>Nodes read while scoring rows and calculating tree contributions, or zero for other methods.</summary>
@@ -116,10 +142,16 @@ public sealed class ShapResult : IContentSource
     public long BatchCount { get; }
 
     /// <summary>Ranks inputs by their mean absolute contribution across the explained rows, largest first.</summary>
+    /// <param name="options">Number formatting and display limits for the table.</param>
+    /// <returns>A table of input indices and mean absolute values, with the method, row count and base value.</returns>
     /// <remarks>
+    /// An input that adds 2 to one prediction and subtracts 4 from another has a mean absolute contribution
+    /// of 3 across those two rows. Use <see cref="GetValues"/> to see the sign for a particular query.
     /// Input numbers are zero-based. Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits how
-    /// many inputs appear. Each mean includes every query row, even when only one input is shown.
+    /// many inputs appear. Each mean includes every query row. Taking absolute values can make the ranking
+    /// sensitive to sampling error, especially for contributions near zero.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -160,6 +192,7 @@ public sealed class ShapResult : IContentSource
         });
     }
 
-    /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
+    /// <summary>Formats the ranking from <see cref="ToContent"/> with the invariant culture and default limits.</summary>
+    /// <returns>A plain text table of mean absolute contributions, largest first.</returns>
     public override string ToString() => TextContentWriter.Render(this);
 }

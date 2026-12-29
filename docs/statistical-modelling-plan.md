@@ -160,8 +160,10 @@ accompany the original-scale diagnostics.
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw from
    them. A [`CustomDistribution`](../bayesian/Custom-models.md#define-a-distribution) can also give
-   prior draws, simulated outcomes and a pointwise log likelihood. Check that a caller's copy of a built-in distribution
-   gives the same density, gradient, draws and LOO as the original.
+   prior draws, simulated outcomes and a pointwise log likelihood. A
+   [`CustomCountDistribution`](../bayesian/Custom-models.md#define-a-distribution-of-counts) does the same for observed
+   counts, which cannot have a prior. Check that a caller's copy of a built-in distribution gives the same density,
+   gradient, draws and LOO as the original.
 
    `Family` in Modeling has only Gaussian, binomial and Poisson. It stays as it is, as
    [decided](https://github.com/axiotypic/axiotypic-dotnet/issues/49) on 23 December 2026, so that Modeling can be

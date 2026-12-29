@@ -5,7 +5,8 @@ using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-// Codes 0 through 253 are ordered. Code 254 never participates in a numeric comparison.
+// Codes 0 through 253 are ordered. Code 254 never participates in a numeric comparison. In a column of categories the codes are
+// only names, and there are no cuts.
 internal sealed class BinnedColumn
 {
     internal const byte Missing = 254;
@@ -39,16 +40,44 @@ internal sealed class BinnedColumn
         }
     }
 
+    // Takes the categories of the training rows, or -1 for a missing one.
+    internal BinnedColumn(ReadOnlySpan<int> rows, TrainingCategories categories) : this(rows.Length, [])
+    {
+        Categories = categories;
+        for (var row = 0; row < rows.Length; row++)
+        {
+            Codes[row] = rows[row] < 0 ? Missing : (byte)categories.GetBin(rows[row]);
+        }
+    }
+
     internal double[] Cuts { get; }
     internal byte[] Codes { get; }
 
+    // The categories of the training rows, or null for a column of numbers.
+    internal TrainingCategories? Categories { get; }
+
     private int Bucket(double value) => Math.Clamp((int)((value - Cuts[0]) * _scale), 0, Buckets - 1);
 
-    internal static BinnedColumn[] Create(in ReadOnlyTensorSpan<double> features, ParallelOptions workers)
+    // Without categories.
+    internal static BinnedColumn[] Create(in ReadOnlyTensorSpan<double> features, ParallelOptions workers) =>
+        Create(features, null, [], workers);
+
+    // The features are checked, also the categories. The weights only decide which categories to keep if there are too many.
+    internal static BinnedColumn[] Create(in ReadOnlyTensorSpan<double> features, CategoryColumns? categories,
+        ReadOnlySpan<double> weights, ParallelOptions workers)
     {
         var rows = (int)features.Lengths[0];
         var width = (int)features.Lengths[1];
         var columns = new BinnedColumn[width];
+        if (categories is { Columns.Count: > 0 } marked)
+        {
+            CreateCategories(features, marked, weights, columns, workers.CancellationToken);
+            if (marked.Columns.Count == width)
+            {
+                return columns;
+            }
+        }
+
         // Reuse one block for the samples and the later row batches. Workers cannot capture a borrowed span.
         var blockRows = Math.Min(rows, Math.Max(1, (1 << 22) / width));
         var block = new double[blockRows * width];
@@ -65,7 +94,7 @@ internal sealed class BinnedColumn
                 var row = (int)((long)i * rows / sampleRows);
                 for (var j = 0; j < size; j++)
                 {
-                    var value = features[row, first + j];
+                    var value = columns[first + j] is null ? features[row, first + j] : double.NaN;
                     if (!double.IsNaN(value))
                     {
                         block[(j * sampleRows) + counts[j]++] = value;
@@ -78,7 +107,7 @@ internal sealed class BinnedColumn
                 // Systematic sampling can coincide with a pattern of missing rows.
                 for (var j = 0; j < size; j++)
                 {
-                    if (counts[j] == 0)
+                    if (counts[j] == 0 && columns[first + j] is null)
                     {
                         for (var row = 0; row < rows && counts[j] < sampleRows; row++)
                         {
@@ -108,7 +137,7 @@ internal sealed class BinnedColumn
             void MakeColumn(int j)
             {
                 var sample = block.AsSpan(j * sampleRows, counts[j]);
-                columns[first + j] = new BinnedColumn(rows, FindCuts(sample, rows > sampleRows));
+                columns[first + j] ??= new BinnedColumn(rows, FindCuts(sample, rows > sampleRows));
             }
 
             first += size;
@@ -138,6 +167,31 @@ internal sealed class BinnedColumn
         }
 
         return columns;
+    }
+
+    // Gets the categories that a model needs to read new rows.
+    internal static CategoryEncoder GetEncoder(BinnedColumn[] columns, int width) =>
+        new(width, [.. columns.Select(column => column.Categories).OfType<TrainingCategories>()]);
+
+    // Reads one column at a time.
+    private static void CreateCategories(in ReadOnlyTensorSpan<double> features, CategoryColumns categories,
+        ReadOnlySpan<double> weights, BinnedColumn[] columns, CancellationToken cancellationToken)
+    {
+        var rows = (int)features.Lengths[0];
+        var scratch = new double[rows];
+        var codes = new int[rows];
+        foreach (var column in categories.Columns)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var values = DenseData.ReadColumn(features, column, scratch);
+            for (var row = 0; row < codes.Length; row++)
+            {
+                codes[row] = double.IsNaN(values[row]) ? -1 : (int)values[row];
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            columns[column] = new BinnedColumn(codes, TrainingCategories.Learn(column, codes, weights));
+        }
     }
 
     private static double[] FindCuts(Span<double> sample, bool sampled)
@@ -216,7 +270,10 @@ internal sealed class BinnedColumn
             var end = Math.Min(length, begin + chunk);
             for (var column = 0; column < width; column++)
             {
-                columns[column].EncodeColumn(block, start, width, column, begin, end);
+                if (columns[column].Categories is null)
+                {
+                    columns[column].EncodeColumn(block, start, width, column, begin, end);
+                }
             }
         }
     }

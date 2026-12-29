@@ -35,7 +35,10 @@ public sealed class CustomDistribution : RealDistribution
     private readonly DrawFunction? _draw;
 
     /// <summary>Defines a distribution on its original scale, without a change of variables.</summary>
-    /// <param name="name">The distribution name for scores and errors.</param>
+    /// <param name="name">
+    /// The distribution name for scores and errors. If an observed response has this distribution, a saved fit also holds
+    /// the name. Do not change it later, because a reloaded fit then does not match the model.
+    /// </param>
     /// <param name="support">The possible values. The model supplies the transformation and its log Jacobian.</param>
     /// <param name="inputs">
     /// Expressions such as a location and scale, each shared or one per element. The constructor copies the array.
@@ -138,7 +141,7 @@ public sealed class CustomDistribution : RealDistribution
             : throw new ArithmeticException($"The draw from '{Name}' must be finite and inside its support.");
     }
 
-    private static Expr[] Copy(Expr[] inputs)
+    internal static Expr[] Copy(Expr[] inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         if (Array.Exists(inputs, input => input is null))
@@ -149,7 +152,7 @@ public sealed class CustomDistribution : RealDistribution
         return [.. inputs];
     }
 
-    private static (string, Expr)[] Named(Expr[] inputs, Expr? mean)
+    internal static (string, Expr)[] Named(Expr[] inputs, Expr? mean)
     {
         var named = new (string, Expr)[inputs.Length + (mean is null ? 0 : 1)];
         for (var i = 0; i < inputs.Length; i++)

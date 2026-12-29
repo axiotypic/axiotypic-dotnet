@@ -1,7 +1,7 @@
 figure "Response by dose"
 panel panel-1
   x: linear from 0 to 10, "Dose"
-  y: linear from -7 to 22, "Response"
+  y: linear from -8.45 to 23.45, "Response"
   layer layer-1: points
     source: the caller's rows
     rows 0 to 2

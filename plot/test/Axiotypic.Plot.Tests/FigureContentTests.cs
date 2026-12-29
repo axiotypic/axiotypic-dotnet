@@ -16,7 +16,7 @@ namespace Axiotypic.Plot.Tests;
 
 public partial class FigureContentTests
 {
-    private const string Summary = "X from 1 to 3. Y from 2 to 4. layer-1 (Points), 3 rows.";
+    private const string Summary = "X from 0.9 to 3.1. Y from 1.9 to 4.1. layer-1 (Points), 3 rows.";
     private static readonly Figure s_counts = Figure.Single(Plots.Points([1, 2, 3], [2, 4, 3])).WithTitle("Counts");
 
     // A text column on a numeric axis, and an infinite value.

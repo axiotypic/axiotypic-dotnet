@@ -81,6 +81,90 @@ For fixed bounds, allow observed endpoints only if your log density is finite th
 - For observed and future outcomes, `Simulate` needs a generator and `PredictExpectedResponse` needs a mean.
   Each operation reports the distribution and declaration if the required part is missing.
 
+### Define a distribution of counts
+
+Use `CustomCountDistribution` for counts without a known limit if neither `Poisson` nor `NegativeBinomial` fits. Suppose
+a workshop records how many orders it finishes each day. On some days nobody works, so the count is zero. On other days
+the count has a Poisson distribution. A zero can come from either kind of day, so its probability is the sum of two.
+This is a **zero-inflated Poisson** distribution. Methods that take a `CountDistribution`, such as `Observe` and `Outcome`,
+accept it.
+
+The C# example also needs `using Axiotypic.Numerics.RandomNumbers;`, `using Axiotypic.Statistics.Distributions;` and
+`using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the same namespaces and write
+`open type Axiotypic.Statistics.Bayesian.Functions`.
+
+```csharp
+static CustomCountDistribution ZeroInflatedPoisson(Expr idle, Expr rate) =>
+    new("Zero-inflated Poisson", [idle, rate], (counts, p) =>
+    {
+        double[] isZero = [.. counts.Counts.ToArray().Select(count => count == 0 ? 1.0 : 0.0)];
+        var noWork = Log(p[0]) + Log(Expr.Constant(isZero)); // The log of zero rules out a positive count.
+        var work = Log(1 - p[0]) + new Poisson(p[1]).LogProbabilities(counts);
+        return LogAddExp(noWork, work);
+    }, draw: (p, rng) => rng.NextDouble() < p[0] ? 0 : new PoissonDistribution(p[1]).Sample(rng),
+        mean: (1 - idle) * rate);
+
+var workshop = new Model();
+var idle = workshop.Parameter("idle", new Beta(2, 6));
+var rate = workshop.Parameter("rate", new Exponential(1));
+workshop.Observe("finished", ZeroInflatedPoisson(idle, rate), Response.Poisson([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]));
+```
+
+```fsharp
+let zeroInflatedPoisson (idle: Expr) (rate: Expr) =
+    CustomCountDistribution(
+        "Zero-inflated Poisson",
+        [| idle; rate |],
+        (fun counts p ->
+            let isZero = counts.Counts.ToArray() |> Array.map (fun count -> if count = 0 then 1. else 0.)
+            let noWork = Log p[0] + Log(Expr.Constant isZero) // The log of zero rules out a positive count.
+            let work = Log(1. - p[0]) + Poisson(p[1]).LogProbabilities(counts)
+            LogAddExp(noWork, work)),
+        draw = (fun p rng -> if rng.NextDouble() < p[0] then 0 else PoissonDistribution(p[1]).Sample rng),
+        mean = (1. - idle) * rate
+    )
+
+let workshop =
+    bayes {
+        let! idle = parameter "idle" (Beta(2., 6.))
+        let! rate = parameter "rate" (Exponential 1.)
+        do! observeCounts "finished" (zeroInflatedPoisson idle rate) (Response.Poisson [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |])
+    }
+    |> build
+```
+
+To check the formula, work out a case by hand. If nobody works on a quarter of days and the rate is 2, the probability of
+a zero is 1/4 + 3/4 × exp(−2), or about 0.35. A Poisson distribution with the same rate gives about 0.14.
+
+**The formula** differs from the one for a single value. It receives all the observed counts, and returns one log
+probability per count. The counts are data, so the formula can treat a zero separately. It can also call
+`LogProbabilities` on another distribution, as here. The type of `counts` is `PoissonResponse`, which holds any counts
+without a known limit. It does not mean that they have a Poisson distribution. The library calls the formula once for
+each call to `Observe` or `LogProbabilities`, not once per draw.
+
+**Read the parameters from `p`.** The draw function sees only the inputs. If the formula used a parameter that
+the draw function does not see, you would fit one model and simulate another. The library therefore refuses a formula or
+a mean that uses a parameter on which no input depends. If an input is `Logistic(x)`, then `Log(p[0])` reads `x` itself,
+so it stays finite where the probability rounds to zero. The library accepts this, because the input depends on `x`.
+
+**The check cannot find every mismatch.** For example, it accepts a formula that reads another element of a vector that
+an input uses. It also cannot tell whether the formula and the draw function describe the same distribution. Compare the
+shares of simulated counts with the probabilities from the formula.
+
+The draw function returns an `int`. A negative count throws an `ArithmeticException`. You can leave out the draw function
+or the mean:
+
+| Missing part | Still works | Fails and names the distribution |
+| --- | --- | --- |
+| Draw function | Fitting, leave-one-out scores, `PredictExpectedResponse` | `Simulate` |
+| Mean | Fitting, leave-one-out scores, `Simulate` | `PredictExpectedResponse` |
+
+- Each row needs an exact count. A [range](Likelihoods.md#fit-counts-reported-as-ranges) is refused, because its
+  probability needs the formula at every count in the range.
+- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. The automatic refits,
+  such as `model.LeaveOut`, refuse it. The formula can use data that belong to particular rows, and the library cannot
+  see them.
+
 ### Supply log likelihoods directly
 
 If you already have an expression for each row, for example after summing over mixture components, give the model
