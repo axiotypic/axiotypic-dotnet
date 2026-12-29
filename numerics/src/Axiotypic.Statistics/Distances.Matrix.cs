@@ -21,6 +21,10 @@ public static partial class Distances
     }
 
     /// <summary>Returns the strict upper triangle of pairwise row distances in row-major order.</summary>
+    /// <remarks>
+    /// For n rows the condensed form stores <c>n(n - 1)/2</c> distances. For four rows the order is (0, 1), (0, 2),
+    /// (0, 3), (1, 2), (1, 3), (2, 3). Each pair occurs once and no row is compared with itself.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two or has empty
     /// rows.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
@@ -44,6 +48,10 @@ public static partial class Distances
     /// <summary>
     /// Writes the strict upper triangle in row-major order to a non-overlapping destination.
     /// </summary>
+    /// <remarks>
+    /// For n rows the condensed form stores <c>n(n - 1)/2</c> distances. For four rows the order is (0, 1), (0, 2),
+    /// (0, 3), (1, 2), (1, 3), (2, 3). Each pair occurs once and no row is compared with itself.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two or has empty rows, or the
     /// destination is too short or overlaps it.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>

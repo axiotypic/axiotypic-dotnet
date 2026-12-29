@@ -26,6 +26,10 @@ public static partial class Sequence
     /// Returns the sample variance of <paramref name="sequence"/>. A supplied <paramref name="mean"/> is the center
     /// of the squared deviations, and saves the pass that computes it.
     /// </summary>
+    /// <remarks>
+    /// For n values the divisor is <c>n - 1</c>. Use <c>VarianceAsDouble</c> for integer data to keep fractions.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
     public static T Variance<T>(IEnumerable<T> sequence, T? mean = default)
         where T : struct, INumberBase<T>
@@ -33,7 +37,11 @@ public static partial class Sequence
         return Variance<T, T>(sequence, mean);
     }
 
-    /// <summary>Returns the sample variance using <typeparamref name="TResult"/> for accumulation.</summary>
+    /// <summary>
+    /// Returns the sample variance as a <typeparamref name="TResult"/>. The sum of squared deviations from the mean is
+    /// divided by <c>n - 1</c> for n values.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
