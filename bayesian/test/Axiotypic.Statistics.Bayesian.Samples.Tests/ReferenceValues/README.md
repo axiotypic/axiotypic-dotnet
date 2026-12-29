@@ -47,6 +47,85 @@ draws, the tests allow 0.06 for the mean noise SD, 0.07 for mean bias and 0.12 f
 standard deviation tolerances are 0.05 for bias and 0.10 for a new reading. The leave-one-out approximation may
 differ by 0.30 per reading and 0.80 in total. Omitting the normalizing constant alone shifts each score by about 0.92.
 
+## Diffusion
+
+[`DiffusionModelTests`](../DiffusionModelTests.cs) checks the C# density and simulation of the
+[Diffusion sample](../../../samples/Diffusion/README.md), and [`DiffusionTests`](../DiffusionTests.cs) checks what both
+programs print. All the data are simulated.
+
+### Density
+
+Write v for the drift, a for the boundary distance, t for the decision time and u = t / a². The density of a trial is
+`exp(±v a / 2 − v² t / 2) f(u) / a²`, with a plus for the upper boundary. For a start midway, f has two series ([Navarro
+and Fuss, 2009](https://doi.org/10.1016/j.jmp.2009.02.003)). Both add terms for k = 0, 1, 2 and so on.
+
+```text
+f(u) = (2π u³)^(-1/2) Σ (−1)^k (k + 1/2) exp(−(2k + 1)² / (8u))
+f(u) = π Σ (−1)^k (2k + 1) exp(−(2k + 1)² π² u / 2)
+```
+
+[`diffusion.py`](diffusion.py) writes `diffusion.json` with mpmath 1.4.1. It has the log density and its slopes for the
+drift, the boundary distance and the delay at 20 points, with u from 0.002 to 2,000 and two points at exactly 0.5. Run
+it with uv in this directory:
+
+```shell
+uv run --locked diffusion.py
+```
+
+The script takes each input as the exact value of its `double`, and stops if any of these checks fails:
+
+- The two series agree to 80 digits at every point. It uses up to about 4,500 digits, because at u = 2,000 the terms of
+  the first series cancel down to exp(−9,870).
+- The slopes agree with finite differences to 20 digits.
+- At five values of u from 0.02 to 12, log f(u) agrees to 20 digits with an inverse Laplace transform. The transform of
+  f is `1 / (2 cosh(sqrt(s / 2)))`. This check uses neither series.
+
+The tests allow an error of 1e−12 (1 + |x|) for a reference x. We set this limit before the first comparison. The
+largest error on Linux x64 was 4e−16 (1 + |x|). With only the series for short times, the tests require an error above
+1e−3 (1 + |x|) from u = 4 with 11 terms, and from u = 8 with 31 or 200 terms.
+
+### Chance, mean and variance
+
+The Laplace transform of the decision time is `cosh(v a / 2) / cosh(a sqrt(v² + 2s) / 2)`. The derivatives of its
+logarithm at s = 0 give the mean and the variance. With h = a / 2, they are
+
+```text
+chance of the upper boundary = 1 / (1 + exp(−v a))
+mean     = h tanh(h v) / v
+variance = h tanh(h v) / v³ − h² / (v cosh(h v))²
+```
+
+Without drift they are 1/2, h² and 2 h⁴ / 3. The integrals of the density must agree within 1e−10. For 100,000 simulated
+trials, allow four standard errors for the chance, for the mean, and for the share of trials with each choice up to five
+different times.
+
+### Posterior
+
+At a given boundary distance and delay, the posterior of the drift is normal. Its precision is the sum of the decision
+times plus 1/4 from the prior. Its mean is a / 2 times the number of upper choices minus the number of lower choices,
+divided by the precision. So the tests need a grid for the boundary distance and the delay only. They calculate f as the
+product of (1 − exp(−n / u))³ over n = 1, 2 and so on, times the first term of the series for short times. The sample's
+log density does not use this product.
+
+| Parameter | Mean | SD |
+| --- | ---: | ---: |
+| `drift` | 1.0106187 | 0.1173833 |
+| `boundary` | 1.3268447 | 0.0497425 |
+| `delay` | 0.3063282 | 0.0085682 |
+
+Halving both steps of the grid changes none of these digits. Allow a quarter of the SD for each printed mean and SD, and
+0.0005 for rounding. That is five standard errors of a mean from 400 effective draws, the fewest that pass the sampling
+check. For the mean of a single chain, allow half of the SD, for 100 effective draws.
+
+These weak priors hardly move the estimates, so this check would miss a small change to them.
+
+### Chains
+
+A fit with both series must pass `CheckSampling` for four datasets, with two chains started at a boundary distance of
+0.03 and two at 1. We repeated these fits with 60 other sampler seeds each. All 240 passed, with a largest R-hat of
+1.005 and a smallest effective sample size of 1,618. A failure therefore points to a change in the code and not to bad
+luck.
+
 ## Rethinking
 
 [`RethinkingSampleTests`](../RethinkingSampleTests.cs) compares the [sample](../../../samples/Rethinking/README.md) with

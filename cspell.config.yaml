@@ -179,6 +179,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - docfx
   - dois
   - Dongarra
@@ -334,6 +335,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -603,6 +605,7 @@ words:
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -654,6 +657,7 @@ words:
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
