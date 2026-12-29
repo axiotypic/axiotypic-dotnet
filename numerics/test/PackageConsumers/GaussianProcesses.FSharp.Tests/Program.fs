@@ -42,6 +42,13 @@ let smooth =
     let near5 = 0.53526142851899024196
     [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
 
+// exp(-d / 2) for a variance of 1 and a length scale of 2.
+let rough =
+    let near1 = 0.60653065971263342360
+    let near4 = 0.36787944117144232160
+    let near5 = 0.32692189535175791127
+    [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
+
 let sum = Array.map3 (fun a b c -> a + b + c) constant linear smooth
 
 let checkFeatures label (kernel: Kernel) (expected: float[]) =
@@ -66,8 +73,35 @@ let smoothKernel = Kernels.SquaredExponential(variance = 1., lengthScale = 2.)
 checkFeatures "constant" constantKernel constant
 checkFeatures "linear" linearKernel linear
 checkFeatures "squared exponential" smoothKernel smooth
+checkFeatures "exponential" (Kernels.Exponential(variance = 1., lengthScale = 2.)) rough
 checkFeatures "sum by operator" (constantKernel + linearKernel + smoothKernel) sum
 checkFeatures "sum by method" (Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel)) sum
+
+// One kernel for each column. The first two rows differ in the first column, and the last two in the second.
+let near = 0.60653065971263342360 // exp(-1/2)
+let both = 0.36787944117144232160 // exp(-1)
+let product = [| 1.; near; both; near; 1.; near; both; near; 1. |]
+let names = [| "place"; "day" |]
+let place = [| "place" |]
+let day = [| "day" |]
+let onPlace = Kernels.Exponential(variance = 1., lengthScale = 2.).OnColumns(place, names)
+let onDay = Kernels.SquaredExponential(variance = 1., lengthScale = 2.).OnColumns(day, names)
+checkFeatures "product by operator" (onPlace * onDay) product
+checkFeatures "product by method" (Kernels.Product(onPlace, onDay)) product
+
+if Seq.toList (onPlace * onDay).FeatureNames <> [ "place"; "day" ] then
+    failwith "The product does not report the order of its features."
+
+let unknown = [| "Day" |]
+
+let refused =
+    try
+        smoothKernel.OnColumns(unknown, names) |> ignore
+        false
+    with :? ArgumentException ->
+        true
+
+if not refused then failwith "An unknown column was accepted."
 
 let checkInputs (family: GaussianProcessKernel) (one, two, three) =
     let label = family.ToString()
@@ -102,3 +136,4 @@ checkInputs
 
 checkInputs GaussianProcessKernel.Matern32 (2.35466296187235196344, 1.45007317378952295179, 0.80326982059322800442)
 checkInputs GaussianProcessKernel.Matern52 (2.48594742725437593923, 1.57198232649546093178, 0.84948981401939760674)
+checkInputs GaussianProcessKernel.Exponential (1.81959197913790027081, 1.10363832351432696479, 0.66939048044528948680)
