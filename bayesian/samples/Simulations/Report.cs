@@ -1,8 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
-using System.Text;
+using Axiotypic.Content;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
@@ -12,135 +11,155 @@ internal static class Report
     internal static int ExitCode(Result[] results) =>
         results.All(row => row.Outcome is Outcome.Completed or Outcome.Blocked) ? 0 : 1;
 
-    internal static string Format(Result[] results, bool full = false)
+    internal static void Write(ContentWriter page, Result[] results, bool full)
     {
-        var text = new StringBuilder();
-        text.AppendLine(full ? "Full experiment" : "Small illustration. Use --full for the calibration check.");
+        page.WriteLine(full ? "Full experiment" : "Small illustration. Use --full for the calibration check.");
         var options = results[0].Job.Options;
-        text.AppendLine(CultureInfo.InvariantCulture,
-            $"First data seed {results[0].Job.DataSeed}, {options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each.");
+        page.WriteLine($"First data seed {results[0].Job.DataSeed}, {options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each.");
         foreach (var group in results.GroupBy(r => (r.Job.Id.Scenario, r.Job.Id.Candidate, r.Job.Id.Fold, r.Job.Id.Attempt)))
         {
             var rows = group.ToArray();
             var data = rows[0].Job.Data;
             var completed = Count(Outcome.Completed);
             var warnings = rows.Where(r => r.Estimate?.Findings.Length > 0).ToArray();
-            text.AppendLine(CultureInfo.InvariantCulture,
-                $"{group.Key.Scenario} {group.Key.Candidate} fold {group.Key.Fold} attempt {group.Key.Attempt}  completed {completed}/{rows.Length}  failed {Count(Outcome.Failed)}  blocked {Count(Outcome.Blocked)}");
-            text.AppendLine(CultureInfo.InvariantCulture,
-                $"  canceled {Count(Outcome.Canceled)}  unattempted {Count(Outcome.Unattempted)}  fits with sampling warnings {warnings.Length}");
+            page.WriteHeading(1, $"{group.Key.Scenario} with {group.Key.Candidate}");
+            page.Write($"Of the jobs in fold {group.Key.Fold}, attempt {group.Key.Attempt}, {completed} of {rows.Length} completed, ");
+            page.WriteLine($"{Count(Outcome.Failed)} failed and {Count(Outcome.Blocked)} could not start.");
+            page.WriteLine($"The run canceled {Count(Outcome.Canceled)} and left {Count(Outcome.Unattempted)} unattempted.");
+            page.WriteLine($"Of the completed fits, {warnings.Length} had sampling warnings.");
             foreach (var row in warnings)
             {
-                text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  dataset {row.Job.Id.Dataset}  {Replay(row.Job, full)}  {row.Estimate!.Findings}");
+                page.WriteLine($"Replay dataset {row.Job.Id.Dataset} with {Replay(page, row.Job, full)}");
+                page.WriteLine(row.Estimate!.Findings);
             }
 
             if (completed != rows.Length)
             {
-                text.AppendLine("  unresolved");
-                foreach (var row in rows.Where(r => r.Outcome != Outcome.Completed))
-                {
-                    text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  dataset {row.Job.Id.Dataset}  {Replay(row.Job, full)}  {row.Outcome} {row.Reason}");
-                }
-
+                page.WriteLine("The aggregate is unresolved because these jobs did not finish.");
+                page.WriteTable(rows.Where(r => r.Outcome != Outcome.Completed),
+                    new("Dataset", row => row.Job.Id.Dataset),
+                    new("Replay", row => Replay(page, row.Job, full)),
+                    new("Outcome", row => row.Outcome),
+                    new("Reason", row => row.Reason));
                 continue;
             }
 
-            var estimates = rows.Select(r => r.Estimate!).ToArray();
             switch (group.Key.Scenario)
             {
                 case Scenario.Recovery:
                 case Scenario.Weak:
+                    page.WriteLine($"The true probability is {data.Truth:F2} in {data.Trials[0]} trials.");
                     var observed = Recovery(rows);
                     var exact = Experiments.Exact(data.Truth, data.Trials[0]);
-                    text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  p = {data.Truth:F2}, n = {data.Trials[0]}  bias {observed.Bias:F3}  width {observed.Width:F3}  coverage {observed.Coverage:F3}");
-                    text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  exact bias {exact.Bias:F3}  width {exact.Width:F3}  coverage {exact.Coverage:F3}");
+                    page.WriteTable([("Simulation", observed), ("Exact", exact)],
+                        new("Method", row => row.Item1),
+                        new("Bias", row => row.Item2.Bias) { Format = "F3" },
+                        new("Width", row => row.Item2.Width) { Format = "F3" },
+                        new("Coverage", row => row.Item2.Coverage) { Format = "F3" });
                     break;
                 case Scenario.Calibration:
-                    var limits = Experiments.Limits(rows.Length);
-                    text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  ranks 0 to 4, simultaneous limits [{limits.Lower}, {limits.Upper}]  minimum bulk ESS {estimates.Min(x => x.Target.BulkEffectiveSampleSize):F1}");
-                    Ranks("p", estimates.Select(x => x.ParameterRank!.Value), limits);
-                    Ranks("log likelihood", estimates.Select(x => x.LikelihoodRank!.Value), limits);
+                    Calibration(page, rows.Select(r => r.Estimate!).ToArray());
                     break;
                 default:
                     var movement = rows.Average(r => r.Estimate!.Target.Mean - r.Job.Data.Truth);
-                    var error = estimates.Average(x => x.PredictionError!.Value);
-                    text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  true gain {data.Truth:F3}  movement {movement:F3}  mean prediction RMSE {error:F3}");
+                    var error = rows.Average(r => r.Estimate!.PredictionError!.Value);
+                    page.WriteTable([("True gain", data.Truth), ("Movement", movement), ("Mean prediction RMSE", error)],
+                        new("Measure", row => row.Item1),
+                        new("Value", row => row.Item2) { Format = "F3" });
                     break;
             }
 
             int Count(Outcome outcome) => rows.Count(r => r.Outcome == outcome);
-
-            void Ranks(string name, IEnumerable<int> ranks, (int Lower, int Upper) bounds)
-            {
-                var counts = Experiments.Histogram(ranks);
-                var outside = counts.Any(n => n < bounds.Lower || n > bounds.Upper);
-                text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  {name}  [{string.Join(", ", counts)}]  {(outside ? "outside" : "inside")}");
-            }
         }
+    }
 
-        return text.ToString();
+    private static void Calibration(ContentWriter page, Estimate[] estimates)
+    {
+        var (lower, upper) = Experiments.Limits(estimates.Length);
+        page.WriteLine($"The simultaneous limits for each rank count are [{lower}, {upper}].");
+        page.WriteLine($"Minimum bulk ESS = {estimates.Min(x => x.Target.BulkEffectiveSampleSize):F1}");
+        var probability = Experiments.Histogram(estimates.Select(x => x.ParameterRank!.Value));
+        var likelihood = Experiments.Histogram(estimates.Select(x => x.LikelihoodRank!.Value));
+        page.WriteTable([("p", probability), ("Log likelihood", likelihood)],
+            new("Quantity", row => row.Item1),
+            new("Rank 0", row => row.Item2[0]),
+            new("Rank 1", row => row.Item2[1]),
+            new("Rank 2", row => row.Item2[2]),
+            new("Rank 3", row => row.Item2[3]),
+            new("Rank 4", row => row.Item2[4]),
+            new("Limits", row => row.Item2.Any(n => n < lower || n > upper) ? "outside" : "inside"));
     }
 
     // A single fit can explain a failure. It cannot estimate coverage or test calibration.
-    internal static string Single(Result result, bool full)
+    internal static void WriteSingle(ContentWriter page, Result result, bool full)
     {
-        var text = new StringBuilder();
         var job = result.Job;
         var id = job.Id;
         var data = job.Data;
         var options = job.Options;
-        text.AppendLine(CultureInfo.InvariantCulture,
-            $"{id.Scenario} {id.Candidate} dataset {id.Dataset} fold {id.Fold} attempt {id.Attempt}  {result.Outcome}");
-        text.AppendLine(CultureInfo.InvariantCulture,
-            $"  data seed {job.DataSeed}  fit seed {options.Seed}  {Replay(job, full)}");
+        page.WriteHeading(1, $"{id.Scenario} {id.Candidate} dataset {id.Dataset} fold {id.Fold} attempt {id.Attempt}");
+        page.WriteLine($"{result.Outcome}. Replay with {Replay(page, job, full)}");
+        page.WriteLine($"{options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each, target acceptance {options.TargetAcceptance}");
+        List<(string Stream, ulong Seed)> seeds = [("Data", job.DataSeed), ("Fit", options.Seed)];
         if (id.Scenario == Scenario.Calibration)
         {
-            text.AppendLine(CultureInfo.InvariantCulture,
-                $"  parameter tie seed {job.ParameterTies}  likelihood tie seed {job.LikelihoodTies}");
+            seeds.Add(("Parameter ties", job.ParameterTies));
+            seeds.Add(("Likelihood ties", job.LikelihoodTies));
         }
 
-        text.AppendLine(CultureInfo.InvariantCulture,
-            $"  {options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each, target acceptance {options.TargetAcceptance}");
-        text.AppendLine(CultureInfo.InvariantCulture,
-            $"  truth {data.Truth:R}  successes [{string.Join(", ", data.Successes)}]  trials [{string.Join(", ", data.Trials)}]");
+        page.WriteTable(seeds, new("Stream", row => row.Stream), new("Seed", row => row.Seed));
+        page.WriteLine($"Truth = {data.Truth:R}");
+        page.WriteTable(Enumerable.Range(0, data.Trials.Length),
+            new("Cell", i => i + 1),
+            new("Successes", i => data.Successes[i]),
+            new("Trials", i => data.Trials[i]));
         if (result.Estimate is { } estimate)
         {
-            var summary = estimate.Target;
-            text.AppendLine(CultureInfo.InvariantCulture,
-                $"  {summary.Name} mean {summary.Mean:R}  90% interval [{summary.Lower:R}, {summary.Upper:R}]");
+            page.WriteLine("The 5% and 95% quantiles give the central 90% interval.");
+            page.WriteTable([estimate.Target],
+                new("Quantity", row => row.Name),
+                new("Mean", row => row.Mean) { Format = "R" },
+                new("5%", row => row.Lower) { Format = "R" },
+                new("95%", row => row.Upper) { Format = "R" });
             if (estimate.ParameterRank is int rank)
             {
-                text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  p rank {rank}  log likelihood rank {estimate.LikelihoodRank}");
+                page.WriteTable([("p", rank), ("Log likelihood", estimate.LikelihoodRank!.Value)],
+                    new("Statistic", row => row.Item1), new("Rank", row => row.Item2));
             }
 
             if (estimate.PredictionError is double error)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  prediction RMSE {error:R}");
+                page.WriteLine($"Prediction RMSE = {error:R}");
             }
 
             if (estimate.Findings.Length > 0)
             {
-                text.AppendLine(estimate.Findings);
+                page.WriteLine(estimate.Findings);
             }
         }
         else if (result.Reason is { } reason)
         {
-            text.AppendLine(reason);
+            page.WriteLine(reason);
         }
-
-        return text.ToString();
     }
 
-    private static string Replay(Job job, bool full) =>
-        string.Create(CultureInfo.InvariantCulture, $"--replay {(full ? "full" : "short")} {job.Options.Seed}");
+    private static RichText Replay(ContentWriter page, Job job, bool full) =>
+        page.Options.Text($"--replay {(full ? "full" : "short")} {job.Options.Seed}");
+
+    // The schedule tests read the same report without a terminal.
+    internal static string Format(Result[] results, bool full = false) => Render(page => Write(page, results, full));
+    internal static string Single(Result result, bool full) => Render(page => WriteSingle(page, result, full));
+
+    private static string Render(Action<ContentWriter> write)
+    {
+        using var output = new StringWriter(ContentOptions.Default.FormatProvider);
+        using (var page = new TextContentWriter(output))
+        {
+            write(page);
+        }
+
+        return output.ToString();
+    }
 
     internal static (double Bias, double Width, double Coverage) Recovery(Result[] rows) =>
         (rows.Average(r => r.Estimate!.Target.Mean - r.Job.Data.Truth),

@@ -181,7 +181,7 @@ screening.Outcome("next", new Binomial(positive), trials: [100]);
 
 var middle = screening.Parameter("middle", new Normal(2, 1));
 var slope = screening.Parameter("slope", new LogNormal(0, 0.5));
-var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
+var logit = slope * ([1, 2, 3] - middle);
 screening.Observe("cured", new Binomial(Functions.Logistic(logit)), Response.Binomial([2, 5, 9], 10));
 ```
 
@@ -197,7 +197,7 @@ let screening =
 
         let! middle = parameter "middle" (Normal(2., 1.))
         let! slope = parameter "slope" (LogNormal(0., 0.5))
-        let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
+        let logit = slope * ([| 1.; 2.; 3. |] - middle)
         let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
         do! observeSuccesses "cured" (Binomial(Functions.Logistic logit)) cured
     }
@@ -248,14 +248,14 @@ and the others had four.
 var detector = new Model();
 var background = detector.Parameter("background", new HalfNormal(5));
 var gain = detector.Parameter("gain", new HalfNormal(5));
-var expectedEvents = background + gain * Expr.Constant([0, 1, 2, 4]);
+var expectedEvents = background + gain * [0, 1, 2, 4];
 detector.Observe("events", new Poisson(expectedEvents), Response.Poisson([2, 5, 7, 14]));
 detector.Outcome("next", new Poisson(background + gain * 3), count: 1);
 
 var start = detector.Parameter("start", new Normal(0, 1));
 var decline = detector.Parameter("decline", new HalfNormal(1));
-var machines = Expr.Constant([Math.Log(2), Math.Log(4), Math.Log(4)]);
-var logFaults = start - decline * Expr.Constant([0, 1, 2]) + machines;
+double[] machines = [Math.Log(2), Math.Log(4), Math.Log(4)];
+var logFaults = start - decline * [0, 1, 2] + machines;
 detector.Observe("faults", new Poisson(Functions.Exp(logFaults)), Response.Poisson([4, 5, 2]));
 ```
 
@@ -264,14 +264,14 @@ let detector =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        let expectedEvents = background + gain * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2.; 4. |]))
+        let expectedEvents = background + gain * [| 0.; 1.; 2.; 4. |]
         let events = Response.Poisson(ReadOnlySpan<int>([| 2; 5; 7; 14 |]))
         do! observeCounts "events" (Poisson expectedEvents) events
 
         let! start = parameter "start" (Normal(0., 1.))
         let! decline = parameter "decline" (HalfNormal 1.)
-        let machines = Expr.Constant(ReadOnlySpan<float>([| log 2.; log 4.; log 4. |]))
-        let logFaults = start - decline * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2. |])) + machines
+        let machines = [| log 2.; log 4.; log 4. |]
+        let logFaults = start - decline * [| 0.; 1.; 2. |] + machines
         let faults = Response.Poisson(ReadOnlySpan<int>([| 4; 5; 2 |]))
         do! observeCounts "faults" (Poisson(Functions.Exp logFaults)) faults
     }

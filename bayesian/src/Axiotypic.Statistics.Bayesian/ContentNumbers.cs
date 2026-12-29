@@ -27,4 +27,9 @@ internal static class ContentNumbers
     /// <summary>Whether a cell shows a number that is not available, so that the table needs the note.</summary>
     public static bool NeedNote(IEnumerable<RichText[]> rows) =>
         rows.Any(row => row.Any(cell => ReferenceEquals(cell, s_unavailable)));
+
+    // Keep five decimals for comparison with the individual contributions in the workflow example.
+    // Fall back to significant digits for very large scores and differences that would round to zero.
+    public static RichText Score(double value, ContentOptions options) =>
+        Show(value, Math.Abs(value) is 0 or (>= 1e-5 and < 1e10) ? "F5" : "G6", options);
 }

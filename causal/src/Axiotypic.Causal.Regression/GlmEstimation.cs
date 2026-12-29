@@ -34,10 +34,10 @@ public static class GlmEstimation
             return new(comparison, result, [], null);
         }
 
-        var rows = comparison.Predict(fit.Coefficients);
+        var rows = comparison.PredictLogistic(fit.Coefficients, out var treatedSlopes, out var controlSlopes);
         var difference = rows[2];
         // The contrast propagates coefficient covariance. Its estimate is on a different scale.
-        var contrast = Contrast.Linear(fit.Schema, AverageGradient(comparison, fit));
+        var contrast = Contrast.Linear(fit.Schema, AverageGradient(comparison, treatedSlopes, controlSlopes));
         double standardError = fit.Estimate(contrast)[0].StandardError;
         double radius = NormalDistribution.Standard.UpperQuantile(0.025) * standardError;
         var interval = new EffectRow(difference.Measure, difference.Value, difference.Treated, difference.Control,
@@ -45,13 +45,12 @@ public static class GlmEstimation
         return new(comparison, result, [rows[0], rows[1], interval], standardError);
     }
 
-    private static double[] AverageGradient(OutcomeComparison comparison, BinomialFit fit)
+    private static double[] AverageGradient(OutcomeComparison comparison,
+        ReadOnlySpan<double> treatedSlopes, ReadOnlySpan<double> controlSlopes)
     {
         var treated = comparison.TreatedRows;
         var control = comparison.ControlRows;
-        var treatedSlopes = Slopes(treated);
-        var controlSlopes = Slopes(control);
-        var gradient = new double[fit.Schema.ColumnCount];
+        var gradient = new double[treated.ColumnCount];
         var paired = new double[treated.RowCount];
         for (int column = 0; column < gradient.Length; column++)
         {
@@ -64,18 +63,5 @@ public static class GlmEstimation
         }
 
         return gradient;
-
-        double[] Slopes(DesignMatrix rows)
-        {
-            var slopes = fit.Specification.LinearPredictor(rows, fit.Coefficients);
-            for (int i = 0; i < slopes.Length; i++)
-            {
-                // Use the smaller tail for p(1 - p) so a probability rounded to one retains its slope.
-                double p = fit.Specification.InverseLink(-Math.Abs(slopes[i]));
-                slopes[i] = p * (1 - p);
-            }
-
-            return slopes;
-        }
     }
 }

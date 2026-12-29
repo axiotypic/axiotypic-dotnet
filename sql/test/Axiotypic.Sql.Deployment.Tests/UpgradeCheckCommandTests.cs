@@ -35,6 +35,21 @@ public sealed class UpgradeCheckCommandTests
     }
 
     [Theory]
+    [InlineData("--yes=false")]
+    [InlineData("--yes", "false")]
+    public async Task An_explicit_false_stops_a_redirected_check_without_touching_the_server(params string[] answer)
+    {
+        var server = new Server();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(2, await Tool(server).RunAsync([.. s_arguments, .. answer], output, error, TestContext.Current.CancellationToken));
+        Assert.Empty(server.Targets);
+        Assert.Empty(output.ToString());
+        Assert.Empty(error.ToString());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task The_question_names_the_server_and_the_database_with_the_configured_suffix(bool answer)

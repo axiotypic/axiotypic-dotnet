@@ -12,8 +12,10 @@ public static class Confirmation
     /// <summary>Returns whether the user agreed to the action in <paramref name="question"/>.</summary>
     /// <param name="parsed">The command line of the running command.</param>
     /// <param name="question">The question, including the name of anything that the action will change.</param>
-    /// <param name="yes">The command's option, such as <c>--yes</c>, that gives consent without a question.</param>
-    /// <param name="allowNonInteractive">Whether to proceed without consent if input or error is redirected.</param>
+    /// <param name="yes">
+    /// The command's option, such as <c>--yes</c>. An explicit value answers the question. Its default is ignored.
+    /// </param>
+    /// <param name="allowNonInteractive">Whether to proceed if the option is absent and input or error is redirected.</param>
     /// <param name="cancellationToken">Stops waiting for the answer. By default the runner's token applies.</param>
     /// <remarks>
     /// The question goes to standard error. Only y and yes, ignoring case, mean yes. Cancellation stops the wait,
@@ -41,9 +43,9 @@ public static class Confirmation
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (parsed.GetValue(yes))
+        if (parsed.GetResult(yes) is { Implicit: false })
         {
-            return Task.FromResult(true);
+            return Task.FromResult(parsed.GetValue(yes));
         }
 
         if (inputRedirected || errorRedirected)

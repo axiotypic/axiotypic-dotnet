@@ -55,8 +55,9 @@ Drop and recreate database 'shop-upgrade-check' on server 'localhost'? [y/N]
 ```
 
 Check both names. Type `y` or `yes` in any letter case to continue. Pressing Enter, giving any other answer,
-ending the input or pressing Ctrl+C stops the command with exit code 2. Add `--yes` to `upgrade-check` to skip
-the question. Redirecting only standard output still leaves the question on the terminal.
+ending the input or pressing Ctrl+C stops the command with exit code 2. Add `--yes` to proceed without asking.
+An explicit `--yes=false` stops the command with exit code 2, even if you redirect standard input or standard
+error. Redirecting only standard output still leaves the question on the terminal.
 
 List the releases and once-only steps that a database has applied:
 

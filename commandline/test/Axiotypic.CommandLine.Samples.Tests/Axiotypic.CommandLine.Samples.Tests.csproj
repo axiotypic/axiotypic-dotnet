@@ -5,7 +5,6 @@
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
     <SampleLibrary Include="../../src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
-    <SampleLibrary Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />

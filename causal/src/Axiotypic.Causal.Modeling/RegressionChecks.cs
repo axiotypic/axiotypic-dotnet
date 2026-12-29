@@ -104,6 +104,12 @@ public static class RegressionChecks
         ArgumentNullException.ThrowIfNull(specification);
         if (!question.IsSupported)
         {
+            // Invalid calls still throw, even though the graph prevents checking any predictors.
+            if (map is not null)
+            {
+                VariableMap.Resolve(question.Graph, map);
+            }
+
             return new(question.Graph, question.Outcome, specification, question, null, declared, [], [],
                 [.. question.Report.Diagnostics.Select(FromGraph)], null);
         }

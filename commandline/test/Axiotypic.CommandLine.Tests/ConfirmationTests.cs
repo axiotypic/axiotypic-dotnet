@@ -55,20 +55,40 @@ public sealed class ConfirmationTests
         Assert.Empty(error.ToString());
     }
 
-    [Fact]
-    public async Task The_option_answers_without_reading_or_writing()
+    [Theory]
+    [InlineData("--yes", true)]
+    [InlineData("--yes=true", true)]
+    [InlineData("--yes=false", false)]
+    public async Task The_option_answers_without_reading_or_writing(string argument, bool expected)
     {
-        using var input = new StringReader("no");
+        using var input = new StringReader(expected ? "no" : "yes");
         using var error = new StringWriter();
         var yes = new Option<bool>("--yes");
-        var parsed = new RootCommand { yes }.Parse(["--yes"]);
+        var parsed = new RootCommand { yes }.Parse([argument]);
         parsed.InvocationConfiguration.Error = error;
         var token = TestContext.Current.CancellationToken;
 
-        Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, false, false, false, input, token));
-        Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: token));
-        Assert.Equal("no", await input.ReadLineAsync(token));
+        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Proceed?", yes, false, false, false, input, token));
+        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: token));
+        Assert.Equal(expected ? "no" : "yes", await input.ReadLineAsync(token));
         Assert.Empty(error.ToString());
+    }
+
+    [Fact]
+    public async Task A_default_of_true_cannot_give_consent()
+    {
+        using var input = new StringReader("no");
+        using var error = new StringWriter();
+        var yes = new Option<bool>("--yes") { DefaultValueFactory = _ => true };
+        var parsed = new RootCommand { yes }.Parse(Array.Empty<string>());
+        parsed.InvocationConfiguration.Error = error;
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.True(parsed.GetValue(yes));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Confirmation.AskAsync(parsed, "Proceed?", yes, false, true, false, input, token));
+        Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, false, false, false, input, token));
+        Assert.Equal("Proceed? [y/N] ", error.ToString());
     }
 
     [Fact]
