@@ -62,7 +62,7 @@ public sealed class RidgeWorkerTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
-    public void CancelingTheProductsGivesTheCallersToken(int workers)
+    public async Task CancelingTheProductsGivesTheCallersToken(int workers)
     {
         const int rows = 512;
         const int count = 64;
@@ -73,19 +73,20 @@ public sealed class RidgeWorkerTests
         }
 
         // Repeat until the cancellation arrives, usually while the workers run.
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        cancellation.CancelAfter(20);
-        var error = Assert.ThrowsAny<OperationCanceledException>(Repeat);
-        Assert.Equal(cancellation.Token, error.CancellationToken);
-
-        void Repeat()
+        await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(20), token =>
         {
-            while (!cancellation.IsCancellationRequested)
+            var error = Assert.ThrowsAny<OperationCanceledException>(() => Repeat(token));
+            Assert.Equal(token, error.CancellationToken);
+        });
+
+        void Repeat(CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
             {
-                _ = RidgeStatistics.Multiply(columns, count, workers, cancellation.Token);
+                _ = RidgeStatistics.Multiply(columns, count, workers, token);
             }
 
-            _ = RidgeStatistics.Multiply(columns, count, workers, cancellation.Token);
+            _ = RidgeStatistics.Multiply(columns, count, workers, token);
         }
     }
 
