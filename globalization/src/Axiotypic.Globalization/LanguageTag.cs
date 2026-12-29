@@ -268,8 +268,8 @@ public readonly partial struct LanguageTag
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
-    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>N</c> or <c>n</c> for the casing that
+    /// RFC 5646 recommends, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
@@ -298,8 +298,8 @@ public readonly partial struct LanguageTag
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Use an empty format for the value unchanged, <c>N</c> or <c>n</c> for the casing that RFC 5646 recommends,
-    /// <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
+    /// Use an empty format, <c>G</c> or <c>g</c> for the value unchanged, <c>N</c> or <c>n</c> for the casing that
+    /// RFC 5646 recommends, <c>L</c> or <c>l</c> for lowercase, or <c>U</c> or <c>u</c> for uppercase.
     /// </remarks>
     /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
@@ -370,9 +370,9 @@ public readonly partial struct LanguageTag
     // Both overloads check the format before the buffer, so false always means that a longer buffer will do.
     private static void EnsureValidFormat(ReadOnlySpan<char> format)
     {
-        if (format is not ("" or "N" or "n" or "L" or "l" or "U" or "u"))
+        if (format is not ("" or "G" or "g" or "N" or "n" or "L" or "l" or "U" or "u"))
         {
-            ThrowHelper.ThrowFormatException("Expected an empty format, N, n, L, l, U or u.");
+            ThrowHelper.ThrowFormatException("Expected an empty format, G, g, N, n, L, l, U or u.");
         }
     }
 

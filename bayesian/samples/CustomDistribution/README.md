@@ -41,6 +41,6 @@ The table gives [reference values](../../test/Axiotypic.Statistics.Bayesian.Samp
 The program estimates them by sampling, so the last digits can differ. Subtracting the estimated bias would correct
 the average error. A single corrected reading would still vary by about a degree.
 
-The final table estimates the log predictive density for each reading when that reading is left out. Lower scores
-indicate less predictable readings. The first and last errors are the furthest from the estimated bias. Check the
-warning count before relying on the leave-one-out estimates.
+The table of readings estimates the log predictive density for each reading when that reading is left out. Lower
+scores indicate less predictable readings. The first and last errors are the furthest from the estimated bias.
+Check the warning count in the summary that follows. Its unit numbers start at zero, so unit 0 is reading 1.

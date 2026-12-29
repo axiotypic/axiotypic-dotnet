@@ -11,6 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **[Confirmation](#ask-before-an-action).** A command can ask before changing files or a database.
 - **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
@@ -437,13 +438,64 @@ character. In a value, such a character is shown as an escape too, such as `\u21
 Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
 A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
 
+## Ask before an action
+
+Add an option to the command and pass it to `Confirmation.AskAsync`. Ask before you change any files or contact a
+server. Include the name of the resource in the question. The runner clears any progress display and escapes control
+characters in the question. The prompt goes to standard error, leaving standard output free for the result.
+
+```csharp
+var yes = new Option<bool>("--yes");
+var clean = new Command("clean") { yes };
+clean.SetAction(async (parsed, token) =>
+{
+    if (!await Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken: token))
+    {
+        return 2;
+    }
+
+    // Delete the cache here.
+    return 0;
+});
+```
+
+```fsharp
+let yes = Option<bool>("--yes")
+let clean = Command("clean")
+clean.Add yes
+
+clean.SetAction(
+    Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+        task {
+            let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken = token)
+            if agreed then
+                // Delete the cache here.
+                return 0
+            else
+                return 2
+        })
+)
+```
+
+With `--yes`, the command proceeds without reading a line. With `--yes=false`, it declines without asking, even
+when input or error is redirected. If you omit the option, its default value cannot give consent.
+
+With no option and both standard input and standard error connected to a terminal, the command asks the question.
+Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
+stops the wait. End the command then, because the console can still be reading that line.
+
+If either stream is redirected, the default is to fail with an error naming the option. To preserve existing
+scripts, a tool can pass `allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the
+action without a question or an option whenever input or error is redirected. Redirecting just the result still
+leaves the question in place.
+
 ## How a run ends
 
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
 | The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
-| The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
+| The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
 | An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
