@@ -10,7 +10,14 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Private NUTS settings, stream assignments, initial positions and adaptation in chain order.</summary>
-/// <remarks>Contains sensitive coordinates. Save separately from a posterior. Requires the same target for replay.</remarks>
+/// <remarks>
+/// <para>
+/// A record describes how to start and tune the chains. It can contain parameter values
+/// even when a run fails. Keep it private. To reuse the results without sampling again,
+/// save the posterior draws instead.
+/// </para>
+/// Replay requires the same target density. Save the record separately from the posterior.
+/// </remarks>
 public sealed class SamplingRecord
 {
     private static readonly SavedFormat s_format = new("axiotypic.sampling-record", 1);

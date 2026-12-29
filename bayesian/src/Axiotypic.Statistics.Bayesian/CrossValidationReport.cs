@@ -6,6 +6,11 @@ using Axiotypic.Content;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Checked predictions for disjoint folds, with one contribution per scoring unit.</summary>
+/// <remarks>
+/// Each fold excludes a set of rows from training. Each scoring unit contributes
+/// one joint log prediction. For example, two students can share a fold but have
+/// separate scores, each combining all measurements of one student.
+/// </remarks>
 public sealed class CrossValidationReport : IContentSource
 {
     internal CrossValidationReport(ValidationFold[] attempts, ValidationUnit[] units)

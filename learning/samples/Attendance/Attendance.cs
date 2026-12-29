@@ -3,12 +3,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var hours = Col.Named<double>("hours");
 var site = Col.Named<string>("site");
 var score = Col.Named<double>("score");
@@ -28,8 +27,6 @@ var plan = features.Then(Regressors.Ridge(penalty: 1));
 // Keep the first four visits for training. Only case 005 belongs to test fold 0.
 var split = Splits.FromAssignments([-1, -1, -1, -1, 0]);
 var report = FrameValidation.CrossValidate(plan, visits, score, split, Metrics.RootMeanSquaredError);
-Console.WriteLine($"Case 005 prediction {report.Predictions[4]:F2}");
-Console.WriteLine($"Root mean squared error {report.PooledScore:F2}");
 
 // Fit on the same four visits and predict without a score column.
 var fitted = plan.Fit(visits.SliceRows(0, 4), target: score);
@@ -38,4 +35,8 @@ ReadOnlyDataFrame next =
     ReadOnlySeries.Create([" B "], "site"),
     ReadOnlySeries.Create([2d], "hours"),
 ];
-Console.WriteLine($"Two hours at site B {fitted.Predict(next)[0]:F2}");
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"The predicted score for case 005 is {report.Predictions[4]:F2}.");
+page.WriteLine($"The root mean squared error is {report.PooledScore:F2}.");
+page.WriteLine($"The predicted score for two hours at site B is {fitted.Predict(next)[0]:F2}.");

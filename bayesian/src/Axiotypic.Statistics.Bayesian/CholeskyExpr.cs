@@ -5,6 +5,11 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The symbolic lower-triangular factor L of a correlation matrix L Lᵀ.</summary>
 /// <remarks>
+/// <para>
+/// Multiplying a vector of independent standard normal values by L produces
+/// standard normal components with the desired correlations. Multiplying each
+/// component by its own standard deviation then sets its scale.
+/// </para>
 /// The entries above the diagonal of L are zero. Multiplying a vector of independent standard normal draws
 /// by L gives a vector with the desired correlations. Lᵀ denotes L with rows and columns interchanged.
 /// </remarks>

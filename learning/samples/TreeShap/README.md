@@ -19,9 +19,12 @@ The sample gives equal weight to the four training rows from the [C#](../TreeStu
 helpers. Their predictions are 1.25, 1.25, 8.75 and 8.75, so the reference mean is 5.
 
 ```text
-Reference mean 5
-Input 1 contributes -3.75, prediction 1.25
-Input 4 contributes +3.75, prediction 8.75
+The reference mean is 5.
+
+Input  Contribution  Prediction
+-----  ------------  ----------
+    1         -3.75        1.25
+    4         +3.75        8.75
 ```
 
 The model uses only one input, so it gets the whole difference. Add its contribution to the mean to recover

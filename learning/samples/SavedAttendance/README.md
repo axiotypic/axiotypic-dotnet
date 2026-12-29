@@ -34,8 +34,10 @@ The writer prints the predictions from the original fit. The reader prints the p
 Both print enough digits to recover the exact values.
 
 ```text
-Site A, hours missing 6.181818181818182
-Site B, two hours 7.5606060606060606
+Visit                     Predicted score
+---------------------  ------------------
+Site A, hours missing   6.181818181818182
+Site B, two hours      7.5606060606060606
 ```
 
 The rule trims A and fills missing hours with 1. Both the scaled hours and the site indicator are zero, so the
