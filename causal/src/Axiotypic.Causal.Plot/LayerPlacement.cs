@@ -14,8 +14,8 @@ internal static class LayerPlacement
     // Holds each row near the middle of its space, and an arrow between pinned variables near a straight line.
     private const double ToRest = 0.25;
 
-    /// <summary>Sets the position of each free item. Gives the reason if the page or the pinned items leave no room.</summary>
-    internal static string? Place(Layer[] layers, double pageWidth, double em)
+    /// <summary>Sets the position of each free item. The items must fit in the spaces between the pinned items.</summary>
+    internal static void Place(Layer[] layers, double pageWidth, double em)
     {
         List<Run>[] runs = [.. layers.Select(_ => new List<Run>())];
         for (int i = 0; i < layers.Length; i++)
@@ -24,11 +24,6 @@ internal static class LayerPlacement
             foreach (var gap in layers[i].Gaps(pageWidth, em))
             {
                 var run = new Run([.. layers[i].Items.Skip(next).TakeWhile(item => item.Pin is null)], gap, em);
-                if (run.Problem is { } problem)
-                {
-                    return problem;
-                }
-
                 next += run.Count + 1;
                 runs[i].Add(run);
             }
@@ -45,8 +40,6 @@ internal static class LayerPlacement
                 }
             }
         }
-
-        return null;
     }
 
     /// <summary>Straightens an arrow across the layers that it skips, as far as the items beside it allow.</summary>
@@ -83,37 +76,6 @@ internal static class LayerPlacement
         }
     }
 
-    /// <summary>Finds a problem that no order of the free items can solve.</summary>
-    internal static string? FindProblem(Layer layer, double pageWidth, double em)
-    {
-        double tolerance = LayeredLayout.FitTolerance(em);
-        double right = double.NegativeInfinity;
-        foreach (var item in layer.Pinned)
-        {
-            string id = DiagramText.Escape(item.Variable!.Id);
-            if (item.Left < em / 4 - tolerance || item.Right > pageWidth - em / 4 + tolerance)
-            {
-                return $"The page cannot contain the pinned node '{id}'.";
-            }
-
-            if (item.Left < right + em / 8 - tolerance)
-            {
-                return $"Pinned nodes overlap horizontally in the layer at '{id}'.";
-            }
-
-            right = item.Right;
-        }
-
-        double space = layer.Gaps(pageWidth, em).Sum(gap => Math.Max(0, gap.Right - gap.Left + em));
-        LayerItem[] free = [.. layer.Items.Where(item => item.Pin is null)];
-        return free.Sum(item => item.Width + em) > space + tolerance ? TooNarrow(free) : null;
-    }
-
-    private static string TooNarrow(IEnumerable<LayerItem> items) =>
-        items.FirstOrDefault(item => item.Variable is not null) is { Variable: { } variable }
-            ? $"The page is too narrow for '{DiagramText.Escape(variable.Id)}' and its neighbors."
-            : "The page is too narrow to route an arrow around the intervening layers.";
-
     /// <summary>Neighboring free items between two pinned items or page edges.</summary>
     private sealed class Run
     {
@@ -136,12 +98,6 @@ internal static class LayerPlacement
 
             double used = items.Sum(item => item.Width) + em * (items.Count - 1);
             double space = gap.Right - gap.Left - used;
-            if (space < -LayeredLayout.FitTolerance(em))
-            {
-                Problem = TooNarrow(items);
-                return;
-            }
-
             // Spread neighboring variables out on a wide page.
             int gaps = items.Zip(items.Skip(1)).Count(pair =>
                 pair.First.Variable is not null && pair.Second.Variable is not null);
@@ -163,7 +119,6 @@ internal static class LayerPlacement
         }
 
         internal int Count => _items.Count;
-        internal string? Problem { get; }
 
         // Finds the positions in this row with the least weighted squared distance to their neighbors, in order and with
         // the gaps. Merge neighboring items into a block while they would overlap.
