@@ -10,45 +10,59 @@ internal static class ProductPrecision
 {
     private readonly record struct Summary(double Positive, double Lower, double Upper);
 
+    /// <summary>One number about the change, and its simulation error or why there is none.</summary>
+    public readonly record struct Estimate(double Value, double Error, PrecisionFailure? Failure);
+
+    /// <summary>The mean of every difference, the share above zero and the two ends of the interval.</summary>
+    public sealed record Change(double Mean, Estimate Positive, Estimate Lower, Estimate Upper);
+
     public static StudyPrecision Calculate(VariableDraws original, VariableDraws replication, StudyPrecisionPlan plan)
     {
-        var first = original.ByChain();
-        var second = replication.ByChain();
-        var a = original.Draws();
-        var b = replication.Draws();
+        var change = Measure(original, replication, 0, plan.Tail);
+        return StudyPrecision.Change(plan, change.Mean,
+            new(change.Positive.Value, change.Positive.Error, change.Positive.Failure, StudyPrecision.ProbabilityUnit, plan.ProbabilityTolerance),
+            Endpoint(change.Lower), Endpoint(change.Upper));
+
+        StudyError Endpoint(Estimate end) => new(end.Value, end.Error, end.Failure, StudyPrecision.EndpointUnit, plan.EndpointTolerance);
+    }
+
+    /// <summary>Subtracts every draw of an element in the first study from every draw of that element in the second.</summary>
+    public static Change Measure(VariableDraws original, VariableDraws replication, int element, double tail)
+    {
+        var first = original.ByChain(element);
+        var second = replication.ByChain(element);
+        var a = original.Draws(element);
+        var b = replication.Draws(element);
         Array.Sort(a);
         Array.Sort(b);
-        var full = Summarize(a, b, plan.Tail);
+        var full = Summarize(a, b, tail);
         var enough = original.Chains >= 2 && replication.Chains >= 2 && original.DrawsPerChain >= 12 && replication.DrawsPerChain >= 12;
-        Summary[] left = enough ? [.. OmittingEach(first).Select(sample => Summarize(sample, b, plan.Tail))] : [];
-        Summary[] right = enough ? [.. OmittingEach(second).Select(sample => Summarize(a, sample, plan.Tail))] : [];
-        return StudyPrecision.Change(plan, b.Average() - a.Average(),
+        Summary[] left = enough ? [.. OmittingEach(first).Select(sample => Summarize(sample, b, tail))] : [];
+        Summary[] right = enough ? [.. OmittingEach(second).Select(sample => Summarize(a, sample, tail))] : [];
+        return new(b.Average() - a.Average(),
             Error(x => x.Positive, 0, Math.Min(full.Positive, 1 - full.Positive), true),
-            Error(x => x.Lower, full.Lower, plan.Tail, false),
-            Error(x => x.Upper, full.Upper, plan.Tail, false));
+            Error(x => x.Lower, full.Lower, tail, false),
+            Error(x => x.Upper, full.Upper, tail, false));
 
-        StudyError Error(Func<Summary, double> select, double threshold, double tail, bool probability)
+        Estimate Error(Func<Summary, double> select, double threshold, double share, bool probability)
         {
-            var unit = probability ? StudyPrecision.ProbabilityUnit : StudyPrecision.EndpointUnit;
-            var tolerance = probability ? plan.ProbabilityTolerance : plan.EndpointTolerance;
             var value = select(full);
             if (!enough)
             {
-                return new(value, double.NaN, PrecisionFailure.InsufficientDraws, unit, tolerance);
+                return new(value, double.NaN, PrecisionFailure.InsufficientDraws);
             }
 
             // A product of n and m draws does not supply n*m independent observations. Require support
             // in both simulations, on the raw scale and for their conditional CDFs in original chain order.
             var size = Math.Min(Information(first, b, threshold, true), Information(second, a, threshold, false));
-            if (!double.IsFinite(size) || tail * size < 5 ||
-                (!probability && HasAtom(a, b, threshold, tail, size)))
+            if (!double.IsFinite(size) || share * size < 5 ||
+                (!probability && HasAtom(a, b, threshold, share, size)))
             {
-                return new(value, double.NaN, probability ? PrecisionFailure.InsufficientEvents : PrecisionFailure.UnresolvedQuantile,
-                    unit, tolerance);
+                return new(value, double.NaN, probability ? PrecisionFailure.InsufficientEvents : PrecisionFailure.UnresolvedQuantile);
             }
 
             var error = Math.Sqrt(Variance(left, select) + Variance(right, select));
-            return new(value, error, error == 0 ? PrecisionFailure.NoVariation : null, unit, tolerance);
+            return new(value, error, error == 0 ? PrecisionFailure.NoVariation : null);
         }
     }
 

@@ -44,6 +44,7 @@ Axiotypic.MachineLearning.Modeling.FormulaShapResult.Method.get -> Axiotypic.Mac
 Axiotypic.MachineLearning.Modeling.FormulaShapResult.Output.get -> Axiotypic.MachineLearning.Modeling.FormulaShapOutput
 Axiotypic.MachineLearning.Modeling.FormulaShapResult.Predictions.get -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.Modeling.FormulaShapResult.ReferenceCount.get -> int
+Axiotypic.MachineLearning.Modeling.FormulaShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.Modeling.FormulaShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.Modeling.FrameRidgePlan
 Axiotypic.MachineLearning.Modeling.FrameRidgePlan.Features.get -> Axiotypic.MachineLearning.Modeling.FeaturePlan!
@@ -52,6 +53,7 @@ Axiotypic.MachineLearning.Modeling.FrameRidgePlan.Regressor.get -> Axiotypic.Mac
 Axiotypic.MachineLearning.Modeling.FrameValidation
 Axiotypic.MachineLearning.Modeling.NumericFeature
 Axiotypic.MachineLearning.Modeling.NumericFeature.Standardize() -> Axiotypic.MachineLearning.Modeling.NumericFeature!
+override Axiotypic.MachineLearning.Modeling.FormulaShapResult.ToString() -> string!
 static Axiotypic.MachineLearning.Modeling.Features.Combine(params Axiotypic.MachineLearning.Modeling.Feature![]! features) -> Axiotypic.MachineLearning.Modeling.FeaturePlan!
 static Axiotypic.MachineLearning.Modeling.Features.ImputeMean(this Axiotypic.DataFrames.ColumnRef<double>! column) -> Axiotypic.MachineLearning.Modeling.NumericFeature!
 static Axiotypic.MachineLearning.Modeling.Features.Treatment(this Axiotypic.DataFrames.ColumnExpression! column, string! reference, string![]? levels = null, string? unknownLevel = null) -> Axiotypic.MachineLearning.Modeling.Feature!
