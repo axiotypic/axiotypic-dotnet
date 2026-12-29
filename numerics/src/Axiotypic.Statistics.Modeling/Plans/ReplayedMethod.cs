@@ -37,15 +37,14 @@ public sealed class ReplayedMethod
     public ReplayResult Result { get; }
 
     /// <summary>Gives the name, the result and what it rests on, in English and in the same form in every culture.</summary>
-    public override string ToString()
-    {
-        var found = Effects.Count == 0 ? $"The status was {Original.Status}, and it is {Replay.Status} in the replay."
+    public override string ToString() => $"{PlanText.Escape(MethodId)}: {Result}. {Describe(CultureInfo.InvariantCulture)}";
+
+    internal string Describe(IFormatProvider provider) =>
+        Effects.Count == 0 ? $"The status was {Original.Status}, and it is {Replay.Status} in the replay."
             : Effects.Any(effect => effect.Original.Kind != effect.Replay.Kind || effect.Original.Level != effect.Replay.Level)
                 ? "An estimate has another kind or another level of its interval."
             : Effects.Max(effect => effect.LargestDifference) is 0 ? "The numbers are equal."
-            : string.Create(CultureInfo.InvariantCulture, $"The largest difference is {Effects.Max(effect => effect.LargestDifference):G3}.");
-        return $"{PlanText.Escape(MethodId)}: {Result}. {found}";
-    }
+            : string.Create(provider, $"The largest difference is {Effects.Max(effect => effect.LargestDifference):R}.");
 
     /// <summary>One mismatch decides. Without one, a single open question leaves the whole open.</summary>
     internal static ReplayResult Combine(IEnumerable<ReplayResult> results)

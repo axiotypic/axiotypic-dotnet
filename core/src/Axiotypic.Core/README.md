@@ -240,7 +240,7 @@ if (AsciiString.TryParse("ABC-123", out var code))
 Case conversion treats a surrogate pair as one character. A slice can split a pair. The JSON converters
 reject unpaired surrogates in values and dictionary keys.
 
-`BinaryValue` copies its input bytes. The default text and JSON encoding is Base64. Use `B` for Base64,
+`BinaryValue` copies its input bytes. The default text and JSON encoding is Base64. Use `G` or `B` for Base64,
 `b` for Base62, `x` for lowercase hex and `X` for uppercase hex. Base62 preserves leading zero bytes.
 Use it for short values. Encoding time grows with the square of the length, and decoding accepts up to
 `Base62Converter.MaxDecodeLength` characters. Check the encoded length before relying on a round trip.

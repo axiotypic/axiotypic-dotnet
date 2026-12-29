@@ -1,1 +1,23 @@
 #nullable enable
+Axiotypic.CommandLine.Confirmation
+static Axiotypic.CommandLine.Confirmation.AskAsync(System.CommandLine.ParseResult! parsed, string! question, System.CommandLine.Option<bool>! yes, bool allowNonInteractive = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Axiotypic.CommandLine.ProgressDisplay
+Axiotypic.CommandLine.ProgressDisplay.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Axiotypic.CommandLine.ProgressDisplay.WriteLine(string! message) -> void
+Axiotypic.CommandLine.ProgressStep
+Axiotypic.CommandLine.ProgressStep.Completed.get -> long
+Axiotypic.CommandLine.ProgressStep.Completed.init -> void
+Axiotypic.CommandLine.ProgressStep.Deconstruct(out string! Name, out long Completed, out long? Total) -> void
+Axiotypic.CommandLine.ProgressStep.Equals(Axiotypic.CommandLine.ProgressStep other) -> bool
+Axiotypic.CommandLine.ProgressStep.Name.get -> string!
+Axiotypic.CommandLine.ProgressStep.Name.init -> void
+Axiotypic.CommandLine.ProgressStep.ProgressStep() -> void
+Axiotypic.CommandLine.ProgressStep.ProgressStep(string! Name, long Completed, long? Total = null) -> void
+Axiotypic.CommandLine.ProgressStep.Total.get -> long?
+Axiotypic.CommandLine.ProgressStep.Total.init -> void
+override Axiotypic.CommandLine.ProgressStep.GetHashCode() -> int
+static Axiotypic.CommandLine.ProgressDisplay.Start(System.CommandLine.ParseResult! parsed, System.Func<System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.ProgressStep>!>! read, bool writeToLog = true) -> Axiotypic.CommandLine.ProgressDisplay!
+static Axiotypic.CommandLine.ProgressStep.operator !=(Axiotypic.CommandLine.ProgressStep left, Axiotypic.CommandLine.ProgressStep right) -> bool
+static Axiotypic.CommandLine.ProgressStep.operator ==(Axiotypic.CommandLine.ProgressStep left, Axiotypic.CommandLine.ProgressStep right) -> bool
+~override Axiotypic.CommandLine.ProgressStep.Equals(object obj) -> bool
+~override Axiotypic.CommandLine.ProgressStep.ToString() -> string
