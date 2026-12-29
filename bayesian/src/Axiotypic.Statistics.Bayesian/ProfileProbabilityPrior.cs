@@ -11,8 +11,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>Independent beta priors for the probability of success at a few chosen profiles.</summary>
 /// <remarks>
 /// A profile is one set of predictor values, such as a launch at 55 °F. People can often judge the probability of success
-/// for a profile, but not a coefficient on the log odds scale. With as many profiles as coefficients, the probabilities
-/// determine the coefficients once you choose a link. <see cref="InducedPrior"/> does that step.
+/// for a profile more easily than a coefficient on the log odds scale. Choose one profile per coefficient. The
+/// encoded rows must be linearly independent, so each adds information about a different combination of coefficients.
+/// For example, a line with an intercept and slope needs two distinct predictor values. Use
+/// <see cref="InducedPrior.Logit"/> to turn these beliefs into a prior for logistic regression.
 /// </remarks>
 public sealed class ProfileProbabilityPrior
 {

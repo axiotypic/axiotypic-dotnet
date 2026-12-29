@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Latest importance update. Original, input and output draw counts are per chain.</summary>
+/// <remarks>
+/// The latest weight check measures how much a few source draws dominate the result.
+/// An earlier failure can still matter even when the latest batch by itself causes no
+/// warning. If a refit is recommended, fit the original and new observations together.
+/// </remarks>
 public sealed record UpdateDiagnostics(uint Update, int OriginalDraws, int InputDraws, int OutputDraws, ulong Seed, WeightCheck WeightCheck)
 {
     /// <summary>Whether an earlier weight check failed and nothing has repaired the draws since.</summary>
@@ -14,6 +19,6 @@ public sealed record UpdateDiagnostics(uint Update, int OriginalDraws, int Input
     /// </remarks>
     public bool EarlierWeightFailure { get; internal init; }
 
-    /// <summary>Whether this check or an earlier failed resampling step calls for a joint refit.</summary>
+    /// <summary>Whether the current tail check failed or an earlier weight failure remains unresolved.</summary>
     public bool RefitRecommended => EarlierWeightFailure || !WeightCheck.Passed;
 }

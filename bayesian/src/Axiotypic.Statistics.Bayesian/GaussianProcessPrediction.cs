@@ -8,6 +8,12 @@ using Axiotypic.Statistics.Distributions;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Conditional moments in query order, optionally including the full joint covariance.</summary>
+/// <remarks>
+/// The mean describes the center of the prediction at each input. Take the square
+/// root of each variance for the standard deviation in the original units. To predict
+/// a difference between two points, use a joint prediction. Its variance is the sum
+/// of the two pointwise variances minus twice the covariance between them.
+/// </remarks>
 public sealed class GaussianProcessPrediction
 {
     private readonly double[] _mean;

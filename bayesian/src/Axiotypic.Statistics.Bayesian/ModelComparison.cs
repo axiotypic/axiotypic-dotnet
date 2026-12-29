@@ -72,6 +72,13 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 }
 
 /// <summary>Paired differences in expected log predictive density across the same sampling units.</summary>
+/// <remarks>
+/// Subtract the reference score from the candidate score for each unit, then sum
+/// the differences. A positive total favors the candidate. Pairing matters because
+/// a difficult observation can give both models a low score. For two or more
+/// independent units, the estimated standard error of the total is the sample standard
+/// deviation of the paired differences times the square root of the number of units.
+/// </remarks>
 public sealed class ModelComparison : IContentSource
 {
     private readonly IReadOnlyList<PairedScore>? _pairs;
