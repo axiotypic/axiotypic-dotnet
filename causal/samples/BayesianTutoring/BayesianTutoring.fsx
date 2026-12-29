@@ -24,7 +24,7 @@ let prior = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble
 let result = comparison.SampleLogistic(prior, NutsOptions(8128UL))
 let posterior =
     match result.Posterior with
-    | null -> failwith (result.Report.ToString())
+    | null -> failwith (result.ToString())
     | fit -> fit
 
 // Each draw compares tutoring with no tutoring for the same students.
