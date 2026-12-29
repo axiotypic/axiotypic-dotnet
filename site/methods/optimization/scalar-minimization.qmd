@@ -98,9 +98,9 @@ $\tau / 2$, the parabola can suggest a very short step again and again. The code
 time.
 
 One example is $e^{-700 x} + 1000 \max(0, x - 0.9)$ on $[0, 1]$ with $\tau = 0.002$. The code needs 529 calls, and the
-book's limit is about 286. With the default options, the code stops with the status `IterationLimit`. The book's
-procedure, which we wrote in C# to compare, needs 38 calls. A tolerance that is small for the scale on which $f$ changes
-avoids the problem.
+book's limit is about 286. With the default limit of 200 iterations, the code stops with the status `IterationLimit`. The
+book's procedure, which we wrote in C# to compare, needs 38 calls. A tolerance that is small for the scale on which $f$
+changes avoids the problem. With the default tolerances, for example, the code needs 103 calls.
 
 ## Validation
 
