@@ -7,7 +7,12 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Observed values and simulation details of one named response, in the original row order.</summary>
+/// <summary>Compares one observed response with repeated datasets simulated from the model.</summary>
+/// <remarks>
+/// Use <see cref="Statistic"/> to check a feature of the whole dataset, such as its largest value.
+/// Use <see cref="Intervals"/> to compare individual measurements with their predictions. Checks made
+/// with the fitted data can reveal discrepancies even when the sampler ran well.
+/// </remarks>
 public sealed class PredictiveCheck
 {
     private readonly double[] _observed;
@@ -191,6 +196,8 @@ public sealed class PredictiveCheck
 
     /// <summary>Returns the predictive probability integral transform for each element of <see cref="Observed"/>.</summary>
     /// <remarks>
+    /// The probability integral transform (PIT) locates each observation in its predictive distribution.
+    /// A value near zero means the observation was unusually low. A value near one means it was unusually high.
     /// For a density, take the share of replications at or below the observation. For a count, take the share
     /// strictly below plus an independent uniform fraction of the ties. See Dunn and Smyth (1996),
     /// https://doi.org/10.1080/10618600.1996.10474708. Both shares use the simulation weights.

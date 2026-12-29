@@ -21,6 +21,8 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
+    /// Skewness measures asymmetry. Large deviations above the mean contribute positively and those below it
+    /// negatively. A long right tail tends to give positive skewness. Zero skewness alone does not establish symmetry.
     /// This is the population skewness times <c>√(n(n - 1)) / (n - 2)</c>, the adjusted Fisher–Pearson coefficient.
     /// SciPy gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or if every value is
     /// the same. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is
@@ -57,6 +59,8 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
+    /// Skewness measures asymmetry. Large deviations above the mean contribute positively and those below it
+    /// negatively. A long right tail tends to give positive skewness. Zero skewness alone does not establish symmetry.
     /// This is the mean cubed deviation over the cube of the population standard deviation, SciPy's default. The result
     /// is NaN if a value is missing or infinite, or if every value is the same. A <see cref="Half"/>,
     /// <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
@@ -135,6 +139,9 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>. A normal distribution has an excess kurtosis of zero.
     /// </summary>
     /// <remarks>
+    /// Kurtosis gives extra weight to observations far from the mean by raising standardized deviations to the fourth
+    /// power. Subtracting three sets the normal distribution's excess kurtosis to zero. A single extreme observation
+    /// can change the estimate substantially.
     /// This is <c>((n + 1)g + 6)(n - 1) / ((n - 2)(n - 3))</c>, where <c>g</c> is the population excess kurtosis. SciPy
     /// gives it for <c>bias=False</c>. The result is NaN if a value is missing or infinite, or if every value is the
     /// same. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is
@@ -174,6 +181,9 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>. A normal distribution has an excess kurtosis of zero.
     /// </summary>
     /// <remarks>
+    /// Kurtosis gives extra weight to observations far from the mean by raising standardized deviations to the fourth
+    /// power. Subtracting three sets the normal distribution's excess kurtosis to zero. A single extreme observation
+    /// can change the estimate substantially.
     /// This is the mean fourth power of the deviations over the squared population variance, less three. It is SciPy's
     /// default. The result is NaN if a value is missing or infinite, or if every value is the same. A
     /// <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in

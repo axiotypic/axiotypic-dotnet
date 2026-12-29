@@ -7,6 +7,10 @@ namespace Axiotypic.Statistics;
 /// One curve for each sample, which shows how the sample's ranks among all the values build up, compared with a
 /// <see cref="RankBand"/>.
 /// </summary>
+/// <remarks>
+/// For example, a curve at 0.7 when the horizontal coordinate is 0.5 means that 70% of that sample lies in the
+/// lower half of the pooled ranks. The sample is overrepresented among the smaller values.
+/// </remarks>
 public sealed class RankCurves
 {
     private readonly double[] _heights;

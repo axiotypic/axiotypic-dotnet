@@ -7,8 +7,9 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent counts of events whose expected number is any expression.</summary>
+/// <summary>Counts events in a fixed exposure, such as calls in an hour, with equal mean and variance.</summary>
 /// <remarks>
+/// For example, at three calls per hour use <c>new Poisson(6)</c> for a two-hour count.
 /// The rate λ is the expected count of a row, including any exposure. The mean and the variance are both λ. If you have
 /// the logarithm of the rate, pass <see cref="Functions.Exp"/> of it. The counts then use the logarithm itself. It has no
 /// limits, and it still tells rates apart where they are too small for a double. To add an exposure, add its logarithm.

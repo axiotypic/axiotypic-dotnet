@@ -11,8 +11,12 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Estimates the density of the population behind a sample, as a smooth curve in place of a histogram.</summary>
 /// <remarks>
-/// The estimate replaces each value by a normal curve centered on it and averages them. See chapters 2 and 3 of Silverman
-/// (1986), Density Estimation for Statistics and Data Analysis, https://doi.org/10.1201/9781315140919.
+/// The area under the curve between two points estimates the probability of a value in that interval. The height
+/// is probability per unit of the horizontal axis and can exceed one. A smaller bandwidth shows finer detail,
+/// while a larger one smooths away more of the variation.
+/// The estimate centers a normal curve on each observation and averages the curves, using the supplied weights for
+/// a weighted sample. See chapters 2 and 3 of Silverman (1986), Density Estimation for Statistics and Data
+/// Analysis, https://doi.org/10.1201/9781315140919.
 /// </remarks>
 public static partial class KernelDensity
 {

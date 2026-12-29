@@ -6,12 +6,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// Keep t = ‖x-y‖²/(2ℓ²) as an exact ratio, so that exp(−t) can be evaluated to any precision.
+// Keep the nonnegative exponent t as an exact ratio until evaluating exp(−t). For the squared
+// exponential kernel t = ‖x − y‖² / (2ℓ²). For its spectral density t = (ℓω)² / 2.
 internal readonly record struct ExponentialArgument(ExactProductSum Numerator, ExactProductSum Denominator)
 {
     internal int Power => Numerator.Sign == 0 ? int.MinValue : Numerator.MagnitudeExponent - Denominator.MagnitudeExponent;
 
-    // Whether exp(−t) < 2^-precision. This needs t > precision × ln 2, and ln 2 < 0.7.
+    // A sufficient test for exp(−t) < 2^-precision, since ln 2 < 0.7.
     internal bool IsNegligible(int precision) => Numerator.GetSum(Denominator) > 0.7 * precision;
 
     internal ExactProductSum ExpNegative(int precision)
@@ -21,7 +22,8 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
             return ExactProductSum.FromFixedPoint(BigInteger.One, 0);
         }
 
-        // Compute exp(-t / 2^s) and square s times. Reducing the argument
+        // Sum the Taylor series 1 − u + u²/2! − … for u = t / 2^s, then square
+        // the result s times to recover exp(−t). Reducing the argument
         // by about sqrt(precision) bits balances series terms against
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));

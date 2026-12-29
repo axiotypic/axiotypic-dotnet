@@ -9,11 +9,26 @@ namespace Axiotypic.Statistics;
 public static partial class Stats
 {
     /// <summary>Returns the sample variance as a <see cref="double"/>, dividing by <c>n - 1</c>.</summary>
+    /// <remarks>
+    /// For n observations, add the squared differences from the sample mean and divide by <c>n - 1</c>. Estimating the
+    /// mean uses one degree of freedom. Once n − 1 deviations are known, the last must make their sum zero. For
+    /// independent draws from the same population with finite variance, this formula gives the population variance on
+    /// average. Supplying a different center changes what the result measures.
+    /// </remarks>
     /// <param name="span">The numbers.</param>
     /// <param name="mean">The center for the squared deviations. Omit it to compute the mean in
     /// <see cref="double"/>. A supplied fraction is kept even for integer inputs.</param>
     /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
     /// <exception cref="OverflowException">An input overflows during conversion.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// int[] scores = [2, 4, 6]; // Mean 4, squared differences 4, 0 and 4
+    /// double sample = scores.VarianceAsDouble();               // 8 / 2 = 4
+    /// double population = scores.PopulationVarianceAsDouble(); // 8 / 3 ≈ 2.67
+    /// </code>
+    /// </example>
     public static double VarianceAsDouble<T>(this ReadOnlySpan<T> span, double? mean = null)
         where T : struct, INumberBase<T>
     {
@@ -29,6 +44,10 @@ public static partial class Stats
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
+    /// <remarks>
+    /// For n values this divides the sum of squared deviations by <c>n - 1</c>. An integer result can lose fractions
+    /// in both the mean and the final division. Use <c>VarianceAsDouble</c> to keep them.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static T Variance<T>(this ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
@@ -47,6 +66,8 @@ public static partial class Stats
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
     /// <remarks>
+    /// For n observations this divides the sum of squared deviations by <c>n - 1</c>. Use a result type that supports
+    /// fractions to avoid truncating the computed mean and the final quotient.
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
@@ -133,6 +154,10 @@ public static partial class Stats
     }
 
     /// <summary>Returns the population variance as a <see cref="double"/>, dividing by <c>n</c>.</summary>
+    /// <remarks>
+    /// Use this to describe the entire set of n values. It averages the squared differences from the mean. A single
+    /// finite value has zero spread about its own mean.
+    /// </remarks>
     /// <param name="span">The numbers.</param>
     /// <param name="mean">The center for the squared deviations. Omit it to compute the mean in
     /// <see cref="double"/>. A supplied fraction is kept even for integer inputs.</param>
@@ -153,6 +178,11 @@ public static partial class Stats
     /// <param name="mean">An optional precomputed arithmetic mean. When supplied, the
     /// first pass over <paramref name="span"/> is skipped and the supplied value is
     /// used as the center of the squared deviations.</param>
+    /// <remarks>
+    /// Use this to describe the entire set of n values. A single finite value has zero spread about its own mean. An
+    /// integer result can lose fractions in both the mean and the final division. Use
+    /// <c>PopulationVarianceAsDouble</c> to keep them.
+    /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationVariance<T>(this ReadOnlySpan<T> span, T? mean = default)
         where T : struct, INumberBase<T>
@@ -164,7 +194,11 @@ public static partial class Stats
     /// Gets the population variance (divided by <c>n</c>) of a sequence of at least one number,
     /// with a result of type <typeparamref name="TResult"/>.
     /// </summary>
+    /// <param name="span">The values, treated as the whole population.</param>
+    /// <param name="mean">The center for the squared deviations. Omit it to compute the mean.</param>
     /// <remarks>
+    /// Use this to describe the entire set of n values. It averages the squared differences from the mean. A single
+    /// finite value has zero spread about its own mean.
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
@@ -188,6 +222,10 @@ public static partial class Stats
     /// Gets the sample standard deviation (square root of the sample variance) of a
     /// sequence of at least two numbers.
     /// </summary>
+    /// <remarks>
+    /// Taking the square root puts the spread back in the units of the data. For times in seconds, variance is in
+    /// seconds squared and standard deviation is in seconds.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static T StandardDeviation<T>(this ReadOnlySpan<T> span)
         where T : struct, IRootFunctions<T>
@@ -201,8 +239,8 @@ public static partial class Stats
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
-    /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. It is accurate for values of any size,
-    /// including those whose variance would overflow or vanish.
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. Scaling can keep the standard deviation in
+    /// range even when the variance would overflow or round to zero.
     /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
@@ -224,6 +262,10 @@ public static partial class Stats
     /// Gets the population standard deviation (square root of the population variance) of a
     /// sequence of at least one number.
     /// </summary>
+    /// <remarks>
+    /// Taking the square root puts the spread back in the units of the data. For times in seconds, variance is in
+    /// seconds squared and standard deviation is in seconds.
+    /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationStandardDeviation<T>(this ReadOnlySpan<T> span)
         where T : struct, IRootFunctions<T>
@@ -237,8 +279,8 @@ public static partial class Stats
     /// </summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
-    /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. It is accurate for values of any size,
-    /// including those whose variance would overflow or vanish.
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. Scaling can keep the standard deviation in
+    /// range even when the variance would overflow or round to zero.
     /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>

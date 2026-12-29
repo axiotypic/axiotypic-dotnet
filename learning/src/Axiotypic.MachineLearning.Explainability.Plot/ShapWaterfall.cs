@@ -34,7 +34,7 @@ public sealed class ShapWaterfall : ShapChart
         bool probability, string units, out string[] labels, out string axis)
     {
         var suffix = probability ? "%" : "";
-        axis = probability ? $"Probability (%)   ·   Changes in {units}" : units;
+        axis = probability ? $"Probability (%)   ·   Changes in {units}" : Label(units);
         labels = new string[steps.Length + 2];
         labels[0] = $"Reference mean   {Format(baseValue)}{suffix}";
         labels[^1] = $"Prediction   {Format(prediction)}{suffix}";
@@ -47,7 +47,7 @@ public sealed class ShapWaterfall : ShapChart
             var step = steps[i];
             // The step number also distinguishes an input named "Prediction" or "Other 2 inputs".
             labels[i + 1] = string.Create(CultureInfo.InvariantCulture,
-                $"{i + 1}. {step.Name}   {Format(step.Change, signed: true)}");
+                $"{i + 1}. {Label(step.Name)}   {Format(step.Change, signed: true)}");
             levels[i + 1] = step.End;
         }
 

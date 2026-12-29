@@ -8,15 +8,21 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent counts of successes whose probability varies between rows with a beta distribution.</summary>
 /// <remarks>
+/// Each row gets its own success probability from a beta distribution. Given that probability, its count is
+/// binomial. Trials in the same row share a probability, so a success suggests that other successes in that
+/// row are more likely. For a single probability shared by all rows, use a <see cref="Beta"/> parameter and
+/// a <see cref="Binomial"/> observation model.
+/// <para>
 /// For n trials and shapes α and β the mean is n α / (α + β). The variance is that of a binomial count with the same
 /// mean times (α + β + n) / (α + β + 1). To set the mean probability and the sum of the shapes, use
 /// <see cref="FromMeanAndConcentration"/>.
+/// </para>
 /// </remarks>
 public sealed class BetaBinomial : SuccessDistribution
 {
     /// <summary>Specifies the two positive shapes, each common to all rows or with one value per row.</summary>
-    /// <param name="alpha">The first shape α. Raising it raises the probability of success.</param>
-    /// <param name="beta">The second shape β. Raising it lowers the probability of success.</param>
+    /// <param name="alpha">The first shape α. Increasing it alone raises the mean probability.</param>
+    /// <param name="beta">The second shape β. Increasing it alone lowers the mean probability.</param>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A number is not finite or a constant shape is not positive.

@@ -3,16 +3,16 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int[] trials = [10, 12, 10, 8, 10, 12, 10, 12, 9, 14, 14];
 var keys = Enumerable.Range(1, trials.Length).Select(i => $"batch{i}").ToArray();
 int[] cutoffs = [4, 5, 8];
 var options = new NutsOptions(72220) { Chains = 4, Warmup = 500, Draws = 2000 };
 
+using var page = new ConsoleContentWriter(Console.Out);
 Run("original", 8, false);
 Run("full", 8, true);
 Run("changed", 6, false);
@@ -28,15 +28,18 @@ void Run(string label, int seventh, bool full)
     // The schedule ends at batch 10 even though batch 11 has arrived.
     var report = model.ValidateForecastsAt("passes", 2, cutoffs, options,
         refitEveryOrigin: full, minimumEffectiveSampleSize: 6400);
-    foreach (var attempt in report.Attempts)
+    if (report.Attempts.FirstOrDefault(attempt => attempt.Predictions is null) is { } failed)
     {
-        if (attempt.Predictions is not { } means)
-        {
-            throw new InvalidOperationException($"Forecast at {attempt.Origin} ended with {attempt.Status}.", attempt.Failure);
-        }
-
-        var method = attempt.IsReplacement ? "refit" : attempt.UsedApproximation ? "weighted" : "fit";
-        Console.WriteLine($"{label} | {attempt.Origin} | {attempt.Keys[0]} | {attempt.Keys[1]} | {method} | " +
-            $"{means[0]:F6} | {means[1]:F6} | {attempt.Elpd:F6}");
+        throw new InvalidOperationException($"Forecast at {failed.Origin} ended with {failed.Status}.", failed.Failure);
     }
+
+    page.WriteHeading(1, label);
+    page.WriteTable(report.Attempts,
+        new("Origin", attempt => attempt.Origin),
+        new("First", attempt => attempt.Keys[0]),
+        new("Second", attempt => attempt.Keys[1]),
+        new("Method", attempt => attempt.IsReplacement ? "refit" : attempt.UsedApproximation ? "weighted" : "fit"),
+        new("First mean", attempt => attempt.Predictions?[0]) { Format = "F6" },
+        new("Second mean", attempt => attempt.Predictions?[1]) { Format = "F6" },
+        new("Joint log score", attempt => attempt.Elpd) { Format = "F6" });
 }

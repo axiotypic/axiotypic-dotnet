@@ -11,7 +11,7 @@ internal static class TableText
     // A column that is narrower than this is hard to read. The terminal then breaks the lines itself.
     private const int Narrowest = 10;
 
-    // No double or decimal is longer. A longer integer breaks, so that it cannot make every row of the table too wide.
+    // Keep typical numbers together without letting an arbitrarily long integer set the minimum width.
     private const int LongestNumber = 32;
 
     public static void Write(TextTable table, TextWriter output, int? width)
@@ -80,7 +80,7 @@ internal static class TableText
     private static (TextTable Table, int[] Widths, int[] Least) DropColumns(
         TextTable table, int[] widths, int[] least, int available, Func<int, int, bool, StyledText> describe)
     {
-        if (widths.Length is 1 || (widths.Length <= table.MostColumns && least.Sum(width => width + Gap) - Gap <= available))
+        if (widths.Length is 1 || (widths.Length <= table.MostColumns && least.Sum(width => (long)width + Gap) - Gap <= available))
         {
             return (table, widths, least);
         }
@@ -88,7 +88,7 @@ internal static class TableText
         // Keep as many as fit beside the mark, and take them from the two ends in turn.
         var (first, last) = (1, 0);
         var most = Math.Min(widths.Length - 1, table.MostColumns);
-        for (var used = least[0] + Gap + TableLimit.Mark.Length; first + last < most;)
+        for (long used = least[0] + Gap + TableLimit.Mark.Length; first + last < most;)
         {
             var isLast = first > last;
             used += least[isLast ? widths.Length - 1 - last : first] + Gap;
@@ -149,13 +149,29 @@ internal static class TableText
             return int.MaxValue;
         }
 
-        var limit = available;
-        while (limit > Narrowest && widths.Zip(least, (width, needed) => (long)Math.Min(width, Math.Max(limit, needed))).Sum() > available)
+        // The total never decreases as the limit grows. Find the largest limit that fits.
+        var lower = Narrowest;
+        var upper = available;
+        while (lower < upper)
         {
-            limit--;
+            var limit = lower + ((upper - lower + 1) / 2);
+            long total = 0;
+            for (var column = 0; column < widths.Length; column++)
+            {
+                total += Math.Min(widths[column], Math.Max(limit, least[column]));
+            }
+
+            if (total <= available)
+            {
+                lower = limit;
+            }
+            else
+            {
+                upper = limit - 1;
+            }
         }
 
-        return Math.Max(limit, Narrowest);
+        return lower;
     }
 
     private static void WriteRow(TextTable table, TextWriter output, StyledText[] values, int[] widths, int limit)

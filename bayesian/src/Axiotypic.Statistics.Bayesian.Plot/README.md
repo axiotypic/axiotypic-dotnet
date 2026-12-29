@@ -1,11 +1,16 @@
-# Bayesian figures
+# Axiotypic.Statistics.Bayesian.Plot
 
-`Axiotypic.Statistics.Bayesian.Plot` draws results from `Axiotypic.Statistics.Bayesian` and `Axiotypic.Statistics`.
-Reference the [project](Axiotypic.Statistics.Bayesian.Plot.csproj) when you need a figure. The inference library has no
-dependency on plotting. This project does not yet ship as a package.
+Draw results from [Axiotypic.Statistics.Bayesian][bayesian] and `Axiotypic.Statistics`. This package brings in the
+inference library and [Axiotypic.Plot][plot]. The inference library has no dependency on plotting, so a program that needs
+no figures does not restore Plot. Version 0.25.0 and earlier do not include this package.
 
-Each method on `BayesPlots` returns an ordinary `Axiotypic.Plot.Figure` with a title and text description.
-See the [C# and F# gallery](../../samples/Gallery/README.md) for five of these figures and how to write them as SVG.
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how. The package checks do not run these figures in a browser.
+
+Each method on `BayesPlots` returns an ordinary `Axiotypic.Plot.Figure` with a title and text description. Call
+`figure.WriteSvg(stream)` to write SVG. The labels are outlines from a font in the packages, so the program and the reader
+need no installed font. See the [C# and F# gallery][gallery] for five of these figures.
 
 ## Choose what to draw
 
@@ -16,22 +21,60 @@ See the [C# and F# gallery](../../samples/Gallery/README.md) for five of these f
 | `Compare` | A `ModelRanking` | Each model's predictive score relative to the best, with one paired standard error each way |
 | `ScoreDifferences` | Paired scores and a numeric predictor from `ByUnit` | Candidate minus reference ELPD for each held-out unit |
 | `ScoreDifferencesByCategory` | Paired scores and a string predictor from `ByUnit` | The same differences grouped by category |
-| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain](../../samples/ChainPredictions/README.md), with points at divergent transitions |
+| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain][trace], with points at divergent transitions |
 | `Densities` | A `PredictiveCheck` with simulations | A kernel density estimate for the observations and one per simulated data set |
 | `Pit` | A `PredictiveCheck` or leave-one-out PIT values | The empirical distribution against the uniform diagonal, with points from `CheckCalibration` |
 
-For example, use the same selection to check the chains and then report the estimates.
+For example, use the same selection to check the chains and then report the estimates. Here `fit` is a `Posterior` from
+`Model.Sample`. The page is 864 units wide and 1,350 high, with labels of size 14.
 
 ```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Plot;
+
 var effects = fit.Quantities.Where(q => q.Variable.Name == "effect").ToArray();
 var ranks = BayesPlots.Rank(effects);
 var intervals = BayesPlots.Forest(effects, new SummaryOptions(0.95));
+
+using var file = File.Create("effects.svg");
+intervals.Layout(new SizeD(864, 1350), Figure.DefaultTextStyle(14)).WriteSvg(file);
 ```
 
 ```fsharp
+open System.IO
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Plot
+
 let effects = fit.Quantities |> Seq.filter (fun q -> q.Variable.Name = "effect") |> Seq.toArray
 let ranks = BayesPlots.Rank(effects)
 let intervals = BayesPlots.Forest(effects, SummaryOptions(0.95))
+
+use file = File.Create "effects.svg"
+intervals.Layout(SizeD(864., 1350.), Figure.DefaultTextStyle 14.).WriteSvg(file)
+```
+
+`Rank` simulates its band again on each call. For 4 chains on one computer, that took about 0.1 seconds with 250 draws
+per chain and 1.8 seconds with 4,000. If you draw many figures from fits of one size, create the band once and pass it.
+`RankBand.Create` also takes a cancellation token, which `Rank` does not.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+
+var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(0), cancellationToken: token);
+var others = BayesPlots.Rank(effects, band);
+```
+
+```fsharp
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+
+let band = RankBand.Create(fit.Chains, fit.Draws, Philox 0UL, cancellationToken = token)
+let others = BayesPlots.Rank(effects, band)
 ```
 
 ## Which units favor the candidate?
@@ -54,7 +97,7 @@ let figure = BayesPlots.ScoreDifferences(rows, "Age (years)", "participant", "ba
 
 Positive differences in expected log predictive density (ELPD) favor the candidate. Equal coordinates overlap.
 Keep the table with the figure so readers can look up each key, both scores and both diagnostics. The
-[batch examples](../../samples/BatchPlots/README.md) use the same table for two views.
+[batch examples][batches] use the same table for two views.
 
 The legend flags an unresolved warning or an exact replacement on either model. A pair can have both. A failed
 refit keeps the warned score. Check the refit report to tell failure from a warning where no one tried a refit.
@@ -77,3 +120,10 @@ Read `IsExactRefit` to identify a replacement. A missing Pareto k alone cannot t
   to the calibration test after its finite simulation correction. A posterior check can reuse the training data.
   For held-out predictions, pass leave-one-out values and the number of predictions per observation. For counts,
   reuse the uniforms passed to `LooPit`. Read any Pareto warnings in the calibration report.
+
+[bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
+[plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Gallery/README.md
+[trace]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChainPredictions/README.md
+[batches]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BatchPlots/README.md

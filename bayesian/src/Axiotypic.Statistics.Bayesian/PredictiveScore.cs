@@ -7,6 +7,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A predictive score with contributions and diagnostics in held-out unit order.</summary>
+/// <remarks>
+/// The expected log predictive density (ELPD) measures how much probability or density the model assigns
+/// to held-out observations. A unit can be a row or a whole group of rows. For two models scored on the
+/// same units, use <see cref="ModelComparison.Compare"/> to estimate the difference and its uncertainty.
+/// </remarks>
 public sealed partial class PredictiveScore : IContentSource
 {
     // Recovering the full-data log mean from ELPD plus its penalty can lose all its digits after a refit.
@@ -33,10 +38,18 @@ public sealed partial class PredictiveScore : IContentSource
     /// <summary>Gets the sum of expected log predictive densities. Larger values favor the model.</summary>
     public double Elpd { get; }
     /// <summary>Gets the estimated standard error of total ELPD, or NaN for a single unit.</summary>
+    /// <remarks>
+    /// This error reflects variation in contributions across units, treating units as independent. It measures a
+    /// different source of uncertainty from the Monte Carlo error due to a finite number of draws.
+    /// </remarks>
     public double StandardError { get; }
-    /// <summary>Gets the effective number of parameters.</summary>
+    /// <summary>Gets the estimated complexity penalty, which can be fractional.</summary>
+    /// <remarks>
+    /// This is the total log predictive density from using the data for both fitting and prediction minus
+    /// <see cref="Elpd"/>. It measures how much better the fit looks when it has already seen the observations.
+    /// </remarks>
     public double EffectiveParameters { get; }
-    /// <summary>Gets LOOIC or WAIC on the deviance scale. Smaller values favor the model.</summary>
+    /// <summary>Gets LOOIC or WAIC, equal to −2 times <see cref="Elpd"/>. Smaller values favor the model.</summary>
     public double InformationCriterion => -2 * Elpd;
     /// <summary>Gets the number of units with unreliable or potentially unstable estimates.</summary>
     public int WarningCount { get; }

@@ -68,6 +68,28 @@ var rate = priorModel.Parameter("rate", new Beta(shape, 8));
 The distribution checks the arguments. For example, `new Beta(shape, double.NaN)` throws
 `ArgumentOutOfRangeException` naming `beta`. A null expression or a default input gives `ArgumentNullException`.
 
+## Look up elements and use arrays
+
+An expression has three indexers, and each operator takes a `double[]` on either side. The short forms build the same
+graph as the methods.
+
+| Short form | Same as |
+| --- | --- |
+| `model.ParameterBy("a", prior, schools)` | `model.Parameter("a", prior, Dimension.ForGroups(schools))` |
+| `a[schools]` | `Functions.ByRow(schools, a)` |
+| `a[2]`, `a[^1]` | `Functions.Gather(a, [2])`, `Functions.Gather(a, [a.Length - 1])` |
+| `a[codes]` | `Functions.Gather(a, codes)` |
+| `b * dose` | `b * Expr.Constant(dose)` |
+
+- **Three indexers.** `a[schools]` checks that `schools` is the grouping of `a`. Integers cannot show which grouping they
+  belong to, so `a[codes]` checks only their range.
+- **The name `ParameterBy`.** With an overload of `Parameter` that takes a `GroupIndex`, F# cannot compile a call whose
+  last argument has no type annotation. The step `parameterOn` makes such a call.
+- **Operators for arrays.** An implicit conversion from `double[]` to `Expr` would not be enough, because F# does not
+  convert the operand of an operator. A distribution still needs `Expr.Constant(errors)` for a vector of numbers.
+- **Errors.** An index out of range names `index` or `indices`. A null array, an empty one or one with a value that is
+  not finite names the operand, `left` or `right`.
+
 ## Declare a component with a method
 
 Put the following application code in a separate file with the same namespace imports.
