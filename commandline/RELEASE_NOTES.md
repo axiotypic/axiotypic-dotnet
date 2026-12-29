@@ -2,6 +2,11 @@
 
 ## Next release
 
+### Suggestions after a typing error
+
+When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard
+error after the errors. A script that compares diagnostics can see these extra lines. The exit code stays the same.
+
 ### Cancellation notice
 
 Scripts that compare standard error can see an extra line when an asynchronous action takes more than a second to

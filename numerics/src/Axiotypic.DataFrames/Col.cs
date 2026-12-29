@@ -102,7 +102,7 @@ public static class Col
     }
 
     // The third argument is a predicate for two columns and a column reference for three.
-    // Adding an optional parameter to either overload cannot make a call match both.
+    // Omitting the policy cannot make a call match both overloads.
 #pragma warning disable RS0026
     /// <summary>Tests two values per row. A null result means unknown. The policy applies to the final condition.</summary>
     /// <exception cref="ArgumentNullException">A reference or the predicate is null.</exception>

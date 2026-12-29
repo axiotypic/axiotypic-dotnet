@@ -43,8 +43,49 @@ public sealed class CommandLineRunnerTests : IDisposable
 
         Assert.Equal(64, await RunAsync(Tool(add), "add", "--coumt", "1"));
 
-        AssertWrote("", "Unrecognized command or argument '--coumt'.", "Unrecognized command or argument '1'.", "Option '--count' is required.");
+        Assert.StartsWith(string.Join(Environment.NewLine, "Unrecognized command or argument '--coumt'.",
+            "Unrecognized command or argument '1'.", "Option '--count' is required.", ""), _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("--count", _error.ToString().Split(Environment.NewLine));
+        Assert.Empty(_output.ToString());
         Assert.False(ran);
+    }
+
+    [Theory]
+    [InlineData("wrok", "work", "wrok")]
+    [InlineData("--ouput", "--output", "--ouput")]
+    [InlineData("--out\u001Bput", "--output", @"--out\u001Bput")]
+    public async Task A_typo_suggests_a_name_on_standard_error_only(string typo, string suggestion, string displayed)
+    {
+        var ran = false;
+        var work = new Command("work") { new Option<bool>("--output") };
+        work.SetAction(_ => ran = true);
+
+        Assert.Equal(64, await RunAsync(Tool(work), typo == "wrok" ? [typo] : ["work", typo]));
+
+        var lines = _error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains($"Unrecognized command or argument '{displayed}'.", lines);
+        Assert.Contains(displayed, lines[^2], StringComparison.Ordinal);
+        Assert.Equal(suggestion, lines[^1]);
+        Assert.DoesNotContain('\u001B', _error.ToString());
+        Assert.Empty(_output.ToString());
+        Assert.False(ran);
+    }
+
+    [Theory]
+    [InlineData("unrelated")]
+    [InlineData("hiden")]
+    [InlineData("--secre")]
+    public async Task A_name_with_no_visible_match_adds_nothing(string name)
+    {
+        var work = new Command("work") { new Option<bool>("--secret") { Hidden = true } };
+        var runner = Tool(work, new Command("hidden") { Hidden = true });
+        var option = name == "--secre";
+
+        Assert.Equal(64, await RunAsync(runner, option ? ["work", name] : [name]));
+
+        var required = option ? "" : "Required command was not provided." + Environment.NewLine;
+        Assert.Empty(_output.ToString());
+        Assert.Equal($"{required}Unrecognized command or argument '{name}'.{Environment.NewLine}", _error.ToString());
     }
 
     [Fact]
