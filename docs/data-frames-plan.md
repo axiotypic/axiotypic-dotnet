@@ -91,8 +91,9 @@ release rented buffers, dispose an enumerator and leave caller-owned readers and
 
 Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
 Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
-and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Add a real
-provider test only in the optional adapter that needs it.
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Test one real
+driver, SQLite, which needs no server. Only the test projects reference it. Test any other provider in the optional
+adapter that needs it.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
