@@ -45,9 +45,10 @@ internal abstract class SavCells
                 return NaValue<DateOnly>.Na;
             }
 
-            var value = SavTime.ToDateTime(seconds) ?? throw Reject(row, typeof(DateOnly), FrameImportReason.OutOfRange);
-            return options.DropTimeFromDates || value.TimeOfDay == TimeSpan.Zero
-                ? DateOnly.FromDateTime(value)
+            var (midnight, hasTime) = SavTime.Split(seconds);
+            var day = SavTime.ToDateTime(midnight) ?? throw Reject(row, typeof(DateOnly), FrameImportReason.OutOfRange);
+            return options.DropTimeFromDates || !hasTime
+                ? DateOnly.FromDateTime(day)
                 : throw Reject(row, typeof(DateOnly), FrameImportReason.InvalidFormat);
         }
 
@@ -106,6 +107,15 @@ internal static class SavTime
 {
     // SPSS counts seconds from the start of 14 October 1582, the day before the Gregorian calendar began.
     private static readonly DateTime Start = new(1582, 10, 14, 0, 0, 0, DateTimeKind.Unspecified);
+
+    // The start of the day that holds this time. Rounding to ticks could move a time just before midnight to the next day,
+    // but a remainder is exact.
+    internal static (double Midnight, bool HasTime) Split(double seconds)
+    {
+        const double Day = 24 * 60 * 60;
+        double time = seconds % Day;
+        return (seconds - time - (time < 0 ? Day : 0), time != 0);
+    }
 
     // Null if .NET has no such date.
     internal static DateTime? ToDateTime(double seconds)

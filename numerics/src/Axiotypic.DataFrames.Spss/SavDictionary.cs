@@ -28,16 +28,20 @@ internal sealed class SavDictionary
     private const int MaxPart = 255;
     private const int WidthPerPart = 252;
     private const int MaxWidth = 32767;
+    private const int MaxParts = (MaxWidth + WidthPerPart - 1) / WidthPerPart;
 
     private readonly SavBytes _input;
     private readonly List<Record> _records = [];
     private readonly Dictionary<int, ReadOnlyMemory<byte>> _extensions = [];
+    private readonly int _maxColumns;
     private readonly int _weight;
     private readonly ReadOnlyMemory<byte> _label;
+    private int _ends;
 
     internal SavDictionary(SavBytes input, SpssOptions options)
     {
         _input = input;
+        _maxColumns = options.Limits.MaxColumns;
         (IsCompressed, _weight, RowCount, Bias, _label) = ReadHeader();
         ReadRecords();
 
@@ -46,15 +50,17 @@ internal sealed class SavDictionary
         var floats = Extension(FloatInfo, sizeof(double), 3);
         SystemMissing = floats.IsEmpty ? -double.MaxValue : _input.ToDouble(floats.Span[..sizeof(double)]);
         var rows = Extension(LongRowCount, sizeof(long), 2);
-        if (RowCount is null && !rows.IsEmpty && _input.ToInt64(rows.Span[sizeof(long)..]) is >= 0 and var count)
+        if (!rows.IsEmpty && _input.ToInt64(rows.Span[sizeof(long)..]) is >= 0 and var count)
         {
-            RowCount = count;
+            RowCount = (RowCount ?? count) == count
+                ? count
+                : throw new InvalidDataException($"The file gives two numbers of rows, {RowCount} and {count}.");
         }
 
         string name = Encoding.ASCII.GetString(SavText.Trim(Extension(EncodingName).Span));
         Text = SavText.Choose(options.Encoding, name.Length > 0 ? name : null, code);
         Label = Optional(_label, "The label of the file", mayBeCut: true);
-        Columns = Join(options.Limits.MaxColumns);
+        Columns = Join();
     }
 
     internal bool IsCompressed { get; }
@@ -202,7 +208,17 @@ internal sealed class SavDictionary
         {
             throw new InvalidDataException("A variable record has a width that is not valid.");
         }
+
+        // Stop here if the columns are certain to exceed the limit, before a hostile file fills the memory. A number ends a
+        // column, and so does a text that is too short to have another part after it.
+        _ends += width is >= 0 and < MaxPart ? 1 : 0;
+        if (_ends > _maxColumns || _records.Count > (long)_maxColumns * MaxParts)
+        {
+            throw TooManyColumns();
+        }
     }
+
+    private InvalidDataException TooManyColumns() => new($"The file exceeds the limit of {_maxColumns} columns.");
 
     private void SkipValueLabels()
     {
@@ -242,7 +258,7 @@ internal sealed class SavDictionary
         return count == 0 || data.Length == size * count ? data : default;
     }
 
-    private SavColumn[] Join(int maxColumns)
+    private SavColumn[] Join()
     {
         var names = Pairs(LongNames, "\t"u8);
         var widths = Pairs(LongTexts, "\0\t"u8);
@@ -265,9 +281,9 @@ internal sealed class SavDictionary
                 joined++;
             }
 
-            if (columns.Count == maxColumns)
+            if (columns.Count == _maxColumns)
             {
-                throw new InvalidDataException($"The file exceeds the limit of {maxColumns} columns.");
+                throw TooManyColumns();
             }
 
             if (name.Length == 0 || !used.Add(name))
@@ -318,13 +334,15 @@ internal sealed class SavDictionary
         int left = width;
         for (int i = first; i < next; i++)
         {
+            // Every part but the last is full. Some versions of SPSS make the last one wider, up to the end of its last cell.
             var record = _records[i];
-            if (record.Width == 0 || (record.Width < MaxPart && i < next - 1))
+            int expected = i < next - 1 ? MaxPart : width - ((next - 1 - first) * WidthPerPart);
+            if (record.Width < expected || record.Cells != Cells(expected))
             {
                 throw new InvalidDataException("A long text has a part that is not valid.");
             }
 
-            int length = Math.Min(left, i < next - 1 ? record.Width : record.Cells * CellSize);
+            int length = Math.Min(left, expected);
             if (length > 0)
             {
                 parts.Add(record.Bytes(length));
@@ -332,7 +350,7 @@ internal sealed class SavDictionary
             }
         }
 
-        return left == 0 ? (width, next, [.. parts]) : throw new InvalidDataException("A long text has too few parts.");
+        return (width, next, [.. parts]);
 
         static int Parts(int width) => (width + WidthPerPart - 1) / WidthPerPart;
     }
@@ -386,10 +404,12 @@ internal sealed class SavDictionary
         return bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull: mayBeCut && bytes.Length == field.Length);
     }
 
+    private static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
+
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell)
     {
-        internal int Cells => Math.Max(1, (Width + CellSize - 1) / CellSize);
+        internal int Cells => Cells(Width);
 
         internal Range Bytes(int length) => (FirstCell * CellSize)..((FirstCell * CellSize) + length);
     }

@@ -93,6 +93,20 @@ public class DamagedFileTests
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(7, 16, 8, 2, 1, 0, -1, int.MaxValue).EndOfDictionary().ToArray());
     }
 
+    // Without a check while it reads the variables, the reader allocates about 8 MB for them.
+    [Fact]
+    public void StopsAtTheColumnLimitWithoutKeepingEveryVariable()
+    {
+        var file = new SavBuilder { Rows = 0 };
+        for (int i = 0; i < 50_000; i++)
+        {
+            _ = file.Variable($"V{i}");
+        }
+
+        byte[] bytes = file.EndOfDictionary().ToArray();
+        AssertRefusedWithoutAllocating(bytes, bytes.Length, new() { Limits = new() { MaxColumns = 1 } });
+    }
+
     [Fact]
     public void TheTimeToReadAListOfNamesDoesNotDependOnTheSpacesAfterIt()
     {
@@ -124,6 +138,10 @@ public class DamagedFileTests
         ["a long text that is not there"] = file => file.Variable("N").Extension(14, "T=300").EndOfDictionary(),
         ["a long text made of a number"] = file => file.Variable("T", 255).Variable("N").Extension(14, "T=300").EndOfDictionary(),
         ["a long text with a short part"] = file => file.Variable("T", 200).Variable("T0", 48).Extension(14, "T=300").EndOfDictionary(),
+        ["a long text that takes the next variable"] = file => file.Variable("T", 255).Variable("NEXT", 80).Extension(14, "T=00260").EndOfDictionary(),
+        ["a long text with a last part that is too short"] = file => file.Variable("T", 255).Variable("T0", 1).Extension(14, "T=00260").EndOfDictionary(),
+        ["a long text with a last part that has a cell too many"] = file => file.Variable("T", 255).Variable("T0", 9).Extension(14, "T=00258").EndOfDictionary(),
+        ["two different numbers of rows"] = file => file.Variable("N").Int32(7, 16, 8, 2, 1, 0, 1, 0).EndOfDictionary(),
         ["a long text with too few parts"] = file => file.Variable("T", 255).Extension(14, "T=300").EndOfDictionary(),
         ["a long text with a width that is not long"] = file => file.Variable("T", 255).Extension(14, "T=252").EndOfDictionary(),
         ["a long text with a width that is not a number"] = file => file.Variable("T", 255).Extension(14, "T=-300").EndOfDictionary(),
@@ -206,6 +224,16 @@ public class DamagedFileTests
         var file = new SavBuilder().Variable("N").Int32(7, 16, 8, 2, 1, 0, 2, 0).EndOfDictionary().Double(1, 2);
         Assert.Equal(2, file.Read().Frame.RowCount);
         Assert.Throws<InvalidDataException>(() => file.Double(3).Read());
+        var unknown = new SavBuilder { Rows = 1 }.Variable("N").Int32(7, 16, 8, 2, 1, 0, -1, -1).EndOfDictionary().Double(1);
+        Assert.Equal(1, unknown.Read().Frame.RowCount);
+    }
+
+    // The last row has 48 bytes, and offset 80 holds the number of rows in the header.
+    [Fact]
+    public void RefusesAFileThatLostARowIfOnlyOneOfItsRowCountsIsRight()
+    {
+        var bytes = Sav.Fixture("survey-uncompressed.sav");
+        Assert.Throws<InvalidDataException>(() => Sav.Read(Changed(bytes[..^48], 80, 6)));
     }
 
     private static byte[] Changed(byte[] bytes, int offset, int value)
@@ -215,12 +243,13 @@ public class DamagedFileTests
         return copy;
     }
 
-    private static void AssertRefusedWithoutAllocating(byte[] bytes)
+    // The reader holds the file in an array of its own, so allow for one if the file is large.
+    private static void AssertRefusedWithoutAllocating(byte[] bytes, long fileSize = 0, SpssOptions? options = null)
     {
         long start = AllocationCounter.Start();
-        var error = Record.Exception(() => Sav.Read(bytes));
+        var error = Record.Exception(() => Sav.Read(bytes, options));
         long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
         Assert.IsType<InvalidDataException>(error);
-        Assert.InRange(allocated, 0, 1_000_000);
+        Assert.InRange(allocated, 0, fileSize + 1_000_000);
     }
 }

@@ -108,6 +108,22 @@ public class FormatTests
         }
     }
 
+    // Rounding to the ticks of .NET would move the first three times to the midnight after them. The days follow from the start
+    // of the calendar, 14 October 1582.
+    [Theory]
+    [InlineData(2 * 86_400.0, "1582-10-15")]
+    [InlineData(0.0, "1582-10-13")]
+    [InlineData(-86_400.0, "1582-10-12")]
+    [InlineData(LeapDay, "2024-02-28")]
+    public void KeepsATimeJustBeforeMidnightInItsOwnDay(double midnight, string expected)
+    {
+        var file = new SavBuilder { Rows = 1 }.Variable("D", format: SavBuilder.DateFormat).EndOfDictionary()
+            .Double(Math.BitDecrement(midnight));
+        Assert.Equal([expected], Sav.Values(file.Read(new() { DropTimeFromDates = true }), "D"));
+        var error = Assert.Throws<FrameImportException>(() => file.Read());
+        Assert.Equal(FrameImportReason.InvalidFormat, error.Issue.Reason);
+    }
+
     // DATE11, with a value in the byte that the format does not use. pyreadstat 1.3.9 gives this date for both.
     [Theory]
     [InlineData(SavBuilder.DateFormat | (1 << 24))]
@@ -165,6 +181,19 @@ public class FormatTests
         Assert.Equal("A300", data.Variable("answer").Format);
         Assert.Equal([text], Sav.Values(data, "answer"));
         Assert.Equal([7.0], Sav.Values(data, "next"));
+    }
+
+    // The last part needs 6 bytes. Some versions of SPSS write 8 there, which is a whole cell.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void ReadsALongTextWhoseLastPartFillsItsCell(int lastWidth)
+    {
+        string text = new string('x', 255) + "end";
+        var data = new SavBuilder { Rows = 1 }.Variable("T", 255).Variable("T0", lastWidth).Variable("N").Extension(14, "T=00258")
+            .EndOfDictionary().Text(text[..255], 256).Text("end", 8).Double(7).Read();
+        Assert.Equal([text], Sav.Values(data, "T"));
+        Assert.Equal([7.0], Sav.Values(data, "N"));
     }
 
     [Fact]

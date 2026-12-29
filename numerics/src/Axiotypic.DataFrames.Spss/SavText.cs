@@ -17,8 +17,8 @@ internal sealed class SavText
     }
 
     // Use the caller's encoding, then the name in the file, then its code. .NET does not know every name for an encoding that
-    // it has, such as windows-936. Older versions of SPSS wrote the code for ASCII whatever they used, so ASCII means that we
-    // do not know what the other letters are.
+    // it has. Older versions of SPSS wrote the code for ASCII whatever they used, so ASCII means that we do not know what the
+    // other letters are.
     internal static SavText Choose(Encoding? chosen, string? name, int code)
     {
         var encoding = chosen
@@ -100,8 +100,27 @@ internal sealed class SavText
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException)
         {
-            return null;
+            return CodePage(name) is > 0 and var code ? Find(code) : null;
         }
+    }
+
+    // SPSS writes some names that .NET does not know, such as cp932. "Character Encoding Record" in the PSPP manual lists the
+    // names that people have seen: https://pspp.benpfaff.org/manual/system-file.html
+    private static int CodePage(string name)
+    {
+        if (name.Equals("windows-31j", StringComparison.OrdinalIgnoreCase))
+        {
+            return 932;
+        }
+
+        if (name.Equals("utf8", StringComparison.OrdinalIgnoreCase))
+        {
+            return Encoding.UTF8.CodePage;
+        }
+
+        int start = name.StartsWith("cp", StringComparison.OrdinalIgnoreCase) ? 2
+            : name.StartsWith("windows-", StringComparison.OrdinalIgnoreCase) ? 8 : name.Length;
+        return int.TryParse(name.AsSpan(start), NumberStyles.None, CultureInfo.InvariantCulture, out int code) ? code : 0;
     }
 
     private static Encoding? Find(int code)

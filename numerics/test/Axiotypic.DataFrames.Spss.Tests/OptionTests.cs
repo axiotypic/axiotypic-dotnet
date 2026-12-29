@@ -70,11 +70,30 @@ public class OptionTests
         Assert.Equal(start + "é", file.Read(new() { Encoding = Encoding.Latin1 }).Variable("N").Label);
     }
 
-    // .NET has code page 936, but not under this name. The bytes are "你" in that code page.
+    // .NET knows these encodings, but not under these names. PSPP's manual lists the first six as names and codes that people
+    // have seen in files.
+    [Theory]
+    [InlineData("cp932", 932, "はい", 0x82, 0xCD, 0x82, 0xA2)]
+    [InlineData("windows-31j", 932, "はい", 0x82, 0xCD, 0x82, 0xA2)]
+    [InlineData("CP950", 2, "你", 0xA7, 0x41)]
+    [InlineData("cp28605", 2, "€", 0xA4)]
+    [InlineData("cp874", 9066, "ก", 0xA1)]
+    [InlineData("cp1253", 1253, "α", 0xE1)]
+    [InlineData("windows-936", 1252, "你", 0xC4, 0xE3)]
+    [InlineData("UTF8", 1252, "é", 0xC3, 0xA9)]
+    public void KnowsTheNamesThatSpssGivesToEncodings(string name, int code, string expected, params int[] bytes)
+    {
+        byte[] text = [.. bytes.Select(value => (byte)value)];
+        Assert.Equal(expected, First(text, file => file.CharacterCode(code).Extension(20, name)));
+        Assert.Equal(expected, First(text, file => file.Extension(20, name)));
+        Assert.Equal("A", First([65], file => file.CharacterCode(code).Extension(20, name), Encoding.Latin1));
+    }
+
+    // The bytes are "가" in code page 949.
     [Fact]
     public void UsesTheCodeIfTheNameOfTheEncodingIsNotKnown()
     {
-        Assert.Equal("你", First([0xC4, 0xE3], file => file.CharacterCode(936).Extension(20, "windows-936")));
+        Assert.Equal("가", First([0xB0, 0xA1], file => file.CharacterCode(949).Extension(20, "x-windows-949")));
         var error = Assert.Throws<InvalidDataException>(() =>
             First([65], file => file.CharacterCode(2).Extension(20, "no-such-encoding")));
         Assert.Contains("no-such-encoding", error.Message, StringComparison.Ordinal);
@@ -88,6 +107,8 @@ public class OptionTests
         Assert.Contains("no-such-encoding", unknown.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidDataException>(() => First([65], file => file.CharacterCode(1)));
         Assert.Throws<InvalidDataException>(() => First([65], file => file.Extension(20, "utf-16")));
+        Assert.Throws<InvalidDataException>(() => First([65], file => file.Extension(20, "cp0")));
+        Assert.Throws<InvalidDataException>(() => First([65], file => file.Extension(20, "cp037")));
         Assert.Throws<ArgumentException>(() => First([65], file => file, Encoding.Unicode));
         Assert.Equal("A", First([65], file => file.Extension(20, "no-such-encoding"), Encoding.UTF8));
     }
@@ -121,6 +142,52 @@ public class OptionTests
     public void CountsALongTextAsOneColumn() =>
         Assert.Equal(6, Sav.Read(Sav.Fixture("texts.sav"), new() { Limits = new() { MaxColumns = 6 } }).Frame.ColumnCount);
 
+    // 32,767 bytes are the longest text of SPSS, and take 131 parts.
+    [Fact]
+    public void ReadsTheLongestTextAsOneColumn()
+    {
+        var file = new SavBuilder { Rows = 0 };
+        for (int part = 0; part < 130; part++)
+        {
+            _ = file.Variable($"T{part}", 255);
+        }
+
+        _ = file.Variable("T130", 32_767 - (130 * 252)).Extension(14, "T0=32767").EndOfDictionary();
+        Assert.Equal("A32767", Assert.Single(file.Read(new() { Limits = new() { MaxColumns = 1 } }).Variables).Format);
+    }
+
+    // The stream cannot say how long it is, so only the limit can stop the reader.
+    [Theory]
+    [InlineData(100)]
+    [InlineData(5_000)]
+    [InlineData(1_048_832)]
+    public async Task ReadsAtMostOneByteMoreThanTheLimit(int maxBytes)
+    {
+        var options = new SpssOptions { MaxBytes = maxBytes };
+        using var first = new Upload(null);
+        Assert.Throws<InvalidDataException>(() => SpssFrames.Read(first, options));
+        Assert.Equal(maxBytes + 1, first.Taken);
+        using var second = new Upload(null);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SpssFrames.ReadAsync(second, options, CancellationToken.None));
+        Assert.Equal(maxBytes + 1, second.Taken);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100_000)]
+    public async Task ReadsAStreamOfExactlyTheLimit(int rows)
+    {
+        byte[] bytes = new SavBuilder { Rows = rows }.Variable("N").EndOfDictionary().Double(new double[rows]).ToArray();
+        using var exact = new Upload(bytes);
+        var data = await SpssFrames.ReadAsync(exact, new() { MaxBytes = bytes.Length }, CancellationToken.None);
+        Assert.Equal(rows, data.Frame.RowCount);
+        using var unlimited = new Upload(bytes);
+        Assert.Equal(rows, SpssFrames.Read(unlimited, new() { MaxBytes = long.MaxValue }).Frame.RowCount);
+        using var tooLong = new Upload(bytes);
+        Assert.Throws<InvalidDataException>(() => SpssFrames.Read(tooLong, new() { MaxBytes = bytes.Length - 1 }));
+    }
+
     [Fact]
     public async Task ChecksTheArgumentsAndTheToken()
     {
@@ -134,6 +201,38 @@ public class OptionTests
         Assert.Throws<ArgumentNullException>(() => SpssFrames.Read(stream, new() { Limits = null! }));
         Assert.Throws<ArgumentOutOfRangeException>(() => SpssFrames.Read(stream, new() { MaxBytes = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => SpssFrames.Read(stream, new() { Limits = new() { MaxColumns = 0 } }));
+    }
+
+    // Cannot seek. Gives zeros without end if there are no bytes.
+    private sealed class Upload(byte[]? bytes) : Stream
+    {
+        internal int Taken { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int length = bytes is null ? count : Math.Min(count, bytes.Length - Taken);
+            bytes?.AsSpan(Taken, length).CopyTo(buffer.AsSpan(offset));
+            Taken += length;
+            return length;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // Reads a file with one text of up to 8 bytes. The caller adds what the file says about its encoding.
