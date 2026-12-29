@@ -8,6 +8,9 @@ namespace Axiotypic.CommandLine.Tests;
 
 public sealed class ProgressLinesTests
 {
+    // This must not erase from the top left corner down, because tmux would then copy the screen to its history.
+    internal const string Erase = "\r\u001B[1C\u001B[J\r\u001B[2K";
+
     private static readonly TimeSpan s_elapsed = TimeSpan.FromSeconds(72);
 
     [Fact]
@@ -68,8 +71,36 @@ public sealed class ProgressLinesTests
         lines.Show([new("A", 1), new("B", 2), new("C", 3)], s_elapsed);
         lines.WriteLine("Done\nfirst", s_elapsed);
         lines.Clear();
-        const string Frame = "A  1  1:12\r\nB  2  1:12\r\u001B[2K\u001B[1A\u001B[2K";
+        const string Frame = "A  1  1:12\r\nB  2  1:12\r\u001B[1A" + Erase;
         Assert.Equal(Frame + @"Done\nfirst" + Environment.NewLine + Frame, error.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_window_that_becomes_narrower_keeps_no_old_row(bool wraps)
+    {
+        using var error = new StringWriter();
+        var console = new ProgressTerminalTests.TestConsole(error);
+        var lines = new ProgressLines(error, ProgressTerminal.For(error, console, "xterm"));
+        var screen = new Screen(wraps);
+        ProgressStep[] steps = [new("Chain 1", 2000, 4000), new("Chain 2", 2000, 4000)];
+        error.WriteLine("Before");
+        lines.Show(steps, s_elapsed);
+        screen.Write(error);
+
+        console.WindowWidth = 40;
+        screen.Narrow(40);
+        lines.Show(steps, s_elapsed);
+        screen.Write(error);
+        Assert.Equal(["Before", "Chain 1  2,000 of 4,000  1:12", "Chain 2  2,000 of 4,000  1:12"], screen.Lines);
+
+        console.WindowWidth = 20;
+        screen.Narrow(20);
+        lines.Clear();
+        error.WriteLine("Result");
+        screen.Write(error);
+        Assert.Equal(["Before", "Result"], screen.Lines);
     }
 
     [Fact]
@@ -80,5 +111,87 @@ public sealed class ProgressLinesTests
         lines.Show([new("東", 1), new("B", 2)], s_elapsed);
         lines.Clear();
         Assert.Equal("東  1  1:12\r" + new string(' ', 11) + "\r", error.ToString());
+    }
+
+    /// <summary>
+    /// The text of a terminal. When its window becomes narrower, a line that no longer fits either wraps or loses its end.
+    /// The cursor stays with its text.
+    /// </summary>
+    private sealed class Screen(bool wraps)
+    {
+        private readonly List<string> _lines = [""];
+        private int _row;
+        private int _column;
+
+        public IEnumerable<string> Lines => _lines.Select(line => line.TrimEnd()).Where(line => line.Length > 0);
+
+        public void Narrow(int width)
+        {
+            var above = _lines.Take(_row).Sum(line => Pieces(line).Length);
+            var lines = _lines.SelectMany(Pieces).ToList();
+            _row = above + (wraps ? _column / width : 0);
+            _column = wraps ? _column % width : Math.Min(_column, width - 1);
+            _lines.Clear();
+            _lines.AddRange(lines);
+
+            string[] Pieces(string line) =>
+                line.Length <= width ? [line] : wraps ? [.. line.Chunk(width).Select(piece => new string(piece))] : [line[..width]];
+        }
+
+        public void Write(StringWriter output)
+        {
+            var text = output.ToString();
+            _ = output.GetStringBuilder().Clear();
+            for (var i = 0; i < text.Length; i++)
+            {
+                switch (text[i])
+                {
+                    case '\r':
+                        _column = 0;
+                        break;
+                    case '\n':
+                        _column = 0;
+                        _row++;
+                        if (_row == _lines.Count)
+                        {
+                            _lines.Add("");
+                        }
+
+                        break;
+                    case '\u001B':
+                        var end = text.AsSpan(i).IndexOfAny("ACJK") + i;
+                        Control(text[end], int.TryParse(text.AsSpan(i + 2, end - i - 2), out var number) ? number : 0);
+                        i = end;
+                        break;
+                    default:
+                        var line = _lines[_row].PadRight(_column + 1);
+                        _lines[_row] = $"{line[.._column]}{text[i]}{line[(_column + 1)..]}";
+                        _column++;
+                        break;
+                }
+            }
+        }
+
+        private void Control(char command, int number)
+        {
+            switch (command, number)
+            {
+                case ('A', > 0):
+                    _row = Math.Max(0, _row - number);
+                    break;
+                case ('C', > 0):
+                    _column += number;
+                    break;
+                case ('J', 0):
+                    _lines[_row] = _lines[_row][..Math.Min(_column, _lines[_row].Length)];
+                    _lines.RemoveRange(_row + 1, _lines.Count - _row - 1);
+                    break;
+                case ('K', 2):
+                    _lines[_row] = "";
+                    break;
+                default:
+                    throw new NotSupportedException($"{command} {number}");
+            }
+        }
     }
 }

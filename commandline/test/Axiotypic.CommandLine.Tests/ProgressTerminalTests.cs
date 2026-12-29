@@ -81,7 +81,7 @@ public sealed class ProgressTerminalTests
         Assert.Equal((79, 1), terminal.Size);
     }
 
-    private sealed class TestConsole(TextWriter error) : IConsole, IProgressConsole
+    internal sealed class TestConsole(TextWriter error) : IConsole, IProgressConsole
     {
         public TextWriter Out => TextWriter.Null;
 

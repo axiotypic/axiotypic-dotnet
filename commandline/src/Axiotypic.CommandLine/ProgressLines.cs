@@ -7,9 +7,17 @@ using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine;
 
-/// <summary>Draws from the top line down, leaving the cursor on the last line until the next drawing.</summary>
+/// <summary>
+/// Draws from the top line down. With escapes the cursor then goes back to the start of the first line, and clearing
+/// erases from there down. If the window becomes narrower, some terminals wrap the lines and others cut them off, so the
+/// number of lines to clear is not known. The cursor stays with the text in both.
+/// </summary>
 internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal)
 {
+    // Erase from the second column down, then the first line. tmux copies the screen to its history when a program erases
+    // from the top left corner down, so each drawing there would leave a copy.
+    private const string Erase = "\r\u001B[1C\u001B[J\r\u001B[2K";
+
     private ProgressStep[] _steps = [];
     private int _rows;
     private int _columns;
@@ -68,9 +76,20 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         }
 
         _rows = rows;
-        var text = lines.ToString();
-        _columns = terminal.UsesEscapes ? 0 : DisplayText.Width(text);
-        error.Write(text);
+        if (terminal.UsesEscapes)
+        {
+            _ = lines.Append('\r');
+            if (rows > 1)
+            {
+                _ = lines.Append(CultureInfo.InvariantCulture, $"\u001B[{rows - 1}A");
+            }
+        }
+        else
+        {
+            _columns = DisplayText.Width(lines.ToString());
+        }
+
+        error.Write(lines.ToString());
     }
 
     public void Clear()
@@ -81,24 +100,10 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
             return;
         }
 
-        var rows = _rows;
         _rows = 0;
         try
         {
-            var (width, height) = terminal.Size;
-            if (!terminal.UsesEscapes)
-            {
-                error.Write($"\r{new string(' ', Math.Min(width, _columns))}\r");
-                return;
-            }
-
-            var clear = new StringBuilder("\r\u001B[2K");
-            for (var row = 1; row < Math.Min(rows, height); row++)
-            {
-                _ = clear.Append("\u001B[1A\u001B[2K");
-            }
-
-            error.Write(clear.ToString());
+            error.Write(terminal.UsesEscapes ? Erase : $"\r{new string(' ', Math.Min(terminal.Size.Width, _columns))}\r");
         }
 #pragma warning disable CA1031 // A failed display must not hide the result, even if the writer itself failed.
         catch (Exception)
