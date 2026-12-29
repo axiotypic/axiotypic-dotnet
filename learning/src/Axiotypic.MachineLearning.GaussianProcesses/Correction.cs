@@ -7,7 +7,7 @@ using Axiotypic.Numerics.LinearAlgebra;
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 // One step of iterative refinement for A w = b. Given the remainder r = b - A w, it solves A δ = r with the rounded
-// factor of A. Adding δ to w leaves a much smaller remainder.
+// factor of the training covariance A. Adding δ to w changes the remainder to r − Aδ, ideally zero.
 internal sealed class Correction
 {
     // Subnormal pivots can supply as few as five useful bits per step, instead of about 50. Allow enough steps to cross
@@ -25,7 +25,8 @@ internal sealed class Correction
     private Correction(ScaledLinearSolution? solution, int shift, int normPower) =>
         (_solution, _shift, NormPower) = (solution, shift, normPower);
 
-    // The squared norm rᵀA⁻¹r is below 2^NormPower.
+    // Estimate the scale of rᵀA⁻¹r from the computed rᵀδ. For a positive estimate, 2^NormPower
+    // is the next larger power of two.
     internal int NormPower { get; }
 
     // The remainder is zero, so the solution of A w = b is exact.

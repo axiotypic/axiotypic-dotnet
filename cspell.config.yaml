@@ -58,6 +58,7 @@ overrides:
 words:
   - Abril
   - addoption
+  - Adrain
   - Aitkin
   - Akima
   - alef
@@ -176,6 +177,7 @@ words:
   - DOPRI
   - dormand
   - doublings
+  - dowd
   - dpocon
   - dpotrf
   - drit
@@ -236,6 +238,7 @@ words:
   - frombuffer
   - Fstat
   - ftol
+  - fukaya
   - funcs
   - functionals
   - fval
@@ -273,6 +276,7 @@ words:
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
+  - Harter
   - Harville
   - Hauck
   - hazen
@@ -377,6 +381,7 @@ words:
   - logaddexp
   - logdet
   - loggamma
+  - logloss
   - lognorm
   - lognormal
   - logpdf
@@ -384,6 +389,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - Lundberg
   - mackinnon
   - majumdar
   - Mandel
@@ -536,6 +542,7 @@ words:
   - precomputes
   - predeclare
   - PreliZ
+  - Pregibon
   - prespecified
   - prespecify
   - printfn
@@ -563,6 +570,7 @@ words:
   - rasterizes
   - rasterizing
   - rcond
+  - rcoreteam
   - recentered
   - recentering
   - recodings
@@ -615,6 +623,7 @@ words:
   - Skaug
   - Starmer
   - stepanov
+  - Stigler
   - subnamespace
   - Säilynoja
   - samp

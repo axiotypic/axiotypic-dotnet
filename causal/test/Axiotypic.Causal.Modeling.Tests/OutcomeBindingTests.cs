@@ -193,7 +193,8 @@ public sealed class OutcomeBindingTests
         Assert.Same(Assert.Single(check.Diagnostics).Adjustment, actual.Adjustment);
         NoPlan(binding);
         var invalid = VariableMap.Create().Map(t, "y");
-        Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, invalid));
+        Assert.Throws<ArgumentException>("map", () => question.BindOutcome(Recipe, frame, invalid));
+        Assert.Throws<ArgumentException>("map", () => question.CheckOutcome(Recipe.Bind(frame), invalid));
     }
 
     [Fact]

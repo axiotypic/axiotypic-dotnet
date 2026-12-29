@@ -10,6 +10,14 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Split-chain diagnostics for one scalar quantity, indexed by [chain, draw].</summary>
 /// <remarks>
+/// Keep draws in sampling order. Splitting each chain into early and late halves helps detect a drift in
+/// the values. R-hat compares the variation across all halves with the variation within each half. Values
+/// well above one suggest disagreement. Values near one cannot rule out a region missed by every chain.
+/// <para>
+/// Effective sample size (ESS) estimates how many independent draws would give similar precision. For
+/// example, with standard deviation 2 and an ESS of 400 for the mean, the estimated standard error of the
+/// mean is 2 / √400 = 0.1. Consecutive draws that move together tend to reduce ESS.
+/// </para>
 /// See Gelman et al. (2013), Bayesian Data Analysis, section 11.4, and Geyer (1992),
 /// Practical Markov Chain Monte Carlo. SplitRHat and EffectiveSampleSize use the original scale.
 /// https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html
@@ -20,6 +28,11 @@ public static partial class ChainDiagnostics
     private const int DirectLags = 64;
 
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
+    /// <remarks>
+    /// Returns the square root of the ratio of the estimated overall variance to the within-half variance.
+    /// For sensitivity to differences in spread as well as location, see
+    /// <see cref="RankNormalizedRHat(ReadOnlyTensorSpan{double})"/>.
+    /// </remarks>
     public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
 
     /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
@@ -245,7 +258,8 @@ public static partial class ChainDiagnostics
         return padded;
     }
 
-    /// <summary>Estimates ESS for a self-normalized weighted mean using one weight per draw.</summary>
+    /// <summary>Estimates effective sample size for a weighted mean using one weight per draw.</summary>
+    /// <remarks>Use nonnegative weights. A common scaling factor cancels. Keep each weight with its draw.</remarks>
     public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
         => EffectiveSampleSize(Pack(chains), Pack(weights));
 

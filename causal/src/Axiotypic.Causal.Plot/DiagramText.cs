@@ -127,7 +127,7 @@ internal static class DiagramText
         }
     }
 
-    // A summary or error can go to a terminal. An ID may contain controls even when its label is a single line.
+    // Summaries can go to a terminal or an SVG description. XML also forbids U+FFFE and U+FFFF.
     internal static string Escape(string value)
     {
         StringBuilder? escaped = null;
@@ -144,7 +144,7 @@ internal static class DiagramText
                 }
             }
             else if (!char.IsControl(c) && c is not ('\\' or '\u2028' or '\u2029' or '\u061C' or '\u200E' or '\u200F'
-                or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')))
+                or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\uFFFE' or '\uFFFF'))
             {
                 continue;
             }

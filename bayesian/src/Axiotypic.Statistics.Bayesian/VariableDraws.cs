@@ -7,7 +7,12 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
+/// <summary>All draws of one named variable, with one or more elements at each draw.</summary>
+/// <remarks>
+/// Element indices start at zero. For example, for a vector of regression coefficients,
+/// <c>Summary(element: 1)</c> summarizes the second coefficient over every chain and draw.
+/// <see cref="ChainValues(int)"/> borrows storage. <see cref="Draws"/> and <see cref="ByChain"/> return copies.
+/// </remarks>
 public sealed partial class VariableDraws
 {
     private readonly double[][] _values;
@@ -291,7 +296,7 @@ public sealed partial class VariableDraws
         }
     }
 
-    /// <summary>Exports independent arrays for one element, one per chain.</summary>
+    /// <summary>Copies one element into a separate array for each chain, preserving draw order.</summary>
     public IReadOnlyList<double[]> ByChain(int element = 0)
     {
         CheckElement(element);
@@ -305,7 +310,11 @@ public sealed partial class VariableDraws
         return result;
     }
 
-    /// <summary>Exports one element in chain-major order.</summary>
+    /// <summary>Copies one element into an array in chain order, with all draws of each chain together.</summary>
+    /// <remarks>
+    /// The array contains values only. After reweighting, averaging it directly ignores the weights.
+    /// Use <see cref="Summary(int, double)"/> for the weighted mean.
+    /// </remarks>
     public double[] Draws(int element = 0)
     {
         CheckElement(element);
@@ -314,7 +323,14 @@ public sealed partial class VariableDraws
         return result;
     }
 
-    /// <summary>Uses the weighted empirical CDF after reweighting and linear interpolation for ordinary samples.</summary>
+    /// <summary>Estimates a percentile of one element. For example, probability 0.5 gives the median.</summary>
+    /// <remarks>
+    /// Ordinary draws use linear interpolation between sorted values. After reweighting, the result is the first
+    /// value whose cumulative share of the weight reaches the requested probability, ignoring zero weights.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The probability is outside [0, 1] or NaN, or the element index is out of range.
+    /// </exception>
     public double Quantile(double probability, int element = 0)
     {
         if (probability is not (>= 0 and <= 1))
@@ -328,6 +344,13 @@ public sealed partial class VariableDraws
     }
 
     /// <summary>Estimates the probability of an event for a single element.</summary>
+    /// <remarks>
+    /// For example, <c>fit["p"].Probability(p =&gt; p &gt; 0.5)</c> gives the fraction of draws with p above
+    /// one half. With weights, it sums the normalized weights of matching draws and skips zero-weight draws.
+    /// Exceptions from the predicate propagate to the caller.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The element index is out of range.</exception>
     public double Probability(Func<double, bool> predicate, int element = 0)
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -463,6 +486,8 @@ public sealed partial class VariableDraws
     /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
     /// The default 90% interval uses the 5th and 95th percentiles from <see cref="Quantile"/>.
+    /// For a continuous posterior, this estimates the middle 90% of the distribution given the model and data.
+    /// The two endpoints can be different distances from the mean.
     /// For the shortest contiguous interval, use <see cref="ShortestInterval"/>.
     /// The name shows the design column, the group key or the element name if there is one. For a prediction of counts in
     /// several categories it shows the row and the category. Otherwise it shows the position.

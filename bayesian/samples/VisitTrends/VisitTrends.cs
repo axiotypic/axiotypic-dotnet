@@ -3,10 +3,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 // The first six rows are initial visits. Each participant returns two days later.
 int[] participant = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
 int[] folds = [10, 10, 20, 20, 30, 30, 10, 10, 20, 20, 30, 30];
@@ -23,12 +24,13 @@ foreach (var attempt in report.Attempts)
     {
         throw new InvalidOperationException($"Fold {attempt.Fold} ended with {attempt.Status}.", attempt.Failure);
     }
-
-    foreach (var unit in attempt.Units)
-    {
-        Console.WriteLine($"Fold {attempt.Fold} | participant {unit.Unit} | {unit.Elpd:F6}");
-    }
 }
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(report.Pointwise,
+    new("Participant", unit => unit.Unit),
+    new("Fold", unit => unit.Fold),
+    new("Joint log score", unit => unit.Elpd) { Format = "F6" });
 
 ValidationModel Rebuild(ValidationSplit split)
 {
@@ -51,11 +53,10 @@ ValidationModel Rebuild(ValidationSplit split)
 
 static Normal Visits(Model model, int[] ids, double[] days, double center)
 {
-    var keys = ids.Distinct().ToArray();
-    var indices = Array.ConvertAll(ids, id => Array.IndexOf(keys, id));
+    var people = GroupIndex.Create(Series.Create(ids, name: "participant"), levels: [.. ids.Distinct()]);
     var level = model.Parameter("level", new Normal(0, 1));
     var slope = model.Parameter("slope", new Normal(0, 1));
-    var z = model.Parameter("z", new Normal(0, 1), new Dimension("participant", keys.Length));
+    var z = model.ParameterBy("z", new Normal(0, 1), people);
     var trend = level + slope * (Expr.Constant(days) - center);
-    return new Normal(trend + 0.6 * Functions.Gather(z, indices), 1);
+    return new Normal(trend + 0.6 * z[people], 1);
 }

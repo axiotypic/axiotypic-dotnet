@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Checked predictions for disjoint folds, with one contribution per scoring unit.</summary>
-public sealed class CrossValidationReport
+public sealed class CrossValidationReport : IContentSource
 {
     internal CrossValidationReport(ValidationFold[] attempts, ValidationUnit[] units)
     {
@@ -27,4 +29,39 @@ public sealed class CrossValidationReport
     public bool IsComplete => Elpd.HasValue;
     /// <summary>Gets the total log predictive density, or null if any fold is incomplete.</summary>
     public double? Elpd { get; }
+
+    /// <summary>Describes each fold and the sum of its held-out log scores.</summary>
+    /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
+    /// <returns>The folds and any warnings, followed by the total only if every fold succeeded.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status, "Cross-validation by fold",
+            new("Fold", attempt => attempt.Fold),
+            new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
+            new("Units", attempt => attempt.Units.Count),
+            new("ELPD", FoldScore) { Alignment = CellAlignment.End })
+            .WithTotal(Elpd, options);
+
+        RichText FoldScore(ValidationFold fold)
+        {
+            if (fold.Status != RefitStatus.Succeeded)
+            {
+                return RichText.Empty;
+            }
+
+            // The total can fit even if the sum for a single fold overflows.
+            var sum = new CompensatedSum();
+            foreach (var unit in fold.Units)
+            {
+                sum.Add(unit.Elpd!.Value);
+            }
+
+            return double.IsFinite(sum.Value) ? options.Text($"{sum.Value:G8}") : "Out of range";
+        }
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 }

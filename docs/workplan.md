@@ -108,5 +108,5 @@ Keep changes to them small and merge them quickly.
 | Reference data and calibration | [Validation](numerical-validation.md) |
 | Text, Markdown and HTML from code | [Implementation plan](content-implementation-plan.md) and [design](content-plan.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
-| Saved files | [Rules for saved files](saved-files.md) |
+| Saved files | [Rules for saved files](saved-files.md) and [saved predictors for regression models](saved-predictors.md) |
 | Releases | [Versioning and releases](versioning.md) |

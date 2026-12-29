@@ -157,50 +157,62 @@ public static partial class FrameColumnExtensions
             var transform = bind(rules);
             T TranslateKey(T key) => CategorySet.IsMissing(key) ? key : transform(key);
 
-            var input = FrameSeries<T>.Values(source, "frame");
-            var values = new T[input.Length];
-            for (int i = 0; i < values.Length; i++)
-            {
-                values[i] = TranslateKey(input[i]);
-            }
-
-            ReadOnlyCategorySet<T>? levels = null;
-            if (categories is not null && (!categories.IsEmpty || categories.IsOrdered || rules.PreserveWhenEmpty))
-            {
-                ISet<T> storage = categories.IsOrdered
-                    ? new OrderedCategories<T>(categories.Count, rules.Equality)
-                    : rules.Sort is not null ? new SortedSet<T>(rules.Sort) : new HashSet<T>(rules.Equality);
-                foreach (var category in categories)
-                {
-                    storage.Add(TranslateKey(category));
-                }
-
-                levels = new((IReadOnlySet<T>)storage, rules);
-            }
-
-            ReadOnlyValueLabelCollection<T>? labels = null;
-            if (source.HasValueLabels)
-            {
-                var mapped = new List<ValueLabel<T>>();
-                var seen = FrameKeys.Positions(rules);
-                foreach (var pair in source.ValueLabels)
-                {
-                    var key = TranslateKey(pair.Value);
-                    // A missing value keeps its own label even if the category comparer equates it with zero.
-                    if (!CategorySet.IsMissing(key) && !seen.TryAdd(key, mapped.Count))
-                    {
-                        throw new InvalidOperationException(
-                            $"The transformation of '{MessageText.Describe(column.Name)}' would merge labeled values.");
-                    }
-
-                    mapped.Add(new(key, pair.Label));
-                }
-
-                labels = new(mapped);
-            }
-
-            return new ReadOnlySeries<T>(values, column.Name, levels, labels);
+            return TranslateValues(source, categories, rules, TranslateKey, merge: true);
         })
         { TrimmedText = trimmedText };
+    }
+
+    private static ReadOnlySeries<TResult> TranslateValues<T, TResult>(IReadOnlySeries<T> source,
+        IReadOnlyCategorySet<T>? categories, CategoryComparers<TResult> rules, Func<T, TResult> convert, bool merge)
+        where T : IEquatable<T>
+        where TResult : IEquatable<TResult>
+    {
+        var input = FrameSeries<T>.Values(source, "frame");
+        var values = new TResult[input.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = convert(input[i]);
+        }
+
+        ReadOnlyCategorySet<TResult>? levels = null;
+        if (categories is not null && (!categories.IsEmpty || categories.IsOrdered || rules.PreserveWhenEmpty))
+        {
+            ISet<TResult> storage = categories.IsOrdered
+                ? new OrderedCategories<TResult>(categories.Count, rules.Equality)
+                : rules.Sort is not null ? new SortedSet<TResult>(rules.Sort) : new HashSet<TResult>(rules.Equality);
+            foreach (var category in categories)
+            {
+                if (!storage.Add(convert(category)) && !merge)
+                {
+                    throw new InvalidOperationException(
+                        $"The conversion of '{MessageText.Describe(source.Name)}' would merge categories.");
+                }
+            }
+
+            levels = new((IReadOnlySet<TResult>)storage, rules);
+        }
+
+        ReadOnlyValueLabelCollection<TResult>? labels = null;
+        if (source.HasValueLabels)
+        {
+            var mapped = new List<ValueLabel<TResult>>();
+            var seen = merge ? FrameKeys.Positions(rules) : null;
+            foreach (var pair in source.ValueLabels)
+            {
+                var key = convert(pair.Value);
+                // A missing value keeps its own label even if the category comparer equates it with zero.
+                if (seen is not null && !CategorySet.IsMissing(key) && !seen.TryAdd(key, mapped.Count))
+                {
+                    throw new InvalidOperationException(
+                        $"The transformation of '{MessageText.Describe(source.Name)}' would merge labeled values.");
+                }
+
+                mapped.Add(new(key, pair.Label));
+            }
+
+            labels = new(mapped);
+        }
+
+        return new ReadOnlySeries<TResult>(values, source.Name, levels, labels, skipCategoryValidation: levels is null or { IsEmpty: true });
     }
 }

@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 
 namespace Axiotypic.Content;
 
-/// <summary>Writes text to a terminal, with bold and underlined text, and lines that fit its width.</summary>
+/// <summary>Writes text to a terminal, with bold and underlined text and lines wrapped to its width.</summary>
 /// <remarks>
 /// <para>
 /// <b>When it applies.</b> The output must be <see cref="Console.Out"/> and must show on a terminal. For any other output, such
@@ -13,9 +13,10 @@ namespace Axiotypic.Content;
 /// <see cref="Terminal"/> to choose.
 /// </para>
 /// <para>
-/// <b>Width.</b> Long lines wrap, and so do the widest columns of a table. No column gets narrower than 10 characters, and a
-/// number never breaks across lines, so a table with many columns can still be wider than the terminal. If the table has
-/// <see cref="TableBlock.CanDropColumns"/>, the writer then leaves out columns from the middle and says how many.
+/// <b>Width.</b> Long lines wrap, and so do the widest columns of a table. The writer stops narrowing a column at 10 terminal
+/// cells. It keeps right-aligned numbers up to 32 cells wide on one line if they have no spaces or letters other than <c>E</c>.
+/// A table can still be wider than the terminal. If the table has <see cref="TableBlock.CanDropColumns"/>, the writer then
+/// leaves out columns from the middle and says how many.
 /// </para>
 /// <para>
 /// <b>Values.</b> A character that could act on the terminal shows as an escape such as <c>\u001B</c>, and one that the encoding
@@ -25,7 +26,7 @@ namespace Axiotypic.Content;
 /// <b>Figures.</b> A terminal cannot show an image, so the writer saves a web page with the image, its title, its description and
 /// its <see cref="ImageBlock.Data"/>. The text has the title, the description and the full path of the page, which is a link if the
 /// terminal supports links. The path stays on one line, so that it can be copied. The writer never opens the page and never
-/// deletes it, and the page can hold private data. If the output is redirected, the writer saves nothing. Set <see cref="Files"/>
+/// deletes it, and the page can hold private data. By default the writer saves nothing if output is redirected. Set <see cref="Files"/>
 /// and <see cref="FileDirectory"/> to choose.
 /// </para>
 /// <para>

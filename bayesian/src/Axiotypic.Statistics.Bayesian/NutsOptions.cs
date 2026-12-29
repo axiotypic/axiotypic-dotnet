@@ -5,18 +5,26 @@ using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Settings for independent NUTS chains. Counts are per chain.</summary>
+/// <summary>Settings for the No-U-Turn Sampler (NUTS). Counts are per chain.</summary>
+/// <param name="Seed">Starting seed for the independent random streams.</param>
+/// <remarks>
+/// A chain is a sequence of draws in which each step starts from the previous state. Warm-up tunes the sampler.
+/// With the defaults, each of four chains discards 500 steps and keeps 1,000 draws. The resulting 4,000 draws
+/// can carry less information than 4,000 independent draws because neighbors in a chain can be similar.
+/// Check the fit with <see cref="ParameterDraws.CheckSampling"/> before interpreting summaries.
+/// </remarks>
 public sealed record NutsOptions(ulong Seed)
 {
     internal const double DefaultTargetAcceptance = 0.9;
 
     /// <summary>Gets the number of independent streams, indexed from zero.</summary>
     public int Chains { get; init; } = 4;
-    /// <summary>Gets the number of discarded transitions.</summary>
+    /// <summary>Gets the number of steps used for tuning and then discarded. Use at least one.</summary>
     public int Warmup { get; init; } = 500;
-    /// <summary>Gets the number of retained transitions.</summary>
+    /// <summary>Gets the number of draws to keep after warm-up in each chain. Use at least one.</summary>
     public int Draws { get; init; } = 1000;
-    /// <summary>Whether warm-up learns a scale for each coordinate, the diagonal of the inverse mass. It needs at least 20 transitions.</summary>
+    /// <summary>Gets whether warm-up learns a scale for each coordinate (the diagonal of the inverse mass).</summary>
+    /// <remarks>With fewer than 20 warm-up steps the sampler keeps the initial scales.</remarks>
     public bool AdaptMass { get; init; } = true;
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>
@@ -26,7 +34,8 @@ public sealed record NutsOptions(ulong Seed)
     public double TargetAcceptance { get; init; } = DefaultTargetAcceptance;
     /// <summary>Gets the first step size. Null requests a one-step search.</summary>
     public double? InitialStepSize { get; init; }
-    /// <summary>Gets the maximum tree depth.</summary>
+    /// <summary>Gets the limit on how many times the sampler can double a path in one transition, from 1 to 30.</summary>
+    /// <remarks>Depth d allows up to 2^d − 1 leapfrog steps. The default of 10 allows up to 1,023.</remarks>
     public int MaxDepth { get; init; } = 10;
     /// <summary>Gets the energy increase above which a trajectory counts as divergent.</summary>
     /// <remarks>This limit detects numerical failure. A value near one biases the draws, so keep the default.</remarks>

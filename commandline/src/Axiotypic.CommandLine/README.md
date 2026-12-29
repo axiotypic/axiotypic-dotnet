@@ -11,6 +11,8 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **[Progress](#show-progress).** A command can show counts on standard error while it runs.
+- **[Confirmation](#ask-before-an-action).** A command can ask before changing files or a database.
 - **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
@@ -381,6 +383,9 @@ This example draws the column headings and rows with [Spectre.Console](https://s
 your tool and import `Spectre.Console`. Use `Text` to keep brackets in a value from changing the style. If you use a
 title, notes or a message for an empty table, draw those too.
 
+Spectre.Console takes its width from the terminal. Set a width for redirected output, as here. Without a terminal, the
+width can be -1, and Spectre.Console then draws `…` in place of the table.
+
 ```csharp
 static void DrawTable(TableBlock table, TextWriter output)
 {
@@ -390,6 +395,11 @@ static void DrawTable(TableBlock table, TextWriter output)
         Ansi = AnsiSupport.No,
         ColorSystem = ColorSystemSupport.NoColors,
     });
+    if (Console.IsOutputRedirected)
+    {
+        console.Profile.Width = 80;
+    }
+
     var view = new Table();
     foreach (var column in table.Columns)
     {
@@ -429,15 +439,136 @@ character. In a value, such a character is shown as an escape too, such as `\u21
 Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
 A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
 
+## Show progress
+
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a function that reads the latest counts.
+The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
+uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package. A tool can supply any counts
+that are safe to read on another thread.
+
+In C#, pass the same `progress` to the calculation and to the function that the display calls.
+
+```csharp
+var progress = new ResamplingProgress();
+await using var display = ProgressDisplay.Start(parsed, () =>
+{
+    var counts = progress.Read();
+    return [new ProgressStep("Replicates", counts.CompletedReplicates, counts.TotalReplicates)];
+});
+var result = Bootstrap.ConfidenceInterval(sample, Stats.Mean, progress, count, seed: 811,
+    maxDegreeOfParallelism: -1, cancellationToken: cancellationToken);
+await writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, cancellationToken);
+```
+
+In F#, use `use` in the action's `task` expression. The display takes 64-bit counts.
+
+```fsharp
+let progress = ResamplingProgress()
+
+let read () : System.Collections.Generic.IReadOnlyList<ProgressStep> =
+    let counts = progress.Read()
+    let total = counts.TotalReplicates |> Option.ofNullable |> Option.map int64 |> Option.toNullable
+    [| ProgressStep("Replicates", int64 counts.CompletedReplicates, total) |]
+
+use display = ProgressDisplay.Start(parsed, read)
+
+let result =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> Stats.Mean<float> x),
+        progress,
+        count,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1,
+        cancellationToken = token
+    )
+
+do! writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, token)
+```
+
+The display waits a quarter of a second before reading. At a terminal it draws at most ten times a second.
+Each row shows the count and elapsed minutes and seconds. With a positive total and enough room, it adds a bar.
+It never predicts the finish time. Even after the last replicate the calculation still has to find the interval.
+
+```text
+Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
+```
+
+- Return one `ProgressStep` per row. The display fits rows to the current window and escapes control characters in
+  names. An older Windows console that refuses escape sequences can redraw one row.
+- Keep the function short and return a snapshot that will not change. A slow read can finish after disposal.
+  If the function throws, the display clears, ignores the exception and stops reading. The command runs on.
+- Call `display.WriteLine("Finished the first batch.")` to clear the rows, write a message to standard error and
+  draw again. After the display stops, including on cancellation, this call does nothing.
+- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
+  result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
+
+Redirected standard error and `TERM=dumb` get plain lines after the initial delay and then at most once every
+30 seconds. Set `writeToLog: false` in C# or `writeToLog = false` in F# to omit these updates. The check for a
+terminal uses the standard error handle, the writer and its encoding. `Console.SetError` can replace the writer
+with one of the same encoding without changing the handle. Pass a file or buffer directly to `RunAsync` instead.
+
+## Ask before an action
+
+Add an option to the command and pass it to `Confirmation.AskAsync`. Ask before you change any files or contact a
+server. Include the name of the resource in the question. The runner clears any progress display and escapes control
+characters in the question. The prompt goes to standard error, leaving standard output free for the result.
+
+```csharp
+var yes = new Option<bool>("--yes");
+var clean = new Command("clean") { yes };
+clean.SetAction(async (parsed, token) =>
+{
+    if (!await Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken: token))
+    {
+        return 2;
+    }
+
+    // Delete the cache here.
+    return 0;
+});
+```
+
+```fsharp
+let yes = Option<bool>("--yes")
+let clean = Command("clean")
+clean.Add yes
+
+clean.SetAction(
+    Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+        task {
+            let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken = token)
+            if agreed then
+                // Delete the cache here.
+                return 0
+            else
+                return 2
+        })
+)
+```
+
+With `--yes`, the command proceeds without reading a line. With `--yes=false`, it declines without asking, even
+when input or error is redirected. If you omit the option, its default value cannot give consent.
+
+With no option and both standard input and standard error connected to a terminal, the command asks the question.
+Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
+stops the wait. End the command then, because the console can still be reading that line.
+
+If either stream is redirected, the default is to fail with an error naming the option. To preserve existing
+scripts, a tool can pass `allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the
+action without a question or an option whenever input or error is redirected. Redirecting just the result still
+leaves the question in place.
+
 ## How a run ends
 
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
-| The command returned | Only what the command wrote | The command's own |
+| The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
-| The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
+| The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
+| An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
 | The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
@@ -464,6 +595,13 @@ ignores what a command writes to the console after that.
 Ctrl+C and a termination signal cancel the token that the command got. The command then has `CancellationTimeout` to stop.
 The default is 15 seconds, and `Timeout.InfiniteTimeSpan` sets no limit. The command can still return a code of its own,
 for example because its work was already done. Another Ctrl+C does not end it sooner.
+
+If the action takes more than a second to stop, the runner writes the notice in the table once. It gives the full
+limit from cancellation. With no limit it says `Canceling. Waiting for the command to stop.` The notice also applies
+when the caller cancels the token, including while an option's asynchronous action runs before the command.
+
+The runner uses `TextWriter.Synchronized` so that the notice and an action's writes to
+`parsed.InvocationConfiguration.Error` take turns, even with a `StringWriter`. Write each line in one call.
 
 Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
 then sees the signal's exit code. Give a command that can take a while an asynchronous action.
@@ -519,6 +657,56 @@ The runner can return a result if the program already succeeded.
 - **Catch it in the command** if you need that result, for example to report what was done.
 - **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
   [the table above](#how-a-run-ends), with `CancellationExitCode`.
+
+## Enable tab completion
+
+Bash, Zsh and PowerShell can complete a command, an option or a value when you press Tab. The Windows Command Prompt
+has no hook for this. Follow [Microsoft's shell setup](https://learn.microsoft.com/dotnet/standard/commandline/how-to-enable-tab-completion)
+for each shell you use.
+
+1. Install the helper with `dotnet tool install --global dotnet-suggest`.
+2. Add Microsoft's script for your shell to your profile.
+3. Run `dotnet-suggest list`. With dotnet-suggest 3.0.1, tools installed with `dotnet tool install --global` are
+   already listed. For a missing command, register its executable once with
+   `dotnet-suggest register --command-path <full-path-to-the-executable>`.
+4. Restart the shell so that the script picks up the list of commands.
+
+System.CommandLine supplies the names and fixed choices. For example, `--output` offers the formats your result
+writer supports. To offer values that change, add a function to the option's `CompletionSources`. This example
+offers the next seven dates starting today.
+
+```csharp
+using System.CommandLine;
+using System.CommandLine.Completions;
+using System.Globalization;
+
+var date = new Option<string>("--date");
+date.CompletionSources.Add(_ =>
+{
+    var today = DateTime.Today;
+    return Enumerable.Range(0, 7).Select(day =>
+        new CompletionItem(today.AddDays(day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+});
+```
+
+```fsharp
+open System
+open System.CommandLine
+open System.CommandLine.Completions
+open System.Globalization
+
+let date = Option<string>("--date")
+date.CompletionSources.Add(fun _ ->
+    let today = DateTime.Today
+    seq {
+        for day in 0..6 do
+            yield CompletionItem(today.AddDays(float day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+    })
+```
+
+Add `date` to the command with its other options. The shell can start the tool on every press of Tab. Keep the
+function quick. It must neither write output nor change anything. The runner handles the completion request
+without running the command.
 
 ## Arguments that start with @
 

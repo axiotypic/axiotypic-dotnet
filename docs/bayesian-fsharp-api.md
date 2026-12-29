@@ -131,7 +131,7 @@ let varyingAtScale groups (scale: Expr) =
     bayes {
         let! z = parameterBy "z" groups (Normal(0., 1.))
         let! effect = deterministic "effect" (scale * z)
-        return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
+        return { Scale = scale; ByGroup = effect; ByRow = effect[groups] }
     }
 
 let varying groups (priorScale: float) =
@@ -148,7 +148,7 @@ let varying groups (priorScale: float) =
 | `ByGroup` | School | Deviation `scale * z` for each school, recorded as `effect` |
 | `ByRow` | Observation | The deviation for the school of each row, including repeated schools |
 
-`byRow` gathers from a symbolic vector. Rows 0 and 3 both use element 1. During differentiation their
+`effect[groups]` gathers from a symbolic vector. Rows 0 and 3 both use element 1. During differentiation their
 contributions accumulate at the same element. A vectorized gather avoids a parameter per observation
 and a dense indicator matrix. `deterministic` records the three effects once. Returning the record alone
 would make its fields available during construction without requesting additional posterior storage.
@@ -248,7 +248,7 @@ let centered groups (priorScale: float) =
     bayes {
         let! scale = parameter "scale" (HalfNormal priorScale)
         let! effect = parameterBy "effect" groups (Normal(0., scale))
-        return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
+        return { Scale = scale; ByGroup = effect; ByRow = effect[groups] }
     }
 ```
 
@@ -324,8 +324,10 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   [custom distribution](../bayesian/Custom-models.md#define-a-distribution). The model chooses the
   [coordinate](../bayesian/Priors.md#choose-a-prior) from the values the distribution allows.
   Each input has one value for all elements or one for each.
-- An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
-  needs an expression, so pass `Expr.FromDouble 1.`.
+- An operator takes a float or an array of floats on either side of an expression, as in `1. - rate` or `b * dose`. A
+  function such as `observeGaussian` needs an expression, so pass `Expr.FromDouble 1.`.
+- `a[groups]` is the same as `byRow groups a`. `a[2]` gives one element and `a[codes]` gives those at an array of
+  positions, both counted from zero. `Array.sum`, `List.sum` and `Array.sumBy` add up expressions.
 - A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
   `Beta(2., 8.)`, `Beta(shape, 8.)` or `Beta(2., shape)`. A bad number raises an error naming its argument.
 - Bind arithmetic and overloaded calls before passing the result to a distribution. For example, use
@@ -443,13 +445,13 @@ Scalar multiplication and `Deterministic` keep it. Both languages use the follow
 
 | Companion call | Core operation |
 | --- | --- |
-| `parameterBy name groups prior` | `model.Parameter(name, prior, Dimension.ForGroups(groups))` |
-| `byRow groups effect` | `Functions.ByRow(groups, effect)` |
+| `parameterBy name groups prior` | `model.ParameterBy(name, prior, groups)` |
+| `byRow groups effect` | `Functions.ByRow(groups, effect)`, or `effect[groups]` |
 | `designColumn design column` | `Functions.DesignColumn(design, column)` |
 | `observeWithEffects name spec beta delta` | `model.Observe(name, spec, beta, additionalPredictor: delta)` |
 
-`byRow` checks the identity of the group dimension, including key order. Two factors of the same length can
-encode different groups. A length-one group dimension still carries its key. Gathering produces the row
+`byRow` and `effect[groups]` check the identity of the group dimension, including key order. Two factors of the same
+length can encode different groups. A length-one group dimension still carries its key. Gathering produces the row
 dimension even for a single group. The core checks row counts when you register a likelihood. Like the
 [series formula](statistical-modelling.md#use-series-directly), these inputs align by position.
 Callers must join independently collected series first. Equal lengths cannot detect a row permutation.

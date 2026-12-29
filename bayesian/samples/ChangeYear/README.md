@@ -33,8 +33,8 @@ Each rate has an independent exponential prior with mean one. NUTS samples the t
 
 1. Use `Poisson.LogProbabilities` to get the log probability of each observed count at each rate.
 2. Start with every observation at the late rate. Moving the change one observed row later replaces one late term
-   with an early term. `CumulativeSum` computes all these adjustments in one pass. `Gather` selects the adjustment
-   for each candidate, including years with missing counts.
+   with an early term. `CumulativeSum` computes all these adjustments in one pass. `changes[earlier]` selects the
+   adjustment for each candidate, including years with missing counts.
 3. Add the log prior probability of each year to its total log likelihood. `LogSumExp` combines these alternatives.
    Pass this one number to `AddLogDensity`.
 4. At each draw, `Exp(joint - total)` gives the conditional probabilities of all years. The means from

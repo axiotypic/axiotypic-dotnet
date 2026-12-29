@@ -36,9 +36,9 @@ must exist before you use it. So the priors come first and the data come last.
 | In R | In C# | In F#, inside `bayes { }` |
 | --- | --- | --- |
 | `sigma ~ dexp(1)` | `var sigma = model.Parameter("sigma", new Exponential(1));` | `let! sigma = parameter "sigma" (Exponential 1.)` |
-| `a[gid] ~ dnorm(0, 1.5)` | `var a = model.Parameter("a", new Normal(0, 1.5), Dimension.ForGroups(gender));` | `let! a = parameterBy "a" gender (Normal(0., 1.5))` |
-| `a[gid]` in a formula | `ByRow(gender, a)` | `byRow gender a` |
-| `b * x` | `b * Expr.Constant(x)` | `b * Expr.Constant x` |
+| `a[gid] ~ dnorm(0, 1.5)` | `var a = model.ParameterBy("a", new Normal(0, 1.5), gender);` | `let! a = parameterBy "a" gender (Normal(0., 1.5))` |
+| `a[gid]` in a formula | `a[gender]` | `a[gender]` |
+| `b * x` | `b * x` | `b * x` |
 | `mu <- a + b * x` | `var mu = ...` | `let mu = ...` |
 | `logit(p) <- a` | `Logistic(a)` | `Logistic a` |
 | `height ~ dnorm(mu, sigma)` | `model.Observe("height", new Normal(mu, sigma), height);` | `do! observeValues "height" (Normal(mu, sigma)) height` |
@@ -54,17 +54,34 @@ number of trials times that probability.
 
 ## Read the output
 
-Both programs print the same lines. Each table gives the posterior mean and standard deviation, the 89% interval that
-the book uses, and four checks on the sampler. [How to read the table][table] explains those checks. If a fit fails a
-check, the program prints a line that starts with `Check:`.
+Both programs print the same lines. Each model has its own heading. Its table gives the posterior mean and standard
+deviation, the 89% interval that the book uses, and four checks on the sampler. [How to read the table][table] explains
+those checks. The line below the table says whether the fit passed every sampling check. If it did not, each problem
+gets a line that starts with `Warning:`.
+
+The output of m6.1 below is complete. For the other models, you see only the lines that the text discusses. The numbers
+come from an x64 processor with AVX2. The last digits can differ on another processor, because the library's
+[approximations of exponentials and logarithms][approximations] depend on its vector instructions.
 
 ### Two legs, m6.1
 
 ```text
+m6.1
+====
+
+Divergences: 0
+
+89% central interval
+
 name      mean       sd     5.5%   94.5%    mcse  ess bulk  ess tail   rhat
+-------  -----  -------  -------  ------  ------  --------  --------  -----
+a        0.487   0.3019  0.01657  0.9706  0.0066      2086      1922  1.001
 bl        0.86     1.98   -2.293   4.089   0.051      1539      1694  1.001
 br        1.27    1.977   -1.912   4.408    0.05      1546      1713  1.001
+sigma    0.625  0.04509   0.5579  0.6998   0.001      1875      1843  1.001
 bl + br  2.126  0.06771    2.018   2.233  0.0015      2142      2096  1.001
+
+Every sampling check ran and found no problem. This does not prove that the sampler reached every region.
 ```
 
 The two legs carry almost the same information. The data settle the sum of the two slopes, but say little about how to
@@ -79,11 +96,17 @@ long, narrow ridge. The sampler needs long paths to cross it, so this fit raises
 
 ```text
 m11.7
+=====
+
 name              mean       sd     5.5%    94.5%     mcse  ess bulk  ess tail   rhat
+-------------  -------  -------  -------  -------  -------  --------  --------  -----
 male - female    0.688   0.1102   0.5128   0.8643    0.001     11685      9768  1.000
 
 m11.8
+=====
+
 name             mean      sd     5.5%    94.5%    mcse  ess bulk  ess tail   rhat
+-------------  ------  ------  -------  -------  ------  --------  --------  -----
 a[male]         -0.25  0.6864   -1.334   0.8422    0.02      1157      1592  1.006
 delta[A]         0.67  0.6881  -0.4208    1.768    0.02      1163      1621  1.006
 male - female  -0.064   0.134  -0.2784   0.1482  0.0011     15873     11527  1.000
@@ -114,10 +137,11 @@ difference in the largest. This is one simulated dataset, so other seeds give ot
 ### Monks, m12.3
 
 ```text
-name     mean       sd      5.5%   94.5%    mcse  ess bulk  ess tail   rhat
-drink   0.148  0.05103   0.06528   0.229  0.0014      1261      1629  1.002
-rate    1.040  0.08177    0.9154   1.179  0.0023      1246      1507  1.001
-zeros  0.4509  0.02534    0.4111  0.4918  0.0005      2576      2162  1.003
+name     mean       sd      5.5%   94.5%     mcse  ess bulk  ess tail   rhat
+-----  ------  -------  --------  ------  -------  --------  --------  -----
+drink   0.149  0.05169   0.06506   0.231   0.0015      1228      1624  1.002
+rate    1.041  0.08219    0.9153   1.183   0.0023      1263      1492  1.001
+zeros  0.4513  0.02551     0.411  0.4926  0.00049      2708      2097  1.003
 ```
 
 In the simulation, the monks drink on 20% of days and finish one manuscript on an average working day. A day with no
@@ -129,14 +153,14 @@ it to `ObserveLogLikelihoods`. `LogAddExp` adds the two ways to get a zero.
 
 ## Watch for these differences
 
-- **Count from zero.** R counts from 1 and `Gather` counts from 0. If you copy codes from R, `Gather(a, codes)` fails
+- **Count from zero.** R counts from 1, but `a[0]` is the first element here. If you copy codes from R, `a[codes]` fails
   only if a code is too large. Otherwise it uses the wrong parameters without an error. Build a `GroupIndex` from the
-  names and use `ByRow`. It works out the codes for you, and refuses a grouping that does not match the parameter.
+  names and write `a[gender]`. It works out the codes for you, and refuses a grouping that does not match the parameter.
 - **Your own likelihood cannot simulate.** After `ObserveLogLikelihoods` you can fit the model and compare it with
   others. `Simulate` and `PredictExpectedResponse` throw, because the library knows only the log probabilities. Record
   what you need with `Deterministic`, as `zeros` does here.
 - **In F#, name a sum before you pass it to a distribution.** `Normal(a + b, 1.)` does not compile. First write
-  `let mean = a + b`, and then `Normal(mean, 1.)`. Bind an array of positions in the same way before `Gather`.
+  `let mean = a + b`, and then `Normal(mean, 1.)`.
 - **The draws differ from R.** The two programs here agree with each other at the same seed. Stan and `quap` use other
   random numbers and other methods, so compare results within their Monte Carlo error.
 
@@ -147,7 +171,7 @@ Some models in the book need a distribution that the library does not have. You 
 | In the book | What to use |
 | --- | --- |
 | `dbetabinom` and `dgampois`, chapter 12 | `BetaBinomial.FromMeanAndConcentration` and `NegativeBinomial` |
-| Categorical outcomes, chapter 11 | Subtract `LogSumExp` of the scores, choose each row's category with `Gather` and call `ObserveLogLikelihoods` |
+| Categorical outcomes, chapter 11 | Subtract `LogSumExp` of the scores, look up each row's category by position and call `ObserveLogLikelihoods` |
 | Ordered outcomes, `dordlogit`, chapter 12 | A `FreeParameter` for the cut points, with their prior in `AddLogDensity`, then `ObserveLogLikelihoods` |
 | A Dirichlet prior, chapter 12 | Divide independent `Gamma` parameters by their sum |
 | Correlated varying effects, chapter 14 | `GroupEffects` with `GaussianGroupPrior.Correlated` |
@@ -169,6 +193,7 @@ The programs are adapted from Max Lapan's [Julia version][julia] of the book's c
 [notice](THIRD-PARTY-NOTICES.txt) names the models and the commit. The R original is part of the
 [rethinking package][package], which has GPL-3.0 or later. Check those terms before you copy from it.
 
+[approximations]: ../../Custom-models.md#execution-and-validation
 [code]: https://xcelab.net/rmpubs/sr2/code.txt
 [julia]: https://github.com/Shmuma/rethinking-2ed-julia
 [package]: https://github.com/rmcelreath/rethinking

@@ -80,5 +80,4 @@ do
         ContentColumn("Error", (fun row -> errors[row.Unit]), Format = "F2"),
         ContentColumn("LOO log score", _.Elpd, Format = "F4")
     )
-    page.WriteLineFormat $"Total LOO log score: {loo.Elpd:F4}"
-    page.WriteLineFormat $"Warnings: {loo.WarningCount}"
+    page.Write loo

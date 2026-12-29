@@ -43,4 +43,7 @@ For age 12 and group B, the [worked calculation](../../../docs/shap-plan.md#a-pr
 gives a mean of 63.2341% with age alone and 50% with group alone. Age adds 16.5674 percentage points when
 it comes first and 20 points when it comes second. Its average contribution is 18.28 points.
 
-These contributions explain the model's prediction relative to the chosen rows. They do not establish cause and effect.
+The last table ranks the inputs by the mean of their absolute contributions across the two queries. It uses the
+probability scale, so 0.1 means ten percentage points. Print it with `Console.Write(result);` in C# or
+`System.Console.Write(result)` in F#. The contributions explain the model's prediction relative to the chosen rows.
+They do not establish cause and effect.

@@ -39,6 +39,7 @@ var forecast = method.Fit(income).Forecast(horizon: 12);
 var january = forecast.Periods[0].Point;                      // 363, one month ahead
 var total = forecast.Total;                                   // total.Point is 5029
 var hasRange = total.TryGetInterval(0.90, out var interval);  // true, 4939 to 5119
+Console.WriteLine(forecast);
 ```
 
 ```fsharp
@@ -49,9 +50,14 @@ let forecast = method.Fit(income).Forecast(horizon = 12)
 let january = forecast.Periods[0].Point
 let total = forecast.Total
 let hasRange, struct (low, high) = total.TryGetInterval(0.90)
+printfn "%O" forecast
 ```
 
 `Periods[0]` is one month ahead, and `Periods[11]` is 12 months ahead. `Total` holds the forecast for the whole year.
+
+The table numbers the periods from 1 and shows 90% prediction intervals where available. It shows up to 20 periods
+by default and always includes the total. To show every period, pass `ContentOptions` with `MaxRows` set to `null`
+to a content writer. The sample adds calendar names and rounds the figures to whole units.
 
 `TryGetInterval` returns `false` when a method gives only a point. It returns `true` even if the ends are equal or one
 is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper` in C#, or `low` and `high` in F#.

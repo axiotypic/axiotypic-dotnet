@@ -131,7 +131,7 @@ trend.Deterministic("levels", levels);
 ```fsharp
 let trend = Model()
 let changes = trend.Parameter("changes", Normal(0., 1.), Dimension("year", 3))
-let levels = Functions.CumulativeSum(Functions.Concat(Expr.FromDouble 0., changes))
+let levels = Functions.CumulativeSum(Functions.Concat(Expr.Zero, changes))
 trend.Deterministic("levels", levels) |> ignore
 ```
 
@@ -228,7 +228,7 @@ prediction, simulation or leave-one-out scoring.
 - **Impossible terms.** Minus infinity is the logarithm of zero. A fit normally rejects a position with an infinite
   value anywhere. It accepts minus infinity in a term of these two functions, and gives that term a share of zero. The
   term must come from `Functions.Log` or `Functions.Log1mExp` of zero or from a count likelihood. It can pass through
-  `Functions.Sum`, `Functions.Gather`, `Functions.Concat`, an addition, or a subtraction of a finite value.
+  `Functions.Sum`, `Functions.Concat`, a lookup such as `x[rows]`, an addition, or a subtraction of a finite value.
   If every term is impossible, the fit rejects the position. `PredictExpectedResponse` and `Simulate` follow the same
   rules and throw an `ArithmeticException` where a fit would reject.
 - **Overflow.** A sum of finite values below about −1.8e308 also gives minus infinity. That is not a probability of zero,

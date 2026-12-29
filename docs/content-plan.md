@@ -4,7 +4,7 @@
 the same calls. Each type describes its content once. Each writer turns that description into its own format.
 
 The family `content/` holds one package, [`Axiotypic.Content`](../content/src/Axiotypic.Content/README.md). It needs no
-other package.
+other package. See the [guide](../content/Guide.md) for the current API and examples.
 
 ## What a caller writes
 
@@ -21,7 +21,7 @@ page.Write(figure);
 ```fsharp
 use page = new MarkdownContentWriter(output)
 page.WriteHeading(1, "Dose study")
-page.WriteFormat($"The mean response is {mean:F2} in {rows} rows.")
+page.WriteLineFormat($"The mean response is {mean:F2} in {rows} rows.")
 page.Write frame
 page.Write figure
 ```
@@ -46,15 +46,15 @@ using var page = new MarkdownContentWriter(new StreamWriter("report.md")) { Clos
 use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput = true)
 ```
 
-## What we have today
+## Starting point
 
 - **One table layout.** CommandLine, Bayesian and `BacktestReport` each had their own. All three now use the one in
   [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
   long values and a console that is not Unicode.
 - **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText`
   in [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/PlanText.cs) does not.
-- **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
-- **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
+- **Types with no output.** `Console.WriteLine(figure)` used to print `Axiotypic.Plot.Figure`.
+- **No Markdown or HTML.** There was no shared way to write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
 
 ## Design choices
@@ -221,12 +221,18 @@ headings, lists and links. We already have the harder part of that in `DisplayTe
 | Size a table adds to a Native AOT program on Linux | 0.3 MB, for the trial version, which does less | 1.4 MB |
 | Markdown and HTML | From the same content | Still to be written |
 | Dependencies | None | Two packages, before version 1.0. [Release 0.55.0](https://github.com/spectreconsole/spectre.console/releases) lists breaking changes |
-| Borders, progress and prompts | None | Yes |
+| Borders | None | Yes |
 
 The CommandLine design [reached the same decision](https://github.com/axiotypic/axiotypic-dotnet/issues/177). A tool can
 still use Spectre.Console. The `TableWriter` property shows how in the
-[CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables). Reconsider if we want live progress or
-prompts, which are a different job from writing results.
+[CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables).
+
+[Progress](../commandline/src/Axiotypic.CommandLine/README.md#show-progress) belongs to the command runner. It reads
+counts on a separate thread, writes to standard error and clears the display before a result or a diagnostic. Its
+terminal check is separate so that ordinary error messages keep their formatting.
+
+The runner also supports a [confirmation question](../commandline/src/Axiotypic.CommandLine/README.md#ask-before-an-action)
+on standard error. Each tool chooses whether a script must give explicit consent.
 
 The cost to us is terminal support. Windows needs a call to
 [`SetConsoleMode`](https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences) before an older
@@ -294,7 +300,7 @@ asks.
 - **Rows.** A type of unlimited size, such as a frame, shows its first and last rows, 20 in all by default. The table
   says how many rows are left out and where. `MaxRows` changes the limit, and `null` removes it. The writer never drops
   rows from a table that the caller built.
-- **Columns.** On a terminal, wrap wide columns as CommandLine does today, but never break a number. If a frame still
+- **Columns.** On a terminal, wrap wide columns but keep short numeric entries together. If a frame still
   does not fit, leave out middle columns and say how many. The writer cannot tell a frame from any other table, so the
   frame marks its table as one that can lose columns. The writer never drops columns from a table without that mark. A
   column of `...` stands where the others were, and a note gives their number. A frame of 10,000 columns gave up to 2.8
@@ -430,7 +436,7 @@ Most values come from data that somebody else may have written. Follow the
 - **Quarto.** It replaces a shortcode such as `{{< env HOME >}}` even inside code, so a value could put a file or an
   environment variable in the page. Write code that holds one as HTML, with a reference in place of the `<`.
 - **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script. A complete page also has a
-  content security policy that stops scripts and loads nothing from another address.
+  content security policy that blocks scripts and external images. Links can still lead to other pages.
 - **Links.** Accept `http`, `https` and `mailto` from a caller, and refuse others such as `javascript`. Only the writer
   makes `file` links, and only to files that it saved. On Windows, a link to `file://server/share` can make the computer
   [try to sign in](https://learn.microsoft.com/windows-server/storage/file-server/smb-ntlm-blocking) to that server. So
@@ -449,7 +455,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Not now
 
-- **Color, borders, progress and prompts.**
+- **Color and borders.**
 - **Pictures inside the terminal.** Some terminals draw them, and
   [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) already makes the pixels.
 - **Notebooks.** The [.NET Interactive repository](https://github.com/dotnet/interactive) was archived in April 2026.

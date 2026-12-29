@@ -52,7 +52,7 @@ public static class TreeRegressors
             rowShare, columnShare);
     }
 
-    private static void CheckShare(double value, string name)
+    internal static void CheckShare(double value, string name)
     {
         // The comparison is false for NaN.
         if (!(value is > 0 and <= 1))

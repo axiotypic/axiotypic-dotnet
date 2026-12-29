@@ -1,8 +1,15 @@
 # Causal graphs
 
 `Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It depends only on [`Axiotypic.Content`](../../../content/src/Axiotypic.Content/README.md), which writes a
-graph or a report as text, Markdown or HTML. The library is in development and has no package yet.
+total effect. It depends only on [`Axiotypic.Content`][content], which writes a
+graph or a report as text, Markdown or HTML.
+
+```shell
+dotnet add package Axiotypic.Causal
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** The package is not tested without it. The
+[installation guide][browser] shows how.
 
 ## Ask what the graph implies
 
@@ -61,7 +68,7 @@ if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
     printfn "%A" (witness.OpeningRoute reply)
 ```
 
-[Run both examples](../../samples/Graph/README.md) from a checkout.
+[Run both examples][sample] from a checkout.
 
 ## Check adjustment for a total effect
 
@@ -143,7 +150,7 @@ whether each group has data. A failed check has a null `Formula`. Inspect each d
   identifying the effect may still work.
 - `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
   because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
-- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide](../../../docs/causal-modeling.md#paths-and-adjustment).
+- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide][adjustment].
   Its variance guarantee applies to least squares in a fully observed linear model. Look for a non-null `Formula`.
   A latent member or the absence of a causal path leaves this choice unavailable.
 
@@ -213,14 +220,14 @@ flowchart LR
 ```
 
 - **A report** starts with `Passed` or `Failed`. Each failure is then a warning, and each advisory is a note, with its
-  code, variables and path. The report of a question passes before you check any adjustment set.
+  code, variables and path. A question alone passes if both endpoints are observed, even if no adjustment set exists.
 - **An ID shows as text.** It cannot add markup, and a control character shows as an escape such as `\u001B`. In the
   source of a diagram, most characters other than ASCII letters and digits are numbers, such as `#233;` for é.
 - **A large graph** is a list in Markdown too, because Mermaid refuses it. The limits are 500 arrows and 50,000
   characters of diagram.
 - **The list has every arrow.** `MaxRows` in the options does not shorten it.
 
-[`Axiotypic.Causal.Plot`](../Axiotypic.Causal.Plot/README.md) draws an image, where you choose the layout.
+[`Axiotypic.Causal.Plot`][plot] draws an image, where you choose the layout.
 
 ## Build and edit
 
@@ -243,10 +250,11 @@ declarations since the last successful build. Before the first success it clears
 - `IsDSeparated` requires distinct endpoints outside the conditioning set. Its queue visits each variable at most once
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
 - `SimplePaths(first, second, limit)` follows arrows in either direction and includes blocked paths. Each path visits
-  a variable at most once. In a dense graph even the order of the intermediate variables can vary.
+  a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
 
-For graphs supplied by other people, cap the number of variables and arrows as well as the output limits for paths
-and minimal sets. A result limit bounds the number returned. Finding them can still require many graph searches.
+For graphs supplied by other people, cap the number of variables and arrows, the length of IDs and the number of
+paths and minimal sets requested. An ID can appear in many arrows. A result limit bounds the number returned.
+Finding them can still require many graph searches.
 Explaining a rejected adjustment set can also require a search for each potential collider.
 
 To benchmark separation on chains of 10, 100 and 1,000 variables, run this command from the repository root.
@@ -254,3 +262,9 @@ To benchmark separation on chains of 10, 100 and 1,000 variables, run this comma
 ```shell
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*'
 ```
+
+[adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+[plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Plot/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Graph/README.md

@@ -137,6 +137,10 @@ public sealed class RegressionPermutationTests
         Assert.Equal(0.5, test.LowerBound);
         Assert.Equal(1, test.UpperBound);
         Assert.True(double.IsNaN(test.PValue));
+        Assert.Contains("FreedmanLane. Tried every order.", test.ToString(), StringComparison.Ordinal);
+        Assert.Contains("generally approximate even when it tries every order", test.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Seed", test.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Failed repeats: 1. Possible p-values range from 0.5 to 1.", test.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,6 +210,10 @@ public sealed class RegressionPermutationTests
         var a = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 1, cancellationToken: token);
         var b = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 3, cancellationToken: token);
         Assert.False(a.IsExact);
+        Assert.Contains(FormattableString.Invariant($"{a.Scheme}. Drew orders at random. Seed: {a.Seed}."), a.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Estimated p-value: {a.PValue}."), a.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Statistic: {a.Statistic}. At least as extreme: {a.Extreme} of {a.Permutations}."),
+            a.ToString(), StringComparison.Ordinal);
         Assert.Equal(199, a.Permutations);
         Assert.Equal(0, a.Failed);
         Assert.InRange(a.Extreme, 1, 198);
@@ -237,6 +245,35 @@ public sealed class RegressionPermutationTests
             maxDegreeOfParallelism: maxDegreeOfParallelism, cancellationToken: token);
         Assert.True(test.IsExact);
         Assert.Equal([0, double.NaN, 0, double.NaN], test.Statistics.Select(value => Math.Round(value, 12)));
+    }
+
+    [Fact]
+    public void RelabelingBlocksPreservesSampledAndExactOrdersAcrossWorkers()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4, 5]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8]), Link.Identity);
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+
+        // Reordering groups by label would change which pair uses the first draw or varies first.
+        Check([0, 1, 2, 0, 1, 2], [19, -7, 3, 19, -7, 3], 8, exact: true);
+        Check([0, 1, 2, 0, 1, 2], [19, -7, 3, 19, -7, 3], 7, exact: false);
+        Check([0, 1, 2, 0, 1, 3], [19, -7, 3, 19, -7, 4], 4, exact: true);
+        Check([], [8, 8, 8, 8, 8, 8], 8, exact: false);
+
+        void Check(int[] original, int[] relabeled, int budget, bool exact)
+        {
+            var one = RegressionPermutationTest.Compare(reduced, spec, budget, 17, original,
+                maxDegreeOfParallelism: 1, cancellationToken: token);
+            var two = RegressionPermutationTest.Compare(reduced, spec, budget, 17, relabeled,
+                maxDegreeOfParallelism: 2, cancellationToken: token);
+            Assert.Equal(exact, one.IsExact);
+            Assert.Equal(exact, two.IsExact);
+            Assert.Equal(one.Statistics.ToArray(), two.Statistics.ToArray());
+            Assert.Equal(one.Failed, two.Failed);
+            Assert.Equal(one.LowerBound, two.LowerBound);
+            Assert.Equal(one.UpperBound, two.UpperBound);
+        }
     }
 
     [Fact]

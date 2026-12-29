@@ -145,6 +145,10 @@ let ``Paired scores keep the unit keys on each side and the original comparison 
     let first = grouped rows 7 9
     let second = (grouped (supplied target) 3 2).WithExactRefits(readOnlyDict [ 3, -1. ])
     let comparison = ModelComparison.Compare(first, second)
+    Assert.Contains("Exact refits", string second)
+    Assert.Contains("Paired SE", string comparison)
+    Assert.Equal(string second, TextContentWriter.Render second)
+    Assert.Equal(string comparison, TextContentWriter.Render comparison)
     let reverse = ModelComparison.Compare(second, first)
     let legacy = PointwiseLogLikelihood.FromValues(fit, "y", rows.Kind, rows.AsTensorSpan(), ReadOnlySpan y)
     let original = grouped legacy 7 9

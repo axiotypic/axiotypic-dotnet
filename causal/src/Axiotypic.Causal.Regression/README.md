@@ -1,11 +1,18 @@
 # Estimate causal differences with regression
 
-`Axiotypic.Causal.Regression` fits a [checked outcome comparison](../Axiotypic.Causal.Modeling/README.md).
+`Axiotypic.Causal.Regression` fits a [checked outcome comparison][modeling].
 Use logistic regression for a probability or [least squares for an exam score](#estimate-a-difference-in-exam-scores).
-The library is in development and has no package yet.
+
+```shell
+dotnet add package Axiotypic.Causal.Regression
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
 
 How much would the chance of passing change if all 200 students received tutoring compared with none?
-In this [synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md),
+In this [synthetic example][reference],
 prior attainment affects both tutoring and passing. The model lets the effect of tutoring vary with prior attainment.
 
 | Prior attainment | Passed without tutoring | Passed with tutoring |
@@ -15,9 +22,10 @@ prior attainment affects both tutoring and passing. The model lets the effect of
 
 Most tutored students have lower prior attainment. Most students without tutoring have higher prior attainment.
 `FitGlm` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
-paired differences across all 200 students. The treatment coefficient alone describes a conditional log odds ratio.
+paired differences across all 200 students. The treatment coefficient alone describes the log odds ratio
+for students with lower prior attainment.
 
-[Run the TutoringEffect sample](../../samples/TutoringEffect/README.md) in C# or F# to check the estimate and its interval.
+[Run the TutoringEffect sample][sample] in C# or F# to check the estimate and its interval.
 
 ## C#
 
@@ -53,19 +61,7 @@ var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior
 var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var result = plan.Compare(treated: 1, control: 0).FitGlm();
-
-foreach (var row in result.Summary)
-{
-    Console.WriteLine($"{row.Measure}  {row.Value:F2}");
-}
-if (result.StandardError is double error)
-{
-    Console.WriteLine($"Standard error  {error:F7}");
-}
-else
-{
-    Console.WriteLine(result.Fit.Value);
-}
+Console.WriteLine(result);
 ```
 
 ## F\#
@@ -96,14 +92,7 @@ let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
 let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
 let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
 let result = comparison.FitGlm()
-
-for row in result.Summary do
-    printfn "%O  %.2f" row.Measure row.Value
-
-if result.StandardError.HasValue then
-    printfn "Standard error  %.7f" result.StandardError.Value
-else
-    printfn "%O" result.Fit.Value
+printfn "%O" result
 ```
 
 ## Read the estimate
@@ -115,24 +104,23 @@ Each prior attainment group contributes 100 students, so the two changes, 0.20 a
 in `Lower` and `Upper`. The normal approximation assumes independent students and fixed target weights.
 Its limits can extend beyond the range of possible differences.
 
-For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The
-[delta method](../../../docs/causal-modeling.md#uncertainty-in-the-two-fits) averages the paired differences of these
-derivatives. Using that average in `Contrast.Linear` accounts for covariance between predictions. The contrast gives
-the standard error. The probability difference gives the center of the interval.
+For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The [delta method][uncertainty] averages the
+paired differences of these derivatives. Using that average in `Contrast.Linear` accounts for covariance between
+predictions. The contrast gives the standard error. The probability difference gives the center of the interval.
 
 ## Inspect a failed fit
 
 A passing graph check cannot guarantee a finite fit. For example, if every tutored student passes and every other
-student fails, the fitter can report `Separated`. Inspect `result.Fit.Value` for the fitted `BinomialFit` or the
-fitter's diagnostic. On failure, `Summary` is empty and `StandardError` is null. The original check and adjustment
-formula remain available through `result.Comparison.Plan.Report`.
+student fails, the fitter can report `Separated`. Printing the result gives the reason for the failure in place of
+the table. Inspect `result.Fit.Value` for the fitted `BinomialFit` or the fitter's diagnostic. On failure, `Summary` is
+empty and `StandardError` is null. The original check and adjustment formula remain available through
+`result.Comparison.Plan.Report`.
 
 ## Estimate a difference in exam scores
 
-What would the mean score be if all twelve students had tutoring, compared with none? In this
-[synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores),
-eight students have lower prior attainment and four have higher prior attainment. The model lets the effect
-of tutoring differ between those groups. Use the same imports as in the probability example.
+What would the mean score be if all twelve students had tutoring, compared with none? In this [synthetic
+example][scores], eight students have lower prior attainment and four have higher prior attainment. The model lets the
+effect of tutoring differ between those groups. Use the same imports as in the probability example.
 
 ### Gaussian outcomes in C\#
 
@@ -151,10 +139,7 @@ var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior
 var recipe = Formula.Gaussian("score").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var result = plan.Compare(treated: 1, control: 0).FitGaussian();
-foreach (var row in result.Summary)
-{
-    Console.WriteLine($"{row.Measure} {row.Value:F2}");
-}
+Console.WriteLine(result);
 ```
 
 ### Gaussian outcomes in F\#
@@ -173,8 +158,7 @@ let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuou
 let recipe = Formula.Gaussian("score").On(Formula.Intercept + terms)
 let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
 let result = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0).FitGaussian()
-for row in result.Summary do
-    printfn "%A %.2f" row.Measure row.Value
+printfn "%O" result
 ```
 
 ### Read the score difference
@@ -191,3 +175,10 @@ The calculation assumes independent Gaussian errors of common variance and fixed
 If there are no residual degrees of freedom, `result.Fit.GetFitOrThrow().HasResidualVariance` is false and the three
 point estimates have no standard error or interval. A failed fit, such as a rank-deficient design, gives an
 empty summary. Inspect `result.Fit.Value` for the diagnostic and `result.Comparison.Plan.Report` for the graph check.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
+[reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/TutoringEffect/README.md
+[scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores
+[uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#uncertainty-in-the-two-fits

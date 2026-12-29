@@ -6,7 +6,7 @@ namespace Axiotypic.Causal;
 /// <summary>A numeric estimate with its interventions, target population and optional uncertainty limits.</summary>
 public sealed class EffectRow
 {
-    /// <summary>Creates one row. Supply both finite limits in increasing order for an interval.</summary>
+    /// <summary>Creates one row. Supply both finite limits in nondecreasing order for an interval.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A measure or interval kind is unknown, or the estimate is outside its scale.</exception>
     /// <exception cref="ArgumentException">A label is null or blank, or the limits do not describe the specified interval.</exception>
     public EffectRow(EffectMeasure measure, double value, string treated, string control, string target,

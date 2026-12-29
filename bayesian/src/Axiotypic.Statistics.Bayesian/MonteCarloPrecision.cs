@@ -5,6 +5,9 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>An estimate and the uncertainty due to sampling it in one run.</summary>
 /// <remarks>
+/// For example, if the estimated probability is 0.8 and its Monte Carlo standard error is 0.01,
+/// repeating the run with different seeds should give estimates with a standard deviation of about
+/// one percentage point, provided the chains explore the distribution well.
 /// Check <see cref="Failure"/> before using the error or effective sample size. Neither a small error nor a large
 /// effective sample size establishes convergence. Check the sampler separately.
 /// </remarks>

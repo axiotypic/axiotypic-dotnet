@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
@@ -10,8 +11,18 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Upper-tail parametric bootstrap of a nested F or likelihood-ratio statistic for fixed or mixed models.</summary>
-public sealed partial class ParametricBootstrapTest
+public sealed partial class ParametricBootstrapTest : IContentSource
 {
+    /// <summary>Shows the test statistic, repeat counts and p-value or its bounds if any repeat failed.</summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ResamplingContent.Describe(this, options);
+    }
+
+    /// <summary>Writes the results in the invariant culture with the default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
     private ParametricBootstrapTest(double statistic, ulong seed, ParametricBootstrapReplicate[] replicates)
     {
         Statistic = statistic;
