@@ -10,5 +10,6 @@
     <PackageVersion Include="Axiotypic.MachineLearning" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.MachineLearning.Explainability" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.MachineLearning.GaussianProcesses" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.MachineLearning.Modeling" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

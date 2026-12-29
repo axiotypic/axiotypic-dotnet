@@ -13,6 +13,11 @@ public sealed partial class MixedModelFit
 
     /// <summary>Gets the cached Kenward-Roger adjustment for a Gaussian REML fit.</summary>
     /// <remarks>
+    /// <para>
+    /// Use this adjustment when the uncertainty in the estimated variances matters for population effects.
+    /// It changes their estimated covariance and the test reference distribution while keeping the fitted
+    /// coefficients. It requires restricted maximum likelihood (REML).
+    /// </para>
     /// <para>A singular fit has an adjustment too, and its tests say so in <see cref="KenwardRogerTTest.IsFitSingular"/> and
     /// <see cref="KenwardRogerFTest.IsFitSingular"/>.</para>
     /// <para>After a reload this needs a file that was saved with <c>includeKenwardRoger</c>.</para>

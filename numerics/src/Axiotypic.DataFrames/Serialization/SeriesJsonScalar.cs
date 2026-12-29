@@ -170,6 +170,21 @@ internal static class SeriesJsonScalar
         };
     }
 
+    public static DateOnly ReadDateOnly(ref Utf8JsonReader reader)
+    {
+        // Each of the ten characters can occupy a six-byte JSON escape.
+        Span<char> buffer = stackalloc char[10 * 6];
+        return reader.TokenType == JsonTokenType.String && reader.CopyShortText(buffer) == 10
+            && DateOnly.TryParseExact(buffer[..10], "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : throw new JsonException("Expected a date in yyyy-MM-dd format.");
+    }
+
+    public static NaValue<DateOnly> ReadNaDateOnly(ref Utf8JsonReader reader)
+    {
+        return reader.TokenType == JsonTokenType.Null ? NaValue<DateOnly>.Na : ReadDateOnly(ref reader);
+    }
+
     public static DateTime ReadDateTime(ref Utf8JsonReader reader)
     {
         return reader.TokenType == JsonTokenType.String && TryGetDateTime(ref reader, out var value)

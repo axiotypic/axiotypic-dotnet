@@ -84,7 +84,8 @@ each check that fails.
    in a comment. A change to a [shared file](docs/workplan.md#files-that-several-streams-change) also needs a review from
    the integrator.
 3. Answer each comment, and resolve its conversation when it is settled. GitHub blocks the merge while one is open.
-4. When the review is complete, someone with write access merges the pull request.
+4. When the review is complete, someone with write access adds the pull request to the merge queue. GitHub merges it
+   when the checks pass on top of `main` and the pull requests ahead of it.
 
 `Closes` in the description closes the issue at the merge. If the issue needs more pull requests, go back to step 4.
 
@@ -211,8 +212,8 @@ and leaves the choice of where to wrap to you. It does not apply fixes.
 - **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
   limits on input, tests that can fail and evidence for speed.
 - **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
-  [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). Merge with a squash or a merge
-  commit. Rebase merges are not allowed. No one can bypass this. A change to Markdown or `.qmd` files alone
+  [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). The merge queue
+  runs these checks again and merges with a squash. No one can bypass this. A change to Markdown or `.qmd` files alone
   [does not start the builds](docs/development.md#what-ci-checks).
 
 ## License of your contribution

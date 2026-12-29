@@ -74,7 +74,7 @@ public class CoverageJsonSeriesValuesWriterTests
     [Fact]
     public void WriteValues_ThenReadValues_ReturnsAnEqualSeries()
     {
-        Assert.Equal(36, CoverageJson.Cases.Count);
+        Assert.Equal(38, CoverageJson.Cases.Count);
 
         foreach (var typeCase in CoverageJson.Cases)
         {

@@ -6,10 +6,10 @@ use an [approximate curve](#fit-an-approximate-curve). The [design page](../docs
 
 ## Fit exact Gaussian processes
 
-Use one-dimensional finite inputs. The default kernel is squared exponential. `GaussianProcessKernel.Matern32` and
-`GaussianProcessKernel.Matern52` live in `Axiotypic.Statistics.GaussianProcesses`. All three use a positive length
-scale and a positive **variance**. The Gaussian observation noise is also a variance. Square an amplitude or standard
-deviation once when translating a model.
+Use one-dimensional finite inputs. The default kernel is squared exponential. `GaussianProcessKernel` in
+`Axiotypic.Statistics.GaussianProcesses` also has `Exponential`, `Matern32` and `Matern52`. They all use a positive
+length scale and a positive **variance**. The Gaussian observation noise is also a variance. Square an amplitude or
+standard deviation once when translating a model.
 
 ### Integrate out a Gaussian curve
 

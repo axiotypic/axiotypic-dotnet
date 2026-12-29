@@ -7,7 +7,12 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>Resolved controls and outcomes for refits of one observed model, indexed by logical job.</summary>
+/// <summary>The settings and outcome of each refit of one observed model in a bootstrap.</summary>
+/// <remarks>
+/// Replicate i describes the ith resample, regardless of worker completion order. Inspect a record's
+/// <see cref="FitRecord.Status"/> for a rejected fit. A successful fit can still give an unusable
+/// statistic, so also check the replicate in the bootstrap result.
+/// </remarks>
 public sealed class BootstrapRefits
 {
     private readonly FitRecord?[] _replicates;

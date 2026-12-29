@@ -331,6 +331,8 @@ public sealed class FrameOperationsTests
         Check<NaInt<UInt128>>(UInt128.MaxValue - 1);
         Check<decimal>(12.50m);
         Check<NaValue<decimal>>(12.50m);
+        Check<DateOnly>(new DateOnly(2024, 2, 29));
+        Check<NaValue<DateOnly>>(DateOnly.MinValue);
         Assert.Equal(Enum.GetValues<SeriesDataType>().Length, seen.Count);
     }
 }

@@ -6,9 +6,9 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// Measure distance in units of lengthScale. SquaredDistance returns the sum of the
-// squared differences in those units, ready for exp(−distance² / 2).
-internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
+// variance × exp(−t) for rows a Euclidean distance d apart, where t is ½(d/ℓ)² if squared and d/ℓ otherwise.
+// Measure distance in units of lengthScale. SquaredDistance returns the sum of the squared differences in those units.
+internal sealed class DistanceKernel(double variance, double lengthScale, bool squared) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
     private const int BasePrecision = 1074 + 64;
@@ -28,7 +28,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         Covariance(SquaredDistance(x, y));
 
     // No covariance exceeds the variance, so each one is finite.
-    private protected override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
+    internal override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
         var measured = 0;
         if (CompensatedLanes.IsHardwareAccelerated && !y.Rows.IsEmpty)
@@ -49,25 +49,59 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         return true;
     }
 
+    // The t in exp(−t). The square of a small distance can round to zero, but the correlation is then 1 to more digits
+    // than a double has.
+    private double Decay(double squaredDistance) => squared ? 0.5 * squaredDistance : Math.Sqrt(squaredDistance);
+
     private double Covariance(double squaredDistance)
     {
+        var decay = Decay(squaredDistance);
         // Split the exponential when it would lose precision or round to zero before
         // multiplication by a large variance.
-        if (squaredDistance > 1400 && variance > 1)
+        if (decay > 700 && variance > 1)
         {
-            var half = Math.Exp(-0.25 * squaredDistance);
+            var half = Math.Exp(-0.5 * decay);
             return variance * half * half;
         }
 
-        return variance * Math.Exp(-0.5 * squaredDistance);
+        return variance * Math.Exp(-decay);
     }
 
     internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         // The square root of the correlation is still normal wherever the covariance matters. Range is
         // lost only when the result is subnormal, or below 2^(512 - 2044) × variance.
-        var half = Math.Exp(-0.25 * SquaredDistance(x, y));
+        var half = Math.Exp(-0.5 * Decay(SquaredDistance(x, y)));
         return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
+    }
+
+    // An eighth of the decay is small enough for every covariance that is not zero.
+    internal override (double Significand, int Exponent) EvaluateWide(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var squaredDistance = SquaredDistance(x, y);
+        var decay = Decay(squaredDistance);
+        var covariance = Covariance(squaredDistance);
+        if (double.IsNormal(covariance))
+        {
+            return Normalize(covariance);
+        }
+
+        if (IsNegligible(decay))
+        {
+            return default;
+        }
+
+        var (significand, exponent) = Normalize(Math.Exp(-0.125 * decay));
+        for (var k = 0; k < 3; k++)
+        {
+            (significand, var carry) = Normalize(significand * significand);
+            exponent = 2 * exponent + carry;
+        }
+
+        // Normalize accepts a variance below the normal range too.
+        var (factor, power) = Normalize(variance);
+        (significand, var last) = Normalize(significand * factor);
+        return (significand, exponent + power + last);
     }
 
     internal override bool TryGetVariance(out ExactProductSum exact)
@@ -79,7 +113,9 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
 
     // The test in ExactCovariance with a rounded distance. LiftPower leaves far more room than the rounding needs.
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        0.5 * SquaredDistance(x, y) > 0.7 * (Precision(0) + LiftPower);
+        IsNegligible(Decay(SquaredDistance(x, y)));
+
+    private bool IsNegligible(double decay) => decay > 0.7 * (Precision(0) + LiftPower);
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
@@ -168,7 +204,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
     private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         // The leading terms of exp(-t) can cancel against other kernels or
-        // projections. Even rounding t = ‖x-y‖²/(2ℓ²) can hide the next term.
+        // projections. Even rounding t can hide the next term.
         var distance = new ExactProductSum();
         for (var k = 0; k < x.Length; k++)
         {
@@ -188,7 +224,7 @@ internal sealed class SquaredExponentialKernel(double variance, double lengthSca
         }
 
         var denominator = new ExactProductSum();
-        denominator.AddProduct(lengthScale, lengthScale, 1);
-        return new(distance, denominator);
+        denominator.AddProduct(lengthScale, lengthScale, squared ? 1 : 0);
+        return new(distance, denominator, Root: !squared);
     }
 }

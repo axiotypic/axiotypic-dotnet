@@ -18,7 +18,12 @@ public sealed class DagLayout
     internal Dag Graph { get; }
     internal ImmutableDictionary<DagVariable, PointD> Pins { get; }
 
-    /// <summary>Starts a layout with causes above effects and unpinned variables in declaration order within a layer.</summary>
+    /// <summary>Starts a layout with every cause above its effects and few crossings between arrows.</summary>
+    /// <remarks>
+    /// Unpinned variables can appear in any order within a layer. The layout prefers declaration order where this adds no
+    /// crossing. The same graph, labels, pins, page and text style always give the same diagram, but another version of the
+    /// library can place the variables differently. Use <see cref="WithPositions"/> to keep them in place.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is null.</exception>
     public static DagLayout Layered(Dag graph)
     {

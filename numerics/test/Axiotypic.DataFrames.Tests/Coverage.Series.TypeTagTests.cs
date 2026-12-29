@@ -56,6 +56,8 @@ public sealed class SeriesTypeTagCoverageTests
         { SeriesDataType.NaUInt128, typeof(NaInt<UInt128>), "na_uint128", true, true },
         { SeriesDataType.Decimal, typeof(decimal), "decimal", true, false },
         { SeriesDataType.NaDecimal, typeof(NaValue<decimal>), "na_decimal", true, true },
+        { SeriesDataType.DateOnly, typeof(DateOnly), "date", false, false },
+        { SeriesDataType.NaDateOnly, typeof(NaValue<DateOnly>), "na_date", false, true },
     };
 
     [Fact]
@@ -63,7 +65,7 @@ public sealed class SeriesTypeTagCoverageTests
     {
         var tags = Tags.Select(row => row.Data.Item1).ToArray();
 
-        Assert.Equal(40, Enum.GetValues<SeriesDataType>().Length);
+        Assert.Equal(42, Enum.GetValues<SeriesDataType>().Length);
         Assert.Equal(Enum.GetValues<SeriesDataType>().Order(), tags.Order());
     }
 
@@ -175,6 +177,7 @@ public sealed class SeriesTypeTagCoverageTests
         AssertTags<sbyte>(SeriesDataType.Int8, numeric: true, nullable: false);
         AssertTags<byte>(SeriesDataType.UInt8, numeric: true, nullable: false);
         AssertTags<DateTime64>(SeriesDataType.DateTime64, numeric: true, nullable: false);
+        AssertTags<DateOnly>(SeriesDataType.DateOnly, numeric: false, nullable: false);
         AssertTags<DateTime>(SeriesDataType.DateTime, numeric: false, nullable: false);
         AssertTags<DateTimeOffset>(SeriesDataType.DateTimeOffset, numeric: false, nullable: false);
         AssertTags<bool>(SeriesDataType.Bool, numeric: false, nullable: false);
@@ -194,6 +197,7 @@ public sealed class SeriesTypeTagCoverageTests
         AssertTags<NaInt<sbyte>>(SeriesDataType.NaInt8, numeric: true, nullable: true);
         AssertTags<NaInt<byte>>(SeriesDataType.NaUInt8, numeric: true, nullable: true);
         AssertTags<NaInt<DateTime64>>(SeriesDataType.NaDateTime64, numeric: true, nullable: true);
+        AssertTags<NaValue<DateOnly>>(SeriesDataType.NaDateOnly, numeric: false, nullable: true);
         AssertTags<NaValue<DateTime>>(SeriesDataType.NaDateTime, numeric: false, nullable: true);
         AssertTags<NaValue<DateTimeOffset>>(SeriesDataType.NaDateTimeOffset, numeric: false, nullable: true);
         AssertTags<NaValue<bool>>(SeriesDataType.NaBool, numeric: false, nullable: true);

@@ -5,6 +5,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
@@ -35,11 +36,11 @@ public sealed class PosteriorShapResult : IContentSource
     private readonly double[] _predictions;
     private readonly double[] _values;
 
-    internal PosteriorShapResult(FormulaShapOutput output, string[] names, int chains, int draws,
+    internal PosteriorShapResult(PredictionScale scale, string[] names, int chains, int draws,
         int referenceCount, int queryCount, long evaluations, double[] weights,
         double[] baseValues, double[] predictions, double[] values)
     {
-        Output = output;
+        Scale = scale;
         _names = names;
         Chains = chains;
         Draws = draws;
@@ -54,7 +55,7 @@ public sealed class PosteriorShapResult : IContentSource
 
     /// <summary>The scale shared by the starting values, predictions and contributions.
     /// For example, on the probability scale a contribution of 0.04 adds four percentage points.</summary>
-    public FormulaShapOutput Output { get; }
+    public PredictionScale Scale { get; }
 
     /// <summary>Always <see cref="ShapMethod.Exact"/>. All input subsets are used within
     /// each draw. Estimates across draws can still have sampling error.</summary>
@@ -185,7 +186,7 @@ public sealed class PosteriorShapResult : IContentSource
             Title = "Mean absolute SHAP across queries",
             Notes =
             [
-                FormulaShapResult.Description(options, Method, Output, QueryCount, ReferenceCount),
+                FormulaShapResult.Description(options, Method, Scale, QueryCount, ReferenceCount),
                 "The mean and central 95% credible interval use the posterior weights of the draws.",
             ],
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,

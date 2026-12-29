@@ -9,7 +9,7 @@ namespace Axiotypic.DataFrames;
 public static partial class FrameColumnExtensions
 {
     /// <summary>Copies a column into a type that can hold missing values, keeping its name, categories and labels.</summary>
-    /// <remarks>Integers and DateTime64 become NaInt values. Text, characters, Booleans, decimals, DateTime and
+    /// <remarks>Integers and DateTime64 become NaInt values. Text, characters, Booleans, decimals, DateOnly, DateTime and
     /// DateTimeOffset become NaValue values. Null text becomes NA. Types that already support NA or NaN stay the same.
     /// The copy retains the category order and comparison rules, including those of unused levels.</remarks>
     /// <exception cref="ArgumentNullException">The column reference is null.</exception>
@@ -35,6 +35,7 @@ public static partial class FrameColumnExtensions
             ColumnRef<char> c => AllowMissingValue(c),
             ColumnRef<bool> c => AllowMissingValue(c),
             ColumnRef<decimal> c => AllowMissingValue(c),
+            ColumnRef<DateOnly> c => AllowMissingValue(c),
             ColumnRef<DateTime> c => AllowMissingValue(c),
             ColumnRef<DateTimeOffset> c => AllowMissingValue(c),
             _ => new(column.Name, index =>

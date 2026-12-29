@@ -40,6 +40,13 @@ book:
         - methods/hypothesis-tests/t-tests.qmd
         - methods/hypothesis-tests/chi-squared-tests.qmd
         - methods/hypothesis-tests/shapiro-wilk.qmd
+    - part: Bayesian sampling
+      chapters:
+        - methods/bayesian-sampling/nuts.qmd
+        - methods/bayesian-sampling/warmup.qmd
+        - methods/bayesian-sampling/r-hat.qmd
+        - methods/bayesian-sampling/effective-sample-size.qmd
+        - methods/bayesian-sampling/monte-carlo-error.qmd
     - part: Bayesian model comparison
       chapters:
         - methods/bayesian-model-comparison/psis-loo.qmd

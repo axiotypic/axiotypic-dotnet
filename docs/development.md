@@ -47,6 +47,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
   each C# and F# sample in a clean checkout, where it must build its own libraries. The required Ubuntu x64 check waits
   for both the x64 build and these jobs. The [site workflow](../.github/workflows/site.yml) builds the
   [documentation site](../site/README.md) and publishes nothing.
+- **The merge queue.** GitHub repeats the required checks on a commit that holds the pull request, `main` and the pull
+  requests ahead of it. This finds two changes that pass alone and fail together. A pull request that fails leaves the
+  queue.
 - **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
   newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
   that commit too.
@@ -178,3 +181,4 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),
 [Gaussian conditioning and weighted level fits](../numerics/benchmarks/Conditioning-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).
+The [causal diagram layout](../causal/benchmarks/Layout-performance.md) has measurements of time and arrow crossings.

@@ -3,6 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="Fixtures/dates.*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
   </ItemGroup>

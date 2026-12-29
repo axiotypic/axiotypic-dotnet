@@ -14,6 +14,11 @@ namespace Axiotypic.Statistics.Regression;
 
 /// <summary>The estimates of a fit with standard errors, tests and intervals from another method.</summary>
 /// <remarks>
+/// <para>
+/// The calculation uses the variation in the observed residuals. For grouped errors the independent
+/// units are groups. The estimated uncertainty can increase or decrease. The coefficients, fitted means
+/// and residuals are unchanged.
+/// </para>
 /// <see cref="RegressionFit.WithErrors"/> creates it. The covariance, the degrees of freedom and the name always belong to
 /// the same method. The object holds no training rows, apart from those that the fit itself holds.
 /// </remarks>
@@ -67,7 +72,7 @@ public sealed class RobustInference : IContentSource
         _covariance = CoefficientFactor.GetCovariance(rows, p);
     }
 
-    /// <summary>Gets the method.</summary>
+    /// <summary>Gets the method used to estimate uncertainty, including any leverage correction or grouping.</summary>
     public ErrorMethod Method { get; }
 
     /// <summary>Gets the degrees of freedom of a t test, or null if the tests use a normal distribution.</summary>
@@ -112,8 +117,9 @@ public sealed class RobustInference : IContentSource
     }
 
     /// <summary>Tests several independent restrictions together.</summary>
-    /// <remarks>One restriction gives the square of its t statistic and the same p-value.</remarks>
-    /// <param name="hypothesis">No more rows than <see cref="DegreesOfFreedom"/>, each with its target.</param>
+    /// <remarks>One restriction gives the square of the corresponding t or z statistic and the same p-value.</remarks>
+    /// <param name="hypothesis">One target per independent row. When degrees of freedom are reported, they also
+    /// limit the number of restrictions.</param>
     /// <exception cref="ArgumentException">The restrictions are dependent, there are too many for the method, or they are
     /// from another schema.</exception>
     /// <exception cref="InvalidOperationException">The method leaves nothing to estimate an error from, or rounding could

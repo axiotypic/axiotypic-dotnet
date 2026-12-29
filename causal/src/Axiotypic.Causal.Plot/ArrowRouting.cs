@@ -9,8 +9,7 @@ namespace Axiotypic.Causal.Plot;
 internal static class ArrowRouting
 {
     internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<DagVariable> path,
-        List<LayeredLayout.Layer> layers, Dictionary<DagVariable, int> ranks,
-        Dictionary<DagVariable, DiagramNode> nodes, double pageWidth, double em)
+        LayerPlan plan, Dictionary<DagVariable, DiagramNode> nodes, double em)
     {
         HashSet<(DagVariable, DagVariable)> highlighted = [];
         for (int i = 1; i < path.Count; i++)
@@ -18,21 +17,7 @@ internal static class ArrowRouting
             highlighted.Add((path[i - 1], path[i]));
         }
 
-        // Reserve a side lane only across the layers an arrow skips. Disjoint spans can reuse it.
-        var lanes = new Dictionary<(DagVariable, DagVariable), double>();
-        foreach (var from in graph.Variables)
-        {
-            foreach (var to in graph.Children(from))
-            {
-                if (ranks[to] > ranks[from] + 1)
-                {
-                    double middle = (nodes[from].Center.X + nodes[to].Center.X) / 2;
-                    lanes.Add((from, to), ReserveLane(layers, ranks[from] + 1, ranks[to], middle, pageWidth, em));
-                }
-            }
-        }
-
-        // Sort ports by the direction the arrow takes. Stable ordering keeps declaration order for ties.
+        // Give the ports the same order as the places that the arrows go to, so that two arrows cannot cross on the way.
         var starts = new Dictionary<(DagVariable, DagVariable), PointD>();
         var tips = new Dictionary<(DagVariable, DagVariable), PointD>();
         foreach (var variable in graph.Variables)
@@ -41,13 +26,13 @@ internal static class ArrowRouting
             var children = graph.Children(variable);
             var parents = graph.Parents(variable);
             int index = 0;
-            foreach (var child in children.OrderBy(child => lanes.GetValueOrDefault((variable, child), nodes[child].Center.X)))
+            foreach (var child in children.OrderBy(child => plan.FirstPlace(variable, child)))
             {
                 starts.Add((variable, child), new PointD(box.X + box.Width * ++index / (children.Count + 1), box.Bottom));
             }
 
             index = 0;
-            foreach (var parent in parents.OrderBy(parent => lanes.GetValueOrDefault((parent, variable), nodes[parent].Center.X)))
+            foreach (var parent in parents.OrderBy(parent => plan.LastPlace(parent, variable)))
             {
                 tips.Add((parent, variable), new PointD(box.X + box.Width * ++index / (parents.Count + 1), box.Y));
             }
@@ -60,61 +45,37 @@ internal static class ArrowRouting
             {
                 var start = starts[(from, to)];
                 var tip = tips[(from, to)];
-                // Turn only in the gaps. A vertical approach leaves the whole arrowhead outside the label.
-                var exit = new PointD(start.X, layers[ranks[from]].Bottom + 0.4 * em);
-                var entry = new PointD(tip.X, layers[ranks[to]].Top - 0.65 * em);
-                ImmutableArray<PointD> points;
-                if (lanes.TryGetValue((from, to), out double lane))
+                // Turn only in the gaps, and at the same heights as every other arrow there. The lines between the turns then
+                // cross only if their order changes. A vertical approach leaves the whole arrowhead outside the label.
+                List<PointD> points = [start, new(start.X, Below(plan.LayerOf(from)))];
+                foreach (var (layer, x) in plan.Steps(from, to))
                 {
-                    var first = new PointD(lane, layers[ranks[from] + 1].Top - 0.4 * em);
-                    var last = new PointD(lane, layers[ranks[to] - 1].Bottom + 0.4 * em);
-                    points = [start, exit, first, last, entry, tip];
-                }
-                else
-                {
-                    points = start.X == tip.X ? [start, tip] : [start, exit, entry, tip];
+                    if (points.Count > 2 && points[^1].X == x)
+                    {
+                        points.RemoveAt(points.Count - 1);
+                    }
+                    else
+                    {
+                        points.Add(new(x, Above(layer)));
+                    }
+
+                    points.Add(new(x, Below(layer)));
                 }
 
-                arrows.Add(new(from, to, points, highlighted.Contains((from, to)) || highlighted.Contains((to, from))));
+                points.Add(new(tip.X, Above(plan.LayerOf(to))));
+                points.Add(tip);
+                if (points.Count == 4 && start.X == tip.X)
+                {
+                    points = [start, tip];
+                }
+
+                arrows.Add(new(from, to, [.. points], highlighted.Contains((from, to)) || highlighted.Contains((to, from))));
             }
         }
 
         return arrows.DrainToImmutable();
-    }
 
-    private static double ReserveLane(List<LayeredLayout.Layer> layers, int start, int end, double middle,
-        double pageWidth, double em)
-    {
-        double left = pageWidth;
-        double right = 0;
-        for (int i = start; i < end; i++)
-        {
-            left = Math.Min(left, layers[i].Left - em);
-            right = Math.Max(right, layers[i].Right + em);
-        }
-
-        double margin = em / 4;
-        double tolerance = LayeredLayout.FitTolerance(em);
-        bool fitsLeft = left >= margin - tolerance;
-        bool fitsRight = right <= pageWidth - margin + tolerance;
-        if (!fitsLeft && !fitsRight)
-        {
-            throw new InvalidOperationException("The page is too narrow to route an arrow around the intervening layers.");
-        }
-
-        bool useLeft = fitsLeft && (!fitsRight || middle - left <= right - middle);
-        for (int i = start; i < end; i++)
-        {
-            if (useLeft)
-            {
-                layers[i].Left = left;
-            }
-            else
-            {
-                layers[i].Right = right;
-            }
-        }
-
-        return useLeft ? left : right;
+        double Below(Layer layer) => layer.Bottom + 0.4 * em;
+        double Above(Layer layer) => layer.Top - 0.65 * em;
     }
 }
