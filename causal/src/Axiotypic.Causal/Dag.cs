@@ -119,6 +119,43 @@ public sealed partial class Dag : IContentSource
         }
     }
 
+    internal void MarkAncestors(bool[] marked, CancellationToken cancellationToken) =>
+        MarkRelatives(marked, _parents, reverse: true, cancellationToken);
+
+    internal void MarkDescendants(bool[] marked, CancellationToken cancellationToken = default) =>
+        MarkRelatives(marked, _children, reverse: false, cancellationToken);
+
+    // Parents precede their children. One pass in topological order marks all descendants,
+    // and one in reverse order marks all ancestors, even when the starting variables overlap.
+    private void MarkRelatives(bool[] marked, IReadOnlyList<DagVariable>[] neighbors, bool reverse,
+        CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < TopologicalOrder.Count; i++)
+        {
+            if ((i & 255) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var index = (reverse ? TopologicalOrder[^(i + 1)] : TopologicalOrder[i]).Index;
+            if (!marked[index])
+            {
+                continue;
+            }
+
+            var adjacent = neighbors[index];
+            for (var j = 0; j < adjacent.Count; j++)
+            {
+                if ((j & 255) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                marked[adjacent[j].Index] = true;
+            }
+        }
+    }
+
     private static IEnumerable<DagVariable> Traverse(int start, IReadOnlyList<DagVariable>[] neighbors)
     {
         var seen = new bool[neighbors.Length];

@@ -36,23 +36,12 @@ internal sealed class AdjustmentSearch
 
         // Work back from both endpoints in one pass, even when they have many ancestors in common.
         _ancestors[treatment.Index] = _ancestors[outcome.Index] = true;
-        for (var i = backDoor.TopologicalOrder.Count - 1; i >= 0; i--)
+        backDoor.MarkAncestors(_ancestors, cancellationToken);
+        foreach (var variable in backDoor.Variables)
         {
-            CheckScan(i);
-            var variable = backDoor.TopologicalOrder[i];
-            if (!_ancestors[variable.Index])
-            {
-                continue;
-            }
-
-            _eligible[variable.Index] = variable != treatment && variable != outcome
+            CheckScan(variable.Index);
+            _eligible[variable.Index] = _ancestors[variable.Index] && variable != treatment && variable != outcome
                 && !variable.IsLatent && !forbidden(variable);
-            var parents = backDoor.Parents(variable);
-            for (var j = 0; j < parents.Count; j++)
-            {
-                CheckScan(j);
-                _ancestors[parents[j].Index] = true;
-            }
         }
     }
 

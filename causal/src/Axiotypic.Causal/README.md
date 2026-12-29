@@ -249,7 +249,8 @@ levels `t'` in the population. Then weight each average by the probability of `m
 members, `m` is a joint value. Each treatment level must occur with every joint value the formula uses. The graph
 cannot check that requirement. These calls do not fit models or make a failed adjustment check pass.
 
-`CheckFrontDoor` reports one path for each failed condition in `Report.Diagnostics`.
+For observed endpoints with a directed path from treatment to outcome, `CheckFrontDoor` reports one path for
+each failed condition in `Report.Diagnostics`.
 
 | Code | What the path shows |
 | --- | --- |
@@ -293,10 +294,14 @@ The graph implies an independence for 3 pairs of observed variables.
 - **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. If it is empty, the
   text says that the pair is unconditionally independent. If several sets are smallest, it is the first in declaration
   order. In `A -> B -> C -> D`, both B and C separate A and D, and the statement has B.
-- **Some pairs have no statement.** An arrow joins them, or only a latent variable could separate them.
+- **Some pairs have no statement.** An arrow joins them, or every separating set needs a latent variable.
 - **`IsComplete` says whether the list has every pair.** If exactly ten pairs have a statement, a limit of ten gives a
   complete list. To stop a long search, pass a token, as you can in a [search for adjustment sets](#cancel-a-search).
-- **The text shows 20 pairs.** It says how many it leaves out. Set `MaxRows` in the options to change that.
+- **The text shows up to 20 pairs by default.** It says how many it leaves out. Set `MaxRows` in the options to change that.
+
+For each first variable, the search follows arrows backward to its ancestors and then forward from them and the
+variable itself. Any partner it misses is independent without conditioning. For other pairs, finding a smallest
+set can take quadratic time in the number of variables and arrows.
 
 The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
 or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The
@@ -462,9 +467,8 @@ declarations since the last successful build. Before the first success it clears
   a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
 
 For graphs supplied by other people, cap the number of variables and arrows, the length of IDs and the number of
-paths, minimal sets and independencies requested. An ID can appear in many arrows. A result limit bounds the number returned.
-Finding them can still require many graph searches.
-Explaining a rejected adjustment set can also require a search for each potential collider.
+paths, minimal sets and independencies requested. An ID can appear in many arrows. Even a short result can require
+many graph searches. Explaining a rejected adjustment set can also require a search for each potential collider.
 
 To benchmark separation on chains of 10, 100 and 1,000 variables, run this command from the repository root.
 

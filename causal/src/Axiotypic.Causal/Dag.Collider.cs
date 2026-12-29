@@ -5,21 +5,6 @@ namespace Axiotypic.Causal;
 
 public sealed partial class Dag
 {
-    // Each parent precedes its children, so one pass closes the marked set under descent.
-    internal void MarkDescendants(bool[] marked)
-    {
-        foreach (var variable in TopologicalOrder)
-        {
-            if (marked[variable.Index])
-            {
-                foreach (var child in Children(variable))
-                {
-                    marked[child.Index] = true;
-                }
-            }
-        }
-    }
-
     // An ordinary separation search may find a shorter path without a collider, even when a second
     // explanation exists. For a marked collider, look for two disjoint routes into its arrowheads.
     // Disjointness rules out a detour that leaves a path and returns to the very same variable.
