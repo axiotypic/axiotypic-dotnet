@@ -18,7 +18,7 @@ public static class DefinitionCompatibility
         List<ValidationIssue>? differences = null;
         bool sameId = left.Id == right.Id;
 
-        if (left is not ICatalogEntry entry || right is not ICatalogEntry)
+        if (left is not ICatalogEntry entry || right is not ICatalogEntry otherEntry)
         {
             return new CompatibilityReport(sameId,
                 [new ValidationIssue("UnsupportedDomain", "domain", "Unrecognized definition implementation.")]);
@@ -62,6 +62,9 @@ public static class DefinitionCompatibility
                     var other = i < b.Categories.Count ? b.Categories[i] : null;
                     if (anyOrder && category.Key != other?.Key)
                     {
+                        // A reordered match needs only the existing code index. Look up keys separately on a
+                        // conflict to distinguish a missing key from a changed code.
+                        if (byKey is null && otherEntry.HasCategory(category)) continue;
                         byKey ??= b.Categories.ToDictionary(c => c.Key, StringComparer.Ordinal);
                         other = byKey.GetValueOrDefault(category.Key);
                     }

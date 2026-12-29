@@ -97,6 +97,31 @@ public class CatalogTests
     }
 
     [Fact]
+    public void ReorderedNominalDefinitionsReuseTheCodeIndex()
+    {
+        var categories = Enumerable.Range(0, 512).Select(i => new Category<decimal>($"key-{i}", i, "Item")).ToArray();
+        var original = Variable.Categorical(Id, MeasurementScale.Nominal, categories);
+        Array.Reverse(categories);
+        categories[0] = new("key-511", 511.00m, "Translated");
+        var reversed = Variable.Categorical(Id, MeasurementScale.Nominal, categories);
+        Assert.True(DefinitionCompatibility.Compare(original, reversed).HasSameRepresentation);
+
+        var before = AllocationCounter.Start();
+        var report = DefinitionCompatibility.Compare(original, reversed);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Empty(report.Differences);
+        Assert.Equal(0, allocated);
+
+        categories[0] = new("key-511", 512m, "Changed");
+        categories[1] = new("different", 510m, "Renamed");
+        var changed = Variable.Categorical(Id, MeasurementScale.Nominal, categories);
+        var differences = DefinitionCompatibility.Compare(original, changed).Differences;
+        Assert.Collection(differences,
+            issue => Assert.Equal("domain.categories[510].key", issue.Path),
+            issue => Assert.Equal("domain.categories[511].code", issue.Path));
+    }
+
+    [Fact]
     public void RepeatedCodebooksAreComparedOncePerCopyAndALaterConflictStillFails()
     {
         var a = new Category<int>("a", 1, "A");
