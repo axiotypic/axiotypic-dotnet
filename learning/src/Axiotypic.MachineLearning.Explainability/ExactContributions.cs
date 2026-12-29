@@ -11,6 +11,8 @@ namespace Axiotypic.MachineLearning.Explainability;
 /// A cell holds the sum of scores after an input enters minus the sum before it enters at that position.
 /// For three inputs A, B and C, the cell for B in second place collects
 /// <c>(score(AB) - score(A)) + (score(BC) - score(C))</c>. Each score is a mean over the reference rows.
+/// Divide this sum by two to get the mean change when B enters second. Then average the changes
+/// for first, second and third place, since each position is equally likely.
 /// This table needs only p × p cells for p inputs, even though we visit all 2^p subsets.
 /// </remarks>
 internal sealed class ExactContributions(int inputs)
@@ -62,6 +64,8 @@ internal sealed class ExactContributions(int inputs)
                 }
 
                 total.Add(mean);
+                // Extend each set of k predecessors by one of the remaining inputs. Every new
+                // set arises k + 1 times, once for each member that could have been added last.
                 choices = choices * (inputs - 1 - k) / (k + 1);
             }
 
