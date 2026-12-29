@@ -462,6 +462,19 @@ public sealed class InterpolationCalculusTests
     }
 
     [Fact]
+    public void Integral_KeepsTheSmallEndpointWhenTheOtherCancelsTheSlopeTerm()
+    {
+        // The integral of the Hermite cubic on [0, 1] is (y0 + y1) / 2 + (s0 - s1) / 12.
+        foreach (var small in new[] { 1e-20, 3e-16 })
+        {
+            var left = Interpolation.CubicHermite([0, 1], [small, 1], [0, 6]);
+            var right = Interpolation.CubicHermite([0, 1], [1, small], [-6, 0]);
+            Assert.Equal(small / 2, left.Integral(0, 1));
+            Assert.Equal(-small / 2, right.Integral(1, 0));
+        }
+    }
+
+    [Fact]
     public void Integral_KeepsBothEndpointValuesWhenTheirScalesDiffer()
     {
         // Over [0, h] the line rises from h to 2h to double precision.

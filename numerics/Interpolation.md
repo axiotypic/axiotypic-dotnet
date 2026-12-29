@@ -7,7 +7,6 @@ curve copies its samples, so queries can run concurrently and subsequent edits t
 
 ```csharp
 using Axiotypic.Numerics;
-using Axiotypic.DataFrames;
 
 double[] x = [0, 1, 3, 4, 6];
 double[] y = [1, 2, 5, 5, 7];
@@ -63,7 +62,6 @@ The same API works from F#.
 
 ```fsharp
 open Axiotypic.Numerics
-open Axiotypic.DataFrames
 
 let x = [| 0.0; 1.0; 3.0; 4.0; 6.0 |]
 let y = [| 1.0; 2.0; 5.0; 5.0; 7.0 |]
@@ -181,7 +179,8 @@ Fitting takes linear time and storage. A scalar query uses binary search. Batch 
 reuses the previous interval for nearby points. Cubic fits scale extreme axes by powers of two. If this loses a sample
 value or a slope, or a fitted coefficient is not finite, fitting throws `ArithmeticException`. Results can overflow,
 particularly during extrapolation. The library uses exact integer arithmetic for extreme fractions, distant
-extrapolation and some values and integrals near a zero crossing. This can allocate memory.
+extrapolation and some values and integrals near a zero crossing. This includes intervals where the cubic correction
+nearly cancels the trapezoid area. The exact calculation can allocate memory.
 
 A query with `Periodic` keeps its digits far from the samples, because the matching point in the first period is found
 with extra precision.

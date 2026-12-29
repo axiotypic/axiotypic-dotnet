@@ -381,8 +381,14 @@ public sealed partial class Interpolation
         if (_coefficients is not null)
         {
             var width = x1 - x0;
-            height += _storesSlopes ? (width * a - width * b) / 6
+            var correction = _storesSlopes ? (width * a - width * b) / 6
                 : -width * (0.5 * (width * a) + 0.5 * (width * b));
+            height += correction;
+            // The correction can cancel the larger endpoint, leaving only the smaller one lost in the sum.
+            if (Math.Abs(height) < 1e-8 * Math.Abs(correction))
+            {
+                return ExactArea(from, to, 0, 0, x0, x1, y0, y1, a, b, tangent: false, exponent);
+            }
         }
 
         // Heights that cancel can give zero. Otherwise zero means that they were too small for a double.
