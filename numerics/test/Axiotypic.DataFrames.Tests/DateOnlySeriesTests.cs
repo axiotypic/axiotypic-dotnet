@@ -98,6 +98,24 @@ public sealed class DateOnlySeriesTests
     }
 
     [Fact]
+    public void AllowMissingKeepsDayZeroDistinctFromAnUnmatchedRow()
+    {
+        var day = Col.Named<DateOnly>("day");
+        var next = Col.Named<DateOnly>("next");
+        var dates = Series.Create([DateOnly.MinValue], "next", CategorySet.CreateOrdered(DateOnly.MinValue, s_leapDay));
+        dates.ValueLabels.Add(DateOnly.MinValue, "first day");
+        var left = DataFrame.Create(Series.Create([s_leapDay, DateOnly.MaxValue], "day"));
+        var right = DataFrame.Create(Series.Create([s_leapDay], "day"), dates).WithColumn(next.AllowMissing());
+
+        var joined = left.Join(right, day, day, JoinKind.Left, JoinRelationship.OneToOne, 2);
+        var result = Assert.IsType<ReadOnlySeries<NaValue<DateOnly>>>(joined["next"]);
+        Assert.Equal<NaValue<DateOnly>>([DateOnly.MinValue, default], result);
+        Assert.True(result.IsOrdinal);
+        Assert.Equal<NaValue<DateOnly>>([DateOnly.MinValue, s_leapDay], result.Categories);
+        Assert.Equal("first day", result.ValueLabels[DateOnly.MinValue]);
+    }
+
+    [Fact]
     public void CalendarPeriodsMatchMidnightUtcIncludingGapsAndPartialPeriods()
     {
         DateOnly[] dates = [new(2024, 2, 1), s_leapDay, s_leapDay, new(2024, 4, 3)];

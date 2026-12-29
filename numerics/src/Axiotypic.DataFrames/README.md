@@ -698,8 +698,8 @@ that needs it. Check `region[i].IsNa` before reading the text in `region[i].Valu
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
-Text, characters, Booleans, decimals, `DateTime` and `DateTimeOffset` become `NaValue<T>`. Null text becomes NA.
-Columns that already allow NA or NaN keep their type.
+Text, characters, Booleans, decimals, `DateOnly`, `DateTime` and `DateTimeOffset` become `NaValue<T>`.
+Null text becomes NA. Columns that already allow NA or NaN keep their type.
 
 **Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
 It gives one row per identifier combination and one value column per observed name, both in first appearance
