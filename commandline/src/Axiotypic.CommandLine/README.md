@@ -11,6 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **[Progress](#show-progress).** A command can show counts on standard error while it runs.
 - **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
@@ -436,6 +437,75 @@ character. In a value, such a character is shown as an escape too, such as `\u21
 
 Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
 A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
+
+## Show progress
+
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a function that reads the latest counts.
+The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
+uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package. A tool can supply any counts
+that are safe to read on another thread.
+
+In C#, pass the same `progress` to the calculation and to the function that the display calls.
+
+```csharp
+var progress = new ResamplingProgress();
+await using var display = ProgressDisplay.Start(parsed, () =>
+{
+    var counts = progress.Read();
+    return [new ProgressStep("Replicates", counts.CompletedReplicates, counts.TotalReplicates)];
+});
+var result = Bootstrap.ConfidenceInterval(sample, Stats.Mean, progress, count, seed: 811,
+    maxDegreeOfParallelism: -1, cancellationToken: cancellationToken);
+await writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, cancellationToken);
+```
+
+In F#, use `use` in the action's `task` expression. The display takes 64-bit counts.
+
+```fsharp
+let progress = ResamplingProgress()
+
+let read () : System.Collections.Generic.IReadOnlyList<ProgressStep> =
+    let counts = progress.Read()
+    let total = counts.TotalReplicates |> Option.ofNullable |> Option.map int64 |> Option.toNullable
+    [| ProgressStep("Replicates", int64 counts.CompletedReplicates, total) |]
+
+use display = ProgressDisplay.Start(parsed, read)
+
+let result =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> Stats.Mean<float> x),
+        progress,
+        count,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1,
+        cancellationToken = token
+    )
+
+do! writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, token)
+```
+
+The display waits a quarter of a second before reading. At a terminal it draws at most ten times a second.
+Each row shows the count and elapsed minutes and seconds. With a positive total and enough room, it adds a bar.
+It never predicts the finish time. Even after the last replicate the calculation still has to find the interval.
+
+```text
+Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
+```
+
+- Return one `ProgressStep` per row. The display fits rows to the current window and escapes control characters in
+  names. An older Windows console that refuses escape sequences can redraw one row.
+- Keep the function short and return a snapshot that will not change. A slow read can finish after disposal.
+  If the function throws, the display clears, ignores the exception and stops reading. The command runs on.
+- Call `display.WriteLine("Finished the first batch.")` to clear the rows, write a message to standard error and
+  draw again. After the display stops, including on cancellation, this call does nothing.
+- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
+  result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
+
+Redirected standard error and `TERM=dumb` get plain lines after the initial delay and then at most once every
+30 seconds. Set `writeToLog: false` in C# or `writeToLog = false` in F# to omit these updates. The check for a
+terminal uses the standard error handle, the writer and its encoding. `Console.SetError` can replace the writer
+with one of the same encoding without changing the handle. Pass a file or buffer directly to `RunAsync` instead.
 
 ## How a run ends
 
