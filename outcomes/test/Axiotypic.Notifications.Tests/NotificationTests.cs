@@ -58,6 +58,17 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Named_arguments_select_the_application_constructor()
+    {
+        var code = DiagnosticCode.FromString("CODE123456");
+
+        Assert.Equal(Notification.Error(code, "Message"),
+            new Notification(code: code, level: NotificationLevel.Error, message: "Message"));
+        _ = Assert.Throws<ArgumentException>("code", () =>
+            new Notification(level: NotificationLevel.Error, message: "Message", code: DiagnosticCode.Empty));
+    }
+
+    [Fact]
     public void The_constructor_for_JSON_reports_missing_and_invalid_values_as_invalid_JSON()
     {
         const NotificationLevel level = NotificationLevel.Error;
