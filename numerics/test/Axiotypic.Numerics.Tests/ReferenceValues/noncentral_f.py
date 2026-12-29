@@ -37,6 +37,7 @@ SERIES = [
     (0.7, 0.3, 1e-10),
     (1.0, 1.0, 3.0),
     (1.0, 126.0, 8.0),
+    (2.0, 2.0, 1400.0),
     (2.0, 3.0, 0.5),
     (2.0, 57.0, 10.0),
     (3.0, 176.0, 11.25),
@@ -60,6 +61,19 @@ INTEGRALS = [
     (5.0, 1e12, 1e6),
     (1.0, 1e15, 1e10),
 ]
+
+# Values with a lower or an upper tail of about 1e-287, close to the smallest that the script keeps.
+FAR = {
+    (1.0, 126.0, 8.0): [6.9e6],
+    (2.0, 2.0, 1400.0): [0.0638, 7e289],
+    (3.0, 176.0, 11.25): [1.6e-190, 1.68e5],
+    (3.7, 12.5, 40.0): [2.5e-151, 2.4e47],
+    (5.0, 2.0, 300.0): [7.3e-90, 6.1e288],
+    (10.0, 29.0, 6.0): [3.4e-58, 4.5e20],
+    (12.0, 4.0, 150.0): [9.5e-44, 6.1e144],
+    (1000.0, 200.0, 60.0): [0.0412, 2260.0],
+    (5.0, 5000.0, 20000.0): [1674.0, 10270.0],
+}
 
 ARGUMENTS = [1e-300, 1e-5, 0.01, 0.3, 1.0, 2.7, 12.7, 700.0, 1e6, 1e30, 1e200]
 SHIFTS = [-37.0, -20.0, -8.0, -5.0, -3.0, -2.0, -1.4, -0.9, 0.0, 0.5, 1.0, 2.0, 6.0, 12.0, 20.0, 37.0]
@@ -227,7 +241,8 @@ def arguments(d1, d2, noncentrality, is_series):
     values = {*ARGUMENTS} if is_series else set()
     values.update(center + shift * spread for shift in (SHIFTS if is_series else SHIFTS[2:-2]))
     # In a narrow distribution the tail beyond the other values is too small.
-    return sorted(x for x in values if x > 0 and (spread > 0.1 * center or abs(x - center) < 40 * spread))
+    kept = {x for x in values if x > 0 and (spread > 0.1 * center or abs(x - center) < 40 * spread)}
+    return sorted(kept.union(FAR.get((d1, d2, noncentrality), [])))
 
 
 def check(points, d1, d2, noncentrality):
@@ -283,6 +298,9 @@ def main():
             }
         )
     assert checked > 150, checked
+    for name in ("lower", "upper"):
+        smallest = [min(p[name] for p in e["points"]) for e in entries]
+        assert sum(tail < 1e-284 for tail in smallest) >= 8, (name, sorted(smallest))
     document = {
         "versions": {"mpmath": version("mpmath"), "scipy": version("scipy")},
         "distributions": entries,

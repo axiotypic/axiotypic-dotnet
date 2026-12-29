@@ -83,8 +83,9 @@ public sealed class PlannedTermTest
     // variance of the noise by at most one part in 1e8.
     private const double LargestMiss = 1e-4;
 
-    // A difference from the means of the smaller model that is no more than this part of the means is rounding.
-    private const double Rounding = 1e-12;
+    // Means from coefficients are rounded, so a term that does nothing can seem to make a difference. This part of the length of
+    // the means and offsets is four roundings, which is more than nearly all such differences.
+    private const double Rounding = 4.0 * RegressionRounding.UnitRoundoff;
 
     private readonly int _rows;
     private readonly int _rank;
@@ -93,12 +94,12 @@ public sealed class PlannedTermTest
     // The distance of the expected means from those that the smaller model can give, in standard deviations.
     private readonly double _distance;
 
-    private PlannedTermTest(Term term, GaussianFit full, GaussianFit reduced, double standardDeviation, double level)
+    private PlannedTermTest(
+        Term term, GaussianFit full, GaussianFit reduced, Scaled means, double standardDeviation, double level)
     {
         (Term, StandardDeviation, Level) = (term, standardDeviation, level);
         (_rows, _rank, _restrictions) = (full.ObservationCount, full.Rank, full.Rank - reduced.Rank);
 
-        var means = ScaledNorm.Measure(((GaussianResponse)full.Specification.Response).Values);
         var residuals = reduced.Solution.ScaledResidualNorm;
         if (residuals.Value == 0.0)
         {
@@ -184,6 +185,12 @@ public sealed class PlannedTermTest
                 "Supply a specification with a Gaussian response and without coefficients that vary by group.", nameof(plan));
         }
 
+        var means = Measure(plan);
+        if (plan.Without(term).Design.Schema.Terms[0].Kind == TermKind.Intercept)
+        {
+            plan = Center(plan);
+        }
+
         var reduced = plan.Without(term);
         var full = Fit(plan);
         if (DescribeMiss(full, standardDeviation) is { } miss)
@@ -191,7 +198,7 @@ public sealed class PlannedTermTest
             throw new ArgumentException(miss, nameof(plan));
         }
 
-        return new PlannedTermTest(term, full, Fit(reduced), standardDeviation, level);
+        return new PlannedTermTest(term, full, Fit(reduced), means, standardDeviation, level);
     }
 
     /// <summary>Gets the chance that the test is significant if the plan is right.</summary>
@@ -287,6 +294,52 @@ public sealed class PlannedTermTest
             $"F-test of the term '{MessageText.Describe(Term.Name)}' with {_restrictions} of {_rank} coefficients, level {Level}, standard deviation {StandardDeviation}, explained share {ExplainedShare} in copies of {_rows} rows");
     }
 
+    /// <summary>Gets the length of the expected means and the offsets, which limits the rounding in both.</summary>
+    private static Scaled Measure(RegressionSpec plan)
+    {
+        var norm = new ScaledNorm();
+        norm.Add(ScaledNorm.Measure(((GaussianResponse)plan.Response).Values));
+        if (plan.Offset is { } offset)
+        {
+            norm.Add(ScaledNorm.Measure(offset.Values));
+        }
+
+        return norm.Length;
+    }
+
+    /// <summary>
+    /// Subtracts the offsets from the expected means, and then the same number from each if they are close together. With an
+    /// intercept in both models the test stays the same, and the fits do not round to the size of the original means.
+    /// </summary>
+    private static RegressionSpec Center(RegressionSpec plan)
+    {
+        if (plan.Missing.Count != 0)
+        {
+            return plan;
+        }
+
+        var values = ((GaussianResponse)plan.Response).Values.ToArray();
+        var removed = new double[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            (values[i], removed[i]) = GeneralizedLinearModel.SubtractOffset(values[i], plan.OffsetAt(i));
+            if (!double.IsFinite(values[i]))
+            {
+                // The fit reports this.
+                return plan;
+            }
+        }
+
+        // The subtraction of this origin is exact.
+        var origin = new SampleCenter<double, double>(values).Origin;
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = values[i] - origin + removed[i];
+        }
+
+        return plan.WithResponse(Response.Gaussian(values), offset: null);
+    }
+
     private static GaussianFit Fit(RegressionSpec plan)
     {
         var result = GeneralizedLinearModel.FitGaussian(plan);
@@ -299,8 +352,11 @@ public sealed class PlannedTermTest
     /// </summary>
     private static string? DescribeMiss(GaussianFit full, double standardDeviation)
     {
-        // Without degrees of freedom this is NaN, and the model can give any means.
-        if (!(full.ResidualStandardDeviation > LargestMiss * standardDeviation))
+        // Compare the lengths before they are rounded to units in which both can be close to zero. Without degrees of freedom
+        // the model can give any means.
+        var degreesOfFreedom = full.ObservationCount - full.Rank;
+        var miss = full.Solution.ScaledResidualNorm.Ratio(new Scaled(standardDeviation, 0));
+        if (degreesOfFreedom == 0 || !(miss > LargestMiss * Math.Sqrt(degreesOfFreedom)))
         {
             return null;
         }

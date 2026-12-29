@@ -1238,11 +1238,11 @@ are close together.
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
-- **Noncentral t.** The checks cover probabilities down to 1e-290. A larger noncentrality loses digits, because each
+- **Noncentral t.** The checks cover probabilities down to 1e-276. A larger noncentrality loses digits, because each
   term subtracts it from a rounded number close to it. For probabilities from 1e-8, the errors reach 3e-12 with a
   noncentrality of 1,000 and 2e-10 with one of 100,000. The variance has errors up to 5e-14, because two terms nearly
   cancel.
-- **Noncentral F.** The checks cover probabilities down to 1e-290. For probabilities from 1e-8, the errors reach 2e-13
+- **Noncentral F.** The checks cover probabilities down to 1e-287. For probabilities from 1e-8, the errors reach 2e-13
   with a noncentrality of 100,000 to a million.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.

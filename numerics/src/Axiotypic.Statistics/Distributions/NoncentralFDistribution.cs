@@ -247,12 +247,16 @@ public sealed class NoncentralFDistribution : ContinuousDistribution
 
     private double GetTail(Point point, bool upper, double whole)
     {
+        // The sum can be in range when its terms are not. A weight or a beta tail is at most one, so in a term that matters
+        // neither is much smaller than the smallest double. This brings both into range, and leaves their product there.
+        const double Scale = 1.6069380442589903E+60; // 2²⁰⁰
+
         // The share of a beta distribution above a point rises with the count, so the peak is above that of the weights. It is
         // also above that of the density, because the values beyond the point rise faster with the count than the one at it.
         // Neither is far away. The lower tail is the reverse.
         var half = Math.Round(0.5 * Noncentrality);
         var start = upper ? Math.Max(half, point.Peak) : Math.Min(half, point.Peak);
-        return Sum(new TailTerm(this, point, upper, whole), start);
+        return Sum(new TailTerm(this, point, upper, Scale), start) * (whole / Scale) / Scale;
     }
 
     /// <summary>Gets the density times its argument and a factor, over a divisor.</summary>
@@ -286,13 +290,13 @@ public sealed class NoncentralFDistribution : ContinuousDistribution
             shape, _b, GammaFunctions.StirlingError(shape), _errorOfB, GammaFunctions.StirlingError(shape + _b));
     }
 
-    /// <summary>Gets the Poisson probability of a count, which can be a fraction from one up.</summary>
-    private double GetWeight(double count)
+    /// <summary>Gets the Poisson probability of a count, which can be a fraction from one up, times a factor.</summary>
+    private double GetWeight(double count, double factor)
     {
-        return count == 0.0 ? Math.Exp(-0.5 * Noncentrality)
+        return count == 0.0 ? GammaFunctions.ScaledExp(-0.5 * Noncentrality, factor, 1.0)
             : Noncentrality == 0.0 ? 0.0
             : GammaFunctions.FrontWithExcess(
-                2.0 * count, Noncentrality, Noncentrality - (2.0 * count), GammaFunctions.StirlingError(count), 1.0);
+                2.0 * count, Noncentrality, Noncentrality - (2.0 * count), GammaFunctions.StirlingError(count), factor);
     }
 
     private double GetLogWeight(double count)
@@ -351,12 +355,12 @@ public sealed class NoncentralFDistribution : ContinuousDistribution
         public double GetExcess(double count) => Rest * (_excess - count);
     }
 
-    /// <summary>The weight of a count times a tail of its beta distribution.</summary>
-    private readonly struct TailTerm(NoncentralFDistribution distribution, Point point, bool upper, double whole) : ITerm
+    /// <summary>The weight of a count times a tail of its beta distribution, with each of the two times a scale.</summary>
+    private readonly struct TailTerm(NoncentralFDistribution distribution, Point point, bool upper, double scale) : ITerm
     {
         public double GetValue(double count)
         {
-            var weight = distribution.GetWeight(count);
+            var weight = distribution.GetWeight(count, scale);
             if (weight == 0.0)
             {
                 return 0.0;
@@ -364,8 +368,8 @@ public sealed class NoncentralFDistribution : ContinuousDistribution
 
             var beta = distribution.CreateBeta(count);
             var tails = point.IsAtEnd
-                ? beta.TailsAtEnd(point.LogOfSmallerShare, point.IsLow, whole)
-                : beta.Tails(point.Share, point.Rest, point.GetExcess(count), whole);
+                ? beta.TailsAtEnd(point.LogOfSmallerShare, point.IsLow, scale)
+                : beta.Tails(point.Share, point.Rest, point.GetExcess(count), scale);
             return weight * (upper ? tails.Upper : tails.Lower);
         }
     }

@@ -290,6 +290,56 @@ public class PlannedTermTestTests
         Assert.Equal(1, PlannedTermTest.Create(plan, design.Schema.Term("x"), Math.Sqrt(2) / 1e10, 1e-12).FindSize(0.01).Size);
     }
 
+    [Theory]
+    [InlineData(1e6, false)]
+    [InlineData(1e12, false)]
+    [InlineData(-1e14, false)]
+    [InlineData(1e6, true)]
+    [InlineData(1e12, true)]
+    [InlineData(-1e14, true)]
+    public void ALargeBaselineOrOffset_ChangesNothing(double shift, bool isOffset)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("z", [0.0, 1, 2, 4, 1])
+            .Continuous("x", [0.0, 1, 0, 1, 1]).Build();
+        double[] means = [0, 1, 1, 2.5, 1];
+        var offset = isOffset ? Offset.Fixed([shift, shift, shift, shift, shift]) : null;
+        var plain = CreatePlan(means, null);
+        var shifted = CreatePlan([.. means.Select(mean => mean + shift)], offset);
+
+        Assert.Equal(plain.GetPower(20), shifted.GetPower(20));
+        Assert.Equal(plain.FindSize(0.8), shifted.FindSize(0.8) with { Test = plain.ToString() });
+
+        PlannedTermTest CreatePlan(double[] response, Offset? offset)
+        {
+            var plan = new RegressionSpec(design, Response.Gaussian(response), Link.Identity, offset);
+            return PlannedTermTest.Create(plan, design.Schema.Term("x"), 1);
+        }
+    }
+
+    [Fact]
+    public void ALargeBaseline_KeepsASmallEffectWithoutAnIntercept()
+    {
+        // The groups have their own columns, so nothing can be subtracted from all the means.
+        var design = new DesignMatrixBuilder().Continuous("a", [1.0, 1, 0, 0]).Continuous("b", [0.0, 0, 1, 1])
+            .Continuous("x", [0.0, 1, 0, 1]).Build();
+        var plan = new RegressionSpec(design, Response.Gaussian([1e12, 1e12 + 1, 1e12, 1e12 + 1]), Link.Identity);
+
+        // One copy of the two pairs has a squared distance of one.
+        AssertRelative(5.0, PlannedTermTest.Create(plan, design.Schema.Term("x"), 1).GetResult(5).Noncentrality, 1e-3);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-300)]
+    [InlineData(double.Epsilon)]
+    public void MeansThatTheModelMisses_AreRefusedInAnyUnits(double unit)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0.0, 0, 0, 1, 1, 1]).Build();
+        var plan = new RegressionSpec(design, Response.Gaussian([0.0, 0, unit, unit, unit, unit]), Link.Identity);
+        var error = Assert.Throws<ArgumentException>(() => PlannedTermTest.Create(plan, design.Schema.Term("x"), unit));
+        Assert.Contains("cannot give the expected means", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FindSize_GivesTheFirstSizeThatIsLargeEnough()
     {

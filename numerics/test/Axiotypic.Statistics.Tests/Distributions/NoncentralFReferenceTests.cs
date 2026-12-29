@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.Distributions;
 
 /// <summary>
 /// Compares the noncentral F distribution with values that <c>ReferenceValues/noncentral_f.py</c> calculates with more digits
-/// and in other ways, for probabilities from 1e-290 up in each tail.
+/// and in other ways, for probabilities from 1e-287 up in each tail.
 /// </summary>
 public sealed class NoncentralFReferenceTests
 {
