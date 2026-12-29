@@ -8,8 +8,7 @@ public sealed partial class CompiledModel
     private readonly ObservedFactor[] _observations;
     internal object DensityId { get; }
 
-    /// <summary>Evaluates only the selected likelihood in [chain, draw, observation] order.</summary>
-    /// <remarks>Use the fitted density and retain its parameters. A row of counts or measurements is one observation.</remarks>
+    /// <inheritdoc cref="Model.LogLikelihood"/>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default)
     {

@@ -148,9 +148,9 @@ explains the decision. These checks say nothing about whether the observed table
 - `Record` holds the solver status, iteration count and controls. The largest scaled margin error divides each
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
-- A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection`
-  retains its original failure case. Separation gives no boundary estimate. Cancellation throws
-  `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+- A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection` retains
+  its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
+  Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
 
 ## Covariance under the sampling plan
 
@@ -402,6 +402,183 @@ for candidate in candidates do
 - The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
   choice.
 
+## Fit from margins
+
+A log-linear model uses the table only through some of its totals, its margins. So you can fit the model if you have
+those totals and not the cells, for example from a published report. `Ipf.Fit` does this. Each margin that you give is
+one of the largest interactions of the model. The three margins below ask for every pair of factors to be associated.
+They are the totals of the injury table, and the call uses the axes `a`, `b` and `c` from the first example.
+
+```csharp
+var pairs = CountTable.Create([a, b], [55, 63, 51, 65]);
+var byRollover = CountTable.Create([a, c], [80, 38, 60, 56]);
+var byEjection = CountTable.Create([b, c], [78, 28, 62, 66]);
+
+void Report(CountTable rolloverTotals)
+{
+    var answer = Ipf.Fit(MarginProblem.Create([a, b, c], [pairs, rolloverTotals, byEjection]));
+    if (answer is MarginFitResult.Regular fitted)
+    {
+        var severe = fitted.Fit.ConditionalProbabilities(c, "severe").Select(p => $"{p:F4}");
+        Console.WriteLine(string.Join(", ", severe));
+    }
+    else if (answer is MarginFitResult.Failure refused)
+    {
+        Console.WriteLine($"{refused.Error}: {refused.Conflict?.FirstTotal} and {refused.Conflict?.SecondTotal}");
+    }
+}
+
+Report(byRollover); // 0.2000, 0.4286, 0.3333, 0.6000
+Report(CountTable.Create([a, c], [80, 39, 60, 55])); // IncompatibleMargins: 118 and 119
+```
+
+```fsharp
+let pairs = CountTable.Create([| a; b |], [| 55L; 63L; 51L; 65L |])
+let byRollover = CountTable.Create([| a; c |], [| 80L; 38L; 60L; 56L |])
+let byEjection = CountTable.Create([| b; c |], [| 78L; 28L; 62L; 66L |])
+
+let report rolloverTotals =
+    let problem = MarginProblem.Create([| a; b; c |], [| pairs; rolloverTotals; byEjection |])
+
+    match Ipf.Fit problem with
+    | :? MarginFitResult.Regular as fitted ->
+        let severe = fitted.Fit.ConditionalProbabilities(c, "severe") |> Array.map (sprintf "%.4f")
+        printfn "%s" (String.Join(", ", severe))
+    | :? MarginFitResult.Failure as refused ->
+        match refused.Conflict with
+        | null -> printfn $"{refused.Error}"
+        | conflict -> printfn $"{refused.Error}: {conflict.FirstTotal} and {conflict.SecondTotal}"
+    | _ -> failwith "Unexpected margin fit result"
+
+report byRollover // 0.2000, 0.4286, 0.3333, 0.6000
+report (CountTable.Create([| a; c |], [| 80L; 39L; 60L; 55L |])) // IncompatibleMargins: 118 and 119
+```
+
+The probabilities are those of the first example, 1/5, 3/7, 1/3 and 3/5. In the second call, one severe case has moved.
+One margin then has 118 cases without a rollover and the other has 119, so no table has both margins.
+
+The method is iterative proportional fitting. It takes one margin at a time and multiplies the fitted counts of each
+total by one factor, so that they add up to it. That disturbs the margins before it a little. One pass over all the
+margins is a sweep. The fit repeats sweeps until every margin is right at the same time.
+
+- If you have the cells, use `LogLinear`. A `MarginFit` has no residuals, deviance, Pearson statistic or likelihood,
+  because tables with the same margins have the same fitted counts but not the same values of those.
+- You can still compare two models if the margins of the larger one contain those of the smaller one. The difference
+  between their deviances is 2 Σ μ₁ log(μ₁/μ₀), where μ₁ and μ₀ are the fitted counts of the larger and the smaller
+  model. Use the same support and offset for both. The degrees of freedom are the difference between the ranks.
+- `CountTable.Project` makes a margin from a full table. A margin can have its axes in any order. Its levels must have
+  the same keys in the same order as the axis of the full table.
+- `support` excludes impossible cells. A cell is also impossible if a margin excludes its total. An offset has one value
+  for each cell, on the log scale. The fit starts from its exponential.
+
+### When there is no fit
+
+A failure has no fitted counts. `Error` gives the reason.
+
+| Error | Meaning |
+| --- | --- |
+| `IncompatibleMargins` | Two margins give different values to a total that they share. `Conflict` has both values. |
+| `ImpossibleTotal` | A total is positive, but none of its cells can be. `Margin` and `Cell` locate it. |
+| `EmptySlice` | A total is zero, but it has possible cells. No finite fit exists. `Margin` and `Cell` locate it. |
+| `EmptySupport` | The table has no possible cell. |
+| `NotConverged` | The last sweep left the question open. `Diagnostics` has the errors of every sweep. |
+| `WorkspaceLimit` | The estimated buffers exceed the limit. |
+
+- If the design fixed a total at zero, exclude its cells with `support`. The other cells can then have a fit. If the
+  zero came from the sample, the data cannot determine every parameter of the model, and a smaller model can help.
+- `NotConverged` has three possible causes. The fit can need more sweeps. Three or more margins can contradict each
+  other when every pair agrees. Or the margins can force a cell to zero, so that no finite fit exists. In the last case
+  the margin errors become small, but the smallest fitted count goes on falling. The fit is accepted only if the
+  smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
+  For a small table, `SupportAnalysis.Find` [shows which cause it is](#find-forced-zeros).
+- Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
+- `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
+  divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
+  the errors fall slowly from sweep to sweep.
+
+## Find forced zeros
+
+A fitted table has the same margin totals as the data, for every term of the model. Sometimes every table with those
+totals, and no negative numbers, has a zero in the same cell. This guide calls that cell a forced zero. Its fitted
+count is zero, the log of zero is minus infinity, and so the parameters have no finite estimate. `LogLinear.Fit`
+returns `Separated` for such a table. `SupportAnalysis.Find` shows which cells are the cause, and proves it.
+
+The next table has a count of zero in two opposite corners, cells 0 and 7. Continue with the axes from the first
+example.
+
+```csharp
+var sparse = CountTable.Create([a, b, c], [0, 9, 14, 6, 11, 8, 5, 0]);
+var pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c));
+var support = SupportAnalysis.Find(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal));
+if (support is SupportResult.Found found)
+{
+    Console.WriteLine(string.Join(", ", found.ForcedZeros.ToArray())); // 0, 7
+    foreach (var item in found.Exclusion)
+        Console.WriteLine($"{item.Weight} × {item.Total}"); // 1 × 5, then -1 × 16, then 1 × 11
+}
+else if (support is SupportResult.Indeterminate stopped)
+{
+    Console.WriteLine(stopped.Error);
+}
+```
+
+```fsharp
+let sparse = CountTable.Create([| a; b; c |], [| 0L; 9L; 14L; 6L; 11L; 8L; 5L; 0L |])
+let pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c))
+
+match SupportAnalysis.Find(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) with
+| :? SupportResult.Found as found ->
+    printfn "%A" (found.ForcedZeros.ToArray()) // [|0; 7|]
+
+    for item in found.Exclusion do
+        printfn $"{item.Weight} × {item.Total}" // 1 × 5, then -1 × 16, then 1 × 11
+| :? SupportResult.Indeterminate as stopped -> printfn $"{stopped.Error}"
+| _ -> failwith "Unexpected support result"
+```
+
+Every total of two factors is positive here, so a search for empty margins finds nothing. The proof is a weighted sum
+of three totals:
+
+| Weight | Total | Cells that it counts |
+| --- | --- | --- |
+| 1 | 5 with rollover and ejection | 6 and 7 |
+| −1 | 16 with rollover and another outcome | 4 and 6 |
+| 1 | 11 without ejection and with another outcome | 0 and 4 |
+
+Cells 4 and 6 cancel, so the sum is the fitted count of cell 0 plus that of cell 7. The totals give 5 − 16 + 11 = 0.
+Two numbers that are not negative and add up to zero are both zero.
+
+- An observed zero is not always a forced zero. With one observation in cell 7, no zero is forced, and the fitted count
+  of cell 0 is positive.
+- `Cells` has one finding for each cell of the full table. An impossible cell, or one whose profile is empty, is
+  `Inactive` and never a forced zero.
+- `Witness` is a table that proves which cells can be positive. Divided by `WitnessScale`, it has the same margin totals
+  as the data. It is not an estimate.
+- The search uses whole numbers and no tolerance. Separate code checks each proof before you see it. `MarginWeight`
+  also gives the axes and position of each total, so you can check a proof yourself. Skip the cells that are `Inactive`
+  or that a support mask excludes. They are always zero, so the weights can give them any sum.
+- An offset multiplies each fitted count by a positive number, so it does not change the result.
+- Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
+  change, and the usual large-sample results need not hold.
+
+If you have only the margins, such as those in a published report, pass a `MarginProblem` with one table for each term
+of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
+`Contradiction` has the weights that prove it. The search allows fractions, so it can find a table for margins that no
+table of counts has. Finding one does not show that the margins came from real counts. A margin that you pass twice adds
+nothing, unless its totals differ. A cell is `Inactive` if `MarginProblem.Support` excludes it.
+
+`Ipf.Fit` takes the same `MarginProblem`. If it returned `NotConverged`, the search can explain why:
+
+- `Infeasible` means that no table has these margins.
+- `Found` with a forced zero means that no finite fit exists.
+- `Found` without one means that a finite fit exists. More sweeps can find it, unless its smallest count is too small for
+  the arithmetic.
+
+`Indeterminate` means that the search did not finish or that a proof failed its check. It is not evidence for or against
+a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
+the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
+step of the search.
+
 ## Map a two-way table
 
 A test of independence says whether the rows and columns of a table are related. A map helps you see how. Two types give
@@ -496,8 +673,27 @@ For m active cells, rank r and q positive fixed totals, `SamplingInference.From`
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
 
+`Ipf.Fit` needs no design matrix for a table without impossible cells. For N cells, of which m are possible, and g
+margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of four bytes and m + 2t flags of one
+byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. If some cells are impossible, the fit
+needs the design matrix to count the parameters, and the estimate then includes the one for `LogLinear`.
+
 A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
 decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
 the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
 160 MB. It took about 10 seconds on one machine, because the time grows faster than the memory. The cancellation token has
 no effect during the decomposition, which is most of that time.
+
+`SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
+total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
+Int64, the search starts again with `BigInteger`, which needs more memory and time.
+
+`SupportOptions.MaxWorkspaceBytes` limits an estimate of what the search holds at once, not the total that it allocates.
+[SupportWorkspace](SupportWorkspace.cs) makes the estimate before the search stores an equation. It adds these parts:
+
+- 64 bytes for each possible cell and each margin with different axes
+- 384 bytes for each equation, 256 for each possible cell and 40 for each cell of the full table
+- the rows and columns above, once as Int64 and once as `BigInteger`
+
+A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
+full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.

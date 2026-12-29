@@ -6,7 +6,13 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed partial class Model
 {
     /// <summary>Conditions a named marginal Gaussian process at each joint parameter draw.</summary>
-    /// <remarks>Returns mean, latentVariance and observationVariance in query order. Supply a seed
+    /// <remarks>
+    /// <para>
+    /// Each parameter draw gives a conditional mean and variance. If these means differ
+    /// across draws, the total predictive variance includes both the average conditional
+    /// variance and the variance of the conditional means.
+    /// </para>
+    /// Returns mean, latentVariance and observationVariance in query order. Supply a seed
     /// to include one joint latent curve and its noisy observations as latent and observed. Supply
     /// the mean at the query inputs when the training mean is a vector. For updated or resampled
     /// draws, keep the fitted model's density unchanged and retain its parameters.</remarks>

@@ -105,6 +105,54 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
     )
 
 [<Fact>]
+let ``The tutoring graph implies three independencies`` () =
+    let builder = DagBuilder()
+    let prior = builder.Observed "prior"
+    let tutoring = builder.Observed "tutoring"
+    let practice = builder.Observed "practice"
+    let passed = builder.Observed "passed"
+    let reply = builder.Observed "reply"
+
+    let dag =
+        builder
+            .Arrow(prior, tutoring)
+            .Arrow(prior, passed)
+            .Arrow(tutoring, practice)
+            .Arrow(practice, passed)
+            .Arrow(tutoring, passed)
+            .Arrow(tutoring, reply)
+            .Arrow(passed, reply)
+            .Build()
+
+    let token = TestContext.Current.CancellationToken
+    let statements (report: IndependenceReport) =
+        [ for statement in report.Statements -> statement.First, statement.Second, List.ofSeq statement.Given ]
+
+    let expected =
+        [ prior, practice, [ tutoring ]; prior, reply, [ tutoring; passed ]; practice, reply, [ tutoring; passed ] ]
+
+    let all = dag.ImpliedIndependencies 3
+    Assert.True all.IsComplete
+    Assert.True((expected = statements all))
+
+    let cut = dag.ImpliedIndependencies(maxResults = 2, cancellationToken = token)
+    Assert.False cut.IsComplete
+    Assert.True((List.take 2 expected = statements cut))
+
+    Assert.StartsWith(
+        "The graph implies an independence for 3 pairs of observed variables.\n\n- prior and ",
+        string all
+    )
+    Assert.Contains("\n- `prior` and `practice` given `tutoring`\n", MarkdownContentWriter.Render all)
+
+    let canceled = System.Threading.CancellationToken(true)
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () -> dag.ImpliedIndependencies(3, canceled) |> ignore)
+
+    Assert.Equal(canceled, error.CancellationToken)
+
+[<Fact>]
 let ``A graph and a report print as text and Markdown`` () =
     let builder = DagBuilder()
     let skill = builder.Latent "skill"

@@ -9,6 +9,40 @@ using static Axiotypic.Statistics.Bayesian.SamplingDiagnostic;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>The warnings and missing diagnostics of a fit, excluding warm-up.</summary>
+/// <remarks>
+/// Read <see cref="Findings"/> for warnings and <see cref="Unavailable"/> for checks
+/// that could not run. Even close agreement between chains can miss a region they all
+/// failed to visit. Check the precision of the quantity you plan to report as well.
+/// </remarks>
+/// <example>
+/// For a standard normal parameter, symmetry gives a probability of 0.5 above zero.
+/// The estimated probability varies with the draws. Its Monte Carlo standard error measures
+/// how precisely this run estimates that probability.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.Statistics.Bayesian;
+///
+/// var model = new Model();
+/// model.Parameter("x", new Normal(0, 1));
+/// var fit = model.Sample(new NutsOptions(42));
+/// var check = fit.CheckSampling();
+/// var positive = fit["x"].ProbabilityPrecision(x =&gt; x &gt; 0);
+/// if (check.Passed &amp;&amp; positive.Failure is null)
+///     Console.WriteLine($"{positive.Estimate} (MCSE {positive.MonteCarloStandardError})");
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+///
+/// let model = Model()
+/// model.Parameter("x", Normal(0., 1.)) |&gt; ignore
+/// let fit = model.Sample(NutsOptions 42UL)
+/// let check = fit.CheckSampling()
+/// let positive = fit["x"].ProbabilityPrecision(fun x -&gt; x &gt; 0.)
+/// if check.Passed &amp;&amp; not positive.Failure.HasValue then
+///     printfn "%g (MCSE %g)" positive.Estimate positive.MonteCarloStandardError
+/// </code>
+/// </example>
 public sealed class SamplingCheck : IContentSource
 {
     private readonly List<SamplingFinding> _findings = [];

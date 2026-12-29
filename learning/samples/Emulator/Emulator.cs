@@ -4,43 +4,44 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.GaussianProcesses;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.GaussianProcesses;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var design = GrowthStudy.LatinHypercube(rows: 9, settings: 6, seed: 821);
 GrowthStudy.CheckStrata(design);
 var inputs = GrowthStudy.Cross(design);
 double[] sizes = [.. inputs.Select(row => GrowthStudy.Simulate(row))];
-Console.WriteLine($"{inputs.Length} runs: {design.Length} settings at {GrowthStudy.Days.Length} times");
 
 // Predict every run twice: once without any run at its setting, and once without any run at its time.
 double[] settings = [.. Enumerable.Range(0, inputs.Length).Select(row => (double)(row / GrowthStudy.Days.Length + 1))];
 double[] days = [.. inputs.Select(row => row[6])];
 var bySetting = Holdout(settings);
 var byDay = Holdout(days);
-Report("Held-out settings", _ => true, bySetting);
-Report("Held-out times, 4 to 8", row => days[row] is > 2 and < 10, byDay);
-Report("Held-out times, 2 and 10", row => days[row] is 2 or 10, byDay);
 
 // The mean of the other settings at the same time needs no emulator.
 var averages = days.Select((day, row) => inputs.Select((_, other) => other)
     .Where(other => days[other] == day && settings[other] != settings[row]).Average(other => sizes[other]));
 var baseline = Math.Sqrt(averages.Zip(sizes, (average, size) => Math.Pow(average - size, 2)).Average());
-Console.WriteLine($"Mean of the other settings: error {baseline:F4}");
+Score[] scores =
+[
+    Compare("Held-out settings", _ => true, bySetting),
+    Compare("Held-out times, 4 to 8", row => days[row] is > 2 and < 10, byDay),
+    Compare("Held-out times, 2 and 10", row => days[row] is 2 or 10, byDay),
+    new("Mean of the other settings", baseline, IntervalWidth: null, Missed: null, inputs.Length),
+];
 
 // A split by row leaves other times of the same setting in the training data.
 var byRow = Splits.Repeat(Splits.KFold(folds: 9), 1).Draw(inputs.Length, seed: 1)[0];
-Rejected(byRow, settings, Fit(byRow.TrainingRows).Standardizer);
+var splitByRow = Check(byRow, settings, Fit(byRow.TrainingRows).Standardizer);
 
 // These scales come from all rows, so they already know the held-out setting.
 var firstSetting = Splits.Repeat(Splits.GroupKFold(folds: 9, settings, shuffle: false), 1).Draw(inputs.Length, seed: 1)[0];
-Rejected(firstSetting, settings, Transforms.Standardize().Fit(GrowthStudy.Matrix(inputs)));
+var scalesFromAllRows = Check(firstSetting, settings, Transforms.Standardize().Fit(GrowthStudy.Matrix(inputs)));
 
 // Measure 40 plants in each of five new fields. Only the growth rate of each plant is unknown. Every rate on the grid is
 // equally likely. Compare 95% intervals for the rate that treat the emulator's uncertainty in different ways.
@@ -85,10 +86,21 @@ foreach (var field in fields)
 }
 
 var count = fields.Length * Plants;
-for (var method = 0; method < methods.Length; method++)
-{
-    Console.WriteLine($"{methods[method]}: interval width {width[method] / count:F3}, missed {missed[method]} of {count}");
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"The design has {inputs.Length} runs: {design.Length} settings at {GrowthStudy.Days.Length} times.");
+page.WriteTable(scores,
+    new("Test", score => score.Name),
+    new("Error", score => score.Error) { Format = "F4" },
+    new("Interval width", score => score.IntervalWidth) { Format = "F4" },
+    new("Missed", score => score.Missed),
+    new("Predictions", score => score.Count));
+page.WriteLine(splitByRow);
+page.WriteLine(scalesFromAllRows);
+page.WriteTable(Enumerable.Range(0, methods.Length),
+    new("Method", method => methods[method]),
+    new("Interval width", method => width[method] / count) { Format = "F3" },
+    new("Missed", method => missed[method]),
+    new("Plants", _ => count));
 
 // Learns the scales and picks the kernel from the training rows alone.
 FittedPipeline<ExactGaussianProcessModel> Fit(IReadOnlyList<int> rows)
@@ -131,25 +143,25 @@ FittedPipeline<ExactGaussianProcessModel> Fit(IReadOnlyList<int> rows)
     return predictions;
 }
 
-void Report(string name, Func<int, bool> include, (double Mean, double Deviation)[] predictions)
+Score Compare(string name, Func<int, bool> include, (double Mean, double Deviation)[] predictions)
 {
     int[] rows = [.. Enumerable.Range(0, inputs.Length).Where(include)];
     var error = Math.Sqrt(rows.Average(row => Math.Pow(predictions[row].Mean - sizes[row], 2)));
     var missed = rows.Count(row => Math.Abs(predictions[row].Mean - sizes[row]) > 1.96 * predictions[row].Deviation);
     var width = rows.Average(row => 2 * 1.96 * predictions[row].Deviation);
-    Console.WriteLine($"{name}: error {error:F4}, interval width {width:F4}, missed {missed} of {rows.Length}");
+    return new(name, error, width, missed, rows.Length);
 }
 
-void Rejected(RowSplit split, double[] groups, FittedStandardizer scales)
+string Check(RowSplit split, double[] groups, FittedStandardizer scales)
 {
     try
     {
         GrowthStudy.CheckHoldout(inputs, split, groups, scales);
-        Console.WriteLine("Accepted");
+        return "Accepted";
     }
     catch (InvalidOperationException problem)
     {
-        Console.WriteLine($"Rejected: {problem.Message}");
+        return $"Rejected: {problem.Message}";
     }
 }
 
@@ -171,6 +183,9 @@ static (int Lower, int Upper) Interval(double[] logs)
 
 static double Normal(Philox random) =>
     Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+
+/// <summary>How far predictions of the log size are from the simulator. A prediction without an interval cannot miss.</summary>
+internal sealed record Score(string Name, double Error, double? IntervalWidth, int? Missed, int Count);
 
 /// <summary>A normal distribution of the log sizes at the five times, and the measurement error on top of it.</summary>
 internal sealed class Curve

@@ -788,7 +788,69 @@ tests return NaN if the matrix fails Cholesky factorization or its estimated rec
 most the number of contrasts times 2⁻⁵².
 
 The chi-squared tests use the upper tail. They are large-sample approximations. Sparse counts, few discordances
-or little variation within strata can make them unreliable.
+or little variation within strata can make them unreliable. For a small table with two rows and two columns, use an
+exact test.
+
+### Exact tests for small tables
+
+`FisherExact.Test` compares two independent groups. `McNemar.Exact` compares two answers from the same people. Both add
+up exact probabilities and need no minimum count. You must say which counts are as extreme as the observed one:
+
+| `ExactTail` | Counts in the p-value |
+| --- | --- |
+| `Lower` | The observed count and every smaller one |
+| `Upper` | The observed count and every larger one |
+| `Doubled` | Twice the smaller of the two above, up to 1 |
+| `ProbabilityOrder` | Every count that is no more likely than the observed one |
+
+Every choice includes the observed count. `ProbabilityOrder` also includes any other count with exactly the same
+probability. Suppose 3 of 5 people in one group recover, and 7 of 8 in the other:
+
+```csharp
+using Axiotypic.Statistics;
+
+var recovery = TwoWayTable.Analyze([3, 2, 7, 1], 2, 2);
+var test = FisherExact.Test(recovery, ExactTail.ProbabilityOrder);
+var p = test.PValue;                                              // 0.510
+var observed = test.ObservedProbability;                          // 0.280
+var (fewest, most) = test.Support;                                // 2 and 5
+var fewer = FisherExact.Test(recovery, ExactTail.Lower).PValue;   // 0.315
+var twice = FisherExact.Test(recovery, ExactTail.Doubled).PValue; // 0.629
+
+var answers = TwoWayTable.Analyze([60, 28, 20, 97], 2, 2);
+var change = McNemar.Exact(answers, ExactTail.Doubled).PValue;    // 0.312
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let recovery = TwoWayTable.Analyze(ReadOnlySpan [| 3; 2; 7; 1 |], 2, 2)
+let test = FisherExact.Test(recovery, ExactTail.ProbabilityOrder)
+let p = test.PValue                                              // 0.510
+let observed = test.ObservedProbability                          // 0.280
+let struct (fewest, most) = test.Support                         // 2 and 5
+let fewer = FisherExact.Test(recovery, ExactTail.Lower).PValue   // 0.315
+let twice = FisherExact.Test(recovery, ExactTail.Doubled).PValue // 0.629
+
+let answers = TwoWayTable.Analyze(ReadOnlySpan [| 60; 28; 20; 97 |], 2, 2)
+let change = McNemar.Exact(answers, ExactTail.Doubled).PValue    // 0.312
+```
+
+Fisher's test fixes the row and column totals and looks at the first cell. `Upper` looks for an odds ratio above 1. Here
+ten people recovered in all, so the first cell can only be 2, 3, 4 or 5. The two-sided p-values differ because these four
+counts do not have symmetric probabilities. Choose the tail before you see the results. SciPy's `fisher_exact` and R's
+`fisher.test` use the probability order for a two-sided test. They also count a table that is more likely by a tiny
+relative amount, to allow for rounding. `FisherExact` compares whole numbers where rounding could matter.
+
+McNemar's exact test looks at the first row and second column, and uses only the pairs that differ. `Upper` looks for
+more pairs there than in the opposite cell. If the change is equally likely in either direction, the count is binomial
+with a probability of a half. That is symmetric, so the two-sided p-values always agree.
+
+No p-value can be smaller than the probability of the least likely count. With few observations, that can be large, so
+no result could count against the hypothesis. `Support` gives the possible counts. In Fisher's test, an empty row or
+column leaves only one possible count. In McNemar's test, that happens only if no pair differs. The p-value is then 1.
+Fisher's test takes at most `int.MaxValue` observations. McNemar's test takes at most `int.MaxValue` pairs that differ.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -1191,6 +1253,10 @@ average rate. Its mean can be any number from 0 to `int.MaxValue`. `BinomialDist
 successes in a fixed number of trials, when they are independent and each succeeds with the same probability. It takes
 what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A count is an `int`.
 
+`HypergeometricDistribution` describes the number of successes when you draw from a finite population and put nothing
+back. Each draw changes what is left, so the draws are not independent. It takes the number of items, the number of them
+that are successes and the number drawn. `Support` gives the smallest and the largest possible count.
+
 | Method | SciPy name | Result |
 | --- | --- | --- |
 | `Probability(k)` | `pmf` | The probability of exactly `k` |
@@ -1214,6 +1280,10 @@ int[] hours = calls.Sample(1000, new Philox(seed: 42));
 var faults = new BinomialDistribution(trials: 100, probability: 0.05); // Faulty parts in a box of 100.
 var tenOrMoreFaults = faults.UpperProbability(9);                      // 0.028
 var limit = faults.UpperQuantile(0.01);                                // 11, so at most 1% of boxes have more than 11.
+
+var hearts = new HypergeometricDistribution(population: 52, successes: 13, draws: 5); // Hearts in a hand of five.
+var allFive = hearts.Probability(5);                                                  // 0.000495
+var threeOrMore = hearts.UpperProbability(2);                                         // 0.093
 ```
 
 ```fsharp
@@ -1230,6 +1300,10 @@ let hours = calls.Sample(1000, Philox(seed = 42))
 let faults = BinomialDistribution(trials = 100, probability = 0.05) // Faulty parts in a box of 100.
 let tenOrMoreFaults = faults.UpperProbability 9                     // 0.028
 let limit = faults.UpperQuantile 0.01                               // 11, so at most 1% of boxes have more than 11.
+
+let hearts = HypergeometricDistribution(population = 52, successes = 13, draws = 5) // Hearts in a hand of five.
+let allFive = hearts.Probability 5                                                  // 0.000495
+let threeOrMore = hearts.UpperProbability 2                                         // 0.093
 ```
 
 For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
@@ -1238,13 +1312,15 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 [log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
 for a count that is not possible, such as one below zero.
 
-The quantile of 0 is 0, the smallest count. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)`
-throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that
-limit has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. A probability that is NaN
-or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
+`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
+`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
+has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
+are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
 
-`Sample` draws the same counts as `NextPoisson` or `NextBinomial` from the same source. It does not apply `Quantile` to
-a uniform draw.
+`Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
+apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,
+which is at most about 11,600.
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
@@ -1395,6 +1471,8 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
+| [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
+| [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
 
 ```csharp
 using Axiotypic.Statistics;

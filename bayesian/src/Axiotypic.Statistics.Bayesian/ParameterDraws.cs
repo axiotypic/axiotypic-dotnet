@@ -5,7 +5,13 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Joint parameter draws accepted as a source for prediction.</summary>
+/// <summary>Joint draws of named quantities from a prior, fit, import or update.</summary>
+/// <remarks>
+/// Use a compatible model to predict from its prior or posterior draws. An
+/// <see cref="ImportedPosterior"/> can be summarized and updated, but lacks the
+/// parameter declarations needed to predict with a reconstructed model. After
+/// an update, use summaries that account for the new weights.
+/// </remarks>
 public closed partial class ParameterDraws : DrawSet
 {
     // F# ignores closed, so only the constructors keep other assemblies from deriving there.

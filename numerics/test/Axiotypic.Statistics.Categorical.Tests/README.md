@@ -203,6 +203,43 @@ deviance, the log likelihood for each sampling plan and every criterion from the
 The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
 definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
 
+## Fits from margins
+
+[IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
+same tolerances: absolute 10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude, and a maximum scaled margin error of
+10⁻⁹. All the data are synthetic. The tests for C11, C12, C15 and C29 also compare every fitted count and the rank with
+`LogLinear`, which has the cells. So does a table with an excluded total of zero.
+
+| Case | Independent reference |
+| --- | --- |
+| C05 | The nine expected counts are those of the regular fit above. Independence takes one sweep. |
+| C09 | The test gives the library only the 12 pair totals. The expected counts and event probabilities are those of the regular fit. The first sweep from a table of ones, in exact fractions, gives 995280/21787 for the first cell. The largest margin error after it is 3783285825/1578054197, in the total for a rollover without ejection. |
+| C10 | From the fitted counts of two margin fits, the likelihood ratio is 15.4662995358 and the Pearson statistic is 453818/29925, as in the comparison of nested models. |
+| C11 | The deviances and residual degrees of freedom for all main effects, pairs and triples are those of the regular fits. |
+| C12 | A 3 × 2 × 3 table and a second one, made by adding ±4 and ±5 to subtables, have the same pair totals. Both give the same fitted counts. Their deviances are 36.5532599631 and 89.4575019141. |
+| C15 | The [15 models](../../../docs/categorical-models-checks.md#worked-model-grids) of a constructed 2 × 2 × 3 × 6 table, with their residual degrees of freedom and deviances. |
+| C29 | The table with two impossible cells has rank 12 from 13 columns. Two of the three pair margins exclude those cells, so a request without a mask must give the same fit. |
+| Offsets | An additive model of six cells with exposures. Adding an effect that the model contains, up to 10⁶ on the log scale, must not change the counts. |
+| Impossible cells | Independence in a 4 × 4 table without its diagonal has rank 7. The test covers the table with and without exposures. Offsets in the impossible cells must have no effect. |
+
+For C12, C15, the offsets and the 4 × 4 tables, a separate program maximizes the Poisson likelihood by Newton's method
+with 60 digits. It chooses independent columns of the integer design in exact fractions. The largest margin error at
+each answer is below 10⁻⁵⁶. The counts for C15 are 4 + (⌊x/2¹⁶⌋ mod 57), where x starts at 20261229 and becomes
+(1103515245x + 12345) mod 2³¹ before each cell. The total is 2,259.
+
+The failure checks need no numerical reference. Each one follows from the totals.
+
+- Two margins that disagree about one factor, about two factors or about the grand total. The result must name the first
+  total that differs, and both values.
+- A positive total whose cells are all impossible, or all belong to totals of zero.
+- Pair totals that only a table with zeros in two opposite corners has. The scaled errors go below the tolerance of the
+  test, but the result must not be a fit. The error falls in proportion to one over the number of sweeps. A table with
+  one impossible cell has the same property.
+- Three pair margins that agree in pairs, with no table behind them. Each of `a` and `c` differs from `b` in 2 of 20
+  cases, so they can differ from each other in at most 4. The margin says 18.
+- A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
+- A limit of one sweep, and offsets so far apart that their difference is not finite.
+
 ## Maps of two-way tables
 
 [CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
@@ -233,6 +270,38 @@ possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹�
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
 
+## Forced zeros
+
+[SupportAnalysisTests](SupportAnalysisTests.cs), [IntegerSimplexTests](IntegerSimplexTests.cs) and
+[FeasibilityProofTests](FeasibilityProofTests.cs) compare whole numbers, with zero tolerance. A cell is a forced zero
+if every table with the same margins, and no negative numbers, has a zero there. [SupportProof](SupportProof.cs) adds
+up each proof again from the public members of the result and the original margins.
+
+| Case | Independent reference |
+| --- | --- |
+| C12 | Two 3 × 2 × 4 tables have different counts and the same margins of two factors. The fourth level of the last factor occurs with one combination of the others, so five cells are forced. Four sets of margins contradict each other, two of them although all totals of a single factor agree. One more has a positive total for impossible cells. |
+| C31 | A 4 × 2 × 3 × 3 table with three empty combinations gives 63 cells and rank 33 for `[TSA][TR][AR]`. Two more empty combinations give 61 cells and rank 43 for `[TSA][TAR]`. A 3 × 2 × 3 × 2 table with all triples gives 24 cells and rank 24, and only four of its 12 forced zeros have an empty margin. Two sets of 53 cases with five binary predictors agree with grouped logistic regression on whether an estimate exists. |
+| C32 | A 2 × 2 × 2 table with zeros in opposite corners has six cells and rank 6. The proof by hand is one weighted sum of three totals. With an observation in one corner there are eight cells and rank 7. |
+| Every pattern of zeros | For four models with up to 12 cells, [FeasibilityReference](FeasibilityReference.cs) lists each smallest change that keeps all the margins. A cell with a zero can be positive exactly if one of these changes raises it and lowers only cells with a count. |
+| Margins without a table | For 800 sets of 2 × 2 × 2 margins, the same file finds every corner of the set of solutions in fractions. It does not use a simplex method. |
+| Fractions | In a 2⁴ table of five observations, no other table of counts has the same totals of two factors. A list of tables of counts would therefore call all 11 zeros forced. With fractions, every cell can be positive. |
+
+Other tests replace the solver with one that returns false proofs, and require `Indeterminate` where nothing else
+proves a cell. The limits of 256 cells and 128 equations are tested at the limit and one above it. So is the storage
+budget, at the estimate and one byte below it. A small problem is stopped after every possible number of pivots. A
+margin that is passed again, with its axes in any order, must leave the proof as it was. If one of its totals differs,
+the proof of the contradiction must use both margins.
+
+To check larger tables, compare with [HiGHS](https://highs.dev), a separate solver for linear programs, through SciPy
+1.18.1. One run had 12,127 random problems with up to 256 cells. The two solvers gave the same cells for 11,491 of them
+and both found a contradiction in 628. The other eight reached the limit of 128 equations. In 1,296 problems a forced
+zero had no empty margin. A second run repeated some of the margins in 2,000 problems. It gave the same cells for 1,755
+and a contradiction for 244, and one reached the limit. In another run, `LogLinear.Fit` returned a regular fit for all
+4,910 tables without a forced zero, and `Separated` for all 5,617 tables with one. `Ipf.Fit` and the search can take the
+same margins. In 3,000 random problems with up to 27 cells, it returned a fit for all 2,040 without a forced zero, and
+none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
+Those runs are not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -248,6 +317,8 @@ two independent readings by key and have another reviewer check the measurements
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C12 needs the published margins of the Gilby table in Exercises 3.8.12 and 3.8.13, with their common lower margins and
+  a decision on Standard VIII.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
@@ -255,6 +326,9 @@ two independent readings by key and have another reviewer check the measurements
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
+- C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
+  11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
+- C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
