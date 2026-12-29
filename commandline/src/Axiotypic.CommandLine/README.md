@@ -11,7 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
-- **[Progress](#show-progress).** A command can show counts on standard error while it runs.
+- **[Confirmation](#ask-before-an-action).** A command can ask before changing files or a database.
 - **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
