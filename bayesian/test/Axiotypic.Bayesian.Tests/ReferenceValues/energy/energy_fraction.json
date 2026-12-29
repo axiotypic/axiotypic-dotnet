@@ -1,5 +1,5 @@
 {
-  "versions": {"arviz-stats": "1.4.0", "numpy": "2.5.5", "scipy": "1.18.1"},
+  "versions": {"arviz-stats": "1.4.0", "numpy": "2.6.0", "scipy": "1.18.1"},
   "cases": [
     {"name": "two draws", "ebfmi": 2.0, "energies": [3.5, -1.25]},
     {"name": "three draws", "ebfmi": 1.0714285714285714, "energies": [0.0, 1.0, 3.0]},

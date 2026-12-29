@@ -218,8 +218,8 @@ bootstrap](parametric-bootstrap.qmd). It does not use the standard errors.
 | --- | --- | --- |
 | 16 groups with their own intercepts and slopes, for binomial and Poisson responses, with Laplace | lme4 2.1-0 in R 4.6.2 | $5 \times 10^{-7}$ |
 | 16 groups with one deviation each, with 5 and 25 nodes for binomial responses, and 3 and 25 for Poisson | lme4 2.1-0. For 25 nodes, also the integral of each group from R. | $5 \times 10^{-9}$ |
-| Four choices from each of 279 people, and 390 answers from each of 35, with Laplace | glmmTMB 1.1.15.2 in R 4.6.2, and MixedModels 5.15.5 in Julia | $10^{-8}$ |
-| Deaths from smallpox in 8 sets of patients, in 4 groups by sex and age, and 2,608 counts of alpha particles from 4 experiments, with Laplace | glmmTMB 1.1.15.2 and MixedModels 5.15.5 | $10^{-8}$ |
+| Four choices from each of 279 people, and 390 answers from each of 35, with Laplace | glmmTMB 1.1.15.2 in R 4.6.2, and MixedModels 5.16.0 in Julia | $10^{-8}$ |
+| Deaths from smallpox in 8 sets of patients, in 4 groups by sex and age, and 2,608 counts of alpha particles from 4 experiments, with Laplace | glmmTMB 1.1.15.2 and MixedModels 5.16.0 | $10^{-8}$ |
 
 : Comparisons with other calculations {tbl-colwidths="[42,32,26]"}
 
