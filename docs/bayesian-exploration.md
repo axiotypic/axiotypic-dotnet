@@ -396,7 +396,7 @@ the numbers. If anyone does copy code, keep its notice.
 | R-hat, ESS and rank plots | [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221) |
 | E-BFMI | [Betancourt 2016](https://arxiv.org/abs/1604.00695) |
 | Bands for the ranks of several chains, and for independent PIT values | [Säilynoja et al. 2022](https://doi.org/10.1007/s11222-022-10090-6) |
-| Tests of LOO-PIT values, which depend on each other | [Tesso et al. 2026](https://arxiv.org/abs/2603.02928) |
+| Tests of LOO-PIT values, which depend on each other | [Tesso and Vehtari 2026](https://arxiv.org/abs/2603.02928) |
 | Which predictive check suits which data | [Säilynoja et al. 2026](https://doi.org/10.54337/jovi.v1i1.11478) |
 | Calibration curves | [Dimitriadis et al. 2021](https://doi.org/10.1073/pnas.2016191118) |
 | Rootograms for counts | [Kleiber and Zeileis 2016](https://doi.org/10.1080/00031305.2016.1173590) |
