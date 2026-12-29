@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SpssTests.fs" />
+    <Content Include="../../samples/SpssSurvey/survey.sav" Link="Fixtures/survey.sav" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Spss/Axiotypic.DataFrames.Spss.csproj" />
+  </ItemGroup>
+</Project>

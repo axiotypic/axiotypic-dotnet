@@ -57,6 +57,7 @@ overrides:
       - /\{[#.\w][^}\n]*\}/g
 words:
   - Abril
+  - ADATE
   - addoption
   - Adrain
   - Aitkin
@@ -449,6 +450,7 @@ words:
   - momiq
   - monic
   - Moré
+  - MOYR
   - msbuild
   - msbuilddisablenodereuse
   - multicharacter
@@ -776,6 +778,7 @@ words:
   - Wermuth
   - wilk
   - winkler
+  - WKYR
   - workdps
   - workplan
   - workstream
@@ -786,6 +789,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - YMDHMS
   - zammitmangion
   - Zeger
   - Zeileis

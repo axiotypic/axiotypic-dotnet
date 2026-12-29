@@ -1,0 +1,388 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.DataFrames.Spss;
+
+// One column. The parts say where in a row its bytes are. Only a text of more than 255 bytes has several.
+internal sealed record SavColumn(SpssVariable Variable, SavKind Kind, Range[] Parts);
+
+// Everything before the first row. The PSPP developer manual describes the records:
+// https://www.gnu.org/software/pspp/pspp-dev/html_node/System-File-Format.html
+internal sealed class SavDictionary
+{
+    internal const int CellSize = 8;
+
+    // The numbers of the extension records that we use. The others hold nothing that the reader returns.
+    private const int IntegerInfo = 3;
+    private const int FloatInfo = 4;
+    private const int Display = 11;
+    private const int LongNames = 13;
+    private const int LongTexts = 14;
+    private const int LongRowCount = 16;
+    private const int EncodingName = 20;
+
+    // How SPSS stores a text of more than 255 bytes.
+    private const int MaxPart = 255;
+    private const int WidthPerPart = 252;
+    private const int MaxWidth = 32767;
+
+    private readonly SavBytes _input;
+    private readonly List<Record> _records = [];
+    private readonly Dictionary<int, ReadOnlyMemory<byte>> _extensions = [];
+    private readonly int _weight;
+    private readonly ReadOnlyMemory<byte> _label;
+
+    internal SavDictionary(SavBytes input, SpssOptions options)
+    {
+        _input = input;
+        (IsCompressed, _weight, RowCount, Bias, _label) = ReadHeader();
+        ReadRecords();
+
+        var integers = Extension(IntegerInfo, sizeof(int), 8);
+        int code = integers.IsEmpty ? 0 : _input.ToInt32(integers.Span[(7 * sizeof(int))..]);
+        var floats = Extension(FloatInfo, sizeof(double), 3);
+        SystemMissing = floats.IsEmpty ? -double.MaxValue : _input.ToDouble(floats.Span[..sizeof(double)]);
+        var rows = Extension(LongRowCount, sizeof(long), 2);
+        if (RowCount is null && !rows.IsEmpty && _input.ToInt64(rows.Span[sizeof(long)..]) is >= 0 and var count)
+        {
+            RowCount = count;
+        }
+
+        string name = Encoding.ASCII.GetString(SavText.Trim(Extension(EncodingName).Span));
+        Text = SavText.Choose(options.Encoding, name.Length > 0 ? name : null, code);
+        var label = SavText.Trim(_label.Span);
+        Label = Optional(label, "The label of the file", isFull: label.Length == _label.Length);
+        Columns = Join(options.Limits.MaxColumns);
+    }
+
+    internal bool IsCompressed { get; }
+
+    // A compressed file stores a small whole number as one byte, with this added to it.
+    internal double Bias { get; }
+
+    internal double SystemMissing { get; }
+
+    internal long? RowCount { get; }
+
+    internal SavText Text { get; }
+
+    internal string? Label { get; }
+
+    internal string? WeightColumn { get; private set; }
+
+    internal SavColumn[] Columns { get; }
+
+    // How many cells of 8 bytes a row has. A text can take several.
+    internal int CellsPerRow { get; private set; }
+
+    // Which cells of a row are text, including those that a long text leaves unused.
+    internal bool[] TextCells()
+    {
+        var cells = new bool[CellsPerRow];
+        foreach (var record in _records.Where(record => record.Width > 0))
+        {
+            cells.AsSpan(record.FirstCell, record.Cells).Fill(true);
+        }
+
+        return cells;
+    }
+
+    private (bool IsCompressed, int Weight, long? Rows, double Bias, ReadOnlyMemory<byte> Label) ReadHeader()
+    {
+        var start = _input.Rest.Span;
+        if (start.Length >= 17 && start[8..17].SequenceEqual("ENCRYPTED"u8))
+        {
+            throw new NotSupportedException("The file is encrypted. Save it without a password.");
+        }
+
+        if (start.StartsWith("$FL3"u8))
+        {
+            throw new NotSupportedException("This is a .zsav file. Save it as .sav.");
+        }
+
+        if (!start.StartsWith("$FL2"u8))
+        {
+            throw new InvalidDataException("This is not an SPSS data file (.sav).");
+        }
+
+        _ = _input.Take(4 + 60); // The name of the program that wrote the file follows the mark.
+        var layout = _input.Take(sizeof(int)).Span;
+        _input.IsBigEndian = _input.ToInt32(layout) is not (2 or 3);
+        if (_input.ToInt32(layout) is not (2 or 3))
+        {
+            throw new InvalidDataException("The header has an unknown layout.");
+        }
+
+        _ = _input.Int32(); // The number of cells in a row. Some programs write a wrong one.
+        int compression = _input.Int32();
+        if (compression is not (0 or 1))
+        {
+            throw new InvalidDataException($"The header has an unknown compression, {compression}.");
+        }
+
+        int weight = _input.Int32();
+        int rows = _input.Int32();
+        double bias = _input.Double();
+        if (!double.IsFinite(bias))
+        {
+            throw new InvalidDataException("The header has a compression bias that is not a finite number.");
+        }
+
+        _ = _input.Take(9 + 8); // The date and the time of writing.
+        var label = _input.Take(64);
+        _ = _input.Take(3);
+        return (compression == 1, weight, rows >= 0 ? rows : null, bias, label);
+    }
+
+    private void ReadRecords()
+    {
+        while (true)
+        {
+            int type = _input.Int32();
+            switch (type)
+            {
+                case 2:
+                    ReadVariable();
+                    break;
+                case 3:
+                    SkipValueLabels();
+                    break;
+                case 6: // Notes, in lines of 80 bytes.
+                    _ = _input.Take(80L * _input.Int32());
+                    break;
+                case 7:
+                    ReadExtension();
+                    break;
+                case 999:
+                    _ = _input.Int32();
+                    return;
+                default:
+                    throw new InvalidDataException($"The file has an unknown record type, {type}.");
+            }
+        }
+    }
+
+    private void ReadVariable()
+    {
+        int width = _input.Int32();
+        int hasLabel = _input.Int32();
+        int missing = _input.Int32();
+        int format = _input.Int32();
+        _ = _input.Int32(); // The format for writing the value to a text file.
+        var name = _input.Take(8);
+        ReadOnlyMemory<byte> label = default;
+        if (hasLabel == 1)
+        {
+            int length = _input.Int32();
+            label = _input.Take(length);
+            _ = _input.Take(-length & 3); // Up to a multiple of 4.
+        }
+
+        if (hasLabel is not (0 or 1) || missing is < -3 or -1 or > 3)
+        {
+            throw new InvalidDataException("A variable record is not valid.");
+        }
+
+        _ = _input.Take(sizeof(double) * Math.Abs(missing));
+
+        // A text of more than 8 bytes has an empty record for each further cell.
+        int expected = _records.Count == 0 ? 0 : _records[^1].FirstCell + _records[^1].Cells;
+        if (width == -1 && CellsPerRow < expected)
+        {
+            CellsPerRow++;
+        }
+        else if (width is >= 0 and <= MaxPart && CellsPerRow == expected)
+        {
+            _records.Add(new(name, label, width, format, CellsPerRow));
+            CellsPerRow++;
+        }
+        else
+        {
+            throw new InvalidDataException("A variable record has a width that is not valid.");
+        }
+    }
+
+    private void SkipValueLabels()
+    {
+        int count = _input.Int32();
+        for (int i = 0; i < count; i++)
+        {
+            _ = _input.Take(8);
+            int length = _input.Take(1).Span[0];
+            _ = _input.Take(length + (-(length + 1) & 7)); // With its length, up to a multiple of 8.
+        }
+
+        if (_input.Int32() != 4)
+        {
+            throw new InvalidDataException("The value labels do not say which variables they belong to.");
+        }
+
+        _ = _input.Take((long)sizeof(int) * _input.Int32());
+    }
+
+    private void ReadExtension()
+    {
+        int subtype = _input.Int32();
+        int size = _input.Int32();
+        int count = _input.Int32();
+        var data = _input.Take(size < 0 || count < 0 ? -1 : (long)size * count);
+        if (subtype is IntegerInfo or FloatInfo or Display or LongNames or LongTexts or LongRowCount or EncodingName
+            && !_extensions.TryAdd(subtype, data))
+        {
+            throw new InvalidDataException($"The file has two extension records of type {subtype}.");
+        }
+    }
+
+    // The record, or nothing if the file has none or it has the wrong length.
+    private ReadOnlyMemory<byte> Extension(int subtype, int size = 1, int count = 0)
+    {
+        _ = _extensions.TryGetValue(subtype, out var data);
+        return count == 0 || data.Length == size * count ? data : default;
+    }
+
+    private SavColumn[] Join(int maxColumns)
+    {
+        var names = Pairs(LongNames, "\t"u8);
+        var widths = Pairs(LongTexts, "\0\t"u8);
+        var levels = Levels();
+        var columns = new List<SavColumn>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        int joined = 0;
+        for (int i = 0; i < _records.Count;)
+        {
+            var record = _records[i];
+            string shortName = Text.Decode(SavText.Trim(record.Name.Span), "The name of a variable");
+            string name = names.GetValueOrDefault(shortName, shortName);
+            string where = $"The label of '{MessageText.Describe(name)}'";
+            Range[] parts = [record.Bytes(record.Width == 0 ? CellSize : record.Width)];
+            int width = record.Width;
+            int next = i + 1;
+            if (widths.TryGetValue(shortName, out string? text))
+            {
+                (width, next, parts) = JoinText(i, text);
+                joined++;
+            }
+
+            if (columns.Count == maxColumns)
+            {
+                throw new InvalidDataException($"The file exceeds the limit of {maxColumns} columns.");
+            }
+
+            if (name.Length == 0 || !used.Add(name))
+            {
+                throw new InvalidDataException($"The file has two variables with the name '{MessageText.Describe(name)}', or one with no name.");
+            }
+
+            var format = SavFormat.Decode(record.Format, width);
+            var variable = new SpssVariable(name, Optional(record.Label.Span, where, isFull: true), levels[i], format);
+            columns.Add(new(variable, format.Kind, parts));
+            if (_weight != 0 && record.FirstCell == _weight - 1 && record.Width == 0)
+            {
+                WeightColumn = name;
+            }
+
+            i = next;
+        }
+
+        if (columns.Count == 0 || CellsPerRow != _records[^1].FirstCell + _records[^1].Cells)
+        {
+            throw new InvalidDataException("The file has no variables, or the last one is not complete.");
+        }
+
+        if (joined != widths.Count || (_weight != 0 && WeightColumn is null))
+        {
+            throw new InvalidDataException("The file refers to a variable that it does not have.");
+        }
+
+        return [.. columns];
+    }
+
+    // SPSS stores a text of more than 255 bytes as several variables of up to 255. There is one for each 252 bytes of the
+    // width, but the bytes fill all 255 of each, so the last can be unused.
+    private (int Width, int Next, Range[] Parts) JoinText(int first, string text)
+    {
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int width)
+            || width is <= MaxPart or > MaxWidth
+            || first + Parts(width) > _records.Count)
+        {
+            throw new InvalidDataException("A long text has a width that is not valid.");
+        }
+
+        int next = first + Parts(width);
+        var parts = new List<Range>();
+        int left = width;
+        for (int i = first; i < next; i++)
+        {
+            var record = _records[i];
+            if (record.Width == 0 || (record.Width < MaxPart && i < next - 1))
+            {
+                throw new InvalidDataException("A long text has a part that is not valid.");
+            }
+
+            int length = Math.Min(left, i < next - 1 ? record.Width : record.Cells * CellSize);
+            if (length > 0)
+            {
+                parts.Add(record.Bytes(length));
+                left -= length;
+            }
+        }
+
+        return left == 0 ? (width, next, [.. parts]) : throw new InvalidDataException("A long text has too few parts.");
+
+        static int Parts(int width) => (width + WidthPerPart - 1) / WidthPerPart;
+    }
+
+    // Each record gives a level, perhaps a width on the screen, and an alignment.
+    private SpssMeasurementLevel[] Levels()
+    {
+        var levels = new SpssMeasurementLevel[_records.Count];
+        var data = Extension(Display).Span;
+        int size = data.Length / sizeof(int) / Math.Max(1, _records.Count);
+        if (size is 2 or 3 && data.Length == size * sizeof(int) * _records.Count)
+        {
+            for (int i = 0; i < levels.Length; i++)
+            {
+                int level = _input.ToInt32(data.Slice(i * size * sizeof(int), sizeof(int)));
+                levels[i] = level is >= 1 and <= 3 ? (SpssMeasurementLevel)level : SpssMeasurementLevel.Unknown;
+            }
+        }
+
+        return levels;
+    }
+
+    // Reads NAME=VALUE, with a separator between the pairs and perhaps after the last.
+    private Dictionary<string, string> Pairs(int subtype, ReadOnlySpan<byte> separator)
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        var data = Extension(subtype).Span;
+        while (!SavText.Trim(data).IsEmpty)
+        {
+            int end = data.IndexOf(separator);
+            var pair = SavText.Trim(end < 0 ? data : data[..end]);
+            int sign = pair.IndexOf((byte)'=');
+            if (sign < 0 || !pairs.TryAdd(Text.Decode(pair[..sign], "The name of a variable"),
+                Text.Decode(pair[(sign + 1)..], "The name of a variable")))
+            {
+                throw new InvalidDataException("The file has a list of names that is not valid.");
+            }
+
+            data = end < 0 ? default : data[(end + separator.Length)..];
+        }
+
+        return pairs;
+    }
+
+    private string? Optional(ReadOnlySpan<byte> bytes, string where, bool isFull) =>
+        bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull);
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell)
+    {
+        internal int Cells => Math.Max(1, (Width + CellSize - 1) / CellSize);
+
+        internal Range Bytes(int length) => (FirstCell * CellSize)..((FirstCell * CellSize) + length);
+    }
+}
