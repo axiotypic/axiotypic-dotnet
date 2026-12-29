@@ -59,13 +59,32 @@ internal static class PlanText
         return $"{(start > 0 ? "..." : "")}{text.AsSpan(start, end - start)}{(end < text.Length ? "..." : "")}";
     }
 
-    /// <summary>Writes each control character as an escape, and leaves the other text as it is.</summary>
-    public static string Escape(string text)
+    /// <summary>Escapes controls and changes of text direction for a terminal or log.</summary>
+    public static string Escape(string text) => Escape(text, forDisplay: true);
+
+    // A version 1 file stores controls as escapes but keeps direction marks. Changing them on load
+    // could make two different environments appear equal to a replay.
+    public static string ForRecord(string text) => Escape(text, forDisplay: false);
+
+    private static string Escape(string text, bool forDisplay)
     {
         var result = new StringBuilder(text.Length);
-        foreach (var character in text)
+        for (var index = 0; index < text.Length; index++)
         {
-            if (char.IsControl(character) || character is '\u2028' or '\u2029')
+            var character = text[index];
+            if (forDisplay && char.IsSurrogate(character))
+            {
+                if (char.IsSurrogatePair(text, index))
+                {
+                    result.Append(character).Append(text[++index]);
+                }
+                else
+                {
+                    result.Append('\uFFFD');
+                }
+            }
+            else if (char.IsControl(character) || character is '\u2028' or '\u2029' ||
+                (forDisplay && character is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')))
             {
                 result.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");
             }

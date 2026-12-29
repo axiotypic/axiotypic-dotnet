@@ -30,7 +30,7 @@ It has no hours from which to compute a mean. It uses the one learned during tra
 ## Read a larger file
 
 The examples use a short in-memory stream so you can run them without a data file. Replace it with
-`File.OpenRead(path)` to read a file. The caller disposes the stream. `Csv.ReadBatchesAsync` reads the header once
+`File.OpenRead(path)` to read a file. The caller disposes the stream. `CsvFrames.ReadBatchesAsync` reads the header once
 and returns each batch in file order. Write the scores before requesting the next batch to keep memory use
 proportional to the batch size. If a later record fails, scores you already wrote remain.
 

@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode

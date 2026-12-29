@@ -7,10 +7,6 @@
     <!-- RS0041: the System.Text.Json generator writes the public properties of DataFrameJsonSerializationContext
          without nullable annotations. An .editorconfig section does not apply to generated files. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
-    <!-- RS0026 and RS0027 let released overloads keep their optional parameters. The ones here were released in Axiotypic.Numerics
-         0.24.0, and the rules see them as new because the package has a new name. Remove this after the first release
-         of this package, which records them in PublicAPI.Shipped.txt. -->
-    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Numerics.Tensors" />

@@ -14,6 +14,9 @@ Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Count = 0 -> Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Log = 1 -> Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.SamplingInference
+Axiotypic.Statistics.Categorical.SamplingInference.Contrast(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Categorical.TableEstimate!
+Axiotypic.Statistics.Categorical.SamplingInference.Delta(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> values, System.ReadOnlySpan<double> derivatives, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Statistics.Categorical.TableEstimate!
+Axiotypic.Statistics.Categorical.SamplingInference.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Categorical.TableEstimate!
 Axiotypic.Statistics.Categorical.SamplingInference.ExpectedCovariance(System.ReadOnlySpan<int> cells, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<double>
 Axiotypic.Statistics.Categorical.SamplingInference.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.TableBasis
@@ -22,6 +25,10 @@ Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadO
 Axiotypic.Statistics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
 Axiotypic.Statistics.Categorical.TableBasis.Design.get -> Axiotypic.Statistics.Modeling.Tables.TableDesign!
 Axiotypic.Statistics.Categorical.TableBasis.Matrix.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
+Axiotypic.Statistics.Categorical.TableEstimate
+Axiotypic.Statistics.Categorical.TableEstimate.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Statistics.Categorical.TableEstimate.Values.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.TableEstimate.this[int index].get -> Axiotypic.Statistics.Regression.MarginalEstimate
 Axiotypic.Statistics.Categorical.TableFit
 Axiotypic.Statistics.Categorical.TableFit.Basis.get -> Axiotypic.Statistics.Categorical.TableBasis!
 Axiotypic.Statistics.Categorical.TableFit.ConditionalProbabilities(Axiotypic.Statistics.Modeling.Tables.TableAxis! axis) -> double[]!

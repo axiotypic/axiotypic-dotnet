@@ -11,6 +11,9 @@ internal sealed class RunConfiguration : InvocationConfiguration
     /// <summary>How long the command has to end after a cancellation.</summary>
     public required TimeSpan CancellationTimeout { get; init; }
 
+    /// <summary>The clock for the cancellation notice and the limit on waiting.</summary>
+    public required TimeProvider Clock { get; init; }
+
     /// <summary>The token that the caller gave. A signal does not cancel it.</summary>
     public required CancellationToken CallerToken { get; init; }
 
