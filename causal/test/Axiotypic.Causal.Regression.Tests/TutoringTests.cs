@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -55,6 +56,14 @@ public sealed class TutoringTests
         Assert.Equal(EffectInterval.Confidence, rows[2].Interval);
         Assert.Equal(0.15 - Critical * error, rows[2].Lower!.Value, Tolerance);
         Assert.Equal(0.15 + Critical * error, rows[2].Upper!.Value, Tolerance);
+
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(["Measure", "Estimate", "Std. error", "Lower", "Upper"], table.Columns.Select(column => Text(column.Text)));
+        Assert.Equal(["Control probability", "0.45", "", "", ""], table.Rows[0].Select(Text));
+        Assert.Equal(["Treated probability", "0.6", "", "", ""], table.Rows[1].Select(Text));
+        Assert.Equal(["Probability difference", "0.15", "0.0735272", "0.00588932", "0.294111"], table.Rows[2].Select(Text));
+        Assert.Contains("95% confidence interval", result.ToString(), StringComparison.Ordinal);
+        static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));
 
         var reverse = plan.Compare(treated: 0, control: 1).FitGlm();
         Assert.Equal(rows[0].Value, reverse.Summary[1].Value, Tolerance);

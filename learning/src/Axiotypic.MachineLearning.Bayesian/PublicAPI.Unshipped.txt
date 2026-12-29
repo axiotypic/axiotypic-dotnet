@@ -14,6 +14,7 @@ Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ReferenceCount.get -> int
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizeBaseValue(int row, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizeContribution(int row, int input, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizePrediction(int row, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
+Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Weights.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary
@@ -23,5 +24,6 @@ Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.Mean.get -> double
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.ProbabilityPositive.get -> double
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.QuantileMethod.get -> Axiotypic.Statistics.QuantileMethod
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.Upper.get -> double
+override Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ToString() -> string!
 static Axiotypic.MachineLearning.Bayesian.PosteriorShap.Exact(Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! coefficients, Axiotypic.DataFrames.IReadOnlyDataFrame! reference, Axiotypic.DataFrames.IReadOnlyDataFrame! rows, Axiotypic.MachineLearning.Modeling.FormulaShapOutput output, double[]? offsets = null, double[]? exposure = null, int[]? trials = null, Axiotypic.MachineLearning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapResult!
 static Axiotypic.MachineLearning.Bayesian.PosteriorShap.ExactFromCoefficients(Axiotypic.Statistics.Modeling.RegressionSpec! spec, System.Numerics.Tensors.Tensor<double>! coefficients, Axiotypic.DataFrames.IReadOnlyDataFrame! reference, Axiotypic.DataFrames.IReadOnlyDataFrame! rows, Axiotypic.MachineLearning.Modeling.FormulaShapOutput output, System.Numerics.Tensors.Tensor<double>? weights = null, double[]? offsets = null, double[]? exposure = null, int[]? trials = null, Axiotypic.MachineLearning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapResult!

@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 
 namespace Axiotypic.MachineLearning;
 
 /// <summary>The winner of a repeated comparison, refitted on all development rows.</summary>
 /// <remarks>Use nested validation to estimate the performance of the search. The winning scores helped choose the plan.</remarks>
-public sealed class RepeatedPlanSelection<TModel>
+public sealed class RepeatedPlanSelection<TModel> : IContentSource
 {
     internal RepeatedPlanSelection(TModel model, int bestIndex, RepeatedValidationResult<TModel> best,
         RepeatedPlanScores[] scores)
@@ -29,4 +30,10 @@ public sealed class RepeatedPlanSelection<TModel>
 
     /// <summary>Gets the scores of every plan in candidate order.</summary>
     public IReadOnlyList<RepeatedPlanScores> Scores { get; }
+
+    /// <summary>Shows mean pooled scores across repetitions, marking the winning plan even when rows are limited.</summary>
+    public RichContent ToContent(ContentOptions options) => SelectionContent.RepeatedPlans(options, BestIndex, Scores);
+
+    /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

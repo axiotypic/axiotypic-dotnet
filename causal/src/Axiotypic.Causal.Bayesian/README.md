@@ -54,23 +54,11 @@ var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var comparison = plan.Compare(treated: 1, control: 0);
 var result = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
-
+Console.WriteLine(result);
 if (result.Posterior is { } posterior)
 {
-    foreach (var row in result.Summary)
-    {
-        Console.WriteLine($"{row.Measure}  {row.Value:F4}");
-    }
-    var change = result.Summary[2];
-    Console.WriteLine($"95% credible interval  [{change.Lower:F4}, {change.Upper:F4}]");
     Console.WriteLine($"Divergences  {posterior.Divergences}  Depth limit hits  {posterior.MaximumDepthHits}");
-}
-else
-{
-    foreach (var diagnostic in result.Report.Diagnostics)
-    {
-        Console.WriteLine(diagnostic.Message);
-    }
+    Console.WriteLine(posterior.CheckSampling());
 }
 ```
 
@@ -103,18 +91,12 @@ let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan
 let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
 let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let result = comparison.SampleLogistic(prior = normal, options = NutsOptions(8128UL))
-
+printfn "%O" result
 match result.Posterior with
-| null ->
-    for diagnostic in result.Report.Diagnostics do
-        printfn "%s" diagnostic.Message
+| null -> ()
 | posterior ->
-    for row in result.Summary do
-        printfn "%O  %.4f" row.Measure row.Value
-
-    let change = result.Summary[2]
-    printfn "95%% credible interval  [%.4f, %.4f]" change.Lower.Value change.Upper.Value
     printfn "Divergences  %d  Depth limit hits  %d" posterior.Divergences posterior.MaximumDepthHits
+    printfn "%O" (posterior.CheckSampling())
 ```
 
 ## Read the draws
@@ -131,7 +113,8 @@ The example uses four chains with 500 warmup iterations and 1,000 retained draws
 
 `Summary` gives the posterior means in that order. The difference row also carries the central 95% credible
 interval. The posterior mean difference is about 0.128, or 12.8 percentage points. Using the mean coefficients
-in a single prediction would change the estimate because the inverse link is nonlinear.
+in a single prediction would change the estimate because the inverse link is nonlinear. A small difference can
+survive even when the two reported probabilities round to the same value.
 
 Use `Posterior.GetDraw(chain, draw)` to inspect coefficients and predictions together. Check `SamplerDiagnostics`
 for divergences and trajectories reaching the depth limit. Check the rank-normalized R-hat and effective sample

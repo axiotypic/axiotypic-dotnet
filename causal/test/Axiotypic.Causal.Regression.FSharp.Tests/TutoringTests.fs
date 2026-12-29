@@ -42,3 +42,4 @@ let ``Tutoring changes the standardized probability by fifteen percentage points
     Assert.Equal(Math.Sqrt(173. / 32000.), result.StandardError.Value, 1e-12)
     Assert.Equal(EffectInterval.Confidence, result.Summary[2].Interval)
     Assert.Equal(plan.Target, result.Summary[2].Target)
+    Assert.Contains("Probability difference", sprintf "%O" result, StringComparison.Ordinal)

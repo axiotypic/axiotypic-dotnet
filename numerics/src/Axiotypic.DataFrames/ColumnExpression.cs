@@ -3,7 +3,7 @@
 
 namespace Axiotypic.DataFrames;
 
-/// <summary>A named calculation on a column. WithColumn runs it against the input frame.</summary>
+/// <summary>A named calculation on one or more columns. WithColumn runs it against the input frame.</summary>
 public sealed class ColumnExpression
 {
     internal ColumnExpression(string name, Func<FrameColumnIndex, ReadOnlySeries> evaluate) =>

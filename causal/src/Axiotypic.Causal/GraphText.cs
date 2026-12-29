@@ -54,7 +54,7 @@ internal static class GraphText
 
         if (finding.Path is { Count: > 1 } path)
         {
-            text += " Path: " + Follow(path, finding.Arrows) + ".";
+            text += " Path: " + Follow(path, finding) + ".";
         }
 
         return new CalloutBlock(finding.IsAdvisory ? CalloutKind.Note : CalloutKind.Warning, text);
@@ -66,12 +66,12 @@ internal static class GraphText
     private static IEnumerable<RichText> Isolated(Dag graph) =>
         graph.Variables.Where(variable => graph.Parents(variable).Count == 0 && graph.Children(variable).Count == 0).Select(Name);
 
-    private static RichText Follow(IReadOnlyList<DagVariable> path, IReadOnlyList<(DagVariable From, DagVariable To)> arrows)
+    private static RichText Follow(IReadOnlyList<DagVariable> path, AdjustmentDiagnostic finding)
     {
         List<RichText> parts = [Name(path[0])];
         for (var i = 1; i < path.Count; i++)
         {
-            parts.Add(arrows[i - 1].To == path[i] ? " -> " : " <- ");
+            parts.Add(finding.IsForward(path[i - 1], path[i]) ? " -> " : " <- ");
             parts.Add(Name(path[i]));
         }
 

@@ -2,6 +2,15 @@
 Axiotypic.DataFrames.PeriodSequence
 Axiotypic.DataFrames.PeriodSequence.Count.get -> int
 Axiotypic.DataFrames.PeriodSequence.Frequency.get -> Axiotypic.DataFrames.ResamplingFrequency
+Axiotypic.DataFrames.RowPredicate.And(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.RowPredicate.Not() -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.RowPredicate.Or(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.Map<TFirst, TSecond, TResult>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, string! name, System.Func<TFirst, TSecond, TResult>! transform) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.Col.Map<TFirst, TSecond, TThird, TResult>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, string! name, System.Func<TFirst, TSecond, TThird, TResult>! transform) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.Col.Matches<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool>! predicate) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.Matches<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool>! predicate) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!

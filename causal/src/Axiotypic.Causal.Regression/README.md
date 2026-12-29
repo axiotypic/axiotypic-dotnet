@@ -22,7 +22,8 @@ prior attainment affects both tutoring and passing. The model lets the effect of
 
 Most tutored students have lower prior attainment. Most students without tutoring have higher prior attainment.
 `FitGlm` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
-paired differences across all 200 students. The treatment coefficient alone describes a conditional log odds ratio.
+paired differences across all 200 students. The treatment coefficient alone describes the log odds ratio
+for students with lower prior attainment.
 
 [Run the TutoringEffect sample][sample] in C# or F# to check the estimate and its interval.
 
@@ -60,19 +61,7 @@ var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior
 var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var result = plan.Compare(treated: 1, control: 0).FitGlm();
-
-foreach (var row in result.Summary)
-{
-    Console.WriteLine($"{row.Measure}  {row.Value:F2}");
-}
-if (result.StandardError is double error)
-{
-    Console.WriteLine($"Standard error  {error:F7}");
-}
-else
-{
-    Console.WriteLine(result.Fit.Value);
-}
+Console.WriteLine(result);
 ```
 
 ## F\#
@@ -103,14 +92,7 @@ let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
 let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
 let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
 let result = comparison.FitGlm()
-
-for row in result.Summary do
-    printfn "%O  %.2f" row.Measure row.Value
-
-if result.StandardError.HasValue then
-    printfn "Standard error  %.7f" result.StandardError.Value
-else
-    printfn "%O" result.Fit.Value
+printfn "%O" result
 ```
 
 ## Read the estimate
@@ -129,9 +111,10 @@ predictions. The contrast gives the standard error. The probability difference g
 ## Inspect a failed fit
 
 A passing graph check cannot guarantee a finite fit. For example, if every tutored student passes and every other
-student fails, the fitter can report `Separated`. Inspect `result.Fit.Value` for the fitted `BinomialFit` or the
-fitter's diagnostic. On failure, `Summary` is empty and `StandardError` is null. The original check and adjustment
-formula remain available through `result.Comparison.Plan.Report`.
+student fails, the fitter can report `Separated`. Printing the result gives the reason for the failure in place of
+the table. Inspect `result.Fit.Value` for the fitted `BinomialFit` or the fitter's diagnostic. On failure, `Summary` is
+empty and `StandardError` is null. The original check and adjustment formula remain available through
+`result.Comparison.Plan.Report`.
 
 ## Estimate a difference in exam scores
 
@@ -156,10 +139,7 @@ var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior
 var recipe = Formula.Gaussian("score").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var result = plan.Compare(treated: 1, control: 0).FitGaussian();
-foreach (var row in result.Summary)
-{
-    Console.WriteLine($"{row.Measure} {row.Value:F2}");
-}
+Console.WriteLine(result);
 ```
 
 ### Gaussian outcomes in F\#
@@ -178,8 +158,7 @@ let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuou
 let recipe = Formula.Gaussian("score").On(Formula.Intercept + terms)
 let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
 let result = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0).FitGaussian()
-for row in result.Summary do
-    printfn "%A %.2f" row.Measure row.Value
+printfn "%O" result
 ```
 
 ### Read the score difference
