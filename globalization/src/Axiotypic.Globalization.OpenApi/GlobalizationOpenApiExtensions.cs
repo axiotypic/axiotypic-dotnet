@@ -50,7 +50,13 @@ public static class GlobalizationOpenApiExtensions
 
     private static OpenApiSchema CreateLanguageTag()
     {
-        return new() { Type = JsonSchemaType.String, Format = "bcp47", Examples = ["en-GB"] };
+        return new()
+        {
+            Type = JsonSchemaType.String,
+            Format = "bcp47",
+            MaxLength = LanguageTag.MaxSerializedCharLength,
+            Examples = ["en-GB"],
+        };
     }
 
     private static OpenApiSchema CreateCountryCode()

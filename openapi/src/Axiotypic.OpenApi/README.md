@@ -54,7 +54,7 @@ the last explicit mapping wins.
 | .NET type | Schema |
 | --- | --- |
 | `Identifier`, `Tag`, `UriSlug`, `CountryCode` and other text values | `string`, with a format named after the type, such as `uri-slug`, and any maximum length |
-| `LanguageTag` | `string`, format `bcp47` |
+| `LanguageTag` | `string` of at most 35 characters, format `bcp47` |
 | `CurrencyCode` | `string` of three characters, format `iso4217` |
 | `Money` | `object` with the strings `amount` and `currency`. An unset value has an empty currency. |
 | `DiagnosticCode` | `string` with a pattern and length limits |

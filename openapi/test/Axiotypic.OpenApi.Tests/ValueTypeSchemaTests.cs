@@ -28,7 +28,7 @@ public sealed class ValueTypeSchemaTests
     [Theory]
     [InlineData("identifier", """{"type":"string","format":"identifier","examples":["cat_YTRBuEVPtNac6vF"]}""")]
     [InlineData("tag", """{"type":"string","format":"tag","examples":["writing-card"]}""")]
-    [InlineData("languageTag", """{"type":"string","format":"bcp47","examples":["en-GB"]}""")]
+    [InlineData("languageTag", """{"maxLength":35,"type":"string","format":"bcp47","examples":["en-GB"]}""")]
     [InlineData("currency", """{"maxLength":3,"minLength":3,"type":"string","format":"iso4217","examples":["GBP"]}""")]
     [InlineData("country", """{"maxLength":2,"type":"string","format":"country-code"}""")]
     [InlineData("path", """{"maxLength":1024,"type":"string","format":"uri-ascii-path"}""")]
