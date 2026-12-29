@@ -16,6 +16,7 @@ Axiotypic.Statistics.Bayesian.BayesianComparison.OriginalEffect.get -> Axiotypic
 Axiotypic.Statistics.Bayesian.BayesianComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
 Axiotypic.Statistics.Bayesian.BayesianComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Bayesian.BayesianComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.BayesianComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Bayesian.BayesianLogit
 Axiotypic.Statistics.Bayesian.BayesianLogitResult
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Check.get -> Axiotypic.Statistics.Bayesian.SamplingCheck?

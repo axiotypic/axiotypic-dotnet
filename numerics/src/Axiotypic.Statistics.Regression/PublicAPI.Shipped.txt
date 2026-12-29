@@ -53,6 +53,7 @@ Axiotypic.Statistics.Regression.EstimableFit.DegreesOfFreedom.get -> int
 Axiotypic.Statistics.Regression.EstimableFit.DesignRank.get -> Axiotypic.Statistics.Regression.DesignRank!
 Axiotypic.Statistics.Regression.EstimableFit.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Regression.ContrastEstimate!
 Axiotypic.Statistics.Regression.EstimableFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
+Axiotypic.Statistics.Regression.EstimableFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.EstimableFit.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
 Axiotypic.Statistics.Regression.FitRecord
 Axiotypic.Statistics.Regression.FitRecord.Columns.get -> System.Collections.Immutable.ImmutableArray<int>
@@ -380,6 +381,7 @@ Axiotypic.Statistics.Regression.RecordedFit<TFit>
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.GetFitOrThrow() -> TFit!
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.Record.get -> Axiotypic.Statistics.Regression.FitRecord!
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.Result.get -> Axiotypic.Statistics.Regression.FitResult<TFit!>
+Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Regression.RefitPolicy
 Axiotypic.Statistics.Regression.RefitPolicy.Explicit = 2 -> Axiotypic.Statistics.Regression.RefitPolicy
 Axiotypic.Statistics.Regression.RefitPolicy.InheritObserved = 1 -> Axiotypic.Statistics.Regression.RefitPolicy
@@ -523,6 +525,7 @@ override Axiotypic.Statistics.Regression.CountFitOptions.Equals(object? obj) -> 
 override Axiotypic.Statistics.Regression.CountFitOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.CountFitOptions.ToString() -> string!
 override Axiotypic.Statistics.Regression.ErrorMethod.ToString() -> string!
+override Axiotypic.Statistics.Regression.EstimableFit.ToString() -> string!
 override Axiotypic.Statistics.Regression.FitResult<TFit>.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.FitResult<TFit>.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
@@ -559,6 +562,7 @@ override Axiotypic.Statistics.Regression.PopulationEstimate.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.RankDeficient.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Regression.RankDeficient.GetHashCode() -> int
 override Axiotypic.Statistics.Regression.RankDeficient.ToString() -> string!
+override Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToString() -> string!
 override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
 override Axiotypic.Statistics.Regression.RobustInference.ToString() -> string!
 override Axiotypic.Statistics.Regression.RobustTest.Equals(object? obj) -> bool

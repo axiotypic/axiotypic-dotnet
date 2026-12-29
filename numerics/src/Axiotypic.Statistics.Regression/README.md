@@ -1076,6 +1076,34 @@ if fit.DesignRank.IsEstimable gap then
     printfn $"{estimate.Estimate}" // Group B averages 6 and A averages 2, so the gap is 4.
 ```
 
+Print the fit to see which coefficients have one value. Here none of them has:
+
+```csharp
+Console.WriteLine(estimable);
+```
+
+```fsharp
+printfn "%O" fit
+```
+
+```text
+The design has 3 columns and rank 2.
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term       Estimate
+---------  -------------
+Intercept  not estimable
+A          not estimable
+B          not estimable
+
+5 rows, 3 residual degrees of freedom.
+Not estimable means that the data do not give the coefficient a single value.
+```
+
+A coefficient that has one value also gets its standard error, test and 95% interval. These are the numbers that
+`Estimate` gives for `Contrast.ForColumn`.
+
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
 several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
 label the rows that you make with `Contrast.Linear`. The fit has no coefficient vector, because the numbers in it would
@@ -1240,6 +1268,9 @@ let run = GeneralizedLinearModel.FitBinomial(counts, controls)
 let status = run.Record.Status
 let fit = run.GetFitOrThrow()
 ```
+
+If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
+the controls and the outcome from `run.Record`.
 
 `FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
 data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
