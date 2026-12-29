@@ -24,14 +24,15 @@ public sealed class ValueTypeSchemaOptions
     // lives only as long as the application's OpenApiOptions.
     private static readonly ConditionalWeakTable<OpenApiOptions, ValueTypeSchemaOptions> s_documents = new();
 
-    private readonly Dictionary<Type, Func<OpenApiSchema>> _types = [];
-    private readonly Dictionary<Type, Func<Type, OpenApiSchema>> _converters = [];
-    private readonly Dictionary<Type, Func<OpenApiSchema>> _fallbackConverters = [];
-    private readonly HashSet<Type> _mappedTypes = [];
+    private readonly Dictionary<Type, Mapping> _types = [];
+    private readonly Dictionary<Type, Mapping> _converters = [];
+    private readonly Dictionary<Type, Mapping> _fallbackConverters = [];
 
     private ValueTypeSchemaOptions()
     {
     }
+
+    internal bool HasFactoryMappings { get; private set; }
 
     internal Func<Type, OpenApiSchema?>? CreateFallbackSchema { get; set; }
 
@@ -61,12 +62,12 @@ public sealed class ValueTypeSchemaOptions
     // A later registration can add defaults, but must preserve the application's explicit mappings.
     internal void AddType<T>(Func<OpenApiSchema> createSchema)
     {
-        _ = _types.TryAdd(typeof(T), createSchema);
+        _ = _types.TryAdd(typeof(T), new(_ => createSchema(), IsExplicit: false));
     }
 
     internal void AddConverter(Type converterType, Func<Type, OpenApiSchema> createSchema)
     {
-        _ = _converters.TryAdd(converterType, createSchema);
+        _ = _converters.TryAdd(converterType, new(createSchema, IsExplicit: false));
     }
 
     // A family can describe a particular use of another family's converter when that adapter is absent.
@@ -74,7 +75,7 @@ public sealed class ValueTypeSchemaOptions
     internal void AddConverterFallback<TConverter>(Func<OpenApiSchema> createSchema)
         where TConverter : JsonConverter
     {
-        _ = _fallbackConverters.TryAdd(typeof(TConverter), createSchema);
+        _ = _fallbackConverters.TryAdd(typeof(TConverter), new(_ => createSchema(), IsExplicit: false));
     }
 
     /// <summary>
@@ -103,8 +104,7 @@ public sealed class ValueTypeSchemaOptions
             throw new ArgumentException($"MapType does not accept nullable value types. Use {call}.");
         }
 
-        _types[type] = createSchema;
-        _ = _mappedTypes.Add(type);
+        _types[type] = new(_ => createSchema(), IsExplicit: true);
         return this;
     }
 
@@ -129,39 +129,55 @@ public sealed class ValueTypeSchemaOptions
             throw new ArgumentException($"'{converterType}' is not a JSON converter.", nameof(converterType));
         }
 
-        _converters[converterType] = _ => createSchema();
+        _converters[converterType] = new(_ => createSchema(), IsExplicit: true);
+        HasFactoryMappings |= typeof(JsonConverterFactory).IsAssignableFrom(converterType);
         return this;
     }
 
-    /// <summary>
-    /// Creates the schema of a type. This package's own schemas describe what a known converter writes, so they do not
-    /// apply when the application has replaced it with one that is not known.
-    /// </summary>
-    internal OpenApiSchema? CreateTypeSchema(Type type, bool isConverterKnown)
+    internal bool HasTypeMapping(Type type)
     {
-        return (isConverterKnown || _mappedTypes.Contains(type)) && _types.TryGetValue(type, out var createSchema)
-            ? Validate(createSchema(), type)
-            : null;
+        return _types.TryGetValue(type, out var mapping) && mapping.IsExplicit;
     }
 
-    internal OpenApiSchema? CreateConverterSchema(Type converterType, Type valueType)
+    internal OpenApiSchema? CreateSchema(Type type, Mapping? converter)
     {
-        for (var current = converterType; current is not null; current = current.BaseType)
+        var schema = converter?.Create(type);
+
+        // Adapter defaults describe the original converter. Only an explicit type mapping can override
+        // an application converter, and even then it must match the JSON type the converter writes.
+        if (_types.TryGetValue(type, out var mapping) && (mapping.IsExplicit || converter is { IsExplicit: false }))
         {
-            if (_converters.TryGetValue(current, out var createSchema)
-                || (current.IsGenericType && _converters.TryGetValue(current.GetGenericTypeDefinition(), out createSchema)))
+            var typed = mapping.Create(type);
+            if (schema is null || schema.Type == typed.Type)
             {
-                return Validate(createSchema(valueType), current);
+                return typed;
             }
         }
 
-        return _fallbackConverters.TryGetValue(converterType, out var fallback) ? fallback() : null;
+        return schema;
     }
 
-    private static OpenApiSchema Validate(OpenApiSchema schema, Type mapped)
+    internal Mapping? FindConverter(Type converterType)
     {
-        return schema is { Type: not null }
-            ? schema
-            : throw new InvalidOperationException($"The schema mapped for '{mapped}' has no type.");
+        for (var current = converterType; current is not null; current = current.BaseType)
+        {
+            if (_converters.TryGetValue(current, out var mapping)
+                || (current.IsGenericType && _converters.TryGetValue(current.GetGenericTypeDefinition(), out mapping)))
+            {
+                return mapping;
+            }
+        }
+
+        return _fallbackConverters.TryGetValue(converterType, out var fallback) ? fallback : null;
+    }
+
+    internal sealed record Mapping(Func<Type, OpenApiSchema> Factory, bool IsExplicit)
+    {
+        internal OpenApiSchema Create(Type type)
+        {
+            return Factory(type) is { Type: not null } schema
+                ? schema
+                : throw new InvalidOperationException($"The schema mapped for '{type}' has no type.");
+        }
     }
 }

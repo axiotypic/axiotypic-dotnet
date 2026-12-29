@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Language.Annotations;
 using Axiotypic.Values;
 using Microsoft.OpenApi;
 
@@ -42,8 +43,15 @@ public sealed class ValueCollectionSchemaTests
     [Fact]
     public async Task CollectionValuesHaveOneDescriptionAndPreserveNullability()
     {
+        var calls = 0;
         var document = await OpenApiDocuments.CreateAsync<Collections>(options => options.AddValueTypeSchemas(schemas =>
-            schemas.MapType<Tag>(() => new() { Type = JsonSchemaType.String, Description = "A label." }))).ConfigureAwait(true);
+            schemas.MapType<Tag>(() =>
+            {
+                calls++;
+                return new() { Type = JsonSchemaType.String, Description = "A label." };
+            }))).ConfigureAwait(true);
+
+        Assert.Equal(2, calls);
 
         foreach (var schema in new[]
         {
@@ -55,6 +63,21 @@ public sealed class ValueCollectionSchemaTests
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["null","string"]"""), schema?["type"]));
         }
     }
+
+    [Fact]
+    public async Task ConvertedCollectionsDescribeTheirItemsInsideArraysAndDictionaries()
+    {
+        var document = await OpenApiDocuments.CreateAsync<Nested>(options => options.AddValueTypeSchemas()).ConfigureAwait(true);
+
+        var array = document.GetProperty<Nested>("groups")["items"];
+        var map = document.GetProperty<Nested>("map")["additionalProperties"];
+        Assert.Equal("word-feature", array?["items"]?["format"]?.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(array, map));
+    }
+
+    private sealed record Nested(
+        ReadOnlyWordFeatureValueCollection[] Groups,
+        Dictionary<string, ReadOnlyWordFeatureValueCollection> Map);
 
     private sealed record Collections(Tag?[] Items, Dictionary<string, Tag?> Map);
 
