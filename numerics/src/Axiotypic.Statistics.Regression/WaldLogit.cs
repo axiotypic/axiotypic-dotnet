@@ -8,8 +8,13 @@ namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A method of an <see cref="AnalysisPlan"/> that fits a logistic regression by maximum likelihood.</summary>
 /// <remarks>
-/// It reports each log odds ratio with a two-sided Wald interval: the estimate plus and minus a quantile of the standard normal
-/// distribution times the standard error. The standard error comes from the model. The interval is an approximation that needs
+/// <para>
+/// An estimand names the quantity the plan asks for. Here it is a log odds ratio. Zero represents
+/// equal odds. Exponentiate the estimate and the two interval limits to report an odds ratio, for
+/// which equal odds correspond to one.
+/// </para>
+/// It reports each log odds ratio with a two-sided Wald interval. The limits are the estimate plus and minus a standard
+/// normal quantile times the model's standard error. The interval is an approximation that needs
 /// enough successes and failures. See section 3.2.3 of
 /// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see>.
 /// </remarks>

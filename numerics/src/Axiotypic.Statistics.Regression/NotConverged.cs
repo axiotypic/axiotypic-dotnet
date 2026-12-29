@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>The iteration limit or numerical precision prevented a reliable fit.</summary>
+/// <remarks>
+/// The solver could not establish convergence. Check the scale of the predictors and, for counts, whether
+/// a predictor separates the outcomes. More iterations can help if the search was still improving when
+/// it reached its limit.
+/// </remarks>
 /// <param name="Iterations">
 /// The number of iterations before the solver stopped. A mixed model starts from a fixed-effects fit. If that fit
 /// does not converge, this counts its iterations.
