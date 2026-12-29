@@ -585,7 +585,7 @@ public sealed class BoostedTreesTests
         AssertSameBits(expected.TotalGains.ToArray(), actual.TotalGains.ToArray());
     }
 
-    private static void AssertClose(double[] expected, double[] actual, double tolerance)
+    internal static void AssertClose(double[] expected, double[] actual, double tolerance)
     {
         Assert.Equal(expected.Length, actual.Length);
         for (var i = 0; i < expected.Length; i++)
