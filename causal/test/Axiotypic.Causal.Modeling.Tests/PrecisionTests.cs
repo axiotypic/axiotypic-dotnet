@@ -3,6 +3,7 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Causal.Modeling;
 
@@ -103,11 +104,107 @@ public sealed class PrecisionTests
             Assert.True(check.Passed);
             Assert.Equal("", Advice(check));
         }
+    }
 
-        // An interaction between two other inputs leaves the treatment with one coefficient.
-        var prior = Formula.Continuous<int>("prior");
-        Assert.Equal("PrecisionCost offered", Advice(question.CheckOutcome(
-            Formula.Gaussian<int>("score").On(Formula.Intercept + Tutoring + prior * Offered).Bind(frame))));
+    [Fact]
+    public void AModelWithoutAnInterceptGetsNoAdvice()
+    {
+        // T and W are independent, each 0 or 1 with equal chance, and Y = T + W / 10 + noise of variance 1. With an
+        // intercept, adding W lowers the variance of the coefficient of T, times the number of rows, from 401 / 100 to 4.
+        // Without one, the columns of T and W are no longer orthogonal, and adding W raises it from 401 / 200 to 8 / 3.
+        var question = Ask(Graph("T W Y", "", ("T", "Y"), ("W", "Y")), "T", "Y");
+        var treatment = Formula.Continuous<double>("T");
+        Assert.Equal("PrecisionGain W", Checked(Formula.Intercept + treatment));
+        Assert.Equal("", Checked(treatment));
+
+        // The first rule needs an intercept too. If the mean of Y is not 0, Z can stand in for the one that is missing.
+        question = Ask(Graph("Z T Y", "", ("Z", "T"), ("T", "Y")), "T", "Y");
+        var input = Formula.Continuous<double>("Z");
+        Assert.Equal("PrecisionCost Z", Checked(Formula.Intercept + treatment + input));
+        Assert.Equal("", Checked(treatment + input));
+
+        // Indicators for both levels add up to a column of ones, but the check does not look for such a combination.
+        Assert.Equal("", Checked(treatment + Formula.Categorical("Z", Coding.Indicators(), [0d, 1])));
+
+        string Checked(TermSet terms)
+        {
+            var check = question.CheckOutcome(Formula.Gaussian("Y").On(terms).Bind(Frame("Y", "T", "Z")));
+            Assert.True(check.Passed);
+            return Advice(check);
+        }
+    }
+
+    [Fact]
+    public void AnInputWithSeveralColumnsLeavesTheModelWithoutAdvice()
+    {
+        // U is latent and is -1 with chance 2 / 3, or else 2. Each noise is -1 or 1 with equal chance. A = U + noise,
+        // Z = A + noise, T = Z / 10 + noise and Y = T + U + noise. Z then has the six values below. Both A * Z and a factor
+        // of Z help to predict U. Removing Z raises the variance of the coefficient of T, times the number of rows, from
+        // 57 / 35 with the product, or from 1 with the factor, to 500 / 303. With linear terms alone it falls from 5 / 3.
+        var question = Ask(Graph("U A Z T Y", "U", ("U", "A"), ("A", "Z"), ("Z", "T"), ("T", "Y"), ("U", "Y")), "T", "Y");
+        DataFrame frame = [
+            Series.Create([-2, -2, 1, 1, 1, 3], name: "A"),
+            Series.Create([-3, -1, 0, 1, 2, 4], name: "Z"),
+            Series.Create([0, 1, 2, 0, 1, 2], name: "T"),
+            Series.Create([1d, 2, 4, 3, 5, 6], name: "Y")
+        ];
+        var (a, z, t) = (Formula.Continuous<int>("A"), Formula.Continuous<int>("Z"), Formula.Continuous<int>("T"));
+        Assert.Equal("PrecisionCost Z", Checked(Formula.Intercept + t + a + z));
+
+        TermSet[] others =
+        [
+            Formula.Intercept + t + a * z,
+            Formula.Intercept + t + a + Formula.Categorical("Z", levels: [-3, -1, 0, 1, 2, 4]),
+            // The columns of another input matter as much as those of the input that the advice would name.
+            Formula.Intercept + t + Formula.Categorical("A", levels: [-2, 1, 3]) + z,
+            // A treatment with three levels has two coefficients.
+            Formula.Intercept + Formula.Categorical("T", levels: [0, 1, 2]) + a + z,
+        ];
+        foreach (var terms in others)
+        {
+            Assert.Equal("", Checked(terms));
+        }
+
+        string Checked(TermSet terms)
+        {
+            var check = question.CheckOutcome(Formula.Gaussian("Y").On(terms).Bind(frame));
+            Assert.True(check.Passed);
+            return Advice(check);
+        }
+    }
+
+    [Fact]
+    public void AFactorOfTwoLevelsCountsAsOneLinearTerm()
+    {
+        var question = Lottery();
+        foreach (var coding in new[] { null, Coding.Sum() })
+        {
+            var terms = Formula.Intercept + Formula.Categorical("tutoring", coding, [0, 1])
+                + Formula.Categorical("offered", coding, [0, 1]);
+            var check = question.CheckOutcome(Formula.Gaussian<int>("score").On(terms).Bind(Students()));
+            Assert.Equal("PrecisionCost offered, PrecisionGain prior", Advice(check));
+
+            // The check cannot see how the reader would add the variable, and a factor of several levels can do harm.
+            Assert.Contains("one linear term", check.Diagnostics[1].Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheAdviceOnVariablesLeftOutTakesMemoryInProportionToTheGraph()
+    {
+        // Four times the variables takes about 4 times the memory with one search for all of them, and about 15 times with
+        // one search for each.
+        var (small, large) = (Allocated(500), Allocated(2_000));
+        Assert.True(large < 8 * small, $"500 variables took {small} bytes and 2,000 took {large}.");
+
+        static long Allocated(int count)
+        {
+            var question = Ask(Graph(string.Join(' ', Enumerable.Range(0, count - 2).Select(i => $"V{i}").Prepend("Y")
+                .Prepend("T")), "", ("T", "Y")), "T", "Y");
+            var specification = Gaussian("Y", "T");
+            Assert.Empty(question.CheckOutcome(specification).Diagnostics);
+            return AllocationCounter.Allocated(() => question.CheckOutcome(specification));
+        }
     }
 
     [Fact]
@@ -193,6 +290,16 @@ public sealed class PrecisionTests
         var both = model.CoefficientVariance(x, y, graph.SetOf(["Z", "W"]));
         Assert.Equal(10 * alone.Denominator, alone.Numerator);
         Assert.Equal(19 * both.Denominator, 9 * both.Numerator);
+    }
+
+    [Fact]
+    public void ATreatmentThatCannotAffectTheOutcomeCanGetAdviceButNoOptimalSet()
+    {
+        var question = Ask(Graph("T W Y", "", ("W", "Y")), "T", "Y");
+        var check = question.CheckOutcome(Gaussian("Y", "T"));
+        Assert.True(check.Passed);
+        Assert.Equal([ModelCode.NoCausalPath, ModelCode.PrecisionGain], check.Diagnostics.Select(finding => finding.Code));
+        Assert.Null(question.OptimalAdjustmentSet().Formula);
     }
 
     private static (int Costs, int Gains) CheckEveryValidSet(GraphRecord graph, string description,

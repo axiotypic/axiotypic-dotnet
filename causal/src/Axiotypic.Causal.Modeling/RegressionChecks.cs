@@ -42,9 +42,10 @@ public static class RegressionChecks
 
     /// <summary>Checks the treatment and all other predictor sources for adjustment of the total effect.</summary>
     /// <remarks>
-    /// For a passing Gaussian model without a treatment interaction, the report can add <see cref="ModelCode.PrecisionCost"/>
-    /// and <see cref="ModelCode.PrecisionGain"/>. They concern least squares in a linear model with independent errors. The
-    /// rules can miss a case, so no advisory does not mean that no other set is more precise.
+    /// For a passing Gaussian model with an intercept and one linear term for each input, the report can add
+    /// <see cref="ModelCode.PrecisionCost"/> and <see cref="ModelCode.PrecisionGain"/>. They concern least squares in a
+    /// linear model with independent errors. The rules can miss a case, so no advisory does not mean that no other set is
+    /// more precise.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The question or specification is null.</exception>
     /// <exception cref="ArgumentException">The map is ambiguous or names a foreign variable.</exception>

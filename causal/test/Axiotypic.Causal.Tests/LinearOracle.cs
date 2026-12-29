@@ -126,7 +126,7 @@ internal sealed class LinearOracle
     /// </summary>
     /// <remarks>
     /// This is the variance of the outcome given the treatment and the set, over the variance of the treatment given the
-    /// set. See proposition 3.1 of Henckel, Perković and Maathuis (2022), https://doi.org/10.1111/rssb.12451.
+    /// set. See proposition 3.1 of Henckel, Perković and Maathuis, https://arxiv.org/abs/1907.02435v2.
     /// </remarks>
     public (BigInteger Numerator, BigInteger Denominator) CoefficientVariance(int treatment, int outcome, int set)
     {

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Causal.Modeling/Axiotypic.Causal.Modeling.csproj" />
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <!-- The tests of advice on precision use the oracles and the graphs that check the adjustment sets. -->
     <Compile Include="../Axiotypic.Causal.Tests/GraphRecord.cs" Link="GraphRecord.cs" />
     <Compile Include="../Axiotypic.Causal.Tests/LinearOracle.cs" Link="LinearOracle.cs" />

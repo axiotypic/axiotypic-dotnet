@@ -459,7 +459,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | A treatment descendant is outside the forbidden set and opens no path in this check. Review whether the set needs it. `BindOutcome` declines it with `PostTreatmentInput`. |
 | `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment main effect depends on the coding and reference of another input. Include the interaction when predicting at other values. |
 | `ConditionalOddsRatio` | `CheckOutcome` | Advisory | The logit coefficients describe conditional log odds in the fitted coding. For a binary treatment coded −1 and +1, the contrast at the reference values is twice the main coefficient. Average paired predictions to compare probabilities. |
-| `PrecisionCost` | `CheckOutcome` | Advisory | An input is likely to make the treatment coefficient less precise, and the set stays valid without it. This applies to a Gaussian outcome with no treatment interaction. |
+| `PrecisionCost` | `CheckOutcome` | Advisory | An input is likely to make the treatment coefficient less precise, and the set stays valid without it. This applies to a Gaussian outcome and a model with an intercept and one linear term for each input. |
 | `PrecisionGain` | `CheckOutcome` | Advisory | An observed variable that is not an input is likely to make the treatment coefficient more precise, and the set stays valid with it. The same limits apply. |
 
 Give each input one code for what it is, in this order: `BlockedCausalPath`, `OutcomeDescendant`, `MediatorDescendant`.
@@ -480,11 +480,24 @@ The two advisories on precision each suggest one change to a valid set S. Write 
 | `PrecisionCost`, for Z in S | Z is separated from Y given T and the rest of S. Z is not separated from T given the rest of S. |
 | `PrecisionGain`, for an observed W outside S | S with W is valid. W is separated from T given S. W is not separated from Y given T and S. |
 
-Theorem 3.4 of [Henckel, Perković and Maathuis](https://doi.org/10.1111/rssb.12451) says that neither change raises the
-asymptotic variance of the treatment coefficient. Theorem 3.9 says that S stays valid without Z. The last condition of
-each rule leaves out variables that would change nothing. The theorems cover least squares in a linear model with
-independent errors, so each message names that estimator. Give no advice for another outcome family, for a treatment
-interaction, or in a report that fails or is unverified.
+Theorem 3.4 of [Henckel, Perković and Maathuis](https://arxiv.org/abs/1907.02435v2) says that neither change raises the
+asymptotic variance of the treatment coefficient. Theorem 3.9 says that S stays valid without Z. Both numbers come from
+version 2 of the preprint, and the [published article](https://doi.org/10.1111/rssb.12451) can differ. The last condition
+of each rule leaves out variables that would change nothing.
+
+The theorems cover least squares in a linear model with independent errors, so each message names that estimator. They
+compare models with an intercept and one linear term for each variable. Following the advice can raise the variance in
+other models:
+
+| Model | Change | Variance of the treatment coefficient, times the number of rows |
+| --- | --- | --- |
+| No intercept, in `T -> Y <- W` | Add W | Rises from 401/200 to 8/3 |
+| Product `A * Z`, in `U -> A -> Z -> T -> Y <- U` | Remove Z | Rises from 57/35 to 500/303 |
+| Z as a factor of six levels, in the same graph | Remove Z | Rises from 1 to 500/303 |
+
+`PrecisionTests.cs` describes the distributions behind these numbers. Give no advice for such a model, for another
+outcome family, or in a report that fails or is unverified. A factor of two levels has one column, so it counts as a
+linear term. The check cannot see how the reader would add W, so the message asks for one linear term.
 
 A test of directed paths alone gets both wrong. In `U -> Z -> T -> Y` with `U -> Y` and latent U, every directed path
 from Z to Y passes through T. Yet Z is the only observed variable that blocks `T <- Z <- U -> Y`, so a warning against
@@ -494,7 +507,8 @@ contradict itself.
 Each finding holds for one change. In `T -> Z -> W <- U -> Y` with `T -> Y` and latent U, a model with T and Z gets both
 advisories. Removing Z and adding W together opens the path through W, so tell the reader to check again after each
 change. No advisory does not mean that no set is better. In the same graph a model with T alone gets neither, but adding
-both Z and W can lower the variance. `OptimalAdjustmentSet` offers no set there, because U is a latent parent of Y.
+both Z and W can lower the variance. `OptimalAdjustmentSet` offers no set there, because U is a latent parent of Y. It
+also offers none if the treatment cannot affect the outcome, although the two advisories can still appear.
 
 The [catalog of good and bad controls](https://doi.org/10.1177/00491241221099552) separates a gain in precision from the
 amplification of bias, and it supplies test graphs for the codes that concern an input. Later stages add codes with

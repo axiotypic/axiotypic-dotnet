@@ -316,7 +316,8 @@ PrecisionGain before
   nothing more about the score. Holding it fixed leaves less variation in tutoring to learn from.
 - **`PrecisionGain` names an observed variable to consider adding.** Prior attainment explains part of the score and
   has no link to tutoring. Holding it fixed leaves less unexplained variation in the score. Your frame needs a column for
-  it.
+  it. Add it as one linear term, such as `Formula.Continuous`. A factor of several levels can make the estimate less
+  precise.
 
 The advice follows from the graph, not from the data. If the graph is right, neither change raises the large-sample
 variance of the treatment coefficient in [least squares for a linear model with independent errors][precision]. The size
@@ -329,9 +330,12 @@ of the change depends on the data, and a small sample can behave differently.
   advice to add W. A model of Y on X and W fails.
 - **No advice does not mean that no other set is better.** The rules look at one change at a time. In the same graph, a
   model of Y on X gets no advice, but adding both Z and W can make it more precise. `question.OptimalAdjustmentSet()`
-  gives the best set, but only if the variables that it needs are observed.
-- **Some models never get advice.** They have an outcome that is not Gaussian, an interaction with the treatment, or a
-  report that fails or is unverified.
+  gives the best set, but only if the treatment can affect the outcome and the variables that the set needs are
+  observed. Otherwise its `Formula` is null, so check that first. `CheckOutcome` can still give advice in both cases.
+- **Some models never get advice.** The result above covers linear models with an intercept and one linear term for each
+  input. Without an intercept, or with an interaction or a factor of three or more levels, the same change can make the
+  estimate less precise. A model with an outcome that is not Gaussian gets no advice, and nor does a report that fails or
+  is unverified.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
