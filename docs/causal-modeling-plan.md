@@ -194,11 +194,10 @@ independent complete rows, a fixed target mix and Bernoulli logistic regression.
   set can pass the graph check, as {D} does in `T -> Y` with `T -> D`, and it is still outside the baseline variables of
   this stage. Drop no row.
 
-- Implement `Compare`. Keep the two observed treatment values in the plan, and require the two arguments to be those
-  values, in either order. Throw for a value that the data lack and for two equal values, because the schema transforms
-  a new number without complaint. Set the treatment to each level in a separate copy of the inputs, apply the training
-  `DesignSchema.Transform` to both, and average the difference of `PredictMean` with the target weights. Print the
-  target on the result.
+- Implement `Compare`. Require the two observed treatment levels in either order. Throw for an unseen value and for
+  two equal levels, because the schema transforms a new number without complaint. Set the treatment to each level in
+  a separate copy of the inputs, apply the training `DesignSchema.Transform` to both, and average paired differences
+  on the probability scale with the target weights. Print the target on the result.
 
 - Implement `FitGlm` in the Regression adapter. Take the standard error from `Contrast.Linear` with the averaged
   gradient, and center the interval on the difference. Return the fit and its diagnostics with the comparison. A failed

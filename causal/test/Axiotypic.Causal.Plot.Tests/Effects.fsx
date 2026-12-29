@@ -22,38 +22,19 @@
 #r "Axiotypic.Typography.dll"
 #r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
 
+#load "TutoringStudy.fs"
+
 open System
 open System.IO
 open Axiotypic.Statistics.Bayesian
-open Axiotypic.Causal
 open Axiotypic.Causal.Bayesian
-open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Plot
 open Axiotypic.Causal.Regression
 open Axiotypic.Drawing
-open Axiotypic.Statistics.Modeling
-open Axiotypic.DataFrames
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
-let builder = DagBuilder()
-let t = builder.Observed "tutoring"
-let s = builder.Observed "prior"
-let y = builder.Observed "passed"
-let graph = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build()
-let question = graph.TotalEffect(t, y)
-
-let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
-let rows = Array.concat [ cell 0 0 4 20; cell 0 1 32 80; cell 1 0 56 80; cell 1 1 16 20 ]
-let prior, tutoring, passed = Array.unzip3 rows
-let students = DataFrame()
-students.Add(Series.Create(prior, name = "prior"))
-students.Add(Series.Create(tutoring, name = "tutoring"))
-students.Add(Series.Create(passed, name = "passed"))
-let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuous<int>("prior"))
-let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
-let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
-let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+let comparison = TutoringStudy.compareTutoring ()
 let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let fit = comparison.FitGlm()
 let draws = comparison.SampleLogistic(normal, NutsOptions(8128UL))
@@ -66,7 +47,8 @@ if not (Seq.forall2 (=) effects.Rows (Seq.append fit.Summary draws.Summary)) the
 
 let style = TextStyle(DejaVuSans.Regular, 14.)
 let size = SizeD(840., 400.)
-let diagram = CausalPlot.Diagram(graph).Highlight(plan.Report).Layout(SizeD(340., 400.), style)
+let report = comparison.Plan.Report
+let diagram = CausalPlot.Diagram(report.Graph).Highlight(report).Layout(SizeD(340., 400.), style)
 
 let render () =
     use stream = new MemoryStream()

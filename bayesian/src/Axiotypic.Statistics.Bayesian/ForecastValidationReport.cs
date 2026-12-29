@@ -56,7 +56,7 @@ public sealed class ForecastValidationReport : IContentSource
     public bool IsComplete => Elpd.HasValue;
     /// <summary>Gets the sum of the window scores only when every forecast succeeded.</summary>
     public double? Elpd { get; }
-    /// <summary>Unavailable. Overlapping windows and nested histories do not give independent contributions.</summary>
+    /// <summary>Unavailable. A single origin gives only one score, and multiple origins share training rows.</summary>
     public double? StandardError { get; }
 
     /// <summary>Subtracts a reference total for the same ordered observations and forecast schedule.</summary>
@@ -95,6 +95,11 @@ public sealed class ForecastValidationReport : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var note = Attempts.Count == 1
+            ? "There is no standard error with only one forecast origin."
+            : SeparateOrigins == Attempts.Count
+                ? "There is no standard error. The training histories overlap."
+                : "There is no standard error. The training histories overlap and some forecast windows share observations.";
         return AttemptContent.Describe(options, Attempts, attempt => attempt.Status,
             options.Text($"Forecast horizon of {Horizon} {(Horizon == 1 ? "period" : "periods")}"),
             new("Origin", attempt => attempt.Origin),
@@ -102,8 +107,7 @@ public sealed class ForecastValidationReport : IContentSource
             new("ELPD", attempt => attempt.Elpd) { Format = "G8" },
             new("Refit reason", attempt => attempt.RefitReason))
             .WithTotal(Elpd, options)
-            .Add(new CalloutBlock(CalloutKind.Note,
-                "There is no standard error. The training histories overlap and the forecast windows can share observations."));
+            .Add(new CalloutBlock(CalloutKind.Note, note));
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>

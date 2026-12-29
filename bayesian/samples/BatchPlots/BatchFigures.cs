@@ -36,7 +36,8 @@ internal static class BatchFigures
             var a = separate.Parameter("a", new Beta(2, 2));
             var b = separate.Parameter("b", new Beta(2, 2));
             separate.Deterministic("difference", 10 * (b - a));
-            separate.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), groups)), counts);
+            var rates = Functions.Concat(a, b);
+            separate.Observe("y", new Binomial(rates[groups]), counts);
 
             var comparison = ModelComparison.Compare(Score(varying, 22), Score(separate, 32));
             var rows = comparison.ByUnit(predictor);

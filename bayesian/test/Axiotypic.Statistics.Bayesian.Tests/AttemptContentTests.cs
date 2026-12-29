@@ -90,12 +90,37 @@ public sealed class AttemptContentTests
         Assert.Contains("Total ELPD = -4.25.", text, StringComparison.Ordinal);
         Assert.Contains("no standard error", text, StringComparison.Ordinal);
         Assert.Contains("training histories overlap", text, StringComparison.Ordinal);
-        Assert.Contains("windows can share observations", text, StringComparison.Ordinal);
+        Assert.Contains("windows share observations", text, StringComparison.Ordinal);
         var incomplete = new ForecastValidationReport(s_target, 2, [first, new(Job(2, RefitStatus.Failed), s_observations, 2)]);
         Assert.Equal(string.Empty, Table(incomplete).Rows[1][2].ToString());
         Assert.DoesNotContain("Total ELPD", incomplete.ToString(), StringComparison.Ordinal);
         Assert.Contains("Failed accounts for 1 of 2", TextContentWriter.Render(incomplete, s_one), StringComparison.Ordinal);
         CheckNamesAndFailure(incomplete);
+    }
+
+    [Fact]
+    public void OneOriginCannotEstimateVariationAcrossForecasts()
+    {
+        var attempt = new ForecastAttempt(Job(1), s_observations, 2) { Elpd = -2.5 };
+        var report = new ForecastValidationReport(s_target, 2, [attempt]);
+        var text = report.ToString();
+        Assert.Contains("no standard error", text, StringComparison.Ordinal);
+        Assert.Contains("only one forecast origin", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("overlap", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DisjointForecastWindowsStillShareTrainingHistory()
+    {
+        var observations = new ObservationTarget("y", ["a", "b", "c", "d", "e"], "distance", "history");
+        var target = s_target with { Data = [0, 1, 2, 3, 4], Identity = observations };
+        var first = new ForecastAttempt(Job(1), observations, 2) { Elpd = -2.5 };
+        var second = new ForecastAttempt(Job(3), observations, 2) { Elpd = -1.75 };
+        var report = new ForecastValidationReport(target, 2, [first, second]);
+        var text = TextContentWriter.Render(report, s_one);
+        Assert.Contains("no standard error", text, StringComparison.Ordinal);
+        Assert.Contains("training histories overlap", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("share observations", text, StringComparison.Ordinal);
     }
 
     [Fact]

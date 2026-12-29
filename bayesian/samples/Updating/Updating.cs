@@ -76,8 +76,8 @@ static Model Study(Test[] tests, int children)
 
     // All visits to the same child share one standing. Growth per month is common to all children.
     var standing = model.Parameter("standing", new Normal(0, 1), new Dimension("child", children));
-    var byVisit = Functions.Gather(standing, [.. tests.Select(test => test.Child)]);
-    model.Observe("score", new Binomial(Probability(start, growth, spread * byVisit, tests)), Counts(tests));
+    int[] child = [.. tests.Select(test => test.Child)];
+    model.Observe("score", new Binomial(Probability(start, growth, spread * standing[child], tests)), Counts(tests));
     model.Deterministic("at60", Questions * Functions.Logistic(start + (growth * 36) + (spread * standing)));
     return model;
 }
@@ -102,7 +102,7 @@ static UpdatedPosterior Predict(Posterior population, Test[] tests)
 static Expr Probability(Expr start, Expr growth, Expr level, Test[] tests)
 {
     double[] elapsed = [.. tests.Select(test => (double)test.Age - 24)];
-    return Functions.Logistic(start + (growth * Expr.Constant(elapsed)) + level);
+    return Functions.Logistic(start + (growth * elapsed) + level);
 }
 
 static BinomialResponse Counts(Test[] tests) => Response.Binomial([.. tests.Select(test => test.Score)], Questions);

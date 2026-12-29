@@ -134,10 +134,9 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 - σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
   name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
   draw or an update throws `ArithmeticException`.
-- A beta draw can round to 0 or 1. The model keeps the log odds, so `Functions.Log(p)` and `Functions.Log(1 - p)`
-  stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
-  before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
-  `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
+- A beta draw can round to 0 or 1. The model keeps the log odds, so `Functions.Log(p)` and `Functions.Log(1 - p)` stay
+  finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm before or
+  after a lookup. For example, use `Functions.Log(1 - p[groups])` for the log probability of failure in each row.
 - `1 - p` rounds to 0 for log odds above about 36.7. Both `FromMeanAndConcentration` methods use the log odds of a
   beta parameter or a `Functions.Logistic` expression to compute each shape directly. This also works through a
   complement or a lookup. If a shape itself rounds to zero, constant inputs throw `ArgumentOutOfRangeException`.
@@ -166,15 +165,16 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 - A constant scale must be positive and finite in every element, or the call throws. If an expression gives a
   scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
   `Normal` treats its standard deviation in the same way.
-- The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
+- The posterior keeps the dimension. Use `ParameterBy` with a `GroupIndex` to declare one value per fitted group.
 - `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
   value, such as `batch.Fitted("common")`.
 
 ## Pair the inputs of a distribution
 
 An input with one value for each element pairs with the elements by position. If the input and the new parameter have the
-same element names in different orders, `Parameter` throws an `ArgumentException` and the model does not change. Use
-`Functions.Gather` to change the order of an input.
+same element names in different orders, `Parameter` throws an `ArgumentException` and the model does not change. To
+change the order of an input, look up its elements in the new order, as in `level[order]`. This is the same as
+`Functions.Gather(level, order)`.
 
 ```csharp
 var towns = new Model();
@@ -182,7 +182,8 @@ var town = new Dimension("town", ["Leeds", "York", "Hull"]);
 var byName = new Dimension("town", ["Hull", "Leeds", "York"]);
 var level = towns.Parameter("level", new Normal(0, 1), town);
 // towns.Parameter("next", new Normal(level, 0.1), byName) throws, because next[Hull] would use level[Leeds].
-var next = towns.Parameter("next", new Normal(Functions.Gather(level, [2, 0, 1]), 0.1), byName);
+int[] order = [2, 0, 1];
+var next = towns.Parameter("next", new Normal(level[order], 0.1), byName);
 ```
 
 ```fsharp
@@ -192,7 +193,7 @@ let towns =
         let byName = Dimension("town", [| "Hull"; "Leeds"; "York" |])
         let! level = parameterOn "level" town (Normal(0., 1.))
         // parameterOn "next" byName (Normal(level, Expr.FromDouble 0.1)) throws when the model is built.
-        let sorted = Functions.Gather(level, ReadOnlySpan [| 2; 0; 1 |])
+        let sorted = level[[| 2; 0; 1 |]]
         return! parameterOn "next" byName (Normal(sorted, Expr.FromDouble 0.1))
     }
 ```
@@ -203,7 +204,7 @@ let towns =
   `Observe` and `Outcome` too. Observed values have no names, so check yourself that they are in the order of the inputs.
 - A calculation keeps the names of the parameters in it. If you give it names of its own with `Deterministic`, the
   expression that `Deterministic` returns has those too. The expression that you passed does not, so use the returned one
-  as the input. A result of `Functions.Gather` has no names.
+  as the input. The result of a lookup has no names.
 - Names that differ, or that only overlap, pair by position. So do elements without names.
 - Arithmetic such as `level + other` pairs by position and compares no names. If it combines two orders of the same names,
   the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
@@ -212,21 +213,22 @@ let towns =
 
 `Coefficients` pairs each input with the columns of the design by position and never compares names. A column name is
 only a label for display. If the names of an input are in another order, nothing throws, and each coefficient can get the
-prior of another column. Compare the order with `Schema.Columns`, and change it with `Functions.Gather`.
+prior of another column. Compare the order with `Schema.Columns`, and change it with a lookup.
 
 ```csharp
 var patients = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
 var doses = new Model();
 var widths = doses.Parameter("widths", new HalfNormal(1), new Dimension("column", ["dose", "age"]));
-// The columns are age and then dose. Without Gather, the coefficient of age would use widths[dose].
-var slopes = doses.Coefficients("slopes", patients.Schema, new Normal(0, Functions.Gather(widths, [1, 0])));
+// The columns are age and then dose. Without the lookup, the coefficient of age would use widths[dose].
+int[] columns = [1, 0];
+var slopes = doses.Coefficients("slopes", patients.Schema, new Normal(0, widths[columns]));
 ```
 
 ```fsharp
 let doses =
     bayes {
         let! widths = parameterOn "widths" (Dimension("column", [| "dose"; "age" |])) (HalfNormal 1.)
-        let sorted = Functions.Gather(widths, ReadOnlySpan [| 1; 0 |])
+        let sorted = widths[[| 1; 0 |]]
         return! coefficients "slopes" patients.Schema (Normal(Expr.FromDouble 0., sorted))
     }
 ```

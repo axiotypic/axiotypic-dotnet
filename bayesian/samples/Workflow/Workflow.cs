@@ -91,14 +91,14 @@ void Run(string assignment, Func<Batch, string> label)
     Model Separate()
     {
         var (model, rates) = SeparatePrior();
-        model.Observe("y", new Binomial(Functions.Gather(rates, group)), counts);
+        model.Observe("y", new Binomial(rates[group]), counts);
         return model;
     }
 
     RefitModel Rebuild(RefitSplit split)
     {
         var (model, rates) = SeparatePrior();
-        Binomial Law(int[] labels) => new(Functions.Gather(rates, labels));
+        Binomial Law(int[] labels) => new(rates[labels]);
         return split.Prepare(model, Law(split.Training(group)), Law(split.HeldOut(group)));
     }
 

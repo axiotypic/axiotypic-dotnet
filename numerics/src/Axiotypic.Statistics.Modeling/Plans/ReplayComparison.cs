@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
@@ -10,7 +11,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// A match shows that the calculation gives these numbers again. It does not show that the plan is a good one, or that a new
 /// study would find the same effect.
 /// </remarks>
-public sealed class ReplayComparison
+public sealed class ReplayComparison : IContentSource
 {
     private ReplayComparison(RunRecord original, RunRecord replay, double? tolerance)
     {
@@ -86,12 +87,20 @@ public sealed class ReplayComparison
             : throw new ArgumentException($"The two records do not have the same {problem}. Start a replay with RunRequest.Replay.", nameof(replay));
     }
 
-    /// <summary>Lists the result of each method, and both environments unless everything matches.</summary>
-    /// <remarks>The text has one line for each, in English and in the same form in every culture.</remarks>
-    public override string ToString()
+    /// <summary>Shows the overall result, the methods and, unless everything matches, both environments.</summary>
+    /// <remarks>Differences keep all digits even when <see cref="ContentOptions.MaxDigits"/> limits other numbers.</remarks>
+    public RichContent ToContent(ContentOptions options)
     {
-        var lines = Methods.Select(method => method.ToString());
-        return string.Join('\n', Result == ReplayResult.Match ? lines
-            : lines.Append($"Environment of the record: {Original.Environment}").Append($"Environment of the replay: {Replay.Environment}"));
+        ArgumentNullException.ThrowIfNull(options);
+        var table = PlanContent.Table(options, Methods, Methods.Count,
+            new("Method", method => method.MethodId), new("Result", method => method.Result),
+            new("Reason", method => method.Describe(options.FormatProvider)));
+        var content = RichContent.Create(new ParagraphBlock(options.Text($"Replay: {Result}.")), table);
+        return Result == ReplayResult.Match ? content : content.Add(
+            new ParagraphBlock($"Environment of the record: {Original.Environment.ToString()}"),
+            new ParagraphBlock($"Environment of the replay: {Replay.Environment.ToString()}"));
     }
+
+    /// <summary>Writes the comparison as a table in the invariant culture with the default row limit.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

@@ -36,7 +36,7 @@ let study = Array.init children visitsFor |> Array.concat
 
 let probability (start: Expr) (growth: Expr) (level: Expr) (tests: Test array) =
     let elapsed = tests |> Array.map (fun test -> float (test.Age - 24))
-    Functions.Logistic(start + growth * Expr.Constant(ReadOnlySpan<float> elapsed) + level)
+    Functions.Logistic(start + growth * elapsed + level)
 
 let counts (tests: Test array) =
     let scores = tests |> Array.map _.Score
@@ -52,8 +52,7 @@ let fit (tests: Test array) (count: int) seed =
             // All visits to the same child share one standing. Growth per month is common to all children.
             let! standing = parameterOn "standing" (Dimension("child", count)) (Normal(0., 1.))
             let child = tests |> Array.map _.Child
-            let byVisit = Functions.Gather(standing, ReadOnlySpan<int> child)
-            let p = probability start growth (spread * byVisit) tests
+            let p = probability start growth (spread * standing[child]) tests
             do! observeSuccesses "score" (Binomial p) (counts tests)
             let at60 = float questions * Functions.Logistic(start + growth * 36. + spread * standing)
             let! _ = deterministic "at60" at60

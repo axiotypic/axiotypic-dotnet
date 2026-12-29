@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Regression;
@@ -10,14 +11,11 @@ namespace Axiotypic.Statistics.Regression;
 /// An interval that contains zero does not show that the two studies have the same effect. It can also mean that the studies
 /// are too small to tell.
 /// </remarks>
-public sealed class FrequentistComparison
+public sealed class FrequentistComparison : IContentSource
 {
-    private readonly StudyPair _pair;
-
     private FrequentistComparison(RunRecord original, RunRecord replication, string methodId, string estimandId, StudyPair pair,
         ReportedEffect? change)
     {
-        _pair = pair;
         Original = original;
         Replication = replication;
         MethodId = methodId;
@@ -140,7 +138,34 @@ public sealed class FrequentistComparison
         }
     }
 
-    /// <summary>Lists both estimates, the change, why the studies are independent, and each issue.</summary>
-    /// <remarks>The text has one line for each, in English and in the same form in every culture.</remarks>
-    public override string ToString() => _pair.Describe(Original, Replication, MethodId, EstimandId, Change);
+    /// <summary>Shows both estimates, the change, the evidence for independence and the issues.</summary>
+    /// <remarks><see cref="ContentOptions.MaxRows"/> limits the issues. All three estimates keep their places.</remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        (string Study, ReportedEffect? Effect)[] rows =
+        [
+            ($"Original '{Original.StudyId}'", OriginalEffect),
+            ($"Replication '{Replication.StudyId}'", ReplicationEffect),
+            ("Change", Change),
+        ];
+        var table = new TableBlock(TableBlock.Create(options, rows, new("Study", row => row.Study),
+            new("Estimate", row => row.Effect is null ? "none" : row.Effect.Estimate),
+            new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
+            new("Level", row => row.Effect?.Level)))
+        {
+            Title = $"Estimand '{EstimandId}', method '{MethodId}'",
+            Notes = ["Change is the replication estimate minus the original estimate."],
+        };
+        var content = RichContent.Create(table);
+        if (Evidence is not null)
+        {
+            content = content.Add(new ParagraphBlock($"Why the studies are independent: {Evidence}"));
+        }
+
+        return content.WithIssues(options, Issues);
+    }
+
+    /// <summary>Writes the comparison as a table in the invariant culture with the default limit on issues.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }
