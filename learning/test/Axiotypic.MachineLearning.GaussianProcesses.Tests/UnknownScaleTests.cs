@@ -22,6 +22,99 @@ public sealed class UnknownScaleTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    public void JointPredictionsCanStopAndRetryOnTheSameModel(bool noisy, int kernels)
+    {
+        var model = Fit(s_ranges[..kernels], s_masses[..kernels], new VarianceScalePrior(3, 1));
+        var queries = Rows(2, [.. Enumerable.Range(0, 192).Select(i => s_queries[i % s_queries.Length])]);
+        JointStudentTPrediction Predict(CancellationToken token) => noisy
+            ? model.PredictJointObservations(queries, token) : model.PredictJointLatent(queries, token);
+
+        var expected = Predict(Token);
+        var canceled = new CancellationToken(canceled: true);
+        var error = Assert.Throws<OperationCanceledException>(() => Predict(canceled));
+        Assert.Equal(canceled, error.CancellationToken);
+
+        Stop(JointPredictionStep.Kernel, kernels, kernels);
+        if (noisy)
+        {
+            Stop(JointPredictionStep.Noise, 5, 64);
+        }
+
+        Stop(JointPredictionStep.Mean, 5, 64);
+        // The first 80 rows contain 3,240 pairs. Both the request and the next check fall within row 81.
+        Stop(JointPredictionStep.Pair, 3245, 3264);
+
+        var retry = Predict(Token);
+        Assert.Equal(expected.ClampedVarianceCount, retry.ClampedVarianceCount);
+        Assert.Equal(expected.Mean, retry.Mean);
+        for (var i = 0; i < retry.Mean.Length; i++)
+        {
+            for (var j = 0; j < retry.Mean.Length; j++)
+            {
+                Assert.Equal(expected.Covariance[i, j], retry.Covariance[i, j]);
+                Assert.Equal(retry.Covariance[i, j], retry.Covariance[j, i]);
+            }
+        }
+
+        void Stop(JointPredictionStep step, int request, int last)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var reached = (default(JointPredictionStep), 0);
+            var exception = Assert.Throws<OperationCanceledException>(() => model.PredictJoint(queries, noisy,
+                (work, count) =>
+                {
+                    reached = (work, count);
+                    if (reached == (step, request))
+                    {
+                        source.Cancel();
+                    }
+                }, source.Token));
+            Assert.Equal(source.Token, exception.CancellationToken);
+            Assert.Equal((step, last), reached);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0.5)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void JointPredictionsCheckCancellationAfterTheLastMeanOrPair(bool noisy, double degrees)
+    {
+        // (3 / sqrt(3))² rounds above 3. Both kernels clamp both variances to zero.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(3), Kernels.Constant(3)], [1, 1], 0,
+            new VarianceScalePrior(degrees, 1)).Fit(Rows(1, 0), [2], cancellationToken: Token);
+        var queries = Rows(1, 0, 0);
+        var last = degrees + 1 > 2 ? (JointPredictionStep.Pair, 3) : (JointPredictionStep.Mean, 2);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var error = Assert.Throws<OperationCanceledException>(() => model.PredictJoint(queries, noisy,
+            (work, count) =>
+            {
+                if ((work, count) == last)
+                {
+                    source.Cancel();
+                }
+            }, source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+
+        var retry = noisy ? model.PredictJointObservations(queries, Token) : model.PredictJointLatent(queries, Token);
+        Assert.Equal(degrees + 1, retry.DegreesOfFreedom);
+        Assert.Equal(4, retry.ClampedVarianceCount);
+        if (degrees + 1 > 2)
+        {
+            Assert.Equal(0, retry.Covariance[1, 0]);
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => retry.Covariance.FlattenedLength);
+        }
+    }
+
     // The reference integrates over the logarithm of the common variance with the trapezoidal rule. The integrand is
     // smooth and falls to zero on both sides, so the rule converges faster than any power of the step.
     [Theory]
