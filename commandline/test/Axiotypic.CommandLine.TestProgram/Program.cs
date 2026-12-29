@@ -43,13 +43,13 @@ hang.SetAction(async (parsed, _) =>
     await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
 });
 
-var block = new Command("block", "Is canceled twice before its first await, and then takes a while to end.") { signal };
+var block = new Command("block", "Is canceled twice before its first await, and waits for a line to end.") { signal };
 block.SetAction(async (parsed, cancellationToken) =>
 {
     Signals.Raise(parsed.GetValue(signal));
     cancellationToken.WaitHandle.WaitOne();
     Signals.Raise(parsed.GetValue(signal));
-    await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None).ConfigureAwait(false);
+    await Console.In.ReadLineAsync(CancellationToken.None).ConfigureAwait(false);
     await parsed.InvocationConfiguration.Output.WriteLineAsync("finished", CancellationToken.None).ConfigureAwait(false);
     return 3;
 });

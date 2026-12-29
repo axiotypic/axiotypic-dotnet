@@ -97,9 +97,10 @@ Highlighted trail
 study <- interest -> result
 ```
 
-The summary includes IDs even when you use other labels. In summaries and layout errors, a backslash appears as
-`\\`. Control characters, line separators, direction controls and unpaired surrogates appear as Unicode escapes,
-such as `\u000A` for a line feed. The original IDs still key `view.Positions`.
+The summary includes IDs even when you use other labels. A combined SVG written by `effects.WriteSvg` includes
+this summary, so remove sensitive IDs before sharing it. In summaries, layout errors and effect plot labels, a
+backslash appears as `\\`. Control characters, line separators, direction controls and characters forbidden in XML
+appear as Unicode escapes, such as `\u000A` for a line feed. The original IDs still key `view.Positions`.
 
 ## Compare adjustment with intervention
 
@@ -225,8 +226,9 @@ line at zero marks no difference.
 
 The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
 draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,
-treated and difference rows for each fit, including the unrounded values and bounds. The plot checks that every
-row names the same target and interventions in the same order. An empty summary cannot be plotted.
+treated and difference rows for each fit, including the unrounded values and bounds. The plot compares the target
+and intervention labels exactly, including case and order. Check that the fits use the same population, outcome
+and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
 
 Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
 caption. The effect plot uses the default layout of its figure. Printing text draws no new picture.

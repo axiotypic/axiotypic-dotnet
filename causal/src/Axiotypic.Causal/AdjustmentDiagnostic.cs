@@ -56,10 +56,13 @@ public sealed class AdjustmentDiagnostic
             {
                 var a = path[i - 1];
                 var b = path[i];
-                arrows.Add(_graph.Parents(b).Contains(a) ? (a, b) : (b, a));
+                arrows.Add(IsForward(a, b) ? (a, b) : (b, a));
             }
 
             return [.. arrows];
         }
     }
+
+    // A forbidden input has a directed path. Only an open trail can go against an arrow.
+    internal bool IsForward(DagVariable from, DagVariable to) => Trail is null || _graph.Parents(to).Contains(from);
 }

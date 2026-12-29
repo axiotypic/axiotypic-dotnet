@@ -99,9 +99,9 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | --- | --- | --- | --- |
 | Data and preprocessing | Dense and sparse batches, standardization, [word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts), and mean imputation and category coding by [named column](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) | Min/max and robust scaling, polynomial and interaction terms | Text hashing, TF-IDF, image transforms, large streaming datasets |
 | Supervised | Constant baselines, ridge, ordinary least squares and binary logistic regression | Multinomial logistic regression, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
-| Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted regression trees](#boosted-trees), both with missing values | Single and boosted classification trees, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
+| Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted trees](#boosted-trees) for numbers and for two classes, all with missing values | Classification with a single tree or with more than two classes, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
-| [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds | Forward splits, grid and random search | MachineLearning and validation curves, permutation tests |
+| [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds, permutation tests | Forward splits, grid and random search | MachineLearning and validation curves |
 | Model inspection | [SHAP values](shap-plan.md) and [tree importance](../learning/src/Axiotypic.MachineLearning.Trees/README.md#see-which-columns-matter) | Compare fitted models on the same rows | Feature selection, permutation importance, partial dependence, resource-bounded AutoML |
 | Probabilistic | Exact GP marginals and joint predictions, HSGP migration | Optimized kernels, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
 | Neural | Dense layers, activations, logits losses, gradients, SGD and Adam, training checkpoints | Dropout, normalization, embeddings, convolutions, pooling, residual connections | Recurrent networks, attention and transformers, pretrained weights, mixed precision |
@@ -133,7 +133,19 @@ guide](../learning/src/Axiotypic.MachineLearning.Trees/README.md#boost-many-tree
 
 A [test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/BoostedTreesReferenceTests.cs) compares boosting with LightGBM
 on made-up data with 54 groups of four rows and some extreme targets. Our mean held-out error over 30 seeds can be at
-most 2% above that of LightGBM. Extend boosting to binary classification, then to splits on categories and training on
+most 2% above that of LightGBM.
+
+For a [yes-or-no outcome](../learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-a-yes-or-no-outcome), start
+from the log odds of the share of positive rows, after any weights, and lower the log loss with each tree. Keep the raw
+score, the probability and the label separate. Early stopping watches average precision, log loss or both, and reports
+which one ended the fit. The caller can give positive rows more weight. The guide says that the probabilities are then
+too high.
+
+A [second test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/README.md#boosted-classification-of-a-rare-outcome)
+compares this with LightGBM on made-up data with 1 positive row in 1,000. Over 30 seeds, our mean average precision can
+be at most 5% below that of LightGBM, and our mean log loss at most 1% above.
+
+Next, save classifiers, explain them with TreeSHAP and follow their fits. Then add splits on categories and training on
 tens of millions of rows.
 
 ## Model selection and evaluation
@@ -290,10 +302,9 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
    parameter fitting](gaussian-processes.md#learning-parameters). C adds k-means. G continues the [Bayesian curve
    checks](gaussian-processes.md#bayesian-curves) on its own. Share the derivative engine only after both give the same
    results.
-3. **Later.** Prioritize forests, boosted classification, VFE, then minibatch SVGP, larger neural models and wider
-   exchange coverage using measured accuracy, throughput and memory. Revisit
-   [GPU work](machine-learning-execution.md#gpu-execution) after profiling these jobs and specifying device transfer and
-   precision tests.
+3. **Later.** Prioritize forests and VFE, then minibatch SVGP, larger neural models and wider exchange coverage
+   using measured accuracy, throughput and memory. Revisit [GPU work](machine-learning-execution.md#gpu-execution) after
+   profiling these jobs and specifying device transfer and precision tests.
 
 With three teams, group B/C/I, A/D and E/F/G. The highest-risk decisions to settle early are
 [shared differentiation](machine-learning-execution.md#sharing-derivatives) and

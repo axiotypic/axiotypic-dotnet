@@ -28,6 +28,11 @@ Each interval runs from the 2.5th to the 97.5th percentile of the draws. The gro
 either sign. The mean contributions add to the difference between the mean prediction and the starting
 probability, up to rounding. The interval endpoints need not come from the same draw, so do not add them.
 
+The last table ranks the inputs by size of contribution on the probability scale. Print it with `Console.Write(result);`
+in C# or `Console.Write(result)` in F#. For each draw it takes the mean absolute contribution across queries, here just
+one. The posterior mean and central 95% interval describe that magnitude. Use the signed contributions above to see
+which way an input moved the prediction.
+
 ## Check the draws
 
 Look for zero divergences, zero hits on the depth limit and a pass from the sampling checks on the whole fit.

@@ -2,6 +2,12 @@
 
 ## Next release
 
+### Cancellation notice
+
+Scripts that compare standard error can see an extra line when an asynchronous action takes more than a second to
+stop. With the default limit it says `Canceling. Waiting up to 15 seconds for the command to stop.` The limit, the
+last message and the exit code stay the same. See [how a run ends](src/Axiotypic.CommandLine/README.md#how-a-run-ends).
+
 ### Breaking change to command results
 
 Rebuild tools that used `ResultWriter<T>.Text` or `.Table`. Set `Content` to a function that takes the result and
