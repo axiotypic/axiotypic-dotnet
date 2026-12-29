@@ -13,7 +13,7 @@ public sealed class CalibrationTests
     private const int MinimumEss = 1600;
     private static readonly string[] s_priors = ["StandardDeviation", "VarianceWithTerm", "VarianceWithoutTerm"];
 
-    // It fits about 1,600 models. A busy machine without SIMD can need several minutes.
+    // Each program fits about 1,970 models. A busy machine without SIMD can need several minutes.
     private static readonly TimeSpan s_limit = TimeSpan.FromMinutes(10);
 
     [Fact]
