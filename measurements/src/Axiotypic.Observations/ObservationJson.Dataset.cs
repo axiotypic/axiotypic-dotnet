@@ -83,8 +83,16 @@ public static partial class ObservationJson
         writer.WriteEndObject();
     }
 
-    internal static bool IsPortableBatch(IObservationBatch batch) =>
-        batch.Definition is { } definition && Codecs.TryGetValue(definition.ValueType, out var codec) && codec.Accepts(batch);
+    internal static bool IsPortableBatch(IObservationBatch batch)
+    {
+        // Check the closed set of batch types before reading properties supplied by an unknown implementation.
+        foreach (var codec in Codecs.Values)
+        {
+            if (codec.Accepts(batch)) return true;
+        }
+
+        return false;
+    }
 
     private static IBatchCodec Codec(Type type) => Codecs.TryGetValue(type, out var codec)
         ? codec : throw new NotSupportedException("UnsupportedDomain. No portable codec exists for the stored type.");

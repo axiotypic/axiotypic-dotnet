@@ -26,7 +26,10 @@ public sealed class ObservationDataset
     /// or does not match a catalog definition.</exception>
     /// <exception cref="NotSupportedException">A catalog domain or stored type has no portable codec.</exception>
     /// <exception cref="System.Text.Json.JsonException">A catalog text field contains an unpaired surrogate.</exception>
-    /// <remarks><see cref="ObservationJson.WriteDataset"/> checks the observation contexts before writing.</remarks>
+    /// <remarks>
+    /// The dataset copies the array and retains the catalog and batch references. It exports the catalog's display
+    /// metadata. <see cref="ObservationJson.WriteDataset"/> checks the observation contexts before writing.
+    /// </remarks>
     public static ObservationDataset Create(VariableCatalog catalog, params IObservationBatch[] batches)
     {
         ArgumentNullException.ThrowIfNull(catalog);
