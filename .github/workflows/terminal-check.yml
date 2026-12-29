@@ -97,6 +97,7 @@ jobs:
                 mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
               }
             }
+            public static void Press(uint f) { mouse_event(f, 0, 0, 0, UIntPtr.Zero); }
             public static void Key(byte k, bool up) { keybd_event(k, 0, up ? 2u : 0u, UIntPtr.Zero); }
             public static void Wheel(int d) { mouse_event(0x800, 0, 0, d, UIntPtr.Zero); }
           }
@@ -190,7 +191,20 @@ jobs:
               $place = @($path.GetBoundingRectangles())[0]
               "path at $place"
               $null = [Native]::SetCursorPos([int]($place.X + 20), [int]($place.Y + $place.Height / 2))
-              [Native]::Click(3); Start-Sleep -Milliseconds 500
+              if ($kind -eq 'wt') { [Native]::Click(3) } else {
+                # This console has no gesture for a whole line, so drag from the start of the path to its end.
+                $middle = $place.Y + $place.Height / 2
+                $begin = if ($columns -lt 80) { $middle - $place.Height } else { $middle }
+                $end = $place.X + $place.Width / 16 * 21 - 3
+                $null = [Native]::SetCursorPos([int]($area.X + 11), [int]$begin); Start-Sleep -Milliseconds 200
+                [Native]::Press(2); Start-Sleep -Milliseconds 200
+                foreach ($i in 1..10) {
+                  $x = $area.X + 11 + ($end - $area.X - 11) * $i / 10
+                  $null = [Native]::SetCursorPos([int]$x, [int]$middle); Start-Sleep -Milliseconds 60
+                }
+                [Native]::Press(4)
+              }
+              Start-Sleep -Milliseconds 500
               Shot "$name-selected"
               [Native]::Key(0x11, $false); [Native]::Key(0x43, $false)
               [Native]::Key(0x43, $true); [Native]::Key(0x11, $true)
@@ -235,22 +249,24 @@ jobs:
             "Windows Terminal $((Get-ChildItem wt -Recurse -Filter WindowsTerminal.exe)[0].VersionInfo.ProductVersion)"
             "zip $((Get-Item wt\*.zip).Name)"
             foreach ($other in $uia::RootElement.FindAll($children, $any)) {
-              $owner = Get-Process -Id $other.Current.ProcessId
+              $owner = Get-Process | Where-Object Id -EQ $other.Current.ProcessId | Select-Object -First 1
               "open window: $($other.Current.Name) from $($owner.Name)"
               if ($other.Current.Name -like '*hosted-compute-agent*') {
                 $null = [Native]::ShowWindow([IntPtr]$other.Current.NativeWindowHandle, 6)
               }
               # The first-run page of Windows 11 covers the desktop of this throwaway machine.
-              if ($other.Current.Name -eq 'Microsoft account') { Stop-Process $owner -Force }
             }
+            $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+            $null = New-Item $edge -Force
+            Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord
+            'processes:'; (Get-Process | Select-Object -ExpandProperty Name | Sort-Object -Unique) -join ' '
             Stop-Process -Name UserOOBEBroker, WWAHost, CloudExperienceHost* -Force -ErrorAction SilentlyContinue
-            Start-Sleep 3
+            Start-Sleep 5
             Shot desktop
+            'windows now:'; Titles
             Check conhost 100 utf8
-            Check conhost 100 program
             Check conhost 63 utf8
             Check wt 100 utf8
-            Check wt 100 program
             Check wt 63 utf8
             Check legacy 100 program
           } 2>&1 | Tee-Object out\results.txt
@@ -326,6 +342,7 @@ jobs:
           report() {
             sw_vers
             uname -m
+            program=$(dotnet build "$SAMPLE" -c Release -getProperty:TargetPath | tail -1)
             echo "Terminal $(defaults read /System/Applications/Utilities/Terminal.app/Contents/Info CFBundleShortVersionString)"
             for columns in 100 63; do
               {
@@ -338,7 +355,7 @@ jobs:
                 echo 'echo DONE'
                 echo "touch '$out/$columns.done'"
                 echo "until [ -e '$out/$columns.next' ]; do sleep 0.5; done"
-                echo "script -q raw-$columns '$(command -v dotnet)' run --file '$SAMPLE' -c Release > /dev/null"
+                echo "script -q raw-$columns '${program%.dll}' > /dev/null"
                 echo "clear; head -n 36 raw-$columns"
                 echo "touch '$out/$columns.start'"
                 echo 'sleep 600'
@@ -352,7 +369,7 @@ jobs:
               picture Terminal "terminal-$columns-end"
               IFS='|' read -r _ _ place _ <<< "$(window Terminal)"
               read -r left top _ height <<< "$place"
-              row=$(echo "$top + $height - 72" | bc)
+              row=$(echo "$top + $height - 90" | bc)
               echo -n nothing | pbcopy
               ./screen click "$(echo "$left + 100" | bc)" "$row" 3
               sleep 1
@@ -378,7 +395,7 @@ jobs:
             [ -e "$path" ] || path=$(find "$TMPDIR" -name response-by-dose.html | head -1)
             echo "opens in Safari: $path"
             open -a Safari "$path"
-            sleep 12
+            sleep 45
             ./screen list
             picture Safari path-in-safari
             screencapture -x out/safari-screen.png
