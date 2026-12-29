@@ -25,6 +25,8 @@ let ``The prior matters more when the measurement is imprecise`` () =
         let index = ReadOnlySpan<nativeint>([| 0n; 0n |])
         Assert.Equal(prior.Total[index], prior["mu"][index])
         let result = model.Sensitivity(fit, [| "mu" |], token)
+        Assert.Contains("Weight check", string result)
+        Assert.Contains("Sensitivity to the prior and likelihood", string result)
         Assert.Equal("mu", Assert.Single result.PriorNames)
         Assert.Single result.Quantities
 

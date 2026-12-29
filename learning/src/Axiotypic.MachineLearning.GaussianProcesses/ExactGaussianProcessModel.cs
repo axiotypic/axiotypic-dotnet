@@ -9,19 +9,35 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-/// <summary>
-/// A fitted Gaussian process. Each prediction uses its own workspace and the cached training
-/// factorization. Mean-only prediction skips the variance solves. Severe cancellation, a mean
-/// near overflow, an ill-conditioned training covariance or a cross-covariance entry outside
-/// the normal range can require additional solves to refine the mean.
-/// </summary>
+/// <summary>Predicts the mean and uncertainty of a function after fitting a Gaussian process.</summary>
 /// <remarks>
-/// Refinement evaluates the training covariances at high precision. The model keeps up to 64 MiB
-/// of them for later predictions, so the first refined prediction is the slowest.
 /// <para>
-/// The model keeps a copy of the training features and responses for as long as it lives, because it
-/// predicts from them. It cannot be saved yet: <see cref="FittedPipeline{TModel}.Save"/> throws
-/// <see cref="NotSupportedException"/> for a pipeline that holds one. Several threads can predict at once.
+/// Give each prediction method one row per query with the same features, order and units used for fitting.
+/// Use <see cref="RegressionModel.Predict"/> for just the means, <see cref="PredictLatent(Tensor{double})"/>
+/// for uncertainty about the function, or <see cref="PredictObservations(Tensor{double})"/> for uncertainty
+/// about a new measurement. Use <see cref="PredictJointLatent(Tensor{double})"/> to compare function values
+/// at different inputs. An empty matrix with the right number of columns gives an empty result.
+/// </para>
+/// <para>
+/// For a query x, let b contain the values of the kernel k between x and the training rows. Let A be the
+/// training covariance including noise and y the training responses. The predicted mean is the dot
+/// product bᵀα, where Aα = y. Equivalently, the weights applied to y at this query solve Aw = b.
+/// The function variance is k(x,x) − bᵀA⁻¹b. The first term is the variance before seeing the data
+/// (the prior). The second measures how much the observations reduce it. The remaining variance describes
+/// uncertainty after seeing the data (the posterior).
+/// See algorithm 2.1 in <see href="https://gaussianprocess.org/gpml/chapters/RW2.pdf">chapter 2 of
+/// Gaussian Processes for Machine Learning</see> by Rasmussen and Williams.
+/// </para>
+/// <para>
+/// The model reuses the training factorization. Asking for means alone usually avoids additional solves.
+/// Nearly dependent rows, terms that nearly cancel or values near the limits of double precision can
+/// require extra work. The model can cache high-precision training covariances for later calls within
+/// a 64 MiB budget. Each prediction uses its own workspace, so several threads can predict at once.
+/// </para>
+/// <para>
+/// The model retains copies of the training features and responses for its lifetime.
+/// <see cref="FittedPipeline{TModel}.Save"/> throws <see cref="NotSupportedException"/> for a pipeline
+/// containing this model. To recreate it, keep the training data and settings and fit again.
 /// </para>
 /// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
@@ -39,7 +55,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly bool _constant;
     private readonly (ExactProductSum Linear, ExactProductSum Constant)? _affine;
 
-    // An affine function is known everywhere after as many noiseless observations as it has coefficients.
+    // A noiseless fit with one independent equation per coefficient determines the affine function everywhere.
+    // The positive definiteness check at fit time guarantees independence.
     private readonly bool _determined;
 
     // Bounds on ‖L⁻¹b‖ for a row of covariances b, and ‖L⁻¹y‖ for the responses y.
@@ -123,21 +140,45 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
     }
 
-    /// <summary>Latent covariance function used for the fit.</summary>
+    /// <summary>The kernel that gives the prior covariance between function values. For covariance
+    /// after fitting, use <see cref="PredictJointLatent(Tensor{double})"/>.</summary>
     public Kernel Kernel => _system.Kernel;
 
-    /// <summary>Variance of independent noise in each observation.</summary>
+    /// <summary>The fixed variance of each independent measurement error. It affects the fit and
+    /// contributes once more to the variance of a new measurement.</summary>
     public double NoiseVariance => _system.NoiseVariance;
 
-    /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
+    /// <summary>The natural logarithm of the joint probability density of the training responses
+    /// given the training features, kernel and noise variance.</summary>
+    /// <remarks>
+    /// <para>
+    /// The density averages over the possible underlying function values. A larger value means the
+    /// model gives the observed data higher density. Compare settings on the same data in the same
+    /// units. This number can be positive and does not give the probability that the model is correct.
+    /// </para>
+    /// <para>
+    /// For n responses y with covariance A including noise, the value is
+    /// −½(yᵀA⁻¹y + log(det A) + n log(2π)). The first term inside the parentheses measures the size
+    /// of y relative to the model's uncertainty. The determinant term accounts for the spread of
+    /// the distribution. See <see href="https://gaussianprocess.org/gpml/chapters/RW2.pdf">Rasmussen
+    /// and Williams, equation 2.30</see>.
+    /// </para>
+    /// </remarks>
     public double LogMarginalLikelihood { get; }
 
     internal TrainingCovariances Covariances => _system.Covariances;
 
-    /// <inheritdoc cref="RegressionModel.Predict"/>
-    /// <param name="features">One query per row.</param>
-    /// <param name="cancellationToken">Stops the calculation, including refinement of a single mean.</param>
-    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    /// <summary>Predicts the expected response at each input, with cancellation support.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <returns>A new array of means in query order. The underlying function and a new measurement
+    /// have the same mean.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value.</exception>
+    /// <exception cref="OverflowException">A mean exceeds the range of a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge.</exception>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public double[] Predict(Tensor<double> features, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -148,11 +189,18 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         return means;
     }
 
-    /// <inheritdoc cref="RegressionModel.PredictInto"/>
-    /// <param name="features">One query per row.</param>
-    /// <param name="destination">Receives one mean per row. Must be disjoint from the features.</param>
-    /// <param name="cancellationToken">Stops the calculation, including refinement of a single mean.</param>
-    /// <exception cref="OperationCanceledException">The destination can be partly written if canceled.</exception>
+    /// <summary>Writes one predicted mean per query row into a reusable buffer.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="destination">Exactly one element per query row, separate from the input.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <remarks>Invalid arguments or cancellation already requested on entry leave the buffer unchanged.
+    /// A failure or cancellation during prediction can leave it partly written.</remarks>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value,
+    /// or the buffer has the wrong length or overlaps the input.</exception>
+    /// <exception cref="OverflowException">A mean exceeds the range of a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge.</exception>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public void PredictInto(in ReadOnlyTensorSpan<double> features, Span<double> destination,
         CancellationToken cancellationToken)
     {
@@ -161,101 +209,148 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         PredictMeans(features, destination, cancellationToken);
     }
 
-    /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
-    /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double. The prior variance of a query row
-    /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
-    /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
-    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <summary>Predicts the underlying function (the latent value) at each query row.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <returns>One mean and variance per row, in query order, excluding any new measurement error.</returns>
+    /// <remarks>The noise in the training data still affects both values. For the variance of a
+    /// future measurement use <see cref="PredictObservations(Tensor{double})"/>. To compare inputs use
+    /// <see cref="PredictJointLatent(Tensor{double})"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value.</exception>
+    /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
+    /// <see cref="double"/>. The prior variance can overflow even when the final values are finite
+    /// and <see cref="RegressionModel.Predict"/> succeeds.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge or a variance is
+    /// negative by more than rounding can explain.</exception>
     public GaussianMarginals PredictLatent(Tensor<double> features) => PredictLatent(features, CancellationToken.None);
 
     /// <inheritdoc cref="PredictLatent(Tensor{double})"/>
-    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public GaussianMarginals PredictLatent(Tensor<double> features, CancellationToken cancellationToken) =>
         PredictMarginals(features, 0, cancellationToken);
 
-    /// <summary>Returns the mean and variance for a new noisy observation at each query row.</summary>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
-    /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double. The prior variance of a query row
-    /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
-    /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
-    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <summary>Predicts a new measurement at each query row.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <returns>One mean and variance per row, in query order. The mean matches
+    /// <see cref="PredictLatent(Tensor{double})"/>. The variance is the function variance plus
+    /// <see cref="NoiseVariance"/>, even at a training input.</returns>
+    /// <remarks>Each new measurement has its own independent error. With zero noise variance the
+    /// function and measurement predictions coincide.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value.</exception>
+    /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
+    /// <see cref="double"/>. The prior variance can overflow even when the final values are finite
+    /// and <see cref="RegressionModel.Predict"/> succeeds.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge or a variance is
+    /// negative by more than rounding can explain.</exception>
     public GaussianMarginals PredictObservations(Tensor<double> features) =>
         PredictObservations(features, CancellationToken.None);
 
     /// <inheritdoc cref="PredictObservations(Tensor{double})"/>
-    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public GaussianMarginals PredictObservations(Tensor<double> features, CancellationToken cancellationToken) =>
         PredictMarginals(features, NoiseVariance, cancellationToken);
 
-    /// <summary>Writes the mean and variance of the latent function at each query row into your own buffers.</summary>
+    /// <summary>Writes the mean and variance of the underlying function into reusable buffers.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="mean">Receives one predicted mean per row. Its length must equal the row count.</param>
+    /// <param name="variance">Receives one function variance per row. Its length must equal the row count.</param>
+    /// <returns>The number of small negative function variances set to zero because of rounding.</returns>
     /// <remarks>
-    /// The values match <see cref="PredictLatent(Tensor{double})"/>. The call creates no arrays for them.
-    /// An <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be
-    /// partly written.
+    /// Gives the same values as <see cref="PredictLatent(Tensor{double})"/> without allocating result arrays.
+    /// The call only borrows the inputs and buffers. Invalid arguments leave both buffers unchanged.
+    /// A failure during prediction can leave either buffer partly written.
     /// </remarks>
-    /// <param name="features">One query per row. The call only borrows them.</param>
-    /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
-    /// <param name="variance">Receives one variance per query row, and has exactly that length.</param>
-    /// <returns>The number of variances rounded up to zero after a small negative round-off error.</returns>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
-    /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double, as for
-    /// <see cref="PredictLatent(Tensor{double})"/>.</exception>
-    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value,
+    /// a buffer has the wrong length, or either buffer overlaps the input or the other buffer.</exception>
+    /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
+    /// <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge or a variance is
+    /// negative by more than rounding can explain.</exception>
     public int PredictLatentInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance) =>
         PredictLatentInto(features, mean, variance, CancellationToken.None);
 
     /// <inheritdoc cref="PredictLatentInto(in ReadOnlyTensorSpan{double}, Span{double}, Span{double})"/>
-    /// <exception cref="OperationCanceledException">Either buffer can be partly written if canceled.</exception>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="mean">Receives one predicted mean per row. Its length must equal the row count.</param>
+    /// <param name="variance">Receives one function variance per row. Its length must equal the row count.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <exception cref="OperationCanceledException">Cancellation on entry leaves both buffers unchanged.
+    /// Cancellation during prediction can leave either buffer partly written.</exception>
     public int PredictLatentInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
         CancellationToken cancellationToken) => PredictMarginalsInto(features, mean, variance, 0, cancellationToken);
 
-    /// <summary>Writes the mean and variance for a new noisy observation at each query row into your own
-    /// buffers.</summary>
+    /// <summary>Writes the mean and variance of a new measurement into reusable buffers.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="mean">Receives one predicted mean per row. Its length must equal the row count.</param>
+    /// <param name="variance">Receives one measurement variance per row. Its length must equal the row count.</param>
+    /// <returns>The number of small negative function variances set to zero because of rounding,
+    /// before adding <see cref="NoiseVariance"/>.</returns>
     /// <remarks>
-    /// The values match <see cref="PredictObservations(Tensor{double})"/>. The call creates no arrays for them.
-    /// An <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be
-    /// partly written.
+    /// Gives the same values as <see cref="PredictObservations(Tensor{double})"/> without allocating result arrays.
+    /// The call only borrows the inputs and buffers. Invalid arguments leave both buffers unchanged.
+    /// A failure during prediction can leave either buffer partly written.
     /// </remarks>
-    /// <param name="features">One query per row. The call only borrows them.</param>
-    /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
-    /// <param name="variance">Receives one variance per query row, including the noise, and has exactly that
-    /// length.</param>
-    /// <returns>The number of latent variances rounded up to zero after a small negative round-off error.</returns>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
-    /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double, as for
-    /// <see cref="PredictObservations(Tensor{double})"/>.</exception>
-    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value,
+    /// a buffer has the wrong length, or either buffer overlaps the input or the other buffer.</exception>
+    /// <exception cref="OverflowException">A prior variance or result exceeds the range of a
+    /// <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge or a variance is
+    /// negative by more than rounding can explain.</exception>
     public int PredictObservationsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean,
         Span<double> variance) => PredictObservationsInto(features, mean, variance, CancellationToken.None);
 
     /// <inheritdoc cref="PredictObservationsInto(in ReadOnlyTensorSpan{double}, Span{double}, Span{double})"/>
-    /// <exception cref="OperationCanceledException">Either buffer can be partly written if canceled.</exception>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="mean">Receives one predicted mean per row. Its length must equal the row count.</param>
+    /// <param name="variance">Receives one measurement variance per row. Its length must equal the row count.</param>
+    /// <param name="cancellationToken">Requests a stop between blocks of queries or during refinement.</param>
+    /// <exception cref="OperationCanceledException">Cancellation on entry leaves both buffers unchanged.
+    /// Cancellation during prediction can leave either buffer partly written.</exception>
     public int PredictObservationsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
         CancellationToken cancellationToken) =>
         PredictMarginalsInto(features, mean, variance, NoiseVariance, cancellationToken);
 
-    /// <summary>
-    /// Returns latent means and their full symmetric covariance in query order.
-    /// The covariance may be singular, for example when query rows repeat.
-    /// If a variance rounds to zero, the corresponding row and column are zero too.
-    /// </summary>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
-    /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double, or a matrix is
-    /// too large for an array. The prior covariances of the query rows are among the values calculated, so this can
-    /// happen where the posterior means and covariances are finite. The means alone, from
-    /// <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
-    /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
+    /// <summary>Predicts the underlying function at all query rows together, including how the
+    /// values vary with one another.</summary>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <returns>The mean at each input and a symmetric matrix of covariances between function values,
+    /// in query order. The diagonal gives the variance at each input.</returns>
+    /// <remarks>
+    /// Use the covariance to calculate the uncertainty in a difference, sum or average.
+    /// The diagonal estimates the same variances as <see cref="PredictLatent(Tensor{double})"/> but can
+    /// differ in the last digits because joint prediction can refine more entries. Repeated queries
+    /// can make the matrix singular. A zero variance implies a zero row and column.
+    /// For q queries and n training rows the call allocates both a q × q matrix and a q × n workspace.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="features"/> is null.</exception>
+    /// <exception cref="ArgumentException">The input has the wrong shape or a nonfinite value.</exception>
+    /// <exception cref="OverflowException">A matrix is too large for an array or a prior covariance
+    /// or result exceeds the range of a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">Refinement fails to converge or a variance is
+    /// negative by more than rounding can explain.</exception>
     public JointGaussianPrediction PredictJointLatent(Tensor<double> features) =>
         PredictJointLatent(features, CancellationToken.None);
 
     /// <inheritdoc cref="PredictJointLatent(Tensor{double})"/>
-    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    /// <param name="features">A matrix of finite values with one row per query and
+    /// <see cref="RegressionModel.FeatureCount"/> columns.</param>
+    /// <param name="cancellationToken">Requests a stop between query blocks, between pairs of queries
+    /// or during refinement.</param>
+    /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public JointGaussianPrediction PredictJointLatent(Tensor<double> features, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -458,7 +553,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         return clamped;
     }
 
-    // Store K(query, training) so each right-hand side is contiguous and can be solved in place.
+    // Each contiguous row b holds the covariances of one query with all training rows.
+    // Compute its mean bᵀα before reusing that row for z, the solution of Lz = b.
+    // The reduction in variance is zᵀz. For two queries the reduction in covariance is zᵢᵀzⱼ.
     private void PredictBlock(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> cross,
         Span<CrossRefinement> refine, ReadOnlySpan<double> prior, int diagonalStride,
         CancellationToken cancellationToken)
