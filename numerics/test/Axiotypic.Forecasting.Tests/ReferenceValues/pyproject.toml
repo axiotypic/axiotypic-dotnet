@@ -6,7 +6,7 @@ description = "Writes the Python results that the Forecasting reference tests co
 requires-python = "==3.14.*"
 dependencies = [
     "mpmath==1.4.1",
-    "numpy==2.5.5",
+    "numpy==2.6.0",
     "scipy==1.18.1",
     "statsmodels==0.15.0",
     "statsforecast==2.1.1",

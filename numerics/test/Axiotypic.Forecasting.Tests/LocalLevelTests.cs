@@ -280,7 +280,7 @@ public sealed class LocalLevelTests
     [Fact]
     public void DiffuseInitializationWaitsForTheFirstReadingAndCountsEveryLaterGap()
     {
-        // statsmodels 0.14.6, exact diffuse local level, no burn-in, measurement and level variances 1 and 0.5.
+        // statsmodels 0.15.0, exact diffuse local level, no burn-in, measurement and level variances 1 and 0.5.
         double[] history = [double.NaN, 10, double.NaN, double.NaN, 14, 9, double.NaN];
         double[] levels = [10, 10, 10, 90.0 / 7, 333.0 / 31, 333.0 / 31];
         double[] variances = [1, 1.5, 2, 5.0 / 7, 17.0 / 31, 65.0 / 62];

@@ -134,7 +134,7 @@ public sealed class LocalLevelEstimationTests
         var fit = LocalLevelEstimation.Fit(values);
         Assert.Equal(11.283763031759321, fit.LevelVariance, 1e-8);
         Assert.Equal(10.902083914246628, fit.MeasurementVariance, 1e-8);
-        // Compare the two stationary settings with statsmodels 0.14.6, including R = sample variance at Q = 0.
+        // Compare the two stationary settings with statsmodels 0.15.0, including R = sample variance at Q = 0.
         Assert.Equal(0.11612248485034016, fit.Model.LogLikelihood - boundary.LogLikelihood, 1e-12);
     }
 

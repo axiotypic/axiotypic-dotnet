@@ -16,7 +16,7 @@ uv run --locked generate.py
 dotnet test --project .. --output Detailed -- --filter-class Axiotypic.Learning.Explainability.ReferenceTests
 ```
 
-The run on 28 December 2026 used uv 0.14.0, CPython 3.13.18, SHAP 0.50.0 and NumPy 2.3.5 on macOS Arm64.
+The run on 29 December 2026 used uv 0.13.14, CPython 3.13.18, SHAP 0.54.1 and NumPy 2.6.0 on Windows x64.
 [uv.lock](uv.lock) pins the Python packages. The generator uses [ExactExplainer][exact] with the identity link.
 For each subset it keeps the query values of the included inputs. Each reference row supplies the remaining
 inputs together. The [Independent masker][masker] receives `max_samples` equal to the full row count. The script

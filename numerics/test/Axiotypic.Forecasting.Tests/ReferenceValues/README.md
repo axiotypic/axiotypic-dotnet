@@ -29,9 +29,10 @@ license.
 
 ## Changing level
 
-`LocalLevelTests` also checks a synthetic history against statsmodels 0.14.6. Keep this check separate from the
-version used by the scripts above. The model is `UnobservedComponents(y, "local level", use_exact_diffuse=True)`
-with no burn-in. Call `filter([1.0, 0.5])` with the measurement variance first. Use
+`LocalLevelTests` also checks a synthetic history against statsmodels 0.15.0 in the
+[local level environment](LocalLevel/pyproject.toml). The model is
+`UnobservedComponents(y, "local level", use_exact_diffuse=True)` with no burn-in. Call `filter([1.0, 0.5])`
+with the measurement variance first. Use
 `[NaN, 10, NaN, NaN, 14, 9, NaN]` for `y`. Compare `filtered_state`, `filtered_state_cov` and the cumulative sum of
 `llf_obs` after the first reading. The absolute tolerance is 1e−12. The initial gap contributes zero and the first
 reading contributes `−log(2π)/2`. The finite checks use a separate batch calculation with a Cholesky factorization.
@@ -44,7 +45,7 @@ Run this command from the repository root with the .NET SDK and uv installed.
 dotnet run --file numerics/test/Axiotypic.Forecasting.Tests/ReferenceValues/LocalLevel/CheckNile.cs -c Release --
 ```
 
-The command uses the separate [locked environment](LocalLevel/pyproject.toml) with Python 3.14 and statsmodels 0.14.6.
+The command uses the same locked environment with Python 3.14 and statsmodels 0.15.0.
 It loads the [Nile series](https://www.statsmodels.org/stable/datasets/generated/nile.html) from the installed package
 and calls `filter([15099.0, 1469.1])` with the same exact diffuse initialization.
 

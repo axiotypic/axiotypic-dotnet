@@ -13,7 +13,7 @@ public sealed class NileTests
         var json = Environment.GetEnvironmentVariable("AXIOTYPIC_NILE_REFERENCE")
             ?? throw new InvalidOperationException("Run ReferenceValues/LocalLevel/CheckNile.cs to supply the Nile reference.");
         var reference = JsonElement.Parse(json);
-        Assert.Equal("0.14.6", reference.GetProperty("version").GetString());
+        Assert.Equal("0.15.0", reference.GetProperty("version").GetString());
         return reference;
     }
 
