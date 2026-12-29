@@ -19,6 +19,7 @@
       "numerics/test/Axiotypic.DataFrames.Import.Tests/Axiotypic.DataFrames.Import.Tests.csproj",
       "numerics/test/Axiotypic.DataFrames.Csv.Tests/Axiotypic.DataFrames.Csv.Tests.csproj",
       "numerics/test/Axiotypic.DataFrames.Import.FSharp.Tests/Axiotypic.DataFrames.Import.FSharp.Tests.fsproj",
+      "numerics/test/Axiotypic.DataFrames.Import.Providers.Tests/Axiotypic.DataFrames.Import.Providers.Tests.csproj",
       "numerics/test/Axiotypic.DataFrames.Csv.FSharp.Tests/Axiotypic.DataFrames.Csv.FSharp.Tests.fsproj",
       "numerics/src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj",
       "numerics/src/Axiotypic.Statistics.FSharp/Axiotypic.Statistics.FSharp.fsproj",

@@ -321,6 +321,7 @@ words:
   - isneginf
   - isokinetic
   - isposinf
+  - isready
   - itemsize
   - jacobians
   - Joffrain
@@ -490,6 +491,7 @@ words:
   - noto
   - novakovic
   - npdf
+  - Npgsql
   - nrank
   - nstr
   - nullability
@@ -699,6 +701,7 @@ words:
   - tril
   - trimmable
   - triu
+  - trixie
   - Tsang
   - tstutils
   - ttest

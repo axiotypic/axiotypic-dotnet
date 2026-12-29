@@ -44,6 +44,12 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
 
+  <!-- docs/data-frames-sources.cs, which someone runs by hand. No project references these. -->
+  <ItemGroup Label="Scripts">
+    <PackageVersion Include="DuckDB.NET.Data.Full" Version="2.0.1" />
+    <PackageVersion Include="Sylvan.Data.Excel" Version="0.5.8" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests">
     <!-- Reads the Markdown that Axiotypic.Content writes. -->
     <PackageVersion Include="Markdig" Version="1.8.0" />
@@ -54,6 +60,7 @@
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="xunit.analyzers" Version="2.4.0" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
   </ItemGroup>

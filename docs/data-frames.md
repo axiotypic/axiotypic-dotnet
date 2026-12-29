@@ -6,6 +6,7 @@
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
+The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
