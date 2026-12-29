@@ -251,6 +251,11 @@ internal static partial class PanelPainter
                 builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
                 PaintPattern(
                     builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
+                if (layer.IsHistogram)
+                {
+                    PaintSeparators(builder, layer, x, y, color, theme, cancellationToken);
+                }
+
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");

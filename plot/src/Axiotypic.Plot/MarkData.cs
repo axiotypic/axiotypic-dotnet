@@ -13,6 +13,9 @@ internal abstract record MarkData
     /// <summary>Gets whether the layer is a reference line across the panel.</summary>
     public virtual bool IsRule => false;
 
+    /// <summary>Gets whether the heights are numbers of observations.</summary>
+    public virtual bool IsCount => false;
+
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }

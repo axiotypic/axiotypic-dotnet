@@ -145,12 +145,16 @@ public static partial class Mark
 internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : MarkData
     where T : notnull
 {
+    public override bool IsCount => true;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Counts(layer, this);
 }
 
 internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale, MissingValues Missing) : MarkData
     where T : notnull
 {
+    public override bool IsCount => Scale == HistogramScale.Count;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Histogram(layer, this);
 }
 
