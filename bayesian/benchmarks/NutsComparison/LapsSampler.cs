@@ -26,7 +26,7 @@ internal sealed record LapsOptions(ulong Seed, int Chains)
 
 // Positions holds the last position of every chain, ordered by chain and then by coordinate. Switched says whether the
 // second moments settled before the limit on unadjusted steps. Froze says whether the step size reached the target
-// acceptance and stopped changing.
+// acceptance and stopped changing. CallsPerChain assumes one start and no early exits from proposals.
 internal sealed record LapsResult(double[] Positions, int UnadjustedSteps, bool Switched, bool Froze,
     double Acceptance, int CallsPerChain);
 
@@ -68,6 +68,8 @@ internal sealed class LapsSampler
         ArgumentOutOfRangeException.ThrowIfLessThan(target.CoordinateCount, 2, nameof(target));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Chains, 2, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Workers, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.UnadjustedLimit, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.AdjustedTransitions, nameof(options));
         _target = target;
         _options = options;
         _coordinates = target.CoordinateCount;
@@ -85,7 +87,7 @@ internal sealed class LapsSampler
     }
 
     /// <param name="starts">One position per chain, or null to draw each coordinate uniformly from −2 to 2.</param>
-    /// <param name="observe">Receives the calls so far in each chain and all positions, after each update.</param>
+    /// <param name="observe">Receives the nominal calls per chain and all positions after each update.</param>
     /// <param name="cancellationToken">Stops the run between updates.</param>
     internal LapsResult Run(double[]? starts = null, Action<int, double[]>? observe = null,
         CancellationToken cancellationToken = default)
@@ -94,8 +96,9 @@ internal sealed class LapsSampler
         var calls = 1;
         var blackJax = _options.Rules == LapsRules.BlackJax;
         var alpha = blackJax ? 1.9 : 2;
-        var window = (int)Math.Round(0.2 * _options.UnadjustedLimit);
-        var history = new double[window * _coordinates];
+        // A shorter window is empty or reports zero variation from a single step.
+        var window = Math.Max(2, (int)Math.Round(0.2 * _options.UnadjustedLimit));
+        var history = new double[checked(window * _coordinates)];
         var step = 0.01 * Math.Sqrt(_coordinates);
         var averages = Average();
         // BlackJAX adds no noise in the first step.

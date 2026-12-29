@@ -6,8 +6,8 @@ using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian.Comparison;
 
-// One call evaluates the log density and its gradient. Calls adds up all chains, and CallsPerChain is their average.
-// WarmupCallsPerChain covers NUTS starts, step searches and warm-up. The two errors average the squared error of the
+// Calls totals gradient evaluations across chains, measured for NUTS and nominal for LAPS. CallsPerChain is the average.
+// WarmupCallsPerChain estimates NUTS starts, step searches and warm-up. The two errors average the squared error of the
 // mean and of the mean square over the quantities, in units of the variance. Below3 and Below6 are the fractions of
 // draws with ω below −3 and −6 in a funnel. Warned means a retained divergence in NUTS. In LAPS it means that the run
 // reached the limit on unadjusted steps or never reached the target acceptance.

@@ -50,18 +50,19 @@ Compare 512 LAPS chains under the BlackJAX rules with NUTS at its defaults: four
 draws and target acceptance 0.9. Both use four workers. Seeds 5000 to 5031 cover each cheap model and 5000 to 5007 cover
 the two regressions. Discard seed 4999, which pays for compilation.
 
-- **Calls.** Count every evaluation of the log density and gradient, in all chains. Count NUTS calls in a second run
-  with the same draws, so that the counter does not slow the timed one.
+- **Calls.** Count NUTS evaluations of the log density and gradient in a separate run with the same draws. For LAPS,
+  use a nominal count per chain of one start, one call per unadjusted step and 30 per adjusted proposal. Retrying a
+  start can add calls. A nonfinite position or an early stop can save calls.
 - **Independent draws.** The average of n independent draws has an expected squared error of variance / n. Take the
   squared error of each estimate against its reference, divide by the variance, and average over quantities and seeds.
   One over that average is the number of independent draws with the same error (equation 12). The paper judges the
   averages of squares, so the ratios here use those.
 - **References.** Use exact values for the normals and funnels. For the two regressions use a NUTS fit with eight chains
   of 10,000 draws and other seeds. These references have a small error of their own.
-- **Break-even cores.** Divide the LAPS calls in all chains by the warm-up calls in one NUTS chain. The steps of one
-  chain must run in order, so more cores cannot shorten a NUTS warm-up. With more cores than this, LAPS would finish
-  before a NUTS chain could make its first draw. This assumes that LAPS speeds up in proportion to the cores, which
-  favors LAPS.
+- **Break-even cores.** Estimate NUTS warm-up calls by subtracting the leapfrog steps in retained transitions from
+  total calls and dividing by the chain count. Divide the nominal LAPS calls across all chains by that estimate.
+  This estimates how many cores LAPS needs to finish before a NUTS chain makes its first draw. It assumes that
+  LAPS speeds up in proportion to the cores, which favors LAPS.
 
 [LapsProblem](../LapsProblem.cs) defines the models. They are independent normals in 2 and 50 dimensions, the rotated
 normal and both funnels from the [NUTS comparison](../../../../docs/bayesian-nuts/Comparison.md), the pooled radon
@@ -133,7 +134,8 @@ larger runs used 1,024 chains for the two regressions and 4,096 for the others.
 The published rule rarely switched. The average square of n independent normal draws varies by about √(2 / n) of its
 value. That is 9% for 256 chains and 2% for 4,096, both above the published limit of 1%. Successive steps are alike, so
 the variation over 100 steps can be smaller, and the rule did switch in 7 of 57 runs. The limit in the code is 10%, and
-it switched in 50 of 57. A run that never switches still gives valid draws, but each chain pays for all 500 steps.
+it switched in 50 of 57. If the rule never triggers, the adjusted phase begins after 500 steps. Reaching that
+limit gives no assurance that the chains have converged.
 
 A switch does not show that the chains have reached the target. With 4,096 chains the centered funnel switched on all
 three seeds under the BlackJAX rules. The average squared error at the end was still about 186 times that of exact
