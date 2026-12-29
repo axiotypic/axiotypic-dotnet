@@ -545,6 +545,39 @@ public class RedeclaredModelTests
             model.ObserveLogLikelihoods("y", Functions.Log(share), LikelihoodKind.Probability, [1], [1]);
     }
 
+    // The caller chooses the name, and the file holds nothing else about the distribution.
+    [Fact]
+    public void ARenamedCustomDistributionFails()
+    {
+        foreach (var declare in (Func<string, Model>[])[Waits, Visits])
+        {
+            var fit = Fit(declare("first"));
+            var loaded = Reload(fit);
+            var expected = declare("first").PredictExpectedResponse(loaded, Token)["y"].Draws();
+            Assert.Equal(fit["rate"].Draws(), expected);
+            AssertMismatch("The response 'y' has the distribution 'second' in the model and the distribution 'first' in the file.",
+                () => declare("second").PredictExpectedResponse(loaded, Token));
+        }
+
+        static Model Waits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomDistribution(name, DistributionSupport.Positive, [rate],
+                (wait, p) => -Functions.Log(p[0]) - wait / p[0], mean: rate), [0.4]);
+            return model;
+        }
+
+        static Model Visits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomCountDistribution(name, [rate],
+                (counts, p) => new Poisson(p[0]).LogProbabilities(counts), mean: rate), Response.Poisson([3]));
+            return model;
+        }
+    }
+
     // The fitted model gives the expected values from the draws in memory, where no check applies.
     [Fact]
     public void OtherDeclarationsOfTheSameLikelihoodKeepTheirBits()
