@@ -31,8 +31,9 @@ public readonly record struct PlannedSize
     public required PlannedSizeStatus Status { get; init; }
 
     /// <summary>
-    /// Gets the smallest size that reaches the target, or null if none up to <see cref="LargestSize"/> does. It is the number
-    /// of values, of pairs, or of values in each group. Every larger study reaches the target too.
+    /// Gets the smallest size that reaches the target and from which every larger study reaches it too. It is the number of
+    /// values, of pairs, or of values in each group. It is null if there is no such size up to <see cref="LargestSize"/>, or
+    /// if the search could not show that there is one.
     /// </summary>
     public required int? Size { get; init; }
 
@@ -42,13 +43,8 @@ public readonly record struct PlannedSize
     public required double Probability { get; init; }
 
     /// <summary>
-    /// Gets the limit that the probability approaches as the study grows. If the target is at or above it, the target is out
-    /// of reach.
+    /// Gets the limit for a target. If a target is at or above it, there is no size from which every study reaches the target.
     /// </summary>
-    /// <remarks>
-    /// No t-test exceeds it. A small test of two equal proportions can, because its rate of false positives is not exactly
-    /// the level.
-    /// </remarks>
     public required double Ceiling { get; init; }
 
     /// <summary>Gets the largest size that was considered.</summary>

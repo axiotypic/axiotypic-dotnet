@@ -135,8 +135,9 @@ known noise. It checked regression with normal errors only.
 - **A size must hold.** Counts are whole numbers, so power for proportions can fall as a study grows. `FindSize` returns
   the first size from which every larger size also reaches the target. It does not check them all. A bound shows that
   every size from some point on reaches the target, and the search checks the sizes below that point. A lower limit from
-  the caller can therefore hide the answer, but cannot change it. In the same example, a search up to 88 people finds no
-  size, although 88 reaches 80%, because 89 does not.
+  the caller can therefore hide the answer, but cannot change it. The search does a limited amount of work. If that is
+  not enough, it says that the answer is undecided and gives no size. In the same example, a search up to 88 people
+  finds no size, although 88 reaches 80%, because 89 does not.
 - **Regression plans start from rows.** The caller supplies the planned rows, the mean expected in each and the standard
   deviation around it. The calculation then allows for unequal groups and for predictors that overlap. A search for a
   size repeats all the rows, so its answer is a number of copies of the plan. It does not accept f², which the trial

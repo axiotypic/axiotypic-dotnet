@@ -1608,7 +1608,9 @@ let falsePositives = trial.GetPower(13, 0.5, 0.5)    // 0.076, although the leve
   and a level of 5%, the pooled test has 12.5% with 2 people in each group, 7.6% with 13, 4.3% with 20 and 5.6% with
   100.
 - **The size holds for every larger study.** Counts are whole numbers, so the power can fall a little as a study grows.
-  Here groups of 86, 87 and 88 also reach 80%, but groups of 89 and 90 do not.
+  Here groups of 86, 87 and 88 also reach 80%, but groups of 89 and 90 do not. If the search cannot show within its
+  limit of work that a size holds, `Status` is `Undecided`. That needs a target close to the level or groups of many
+  millions.
 
 `GetResult` gives the chance of a wrong sign and the exaggeration, as it does for a t-test. There is no probability of
 success for an uncertain effect yet, because that needs a one-sided test.

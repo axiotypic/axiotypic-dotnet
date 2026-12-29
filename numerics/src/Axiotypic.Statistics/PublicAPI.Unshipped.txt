@@ -60,6 +60,7 @@ Axiotypic.Statistics.PlannedSizeStatus.Found = 1 -> Axiotypic.Statistics.Planned
 Axiotypic.Statistics.PlannedSizeStatus.LargestSizeTooSmall = 2 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedSizeStatus.NotStarted = 0 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedSizeStatus.OutOfReach = 3 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.Undecided = 4 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedTTest
 Axiotypic.Statistics.PlannedTTest.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
 Axiotypic.Statistics.PlannedTTest.FindEffect(int size, double target) -> double

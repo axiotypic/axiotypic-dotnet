@@ -190,9 +190,11 @@ public class PlannedProportionTestTests
     [Theory]
     [InlineData(0.8, 0.5, 0.51, 39_237)]
     [InlineData(0.07, 0.5, 0.503, 9_937)]
+    [InlineData(0.999, 0.5, 0.5066, 292_663)]
     public void FindSize_FindsALargeStudy(double target, double first, double second, int expected)
     {
-        // For the second case, a scan of every size from the one with a power of a half, about 213,000, gives the same size.
+        // For the last two cases, scans of every size from much larger ones give the same sizes. They started from about
+        // 213,000 and 370,000.
         var result = s_pooled.FindSize(target, first, second);
 
         Assert.Equal(expected, result.Size);
@@ -237,6 +239,124 @@ public class PlannedProportionTestTests
         Assert.True(s_pooled.GetPower(1_000_000, 0.5, 0.5002) < 0.07);
     }
 
+    [Theory]
+    [InlineData(int.MaxValue - 1)]
+    [InlineData(int.MaxValue)]
+    public void FindSize_DoesNotClaimWhatItCannotShow_AboutTheLargestStudies(int largestSize)
+    {
+        // The bound settles no size here. In the first plan the largest study that an integer can count misses the target,
+        // although one with a person less in each group reaches it.
+        const double First = 0.02830494988165095;
+        var missed = s_pooled.FindSize(0.8, First, 0.028319130734886667, largestSize, mostSteps: 10_000_000);
+        Assert.Equal((PlannedSizeStatus.LargestSizeTooSmall, null), (missed.Status, missed.Size));
+
+        // In the second one, both studies reach the target, but nothing shows that larger ones would.
+        var unknown = s_pooled.FindSize(0.8, First, 0.0283191308, largestSize, mostSteps: 10_000_000);
+        Assert.Equal((PlannedSizeStatus.Undecided, null), (unknown.Status, unknown.Size));
+        Assert.True(unknown.Probability > 0.8);
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(90)]
+    public void FindSize_IsUndecided_WhenItRunsOutOfWork(int largestSize)
+    {
+        // The first search runs out on its way down from a settled size. The second does so while it checks the sizes above
+        // the largest one, because its target is lower and 91 is not the answer.
+        var target = largestSize == 500 ? 0.8 : 0.79;
+        var result = s_pooled.FindSize(target, 0.41, 0.62, largestSize, mostSteps: 1_000);
+
+        Assert.Equal((PlannedSizeStatus.Undecided, null), (result.Status, result.Size));
+        Assert.Equal(s_pooled.GetPower(largestSize, 0.41, 0.62), result.Probability);
+    }
+
+    [Fact]
+    public void FindSize_ReachesTheTarget_WhereMostStudiesHaveNoResult()
+    {
+        // Nearly every study has estimates of exactly 0 and 1 here, so the bound is as close as rounding allows.
+        var result = s_unpooled.FindSize(0.8, 2e-9, 1.0, int.MaxValue);
+
+        // The power is 1 - (1 - 2e-9)^n, and ln(0.2) / ln(1 - 2e-9) is 804,718,955.4.
+        Assert.Equal((PlannedSizeStatus.Found, 804_718_956), (result.Status, result.Size));
+        Assert.True(result.Probability >= 0.8);
+    }
+
+    [Fact]
+    public void FindSize_AcceptsATargetVeryCloseToOne()
+    {
+        // The sum of the significant results falls short of one by more than the target allows in a large study. The chance
+        // of a miss with 66 people is 6.5014e-16 from mpmath, and with 65 it is 1.2421e-15.
+        const double Target = 0.999999999999999;
+        foreach (var largestSize in new[] { 66, 1_000, 1_000_000 })
+        {
+            var result = s_pooled.FindSize(Target, 0.0, 0.5, largestSize);
+            Assert.Equal(66, result.Size);
+            Assert.True(result.Probability >= Target);
+        }
+
+        Assert.Equal(1.0, s_pooled.GetPower(1_000_000, 0.0, 0.5));
+        Assert.Equal(9.3183354470172646e-14, 1.0 - s_pooled.GetPower(40, 0.02, 0.8), 2e-16);
+    }
+
+    [Theory]
+    [InlineData(1e-19, 1.0, 1e-18, 0.9)]
+    [InlineData(1e-12, 1.0, 9.99999999995e-12, 0.90000000000045)]
+    [InlineData(1.0, 1e-3, 0.0099551197902517903, 0.90044962421282845)]
+    public void Result_KeepsItsDigits_WhereMostStudiesHaveNoResult(
+        double first, double second, double power, double exaggeration)
+    {
+        // The values are sums over every pair of counts with 60 digits from mpmath 1.4.1.
+        var result = s_unpooled.GetResult(10, first, second);
+
+        Assert.Equal(power, result.Power, 1e-11 * power);
+        Assert.Equal(0.0, result.WrongSignRate);
+        Assert.Equal(exaggeration, result.Exaggeration, 1e-13);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Level_EqualToAPValue_CountsAsSignificant(bool pooled)
+    {
+        // A small change of the level adds or removes only the tables with exactly this p-value. A tolerance would also accept
+        // them at the level just below it.
+        foreach (var (size, first, second) in new[] { (2, 0, 2), (7, 2, 6), (12, 3, 9), (30, 11, 19), (200, 90, 111) })
+        {
+            var pValue = TwoWayTable.Analyze([first, size - first, second, size - second], 2, 2)
+                .CompareProportions(pooled).PValue;
+            if (double.IsNaN(pValue))
+            {
+                continue;
+            }
+
+            foreach (var level in new[] { Math.BitDecrement(pValue), pValue, Math.BitIncrement(pValue) })
+            {
+                var (firstCounts, secondCounts) = (new BinomialDistribution(size, 0.4), new BinomialDistribution(size, 0.6));
+                var expected = 0.0;
+                for (var i = 0; i <= size; i++)
+                {
+                    for (var j = 0; j <= size; j++)
+                    {
+                        var other = ProportionDifference.Compare(i, size - i, j, size - j, pooled).PValue;
+                        expected += other <= level ? firstCounts.Probability(i) * secondCounts.Probability(j) : 0.0;
+                    }
+                }
+
+                var power = PlannedProportionTest.TwoSample(pooled, level).GetPower(size, 0.4, 0.6);
+                Assert.Equal(expected, power, 1e-13);
+            }
+        }
+    }
+
+    [Fact]
+    public void Level_EqualToThePValueOfTheOnlyTable_FindsTheSize()
+    {
+        var level = TwoWayTable.Analyze([0, 2, 2, 0], 2, 2).CompareProportions(pooled: true).PValue;
+
+        Assert.Equal(2, PlannedProportionTest.TwoSample(true, level).FindSize(0.8, 0.0, 1.0).Size);
+        Assert.Equal(3, PlannedProportionTest.TwoSample(true, Math.BitDecrement(level)).FindSize(0.8, 0.0, 1.0).Size);
+    }
+
     [Fact]
     public void Results_HoldEverythingTheyWereCalculatedFrom()
     {
@@ -251,7 +371,7 @@ public class PlannedProportionTestTests
         var size = test.FindSize(0.7, 0.2, 0.5, 400);
         Assert.Equal((Description, 0.7, (0.2, 0.5), 400), (size.Test, size.Target, size.Proportions, size.LargestSize));
         Assert.Equal((null, null, null), (size.Effect, size.Effects, size.Relevant));
-        Assert.Contains("Proportions = (0.2, 0.5)", size.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"Proportions = {(0.2, 0.5)}", size.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

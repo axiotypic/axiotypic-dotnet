@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics;
@@ -50,6 +51,9 @@ namespace Axiotypic.Statistics;
 /// </example>
 public sealed class PlannedProportionTest
 {
+    // A search stops when it has added up this many counts. That took about 20 seconds when it was measured.
+    private const long MostSteps = 2_000_000_000L;
+
     // The statistic is significant from here outward, on both sides of zero.
     private readonly double _critical;
 
@@ -104,7 +108,7 @@ public sealed class PlannedProportionTest
     {
         Validate(size, nameof(size), first, second);
         var (above, below) = GetTails(size, first, second);
-        var power = Math.Min(above.Probability + below.Probability, 1.0);
+        var power = GetPowerUnchecked(size, first, second);
         var isDefined = first != second && power > 0.0;
 
         return new PlannedProportionTestResult
@@ -130,20 +134,30 @@ public sealed class PlannedProportionTest
     /// Counts are whole numbers, so the power can fall a little when a study grows. For proportions of 0.41 and 0.62, groups
     /// of 86, 87 and 88 have a power above 0.8, but groups of 89 and 90 do not. All larger groups do, so the size is 91. A
     /// search that stops at the first success would give 86, and three more people in each group would undo it.
+    /// <para>
+    /// The search does a limited amount of work, and <see cref="PlannedSize.Status"/> is
+    /// <see cref="PlannedSizeStatus.Undecided"/> if that is not enough. It needs the most work for a target close to the
+    /// level. With a level of 0.05 and up to a million people in each group, targets above 0.08 do not reach the limit. A
+    /// target of 0.8 does not reach it for groups of up to 40 million.
+    /// </para>
     /// </remarks>
     /// <param name="target">The chance of a significant result, such as 0.8.</param>
     /// <param name="first">The true proportion in the first population.</param>
     /// <param name="second">The true proportion in the second population.</param>
-    /// <param name="largestSize">The largest size to consider. The time that a search takes grows with the size it
-    /// finds.</param>
-    /// <returns>The size and its power. If there is no size, <see cref="PlannedSize.Status"/> says why. Either the largest one
-    /// is too small, or the target is out of reach. It is out of reach if the proportions are equal, or if they are 0 and 1
-    /// and the test is not pooled, because the test then has no standard error. If the largest size is too small, it can still
-    /// reach the target itself, because a slightly larger study would not.</returns>
+    /// <param name="largestSize">The largest size to consider.</param>
+    /// <returns>The size and its power. If there is no size, <see cref="PlannedSize.Status"/> says why. The target is out of
+    /// reach if the proportions are equal, or if they are 0 and 1 and the test is not pooled, because the test then has no
+    /// standard error. If the largest size is too small, it can still reach the target itself, because a slightly larger
+    /// study would not.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The target is not between the level and one, a proportion is not between
     /// 0 and 1, or the largest size is less than one.</exception>
     public PlannedSize FindSize(
         double target, double first, double second, int largestSize = PlannedStudy.DefaultLargestSize)
+    {
+        return FindSize(target, first, second, largestSize, MostSteps);
+    }
+
+    internal PlannedSize FindSize(double target, double first, double second, int largestSize, long mostSteps)
     {
         PlannedStudy.ValidateTarget(target, Level);
         Validate(largestSize, nameof(largestSize), first, second);
@@ -151,14 +165,14 @@ public sealed class PlannedProportionTest
         // Without variation there is either no difference or, if the test is not pooled, no standard error.
         var hasVariation = first is > 0.0 and < 1.0 || second is > 0.0 and < 1.0;
         var isReachable = first != second && (IsPooled || hasVariation);
-        var (size, probability) = Search(target, isReachable, first, second, largestSize);
+        var (status, size, probability) = Search(target, isReachable, first, second, largestSize, mostSteps);
 
         return new PlannedSize
         {
             Test = ToString(),
             Target = target,
             Proportions = (first, second),
-            Status = PlannedStudy.GetStatus(size, isReachable),
+            Status = status,
             Size = size,
             Probability = probability,
             Ceiling = isReachable ? 1.0 : hasVariation ? Level : 0.0,
@@ -193,50 +207,91 @@ public sealed class PlannedProportionTest
         }
     }
 
-    private (int? Size, double Probability) Search(
-        double target, bool isReachable, double first, double second, int largestSize)
+    private (PlannedSizeStatus Status, int? Size, double Probability) Search(
+        double target, bool isReachable, double first, double second, int largestSize, long mostSteps)
     {
         var atLargest = GetPowerUnchecked(largestSize, first, second);
-        if (!isReachable || atLargest < target)
+        if (!isReachable)
         {
-            return (null, atLargest);
+            return (PlannedSizeStatus.OutOfReach, null, atLargest);
         }
 
-        // Every study from the settled size up reaches the target. If that size is above the largest one, check the sizes
-        // between them first, from below. A caller can allow only a size far too small, and one of the next few then fails.
-        var settled = FindSettledSize(target, first, second);
-        for (var next = largestSize + 1L; next < settled; next++)
+        if (atLargest < target)
         {
-            if (GetPowerUnchecked((int)next, first, second) < target)
+            return (PlannedSizeStatus.LargestSizeTooSmall, null, atLargest);
+        }
+
+        var stepsLeft = mostSteps;
+
+        // The bound shows that every study from the settled size up reaches the target. If that size is above the largest
+        // one, check the sizes between them first, from below. A caller can allow only a size far too small, and one of the
+        // next few then fails.
+        var settled = FindSettledSize(target, first, second);
+        for (var next = largestSize + 1L; next < (settled ?? (int.MaxValue + 1L)); next++)
+        {
+            if (!TryGetPower((int)next, out var power))
             {
-                return (null, atLargest);
+                return (PlannedSizeStatus.Undecided, null, atLargest);
+            }
+
+            if (power < target)
+            {
+                return (PlannedSizeStatus.LargestSizeTooSmall, null, atLargest);
             }
         }
 
-        var size = Math.Min(settled, largestSize);
+        if (settled is null)
+        {
+            return (PlannedSizeStatus.Undecided, null, atLargest);
+        }
+
+        // The bound can be so close that rounding puts the power at the settled size just below the target.
+        var size = Math.Min(settled.Value, largestSize);
         var probability = GetPowerUnchecked(size, first, second);
+        while (probability < target)
+        {
+            size++;
+            probability = GetPowerUnchecked(size, first, second);
+        }
+
         while (size > 1)
         {
-            var smaller = GetPowerUnchecked(size - 1, first, second);
-            if (smaller < target)
+            if (!TryGetPower(size - 1, out var power))
+            {
+                return (PlannedSizeStatus.Undecided, null, atLargest);
+            }
+
+            if (power < target)
             {
                 break;
             }
 
-            (size, probability) = (size - 1, smaller);
+            (size, probability) = (size - 1, power);
         }
 
-        return (size, probability);
+        return (PlannedSizeStatus.Found, size, probability);
+
+        bool TryGetPower(int next, out double power)
+        {
+            stepsLeft -= Counts.GetLength(next, first) + Counts.GetLength(next, second);
+            power = stepsLeft < 0L ? double.NaN : GetPowerUnchecked(next, first, second);
+            return stepsLeft >= 0L;
+        }
     }
 
     /// <summary>
-    /// Finds a size from which the bound settles every larger study. It is the largest integer if the bound settles none.
+    /// Finds a size from which the bound settles every larger study, or null if it settles none that an integer can count.
     /// </summary>
-    private int FindSettledSize(double target, double first, double second)
+    private int? FindSettledSize(double target, double first, double second)
     {
         var (low, high) = (0L, 1L);
-        while (high < int.MaxValue && !IsSettled(high, target, first, second))
+        while (!IsSettled(high, target, first, second))
         {
+            if (high == int.MaxValue)
+            {
+                return null;
+            }
+
             (low, high) = (high, Math.Min(2L * high, int.MaxValue));
         }
 
@@ -266,10 +321,8 @@ public sealed class PlannedProportionTest
     /// smaller u, so the same holds for it with the same weights.
     /// </para>
     /// <para>
-    /// Two inequalities bound the chance of so low a sum. Both fall as the study grows, if the mean of the sum is above the
-    /// values that miss. Bernstein's is close for small chances, and that of Berry and Esseen for large studies. Its constant
-    /// is from Shevtsova, <see href="https://arxiv.org/abs/1111.6554">On the absolute constants in the Berry-Esseen type
-    /// inequalities for identically distributed summands</see> (2011).
+    /// If the mean of the sum is above the values that miss, <see cref="PairedSum.GetTailBound"/> bounds the chance of so low
+    /// a sum, and the bound falls as the study grows.
     /// </para>
     /// <para>
     /// The mean of the sum is not above those values until the power is about a half. For a lower target, the inequality of
@@ -280,8 +333,6 @@ public sealed class PlannedProportionTest
     /// </remarks>
     private bool IsSettled(double size, double target, double first, double second)
     {
-        const double BerryEsseenConstant = 0.4748;
-
         var (a, b) = (Math.Min(first, second), Math.Max(first, second));
         var (varianceA, varianceB) = (a * (1.0 - a), b * (1.0 - b));
         var root = Math.Sqrt(size);
@@ -302,70 +353,64 @@ public sealed class PlannedProportionTest
             slopeB = (1.0 - (2.0 * b)) / (2.0 * scale);
         }
 
-        // Estimates of exactly 0 and 1 leave no standard error if the test is not pooled, and it then gives no result.
-        var corner = IsPooled ? 0.0 : Math.Pow((1.0 - a) * b, size);
+        // Estimates of exactly 0 and 1 leave no standard error if the test is not pooled, and it then gives no result. The
+        // logarithms keep the digits of a proportion close to 0 or 1.
+        var corner = IsPooled ? 0.0 : Math.Exp(size * (GammaFunctions.LogOnePlus(-a) + Math.Log(b)));
 
         // How far the mean of the sum lies above the values that miss.
         var margin = b - a - (u * scale);
         if (margin > 0.0)
         {
-            var variance = GetVariance(u);
-            if (variance == 0.0)
-            {
-                return corner <= 1.0 - target;
-            }
-
-            var (weightA, weightB) = GetWeights(u);
-            var largest = (Math.Abs(weightA) * Math.Max(a, 1.0 - a)) + (Math.Abs(weightB) * Math.Max(b, 1.0 - b));
-            var bernstein = Math.Exp(-0.5 * size * margin * margin / (variance + (largest * margin / 3.0)));
-            var berryEsseen = NormalDistribution.Standard.UpperProbability(margin * root / Math.Sqrt(variance))
-                + GetNormalError(GetThirdMoment(u), variance);
-            return Math.Min(bernstein, berryEsseen) + corner <= 1.0 - target;
+            return GetSum(u).GetTailBound(size, margin) + corner <= 1.0 - target;
         }
 
         // The variance is a quadratic function of u, and the third moment is a convex one, so it is greatest at an end.
         var curvature = (slopeA * slopeA * varianceA) + (slopeB * slopeB * varianceB);
         var lowest = curvature > 0.0 ? ((slopeB * varianceB) - (slopeA * varianceA)) / curvature : 0.0;
-        var leastVariance = GetVariance(Math.Clamp(lowest, -u, u));
+        var leastVariance = GetSum(Math.Clamp(lowest, -u, u)).Variance;
         if (!(leastVariance > 0.0))
         {
             return false;
         }
 
         var deviation = Math.Sqrt(leastVariance);
-        var error = GetNormalError(Math.Max(GetThirdMoment(-u), GetThirdMoment(u)), leastVariance);
+        var error = PairedSum.GetNormalError(
+            size, Math.Max(GetSum(-u).ThirdMoment, GetSum(u).ThirdMoment), leastVariance);
         var found = NormalDistribution.Standard.UpperProbability(-margin * root / deviation)
             + NormalDistribution.Standard.UpperProbability((b - a + (u * scale)) * root / deviation);
         return Math.Min(found, 0.5) - (2.0 * (error + corner)) >= target;
 
-        (double A, double B) GetWeights(double value) => (1.0 + (value * slopeA), 1.0 - (value * slopeB));
-
-        double GetVariance(double value)
-        {
-            var (weightA, weightB) = GetWeights(value);
-            return (weightA * weightA * varianceA) + (weightB * weightB * varianceB);
-        }
-
-        double GetThirdMoment(double value)
-        {
-            var (weightA, weightB) = GetWeights(value);
-            return ((1.0 - a) * (1.0 - b) * Cube((weightA * a) - (weightB * b)))
-                + ((1.0 - a) * b * Cube((weightA * a) + (weightB * (1.0 - b))))
-                + (a * (1.0 - b) * Cube((weightA * (1.0 - a)) + (weightB * b)))
-                + (a * b * Cube((weightB * (1.0 - b)) - (weightA * (1.0 - a))));
-        }
-
-        // The most that the chance can differ from that of a normal distribution.
-        double GetNormalError(double thirdMoment, double variance) =>
-            BerryEsseenConstant * thirdMoment / (variance * Math.Sqrt(variance) * root);
-
-        static double Cube(double value) => Math.Abs(value * value * value);
+        PairedSum GetSum(double value) => new(a, b, 1.0 + (value * slopeA), 1.0 - (value * slopeB));
     }
 
     private double GetPowerUnchecked(int size, double first, double second)
     {
-        var (above, below) = GetTails(size, first, second);
-        return Math.Min(above.Probability + below.Probability, 1.0);
+        using var firstCounts = new Counts(size, first);
+        using var secondCounts = new Counts(size, second);
+        if (IsUsuallyFound(size, first, second))
+        {
+            // Close to one, the chance of a miss has digits that a sum of the other results would lose.
+            var missed = first <= second
+                ? GetMissed(size, firstCounts, secondCounts)
+                : GetMissed(size, secondCounts, firstCounts);
+            if (missed <= 0.5)
+            {
+                return 1.0 - missed;
+            }
+        }
+
+        var above = GetTail(size, secondCounts, firstCounts).Probability;
+        return Math.Min(above + GetTail(size, firstCounts, secondCounts).Probability, 1.0);
+    }
+
+    /// <summary>Gets whether the statistic would be significant if the estimates were the true proportions.</summary>
+    private bool IsUsuallyFound(int size, double first, double second)
+    {
+        var mean = 0.5 * (first + second);
+        var variance = IsPooled
+            ? 2.0 * mean * (1.0 - mean)
+            : (first * (1.0 - first)) + (second * (1.0 - second));
+        return size * (first - second) * (first - second) >= _critical * _critical * variance;
     }
 
     /// <summary>
@@ -387,34 +432,83 @@ public sealed class PlannedProportionTest
         var (sum, moment, probability, excess) = (0.0, 0.0, 0.0, 0.0);
         var center = higher.Mode;
         var count = higher.Last;
+
+        // Keep the full count apart, because it has no result with a lower count of zero if the test is not pooled. A
+        // subtraction would lose the rest where that pair has nearly all of the probability.
+        var (fullSum, fullMoment) = (0.0, 0.0);
         for (var other = lower.Last; other >= lower.First; other--)
         {
             while (count >= higher.First && IsSignificant(size, other, count))
             {
                 var weight = higher[count];
-                sum += weight;
-                moment += weight * ((double)count - center);
+                var weighted = weight * ((double)count - center);
+                if (count == size)
+                {
+                    (fullSum, fullMoment) = (weight, weighted);
+                }
+                else
+                {
+                    sum += weight;
+                    moment += weighted;
+                }
+
                 count--;
             }
 
-            probability += lower[other] * sum;
-            excess += lower[other] * (moment - (((double)other - center) * sum));
-        }
-
-        if (!IsPooled && lower.First == 0 && higher.Last == size)
-        {
-            // Proportions of 0 and 1 leave no standard error. The test gives NaN, which is not significant.
-            var corner = lower[0] * higher[size];
-            probability -= corner;
-            excess -= corner * size;
+            var hasFull = IsPooled || other > 0;
+            var rowSum = hasFull ? sum + fullSum : sum;
+            var rowMoment = hasFull ? moment + fullMoment : moment;
+            probability += lower[other] * rowSum;
+            excess += lower[other] * (rowMoment - (((double)other - center) * rowSum));
         }
 
         return new Tail(probability, excess);
     }
 
+    /// <summary>Gets the chance that the test is not significant, where the second proportion is not the smaller one.</summary>
+    private double GetMissed(int size, in Counts first, in Counts second)
+    {
+        // For each first count, the second counts between two limits miss. Neither limit falls as the first count rises.
+        // Both sums start from the end that is unlikely when the test misses, so that neither is close to one there.
+        var (belowUpper, upToLower, missed) = (0.0, 0.0, 0.0);
+        var (upper, lower) = (second.First, second.First);
+        for (var other = first.First; other <= first.Last; other++)
+        {
+            while (upper <= second.Last && !IsSignificant(size, other, upper))
+            {
+                belowUpper += second[upper];
+                upper++;
+            }
+
+            while (lower <= second.Last && IsSignificant(size, lower, other))
+            {
+                upToLower += second[lower];
+                lower++;
+            }
+
+            missed += first[other] * Math.Max(belowUpper - upToLower, 0.0);
+        }
+
+        if (!IsPooled)
+        {
+            // Proportions of 0 and 1 leave no standard error. The test gives NaN, which is not significant.
+            missed += GetProbability(first, 0) * GetProbability(second, size);
+            missed += GetProbability(first, size) * GetProbability(second, 0);
+        }
+
+        return missed;
+
+        static double GetProbability(in Counts counts, int count) =>
+            count >= counts.First && count <= counts.Last ? counts[count] : 0.0;
+    }
+
     /// <summary>Gets whether the test is significant with the second count above the first.</summary>
+    /// <remarks>This ignores that a test that is not pooled has no result for counts of zero and the size.</remarks>
     private bool IsSignificant(int size, int lower, int higher)
     {
+        // Far more than the rounding error of either side, and far less than the step from one count to the next.
+        const double Close = 1e-9;
+
         if (higher <= lower)
         {
             return false;
@@ -423,9 +517,16 @@ public sealed class PlannedProportionTest
         // This compares the square of the statistic with that of the critical value, without a division or a root.
         var (n, x, y) = ((double)size, (double)lower, (double)higher);
         var square = _critical * _critical;
-        return IsPooled
-            ? (y - x) * (y - x) * 2.0 * n >= square * (x + y) * (n - x + (n - y))
-            : (y - x) * (y - x) * n >= square * ((x * (n - x)) + (y * (n - y)));
+        var (statistic, limit) = IsPooled
+            ? ((y - x) * (y - x) * 2.0 * n, square * (x + y) * (n - x + (n - y)))
+            : ((y - x) * (y - x) * n, square * ((x * (n - x)) + (y * (n - y))));
+        if (Math.Abs(statistic - limit) > Close * limit)
+        {
+            return statistic > limit;
+        }
+
+        // Too close to call, so ask the test itself. A p-value at the level is significant.
+        return ProportionDifference.Compare(higher, size - higher, lower, size - lower, IsPooled).PValue <= Level;
     }
 
     private readonly record struct Tail(double Probability, double Excess);
@@ -437,13 +538,7 @@ public sealed class PlannedProportionTest
 
         public Counts(int size, double proportion)
         {
-            // By Bernstein's inequality, a count outside these limits has a probability below 1e-60.
-            const double Exponent = 138.2;
-            var mean = size * proportion;
-            var variance = mean * (1.0 - proportion);
-            var reach = (Exponent / 3.0) + Math.Sqrt((Exponent * Exponent / 9.0) + (2.0 * Exponent * variance));
-            First = (int)Math.Max(0.0, Math.Floor(mean - reach));
-            Last = (int)Math.Min(size, Math.Ceiling(mean + reach));
+            (First, Last) = GetRange(size, proportion);
             Mode = (int)Math.Min(size, Math.Floor((size + 1.0) * proportion));
             _probabilities = ArrayPool<double>.Shared.Rent(Last - First + 1);
 
@@ -478,6 +573,23 @@ public sealed class PlannedProportionTest
         public void Dispose()
         {
             ArrayPool<double>.Shared.Return(_probabilities);
+        }
+
+        /// <summary>Gets how many counts are kept.</summary>
+        public static long GetLength(int size, double proportion)
+        {
+            var (first, last) = GetRange(size, proportion);
+            return (long)last - first + 1L;
+        }
+
+        private static (int First, int Last) GetRange(int size, double proportion)
+        {
+            // By Bernstein's inequality, a count outside these limits has a probability below 1e-60.
+            const double Exponent = 138.2;
+            var mean = size * proportion;
+            var variance = mean * (1.0 - proportion);
+            var reach = (Exponent / 3.0) + Math.Sqrt((Exponent * Exponent / 9.0) + (2.0 * Exponent * variance));
+            return ((int)Math.Max(0.0, Math.Floor(mean - reach)), (int)Math.Min(size, Math.Ceiling(mean + reach)));
         }
     }
 }
