@@ -319,6 +319,7 @@ public partial class ValueTypesGenerator
             // A user-supplied formatter may implement ISpanFormattable explicitly. Use a constrained
             // call for all convenience overloads so they can reach it without boxing the value.
             var tryFormat = spec.EmitTryFormatMethod ? "TryFormat" : "__TryFormat";
+            var formatterHandlesDefault = spec.RejectDefault && spec.TryFormatDefault && !spec.EmitTryFormatMethod;
             if (spec.EmitTryFormatMethod)
             {
                 writer.WriteLine($$"""
@@ -359,7 +360,7 @@ public partial class ValueTypesGenerator
                                     {
                                     """);
 
-                if (spec.RejectDefault)
+                if (spec.RejectDefault && !formatterHandlesDefault)
                 {
                     writer.WriteLine($"    _ = {readValue};");
                 }
@@ -428,6 +429,12 @@ public partial class ValueTypesGenerator
                                    public string ToString(string? format, {{GlobalTypes.IFormatProvider}}? formatProvider)
                                    {
                                    """);
+
+                // Only the overloads that write to a span let the formatter handle the default.
+                if (formatterHandlesDefault)
+                {
+                    writer.WriteLine($"    _ = {readValue};");
+                }
 
                 var formattedValue = spec.ContainedTypeIsValueType
                     ? $"{Namespaces.Values}.ValueFormatter.Format<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(this, format, formatProvider)"
@@ -806,7 +813,7 @@ public partial class ValueTypesGenerator
                                    """);
             }
 
-            if (spec is AddableValueTypeSpec addableSpec)
+            if (spec is AddableValueTypeSpec)
             {
                 writer.WriteBlock(
                     $"// IAdditionOperators<{spec.ValueTypeName}, {spec.ValueTypeName}, {spec.ValueTypeName}>");
@@ -826,21 +833,9 @@ public partial class ValueTypesGenerator
                 WriteGenericOperator("+", "Plus", $"{GlobalTypes.IUnaryPlusOperators}<__T, __T>",
                     "Applies unary plus to <paramref name=\"value\"/>.");
 
-                if (addableSpec.SupportsUnaryNegation)
-                {
-                    WriteGenericOperator(
-                        "-", "Negate", $"{GlobalTypes.IUnaryNegationOperators}<__T, __T>", $"Negates the specified <see cref=\"{spec.ValueTypeName}\"/> value.");
-                }
-                else
-                {
-                    writer.WriteBlock(
-                        $"""
-                         /// <summary>
-                         /// Not supported for this <see cref="{spec.ValueTypeName}"/>; always throws <see cref="{GlobalTypes.NotImplementedException}"/>.
-                         /// </summary>
-                         public static {spec.ValueTypeName} operator -({spec.ValueTypeName} value) => throw new {GlobalTypes.NotImplementedException}();
-                         """);
-                }
+                // The checked negation of an unsigned type returns zero for zero and overflows for any other value.
+                WriteGenericOperator(
+                    "-", "Negate", $"{GlobalTypes.IUnaryNegationOperators}<__T, __T>", $"Negates the specified <see cref=\"{spec.ValueTypeName}\"/> value.");
             }
 
             if (spec is DivisibleValueTypeSpec divisibleSpec)

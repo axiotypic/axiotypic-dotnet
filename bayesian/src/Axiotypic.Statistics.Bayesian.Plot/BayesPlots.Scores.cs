@@ -8,18 +8,89 @@ namespace Axiotypic.Statistics.Bayesian.Plot;
 
 public static partial class BayesPlots
 {
-    /// <summary>Plots candidate minus reference ELPD against a numeric predictor, one point per held-out unit.</summary>
-    /// <param name="rows">The public table returned by ModelComparison.ByUnit with a keyed numeric predictor.</param>
-    /// <param name="predictor">Horizontal axis label, including the predictor's units.</param>
-    /// <param name="unit">Singular name of the held-out unit, for example batch or participant.</param>
-    /// <param name="reference">Name of the model subtracted from the candidate.</param>
-    /// <param name="candidate">Name of the model favored by a positive difference.</param>
-    /// <param name="summary">Label for the predictor summary used by ByUnit. Required for multirow units.</param>
+    /// <summary>
+    /// Plots the change in predictive score against a numeric predictor, one point per held-out unit.
+    /// </summary>
+    /// <param name="rows">
+    /// Pairs and numeric values from <c>comparison.ByUnit(predictorValues)</c>. Call <c>IdentifyObservations</c> on
+    /// each model before fitting and supply one value per observation key. For a unit with several observations, pass a
+    /// function to <c>ByUnit</c> to combine them.
+    /// </param>
+    /// <param name="predictor">Horizontal axis label, including units where applicable.</param>
+    /// <param name="unit">Singular name of the held-out unit, such as a visit or participant.</param>
+    /// <param name="reference">Display name of the first model passed to <see cref="ModelComparison.Compare"/>.</param>
+    /// <param name="candidate">Display name of the second model. Positive differences favor this model.</param>
+    /// <param name="summary">
+    /// Label describing how you combined the predictor values for a unit, such as "mean over visits". Required if any
+    /// unit contains several rows.
+    /// </param>
+    /// <returns>A scatter plot with a horizontal line at zero, where the models score equally well.</returns>
     /// <remarks>
-    /// Equal coordinates overlap. The table retains the keys and both diagnostics. A failed refit leaves a warning
-    /// on the original score. The table cannot distinguish that warning from one without an attempted refit.
+    /// <para>
+    /// A held-out unit is the observation or group of observations predicted together. The vertical coordinate is its
+    /// contribution to the difference in expected log predictive density (ELPD), candidate minus reference. Scores use
+    /// natural logarithms, so a difference of ln(2), about 0.69 nats, corresponds to twice the predictive probability
+    /// or density for that unit.
+    /// </para>
+    /// <para>
+    /// The model names and summary label only change the text. To reverse the sign, exchange the scores passed to
+    /// <see cref="ModelComparison.Compare"/>. To change how the predictor is summarized, recompute the rows.
+    /// </para>
+    /// <para>
+    /// A warning or exact refit on either model affects the point's legend entry. Both can apply to one point. A failed
+    /// refit leaves the original warning. Check the refit report to distinguish failure from a refit that was never
+    /// attempted. Equal coordinates overlap. Keep the paired table to identify units and inspect both scores.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The table is empty, a row or label is missing, or a coordinate is not finite.</exception>
+    /// <example>
+    /// Compare two assumed measurement standard deviations on six readings. The ranking compares totals with the
+    /// highest total. The two scatter plots show the same differences per reading, first by time and then by sensor.
+    /// <code>
+    /// using System.Collections.Generic;
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Bayesian.Plot;
+    ///
+    /// string[] keys = ["a", "b", "c", "d", "e", "f"];
+    /// double[] y = [0.4, 1.3, 0.8, 1.2, 1.6, 0.7];
+    /// var target = new ObservationTarget("y", keys, "reading", "new reading");
+    /// PredictiveScore Score(double sd)
+    /// {
+    ///     var model = new Model();
+    ///     var mu = model.Parameter("mu", new Normal(0, 2));
+    ///     model.Observe("y", new Normal(mu, sd), y);
+    ///     model.IdentifyObservations(target);
+    ///     var fit = model.Sample(new NutsOptions(42));
+    ///     return model.LogLikelihood(fit, "y").Loo();
+    /// }
+    ///
+    /// var baseline = Score(1);
+    /// var candidate = Score(0.5);
+    /// var ranking = ModelRanking.Create(new Dictionary&lt;string, PredictiveScore&gt;
+    /// {
+    ///     ["SD 1"] = baseline,
+    ///     ["SD 0.5"] = candidate
+    /// });
+    /// var totals = BayesPlots.Compare(ranking);
+    /// var comparison = ModelComparison.Compare(baseline, candidate);
+    /// var times = new Dictionary&lt;string, double&gt;();
+    /// var sensors = new Dictionary&lt;string, string&gt;();
+    /// for (int i = 0; i &lt; keys.Length; i++)
+    /// {
+    ///     times[keys[i]] = i;
+    ///     sensors[keys[i]] = i % 2 == 0 ? "A" : "B";
+    /// }
+    ///
+    /// var byTime = BayesPlots.ScoreDifferences(
+    ///     comparison.ByUnit(times), "Time (s)", "reading", "SD 1", "SD 0.5");
+    /// var bySensor = BayesPlots.ScoreDifferencesByCategory(
+    ///     comparison.ByUnit(sensors), "Sensor", "reading", "SD 1", "SD 0.5");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The table or a required label is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The table is empty, a pair is null, a coordinate is nonfinite, a supplied label is blank or a unit has several
+    /// rows but no summary label.
+    /// </exception>
     public static Figure ScoreDifferences(IReadOnlyList<(PairedScore Pair, double Predictor)> rows,
         string predictor, string unit, string reference, string candidate, string? summary = null)
     {
@@ -40,15 +111,41 @@ public static partial class BayesPlots
         return Differences(rows, PaddedAxis(left, right), predictor, unit, reference, candidate, summary);
     }
 
-    /// <summary>Plots candidate minus reference ELPD by category, one point per held-out unit.</summary>
-    /// <param name="rows">The public table returned by ModelComparison.ByUnit with a keyed category.</param>
-    /// <param name="predictor">Horizontal axis label.</param>
-    /// <param name="unit">Singular name of the held-out unit, for example batch or participant.</param>
-    /// <param name="reference">Name of the model subtracted from the candidate.</param>
-    /// <param name="candidate">Name of the model favored by a positive difference.</param>
-    /// <param name="summary">Label for the predictor summary used by ByUnit. Required for multirow units.</param>
-    /// <remarks>Equal coordinates overlap. Use the table to identify the units and inspect both diagnostics.</remarks>
-    /// <exception cref="ArgumentException">The table is empty, a row or label is missing, or a difference is not finite.</exception>
+    /// <summary>
+    /// Plots the candidate's predictive score minus the reference score for each held-out unit, grouped by category.
+    /// </summary>
+    /// <param name="rows">
+    /// Pairs and category labels from <c>comparison.ByUnit(labels)</c>. Match the labels to the observation keys. For
+    /// units with several rows, tell <c>ByUnit</c> how to choose one label per unit.
+    /// </param>
+    /// <param name="predictor">Horizontal axis label, including units where applicable.</param>
+    /// <param name="unit">Singular name of the held-out unit, such as a visit or participant.</param>
+    /// <param name="reference">Display name of the first model passed to <see cref="ModelComparison.Compare"/>.</param>
+    /// <param name="candidate">Display name of the second model. Positive differences favor this model.</param>
+    /// <param name="summary">
+    /// Label describing how you combined the predictor values for a unit, such as "mean over visits". Required if any
+    /// unit contains several rows.
+    /// </param>
+    /// <returns>
+    /// One point per input row, with the category on the horizontal axis and the difference in expected log predictive
+    /// density (ELPD) on the vertical axis.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Look for categories where most points fall on one side of zero. Points above zero favor the candidate. Below
+    /// zero they favor the reference. Units in the same category keep their individual scores, so identical values
+    /// overlap.
+    /// </para>
+    /// <para>
+    /// Warnings and exact refits can come from either model. Inspect both scores in the table to identify the units
+    /// involved. See <see cref="ScoreDifferences"/> for an example that uses both numeric and categorical predictors.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The table or a required label is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The table is empty, a pair is null, a difference is nonfinite, a category or supplied label is blank or a unit
+    /// has several rows but no summary label.
+    /// </exception>
     public static Figure ScoreDifferencesByCategory(IReadOnlyList<(PairedScore Pair, string Predictor)> rows,
         string predictor, string unit, string reference, string candidate, string? summary = null)
     {
