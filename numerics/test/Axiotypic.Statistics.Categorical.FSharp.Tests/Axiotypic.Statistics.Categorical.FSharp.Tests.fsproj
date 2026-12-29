@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="CountTableTests.fs" />
+    <Compile Include="IpfTests.fs" />
     <Compile Include="LogLinearSpecTests.fs" />
     <Compile Include="LogLinearTests.fs" />
     <Compile Include="SamplingInferenceTests.fs" />
