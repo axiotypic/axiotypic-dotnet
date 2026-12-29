@@ -14,6 +14,9 @@ dotnet add package Axiotypic.Causal.Bayesian
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide][browser] shows how.
 
+Sampling is slow in the browser. A test program that fits this study took about four minutes in Node.js, against two
+seconds as an ordinary program on the same computer. CI does not test this package in the browser.
+
 [Run the BayesianTutoring sample][sample] in C# or F# to see the estimates and sampling diagnostics.
 
 ## C#
