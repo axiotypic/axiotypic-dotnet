@@ -61,6 +61,11 @@ to every row and differentiates it. Include all constants so that `model.LogLike
 the normalized density. You are responsible for checking the formula, its input domain and the matching generator.
 For example, supply a positive standard deviation above.
 
+**A wrong formula can give a false answer without an error.** The [Diffusion sample][diffusion] fits a model of response
+times with two versions of the density. One version is accurate only for short times. It holds two of the four chains at
+a boundary distance of 0.035, where the true value is 1.3, and reports no divergences. Compare the density with known
+values before you trust a fit. The sample shows [how][diffusion-checks].
+
 Write both the formula and the draw on the original scale. The model chooses the sampler coordinate and adds its
 log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report densities on the original scale.
 
@@ -434,6 +439,8 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [custom-sample]: samples/CustomDistribution/README.md
 [custom-csharp]: samples/CustomDistribution/CustomDistribution.cs
 [custom-fsharp]: samples/CustomDistribution/CustomDistribution.fsx
+[diffusion]: samples/Diffusion/README.md
+[diffusion-checks]: samples/Diffusion/README.md#how-we-checked-it
 [expr]: src/Axiotypic.Statistics.Bayesian/Expr.cs
 [functions]: src/Axiotypic.Statistics.Bayesian/Functions.cs
 [compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs
