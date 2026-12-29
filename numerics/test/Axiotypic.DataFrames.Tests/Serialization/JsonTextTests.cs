@@ -71,6 +71,8 @@ public class JsonTextTests
     [InlineData("""{"d":"string","v":["\ud800"]}""")]
     [InlineData("""{"d":"na_string","v":["\ud800"]}""")]
     [InlineData("""{"d":"char","v":["\ud800"]}""")]
+    [InlineData("""{"d":"date","v":["\udc00\ud800"]}""")]
+    [InlineData("""{"d":"na_date","v":["\udc00\ud800"]}""")]
     [InlineData("""{"d":"datetime","v":["\udc00\ud800"]}""")]
     [InlineData("""{"d":"na_datetime","v":["\udc00\ud800"]}""")]
     [InlineData("""{"d":"datetimeoffset","v":["\udc00\ud800"]}""")]

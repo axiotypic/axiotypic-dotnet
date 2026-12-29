@@ -29,7 +29,7 @@ public static class Resampler
     /// </summary>
     public const string CompleteSeriesName = "complete";
 
-    private static readonly ResamplingOptions s_defaults = new();
+    internal static ResamplingOptions DefaultOptions { get; } = new();
 
     /// <summary>
     /// Aggregates each UTC period of paired dates and values into one data frame row.
@@ -53,7 +53,7 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, frequency, method, s_defaults);
+        return Resample(dates, values, frequency, method, DefaultOptions);
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, frequency, method, s_defaults);
+        return Resample(dates, values, frequency, method, DefaultOptions);
     }
 
     /// <summary>
@@ -163,7 +163,7 @@ public static class Resampler
         ResamplingMethod method)
         where T : struct, INumber<T>
     {
-        return Resample(dates, values, frequency, method, s_defaults);
+        return Resample(dates, values, frequency, method, DefaultOptions);
     }
 
     /// <summary>
@@ -193,6 +193,38 @@ public static class Resampler
         ArgumentNullException.ThrowIfNull(options);
 
         return Resample(dates, values, static dt => dt.Ticks, static dto => dto.Date, frequency, method, options);
+    }
+
+    /// <summary>Groups plain dates into calendar periods without a time zone.</summary>
+    /// <returns>A frame with each period's first day as a <see cref="DateOnly"/> in <c>period</c> and its
+    /// aggregate of type <typeparamref name="T"/> in <c>value</c>.</returns>
+    /// <inheritdoc cref="Resample{T}(ReadOnlySpan{DateTimeOffset}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod)" path="/param|/exception"/>
+    public static ReadOnlyDataFrame Resample<T>(
+        ReadOnlySpan<DateOnly> dates,
+        ReadOnlySpan<T> values,
+        ResamplingFrequency frequency,
+        ResamplingMethod method)
+        where T : struct, INumber<T>
+    {
+        return Resample(dates, values, frequency, method, DefaultOptions);
+    }
+
+    /// <summary>Groups plain dates into calendar periods with the specified calendar and gap rules.</summary>
+    /// <returns>The same columns as the overload without options, plus <c>complete</c> when
+    /// <see cref="ResamplingOptions.DataThrough"/> has a value.</returns>
+    /// <inheritdoc cref="Resample{T}(ReadOnlySpan{DateTimeOffset}, ReadOnlySpan{T}, ResamplingFrequency, ResamplingMethod, ResamplingOptions)" path="/param|/exception"/>
+    public static ReadOnlyDataFrame Resample<T>(
+        ReadOnlySpan<DateOnly> dates,
+        ReadOnlySpan<T> values,
+        ResamplingFrequency frequency,
+        ResamplingMethod method,
+        ResamplingOptions options)
+        where T : struct, INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return Resample(dates, values, static day => day.DayNumber * TimeSpan.TicksPerDay,
+            static start => DateOnly.FromDateTime(start.UtcDateTime), frequency, method, options);
     }
 
     private static ReadOnlyDataFrame Resample<TDate, TValue>(

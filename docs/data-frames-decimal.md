@@ -172,8 +172,8 @@ save before writing anything.
 
 ## Acceptance checks
 
-- Check [element types][types], [tags][tags], [cells][cells] and [JSON cases][json] together. Of the 40 series tags,
-  36 support JSON. The four 128-bit integer types do not. Keep a negative case such as `NaValue<Guid>`.
+- Check [element types][types], [tags][tags], [cells][cells] and [JSON cases][json] together. Of the 42 series tags,
+  38 support JSON. The four 128-bit integer types do not. Keep a negative case such as `NaValue<Guid>`.
 - Test default NA, positive and negative zero, both limits, 28 decimal places, mixed scales, shared arrays, copied
   slices, frame rows, invalid casts, equality and hash codes. Reject missing ordered category keys. Check duplicate
   category and label values across scales.

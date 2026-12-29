@@ -97,6 +97,10 @@ let run (ct: CancellationToken) =
   a hyphen is a minus sign even if the culture writes another dash, such as U+2212. It is not one if the culture's sign
   also has a direction mark, as in Arabic. Thousands separators are invalid. The [exact decimal check][decimals] accepts
   `10e-29` and rejects `1e-29`. Declare a token explicitly to read missing floating-point values as NaN.
+- Declare `DateOnly` for a date such as `2024-02-29`. Only `yyyy-MM-dd` is valid, regardless of culture. A time or
+  offset rejects the field. For `var visit = Col.Named<NaValue<DateOnly>>("visit")`, use
+  `CsvOptions.Invariant.WithMissingTokens(visit, "NA")` to read and write missing dates as `NA`. Without that
+  rule, both `NA` and `"NA"` fail with `InvalidFormat`. The preview leaves date text as text.
 - Use the .NET round-trip format (`O`) for `DateTime` and `DateTimeOffset`. A `DateTime` is UTC or unspecified.
   A `DateTimeOffset` needs `Z` or a signed offset such as `+05:30`. Convert local times before export.
   `DateTime64` uses its ISO parser, which treats an absent offset as UTC and rounds down to milliseconds.

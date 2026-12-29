@@ -223,6 +223,11 @@ internal static class CoverageJson
                 (new DateTime64(-1), "-1"),
                 (DateTime64.MinValue, "-62135596800000"),
                 (DateTime64.MaxValue, "253402300799999")),
+            new CoverageJsonTypeCase<DateOnly>(
+                SeriesDataTypeLabel.DateOnly,
+                (DateOnly.MinValue, "\"0001-01-01\""),
+                (new DateOnly(2024, 2, 29), "\"2024-02-29\""),
+                (DateOnly.MaxValue, "\"9999-12-31\"")),
             new CoverageJsonTypeCase<DateTime>(
                 SeriesDataTypeLabel.DateTime,
                 (utc, UtcJson),
@@ -328,6 +333,12 @@ internal static class CoverageJson
                 (NaInt<DateTime64>.Na, "null"),
                 (new DateTime64(-1), "-1"),
                 (new DateTime64(253402300799998), "253402300799998")),
+            new CoverageJsonTypeCase<NaValue<DateOnly>>(
+                SeriesDataTypeLabel.NaDateOnly,
+                (DateOnly.MinValue, "\"0001-01-01\""),
+                (NaValue<DateOnly>.Na, "null"),
+                (new DateOnly(2024, 2, 29), "\"2024-02-29\""),
+                (DateOnly.MaxValue, "\"9999-12-31\"")),
             new CoverageJsonTypeCase<NaValue<DateTime>>(
                 SeriesDataTypeLabel.NaDateTime,
                 (utc, UtcJson),

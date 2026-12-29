@@ -23,7 +23,7 @@ public sealed record ResamplingOptions
 
     /// <summary>
     /// The last day that the data covers in full, or <see langword="null"/> if that is not known. It is a day in the
-    /// calendar of the periods, so a UTC day unless the dates are <see cref="DateTime"/> values.
+    /// calendar of the periods. For <see cref="DateTimeOffset"/> and <see cref="DateTime64"/> this is a UTC day.
     /// </summary>
     /// <remarks>
     /// With a value, the result has a <see cref="Resampler.CompleteSeriesName"/> series, which is

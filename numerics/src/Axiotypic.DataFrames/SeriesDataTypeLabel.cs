@@ -104,4 +104,10 @@ public static class SeriesDataTypeLabel
 
     /// <summary>The label for the <see cref="SeriesDataType.NaDecimal"/> data type.</summary>
     public const string NaDecimal = "na_decimal";
+
+    /// <summary>The label for the <see cref="SeriesDataType.DateOnly"/> data type.</summary>
+    public const string DateOnly = "date";
+
+    /// <summary>The label for the <see cref="SeriesDataType.NaDateOnly"/> data type.</summary>
+    public const string NaDateOnly = "na_date";
 }
