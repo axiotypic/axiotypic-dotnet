@@ -669,8 +669,10 @@ else
 
 `BayesianComparison.Independent` verifies the draw identities and stream assignments again after reload. Both comparison
 methods check study independence and return a typed outcome with estimates, interval definition and warnings or a reason
-the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints. Test the reverse
-direction with F# as producer and C# as consumer.
+the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints.
+
+The [replication sample](../bayesian/samples/Replication/README.md) runs this example in both directions. It has a
+finished pair of studies and one command that fits them again and checks every file.
 
 ### Predict for one reference population
 

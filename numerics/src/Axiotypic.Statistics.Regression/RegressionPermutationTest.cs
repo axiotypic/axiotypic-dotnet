@@ -13,8 +13,15 @@ namespace Axiotypic.Statistics.Regression;
 
 internal enum PermutationStep { Swapped, Evaluating }
 
+internal enum BlockStep { ReadingLabel, Copying, Comparing, Prepared }
+
 /// <summary>Upper-tail permutation test of the terms omitted from a nested model.</summary>
 /// <remarks>
+/// <para>
+/// Exchangeability means that under the reduced model, rearranging the outcomes in an allowed way
+/// leaves their joint distribution unchanged. For example, in a randomized paired study the two outcomes
+/// might be interchangeable within each pair, even though different pairs have different means.
+/// </para>
 /// Uses the partial F for Gaussian responses and Rao's score for counts. Blocking restricts
 /// permutations to rows with the same label. The caller must justify exchangeability under the null.
 /// See <see href="https://doi.org/10.1016/j.neuroimage.2014.01.060">Winkler et al. (2014)</see>, who cover Gaussian responses.
@@ -50,6 +57,10 @@ public sealed class RegressionPermutationTest : IContentSource
     /// <summary>Gets the replay seed. Enumeration consumes no random numbers.</summary>
     public ulong Seed { get; }
     /// <summary>Whether every allowed row permutation was evaluated, including the identity.</summary>
+    /// <remarks>
+    /// This describes the enumeration. It does not establish exchangeability or guarantee an exact test
+    /// when shuffling fitted residuals.
+    /// </remarks>
     public bool IsExact { get; }
     /// <summary>Gets the Monte Carlo streams, or null for exact enumeration.</summary>
     public PhiloxStreamRange? Streams => IsExact ? null : new(Seed, RandomStreamOperation.RegressionPermutation, Permutations);
@@ -83,15 +94,51 @@ public sealed class RegressionPermutationTest : IContentSource
 
     /// <summary>Tests a reduced fit against a larger specification, even when a full count fit would separate.</summary>
     /// <remarks>
+    /// <para>
+    /// If all permitted orders fit within the budget, the test visits each order once. Otherwise it samples
+    /// orders at random. Repeated response values retain their multiplicity. For the default scheme the reduced
+    /// predictors, offsets and trial counts must agree within each block.
+    /// </para>
     /// Supply one block label per row or omit blocks for a single exchangeable sample.
     /// Freedman-Lane is generally approximate with nuisance predictors, even after complete enumeration.
+    /// Before computing the observed statistic, the method checks for cancellation every 256 rows while grouping
+    /// and validating, before examining each group and at the end of preparation. A copy of the labels or of
+    /// one group's row indices already in progress can finish.
     /// Each permutation checks for cancellation every 256 swaps across blocks and before computing its statistic.
     /// A Gaussian solve or count score calculation in progress can finish before the worker observes cancellation.
     /// The method waits for all workers to stop before it throws.
     /// </remarks>
+    /// <exception cref="OperationCanceledException">The method observed cancellation through <paramref name="cancellationToken"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The observed statistic is undefined, or the residuals of the reduced fit could be only rounding.
     /// </exception>
+    /// <param name="reduced">Fitted null model with its training data.</param>
+    /// <param name="full">Original specification before removing the terms under test.</param>
+    /// <param name="permutations">Positive budget for the number of orders to evaluate.</param>
+    /// <param name="seed">Seed for random orders. Enumeration does not use it.</param>
+    /// <param name="blocks">One label per observation in training order, or empty for a single block.</param>
+    /// <param name="scheme">Shuffle whole responses or, for Gaussian fits, reduced-model residuals.</param>
+    /// <param name="maxDegreeOfParallelism">Worker limit, or −1 for the default.</param>
+    /// <param name="cancellationToken">Cancels the test without returning a partial result.</param>
+    /// <exception cref="ArgumentException">The models, scheme or blocks are incompatible.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the test.</exception>
+    /// <example>
+    /// Suppose six independent observations are exchangeable under the null. The groups perfectly separate
+    /// the two outcomes. The score test still works because it only needs the reduced fit.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    ///
+    /// var design = new DesignMatrixBuilder().Intercept()
+    ///     .Continuous("group", [0d, 0, 0, 1, 1, 1]).Build();
+    /// var y = Response.Bernoulli([0, 0, 0, 1, 1, 1]);
+    /// var full = new RegressionSpec(design, y, Link.Logit);
+    /// var reduced = full.Without(design.Schema.Term("group"));
+    /// var fit = GeneralizedLinearModel.Fit(reduced).GetFitOrThrow();
+    /// var test = RegressionPermutationTest.Compare(fit, full, permutations: 999, seed: 17);
+    /// double p = test.PValue; // 72 extreme orders out of 720, so 0.1
+    /// </code>
+    /// </example>
     public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default) =>
@@ -99,7 +146,8 @@ public sealed class RegressionPermutationTest : IContentSource
 
     internal static RegressionPermutationTest CompareCore(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks, PermutationScheme scheme, int maxDegreeOfParallelism,
-        CancellationToken cancellationToken, Action? solveStarted = null, Action<int, PermutationStep>? observe = null)
+        CancellationToken cancellationToken, Action? solveStarted = null, Action<int, PermutationStep>? observe = null,
+        Action<BlockStep>? preparing = null)
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
@@ -124,7 +172,8 @@ public sealed class RegressionPermutationTest : IContentSource
         }
 
         var n = reduced.ObservationCount;
-        var groups = Partition(reduced.Specification, blocks, residuals);
+        var groups = Partition(reduced.Specification, blocks, residuals, cancellation, preparing);
+        preparing?.Invoke(BlockStep.Prepared);
         Func<int[], double> evaluate;
         double observed;
         if (reduced is CountFit count)
@@ -233,7 +282,8 @@ public sealed class RegressionPermutationTest : IContentSource
                 cancellation: cancellation).GetFitOrThrow();
     }
 
-    private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
+    private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals,
+        FitCancellation cancellation, Action<BlockStep>? preparing)
     {
         var n = spec.Design.RowCount;
         if (!blocks.IsEmpty && blocks.Length != n)
@@ -242,8 +292,7 @@ public sealed class RegressionPermutationTest : IContentSource
         }
 
         var labels = blocks.IsEmpty ? new int[n] : blocks.ToArray();
-        var groups = Enumerable.Range(0, n).GroupBy(i => labels[i]).Where(g => g.Count() > 1)
-            .Select(g => g.ToArray()).ToArray();
+        var groups = CopyGroups().ToArray();
         if (groups.Length == 0)
         {
             throw new ArgumentException("At least one block must contain multiple observations.", nameof(blocks));
@@ -251,11 +300,15 @@ public sealed class RegressionPermutationTest : IContentSource
 
         if (!residuals)
         {
+            // Interleaved labels put rows in a different order during validation.
+            var visited = 0;
             foreach (var group in groups)
             {
                 var first = group[0];
                 foreach (var i in group)
                 {
+                    cancellation.CheckRow(visited++);
+                    preparing?.Invoke(BlockStep.Comparing);
                     if (!spec.Design.RowSpan(i).SequenceEqual(spec.Design.RowSpan(first)) ||
                         spec.Offset is { } offset && offset.Values[i] != offset.Values[first] ||
                         spec.Response is BinomialResponse y && y.Trials[i] != y.Trials[first])
@@ -266,7 +319,29 @@ public sealed class RegressionPermutationTest : IContentSource
             }
         }
 
+        cancellation.Check();
         return groups;
+
+        int Label(int i)
+        {
+            cancellation.CheckRow(i);
+            preparing?.Invoke(BlockStep.ReadingLabel);
+            return labels[i];
+        }
+
+        IEnumerable<int[]> CopyGroups()
+        {
+            // Both seeded swaps and exact enumeration depend on the order of first appearance.
+            foreach (var group in Enumerable.Range(0, n).GroupBy(Label))
+            {
+                cancellation.Check();
+                if (group.Count() > 1)
+                {
+                    preparing?.Invoke(BlockStep.Copying);
+                    yield return group.ToArray();
+                }
+            }
+        }
     }
 
     private static int? EnumerationSize(int[][] groups, int budget)

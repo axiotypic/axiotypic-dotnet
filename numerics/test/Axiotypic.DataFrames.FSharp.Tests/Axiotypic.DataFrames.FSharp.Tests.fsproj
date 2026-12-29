@@ -10,6 +10,7 @@
     <Compile Include="FrameOperationsTests.fs" />
     <Compile Include="FrameGroupingTests.fs" />
     <Compile Include="FrameCombineTests.fs" />
+    <Compile Include="DateOnlySeriesTests.fs" />
     <Compile Include="NaDecimalSeriesTests.fs" />
     <Content Include="../Axiotypic.DataFrames.Tests/Serialization/Fixtures/na-decimal.json"
              Link="Serialization/Fixtures/na-decimal.json" CopyToOutputDirectory="PreserveNewest" />

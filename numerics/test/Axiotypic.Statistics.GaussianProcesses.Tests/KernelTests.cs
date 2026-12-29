@@ -830,12 +830,17 @@ public sealed class KernelTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    [InlineData(8)]
-    [InlineData(9)]
-    [InlineData(20)]
-    public void SquaredExponentialGivesAPairTheSameBitsAloneAndInAMatrix(int width)
+    [InlineData(1, true)]
+    [InlineData(1, false)]
+    [InlineData(3, true)]
+    [InlineData(3, false)]
+    [InlineData(8, true)]
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    [InlineData(9, false)]
+    [InlineData(20, true)]
+    [InlineData(20, false)]
+    public void ADistanceKernelGivesAPairTheSameBitsAloneAndInAMatrix(int width, bool squared)
     {
         // No vector holds eleven rows exactly, so each matrix has rows of both kinds.
         const int rows = 11;
@@ -848,7 +853,7 @@ public sealed class KernelTests
 
         var x = new ReadOnlyTensorSpan<double>(values, [rows, width]);
         var columns = new ReadOnlyTensorSpan<double>(transposed, [rows, width], width == 1 ? [1, 0] : [1, rows]);
-        var kernel = Kernels.SquaredExponential(1.3, 0.7);
+        var kernel = squared ? Kernels.SquaredExponential(1.3, 0.7) : Kernels.Exponential(1.3, 0.7);
         var symmetric = new double[rows * rows];
         var cross = new double[rows * rows];
         var copied = new double[rows * rows];
@@ -876,7 +881,7 @@ public sealed class KernelTests
     {
         const int rows = 19;
         var values = RandomRows(rows, width);
-        var kernel = new SquaredExponentialKernel(1, 0.7);
+        var kernel = new DistanceKernel(1, 0.7, squared: true);
         Check<Vector128<double>, Lanes128>(18);
         Check<Vector256<double>, Lanes256>(16);
         Check<Vector512<double>, Lanes512>(16);

@@ -89,6 +89,45 @@ let ``filling recoding sorting and checked conversion compose with existing fram
     Assert.Equal(4, kept.RowCount)
 
 [<Fact>]
+let ``a previous visit and the mean belong to the same participant`` () =
+    let participant = Col.Named<int>("participant")
+    let score = Col.Named<float>("score")
+    let visits =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 1; 1; 2; 2 |], "participant"),
+            ReadOnlySeries.Create([| 10.; 11.; 50.; 52. |], "score")
+        )
+    let across = visits.Column(score).Lag<float> 1
+    Assert.Equal(11., across[2])
+    let groups = visits |> Frame.groupByColumns [ participant ]
+    let compared =
+        visits
+        |> Frame.withSeries (groups.Lag<float>(score, 1))
+        |> Frame.withSeries (groups.Difference<float>(score, 1))
+        |> Frame.withSeries (groups.Rank(score))
+        |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+    Assert.Equal<float>([| nan; 10.; nan; 50. |], compared.Column<float>("score_lag"))
+    Assert.Equal<float>([| nan; 1.; nan; 2. |], compared.Column<float>("score_difference"))
+    Assert.Equal<float>([| 1.; 2.; 1.; 2. |], compared.Column<float>("score_rank"))
+    Assert.Equal<float>([| 10.5; 10.5; 51.; 51. |], compared.Column<float>("score_mean"))
+
+[<Fact>]
+let ``a decimal change can use a floating point result while the mean stays decimal`` () =
+    let fee = Col.Named<decimal>("fee")
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "B"; "A" |], "site"),
+            ReadOnlySeries.Create([| 0.1M; 3M; 0.3M |], "fee")
+        )
+    let groups = data |> Frame.groupByColumns [ site ]
+    Assert.Equal<float>([| nan; nan; 0.1 |], groups.Lag<decimal, float>(fee, 1))
+    Assert.Equal<float>([| nan; nan; 0.2 |], groups.Difference<decimal, float>(fee, 1))
+    let means = groups.Mean(fee)
+    Assert.Equal(0.2M, means[0].Value)
+    Assert.Equal(3M, means[1].Value)
+    Assert.Equal(0.2M, means[2].Value)
+
+[<Fact>]
 let ``decimal means propagate missing fees by default and never replace them with zero`` () =
     let fee = Col.Named<NaValue<decimal>>("fee")
     let amounts = [| NaValue<decimal>.op_Implicit 12.50M; NaValue<decimal>.Na |]

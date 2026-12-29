@@ -15,6 +15,7 @@ open System.Numerics.Tensors
 open System.Threading
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics.GaussianProcesses
 
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
@@ -171,6 +172,91 @@ let level =
 
 [| level.PredictLatent(matrix 1 [| 5. |]).Variance[0] / noise |]
 |> near "variance with little noise, per unit of noise" [| 1. / (3. + noise) |] [| 1e-12 |]
+
+// A line whose intercept and slope have prior variances of 10,000, with an exponential covariance around it. The tests of
+// the library derive the values.
+let line =
+    let means = [| 0.; 0. |]
+    let variances = [| 10_000.; 10_000. |]
+    let trend = LinearTrend.Independent(means, variances)
+    let around = Kernels.Exponential(variance = 3., lengthScale = 10.)
+
+    GaussianProcessRegressors
+        .Exact(around, noiseVariance = 0., trend = trend)
+        .Fit(matrix 1 [| 10.; 20.; 30. |], [| 6.09; 8.81; 10.66 |])
+
+let trended = line.PredictLatent(matrix 1 [| 10.1; 15. |])
+near "uncertain trend mean" [| 6.11702320766802; 7.437080793713062 |] [| 1e-12; 1e-12 |] (trended.Mean.ToArray())
+
+near
+    "uncertain trend variance"
+    [| 0.05926101682609609; 1.4104661717692484 |]
+    [| 1e-12; 1e-12 |]
+    (trended.Variance.ToArray())
+
+// The same call accepts coefficients that are correlated or known.
+let slope =
+    let means = [| 2.; 0. |]
+    let related = LinearTrend.Correlated(means, matrix 2 [| 1.; 0.5; 0.5; 1. |])
+
+    GaussianProcessRegressors
+        .Exact(Kernels.Constant(variance = 0.), noiseVariance = 1., trend = related)
+        .Fit(matrix 1 [| 0. |], [| 4. |])
+
+near "correlated trend mean" [| 3.5 |] [| 1e-12 |] (slope.Predict(matrix 1 [| 1. |]))
+let slopeVariance = slope.PredictLatent(matrix 1 [| 1. |]).Variance.ToArray()
+near "correlated trend variance" [| 15. / 8. |] [| 1e-12 |] slopeVariance
+
+// An unknown overall variance and three length scales. Numerical integration in Python with 30 digits gave the values.
+let places = matrix 1 [| 1.; 2.; 3.; 5.; 8.; 9. |]
+let differences = [| 0.8; 1.1; 0.3; -1.2; -0.4; 0.2 |]
+let newPlaces = matrix 1 [| 4.; 12. |]
+
+let averageWith (scale: float) (responses: float[]) =
+    let candidates =
+        [| 1.; 3.; 10. |] |> Array.map (fun length -> Kernels.Exponential(variance = 1., lengthScale = length))
+
+    let equal = [| 1.; 1.; 1. |]
+    let prior = VarianceScalePrior(degreesOfFreedom = 4., scale = scale)
+
+    GaussianProcessRegressors
+        .UnknownScale(candidates, equal, relativeNoiseVariance = 0.1, scale = prior)
+        .Fit(places, responses)
+
+let averaged = averageWith 1. differences
+
+averaged.Candidates
+|> Seq.map _.PosteriorMass
+|> Seq.toArray
+|> near "averaged masses" [| 0.38138244936464693; 0.42675855658762239; 0.19185899404773068 |] [| 1e-12; 1e-12; 1e-12 |]
+
+near "averaged likelihood" [| -7.4068332202809209 |] [| 1e-12 |] [| averaged.LogMarginalLikelihood |]
+let measured = averaged.PredictJointObservations(newPlaces)
+near "averaged mean" [| -0.29932534252236078; 0.026565399263412441 |] [| 1e-12; 1e-12 |] (measured.Mean.ToArray())
+
+let covariances = [| for i, j in [ 0n, 0n; 0n, 1n; 1n, 1n ] -> measured.Covariance[[| i; j |]] |]
+
+near
+    "averaged covariance"
+    [| 0.562660570567912; -0.00037834549426618138; 0.95826005352993909 |]
+    [| 1e-12; 1e-12; 1e-12 |]
+    covariances
+
+let draws = measured.Sample(1000, Philox(1UL))
+near "averaged draws" [| 1000.; 2. |] [| 0.; 0. |] [| float draws.Count; float (draws.Draw(999).Length) |]
+
+// The prior matters with six rows: four times the scale widens the interval. In other units nothing else changes.
+let intervalOf (model: UnknownScaleGaussianProcessModel) =
+    model.PredictLatent(newPlaces).GetInterval(query = 0, level = 0.9)
+
+let struct (lower, upper) = intervalOf averaged
+let struct (wideLower, wideUpper) = intervalOf (averageWith 4. differences)
+near "prior sensitivity" [| 2.183; 2.936 |] [| 5e-4; 5e-4 |] [| upper - lower; wideUpper - wideLower |]
+
+let struct (tinyLower, tinyUpper) =
+    intervalOf (averageWith 1e-300 (differences |> Array.map (fun value -> value * 1e-150)))
+
+near "other units" [| lower; upper |] [| 1e-12; 1e-12 |] [| tinyLower / 1e-150; tinyUpper / 1e-150 |]
 
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.

@@ -34,7 +34,7 @@ There are two ways to describe a kernel. They are separate types, and neither co
 | --- | --- | --- |
 | Library that accepts it | `Axiotypic.MachineLearning.GaussianProcesses` | None |
 | Input | Rows of one or more features | One number for each point |
-| Kernels | Constant, linear, squared exponential and their sums | Squared exponential, Matérn 3/2 and Matérn 5/2 |
+| Kernels | Constant, linear, squared exponential and exponential, their sums and products, and any of these on chosen columns | Squared exponential, exponential, Matérn 3/2 and Matérn 5/2 |
 | Variance parameter | Finite and nonnegative | Finite and positive |
 | Parameters | Cannot be read back | `LengthScale`, `Variance` and `Kernel` |
 | Matrix output | A span in row-major order | A two-dimensional tensor span |
@@ -43,16 +43,16 @@ There are two ways to describe a kernel. They are separate types, and neither co
 `GaussianProcessKernel`. `GaussianProcess.Condition` returns a result whose `Covariance` is a `StationaryCovariance`.
 
 If you use this package alone, choose by the kernel and the inputs that you need. Use `Kernels` for several features or
-a sum of kernels. Use `StationaryCovariance` for a Matérn kernel, or to read the parameters later.
+to combine kernels. Use `StationaryCovariance` for a Matérn 3/2 or 5/2 kernel, or to read the parameters later.
 
 ## Name the variance and length scale
 
-For a squared exponential kernel, the variance is the same at every input. Square a standard deviation or an amplitude
-before you pass it. The length scale controls how quickly covariance falls as points move apart. If time is in hours
-and temperature in degrees, the length scale is in hours and the variance is in degrees squared.
+For a squared exponential or an exponential kernel, the variance is the same at every input. Square a standard deviation
+or an amplitude before you pass it. The length scale controls how quickly covariance falls as points move apart. If time
+is in hours and temperature in degrees, the length scale is in hours and the variance is in degrees squared.
 
-`Kernels.SquaredExponential` takes the variance first, and `StationaryCovariance` takes the length scale first. Name
-both arguments to get the same squared exponential kernel for one feature.
+`Kernels.SquaredExponential` and `Kernels.Exponential` take the variance first, and `StationaryCovariance` takes the
+length scale first. Name both arguments to get the same kernel for one feature.
 
 ```csharp
 using Axiotypic.Statistics.GaussianProcesses;
@@ -70,8 +70,52 @@ let stationary = StationaryCovariance(lengthScale = 3., variance = 2.)
 
 Both give covariance 2 at equal points and about 1.21306 at distance 3. The
 [guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#name-the-variance-and-length-scale)
-shows how to check both values. With zero variance, `Kernels.SquaredExponential` gives zero for every pair.
+shows how to check both values. With zero variance, the methods of `Kernels` give zero for every pair.
 `StationaryCovariance` requires a positive variance.
+
+## Give nearby sites similar values
+
+An exponential kernel suits a quantity that changes abruptly over short distances, such as a soil property across a
+field. These two sites are 5 apart, because they differ by 3 in one coordinate and by 4 in the other.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+
+double[] sites = [0, 3, 4, 0];
+var spatial = Kernels.Exponential(variance: 1.47, lengthScale: 1.9115);
+var between = new double[4];
+spatial.Symmetric(new ReadOnlyTensorSpan<double>(sites, [2, 2]), between);
+// between[0] is 1.47, and between[1] is about 0.107.
+
+var inTime = new StationaryCovariance(lengthScale: 1.9115, variance: 1.47, kernel: GaussianProcessKernel.Exponential);
+var apart = inTime.Evaluate(0, 5); // about 0.107 too
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.GaussianProcesses
+
+let spatial = Kernels.Exponential(variance = 1.47, lengthScale = 1.9115)
+
+let between =
+    let sites = ReadOnlyTensorSpan<float>([| 0.; 3.; 4.; 0. |], ReadOnlySpan [| 2n; 2n |])
+    let result = Array.zeroCreate<float> 4
+    spatial.Symmetric(&sites, result)
+    result
+// between[0] is 1.47, and between[1] is about 0.107.
+
+let inTime =
+    StationaryCovariance(lengthScale = 1.9115, variance = 1.47, kernel = GaussianProcessKernel.Exponential)
+
+let apart = inTime.Evaluate(0., 5.) // about 0.107 too
+```
+
+The covariance falls in proportion to the distance as soon as two points separate. It therefore has a cusp at zero
+distance and no derivative there with respect to an input. The curves are continuous but have no slope anywhere. At
+equally spaced times, the kernel describes a first-order autoregression: each value is the last one times
+exp(−spacing / ℓ), plus independent noise.
 
 ## Fill a matrix from rows of features
 
@@ -130,9 +174,66 @@ For rows x and y at Euclidean distance d, the kernels use variance parameter v a
   subtracting the column means. Here v is the variance of each slope. At a single row, the variance of the linear
   term is v times the sum of the squared features.
 - **Squared exponential** gives v exp(−d² / (2ℓ²)). To get d², sum the squared differences between matching features.
+- **Exponential** gives v exp(−d / ℓ).
 
-One length scale applies to every feature, so put features with different units on a common scale first. You cannot
-write your own `Kernel` class.
+One length scale applies to every feature that a kernel uses. Put features with different units on a common scale first,
+or give each its own kernel as the next section shows. You cannot write your own `Kernel` class.
+
+## Give each feature its own kernel
+
+`OnColumns` applies a kernel to some of the columns. `*` multiplies two kernels, and two rows are then similar only if
+both kernels say so. A covariance in space times a covariance in time is the usual case.
+
+These rows hold a position in kilometers and a day. Name the columns once, in the order of the matrix, and each kernel
+then finds its own.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+
+string[] order = ["east", "north", "day"];
+var inSpace = Kernels.Exponential(variance: 2, lengthScale: 5).OnColumns(["east", "north"], order);
+var overTime = Kernels.Exponential(variance: 1, lengthScale: 3).OnColumns(["day"], order);
+var spaceTime = inSpace * overTime;
+Console.WriteLine(string.Join(", ", spaceTime.FeatureNames)); // east, north, day
+
+double[] visits = [0, 0, 1, 3, 4, 1, 3, 4, 4];
+var related = new double[9];
+spaceTime.Symmetric(new ReadOnlyTensorSpan<double>(visits, [3, 3]), related);
+// related[1] is 2 exp(-1), about 0.736: another place on the same day.
+// related[2] is 2 exp(-1) exp(-1), about 0.271: another place three days later.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.GaussianProcesses
+
+let order = [| "east"; "north"; "day" |]
+let position = [| "east"; "north" |]
+let day = [| "day" |]
+let inSpace = Kernels.Exponential(variance = 2., lengthScale = 5.).OnColumns(position, order)
+let overTime = Kernels.Exponential(variance = 1., lengthScale = 3.).OnColumns(day, order)
+let spaceTime = inSpace * overTime
+printfn "%s" (String.Join(", ", spaceTime.FeatureNames)) // east, north, day
+
+let related =
+    let visits = [| 0.; 0.; 1.; 3.; 4.; 1.; 3.; 4.; 4. |]
+    let rows = ReadOnlyTensorSpan<float>(visits, ReadOnlySpan [| 3n; 3n |])
+    let result = Array.zeroCreate<float> 9
+    spaceTime.Symmetric(&rows, result)
+    result
+// related[1] is 2 exp(-1), about 0.736: another place on the same day.
+// related[2] is 2 exp(-1) exp(-1), about 0.271: another place three days later.
+```
+
+- **Positions work too.** `OnColumns([0, 1])` uses the first two columns. Positions count from zero.
+- **Mistakes throw.** An unknown name, a repeated column, a negative position and a matrix without the columns each throw
+  an `ArgumentException`, or an `ArgumentOutOfRangeException` for the negative position. So does a sum or a product of
+  kernels that name different columns or another order.
+- **The matrix has no names.** The library can check only how many columns it has. `FeatureNames` gives the order that
+  you must use.
+- **Variances multiply.** Set the variance of every kernel but one to 1. The other then sets the variance of the product.
 
 ## Fill a matrix from single inputs
 
@@ -171,8 +272,9 @@ of inputs and writes a tensor with one row per input in the first set and one co
 For two inputs at distance d, with variance v and length scale ℓ, choose a kernel by the smoothness you expect.
 
 - **Squared exponential** gives v exp(−d² / (2ℓ²)). Its curves are very smooth.
-- **Matérn 3/2** gives v (1 + t) exp(−t), where t = √3 d / ℓ. Its curves are the roughest of the three.
-- **Matérn 5/2** gives v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ. Its curves are between the other two.
+- **Matérn 5/2** gives v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ. Its curves are rougher.
+- **Matérn 3/2** gives v (1 + t) exp(−t), where t = √3 d / ℓ. Its curves are rougher again, but still have a slope.
+- **Exponential** gives v exp(−d / ℓ). This is Matérn 1/2. Its curves are the roughest, and have no slope.
 
 The formulas are in chapter 4 of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/chapters/RW4.pdf)
 by Rasmussen and Williams (2006).

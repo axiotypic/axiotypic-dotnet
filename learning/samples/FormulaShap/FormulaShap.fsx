@@ -10,11 +10,12 @@
 open System.Globalization
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.DataFrames
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.spec, tolerance = 1e-13).GetFitOrThrow()
-let result = FormulaShap.Exact(fit, AgeAndGroup.reference, AgeAndGroup.queries, FormulaShapOutput.Probability)
+let result = FormulaShap.Exact(fit, AgeAndGroup.reference, AgeAndGroup.queries, PredictionScale.Probability)
 
 // The reference mean plus the two contributions gives the prediction for each row.
 let ages = AgeAndGroup.queries.Column(Col.Named<float>("age"))

@@ -5,6 +5,7 @@ How scikit-learn's settings map to ours:
 - Kernels.Constant(v) is ConstantKernel(v).
 - Kernels.Linear(v) is ConstantKernel(v) * DotProduct(sigma_0=0). Our linear kernel has no constant term.
 - Kernels.SquaredExponential(v, l) is ConstantKernel(v) * RBF(l). Both use exp(-d² / (2 l²)).
+- Kernels.Exponential(v, l) is ConstantKernel(v) * Matern(l, nu=0.5). Both use exp(-d / l).
 - noiseVariance is GaussianProcessRegressor's alpha. Both are variances that are added to the diagonal of the
   training covariance. scikit-learn's default alpha is 1e-10, so every fit here sets it.
 - optimizer=None keeps the parameters fixed, and normalize_y=False leaves the responses as they are. Both
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import RBF, ConstantKernel, DotProduct, WhiteKernel
+from sklearn.gaussian_process.kernels import RBF, ConstantKernel, DotProduct, Matern, WhiteKernel
 
 # scikit-learn warns when it sets a negative variance to zero. No case here should need that.
 warnings.simplefilter("error")
@@ -40,6 +41,8 @@ KERNELS = {
     "constant+linear+squared-exponential": {
         "constant": 2.5, "linear": 0.7, "squaredExponential": 1.8, "lengthScale": 0.9,
     },
+    "exponential": {"exponential": 1.8, "lengthScale": 0.9},
+    "constant+linear+exponential": {"constant": 2.5, "linear": 0.7, "exponential": 1.8, "lengthScale": 0.9},
 }
 NOISE_VARIANCES = {"small": 1e-4, "medium": 0.3, "large": 100.0}
 
@@ -71,6 +74,9 @@ def covariance(parameters):
     if "squaredExponential" in parameters:
         shape = RBF(parameters["lengthScale"], length_scale_bounds="fixed")
         terms.append(scale(parameters["squaredExponential"]) * shape)
+    if "exponential" in parameters:
+        shape = Matern(parameters["lengthScale"], length_scale_bounds="fixed", nu=0.5)
+        terms.append(scale(parameters["exponential"]) * shape)
     return sum(terms[1:], terms[0])
 
 

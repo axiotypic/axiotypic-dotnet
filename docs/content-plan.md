@@ -227,8 +227,9 @@ The CommandLine design [reached the same decision](https://github.com/axiotypic/
 still use Spectre.Console. The `TableWriter` property shows how in the
 [CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables).
 
-The command runner reads counts on a separate thread and shows progress on standard error. It clears the display
-before a result or a diagnostic. A separate terminal check for progress keeps the formatting of ordinary errors.
+[Progress](../commandline/src/Axiotypic.CommandLine/README.md#show-progress) belongs to the command runner. It reads
+counts on a separate thread, writes to standard error and clears the display before a result or a diagnostic. Its
+terminal check is separate so that ordinary error messages keep their formatting.
 
 The runner also supports a [confirmation question](../commandline/src/Axiotypic.CommandLine/README.md#ask-before-an-action)
 on standard error. Each tool chooses whether a script must give explicit consent.

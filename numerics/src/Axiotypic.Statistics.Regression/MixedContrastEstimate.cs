@@ -10,6 +10,10 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Population contrasts, their joint covariance and one small-sample test per row.</summary>
+/// <remarks>
+/// Use the indexer to test each row separately. For a single test of all the rows together, form a
+/// hypothesis with the desired targets and call <see cref="MixedModelFit.WaldTest"/>.
+/// </remarks>
 public sealed class MixedContrastEstimate
 {
     private readonly double[] _values;
@@ -32,7 +36,7 @@ public sealed class MixedContrastEstimate
         }
     }
 
-    /// <summary>Gets the labeled linear combinations in schema order.</summary>
+    /// <summary>Gets the labeled combinations in row order, with weights in population schema order.</summary>
     public Contrast Contrast { get; }
     /// <summary>Gets the population estimates on the linear predictor scale.</summary>
     public ReadOnlySpan<double> Values => _values;

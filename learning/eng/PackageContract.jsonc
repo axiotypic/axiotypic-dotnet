@@ -2,11 +2,12 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.25.0",
 
-  // Only the core MachineLearning library and its two published extensions belong in this graph.
+  // Only the core MachineLearning library and its three published extensions belong in this graph.
   "releaseOrder": [
     "Axiotypic.MachineLearning",
     "Axiotypic.MachineLearning.Explainability",
-    "Axiotypic.MachineLearning.GaussianProcesses"
+    "Axiotypic.MachineLearning.GaussianProcesses",
+    "Axiotypic.MachineLearning.Modeling"
   ],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
@@ -32,6 +33,14 @@
       "Axiotypic.Statistics.GaussianProcesses",
       "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
+    ],
+    "Axiotypic.MachineLearning.Modeling": [
+      "Axiotypic.MachineLearning",
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "Meziantou.Framework.Unicode",
+      "System.Numerics.Tensors"
     ]
   },
 
@@ -41,11 +50,22 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.GaussianProcesses"]
+    "numerics": [
+      "Axiotypic.Numerics",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression"
+    ]
   },
+
+  // The exchange file of the FramePredictors consumers. README.md says how it was written and when to add another.
+  "fixtures": "test/Fixtures",
 
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
   // shows that a C# program needs no FSharp.Core, and that MachineLearning does not bring in the Gaussian process packages.
+  // The FramePredictors consumers show that Modeling brings in neither the import and CSV adapters nor Bayesian or Plot.
   "commonGraph": [
     "Axiotypic.MachineLearning",
     "Axiotypic.Statistics",
@@ -62,6 +82,19 @@
     "Pipelines.FSharp.Tests": ["FSharp.Core"],
     "Explainability.Tests": ["Axiotypic.MachineLearning.Explainability"],
     "Explainability.FSharp.Tests": ["Axiotypic.MachineLearning.Explainability", "FSharp.Core"],
+    "FramePredictors.Tests": [
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression"
+    ],
+    "FramePredictors.FSharp.Tests": [
+      "Axiotypic.MachineLearning.Explainability",
+      "Axiotypic.MachineLearning.Modeling",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "FSharp.Core"
+    ],
     "GaussianProcesses.Tests": ["Axiotypic.MachineLearning.GaussianProcesses", "Axiotypic.Statistics.GaussianProcesses"],
     "GaussianProcesses.FSharp.Tests": [
       "Axiotypic.MachineLearning.GaussianProcesses",
@@ -76,6 +109,8 @@
     "Pipelines.FSharp.Tests",
     "Explainability.Tests",
     "Explainability.FSharp.Tests",
+    "FramePredictors.Tests",
+    "FramePredictors.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests"
   ],
@@ -85,6 +120,8 @@
     "Pipelines.FSharp.Tests",
     "Explainability.Tests",
     "Explainability.FSharp.Tests",
+    "FramePredictors.Tests",
+    "FramePredictors.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests"
   ],

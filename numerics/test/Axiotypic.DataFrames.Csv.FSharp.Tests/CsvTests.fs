@@ -18,6 +18,39 @@ open Xunit
 
 let private text (csv: string) = new MemoryStream(Encoding.UTF8.GetBytes(csv))
 
+[<Theory>]
+[<InlineData(false)>]
+[<InlineData(true)>]
+let ``the same visit dates survive CSV and both JSON readers in F# and C#`` generated =
+    let visit = Col.Named<DateOnly>("visit")
+    let followUp = Col.Named<NaValue<DateOnly>>("follow_up")
+    let schema = FrameSchema.Create(visit, followUp)
+    let options = CsvOptions.Invariant.WithMissingTokens(followUp, "NA")
+    let settings =
+        if generated then DataFrameJsonSharedOptions.SourceGenerated else DataFrameJsonSharedOptions.Reflected
+    let path name = Path.Combine(AppContext.BaseDirectory, "Fixtures", name)
+    let json = File.ReadAllText(path "dates.json").TrimEnd()
+    let csv = File.ReadAllText(path "dates.csv").ReplaceLineEndings("\r\n")
+    use input = text csv
+    let fromCsv = CsvFrames.ReadFrame(input, schema, options)
+    let fromJson = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, settings) |> nonNull
+    let leapDay = DateOnly(2024, 2, 29)
+    let present (day: DateOnly) = NaValue<DateOnly>.op_Implicit(day)
+    let visits = [| DateOnly.MinValue; leapDay; leapDay; DateOnly.MaxValue |]
+    let followUps = [| present DateOnly.MinValue; present leapDay; NaValue<DateOnly>.Na; present DateOnly.MaxValue |]
+    for frame in [ fromCsv; fromJson ] do
+        Assert.Equal<DateOnly>(visits, frame.Column(visit))
+        Assert.Equal<NaValue<DateOnly>>(followUps, frame.Column(followUp))
+        Assert.Equal(SeriesValue.FromDateOnly(leapDay), frame.Rows[1][0])
+        Assert.Equal(SeriesValue.FromNaDateOnly(NaValue<DateOnly>.Na), frame.Rows[2][1])
+        Assert.Equal(DateOnly.MinValue, (frame.Rows[0][0]).ToDateOnly())
+        Assert.True((frame.Rows[2][1]).ToNaDateOnly().IsNa)
+
+    Assert.Equal(json, JsonSerializer.Serialize(fromCsv, settings))
+    use output = new MemoryStream()
+    CsvFrames.Write(output, fromJson, schema, options)
+    Assert.Equal(csv, Encoding.UTF8.GetString(output.ToArray()))
+
 [<Fact>]
 let ``two bad fields reject one observation without shifting later rows`` () =
     task {

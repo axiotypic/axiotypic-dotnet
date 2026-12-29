@@ -21,6 +21,10 @@ module Step =
 
     let toFunc (step: Step<'T>) = Func<ModelScope, 'T>(step.Run)
 
+    let traverse (declare: 'T -> Step<'U>) (items: 'T seq) =
+        let data = Arguments.required "items" items |> Seq.toArray
+        Step(fun context -> data |> Array.map (fun item -> (declare item).Run(context)))
+
 [<Sealed>]
 type BayesBuilder internal () =
     member _.Bind(first: Step<'T>, next: 'T -> Step<'U>) =
@@ -37,6 +41,22 @@ type BayesBuilder internal () =
         Step(fun context ->
             first.Run(context)
             second.Run(context))
+
+    member _.For(items: 'T seq, body: 'T -> Step<unit>) =
+        let data = Arguments.required "items" items
+        Step(fun context ->
+            for item in data do
+                (body item).Run(context))
+
+[<NoEquality; NoComparison>]
+type ObservationOptions =
+    {
+        StandardDeviation: Expr option
+        AdditionalPredictor: Expr option
+        Varying: GroupEffect array
+    }
+
+    static member Default = { StandardDeviation = None; AdditionalPredictor = None; Varying = [||] }
 
 [<NoEquality; NoComparison>]
 type OutcomeOptions =
@@ -55,9 +75,13 @@ type OutcomeOptions =
 module ModelProgram =
     let bayes = BayesBuilder()
 
-    let build (program: Step<unit>) =
+    let buildWith (program: Step<'T>) =
         let model = Model()
-        program.Run(model.Root)
+        let result = program.Run(model.Root)
+        struct (model, result)
+
+    let build (program: Step<unit>) =
+        let struct (model, ()) = buildWith program
         model
 
     let scope name (program: Step<'T>) = Step(fun context -> program.Run(context.Scope(name)))
@@ -139,6 +163,18 @@ module ModelProgram =
     let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
         let effects = Arguments.copy "varying" varying
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
+
+    let observeWith name spec beta (options: ObservationOptions) =
+        let effects = Arguments.copy "options.Varying" options.Varying
+        Step(fun context ->
+            context.Observe(
+                name,
+                spec,
+                beta,
+                ?standardDeviation = options.StandardDeviation,
+                ?additionalPredictor = options.AdditionalPredictor,
+                varying = effects
+            ))
 
     let outcomeValues name (distribution: RealDistribution) count =
         Step(fun context -> context.Outcome(name, distribution, count))

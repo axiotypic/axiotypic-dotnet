@@ -2,6 +2,12 @@
 
 ## Next release
 
+### Progress on standard error
+
+Use [`ProgressDisplay`](src/Axiotypic.CommandLine/README.md#show-progress) to show counts and elapsed time while
+a command runs. The display reads counts on a separate thread. Redirected standard error gets occasional plain
+lines unless you turn them off. The command's result still goes to standard output.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.

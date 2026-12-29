@@ -6,27 +6,27 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Applies the same query measurements to fitted and posterior formula comparisons.</summary>
-internal sealed class PredictionScale
+internal sealed class QueryScale
 {
     private readonly double[]? _offsets;
     private readonly double[]? _exposure;
     private readonly int[]? _trials;
 
-    internal PredictionScale(Family family, FormulaShapOutput output, int count,
+    internal QueryScale(Family family, PredictionScale scale, int count,
         double[]? offsets, double[]? exposure, int[]? trials)
     {
-        var valid = output switch
+        var valid = scale switch
         {
-            FormulaShapOutput.Mean => family == Family.Gaussian,
-            FormulaShapOutput.Probability or FormulaShapOutput.ExpectedSuccesses => family == Family.Binomial,
-            FormulaShapOutput.ExpectedCount => family == Family.Poisson,
-            FormulaShapOutput.Rate => family == Family.Poisson && exposure is not null,
-            FormulaShapOutput.LinearPredictor => true,
+            PredictionScale.Mean => family == Family.Gaussian,
+            PredictionScale.Probability or PredictionScale.ExpectedSuccesses => family == Family.Binomial,
+            PredictionScale.ExpectedCount => family == Family.Poisson,
+            PredictionScale.Rate => family == Family.Poisson && exposure is not null,
+            PredictionScale.LinearPredictor => true,
             _ => false,
         };
         if (!valid)
         {
-            throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(output));
+            throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(scale));
         }
 
         if (offsets is not null && (offsets.Length != count || exposure is not null || offsets.Any(x => !double.IsFinite(x))))
@@ -39,7 +39,7 @@ internal sealed class PredictionScale
             throw new ArgumentException("Supply one positive finite exposure per query.", nameof(exposure));
         }
 
-        if ((output == FormulaShapOutput.ExpectedSuccesses) != (trials is not null) ||
+        if ((scale == PredictionScale.ExpectedSuccesses) != (trials is not null) ||
             (trials is not null && (trials.Length != count || trials.Any(x => x < 0))))
         {
             throw new ArgumentException("Supply one nonnegative trial count per query for expected successes only.", nameof(trials));
@@ -48,20 +48,20 @@ internal sealed class PredictionScale
         _offsets = offsets;
         _exposure = exposure;
         _trials = trials;
-        Output = output;
+        Name = scale;
     }
 
-    internal FormulaShapOutput Output { get; }
+    internal PredictionScale Name { get; }
 
     // A rate always compares at unit exposure, even when the query exposures differ.
-    internal bool SharedBase => Output == FormulaShapOutput.Rate || (_offsets is null && _exposure is null && _trials is null);
+    internal bool SharedBase => Name == PredictionScale.Rate || (_offsets is null && _exposure is null && _trials is null);
 
     internal Offset? BatchOffset(int query, int length)
     {
         if (_exposure is not null)
         {
             var values = new double[length];
-            Array.Fill(values, Output == FormulaShapOutput.Rate ? 1 : _exposure[query]);
+            Array.Fill(values, Name == PredictionScale.Rate ? 1 : _exposure[query]);
             return Offset.LogExposure(values);
         }
 
