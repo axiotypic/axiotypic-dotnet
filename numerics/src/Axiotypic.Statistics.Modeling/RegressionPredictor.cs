@@ -106,6 +106,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="data">The frame.</param>
     /// <exception cref="ArgumentException">A column is missing, appears twice or has the wrong type. Or a value is not finite, or is
     /// an unknown category, a missing or unknown group, or an exposure that is not positive.</exception>
+    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
+    /// groups, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data) => Predict(data, DefaultScale);
 
@@ -119,6 +121,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The model does not have the scale, or <see cref="Predict(IReadOnlyDataFrame)"/> would
     /// refuse the frame. For expected successes, a number of trials can also be negative or have a fraction.</exception>
+    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
+    /// groups, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data, PredictionScale scale)
     {
@@ -132,6 +136,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="destination">One element for each row.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or <see cref="Predict(IReadOnlyDataFrame)"/>
     /// would refuse the frame.</exception>
+    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
+    /// groups, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination) => PredictInto(data, destination, DefaultScale);
 
@@ -141,6 +147,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or
     /// <see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame or the scale.</exception>
+    /// <exception cref="InvalidOperationException">The offset of a row cancels almost all of the other terms of a Gaussian model with
+    /// groups, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination, PredictionScale scale)
     {
@@ -205,13 +213,14 @@ public sealed class RegressionPredictor : IFramePredictor
         var results = new double[frame.RowCount];
         var row = new double[_population.ColumnCount];
         var sharedColumns = FindSharedColumns(groups, [(_population, row), .. blocks.Select(block => (block.Design, block.Row))]);
+        var residualScale = _state is { Effects.Count: > 0, ResidualScale: { } deviation } ? deviation : double.PositiveInfinity;
         for (var i = 0; i < results.Length; i++)
         {
             _population.WriteRow(i, inputs, row, null);
             var predictor = Evaluate(row);
             if (offsets is not null)
             {
-                predictor += offsets[i];
+                predictor = RegressionSpec.AddOffset(predictor, offsets[i], residualScale, i);
             }
 
             foreach (var block in blocks)

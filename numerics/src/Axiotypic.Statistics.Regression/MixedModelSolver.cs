@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Statistics.Modeling;
 
@@ -35,6 +36,8 @@ internal sealed partial class MixedModelSolver
     private readonly int _d;
     private readonly double[] _u;
     private readonly double[] _origin;
+    private readonly CoefficientVector? _start;
+    private readonly double _length;
     private readonly double[] _response;
     private readonly double[] _weights;
     private readonly double[] _eta;
@@ -44,10 +47,13 @@ internal sealed partial class MixedModelSolver
     private double[] _rotated;
     private double _dispersion = 1;
 
+    // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
+    // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order,
-        MixedModelFactorization factorization, FitCancellation cancellation = default)
+        MixedModelFactorization factorization, FitCancellation cancellation = default, CoefficientVector? start = null)
     {
         _cancellation = cancellation;
+        _start = start;
         _spec = spec;
         _method = method;
         _counts = method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature;
@@ -79,9 +85,11 @@ internal sealed partial class MixedModelSolver
             _response = new double[_n];
             for (var i = 0; i < _n; i++)
             {
-                _response[i] = response.Values[i] - _spec.OffsetAt(i);
+                _response[i] = start is null ? response.Values[i] - _spec.OffsetAt(i)
+                    : LeastSquares.Difference(response.Values[i], spec.Design.RowSpan(i), start.AsReadOnlySpan(), -_spec.OffsetAt(i));
             }
 
+            _length = PinnedPrimitives.Norm<double>(_response);
             for (var j = 0; j < _p; j++)
             {
                 _origin[j] = PinnedPrimitives.Dot(_population[j], _response);
@@ -205,14 +213,22 @@ internal sealed partial class MixedModelSolver
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
-                if (!ResolvesCoefficients(covariance, gradient))
+                if (!ResolvesResponse() || !ResolvesCoefficients(covariance, gradient))
                 {
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var factors = _design.RestoreFactors(parameters);
-                var coefficients = _spec.Design.Schema.BindCoefficients(Coefficients());
+                var beta = Coefficients();
+                PopulationMeans? means = null;
+                if (_start is not null)
+                {
+                    means = SplitMeans(_start.AsReadOnlySpan(), beta.ToArray());
+                    PinnedPrimitives.Add<double>(beta, _start.AsReadOnlySpan(), beta);
+                }
+
+                var coefficients = _spec.Design.Schema.BindCoefficients(beta);
                 var formula = MixedCovarianceMethod.KnownVariances;
                 if (curvature && CurvatureRoot(parameters, root) is { } curved)
                 {
@@ -221,7 +237,7 @@ internal sealed partial class MixedModelSolver
 
                 var estimates = new MixedEstimates(coefficients, covariance, root, _dispersion, -value, effects,
                     _design.Factorization, formula);
-                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, factors);
+                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, factors, means);
             }
             catch (NumericsArgumentException)
             {
@@ -720,6 +736,18 @@ internal sealed partial class MixedModelSolver
         return sum.GetSum();
     }
 
+    // The offsets and the means that the solver subtracted cancel, so round only their sum.
+    private PopulationMeans SplitMeans(ReadOnlySpan<double> start, double[] rest)
+    {
+        var known = new double[_n];
+        for (var i = 0; i < _n; i++)
+        {
+            known[i] = -LeastSquares.Difference(-_spec.OffsetAt(i), _spec.Design.RowSpan(i), start);
+        }
+
+        return new(known, rest);
+    }
+
     private double[] Coefficients()
     {
         if (_counts)
@@ -753,6 +781,11 @@ internal sealed partial class MixedModelSolver
         var covariance = CoefficientFactor.GetCovariance(root, _p);
         return VectorKernels.AllFinite(covariance) ? covariance : throw new OverflowException();
     }
+
+    // The coefficients that the solver subtracts are rounded too. Without an intercept, the offsets can be so large that this
+    // leaves far more than the residuals. The projections then round in proportion to the length of what is left.
+    private bool ResolvesResponse() => _start is null ||
+        _length * RegressionFit.UnitRoundoff <= RegressionFit.LargestMovement * Math.Sqrt(_dispersion);
 
     // Rounding changes the standard error of a coefficient in proportion to the root of its variance
     // inflation. The rank check bounds that for the design, but not for the final weights. Large group effects

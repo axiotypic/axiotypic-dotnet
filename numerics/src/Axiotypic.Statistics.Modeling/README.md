@@ -403,6 +403,7 @@ must match exactly. Extra columns are ignored. To report every problem with the 
 | A group is unknown or missing | The same |
 | An exposure is not positive, or a number is infinite | The same |
 | A column is missing, appears twice or has another type | `ArgumentException` that names the column |
+| The fit has groups and a [very large offset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
 
 **Expected successes.** A binomial model gives the probability of one success. To multiply it by the trials of each row,
 use `PredictionScale.ExpectedSuccesses`. The predictor must know the column with the number of trials. It takes the name

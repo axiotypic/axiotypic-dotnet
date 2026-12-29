@@ -97,6 +97,13 @@ public sealed class FitRecord
     /// <summary>Gets the number of restarts from a singular or nearly singular group covariance that was not at a maximum.</summary>
     [JsonInclude, JsonRequired]
     public int InteriorRestarts { get; internal set; }
+    // A mixed fit can run its solver twice, and the record is only of the run that it returns.
+    internal (int Integrated, int Rescaled, int Interior) SearchCounts
+    {
+        get => (IntegratedSearches, Rescalings, InteriorRestarts);
+        set => (IntegratedSearches, Rescalings, InteriorRestarts) = value;
+    }
+
     /// <summary>Gets the outcome, including a failure propagated from the preliminary fit.</summary>
     [JsonInclude, JsonRequired]
     public FitStatus Status { get; internal set; }

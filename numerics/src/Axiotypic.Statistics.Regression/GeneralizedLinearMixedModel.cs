@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
@@ -16,6 +18,10 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public static class GeneralizedLinearMixedModel
 {
+    // The largest offset, in residual standard deviations, that the solver subtracts from the response on its own. Up to this
+    // limit, rounding moves the means by about 1e-10 of a standard deviation.
+    private const double LargestOffset = 1 << 20;
+
     /// <summary>Estimates population coefficients, group covariance matrices and conditional group modes.</summary>
     /// <remarks>
     /// <para>
@@ -42,6 +48,11 @@ public static class GeneralizedLinearMixedModel
     /// <see href="https://doi.org/10.18637/jss.v070.i05">Kristensen, Nielsen, Berg, Skaug and Bell (2016)</see> for the Laplace
     /// approximation and its gradient, and <see href="https://doi.org/10.48550/arXiv.2310.01589">Stringer (2024)</see> for
     /// adaptive quadrature.</para>
+    /// <para>
+    /// If an offset of a Gaussian model is more than about a million times the residual standard deviation, the solver subtracts
+    /// the offsets together with the means of the same model without groups. <see cref="MixedModelFit.FittedValues"/> and
+    /// <see cref="MixedModelFit.Residuals"/> then keep the digits that a difference from the offset alone would lose.
+    /// </para>
     /// <para>The covariance of the coefficients of counts comes from the second derivatives of the log likelihood. Pass a
     /// <see cref="MixedFitOptions"/> to choose <see cref="MixedCovarianceMethod.KnownVariances"/> instead.</para>
     /// </remarks>
@@ -264,9 +275,48 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        cancellation.Check();
-        var solver = new MixedModelSolver(spec, method, order, factorization, cancellation);
-        return solver.Fit(population.Coefficients, maxIterations, tolerance, record,
-            curvature: covarianceMethod == MixedCovarianceMethod.Curvature);
+        if (population is not GaussianFit gaussian || spec.Offset is not { } offset)
+        {
+            return Solve(null);
+        }
+
+        var (response, shift) = (GetLargest(((GaussianResponse)spec.Response).Values), GetLargest(offset.Values));
+        if (IsLarge(gaussian.ResidualStandardDeviation))
+        {
+            return Solve(population.Coefficients);
+        }
+
+        // The groups can explain most of the variation that a model without them leaves, so check again with what is left.
+        var usual = Solve(null);
+        if (usual.Value is not MixedModelFit fit || !IsLarge(Math.Sqrt(fit.Dispersion)))
+        {
+            return usual;
+        }
+
+        // What is left can also be the rounding of the offset itself. The other fit does not have that.
+        var counts = record?.SearchCounts ?? default;
+        record?.SearchCounts = default;
+        var precise = Solve(population.Coefficients);
+        if (IsLarge(precise.Value is MixedModelFit other ? Math.Sqrt(other.Dispersion) : 0))
+        {
+            return precise;
+        }
+
+        record?.SearchCounts = counts;
+        return usual;
+
+        static double GetLargest(ReadOnlySpan<double> values) => Math.Abs(TensorPrimitives.MaxMagnitude(values));
+
+        // If the noise is within eight rounding steps of the response, the model fits exactly. Compare with the response then.
+        bool IsLarge(double noise) =>
+            shift > LargestOffset * (noise > 8 * DoubleConstants.MachineEpsilon * response ? noise : response);
+
+        FitResult<MixedModelFit> Solve(CoefficientVector? start)
+        {
+            cancellation.Check();
+            var solver = new MixedModelSolver(spec, method, order, factorization, cancellation, start);
+            return solver.Fit(population.Coefficients, maxIterations, tolerance, record,
+                curvature: covarianceMethod == MixedCovarianceMethod.Curvature);
+        }
     }
 }

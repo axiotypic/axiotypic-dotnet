@@ -313,6 +313,31 @@ public sealed class RegressionSpec
         return (predictor < 0 ? tail : 1) / (1 + tail);
     }
 
+    /// <summary>Adds the offset of a row to its population terms, x'b, for a mixed model.</summary>
+    /// <remarks>
+    /// A mixed fit has one rounded number for each coefficient, and so do its files. If the offset cancels almost all of the terms,
+    /// their rounding stays in what is left. A row is refused if that could be more than 0.01 residual standard deviations and also
+    /// leaves fewer than about ten digits. A fit and a saved predictor both use this step, so they give the same bits and refuse
+    /// the same rows.
+    /// </remarks>
+    /// <param name="terms">The population terms.</param>
+    /// <param name="offset">The offset.</param>
+    /// <param name="residualScale">The residual standard deviation, or infinity to accept every row.</param>
+    /// <param name="row">The row, for the message.</param>
+    /// <exception cref="InvalidOperationException">Rounding of the terms could change the sum too much.</exception>
+    internal static double AddOffset(double terms, double offset, double residualScale, int row)
+    {
+        // The second test keeps a model that fits its response exactly. Its residuals are only rounding, so the first is too strict.
+        const double Canceled = 1 << 20;
+        var sum = terms + offset;
+        return Math.Abs(terms) * RegressionRounding.UnitRoundoff > RegressionRounding.Largest * residualScale &&
+            Math.Abs(terms) > Canceled * Math.Abs(sum)
+            ? throw new InvalidOperationException($"The offset of row {row} cancels almost all of the other terms, and a coefficient " +
+                "does not have enough digits for what is left. If the model has an intercept, subtract a common number from " +
+                "every offset and fit the model again.")
+            : sum;
+    }
+
     /// <summary>Multiplies a probability by the number of trials.</summary>
     internal static double ExpectedSuccesses(double probability, double logOdds, int trials)
     {
