@@ -59,9 +59,10 @@ internal static partial class PosteriorFormat
 
         public ParameterDraws Read()
         {
-            _content.CheckObject("format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
+            string[] added = version >= 3 ? ["responses"] : [];
+            _content.CheckObject(["format", "version", "kind", "chains", "draws", "seed", "randomStreams", "moveCount",
                 "schemas", "dimensions", "parameters", "variables", "sampler", "update", "weightCheck", "weights",
-                "resampling", "moves", "sources", "separateChains", "rowIds", "logLikelihoods", "import");
+                "resampling", "moves", "sources", "separateChains", "rowIds", "logLikelihoods", "import", .. added]);
             var kindField = _content.Required("kind");
             var kind = kindField.Text();
             if (kind is not (PriorKind or PosteriorKind or UpdatedKind or ResampledKind or ImportedKind))
@@ -85,6 +86,8 @@ internal static partial class PosteriorFormat
             var seed = _content.Required("seed").Integer<ulong>();
             var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
 
+            var responses = ReadResponses(sampled: sampler is not null);
+
             // Read the weights first, because they say which draws can hold a value that is not finite.
             var importance = _content.Optional("weights") is { } weights
                 ? ReadWeights(weights, update?.WeightCheck ?? ReadImportCheck(_chains * original), original,
@@ -99,7 +102,7 @@ internal static partial class PosteriorFormat
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import));
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import), responses);
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -705,6 +708,50 @@ internal static partial class PosteriorFormat
             CheckNames(field, names, parameters.Length + others);
             return variables.Length != 0 ? variables : throw field.Invalid("at least one variable");
         }
+
+        // Only a fit has a likelihood of its own. Draws from the prior do not depend on one.
+        private ResponseRecord[] ReadResponses(bool sampled)
+        {
+            if (_content.Optional("responses") is not { } field)
+            {
+                return [];
+            }
+
+            if (!sampled)
+            {
+                throw field.Invalid("no such part without the sampler");
+            }
+
+            var items = ReadItems(field, item =>
+            {
+                item.CheckObject("name", "distribution", "link", "offset");
+                var name = item.Required("name").NonblankText();
+                var linkField = item.Optional("link");
+                var offsetField = item.Optional("offset");
+
+                // An offset needs a link, and a link needs a distribution. A regression without an offset has only the other two.
+                Link? link = linkField is null && offsetField is null ? null : ReadLink(item.Required("link"));
+                var distribution = link is null ? item.Optional("distribution") : item.Required("distribution");
+                return new ResponseRecord(name, distribution?.NonblankText(), link, offsetField?.Text() switch
+                {
+                    null => OffsetKind.None,
+                    FixedOffset => OffsetKind.Fixed,
+                    LogExposure => OffsetKind.LogExposure,
+                    _ => throw Unknown(offsetField.Value, "kind of offset"),
+                });
+            });
+            return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
+                ? items
+                : throw field.Invalid("a different name for each response");
+        }
+
+        private static Link ReadLink(SavedField field) => field.Text() switch
+        {
+            Identity => Link.Identity,
+            Logit => Link.Logit,
+            Log => Link.Log,
+            _ => throw Unknown(field, "link"),
+        };
 
         private Posterior ReadLogLikelihoods(Posterior source)
         {

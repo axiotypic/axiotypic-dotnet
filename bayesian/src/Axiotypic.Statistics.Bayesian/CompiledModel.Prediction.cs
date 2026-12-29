@@ -388,6 +388,7 @@ public sealed partial class CompiledModel
                 throw Mismatch($"The file has the parameter '{extra}', and the model does not.");
             }
 
+            CheckSavedResponses(source);
             CheckSavedOutputs(source, inputs, token);
         }
 

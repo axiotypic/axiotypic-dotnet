@@ -10,7 +10,7 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// Reads and writes a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> as a JSON object.
 /// </summary>
-public sealed class JsonReadOnlyValueDictionaryConverter<TKey, TValue> : JsonConverter<ReadOnlyValueDictionary<TKey, TValue>>
+public sealed class JsonReadOnlyValueDictionaryConverter<TKey, TValue> : JsonConverter<ReadOnlyValueDictionary<TKey, TValue>>, ICollectionJsonConverter
     where TKey : notnull
 {
     private static readonly CollectionJsonInfo<ReadOnlyValueDictionary<TKey, TValue>> s_info = new(static options =>
@@ -28,5 +28,10 @@ public sealed class JsonReadOnlyValueDictionaryConverter<TKey, TValue> : JsonCon
     public override void Write(Utf8JsonWriter writer, ReadOnlyValueDictionary<TKey, TValue> value, JsonSerializerOptions options)
     {
         JsonSerializer.Serialize(writer, value, s_info.Get(options));
+    }
+
+    JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
+    {
+        return s_info.Create(options);
     }
 }

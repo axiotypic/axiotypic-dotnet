@@ -12,7 +12,7 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 // Draws from a file share no objects with a model that the caller declares again. These checks compare what the file
-// holds. It does not hold the priors, the formulas or the data.
+// holds. It names the distribution of each response, but does not hold the priors, the formulas or the data.
 public sealed partial class CompiledModel
 {
     // Another processor can round differently. Rounding adds to this if the covariance of a process is nearly singular.
@@ -70,6 +70,56 @@ public sealed partial class CompiledModel
         }
 
         CheckSavedDimension(block.Name, block.Dimension, saved.Dimension);
+    }
+
+    internal ResponseRecord[] RecordResponses() => Array.ConvertAll(_observations, ResponseRecord.From);
+
+    // Neither the parameters nor the draws show which likelihood they came from. The model can leave out a response, or
+    // write the likelihood of a regression by hand, so compare only what both have.
+    private void CheckSavedResponses(ParameterDraws source)
+    {
+        foreach (var saved in source.Responses)
+        {
+            var observed = Array.Find(_observations, item => item.Name == saved.Name);
+            if (observed is null)
+            {
+                continue;
+            }
+
+            var response = ResponseRecord.From(observed);
+            if (response.Distribution != saved.Distribution)
+            {
+                throw Differs(Distribution(response), Distribution(saved));
+            }
+
+            if (response.Link is not { } link || saved.Link is not { } other)
+            {
+                continue;
+            }
+
+            if (link != other)
+            {
+                throw Differs($"the link {link}", $"the link {other}");
+            }
+
+            if (response.Offset != saved.Offset)
+            {
+                throw Differs(Offset(response), Offset(saved));
+            }
+
+            ArgumentException Differs(string model, string file) =>
+                Mismatch($"The response '{saved.Name}' has {model} in the model and {file} in the file.");
+        }
+
+        static string Distribution(ResponseRecord response) =>
+            response.Distribution is { } name ? $"the distribution '{PlanText.Escape(name)}'" : "log likelihoods and no distribution";
+
+        static string Offset(ResponseRecord response) => response.Offset switch
+        {
+            OffsetKind.LogExposure => "a log exposure",
+            OffsetKind.Fixed => "a fixed offset",
+            _ => "no offset",
+        };
     }
 
     private static void CheckSavedDimension(string name, Dimension? dimension, Dimension? saved)
