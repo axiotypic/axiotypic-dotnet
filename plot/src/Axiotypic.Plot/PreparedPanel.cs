@@ -193,7 +193,7 @@ internal abstract record PreparedColumn(string Name)
 internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : PreparedColumn(Name)
     where T : notnull
 {
-    private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+    private static readonly NumberReader<T>? _reader = NumberReader.Find<T>();
 
     public override int Length => Values.Values.Length;
 
@@ -203,7 +203,12 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     public override object Display(int row)
     {
         var value = Values.Values[row];
-        return IsCategory ? Values.Label(value) : (object)value switch
+        return IsCategory ? Values.Label(value) : DisplayValue(value);
+    }
+
+    internal static object DisplayValue(T value)
+    {
+        return (object)value switch
         {
             // A writer does not know that these types are numbers.
             BFloat16 number => (float)number,

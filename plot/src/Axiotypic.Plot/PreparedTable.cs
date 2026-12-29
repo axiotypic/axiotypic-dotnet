@@ -43,6 +43,9 @@ public sealed class PreparedTable
     /// <summary>Gets the zero-based rows outside each box plot's whiskers, in source order.</summary>
     public ImmutableArray<ImmutableArray<int>> OutlierRows { get; internal init; } = [];
 
+    // A box and the index within its outliers give the original typed value for a content writer.
+    internal Func<int, int, object>? DisplayOutlier { get; init; }
+
     /// <summary>Gets indices of omitted observations or grid positions where the sampled function was nonfinite.</summary>
     public ImmutableArray<int> OmittedRows { get; internal init; } = [];
 
