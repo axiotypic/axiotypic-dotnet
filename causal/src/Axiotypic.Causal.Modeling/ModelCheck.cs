@@ -67,38 +67,16 @@ public sealed class ModelCheck : IContentSource
     public AdjustmentFormula? Formula { get; }
 
     /// <summary>Gives the verdict and every diagnostic, with a warning for each failure or unverified finding.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var verdict = Result switch
+        return ModelText.Describe(Result switch
         {
             ModelResult.Pass => "The model passed the check.",
             ModelResult.Fail => "The model failed the check.",
             _ => "The model could not be verified.",
-        };
-        return RichContent.Create([new ParagraphBlock(verdict), .. Diagnostics.Select(Describe)]);
-
-        CalloutBlock Describe(ModelDiagnostic finding)
-        {
-            var text = options.Text($"{finding.Severity} ({RichText.Code(finding.Code.ToString())}). {finding.Message}");
-            if (finding.Variables.Count > 0)
-            {
-                text += " Affected " + (finding.Variables.Count == 1 ? "variable " : "variables ")
-                    + string.Join(", ", finding.Variables.Select(variable => variable.Id)) + ".";
-            }
-
-            if (finding.SourceName is { } name && !finding.Variables.Any(variable => variable.Id == name))
-            {
-                text += $" Source '{name}'.";
-            }
-
-            if (finding.Row is int row)
-            {
-                text += options.Text($" Row {row} (zero-based).");
-            }
-
-            return new CalloutBlock(finding.Severity == ModelSeverity.Advisory ? CalloutKind.Note : CalloutKind.Warning, text);
-        }
+        }, Diagnostics, options);
     }
 
     /// <summary>Writes the verdict and diagnostics as plain text in the invariant culture.</summary>

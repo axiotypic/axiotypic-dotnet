@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
@@ -18,8 +19,18 @@ internal enum PermutationStep { Swapped, Evaluating }
 /// permutations to rows with the same label. The caller must justify exchangeability under the null.
 /// See <see href="https://doi.org/10.1016/j.neuroimage.2014.01.060">Winkler et al. (2014)</see>, who cover Gaussian responses.
 /// </remarks>
-public sealed class RegressionPermutationTest
+public sealed class RegressionPermutationTest : IContentSource
 {
+    /// <summary>Shows the test statistic, repeat counts and p-value or its bounds if any repeat failed.</summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ResamplingContent.Describe(this, options);
+    }
+
+    /// <summary>Writes the results in the invariant culture with the default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
     private RegressionPermutationTest(double observed, PermutationScheme scheme, ulong seed, bool exact, double[] statistics)
     {
         Statistic = observed;

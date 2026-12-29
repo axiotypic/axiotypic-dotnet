@@ -54,7 +54,6 @@ let outcomes = Response.Bernoulli(ReadOnlySpan<int>([| 0; 0; 0; 1; 1; 1 |]))
 let binary = RegressionSpec(assigned, outcomes, Link.Logit)
 let control = GeneralizedLinearModel.Fit(binary.Without(assigned.Schema.Term("treated"))).GetFitOrThrow()
 let permuted = RegressionPermutationTest.Compare(control, binary, permutations = 999, seed = 17UL)
-let kind = if permuted.IsExact then "exact" else "estimated"
 
 do
     use page = new ConsoleContentWriter(Console.Out)
@@ -65,12 +64,9 @@ do
         ContentColumn("Test", (fun (name, _) -> name)),
         ContentColumn("Statistic", (fun (_, value) -> value))
     )
-    page.WriteLineFormat
-        $"The residuals were shuffled in {residuals.Permutations} orders, and {residuals.Failed} of the refits failed."
+    page.Write residuals
     page.WriteHeading(1, "A new score at x = 2")
     page.WriteLineFormat
         $"The mean is {observation.Mean:F2}. The 50%% prediction interval is {observation.Lower:F2} to {observation.Upper:F2}."
     page.WriteHeading(1, "The randomized experiment")
-    page.WriteLineFormat
-        $"In {permuted.Extreme} of {permuted.Permutations} orders, the result is at least as extreme as the one observed."
-    page.WriteLineFormat $"The {kind} p-value is {permuted.PValue:F3}."
+    page.Write permuted

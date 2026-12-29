@@ -137,6 +137,10 @@ public sealed class RegressionPermutationTests
         Assert.Equal(0.5, test.LowerBound);
         Assert.Equal(1, test.UpperBound);
         Assert.True(double.IsNaN(test.PValue));
+        Assert.Contains("FreedmanLane. Tried every order.", test.ToString(), StringComparison.Ordinal);
+        Assert.Contains("generally approximate even when it tries every order", test.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Seed", test.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Failed repeats: 1. Possible p-values range from 0.5 to 1.", test.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,6 +210,10 @@ public sealed class RegressionPermutationTests
         var a = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 1, cancellationToken: token);
         var b = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 3, cancellationToken: token);
         Assert.False(a.IsExact);
+        Assert.Contains(FormattableString.Invariant($"{a.Scheme}. Drew orders at random. Seed: {a.Seed}."), a.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Estimated p-value: {a.PValue}."), a.ToString(), StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"Statistic: {a.Statistic}. At least as extreme: {a.Extreme} of {a.Permutations}."),
+            a.ToString(), StringComparison.Ordinal);
         Assert.Equal(199, a.Permutations);
         Assert.Equal(0, a.Failed);
         Assert.InRange(a.Extreme, 1, 198);

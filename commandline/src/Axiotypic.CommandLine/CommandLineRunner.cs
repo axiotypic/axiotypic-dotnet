@@ -248,24 +248,6 @@ public sealed class CommandLineRunner
         return output.ToString().TrimEnd('\r', '\n');
     }
 
-    private static string Suggestions(ParseResult result)
-    {
-        if (result.Action is not ParseErrorAction action)
-        {
-            return "";
-        }
-
-        // System.CommandLine sends suggestions to standard output and writes a blank line even without a match.
-        // Invoke just the error action so that no option or command runs. WriteErrorAsync escapes the names.
-        using var output = new StringWriter(CultureInfo.InvariantCulture);
-        result.InvocationConfiguration.Output = output;
-        result.InvocationConfiguration.Error = TextWriter.Null;
-        action.ShowHelp = false;
-        action.ShowTypoCorrections = true;
-        action.Invoke(result);
-        return output.ToString().TrimEnd('\r', '\n');
-    }
-
     internal static async Task WriteErrorAsync(TextWriter error, string message)
     {
         try
