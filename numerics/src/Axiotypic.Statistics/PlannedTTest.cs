@@ -53,8 +53,6 @@ public sealed class PlannedTTest
     // The largest noncentrality that the distribution accepts. Any test here finds so large an effect.
     private const double LargestNoncentrality = 1e15;
 
-    private const int DefaultLargestSize = 1_000_000;
-
     private readonly string _name;
     private readonly int _groups;
 
@@ -62,7 +60,7 @@ public sealed class PlannedTTest
     {
         ValidatePositive(standardDeviation, nameof(standardDeviation));
         StudentTInference.Validate(alternative);
-        ValidateTestLevel(level);
+        PlannedStudy.ValidateLevel(level);
         (_name, _groups) = (name, groups);
         (StandardDeviation, Alternative, Level) = (standardDeviation, alternative, level);
     }
@@ -175,7 +173,7 @@ public sealed class PlannedTTest
         }
 
         StudentTInference.Validate(alternative);
-        ValidateTestLevel(level);
+        PlannedStudy.ValidateLevel(level);
         var rule = new Rule(degreesOfFreedom, alternative, level);
         var test = Describe("Estimate with a known standard error", alternative, level);
         return rule.GetResult(test, null, effect, standardError, effect / standardError);
@@ -253,7 +251,7 @@ public sealed class PlannedTTest
     public double FindEffect(int size, double target)
     {
         ValidateSize(size, nameof(size));
-        ValidateTarget(target, Level);
+        PlannedStudy.ValidateTarget(target, Level);
 
         var rule = GetRule(size);
         var sign = Alternative == AlternativeHypothesis.Less ? -1.0 : 1.0;
@@ -282,9 +280,9 @@ public sealed class PlannedTTest
     /// one-sided test does not look for.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The target is not between the level and one, the effect is not finite,
     /// or the largest size is less than two.</exception>
-    public PlannedSize FindSize(double target, double effect, int largestSize = DefaultLargestSize)
+    public PlannedSize FindSize(double target, double effect, int largestSize = PlannedStudy.DefaultLargestSize)
     {
-        ValidateTarget(target, Level);
+        PlannedStudy.ValidateTarget(target, Level);
         ValidateEffect(effect);
         ValidateSize(largestSize, nameof(largestSize));
 
@@ -299,7 +297,7 @@ public sealed class PlannedTTest
             Test = ToString(),
             Target = target,
             Effect = effect,
-            Status = GetStatus(size, isReachable),
+            Status = PlannedStudy.GetStatus(size, isReachable),
             Size = size,
             Probability = probability,
             Ceiling = isReachable ? 1.0 : Level,
@@ -327,10 +325,10 @@ public sealed class PlannedTTest
     /// finite or has the wrong sign, or the largest size is less than two.</exception>
     /// <exception cref="InvalidOperationException">The test is two-sided.</exception>
     public PlannedSize FindSize(
-        double target, ContinuousDistribution effects, int largestSize = DefaultLargestSize, double relevant = 0.0)
+        double target, ContinuousDistribution effects, int largestSize = PlannedStudy.DefaultLargestSize, double relevant = 0.0)
     {
         var ceiling = GetCeiling(effects, relevant);
-        ValidateTarget(target, 0.0);
+        PlannedStudy.ValidateTarget(target, 0.0);
         ValidateSize(largestSize, nameof(largestSize));
         var isReachable = target < ceiling;
         var (size, probability) = Search(
@@ -342,7 +340,7 @@ public sealed class PlannedTTest
             Target = target,
             Effects = effects,
             Relevant = relevant,
-            Status = GetStatus(size, isReachable),
+            Status = PlannedStudy.GetStatus(size, isReachable),
             Size = size,
             Probability = probability,
             Ceiling = ceiling,
@@ -464,13 +462,6 @@ public sealed class PlannedTTest
         return (high, probability);
     }
 
-    private static PlannedSizeStatus GetStatus(int? size, bool isReachable)
-    {
-        return size is not null ? PlannedSizeStatus.Found
-            : isReachable ? PlannedSizeStatus.LargestSizeTooSmall
-            : PlannedSizeStatus.OutOfReach;
-    }
-
     private static void ValidateSize(int size, string name)
     {
         if (size < 2)
@@ -492,24 +483,6 @@ public sealed class PlannedTTest
         if (!(value > 0.0 && double.IsFinite(value)))
         {
             throw new ArgumentOutOfRangeException(name, value, "The value must be positive and finite.");
-        }
-    }
-
-    private static void ValidateTestLevel(double level)
-    {
-        // With one degree of freedom, a smaller level would need an effect beyond the range of the distribution.
-        if (level is not (>= 1e-12 and < 0.5))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be at least 1e-12 and below 0.5.");
-        }
-    }
-
-    private static void ValidateTarget(double target, double lowest)
-    {
-        if (!(target > lowest && target < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(target), target, $"The target must be above {lowest.ToString(CultureInfo.InvariantCulture)} and below one.");
         }
     }
 

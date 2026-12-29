@@ -1512,8 +1512,10 @@ column totals. Other types may need extra storage proportional to the number of 
 
 ## Power and sample size
 
-`PlannedTTest` helps you to choose the size of a study before you collect data. **Power** is the chance that the test is
-significant if the true effect is the one that you assume. A study with 80% power misses that effect one time in five.
+`PlannedTTest` and `PlannedProportionTest` help you to choose the size of a study before you collect data. **Power** is
+the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
+that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
+proportions](#two-proportions) too.
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
 
@@ -1655,6 +1657,41 @@ let publishedWrongSign = published.WrongSignRate // 0.240
 The results hold the test, its level and the other inputs. Report them with the size, so that others can repeat the
 calculation. The text of a result prints them too, except that it names only the kind of an effect's distribution. Add its
 mean and standard deviation, or its other parameters.
+
+### Two proportions
+
+`PlannedProportionTest` plans `TwoWayTable.CompareProportions`, which compares the proportions of two independent groups.
+Suppose that 41% of patients recover at present, and that a treatment that raises this to 62% would matter.
+
+```csharp
+var trial = PlannedProportionTest.TwoSample(pooled: true);
+double chance = trial.GetPower(size: 80, first: 0.41, second: 0.62);          // 0.758 with 80 people in each group.
+int? patients = trial.FindSize(target: 0.8, first: 0.41, second: 0.62).Size;  // 91 in each group.
+double falsePositives = trial.GetPower(size: 13, first: 0.5, second: 0.5);    // 0.076, although the level is 0.05.
+```
+
+```fsharp
+let trial = PlannedProportionTest.TwoSample(pooled = true)
+let chance = trial.GetPower(80, 0.41, 0.62)          // 0.758 with 80 people in each group.
+let patients = trial.FindSize(0.8, 0.41, 0.62).Size  // 91 in each group.
+let falsePositives = trial.GetPower(13, 0.5, 0.5)    // 0.076, although the level is 0.05.
+```
+
+- **Give both proportions.** The difference alone is not enough. With 91 people in each group, the power for a gain of
+  20 points is 93.5% from 10% to 30%, and 76.3% from 40% to 60%.
+- **Name the test that you will run.** Use the same value of `pooled` in the plan and in `CompareProportions`. The
+  pooled test gives the same p-value as `ChiSquaredTest.Independence` without a continuity correction.
+- **Check the false positives of a small study.** The test uses a normal distribution for counts, so its real rate of
+  false positives differs from the level. Two equal proportions give `GetPower` that rate. With proportions of a half
+  and a level of 5%, the pooled test has 12.5% with 2 people in each group, 7.6% with 13, 4.3% with 20 and 5.6% with
+  100.
+- **The size holds for every larger study.** Counts are whole numbers, so the power can fall a little as a study grows.
+  Here groups of 86, 87 and 88 also reach 80%, but groups of 89 and 90 do not. If the search cannot show within its
+  limit of work that a size holds, `Status` is `Undecided`. That needs a target close to the level or groups of many
+  millions.
+
+`GetResult` gives the chance of a wrong sign and the exaggeration, as it does for a t-test. There is no probability of
+success for an uncertain effect yet, because that needs a one-sided test.
 
 ## Simple linear regression
 

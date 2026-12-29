@@ -26,6 +26,31 @@ Axiotypic.Statistics.FisherExact
 Axiotypic.Statistics.GroupStatistics
 Axiotypic.Statistics.McNemar
 Axiotypic.Statistics.PairedTable
+Axiotypic.Statistics.PlannedProportionTest
+Axiotypic.Statistics.PlannedProportionTest.FindSize(double target, double first, double second, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.PlannedProportionTest.GetPower(int size, double first, double second) -> double
+Axiotypic.Statistics.PlannedProportionTest.GetResult(int size, double first, double second) -> Axiotypic.Statistics.PlannedProportionTestResult
+Axiotypic.Statistics.PlannedProportionTest.IsPooled.get -> bool
+Axiotypic.Statistics.PlannedProportionTest.Level.get -> double
+Axiotypic.Statistics.PlannedProportionTestResult
+Axiotypic.Statistics.PlannedProportionTestResult.Equals(Axiotypic.Statistics.PlannedProportionTestResult other) -> bool
+Axiotypic.Statistics.PlannedProportionTestResult.Exaggeration.get -> double
+Axiotypic.Statistics.PlannedProportionTestResult.Exaggeration.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.IsPooled.get -> bool
+Axiotypic.Statistics.PlannedProportionTestResult.IsPooled.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.Level.get -> double
+Axiotypic.Statistics.PlannedProportionTestResult.Level.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.PlannedProportionTestResult() -> void
+Axiotypic.Statistics.PlannedProportionTestResult.Power.get -> double
+Axiotypic.Statistics.PlannedProportionTestResult.Power.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.Proportions.get -> (double First, double Second)
+Axiotypic.Statistics.PlannedProportionTestResult.Proportions.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.Size.get -> int
+Axiotypic.Statistics.PlannedProportionTestResult.Size.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.Test.get -> string!
+Axiotypic.Statistics.PlannedProportionTestResult.Test.init -> void
+Axiotypic.Statistics.PlannedProportionTestResult.WrongSignRate.get -> double
+Axiotypic.Statistics.PlannedProportionTestResult.WrongSignRate.init -> void
 Axiotypic.Statistics.PlannedSize
 Axiotypic.Statistics.PlannedSize.Ceiling.get -> double
 Axiotypic.Statistics.PlannedSize.Ceiling.init -> void
@@ -39,6 +64,8 @@ Axiotypic.Statistics.PlannedSize.LargestSize.init -> void
 Axiotypic.Statistics.PlannedSize.PlannedSize() -> void
 Axiotypic.Statistics.PlannedSize.Probability.get -> double
 Axiotypic.Statistics.PlannedSize.Probability.init -> void
+Axiotypic.Statistics.PlannedSize.Proportions.get -> (double First, double Second)?
+Axiotypic.Statistics.PlannedSize.Proportions.init -> void
 Axiotypic.Statistics.PlannedSize.Relevant.get -> double?
 Axiotypic.Statistics.PlannedSize.Relevant.init -> void
 Axiotypic.Statistics.PlannedSize.Size.get -> int?
@@ -54,6 +81,7 @@ Axiotypic.Statistics.PlannedSizeStatus.Found = 1 -> Axiotypic.Statistics.Planned
 Axiotypic.Statistics.PlannedSizeStatus.LargestSizeTooSmall = 2 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedSizeStatus.NotStarted = 0 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedSizeStatus.OutOfReach = 3 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.Undecided = 4 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedTTest
 Axiotypic.Statistics.PlannedTTest.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
 Axiotypic.Statistics.PlannedTTest.FindEffect(int size, double target) -> double
@@ -127,6 +155,8 @@ override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Mean.
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Minimum.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Variance.get -> double
 override Axiotypic.Statistics.ExactTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.PlannedProportionTest.ToString() -> string!
+override Axiotypic.Statistics.PlannedProportionTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.PlannedSize.GetHashCode() -> int
 override Axiotypic.Statistics.PlannedTTest.ToString() -> string!
 override Axiotypic.Statistics.PlannedTTestResult.GetHashCode() -> int
@@ -146,6 +176,9 @@ static Axiotypic.Statistics.McNemar.Exact(Axiotypic.Statistics.TwoWayTable! tabl
 static Axiotypic.Statistics.PairedTable.MarginalHomogeneity(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.McNemar(Axiotypic.Statistics.TwoWayTable! table, bool continuityCorrection) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.PairedTable.Symmetry(Axiotypic.Statistics.TwoWayTable! table) -> Axiotypic.Statistics.TableTestResult
+static Axiotypic.Statistics.PlannedProportionTest.TwoSample(bool pooled, double level = 0.05) -> Axiotypic.Statistics.PlannedProportionTest!
+static Axiotypic.Statistics.PlannedProportionTestResult.operator !=(Axiotypic.Statistics.PlannedProportionTestResult left, Axiotypic.Statistics.PlannedProportionTestResult right) -> bool
+static Axiotypic.Statistics.PlannedProportionTestResult.operator ==(Axiotypic.Statistics.PlannedProportionTestResult left, Axiotypic.Statistics.PlannedProportionTestResult right) -> bool
 static Axiotypic.Statistics.PlannedSize.operator !=(Axiotypic.Statistics.PlannedSize left, Axiotypic.Statistics.PlannedSize right) -> bool
 static Axiotypic.Statistics.PlannedSize.operator ==(Axiotypic.Statistics.PlannedSize left, Axiotypic.Statistics.PlannedSize right) -> bool
 static Axiotypic.Statistics.PlannedTTest.FromStandardError(double effect, double standardError, double degreesOfFreedom = Infinity, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTestResult
@@ -161,6 +194,8 @@ static Axiotypic.Statistics.TableTestResult.operator ==(Axiotypic.Statistics.Tab
 static Axiotypic.Statistics.TwoWayTable.Analyze(System.ReadOnlySpan<int> counts, int rows, int columns) -> Axiotypic.Statistics.TwoWayTable!
 ~override Axiotypic.Statistics.ExactTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.ExactTestResult.ToString() -> string
+~override Axiotypic.Statistics.PlannedProportionTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.PlannedProportionTestResult.ToString() -> string
 ~override Axiotypic.Statistics.PlannedSize.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.PlannedSize.ToString() -> string
 ~override Axiotypic.Statistics.PlannedTTestResult.Equals(object obj) -> bool

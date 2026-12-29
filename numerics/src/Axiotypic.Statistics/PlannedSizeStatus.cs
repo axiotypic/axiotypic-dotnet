@@ -9,12 +9,24 @@ public enum PlannedSizeStatus
     /// <summary>A default-initialized result.</summary>
     NotStarted,
 
-    /// <summary>The search found the smallest size that reaches the target.</summary>
+    /// <summary>The search found the smallest size that reaches the target, and every larger study reaches it too.</summary>
     Found,
 
-    /// <summary>The target can be reached, but only by a study that is larger than the largest size considered.</summary>
+    /// <summary>
+    /// A study can reach the target so that every larger one does too, but only if it is larger than the largest size
+    /// considered.
+    /// </summary>
     LargestSizeTooSmall,
 
-    /// <summary>No study reaches the target, however large it is.</summary>
+    /// <summary>
+    /// There is no size from which every larger study reaches the target. A small study of two equal proportions can still
+    /// reach it, because its rate of false positives is not exactly the level.
+    /// </summary>
     OutOfReach,
+
+    /// <summary>
+    /// The search stopped before it could show that every larger study reaches the target. This happens only in a plan of two
+    /// proportions, for a target close to the level or for groups of many millions.
+    /// </summary>
+    Undecided,
 }
