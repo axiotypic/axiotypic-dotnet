@@ -117,6 +117,28 @@ plans and fit each one. In one run with seeds from 1000, the 144 distinct entrie
 all within 2.9 Monte Carlo standard errors of the reported ones. The counts were large, so that run does not show how
 well the covariance describes small tables. It is not part of the test suite.
 
+## Comparisons of nested models
+
+[TableComparisonTests](TableComparisonTests.cs) use the same tolerances. The smaller models have closed-form fitted
+counts. A separate program in exact fractions gives the Pearson and score statistics from them. It solves the score
+equations with the integer design and does not use the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C04 | For 309 of 500 against 319 of 600, the likelihood ratio is 8.3223195507 and the other two statistics are 3689455/444624, for every plan. |
+| C08 | In a 2 × 3 × 2 table, the test of `[1][2][3]` against `[1][23]` equals the test of independence in the margin of factors 2 and 3. |
+| C10 | In the C09 table, `[AB][AC]` against `[AB][AC][BC]` gives a likelihood ratio of 15.4662995358, a Pearson statistic of 453818/29925 and a score statistic of 2057913904238/135713288025. The difference between the residual Pearson statistics is 14.9424128767. |
+| C14, C37 | The likelihood ratio and score tests equal those of the grouped logistic regression. |
+| C35 | In the C29 table, the dependent column does not add a degree of freedom. Against the saturated model, the statistics equal the deviance and Pearson statistic of the smaller model. |
+
+One test has counts near 5 × 10⁸ and a statistic of 4.5 × 10⁻⁹, from 60-digit arithmetic. A sum of count × log(ratio) over
+the cells keeps no correct digit in binary64, so this test protects the method.
+
+The chi-squared distribution is an approximation. To check it, draw 20,000 tables of 2 × 3 × 3 cells from a smaller
+model that is true. In one run with 2,000 observations in each table, the three tests had p-values below 0.05 in 5.1%
+to 5.2% of the tables. With 60 observations it was 6.4% for the likelihood ratio, 5.3% for Pearson and 5.1% for the
+score, after leaving out 419 tables without two regular fits. That run is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -126,6 +148,7 @@ two independent readings by key and have another reviewer check the measurements
 
 - C01 needs the original joint and marginal frequencies from Table 1.1.
 - C05 needs the original exercise, knee and college tables and their level orders.
+- C04 needs a source review of Example 2.1.1 and its rounding. The test takes its counts from the worked check.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
@@ -137,4 +160,4 @@ two independent readings by key and have another reviewer check the measurements
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Joint tests, comparisons of models and boundary estimates remain separate from the regular fit.
+Joint tests of coefficients, criteria for choosing a model and boundary estimates remain separate from the regular fit.
