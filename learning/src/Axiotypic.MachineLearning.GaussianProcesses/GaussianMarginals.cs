@@ -11,6 +11,26 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// for the underlying function.
 /// This result owns the arrays and exposes read-only views in query order.
 /// </remarks>
+/// <example>
+/// A normal distribution puts about 95% of its probability within 1.96 standard deviations
+/// of its mean. Use the variance of a new reading for an interval for that reading. This
+/// interval applies to one query, even when you predict at many inputs.
+/// <code language="csharp">
+/// using System;
+/// using System.Numerics.Tensors;
+/// using Axiotypic.MachineLearning.GaussianProcesses;
+/// using Axiotypic.Statistics.GaussianProcesses;
+///
+/// var x = Tensor.Create&lt;double&gt;([0], [1, 1]);
+/// var kernel = Kernels.Exponential(variance: 2, lengthScale: 1);
+/// var model = GaussianProcessRegressors.Exact(kernel, noiseVariance: 1).Fit(x, [3.0]);
+/// var reading = model.PredictObservations(x);
+/// double halfWidth = 1.96 * Math.Sqrt(reading.Variance[0]);
+/// double lower = reading.Mean[0] - halfWidth;
+/// double upper = reading.Mean[0] + halfWidth;
+/// Console.WriteLine($"{lower:F2} to {upper:F2}"); // About -0.53 to 4.53
+/// </code>
+/// </example>
 public sealed class GaussianMarginals
 {
     private readonly double[] _mean;
