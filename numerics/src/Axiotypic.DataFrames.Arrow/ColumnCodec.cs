@@ -113,6 +113,17 @@ internal sealed class ColumnCodec<T, TValue>(
 
     internal override ReadOnlySeries Read(Field field, IReadOnlyList<RecordBatch> batches, int column, int length)
     {
+        string? name = field.Name;
+        if (field.Metadata?.TryGetValue(ArrowFrame.UnnamedKey, out var marker) == true)
+        {
+            if (marker != "true" || !string.IsNullOrEmpty(name))
+            {
+                throw new InvalidDataException("axiotypic.unnamed requires the value 'true' and an empty field name.");
+            }
+
+            name = null;
+        }
+
         ReadOnlyValueLabelCollection<T>? labels = null;
         if (field.Metadata?.GetValueOrDefault(ArrowFrame.LabelsKey) is { } json)
         {
@@ -180,7 +191,6 @@ internal sealed class ColumnCodec<T, TValue>(
             categories = set.AsReadOnly();
         }
 
-        var name = field.Metadata?.ContainsKey(ArrowFrame.UnnamedKey) == true ? null : field.Name;
         return new ReadOnlySeries<T>(values, name, categories, labels);
     }
 

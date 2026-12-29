@@ -30,6 +30,21 @@ public static partial class ArrowFrame
     public static RecordBatch ToRecordBatch(ReadOnlyDataFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        Dictionary<string, string>? names = null;
+        if (frame.Name is { } name)
+        {
+            try
+            {
+                _ = Utf8.GetByteCount(name);
+            }
+            catch (EncoderFallbackException error)
+            {
+                throw new InvalidDataException("The frame name contains a lone surrogate.", error);
+            }
+
+            names = new() { [NameKey] = name };
+        }
+
         var arrays = new IArrowArray[frame.Count];
         var fields = new Field[frame.Count];
         var errors = new List<string>();
@@ -63,13 +78,6 @@ public static partial class ArrowFrame
             }
 
             ThrowIfErrors(errors);
-            Dictionary<string, string>? names = null;
-            if (frame.Name is { } name)
-            {
-                _ = Utf8.GetByteCount(name);
-                names = new() { [NameKey] = name };
-            }
-
             return new RecordBatch(new Schema(fields, names), arrays, frame.RowCount);
         }
         catch

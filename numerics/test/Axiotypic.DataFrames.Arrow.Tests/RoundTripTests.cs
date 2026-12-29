@@ -115,6 +115,14 @@ public class RoundTripTests
     }
 
     [Fact]
+    public void DistinguishesAnEmptyNameFromANullName()
+    {
+        var copy = RoundTrip([new ReadOnlySeries<int>([1], ""), new ReadOnlySeries<int>([2])]);
+        Assert.Equal("", copy[0].Name);
+        Assert.Null(copy[1].Name);
+    }
+
+    [Fact]
     public void AFrameAndItsBatchOwnSeparateCopiesIncludingSlices()
     {
         int[] values = [0, 1, 2, 3];
