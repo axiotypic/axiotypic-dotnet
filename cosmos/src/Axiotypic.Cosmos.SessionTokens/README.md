@@ -109,8 +109,12 @@ split. Check that it fits where you put it. Browsers limit a cookie to about 4 K
 - **Strong consistency between regions.** Merging does not add it. A process that has no token for a write can still
   read an older version.
 - **Unknown formats.** If a carried token cannot be read, the SDK uses its own session for that request. If a response
-  has a token that cannot be read, or that has no container ID, the client ignores carried tokens for that container
-  until it is created again. Reads still keep to what this client has seen, but not to what another process wrote.
+  has a token that cannot be read, the client ignores carried tokens for that container until it is created again.
+  Reads still keep to what this client has seen, but not to what another process wrote.
+- **Responses without a container ID.** Cosmos sends a token but no ID when an item is not found. Once the client has
+  seen the ID, it counts these responses for that container. Before that, they may be from an older container with the
+  same name. The client then ignores carried tokens until its progress in the known container has caught up in the
+  same ranges.
 - **New SDK versions.** The library uses the SDK's public API, but the format of a token is not documented. The
   tests compare the merge rules and the header names with the SDK's own, at the version that this package depends on.
   NuGet lets you use a later version, which these tests have not covered.
