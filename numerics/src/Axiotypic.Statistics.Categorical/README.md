@@ -73,13 +73,49 @@ sampling experiment unchanged. A profile with no active cell gives undefined pro
 - For m active cells, rank r and q positive fixed totals, residual degrees of freedom are m − r and the parameter
   count is r − q. Here those numbers are 1 and 3. `LogLikelihood` includes the constants for the sampling plan.
   `Poisson` exposes the underlying regression in active order. Its likelihood and covariance are unconditional.
-  The table fit supplies no conditional standard errors or tests.
+  For a covariance that respects the fixed totals, use [SamplingInference](#covariance-under-the-sampling-plan).
 - `Record` holds the solver status, iteration count and controls. The largest scaled margin error divides each
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
 - A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection`
   retains its original failure case. Separation gives no boundary estimate. Cancellation throws
   `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+
+## Covariance under the sampling plan
+
+A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
+`SamplingInference` removes it. Continue from the fit above. Cells 0 and 1 are the two outcomes of the first profile,
+whose total of 55 was fixed.
+
+```csharp
+var inference = SamplingInference.From(ok.Fit);
+var covariance = inference.ExpectedCovariance([0, 1]);
+Console.WriteLine($"{covariance[0, 0]:F3} {covariance[0, 1]:F3}"); // 5.777 -5.777
+```
+
+```fsharp
+let inference = SamplingInference.From(ok.Fit)
+let covariance = inference.ExpectedCovariance(ReadOnlySpan [| 0; 1 |])
+printfn $"%.3f{covariance[0, 0]} %.3f{covariance[0, 1]}" // 5.777 -5.777
+```
+
+The two fitted counts are 44 and 11. If one is too high by some amount, the other is too low by the same amount, because
+their sum cannot change. So their covariance is minus their variance, and the variance of the sum is zero. The Poisson
+variance of the first count is 40.977. Fixing the profile total subtracts 44²/55, which is 35.2.
+
+- Cells are positions in the full table, so ask only for those that you need. The result has one row and one column for
+  each. Pass `MeanScale.Log` for the logs of the fitted counts.
+- This is the covariance of the estimates. The observed counts vary at least as much. The two agree if the model has a
+  parameter for every cell.
+- The covariance is a large-sample approximation, and it needs a regular fit. `From` takes the `TableFit` that only a
+  regular result has.
+- The difference between two log means in one profile has the same variance with and without the fixed totals. So the
+  log odds of an outcome, and their difference between profiles, do not depend on this choice. A single fitted count or
+  log mean does.
+- A cell that is impossible, or whose profile is empty, has a fitted count of exactly zero. Its variance is zero, and
+  asking for its log mean throws `ArgumentException`.
+- `SamplingPlan.FixedBy(a, b)` fixes the joint totals of `a` and `b`. No plan fixes only the row totals and the column
+  totals, because those margins overlap. The counts then have another distribution, which this type does not supply.
 
 ## Workspace
 
@@ -92,3 +128,6 @@ estimate includes buffers from different phases. It excludes .NET object overhea
 At 65,536 rows and 128 retained columns the design, three solver matrices and rotation alone require 268,566,528
 bytes. That request exceeds the default before the other buffers are counted. Raising the limit does not remove
 array bounds or the solver's per-cell Int32 constraint. Fixed totals and observed table counts use Int64.
+
+For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2rq doubles at once.
+That is below the estimate for the fit, so it has no limit of its own. It keeps m(r − q) + m of them.
