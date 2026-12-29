@@ -16,9 +16,11 @@ namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 /// The first row of a file of results: what can explain a difference between two files. It leaves out the names of the
 /// computer and the user, because the results are public. Library is the last commit that changed the source of a
 /// library, and says whether there are later edits. Inputs is a hash of the data and of both declarations of the models.
+/// Settings and Harness, a hash of the code that runs and times the fits, keep results of different methods apart.
 /// </summary>
 internal sealed record Machine(string Processor, int LogicalProcessors, int VectorBits, string OS, string Architecture,
-    string DotNet, string Python, string Packages, string Blas, string Library, string Inputs, int Repeats)
+    string DotNet, string Python, string Packages, string Blas, string Library, string Inputs,
+    string Settings, string Harness, int Repeats)
 {
     internal static Machine Read(string directory, string data, int repeats)
     {
@@ -29,7 +31,8 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
             RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture.ToString(),
             RuntimeInformation.FrameworkDescription, python.GetProperty("python").GetString()!,
             python.GetProperty("packages").GetString()!, python.GetProperty("blas").GetString()!, Commit(directory),
-            Hash(directory, data), repeats);
+            Hash(directory, data, "Models.cs", "models.py"), DescribeSettings(),
+            Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py"), repeats);
     }
 
     /// <summary>Installs the locked Python packages, which takes no time when they are already there.</summary>
@@ -69,11 +72,20 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
             : $"{commit} with edits";
     }
 
-    private static string Hash(string directory, string data)
+    // For each part that samples: warmup, draws and target acceptance, once if every engine has the same.
+    private static string DescribeSettings() => string.Join("; ", Study.Parts[2..].Select(part =>
+    {
+        var settings = Study.Engines.Select(engine => Study.SettingsFor(part, engine)).ToArray();
+        var text = settings.Select(s => FormattableString.Invariant($"{s.Warmup}/{s.Draws}/{s.Target}")).ToArray();
+        return $"{part} " + (settings.Distinct().Count() == 1 ? text[0]
+            : string.Join(", ", Study.Engines.Zip(text, (engine, t) => $"{engine} {t}")));
+    }));
+
+    private static string Hash(string directory, string data, params string[] files)
     {
         // Git can check out text with either line ending.
-        string Text(string name) => File.ReadAllText(Path.Combine(directory, name)).ReplaceLineEndings("\n");
-        var inputs = data + Text("Models.cs") + Text("models.py");
+        var inputs = data + string.Concat(files.Select(name =>
+            File.ReadAllText(Path.Combine(directory, name)).ReplaceLineEndings("\n")));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inputs)))[..12];
     }
 

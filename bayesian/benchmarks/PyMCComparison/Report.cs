@@ -34,6 +34,8 @@ internal static class Report
             Relative(part, results, output);
         }
 
+        Warnings(results, output);
+
         if (results is [var only])
         {
             foreach (var part in s_parts)
@@ -47,8 +49,8 @@ internal static class Report
             output.WriteLine();
             foreach (var part in s_parts)
             {
-                Across($"Seconds to sample with {part} settings", part, "fit", r => Number(r, "sampling"), results, output);
-                Across($"Microseconds per step with {part} settings", part, "fit",
+                Across($"Seconds to sample with {Name(part)} settings", part, "fit", r => Number(r, "sampling"), results, output);
+                Across($"Microseconds per step with {Name(part)} settings", part, "fit",
                     r => 1e6 * Number(r, "sampling") / Steps(r), results, output);
             }
         }
@@ -64,10 +66,11 @@ internal static class Report
         var different = new List<string>();
         foreach (var field in results[0].Machine.EnumerateObject().Where(f => f.Name != "kind"))
         {
-            var values = results.Select(r => r.Machine.GetProperty(field.Name).ToString()).ToArray();
+            var values = results.Select(r => r.Machine.TryGetProperty(field.Name, out var v) ? v.ToString() : "").ToArray();
             output.WriteLine($"| {field.Name} | {string.Join(" | ", values)} |");
             // The other fields describe the machine, which is what the files are meant to compare.
-            if (field.Name is "dotNet" or "python" or "packages" or "blas" or "library" or "inputs" or "repeats"
+            if (field.Name is "dotNet" or "python" or "packages" or "blas" or "library" or "inputs" or "settings"
+                or "harness" or "repeats"
                 && values.Distinct().Count() > 1)
             {
                 different.Add(field.Name);
@@ -92,7 +95,7 @@ internal static class Report
         }
 
         var others = Study.Engines[1..];
-        Head($"Bulk ESS/s of Axiotypic divided by that of each engine, with {part} settings",
+        Head($"Bulk ESS/s of Axiotypic divided by that of each engine, with {Name(part)} settings",
             ["Model", .. results.SelectMany(r => others.Select(e => $"{r.Name} / {e}"))], 1, output);
         foreach (var model in models)
         {
@@ -100,17 +103,60 @@ internal static class Report
             {
                 double[] ours = Rates(r, model, "axiotypic"), theirs = Rates(r, model, e);
                 return ours.Length == 0 || theirs.Length == 0 ? ""
-                    : Invariant($"{(ours[0] <= theirs[^1] && theirs[0] <= ours[^1] ? "~" : "")}{Middle(ours) / Middle(theirs):G2}");
+                    : Invariant($"{(ours[0] <= theirs[^1] && theirs[0] <= ours[^1] ? "~" : "")}{Middle(ours) / Middle(theirs):G2}")
+                        + (Quality.Of(r, part, model, "axiotypic").Doubtful || Quality.Of(r, part, model, e).Doubtful ? " !" : "");
             }));
             output.WriteLine($"| {model} | {string.Join(" | ", cells)} |");
         }
 
         output.WriteLine();
         output.WriteLine("Above 1, Axiotypic is faster. A `~` marks a pair whose repeats overlap, so the order is not clear.");
+        output.WriteLine("A `!` marks a pair where a fit of either engine has a warning in the table of sampler warnings.");
         output.WriteLine();
 
         double[] Rates(Results r, string model, string engine) =>
             r.Values(part, "fit", model, engine, row => Number(row, "bulk") / Number(row, "sampling"));
+    }
+
+    // Fits that ran into trouble can be fast and wrong, so the warnings stay next to the ratios in every report.
+    private static void Warnings(Results[] results, TextWriter output)
+    {
+        var rows = (from r in results
+                    from part in s_parts
+                    from model in Models.Names
+                    from engine in Study.Engines
+                    let quality = Quality.Of(r, part, model, engine)
+                    where quality.Doubtful
+                    select (r.Name, part, model, engine, quality)).ToArray();
+        if (rows.Length == 0)
+        {
+            return;
+        }
+
+        Head("Sampler warnings", ["Machine", "Settings", "Model", "Engine", "Divergences", "Draws at the depth limit",
+            "Largest R-hat", "Smallest bulk ESS"], 4, output);
+        foreach (var (name, part, model, engine, q) in rows)
+        {
+            output.WriteLine(Invariant($"| {name} | {part} | {model} | {engine} | {q.Divergences:N0} | {q.DepthHits:N0} | {q.RHat:F3} | {q.Bulk:N0} |"));
+        }
+
+        output.WriteLine();
+        output.WriteLine("Counts are sums over all repeats, and the last two columns give the worst repeat. A row is here for a divergence,");
+        output.WriteLine("a draw at the depth limit, an R-hat above 1.01 or a bulk ESS below 400.");
+        output.WriteLine();
+    }
+
+    /// <summary>The warnings of every repeat of one engine on one model.</summary>
+    private sealed record Quality(double Divergences, double DepthHits, double RHat, double Bulk)
+    {
+        internal bool Doubtful => Divergences > 0 || DepthHits > 0 || RHat > 1.01 || Bulk < 400;
+
+        internal static Quality Of(Results results, string part, string model, string engine)
+        {
+            double[] Values(string name) => results.Values(part, "fit", model, engine, r => Number(r, name));
+            return new(Values("divergences").Sum(), Values("depthHits").Sum(), Values("rHat").LastOrDefault(1),
+                Values("bulk").FirstOrDefault(double.PositiveInfinity));
+        }
     }
 
     private static void Fits(string part, Results results, TextWriter output)
@@ -121,14 +167,14 @@ internal static class Report
             return;
         }
 
-        Head($"Fits with {part} settings", ["Model", "Engine", "Seconds", "Bulk ESS/s", "Range", "Tail ESS/s", "Steps (1,000)",
-            "Bulk ESS per 1,000 steps", "Divergences", "Largest R-hat"], 2, output);
+        Head($"Fits with {Name(part)} settings", ["Model", "Engine", "Seconds to sample", "Seconds to convert", "Bulk ESS/s", "Range",
+            "Tail ESS/s", "Steps (1,000)", "Bulk ESS per 1,000 steps"], 2, output);
         foreach (var cell in fits.GroupBy(r => (Model: Text(r, "model"), Engine: Text(r, "engine")))
             .OrderBy(g => Array.IndexOf(Models.Names, g.Key.Model)).ThenBy(g => Array.IndexOf(Study.Engines, g.Key.Engine)))
         {
             double Median(Func<JsonElement, double> value) => Middle([.. cell.Select(value).Order()]);
             var rates = cell.Select(r => Number(r, "bulk") / Number(r, "sampling")).Order().ToArray();
-            output.WriteLine(Invariant($"| {cell.Key.Model} | {cell.Key.Engine} | {Digits(Median(r => Number(r, "sampling")))} | {Digits(Middle(rates))} | {Digits(rates[0])} to {Digits(rates[^1])} | {Digits(Median(r => Number(r, "tail") / Number(r, "sampling")))} | {Median(Steps) / 1000:N0} | {Median(r => 1000 * Number(r, "bulk") / Steps(r)):F1} | {cell.Sum(r => Number(r, "divergences")):N0} | {cell.Max(r => Number(r, "rHat")):F3} |"));
+            output.WriteLine(Invariant($"| {cell.Key.Model} | {cell.Key.Engine} | {Digits(Median(r => Number(r, "sampling")))} | {Digits(Median(r => Number(r, "conversion")))} | {Digits(Middle(rates))} | {Digits(rates[0])} to {Digits(rates[^1])} | {Digits(Median(r => Number(r, "tail") / Number(r, "sampling")))} | {Median(Steps) / 1000:N0} | {Median(r => 1000 * Number(r, "bulk") / Steps(r)):F1} |"));
         }
 
         output.WriteLine();
@@ -177,6 +223,8 @@ internal static class Report
 
         output.WriteLine();
     }
+
+    private static string Name(string part) => part == "defaults" ? "default" : part;
 
     private static void Head(string title, string[] columns, int left, TextWriter output)
     {

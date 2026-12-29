@@ -62,23 +62,30 @@ static int Run(string file, Selection selection)
     var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, selection.Repeats), JsonSerializerOptions.Web)!
         .AsObject();
     machine.Insert(0, "kind", "machine");
+    var lines = new List<string> { machine.ToJsonString() };
     var done = new HashSet<(string, string)>();
     if (File.Exists(file))
     {
-        var rows = File.ReadAllLines(file).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
-        if (rows is [] || !JsonNode.DeepEquals(rows[0], machine))
+        lines = [.. File.ReadAllLines(file)];
+        var rows = lines.ConvertAll(line => JsonNode.Parse(line)!.AsObject());
+        var different = machine.Where(f => rows is [] || !JsonNode.DeepEquals(rows[0][f.Key], f.Value)).ToArray();
+        if (different.Length > 0)
         {
-            Console.Error.WriteLine($"{file} is from another machine, version or number of repeats. Choose another file.");
-            Console.Error.WriteLine($"File:    {(rows is [] ? "empty" : rows[0].ToJsonString())}");
-            Console.Error.WriteLine($"Current: {machine.ToJsonString()}");
+            Console.Error.WriteLine($"{file} holds results that these cannot join. Choose another file. What differs:");
+            foreach (var (name, value) in different)
+            {
+                Console.Error.WriteLine($"  {name}: {(rows is [] ? "nothing" : rows[0][name] ?? "nothing")} in the file, {value} now");
+            }
+
             return 2;
         }
 
-        done.UnionWith(rows[1..].Select(r => ((string)r["part"]!, (string)r["model"]!)));
+        done.UnionWith(rows.Skip(1).Select(r => ((string)r["part"]!, (string)r["model"]!)));
     }
     else
     {
-        File.WriteAllText(file, machine.ToJsonString() + "\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        Save(file, lines);
     }
 
     if (Environment.ProcessorCount < 4)
@@ -95,7 +102,6 @@ static int Run(string file, Selection selection)
         {
             foreach (var model in selection.ModelNames.Where(m => !done.Contains((part, m))))
             {
-                // Write the rows of a part together, so that a stopped run leaves no part half done.
                 var rows = new List<string>();
                 var agree = new Study(directory, path, part, row =>
                 {
@@ -110,7 +116,8 @@ static int Run(string file, Selection selection)
                     return 1;
                 }
 
-                File.AppendAllLines(file, rows);
+                lines.AddRange(rows);
+                Save(file, lines);
             }
         }
     }
@@ -120,6 +127,13 @@ static int Run(string file, Selection selection)
     }
 
     return 0;
+}
+
+// Replaces the file in one step, so that a stop at any moment leaves only whole parts in it.
+static void Save(string file, List<string> lines)
+{
+    File.WriteAllLines(file + ".tmp", lines);
+    File.Move(file + ".tmp", file, overwrite: true);
 }
 
 /// <summary>What to run. An empty list of parts or models means all of them.</summary>

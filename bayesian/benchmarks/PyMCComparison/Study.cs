@@ -13,6 +13,24 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
     internal static readonly string[] Parts = ["check", "gradients", "matched", "defaults", "launch"];
     internal static readonly string[] Engines = ["axiotypic", "nutpie", "pymc"];
 
+    /// <summary>What an engine runs in one part.</summary>
+    internal static Settings SettingsFor(string part, string engine)
+    {
+        if (part != "defaults")
+        {
+            return new(1000, 1000, 0.9);
+        }
+
+        // pm.sample leaves the warmup and the target to the sampler. These are the defaults of the locked versions.
+        var options = new NutsOptions(1);
+        return engine switch
+        {
+            "axiotypic" => new(options.Warmup, options.Draws, options.TargetAcceptance),
+            "nutpie" => new(400, 1000, 0.8),
+            _ => new(1000, 1000, 0.8),
+        };
+    }
+
     private readonly JsonElement _data = JsonElement.Parse(File.ReadAllText(dataFile));
 
     /// <summary>Runs the part. Returns false when the two declarations of the model disagree.</summary>
@@ -26,15 +44,12 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
                 Gradients(model);
                 break;
             case "matched":
-                Fit(model, _ => new(1000, 1000, 0.9), repeats);
-                break;
             case "defaults":
-                // The defaults of NutsOptions and of pm.sample.
-                Fit(model, e => e == "axiotypic" ? new(500, 1000, 0.9) : new(1000, 1000, 0.8), repeats);
+                Fit(model, repeats);
                 break;
             default:
                 // A launch varies less than a fit, because most of it is the same work each time.
-                Launch(model, new(1000, 1000, 0.9), Math.Min(repeats, 3));
+                Launch(model, Math.Min(repeats, 3));
                 break;
         }
 
@@ -63,7 +78,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
     }
 
     /// <summary>Times fits in processes that have already compiled and fitted the model once.</summary>
-    private void Fit(string model, Func<string, Settings> settings, int repeats)
+    private void Fit(string model, int repeats)
     {
         var ours = Ours(model);
         var names = ours.Parameters.SelectMany(p => Enumerable.Range(0, p.Length)
@@ -77,7 +92,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
             for (var primer = 0; primer < (engine == ours ? 3 : 1); primer++)
             {
                 var clock = Stopwatch.GetTimestamp();
-                _ = engine.Fit(1000 - primer, settings(engine.Name));
+                _ = engine.Fit(1000 - primer, SettingsFor(part, engine.Name));
                 Write(new
                 {
                     kind = "primer",
@@ -96,7 +111,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
             {
                 // Rotate the order so that a slow spell on the machine cannot fall on one engine alone.
                 var engine = engines[(repeat + k) % engines.Length];
-                var used = settings(engine.Name);
+                var used = SettingsFor(part, engine.Name);
                 var run = engine.Fit(1001 + repeat, used);
                 var score = Score.Measure(run.Draws);
                 scores[engine.Name].Add(score);
@@ -108,7 +123,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
                     seed = 1001 + repeat,
                     settings = used,
                     run.Sampling,
-                    run.Total,
+                    run.Conversion,
                     run.WarmupSteps,
                     run.Steps,
                     run.Divergences,
@@ -150,8 +165,9 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
     }
 
     /// <summary>Times a script that fits the model once, from the start of its process to the end.</summary>
-    private void Launch(string model, Settings settings, int repeats)
+    private void Launch(string model, int repeats)
     {
+        var settings = SettingsFor(part, "");
         for (var repeat = 0; repeat < repeats; repeat++)
         {
             for (var k = 0; k < Engines.Length; k++)

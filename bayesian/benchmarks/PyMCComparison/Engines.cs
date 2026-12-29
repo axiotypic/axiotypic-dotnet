@@ -11,8 +11,11 @@ namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 /// <summary>Settings of one fit. Every fit uses four chains on four workers.</summary>
 internal sealed record Settings(int Warmup, int Draws, double Target);
 
-/// <summary>One timed fit. Steps count every leapfrog step that a chain tried.</summary>
-internal sealed record Run(Draws Draws, double Sampling, double Total, long Steps, long WarmupSteps, int Divergences,
+/// <summary>
+/// One timed fit. Sampling ends when the draws are in memory, and Conversion is the time to turn them into the result that
+/// a user of the library works with. Steps count every leapfrog step that a chain tried.
+/// </summary>
+internal sealed record Run(Draws Draws, double Sampling, double Conversion, long Steps, long WarmupSteps, int Divergences,
     int DepthHits);
 
 /// <summary>A log density and its gradient by parameter, in unconstrained coordinates.</summary>
@@ -54,14 +57,16 @@ internal sealed class AxiotypicEngine : IEngine
     {
         var clock = Stopwatch.GetTimestamp();
         var run = NutsSampler.SampleRecorded(_model, Options(seed, settings));
+        var sampling = Stopwatch.GetElapsedTime(clock).TotalSeconds;
         if (!run.Succeeded)
         {
             throw new InvalidOperationException("The sampler failed.", run.Failure);
         }
 
-        // PyMC and nutpie also return draws on the scale of each parameter.
+        // PyMC and nutpie put each draw on the scale of its parameter while they sample. This does it afterward.
+        clock = Stopwatch.GetTimestamp();
         var posterior = run.Sample.ToPosterior();
-        var seconds = Stopwatch.GetElapsedTime(clock).TotalSeconds;
+        var conversion = Stopwatch.GetElapsedTime(clock).TotalSeconds;
 
         var values = new double[4 * settings.Draws * _model.CoordinateCount];
         foreach (var parameter in Parameters)
@@ -88,7 +93,7 @@ internal sealed class AxiotypicEngine : IEngine
             }
         }
 
-        return new(new(values, 4, settings.Draws, _model.CoordinateCount), seconds, seconds, steps,
+        return new(new(values, 4, settings.Draws, _model.CoordinateCount), sampling, conversion, steps,
             run.Record.Chains.Sum(c => c.Warmup!.LeapfrogSteps), posterior.Divergences, posterior.MaximumDepthHits);
     }
 
@@ -211,7 +216,7 @@ internal sealed class PythonEngine : IEngine, IDisposable
         ArgumentOutOfRangeException.ThrowIfNotEqual(bytes.Length, values.Length * sizeof(double));
         Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
         return new(new(values, 4, settings.Draws, coordinates), result.GetProperty("sampling").GetDouble(),
-            result.GetProperty("total").GetDouble(), result.GetProperty("steps").GetInt64(),
+            result.GetProperty("conversion").GetDouble(), result.GetProperty("steps").GetInt64(),
             result.GetProperty("warmupSteps").GetInt64(), result.GetProperty("divergences").GetInt32(),
             result.GetProperty("depthHits").GetInt32());
     }

@@ -34,18 +34,31 @@ at ten points for each model, and stops if they differ.
 
 - **Work.** Each fit runs four chains on four processors and keeps 1,000 draws from each chain.
 - **Matched settings.** Every engine uses 1,000 warmup steps and a target acceptance of 0.9.
-- **Default settings.** Axiotypic uses 500 warmup steps and a target of 0.9. PyMC and nutpie use 1,000 and 0.8.
+- **Default settings.** Axiotypic uses 500 warmup steps and a target of 0.9. PyMC's own NUTS uses 1,000 and 0.8.
+  `pm.sample` leaves both to nutpie, which uses 400 and 0.8.
+- **Same target, different work.** nutpie computes the acceptance rate in another way. So the same target can lead to a
+  different step size and a different number of steps. The time per step and per gradient does not depend on this.
 - **Compilation is left out.** Each engine first fits the model without being recorded: three times for Axiotypic,
   because the .NET compiler keeps improving code over the first few fits, and once for the others. The launch times
   below include compilation.
 - **Order.** The engines take turns, and the order rotates. No build or test ran at the same time.
-- **PyMC's clock.** PyMC compiles again in every call, so the table uses the sampling time that PyMC reports. It leaves
-  out compilation, but it includes about 1 to 2 seconds to start four worker processes. That dominates the small models.
+- **The clock.** The time to sample ends when the draws are in memory. The time to convert them into the result that a
+  user works with is separate. PyMC and nutpie put each draw on the scale of its parameter while they sample, and
+  Axiotypic does so in the conversion. That took 1 to 10 ms on the three models where it was measured.
+- **PyMC's own NUTS.** It compiles again in every call, so the table uses the sampling time that PyMC reports. That leaves
+  out compilation, but it includes about 1 to 2 seconds to start four worker processes, which dominates the small models.
+- **Threads.** Each chain gets one thread for matrix routines. PyMC does the same for its own chains, but by default it
+  allows each chain of nutpie four.
 
 The main measure is the effective sample size per second (ESS/s). Draws from NUTS are correlated, so 4,000 draws carry
 the information of fewer independent ones. The effective sample size estimates that smaller number. The tables give it
 for the worst coordinate of the model, because a fit is only as good as its worst estimate. The same Axiotypic code
-scores the draws of all three engines.
+scores the draws of all three engines. On the same draws, it matched ArviZ to at least five digits.
+
+A fast fit can still be a poor one. The report marks fits with divergences, draws at the depth limit, an R-hat above 1.01
+or an effective sample size below 400. The last two are the limits that
+[Vehtari and others (2021)](https://doi.org/10.1214/20-BA1221) recommend. A divergence means that the sampler could not
+follow the shape of the posterior at some point. An R-hat well above 1 means that the chains do not agree yet.
 
 The machine is a shared virtual machine with four processors of an Intel Xeon at 2.3 GHz, 15 GB of memory and Linux. The
 versions are .NET SDK 11.0.101, Python 3.14.11, PyMC 6.5.1, nutpie 0.16.11 and numba 0.68.1. The runs are from
@@ -83,12 +96,13 @@ For a fair comparison between machines:
   machine, so the speed of the machine cancels.
 - Compare machines by the time per step, not by ESS/s. The chains differ from machine to machine because the last digits
   of the arithmetic differ, and that changes the effective sample size by chance.
-- Read the warning under the first table. It names the versions, inputs and settings that differ between the files. A
-  change to the source of a library counts as a different version.
+- Read the warning under the first table. It names the versions, inputs, settings and code that differ between the files.
+  A change to the source of a library counts as a different version.
+- Read the table of sampler warnings before you rely on a ratio with a `!`.
 
 Each file starts with a row about the machine: its processor, operating system, versions and library commit. It holds no
 computer name or user name, so you can add the file to `results` in a pull request.
 
 The locked packages have ready-made builds for Linux x64, Windows x64 and Macs with Apple silicon. Elsewhere, some must
 be compiled first, which can fail: PyTensor on Linux arm64, nutpie and others on Windows arm64, and numba on Macs with an
-Intel processor. Only Linux x64 has been tested.
+Intel processor. Linux x64 and Windows x64 have been tested.

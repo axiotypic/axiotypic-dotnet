@@ -32,7 +32,7 @@ def reply(value):
 def about():
     # PyTensor takes matrix routines from SciPy. macOS can supply its own.
     blas = scipy.show_config(mode="dicts")["Build Dependencies"]["blas"]
-    packages = ("pymc", "nutpie", "pytensor", "numba", "numpy")
+    packages = ("pymc", "nutpie", "pytensor", "numba", "numpy", "scipy")
     reply({
         "python": platform.python_version(),
         "packages": ", ".join(f"{name} {version(name)}" for name in packages),
@@ -49,6 +49,9 @@ def once(model, engine, seed, tune, draws, target):
         random_seed=seed,
         target_accept=target,
         nuts_sampler=engine,
+        # Four chains share four processors. By default PyMC gives each of its own chains one thread for matrix
+        # routines, but gives each chain of nutpie four.
+        blas_cores=1 if engine == "nutpie" else "auto",
         progressbar=False,
         compute_convergence_checks=False,
         model=model,
@@ -69,38 +72,52 @@ class Server:
         self.compile_seconds = time.perf_counter() - start
 
     def fit(self, command):
-        """Sample, write the draws of the named parameters and describe the run."""
-        start = time.perf_counter()
+        """Sample, write the draws of the named parameters and describe the run.
+
+        "sampling" ends when the draws are in memory. "conversion" is the time to turn them into
+        the result of pm.sample.
+        """
         options = {"chains": CHAINS, "cores": CHAINS, "draws": command["draws"], "tune": command["tune"]}
         if self.engine == "nutpie":
             import nutpie
 
-            # pm.sample also gives each of four chains on four cores one BLAS thread.
+            start = time.perf_counter()
             with threadpool_limits(1):
-                result = nutpie.sample(
+                sampler = nutpie.sample(
                     self.compiled,
                     seed=command["seed"],
                     target_accept=command["target"],
                     save_warmup=True,
                     progress_bar=False,
+                    blocking=False,
+                    return_raw_trace=True,
                     **options,
                 )
-            total = sampling = time.perf_counter() - start
+                trace = sampler.wait()
+            sampling = time.perf_counter() - start
+            # The conversion that nutpie.sample does before it returns, unless it is asked for the raw trace.
+            start = time.perf_counter()
+            sampler._return_raw_trace = False
+            result = sampler._extract(trace)
+            conversion = time.perf_counter() - start
             depth = "maxdepth_reached"
         else:
-            result = pm.sample(
+            trace = pm.sample(
                 random_seed=command["seed"],
                 target_accept=command["target"],
                 nuts_sampler="pymc",
                 discard_tuned_samples=False,
+                return_inferencedata=False,
                 progressbar=False,
                 compute_convergence_checks=False,
                 model=self.model,
                 **options,
             )
-            total = time.perf_counter() - start
-            # PyMC compiles again in each call. Its own clock starts after that.
-            sampling = float(result["posterior"].attrs["sampling_time"])
+            # PyMC compiles again in each call. Its own clock starts after that and stops before any conversion.
+            sampling = float(trace.report.t_sampling)
+            start = time.perf_counter()
+            result = pm.to_inference_data(trace, save_warmup=True, log_likelihood=False, model=self.model)
+            conversion = time.perf_counter() - start
             depth = "reached_max_treedepth"
 
         stats = result["sample_stats"]
@@ -110,7 +127,7 @@ class Server:
         np.concatenate(columns, axis=2).astype("<f8").tofile(command["out"])
         return {
             "sampling": sampling,
-            "total": total,
+            "conversion": conversion,
             "steps": int(stats["n_steps"].values.sum()),
             "warmupSteps": int(warm["n_steps"].values.sum()),
             "divergences": int(stats["diverging"].values.sum()),
@@ -197,7 +214,9 @@ def main():
         return
     mode, name, engine, path, *settings = sys.argv[1:]
     logging.getLogger("pymc").setLevel(logging.ERROR)
+    # PyMC warns that a raw trace is deprecated and that it holds the warmup. Both are meant here.
     warnings.filterwarnings("ignore", category=UserWarning)
+    warnings.filterwarnings("ignore", category=FutureWarning)
     with open(path) as file:
         data = json.load(file)[name]
     model = build(name, data)
