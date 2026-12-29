@@ -22,7 +22,9 @@ public class RangeTests
         var layer = horizontal
             ? Mark.RangeX(positions, lower, upper, caps: false)
             : Mark.RangeY(positions, lower, upper, caps: false);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var values = Axis.Linear().WithMargin(0);
+        var panel = Panel.Create(layer);
+        var prepared = Figure.Single(horizontal ? panel.WithX(values) : panel.WithY(values)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["position", "lower", "upper"], table.Names);
         Assert.Equal([10, 70, 40], table.Values<int>("position"));
@@ -63,7 +65,7 @@ public class RangeTests
         Assert.Equal([5, 8], table.Values<int>("position"));
         Assert.Equal([2, 4], table.Values<int>("lower"));
         Assert.Equal([3, 7], table.Values<int>("upper"));
-        Assert.Equal("X from 5 to 8. Y from 2 to 7. layer-1 (vertical error bars), 2 intervals.", prepared.Summary);
+        Assert.Equal("X from 4.85 to 8.15. Y from 1.75 to 7.25. layer-1 (vertical error bars), 2 intervals.", prepared.Summary);
     }
 
     [Theory]
@@ -119,7 +121,7 @@ public class RangeTests
         long[] upper = [first + 1];
         var layer = Mark.RangeY([0], [first], upper, caps: true);
         upper[0] = first;
-        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse())).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse().WithMargin(0))).Prepare();
         Assert.Contains("1 interval.", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["9007199254740993"], prepared.GetTable("layer-1").ExactValues("upper"));
         var layout = FixedTextLayout.Create(prepared);
@@ -187,7 +189,7 @@ public class RangeTests
         // The third series starts with a one-unit dash. Its first gap would cut the middle out of an eight-unit cap.
         var bars = Mark.RangeY([1, 2], [1, 2], [3, 2], caps: true)
             .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4);
-        var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), bars).WithX(Axis.Linear(new Range<int>(0, 3)));
+        var panel = Panel.Create(Mark.RuleY(0).WithTitle("Low"), Mark.RuleY(4).WithTitle("High"), bars).WithX(Axis.Linear(new Range<int>(0, 3)));
         var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         var axes = Assert.Single(layout.Panels);
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
@@ -222,7 +224,8 @@ public class RangeTests
         static PlotLayout Draw(double upper)
         {
             var range = Mark.RangeX([2], [1.0], [upper], caps: false).WithColor(Colors.Red).WithLineWidth(4);
-            var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), range).WithX(Axis.Linear(new Range<int>(0, 3)));
+            var panel = Panel.Create(Mark.RuleY(0).WithTitle("Low"), Mark.RuleY(4).WithTitle("High"), range)
+                .WithX(Axis.Linear(new Range<int>(0, 3)));
             return FixedTextLayout.Create(Figure.Single(panel).Prepare());
         }
     }

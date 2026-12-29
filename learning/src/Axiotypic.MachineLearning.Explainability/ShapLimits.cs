@@ -4,23 +4,38 @@
 namespace Axiotypic.MachineLearning.Explainability;
 
 /// <summary>Limits and optional progress for one explanation. All three limits must be positive.</summary>
+/// <remarks>
+/// <see cref="Shap"/> checks the planned work before scoring any rows. A nonpositive limit raises
+/// <see cref="ArgumentOutOfRangeException"/>. A request beyond the evaluation or storage budget raises
+/// <see cref="NotSupportedException"/>. The method never switches to sampling on its own.
+/// </remarks>
 public sealed record ShapLimits
 {
     /// <summary>Maximum number of rows in one prediction call. The default is 256.</summary>
+    /// <remarks>Smaller batches can save buffer space at the cost of more calls to the predictor.</remarks>
     public int MaxBatchRows { get; init; } = 256;
 
     /// <summary>Maximum number of rows scored across all calls. The default is ten million.</summary>
+    /// <remarks>
+    /// For b reference rows, n queries and p inputs after grouping, the linear methods score b + n rows.
+    /// Enumeration adds <c>n × b × (2^p - 2)</c> mixed rows. Sampling k pairs per query instead adds
+    /// <c>2 × k × n × b × (p - 1)</c>. The count is independent of <see cref="MaxBatchRows"/>.
+    /// </remarks>
     public long MaxEvaluations { get; init; } = 10_000_000;
 
     /// <summary>Maximum bytes of array data for the result and working buffers. The default is 64 MiB.</summary>
-    /// <remarks>Excludes object headers, the caller's data and memory used by the model itself.</remarks>
+    /// <remarks>
+    /// Sampling reserves separate buffers for each concurrent worker. The budget excludes object headers,
+    /// the caller's data and memory used by the model itself.
+    /// </remarks>
     public long MaxBytes { get; init; } = 64 * 1024 * 1024;
 
     /// <summary>Optional monitor for the prediction batches and pairs of orders in one call.</summary>
     /// <remarks>
     /// Only the methods of <see cref="Shap"/> report progress. Other explanations that take these limits do not use it.
-    /// Leave null to reuse the limits without tracking progress. A second explanation of <see cref="Shap"/> with the
-    /// same monitor throws <see cref="InvalidOperationException"/>. Copying the limits also copies the monitor reference.
+    /// Leave null to reuse the limits without tracking progress. Once a call starts reporting totals, reusing
+    /// the monitor raises <see cref="InvalidOperationException"/>. A record copy shares the monitor unless you
+    /// replace it, for example <c>limits with { Progress = new ShapProgress() }</c>.
     /// </remarks>
     public ShapProgress? Progress { get; init; }
 

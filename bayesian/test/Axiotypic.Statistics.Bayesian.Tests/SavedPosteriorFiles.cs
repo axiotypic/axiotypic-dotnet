@@ -26,6 +26,7 @@ internal static class SavedPosteriorFiles
         ["named"] = () => Fit(Named()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
+        ["counts"] = () => Fit(Counts()),
         ["columns"] = () => Fit(Columns()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
@@ -100,6 +101,20 @@ internal static class SavedPosteriorFiles
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
         model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
             model.Parameter("sigma", new HalfNormal(1)));
+        return model;
+    }
+
+    // Each way to declare a response: a regression with an offset, a distribution, and log likelihoods with neither.
+    internal static Model Counts()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2]).Build();
+        var model = new Model();
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var share = model.Parameter("share", new Beta(2, 2));
+        model.Observe("visits",
+            new RegressionSpec(design, Response.Poisson([1, 3, 9]), Link.Log, Offset.LogExposure([1.0, 2, 2])), beta);
+        model.Observe("returns", new Binomial(share), Response.Binomial([3, 5], 8));
+        model.ObserveLogLikelihoods("first", Functions.Log(share), LikelihoodKind.Probability, [1], [1]);
         return model;
     }
 
@@ -300,6 +315,14 @@ internal static class SavedPosteriorFiles
         var error = Assert.Throws<FormatException>(load);
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
     }
+
+    // Versions 1 and 2 have no record of the likelihood.
+    internal static Func<ParameterDraws> AsVersion(int version, byte[] bytes) => Change(bytes, (manifest, _) =>
+    {
+        var content = manifest["content"]!.AsObject();
+        content["version"] = version;
+        content.Remove("responses");
+    });
 
     // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
     internal static void RemoveArrays(JsonNode? node, Dictionary<string, FileArray> arrays)

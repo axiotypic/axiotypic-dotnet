@@ -279,20 +279,20 @@ internal sealed partial class ScalePreparation(
         var heights = BindContinuous(layer, column, runs);
         if (!runs.IsEmpty)
         {
-            IncludeBaseline(layer);
+            IncludeZero(layer, isBaseline: true);
         }
 
         return heights;
     }
 
-    public void IncludeBaseline(string layer)
+    public void IncludeZero(string layer, bool isBaseline)
     {
         if (_kind == ScaleKind.Log10)
         {
             Report(PlotDiagnosticCode.InvalidData, "A logarithmic axis cannot show a zero baseline.", layer);
         }
 
-        Include(ExactNumber.FromInteger(0));
+        Include(ExactNumber.FromInteger(0), isBaseline: isBaseline);
     }
 
     public void CheckValue(ExactNumber value, string? layer = null, int? row = null)
@@ -395,10 +395,16 @@ internal sealed partial class ScalePreparation(
     }
 
     // Limits calculated from one value have the source of that value.
-    private PreparedDomain? FindTypedLimits() =>
-        FindLimits() is { } limits
-            ? limits with { StartFromDouble = _smallestFromDouble, EndFromDouble = _largestFromDouble }
-            : null;
+    private PreparedDomain? FindTypedLimits()
+    {
+        if (FindLimits() is not { } limits)
+        {
+            return null;
+        }
+
+        limits = limits with { StartFromDouble = _smallestFromDouble, EndFromDouble = _largestFromDouble };
+        return _smallest == _largest ? limits : AddMargin(limits);
+    }
 
     private PreparedDomain? FindLimits()
     {

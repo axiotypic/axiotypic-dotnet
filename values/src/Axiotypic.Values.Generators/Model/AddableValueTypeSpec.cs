@@ -3,7 +3,4 @@
 
 namespace Axiotypic.Values.Generators.Model;
 
-internal record AddableValueTypeSpec : ComparableValueTypeSpec
-{
-    public bool SupportsUnaryNegation { get; set; }
-}
+internal record AddableValueTypeSpec : ComparableValueTypeSpec;

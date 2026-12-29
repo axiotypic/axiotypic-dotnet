@@ -57,6 +57,12 @@ internal abstract record ValueTypeSpec
     /// </summary>
     public bool RejectDefault { get; set; }
 
+    /// <summary>
+    /// Indicates if the generated overloads of <c>TryFormat</c> and <c>TryFormatInvariant</c> for characters leave an
+    /// uninitialized instance to a user-defined formatter.
+    /// </summary>
+    public bool TryFormatDefault { get; set; }
+
     public bool EmitTryGetValue { get; set; }
 
     /// <summary>

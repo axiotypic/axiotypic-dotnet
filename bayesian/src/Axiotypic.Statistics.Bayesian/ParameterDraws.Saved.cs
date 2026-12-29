@@ -21,6 +21,7 @@ public closed partial class ParameterDraws
         Import = saved.Import;
         IsReloaded = true;
         KnownParameterCount = saved.Importance is null && saved.Lineage is null ? Parameters.Count : 0;
+        Responses = saved.Responses ?? [];
     }
 
     /// <summary>Gets what a saved file keeps from the training rows.</summary>
@@ -30,7 +31,7 @@ public closed partial class ParameterDraws
     /// file does not say what they represent. A curve counts under any name if you record its <c>Values</c>.
     /// A curve from <c>At</c> does not count, and neither does a calculation of your own with a value for each row,
     /// such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not anonymous. Group keys
-    /// can be names, and a group effect describes one group.
+    /// can be names, and a group effect describes one group. The file also holds the names of the responses.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
         Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })
@@ -40,7 +41,8 @@ public closed partial class ParameterDraws
     /// <param name="destination">Receives nothing if the draws cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for <see cref="SavedFileLimits.Default"/>.</param>
     /// <remarks>
-    /// The file does not hold the model, the training data or, after an update, the draws of the original fit.
+    /// The file does not hold the model, the training data or, after an update, the draws of the original fit. It names
+    /// the distribution of each response that the original fit observed, and the link and kind of offset of a regression.
     /// </remarks>
     /// <exception cref="NotSupportedException">
     /// A group key or its comparer has no saved form, or the file would be larger than a limit.
@@ -69,4 +71,4 @@ public closed partial class ParameterDraws
 /// <summary>The checked parts of a file that every kind of draws has.</summary>
 internal sealed record SavedDraws(ulong Seed, VariableDraws[] Variables, ModelParameter[] Parameters, int MoveCount,
     SamplerDiagnostics? Sampler = null, ImportanceWeights? Importance = null, ParticleLineage? Lineage = null,
-    int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false);
+    int[]? RowIds = null, ImportedRun? Import = null, bool SeparateChains = false, ResponseRecord[]? Responses = null);

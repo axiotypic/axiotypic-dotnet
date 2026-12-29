@@ -49,11 +49,10 @@ public sealed class MalformedPosteriorTests
 
     [Theory]
     [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
-    [InlineData("posterior", "UnknownVersion", "", "version", "3")]
+    [InlineData("posterior", "UnknownVersion", "", "version", "4")]
     [InlineData("posterior", "UnknownVersion", "", "version", "0")]
-    [InlineData("bounded", "UnknownField", "", "version", "1")]
-    [InlineData("columns", "InvalidValue", "", "version", "1")]
-    [InlineData("curve", "UnknownField", "", "version", "1")]
+    [InlineData("posterior", "UnknownField", "", "version", "2")]
+    [InlineData("posterior", "UnknownField", "", "version", "1")]
     [InlineData("posterior", "UnknownField", "", "extra", "1")]
     [InlineData("posterior", "MissingField", "", "sampler", null)]
     [InlineData("posterior", "MissingField", "", "seed", null)]
@@ -105,6 +104,22 @@ public sealed class MalformedPosteriorTests
     [InlineData("posterior", "UnknownType", "sampler", "terminations", "[\"other\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[\"turning\",\"turning\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[]")]
+    [InlineData("posterior", "InvalidValue", "", "responses", "[]")]
+    [InlineData("counts", "MissingField", "responses.0", "name", null)]
+    [InlineData("counts", "InvalidValue", "responses.0", "name", "\" \"")]
+    [InlineData("counts", "InvalidValue", "responses.0", "name", "\"returns\"")]
+    [InlineData("counts", "MissingField", "responses.0", "distribution", null)]
+    [InlineData("counts", "InvalidValue", "responses.0", "distribution", "\"\"")]
+    [InlineData("counts", "MissingField", "responses.0", "link", null)]
+    [InlineData("counts", "UnknownType", "responses.0", "link", "\"probit\"")]
+    [InlineData("counts", "InvalidValue", "responses.0", "link", "1")]
+    [InlineData("counts", "UnknownType", "responses.0", "offset", "\"none\"")]
+    [InlineData("counts", "UnknownField", "responses.0", "family", "\"poisson\"")]
+    [InlineData("counts", "MissingField", "responses.1", "offset", "\"fixed\"")]
+    [InlineData("counts", "MissingField", "responses.2", "link", "\"log\"")]
+    [InlineData("prior", "InvalidValue", "", "responses", "[{\"name\":\"y\"}]")]
+    [InlineData("weightedPrior", "InvalidValue", "", "responses", "[{\"name\":\"y\"}]")]
+    [InlineData("importedAndExpanded", "InvalidValue", "", "responses", "[{\"name\":\"y\"}]")]
     [InlineData("scored", "InvalidValue", "", "logLikelihoods", "[]", "InvalidReference")]
     [InlineData("scored", "InvalidValue", "logLikelihoods.0", "name", "\" \"")]
     [InlineData("scored", "InvalidValue", "logLikelihoods.0", "distribution", "\"\"")]
@@ -247,6 +262,13 @@ public sealed class MalformedPosteriorTests
             }
         }));
     }
+
+    [Theory]
+    [InlineData("bounded", "UnknownField")]
+    [InlineData("columns", "InvalidValue")]
+    [InlineData("curve", "UnknownField")]
+    public void VersionOneHasNoneOfTheFieldsOfVersionTwo(string example, string word) =>
+        AssertWord(word, AsVersion(1, Save(ExampleDraws[example]())));
 
     [Fact]
     public void EachMoveEndsForOnlyOneReason()

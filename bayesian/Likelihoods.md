@@ -9,7 +9,7 @@ values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` an
 | Measurements, shares and other real numbers | [Fit continuous data](#fit-continuous-data) |
 | Several related measurements in each row | [Fit several measurements together](#fit-several-measurements-together) |
 | Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
-| Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more |
+| Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more. [Define your own](Custom-models.md#define-a-distribution-of-counts) if, for example, some zeros have a separate cause |
 | Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
 | Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
 
@@ -303,10 +303,11 @@ let detector =
 - The density, simulated counts and [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) are those of
   the Poisson regression with the same logarithm.
 
-`Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
-Both also accept [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
-from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
-with the other kind of data does not compile.
+`Poisson`, `NegativeBinomial` and [`CustomCountDistribution`](Custom-models.md#define-a-distribution-of-counts) derive
+from `CountDistribution` and take a `PoissonResponse` for exact counts. The first two also accept [counts
+reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive from `SuccessDistribution` and
+take a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of data does
+not compile.
 
 ## Fit counts that vary more than a binomial
 

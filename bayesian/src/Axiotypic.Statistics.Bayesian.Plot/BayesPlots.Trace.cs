@@ -9,13 +9,29 @@ namespace Axiotypic.Statistics.Bayesian.Plot;
 
 public static partial class BayesPlots
 {
-    /// <summary>Draws a reported quantity or expected response by retained draw, with one panel per chain.</summary>
-    /// <param name="trace">The public table from <see cref="ParameterDraws.Trace"/> on the original fit.</param>
+    /// <summary>Plots a single quantity against retained draw number, with a separate panel for each chain.</summary>
+    /// <param name="trace">
+    /// A table from <see cref="ParameterDraws.Trace"/> on the original fit. Select a scalar from the fit or its
+    /// expected responses. Simulated observations include extra noise and cannot be traced.
+    /// </param>
+    /// <returns>
+    /// Vertically stacked panels with shared scales. Each marked divergence appears at the value retained for that
+    /// transition.
+    /// </returns>
     /// <remarks>
-    /// Both axes use the same scale across chains. Indices start at zero and exclude initialization and warm-up.
-    /// A point marks a divergent transition even when its energy or termination reason is unavailable.
-    /// The description reports the sampling check separately from these individual transitions.
+    /// <para>
+    /// Chain and draw indices start at zero. Initialization and warmup are excluded. A chain with only one retained
+    /// draw appears as a point. Look for long periods with little movement, a steady drift or chains that stay in
+    /// different ranges.
+    /// </para>
+    /// <para>
+    /// A divergence indicates numerical trouble during a sampling step. The point shows the retained state, which may
+    /// differ from the point where the trouble occurred. The plot marks divergences even when energy or termination
+    /// information is missing. The description also reports the broader sampling check, including unavailable
+    /// diagnostics.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="trace"/> is null.</exception>
     public static Figure Trace(SamplingTrace trace)
     {
         ArgumentNullException.ThrowIfNull(trace);

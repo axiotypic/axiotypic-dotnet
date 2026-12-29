@@ -142,7 +142,7 @@ public class PreparationTests
                 "The x axis of panel 'panel-1' is linear, but layer 'layer-1' has categories of type Int32 in its x channel."));
 
         // A copy of the values alone is a column of numbers.
-        AssertDomain("40", "70", Prepare(Plots.Points(column.Values.ToArray(), [1, 2])).X);
+        AssertDomain("38.5", "71.5", Prepare(Plots.Points(column.Values.ToArray(), [1, 2])).X);
     }
 
     [Fact]
@@ -209,8 +209,8 @@ public class PreparationTests
 
         var panel = Prepare(Plots.Line(x, y));
 
-        AssertDomain("0", "5", panel.X);
-        AssertDomain("1", "4", panel.Y);
+        AssertDomain("-0.25", "5.25", panel.X);
+        AssertDomain("0.85", "4.15", panel.Y);
         Assert.Equal([new RowRun(0, 1), new RowRun(2, 2), new RowRun(5, 1)], panel.Layers[0].Runs);
         Assert.Equal(panel.Layers[0].Runs, Prepare(Plots.Points(x, y)).Layers[0].Runs);
 
@@ -243,7 +243,7 @@ public class PreparationTests
         });
 
         // An empty layer does not change the limits of the others.
-        AssertDomain("0", "10", Prepare(panels[1].Add(Mark.Points(Column.Copy(_x), Column.Copy(_y)))).X);
+        AssertDomain("-0.5", "10.5", Prepare(panels[1].Add(Mark.Points(Column.Copy(_x), Column.Copy(_y)))).X);
     }
 
     [Fact]
@@ -284,14 +284,14 @@ public class PreparationTests
         const long Limit = 1L << 53;
         var panel = Panel.Create(
             Mark.Points(Column.Copy([(double)Limit]), Column.Copy([0.1])),
-            Mark.Points(Column.Copy([Limit + 1]), Column.Copy([0.1m])));
+            Mark.Points(Column.Copy([Limit + 1]), Column.Copy([0.1m]))).WithoutMargins();
 
         // As doubles, each pair would be a single value.
         AssertDomain("9007199254740992", "9007199254740993", Prepare(panel).X);
         AssertDomain("0.1", "0.1000000000000000055511151231257827021181583404541015625", Prepare(panel).Y);
 
         // The order of the layers makes no difference.
-        AssertDomain("9007199254740992", "9007199254740993", Prepare(Panel.Create([.. panel.Layers.Reverse()])).X);
+        AssertDomain("9007199254740992", "9007199254740993", Prepare(Panel.Create([.. panel.Layers.Reverse()]).WithoutMargins()).X);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class PreparationTests
 
         // The y limits still come from every row, so changing the view of x does not move the data.
         AssertDomain("0.5", "2", Prepare(panel).X);
-        AssertDomain("-7", "22", Prepare(panel).Y);
+        AssertDomain("-8.45", "23.45", Prepare(panel).Y);
         Assert.Equal("Dose", Prepare(panel).X.Title);
         Assert.Null(Prepare(panel).Y.Title);
     }
@@ -366,8 +366,8 @@ public class PreparationTests
     {
         var panel = Prepare(Plots.Points([1], [2]).Add(Mark.FittedLine(_fit, new Range<int>(-5, 40))));
 
-        AssertDomain("-5", "40", panel.X);
-        AssertDomain("-9", "81", panel.Y);
+        AssertDomain("-7.25", "42.25", panel.X);
+        AssertDomain("-13.5", "85.5", panel.Y);
     }
 
     [Fact]

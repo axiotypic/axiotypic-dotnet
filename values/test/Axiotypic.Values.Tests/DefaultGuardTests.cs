@@ -65,6 +65,84 @@ public class DefaultGuardTests
     }
 
     [Fact]
+    public void Custom_formatter_writes_the_default_through_the_generated_overloads()
+    {
+        const string expected = "<uninitialized>";
+        var id = default(DiagnosticId);
+        Span<char> buffer = stackalloc char[expected.Length];
+
+        Assert.True(id.TryFormat(buffer, out var written));
+        Assert.Equal(expected, buffer[..written]);
+
+        buffer.Clear();
+        Assert.True(id.TryFormatInvariant(buffer, out written));
+        Assert.Equal(expected, buffer[..written]);
+
+        buffer.Clear();
+        Assert.True(id.TryFormatInvariant(buffer, out written, "D4"));
+        Assert.Equal(expected, buffer[..written]);
+
+        Assert.False(id.TryFormat(buffer[1..], out written));
+        Assert.Equal(0, written);
+        Assert.False(id.TryFormatInvariant(buffer[1..], out written));
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
+    public void Custom_formatter_for_the_default_leaves_the_other_guards_in_place()
+    {
+        var id = default(DiagnosticId);
+
+        Assert.False(id.TryGetValue(out _));
+        _ = Assert.Throws<InvalidOperationException>(() => (int)id);
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToString("D4", CultureInfo.InvariantCulture));
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToStringInvariant());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(id));
+    }
+
+    [Fact]
+    public void Custom_formatter_for_the_default_still_formats_valid_values()
+    {
+        var id = DiagnosticId.FromValue(42);
+        Span<char> buffer = stackalloc char[4];
+
+        Assert.True(id.TryFormatInvariant(buffer, out var written, "D4"));
+        Assert.Equal("0042", buffer[..written]);
+        Assert.Equal("0042", id.ToStringInvariant("D4"));
+        Assert.Equal("42", JsonSerializer.Serialize(id));
+    }
+
+    [Fact]
+    public void String_json_refuses_the_default_despite_a_custom_formatter_for_characters()
+    {
+        AssertStringJsonRefusesDefault(StrictText.FromValue(42));
+        AssertStringJsonRefusesDefault(DiagnosticText.FromValue(42));
+    }
+
+    [Fact]
+    public void String_json_refuses_the_default_despite_a_custom_formatter_for_utf8()
+    {
+        AssertStringJsonRefusesDefault(StrictUtf8.FromValue(42));
+    }
+
+    private static void AssertStringJsonRefusesDefault<T>(T valid) where T : struct
+    {
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(default(T)));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(new Dictionary<T, int> { [default] = 1 }));
+
+        Assert.Equal("\"42\"", JsonSerializer.Serialize(valid));
+        Assert.Equal("""{"42":1}""", JsonSerializer.Serialize(new Dictionary<T, int> { [valid] = 1 }));
+    }
+
+    [Fact]
+    public void String_json_uses_a_custom_formatter_for_a_default_that_is_not_guarded()
+    {
+        Assert.Equal("\"none\"", JsonSerializer.Serialize(default(UnguardedText)));
+        Assert.Equal("""{"none":1}""", JsonSerializer.Serialize(new Dictionary<UnguardedText, int> { [default] = 1 }));
+    }
+
+    [Fact]
     public void Opted_in_type_still_compares_and_hashes_its_default()
     {
         var uninitialized = default(OneBasedIndex);
@@ -92,5 +170,64 @@ public class DefaultGuardTests
         Assert.Equal("0", default(AgreementLevel).ToString());
         Assert.Equal("0", JsonSerializer.Serialize(default(AgreementLevel)));
         Assert.Equal(0, (int)default(BinaryInt32Value));
+    }
+}
+
+[EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11, Json = ValueJson.String)]
+internal readonly partial struct StrictText : IEquatableValue<StrictText, int>
+{
+    public static bool IsValidValue(int value) => value > 0;
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => UnguardedText.TryFormat(_value, destination, out charsWritten, format, provider);
+}
+
+[EquatableValue(RejectDefault = true, TryFormatDefault = true, MaxSerializedCharLength = 11, Json = ValueJson.String)]
+internal readonly partial struct DiagnosticText : IEquatableValue<DiagnosticText, int>
+{
+    public static bool IsValidValue(int value) => value > 0;
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => UnguardedText.TryFormat(_value, destination, out charsWritten, format, provider);
+}
+
+[EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11, Json = ValueJson.String)]
+internal readonly partial struct StrictUtf8 : IEquatableValue<StrictUtf8, int>, IUtf8SpanSerializable<StrictUtf8>
+{
+    public static int MaxSerializedByteLength => 11;
+
+    public static bool IsValidValue(int value) => value > 0;
+
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (_value != 0)
+        {
+            return _value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+        }
+
+        var success = "none"u8.TryCopyTo(utf8Destination);
+        bytesWritten = success ? 4 : 0;
+        return success;
+    }
+}
+
+[EquatableValue(MaxSerializedCharLength = 11, Json = ValueJson.String)]
+internal readonly partial struct UnguardedText : IEquatableValue<UnguardedText, int>
+{
+    public static bool IsValidValue(int value) => value > 0;
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => TryFormat(_value, destination, out charsWritten, format, provider);
+
+    internal static bool TryFormat(int value, Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (value != 0)
+        {
+            return value.TryFormat(destination, out charsWritten, format, provider);
+        }
+
+        var success = "none".TryCopyTo(destination);
+        charsWritten = success ? 4 : 0;
+        return success;
     }
 }

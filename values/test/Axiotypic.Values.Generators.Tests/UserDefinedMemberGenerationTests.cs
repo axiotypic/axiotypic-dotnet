@@ -454,6 +454,73 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         Assert.Equal("42", Create(type, 42).ToString());
     }
 
+    [Theory]
+    [InlineData("public bool TryFormat")]
+    [InlineData("bool ISpanFormattable.TryFormat")]
+    public void An_opted_in_formatter_receives_the_default_with_the_format_and_provider(string method)
+    {
+        var type = GenerateAndLoad(GetFormatterSource("RejectDefault = true, TryFormatDefault = true", method));
+        var uninitialized = Activator.CreateInstance(type)!;
+        string[] expected = ["none//null", "none//invariant", "none/D4/invariant", "none/D4/invariant"];
+
+        Assert.All(GetFormatters(uninitialized), (tryFormat, index) =>
+        {
+            var buffer = new char[expected[index].Length];
+            Assert.True(tryFormat(buffer, out var written));
+            Assert.Equal(expected[index], new string(buffer, 0, written));
+
+            Assert.False(tryFormat(buffer.AsSpan(1), out written));
+            Assert.Equal(0, written);
+        });
+
+        Assert.All(GetFormatters(Create(type, 42)), (tryFormat, index) =>
+        {
+            var buffer = new char[4];
+            Assert.True(tryFormat(buffer, out var written));
+            Assert.Equal(index < 2 ? "42" : "0042", new string(buffer, 0, written));
+        });
+    }
+
+    [Theory]
+    [InlineData("public bool TryFormat")]
+    [InlineData("bool ISpanFormattable.TryFormat")]
+    public void An_opted_in_formatter_leaves_strings_and_utf8_guarded(string method)
+    {
+        var type = GenerateAndLoad(GetFormatterSource("RejectDefault = true, TryFormatDefault = true", method));
+        var uninitialized = Activator.CreateInstance(type)!;
+        var tryFormatUtf8 = type.GetMethod("TryFormat",
+            [typeof(Span<byte>), typeof(int).MakeByRefType(), typeof(ReadOnlySpan<char>), typeof(IFormatProvider)])!
+            .CreateDelegate<TryFormatUtf8>(uninitialized);
+
+        Assert.Throws<InvalidOperationException>(() => uninitialized.ToString());
+        Assert.Throws<InvalidOperationException>(() => ((IFormattable)uninitialized).ToString("D4", null));
+        Assert.Throws<InvalidOperationException>(() => tryFormatUtf8(new byte[32], out _, default, null));
+        Assert.Equal("42", Create(type, 42).ToString());
+        Assert.Equal("0042", ((IFormattable)Create(type, 42)).ToString("D4", null));
+    }
+
+    [Theory]
+    [InlineData("RejectDefault = true", "public bool TryFormat")]
+    [InlineData("RejectDefault = true", "bool ISpanFormattable.TryFormat")]
+    [InlineData("RejectDefault = true, TryFormatDefault = false", "public bool TryFormat")]
+    [InlineData("RejectDefault = true, TryFormatDefault = true", null)]
+    public void Overloads_refuse_the_default_unless_a_custom_formatter_opts_in(string options, string? method)
+    {
+        var type = GenerateAndLoad(GetFormatterSource(options, method));
+
+        Assert.All(GetFormatters(Activator.CreateInstance(type)!),
+            static tryFormat => Assert.Throws<InvalidOperationException>(() => tryFormat(new char[32], out _)));
+    }
+
+    [Fact]
+    public void Opting_in_a_formatter_changes_nothing_without_the_default_guard()
+    {
+        var strict = GetGeneratedSource(GetFormatterSource("TryFormatDefault = false", "public bool TryFormat"));
+        var optedIn = GetGeneratedSource(GetFormatterSource("TryFormatDefault = true", "public bool TryFormat"));
+
+        Assert.Equal(strict, optedIn);
+    }
+
     [Fact]
     public void GetString_is_used_however_its_parameter_type_is_spelled()
     {
@@ -471,7 +538,84 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         Assert.Equal("pooled", Create(type, 1).ToString());
     }
 
+    private delegate bool TryFormatDefaults(Span<char> destination, out int written);
+
+    private delegate bool TryFormatMutable(Span<char> destination, out int written, Span<char> format);
+
+    private delegate bool TryFormatReadOnly(Span<char> destination, out int written, ReadOnlySpan<char> format);
+
+    private delegate bool TryFormatUtf8(Span<byte> destination, out int written, ReadOnlySpan<char> format, IFormatProvider? provider);
+
+    /// <summary>
+    /// Gets the generated overloads for characters: <c>TryFormat</c>, then <c>TryFormatInvariant</c> without a format,
+    /// with a mutable format and with a read-only one. The last two receive the format <c>D4</c>.
+    /// </summary>
+    private static TryFormatDefaults[] GetFormatters(object value)
+    {
+        // Reflection cannot pass a span, and C# prefers the read-only overload for a mutable format.
+        var mutable = Bind<TryFormatMutable>("TryFormatInvariant", typeof(Span<char>));
+        var readOnly = Bind<TryFormatReadOnly>("TryFormatInvariant", typeof(ReadOnlySpan<char>));
+
+        return
+        [
+            Bind<TryFormatDefaults>("TryFormat"),
+            Bind<TryFormatDefaults>("TryFormatInvariant"),
+            (destination, out written) => mutable(destination, out written, ['D', '4']),
+            (destination, out written) => readOnly(destination, out written, "D4"),
+        ];
+
+        T Bind<T>(string name, params Type[] format) where T : Delegate
+        {
+            var method = value.GetType().GetMethod(name, [typeof(Span<char>), typeof(int).MakeByRefType(), .. format]);
+            Assert.NotNull(method);
+            return method.CreateDelegate<T>(value);
+        }
+    }
+
+    // For its default, the formatter writes the format and provider that it received.
+    private static string GetFormatterSource(string options, string? method)
+    {
+        var formatter = method is null ? "" : $$"""
+            {{method}}(Span<char> destination, out int written, ReadOnlySpan<char> format, IFormatProvider? provider)
+            {
+                if (_value != 0)
+                {
+                    return _value.TryFormat(destination, out written, format, provider);
+                }
+
+                var culture = provider is null ? "null"
+                    : ReferenceEquals(provider, System.Globalization.CultureInfo.InvariantCulture) ? "invariant" : "other";
+                var text = "none/" + format.ToString() + "/" + culture;
+                var success = text.AsSpan().TryCopyTo(destination);
+                written = success ? text.Length : 0;
+                return success;
+            }
+            """;
+
+        return $$"""
+            [EquatableValue({{options}}, MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>, Axiotypic.IUtf8SpanSerializable<Sample>
+            {
+                public static int MaxSerializedByteLength => 11;
+
+                public static bool IsValidValue(int value) => value > 0;
+
+                {{formatter}}
+            }
+            """;
+    }
+
+    private string GetGeneratedSource(string declaration)
+    {
+        return Generate(declaration).NewCompilation.SyntaxTrees.Last().ToString();
+    }
+
     private Type GenerateAndLoad(string declaration)
+    {
+        return CompilationHelper.EmitAndLoad(Generate(declaration).NewCompilation).GetType("Members.Sample", throwOnError: true)!;
+    }
+
+    private SourceGenerationResult Generate(string declaration)
     {
         var compilation = CompilationHelper.CreateCompilation(
             """
@@ -495,7 +639,7 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
             .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
 
-        return CompilationHelper.EmitAndLoad(result.NewCompilation).GetType("Members.Sample", throwOnError: true)!;
+        return result;
     }
 
     private static object Create(Type type, int value)

@@ -44,6 +44,49 @@ public class DoublePairTests
     }
 
     [Fact]
+    public void AQuotientOfRoundedNumbersIsRightOrNotDecided()
+    {
+        var random = new Philox(1229);
+        var (decided, undecided) = (0, 0);
+        for (var i = 0; i < 20_000; i++)
+        {
+            // A third has no end in binary, so each pair leaves something out.
+            var origin = Third();
+            var width = Third();
+            if (width.IsZero)
+            {
+                continue;
+            }
+
+            // Half of the values are so close to the origin that most of their digits cancel.
+            var value = i % 2 == 0 ? random.NextDouble() : origin.ToDouble() * (1 + Math.ScaleB(random.NextDouble(), -random.NextInt32(20, 53)));
+            var difference = DoublePair.SubtractNearest(value, DoublePair.FromExact(origin), out var uncertainty);
+            if (difference.TryDivide(DoublePair.FromExact(width), uncertainty, out var actual))
+            {
+                AssertSameBits(((ExactNumber.FromDouble(value) - origin) / width).ToDouble(), actual);
+                decided++;
+            }
+            else
+            {
+                undecided++;
+            }
+        }
+
+        Assert.True(decided > 15_000 && undecided > 100, $"{decided} quotients were decided and {undecided} were not.");
+
+        ExactNumber Third() => ExactNumber.FromDouble(Math.ScaleB(random.NextDouble(), random.NextInt32(-5, 5))) / ExactNumber.FromInteger(3);
+    }
+
+    [Fact]
+    public void ADifferenceOfNothingIsNotDecided()
+    {
+        // The rounded number can be on either side of the value, so its quotient has no known digits.
+        var third = ExactNumber.FromInteger(1) / ExactNumber.FromInteger(3);
+        var nearest = DoublePair.SubtractNearest(1, DoublePair.FromExact(ExactNumber.FromInteger(1)), out var uncertainty);
+        Assert.False(nearest.TryDivide(DoublePair.FromExact(third), uncertainty, out _));
+    }
+
+    [Fact]
     public void AQuotientNearTheMiddleOfTwoDoublesIsRightOrNotDecided()
     {
         // The closest that two integers of 106 bits can come to the middle is about 2^-106 of the quotient. The steps away from

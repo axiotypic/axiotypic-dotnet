@@ -69,8 +69,10 @@ words:
   - André
   - anova
   - anticorrelation
+  - arandiga
   - arctan
   - arev
+  - Aràndiga
   - ascontiguousarray
   - asymptotics
   - autocorrelations
@@ -113,9 +115,12 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker's
   - brentq
   - brms
+  - Brodlie
   - broyden
+  - Butland
   - Bürkner
   - Businger
   - bvls
@@ -151,6 +156,7 @@ words:
   - csljson
   - cutoff
   - cval
+  - CVODE
   - DACFX
   - DACPAC
   - DACPACs
@@ -235,6 +241,7 @@ words:
   - Forney
   - Fournier
   - frequentist
+  - Fritsch
   - Frobenius
   - frombuffer
   - Fstat
@@ -265,6 +272,7 @@ words:
   - goldfarb
   - Golub
   - Gosset
+  - gough
   - gpos
   - gsub
   - gtol
@@ -287,8 +295,10 @@ words:
   - Hernán
   - Hestenes
   - Hesterberg
+  - Hiebert
   - Higham
   - Hillstrom
+  - hindmarsh
   - hinkley
   - hmean
   - Hotelling
@@ -326,6 +336,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Jarratt
   - Joffrain
   - jsonlite
   - Jørgensen
@@ -336,6 +347,7 @@ words:
   - KaTeX
   - keepdims
   - kendalltau
+  - Kenney
   - kenward
   - KFAS
   - kidiq
@@ -431,6 +443,7 @@ words:
   - missingness
   - mnorm
   - Modrák
+  - Moler
   - momiq
   - monic
   - Moré
@@ -451,6 +464,7 @@ words:
   - ndtr
   - nedev
   - Nelder
+  - Nesterov
   - netcore
   - netmc
   - netstandard
@@ -501,6 +515,7 @@ words:
   - Nychka
   - Ogita
   - Oijen
+  - oleary
   - Olsson
   - opset
   - opsets
@@ -605,6 +620,7 @@ words:
   - Riutort
   - Rizzo
   - Rodríguez
+  - rootfinding
   - rootogram
   - rootograms
   - rosen
@@ -623,6 +639,7 @@ words:
   - Schipf
   - Silvapulle
   - Skaug
+  - SLATEC
   - Starmer
   - Stigler
   - subnamespace
@@ -749,6 +766,7 @@ words:
   - webassembly
   - Wedderburn
   - weibull
+  - Welford
   - Wermuth
   - wilk
   - winkler

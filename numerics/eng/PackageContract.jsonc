@@ -66,6 +66,14 @@
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
     "DataFrames.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "GroupSummaries.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.FSharp",
+      "Axiotypic.Statistics",
+      "FSharp.Core"
+    ],
     "Import.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import"],
     "Import.FSharp.Tests": [
       "Axiotypic.Content",
@@ -118,6 +126,8 @@
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
     "DataFrames.Tests",
+    "GroupSummaries.Tests",
+    "GroupSummaries.FSharp.Tests",
     "Import.Tests",
     "Import.FSharp.Tests",
     "Csv.Tests",

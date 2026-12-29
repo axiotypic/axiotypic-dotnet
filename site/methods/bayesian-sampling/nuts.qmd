@@ -1,0 +1,145 @@
+---
+title: No-U-turn sampler
+description: Draw from the posterior of a Bayesian model with trajectories that choose their own length.
+apis:
+  - Axiotypic.Statistics.Bayesian.Sampling.NutsSampler
+  - Axiotypic.Statistics.Bayesian.Sampling.NutsTrajectory
+  - Axiotypic.Statistics.Bayesian.Sampling.LeapfrogIntegrator
+  - Axiotypic.Statistics.Bayesian.NutsOptions
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+Let $\pi(q)$ be the posterior density of $d$ parameters $q$, up to a constant factor. Each parameter has been
+transformed so that it can take any real value. The sampler produces a Markov chain: a sequence of draws in which each
+one depends on the draw before it. In the long run, the draws have the density $\pi$.
+
+*Hamiltonian Monte Carlo* treats $q$ as the position of a moving particle. It adds a momentum $p$ with one entry per
+parameter, and defines the energy [@neal2011, equations 2.5, 2.6 and 3.2]
+
+$$ H(q, p) = -\log \pi(q) + \tfrac{1}{2}\, p^\top M^{-1} p . $$ {#eq-nuts-energy}
+
+The mass matrix $M$ is diagonal here. The joint density of $q$ and $p$ is proportional to $e^{-H}$, so the draws of $q$
+alone have the density $\pi$. The laws of motion keep $H$ constant. So the particle can move far from the last draw and
+still be at a likely point.
+
+Someone must choose how long each move lasts. If it is too short, the draws change slowly. If it is too long, the
+particle turns back and the work is wasted. The *no-U-turn sampler* (NUTS) chooses the length itself. It extends the path
+in both directions of time until the path starts to turn back.
+
+@hoffman2014 introduced NUTS. The code follows their Algorithm 3 for the path, and @betancourt2017 [Appendix A.3] for
+the choice of a point on it. For Hamiltonian Monte Carlo itself, @neal2011 credits Duane and others (1987), whom we did
+not read. Section and equation numbers for @neal2011 and @betancourt2017 are those of the arXiv versions,
+[1206.1901](https://arxiv.org/abs/1206.1901) and [1701.02434v2](https://arxiv.org/abs/1701.02434v2).
+
+## Algorithm
+
+Each draw starts from the position $q$ of the last one and goes through these steps.
+
+**Momentum.** Draw $p$ from a normal distribution with mean zero and covariance $M$. Let $H_0$ be the energy at this
+start.
+
+**One step.** The *leapfrog* method moves the particle by a small time $\varepsilon$ [@neal2011, equations 2.28 to 2.30].
+Half a change of momentum comes first, then the position, then the other half. With $g$ for the
+gradient of $\log \pi$ and $h = \varepsilon / 2$,
+
+$$ p' = p + h\, g(q), \quad q' = q + \varepsilon M^{-1} p', \quad p'' = p' + h\, g(q') . $$ {#eq-nuts-leapfrog}
+
+A step of $-\varepsilon$ undoes it. A step also keeps the volume of any set of points the same [@neal2011, section 2.3].
+Both properties are
+[proved](https://github.com/axiotypic/axiotypic-dotnet/blob/main/proofs/Axiotypic/Bayesian/Leapfrog.lean) in Lean for
+exact arithmetic.
+
+**Doubling.** The path starts as one point. Each round chooses forward or backward in time with equal chance, and adds as
+many new points at that end as the path already has [@hoffman2014, Algorithm 3]. The code builds the new half from two
+halves of its own, and so on down to single steps.
+
+**Stop rule.** Let $q^-, p^-$ and $q^+, p^+$ be the earliest and latest points of a path. The path has turned when
+[@hoffman2014, equation 4]
+
+$$ (q^+ - q^-)^\top p^- \le 0 \quad \text{or} \quad (q^+ - q^-)^\top p^+ \le 0 . $$ {#eq-nuts-turn}
+
+Moving that end further would then bring the two ends closer. The code checks the whole path after each
+doubling, and each smaller path inside a new half.
+
+**Weights.** A point with energy $H$ has the weight $w = e^{H_0 - H}$. If the steps were exact, every weight would be 1.
+
+**Choice of a point.** The code keeps one candidate while it builds the path, instead of storing every point.
+
+- *Inside a new half*, it joins two parts with total weights $w_1$ and $w_2$. It takes the candidate of the second part
+  with probability $w_2 / (w_1 + w_2)$ [@betancourt2017, Appendix A.3.1].
+- *When a complete new half joins the path*, it takes the candidate of the new half with probability
+  $\min(1, w_\text{new} / w_\text{old})$ [@betancourt2017, Appendix A.3.2]. This favors points far from the start.
+
+**End.** The path stops growing in one of three ways:
+
+- A path inside the new half turns, or one of its steps diverges. The code discards the whole new half
+  [@hoffman2014, section 3.1.1].
+- The whole path turns after a doubling. The code keeps the new half [@hoffman2014, section 3.1.1].
+- The path reaches the limit on doublings, which is 10 by default. That is at most 1,023 steps.
+
+A step *diverges* when $H - H_0$ is above 1,000 or is not a finite number. The step was then far too large for the shape
+of the posterior there.
+
+**Chains.** Each chain has its own stream of random numbers. Unless you give a starting point, the chain draws each
+coordinate uniformly between $-2$ and $2$, as [Stan](https://mc-stan.org/docs/reference-manual/mcmc.html) does. If the
+density or its gradient is not finite there, the chain tries again, up to 100 times in all. The [warm-up](warmup.qmd)
+chooses $\varepsilon$ and $M$.
+
+## Departures
+
+| Difference from Algorithm 3 of Hoffman and Gelman (2014) | Reason |
+| --- | --- |
+| Points are chosen by weight. The paper first draws a threshold (a *slice*) and chooses among the points whose density is above it. | @betancourt2017 [Appendix A.5] says that Stan made this change and that it performs much better. |
+| Divergence compares $H$ with $H_0$. The paper compares it with the threshold [@hoffman2014, equation 3]. The limit is 1,000 in both. | There is no threshold. [Stan](https://github.com/stan-dev/stan/blob/v2.37.0/src/stan/mcmc/hmc/nuts/base_nuts.hpp) uses the same rule. |
+| Where two parts join, the code also checks from each outer end to the nearest point across the join. | Two parts can each stop just short of a turn, and together span a whole period. Their outer ends then move apart again. Stan makes the same checks. |
+| A product of exactly zero stops the path. The paper goes on. | Not recorded in the source code. Stan also stops. |
+| There is a limit on doublings. | It bounds the work for one draw. |
+| The mass matrix can differ from the identity. | It lets parameters have different scales [@betancourt2017, section 4.2.1]. |
+
+: Differences from the original algorithm {tbl-colwidths="[60,40]"}
+
+Two more differences are from other sources:
+
+- **Both ends or one.** @betancourt2017 [Appendix A.4.2, equation 3] prints the stop rule with "and" between its two
+  conditions. The code stops when one end turns, as @hoffman2014 do.
+- **Sum of momenta.** Stan replaces $q^+ - q^-$ in the stop rule with the sum of the momenta along the path. For the
+  mass matrices here, @betancourt2017 [Appendix A.4.2] says that the two rules give almost the same results.
+
+## Accuracy and limits
+
+- **Smooth densities.** The density must have a gradient, and the parameters must be continuous.
+- **Divergences.** A divergence can mean that the chain cannot enter part of the posterior, so the draws may be biased
+  [@betancourt2017, section 6.2]. A higher [target acceptance](warmup.qmd) makes the steps smaller and can remove
+  divergences. Sometimes only a different form of the model helps.
+- **Depth limit.** A path that stops at the limit still gives a valid draw, but the draws change more slowly. Each extra
+  doubling that you allow can double the work.
+- **Energy limit.** Keep the default of 1,000. The limit is relative to the start of each path, so a value near one
+  biases the draws.
+- **Separate modes.** A chain rarely crosses a wide region of very low density. Several chains with different starts can
+  reveal this, but they can also all miss the same mode.
+- **Rounding.** The code tracks the rounding error of the energy, so a large constant in $\log \pi$ does not hide a small
+  change of $H$.
+
+Check the [R-hat](r-hat.qmd) and [effective sample size](effective-sample-size.qmd) of the draws before you use them.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| Small paths with known steps | Points, weights and reasons to stop worked out by hand | Exact |
+| Leapfrog steps at a fixed total time | Halving the step should divide the error by 4 | A ratio from 3.95 to 4.05 |
+| The six Markov chain datasets of NIST | Certified means, standard deviations and quantiles | A number of digits set in advance for each value |
+| Nine posteriors from posteriordb | Means and mean squares of 10,000 draws from Stan | 4.4 standard errors of the difference, over 94 comparisons |
+
+: Comparisons with known results and other software {tbl-colwidths="[35,40,25]"}
+
+The tests in the last two rows also check that a wrong model fails. See the
+[path tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Sampling/NutsTrajectoryTests.cs),
+the [leapfrog tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Sampling/LeapfrogTests.cs),
+the [NIST tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NistMcmcTests.cs)
+and the [posteriordb tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs).
+
+## References {.unnumbered}

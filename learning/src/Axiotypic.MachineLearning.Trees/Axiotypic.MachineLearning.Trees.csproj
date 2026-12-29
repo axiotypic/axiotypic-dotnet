@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Regression trees and boosted trees with numeric and missing features.</Description>
+    <Description>Regression trees and boosted trees with numbers, categories and missing values as features.</Description>
     <!-- Check the draft API before the package joins the MachineLearning release. -->
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>
