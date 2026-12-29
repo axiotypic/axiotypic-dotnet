@@ -6,6 +6,8 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
+// Measure distance in units of lengthScale. SquaredDistance returns the sum of the
+// squared differences in those units, ready for exp(−distance² / 2).
 internal sealed class SquaredExponentialKernel(double variance, double lengthScale) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
