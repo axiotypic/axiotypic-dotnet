@@ -42,7 +42,7 @@ public sealed class DiagramLayout
     public IReadOnlyDictionary<string, PointD> Positions { get; }
 
     /// <summary>Gets a plain text description of variables, arrows, decisions and the highlighted path.</summary>
-    /// <remarks>Backslashes are doubled. Control characters, line separators, direction controls and unpaired surrogates
-    /// in IDs and labels appear as Unicode escapes. The original IDs are the keys in <see cref="Positions"/>.</remarks>
+    /// <remarks>Backslashes are doubled. Control characters, line separators, direction controls and characters
+    /// forbidden in XML appear as Unicode escapes. The original IDs are the keys in <see cref="Positions"/>.</remarks>
     public string Summary { get; }
 }

@@ -113,6 +113,33 @@ public sealed class EffectPlotTests
     }
 
     [Fact]
+    public void TheSmallestNonzeroDifferenceKeepsTheZeroLineAndIntervalInsideThePanel()
+    {
+        var rows = Estimate(0, double.Epsilon, double.Epsilon, EffectInterval.Confidence, 0, 2 * double.Epsilon);
+        var plot = CausalPlot.Effects(rows);
+        var panel = plot.Figure.Layout(TestContext.Current.CancellationToken).Panels[1];
+
+        Assert.True(panel.Y!.ToPosition(0d) < panel.PlotArea.Bottom);
+        Assert.True(panel.Y.ToPosition(2 * double.Epsilon) > panel.PlotArea.Y);
+    }
+
+    [Fact]
+    public void AdjacentMeansLeaveSpaceForBothMarkers()
+    {
+        double treated = double.BitIncrement(1);
+        EffectRow[] rows = [
+            new(EffectMeasure.ControlMean, 1, Treated, Control, Target),
+            new(EffectMeasure.TreatedMean, treated, Treated, Control, Target),
+            new(EffectMeasure.MeanDifference, treated - 1, Treated, Control, Target)
+        ];
+        var plot = CausalPlot.Effects(rows);
+        var panel = plot.Figure.Layout(TestContext.Current.CancellationToken).Panels[0];
+
+        Assert.True(panel.Y!.ToPosition(1d) < panel.PlotArea.Bottom);
+        Assert.True(panel.Y.ToPosition(treated) > panel.PlotArea.Y);
+    }
+
+    [Fact]
     public void TwoZeroDifferencesHaveSeparatePositionsAndAVisibleReference()
     {
         var plot = CausalPlot.Effects(Estimate(0.4, 0.4, 0), Estimate(0.6, 0.6, 0));
@@ -135,6 +162,28 @@ public sealed class EffectPlotTests
         Assert.Contains("Estimate, Frequentist", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Point estimate, Confidence interval", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["Confidence interval"], prepared.GetTable("intervals").Values<string>("position"));
+    }
+
+    [Fact]
+    public void TheSvgDistinguishesInterventionLabelsWithCharactersForbiddenInXml()
+    {
+        const string First = "A\uFFFE";
+        const string Second = "A\uFFFF";
+        EffectRow[] rows = [
+            new(EffectMeasure.ControlProbability, 0.4, Second, First, Target),
+            new(EffectMeasure.TreatedProbability, 0.6, Second, First, Target),
+            new(EffectMeasure.ProbabilityDifference, 0.2, Second, First, Target)
+        ];
+        var plot = CausalPlot.Effects(rows);
+        using var output = new MemoryStream();
+        plot.Figure.Layout(TestContext.Current.CancellationToken).WriteSvg(output);
+        output.Position = 0;
+        var svg = XElement.Load(output);
+        var description = svg.Element(svg.Name.Namespace + "desc")!.Value;
+
+        Assert.Contains(@"A\uFFFF minus A\uFFFE", description, StringComparison.Ordinal);
+        Assert.Equal(First, plot.Rows[0].Control);
+        Assert.Equal(Second, plot.Rows[0].Treated);
     }
 
     [Fact]
