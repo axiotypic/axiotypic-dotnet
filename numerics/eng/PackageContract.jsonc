@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.24.0",
+  "baseline": "v0.25.0",
 
   // Each package uses only those before it, so Numerics does not bring in the frames, and the frames do not bring in
   // Statistics. The libraries in development have no contract yet.

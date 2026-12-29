@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.24.0",
+  "baseline": "v0.25.0",
 
   // Only the core MachineLearning library and its three published extensions belong in this graph.
   "releaseOrder": [
