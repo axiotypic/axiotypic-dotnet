@@ -12,6 +12,7 @@
     <Compile Include="GaussianRankTests.fs" />
     <Compile Include="InterceptChoiceTests.fs" />
     <Compile Include="LogLinearConsumerTests.fs" />
+    <Compile Include="PlannedTermTestTests.fs" />
     <Compile Include="WaldLogitTests.fs" />
   </ItemGroup>
   <ItemGroup>

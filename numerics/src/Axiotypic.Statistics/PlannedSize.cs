@@ -14,7 +14,9 @@ public readonly record struct PlannedSize
     /// <summary>Gets the probability to reach.</summary>
     public required double Target { get; init; }
 
-    /// <summary>Gets the effect that the plan assumes, or null if it assumes a distribution or two proportions.</summary>
+    /// <summary>
+    /// Gets the effect that the plan assumes, or null if it assumes a distribution, two proportions or the means of a regression.
+    /// </summary>
     public double? Effect { get; init; }
 
     /// <summary>Gets the proportions that the plan assumes for the two populations, or null for another test.</summary>
@@ -32,8 +34,8 @@ public readonly record struct PlannedSize
 
     /// <summary>
     /// Gets the smallest size that reaches the target and from which every larger study reaches it too. It is the number of
-    /// values, of pairs, or of values in each group. It is null if there is no such size up to <see cref="LargestSize"/>, or
-    /// if the search could not show that there is one.
+    /// values, of pairs, of values in each group, or of copies of the rows of a regression. It is null if there is no such size
+    /// up to <see cref="LargestSize"/>, or if the search could not show that there is one.
     /// </summary>
     public required int? Size { get; init; }
 

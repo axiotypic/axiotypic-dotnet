@@ -318,6 +318,9 @@ one sample, pairs and two independent samples. `PlannedProportionTest` can follo
 `PlannedTermTest` with the noncentral F distribution. Each kind of test has its own type, because each needs different
 inputs.
 
+`PlannedTermTest` gives power, size and the share of variation explained. It gives a wrong-sign rate and an exaggeration
+only for a term with one coefficient, because several coefficients have no single sign.
+
 `PlannedProportionTest` takes both proportions, because its power depends on where they are and not only on the
 difference. It also asks whether the test pools the groups, as `CompareProportions` does, so that the plan and the
 analysis use the same test. It gives power, size, wrong sign and exaggeration for one assumed pair. It cannot give a
@@ -329,9 +332,10 @@ deviation. The trial computed that average with `Integrate.GaussKronrod` on a lo
 where the normal tail changes. Without the scale and the split, one degree of freedom with a far critical value gave
 almost zero instead of 0.0005. For a regression term, the calculation fits the model without the term to the expected
 means. The squared error that remains, divided by the noise variance, says how far the F statistic moves from its usual
-distribution. An error follows if the full model cannot reproduce the expected means. The noncentral F tail is a
-weighted sum of beta tails. For two proportions, the calculation adds up the probability of every pair of counts that
-the library's own test rejects. It therefore plans for the test that the user will run.
+distribution. An error follows if the full model cannot reproduce the expected means. A plan lists the rows of a small
+study, and a size is a number of copies of them, so groups keep their ratio. The noncentral F tail is a weighted sum of
+beta tails. For two proportions, the calculation adds up the probability of every pair of counts that the library's own
+test rejects. It therefore plans for the test that the user will run.
 
 **Tests.** Use the [reference values](#reference-values). Compare the regression term with the t test for the same
 groups. Compare each calculation with simulation of the library's own test, with `equalVariances: true` for two groups.
@@ -433,7 +437,7 @@ and 0.6446. The probability of success adds up the same chance only over true ef
 | --- | --- |
 | Exact test of one proportion | Add the test first. The library should not plan a test that it cannot run |
 | Welch's test, and t tests with unequal variances | Simulation in step 2 |
-| Unequal groups with equal variances | `PlannedTermTest` in step 1, with one row for each person |
+| Unequal groups with equal variances | `PlannedTermTest` in step 1, with rows in the ratio of the groups |
 | Updating the size when early data show the real standard deviation | A later design. Vankelecom and others describe an internal pilot study |
 | Boundaries for stopping early | A later design. Step 2 can measure how a chosen rule performs, but it does not choose the rule |
 | Showing that an effect is too small to matter | A goal in step 2, that the interval lies inside a chosen range. An exact form can follow once the library has the test |

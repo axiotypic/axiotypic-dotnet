@@ -1,15 +1,6 @@
 #nullable enable
 Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
 Axiotypic.Statistics.Regression.FrequentistComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-Axiotypic.Statistics.Regression.MixedModelFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
-Axiotypic.Statistics.Regression.PairsBootstrap.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-Axiotypic.Statistics.Regression.RegressionFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
-Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
-override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
-override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
 Axiotypic.Statistics.Regression.MixedCovarianceMethod
 Axiotypic.Statistics.Regression.MixedCovarianceMethod.Automatic = 0 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 Axiotypic.Statistics.Regression.MixedCovarianceMethod.Curvature = 2 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
@@ -17,4 +8,54 @@ Axiotypic.Statistics.Regression.MixedCovarianceMethod.KnownVariances = 1 -> Axio
 Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.init -> void
 Axiotypic.Statistics.Regression.MixedModelFit.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedModelFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
+Axiotypic.Statistics.Regression.PairsBootstrap.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.PlannedTermTest
+Axiotypic.Statistics.Regression.PlannedTermTest.FindSize(double target, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.Regression.PlannedTermTest.GetPower(int size = 1) -> double
+Axiotypic.Statistics.Regression.PlannedTermTest.GetResult(int size = 1) -> Axiotypic.Statistics.Regression.PlannedTermTestResult
+Axiotypic.Statistics.Regression.PlannedTermTest.Level.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTest.StandardDeviation.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTest.Term.get -> Axiotypic.Statistics.Modeling.Term!
+Axiotypic.Statistics.Regression.PlannedTermTestResult
+Axiotypic.Statistics.Regression.PlannedTermTestResult.DenominatorDegreesOfFreedom.get -> long
+Axiotypic.Statistics.Regression.PlannedTermTestResult.DenominatorDegreesOfFreedom.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Equals(Axiotypic.Statistics.Regression.PlannedTermTestResult other) -> bool
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Exaggeration.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Exaggeration.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.ExplainedShare.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.ExplainedShare.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Level.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Level.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Noncentrality.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Noncentrality.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.NumeratorDegreesOfFreedom.get -> int
+Axiotypic.Statistics.Regression.PlannedTermTestResult.NumeratorDegreesOfFreedom.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.PlannedTermTestResult() -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Power.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Power.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.RowCount.get -> long
+Axiotypic.Statistics.Regression.PlannedTermTestResult.RowCount.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Size.get -> int
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Size.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.StandardDeviation.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.StandardDeviation.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Test.get -> string!
+Axiotypic.Statistics.Regression.PlannedTermTestResult.Test.init -> void
+Axiotypic.Statistics.Regression.PlannedTermTestResult.WrongSignRate.get -> double
+Axiotypic.Statistics.Regression.PlannedTermTestResult.WrongSignRate.init -> void
+Axiotypic.Statistics.Regression.RegressionFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
+Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
+override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
+override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
+override Axiotypic.Statistics.Regression.PlannedTermTest.ToString() -> string!
+override Axiotypic.Statistics.Regression.PlannedTermTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!
+static Axiotypic.Statistics.Regression.PlannedTermTest.Create(Axiotypic.Statistics.Modeling.RegressionSpec! plan, Axiotypic.Statistics.Modeling.Term! term, double standardDeviation, double level = 0.05) -> Axiotypic.Statistics.Regression.PlannedTermTest!
+static Axiotypic.Statistics.Regression.PlannedTermTestResult.operator !=(Axiotypic.Statistics.Regression.PlannedTermTestResult left, Axiotypic.Statistics.Regression.PlannedTermTestResult right) -> bool
+static Axiotypic.Statistics.Regression.PlannedTermTestResult.operator ==(Axiotypic.Statistics.Regression.PlannedTermTestResult left, Axiotypic.Statistics.Regression.PlannedTermTestResult right) -> bool
+~override Axiotypic.Statistics.Regression.PlannedTermTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Regression.PlannedTermTestResult.ToString() -> string

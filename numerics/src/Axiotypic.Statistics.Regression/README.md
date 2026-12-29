@@ -401,6 +401,93 @@ The other scheme of `RegressionPermutationTest` permutes the responses themselve
 With an offset, it also uses the residuals, above the same limit as Freedman–Lane. Both schemes also use them if the
 rounding of the coefficients could move the fitted values of the smaller model by more than that limit.
 
+## Plan a test of a term
+
+`PlannedTermTest` helps you to choose the number of rows before you collect data. **Power** is the chance that the test
+of a term is significant if its effect is the one that you assume. The plan is a specification whose response holds the
+mean that you expect in each row. For two equal groups and nothing else,
+[`PlannedTTest`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size)
+gives the same power with less code. That page also covers the choice of an effect, which matters just as much here.
+
+Suppose that one pupil in three will get a new lesson. Each pupil has an earlier score, and 10 more points in it go with
+6 more points now. A gain of 5 points from the lesson would matter. Among pupils with the same earlier score and lesson,
+scores have a standard deviation of 8.
+
+```csharp
+// One copy of the plan has nine pupils.
+double[] scores = [40, 50, 60, 40, 50, 60, 40, 50, 60];
+double[] lessons = [1, 1, 1, 0, 0, 0, 0, 0, 0];
+double[] means = [.. scores.Zip(lessons, (score, lesson) => 20 + (0.6 * score) + (5 * lesson))];
+
+var earlier = Series.Create(scores, name: "earlier");
+var lesson = Series.Create(lessons, name: "lesson");
+var plan = Gaussian(Series.Create(means, name: "score")).On(Intercept + earlier + lesson);
+
+var planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term("lesson"), standardDeviation: 8);
+double power = planned.GetPower(size: 5);          // 0.489 with 45 pupils
+int? copies = planned.FindSize(target: 0.8).Size;  // 11, which is 99 pupils
+PlannedTermTestResult result = planned.GetResult(size: 11);
+double reached = result.Power;                     // 0.827
+double share = result.ExplainedShare;              // 0.080
+```
+
+```fsharp
+// One copy of the plan has nine pupils.
+let scores = [| 40.; 50.; 60.; 40.; 50.; 60.; 40.; 50.; 60. |]
+let lessons = [| 1.; 1.; 1.; 0.; 0.; 0.; 0.; 0.; 0. |]
+let means = Array.map2 (fun score lesson -> 20. + 0.6 * score + 5. * lesson) scores lessons
+
+let earlier = Series.Create(scores, name = "earlier")
+let lesson = Series.Create(lessons, name = "lesson")
+let plan = Gaussian(Series.Create(means, name = "score")).On(Intercept + Effect earlier + Effect lesson)
+
+let planned = PlannedTermTest.Create(plan, plan.Design.Schema.Term "lesson", standardDeviation = 8.0)
+let power = planned.GetPower 5            // 0.489 with 45 pupils
+let copies = planned.FindSize(0.8).Size   // 11, which is 99 pupils
+let result = planned.GetResult 11         // Power 0.827, ExplainedShare 0.080
+```
+
+A size is a number of copies of the planned rows, so the groups keep their ratio and the scores keep their mix. When the
+real scores arrive, analyze them with `CompareNested`, or with `WaldTest` for all the coefficients of the term. Both are
+the test that the plan describes.
+
+- **The standard deviation is the one around the mean of a row.** It is smaller than that of all the outcomes together,
+  because the predictors explain some of the differences between pupils. The answer depends on it a lot. With 99 pupils,
+  the power is 91% if it is 7, and 64% if it is 10.
+- **Overlap between predictors costs rows.** Above, pupils with and without the lesson have the same mix of earlier
+  scores. Suppose instead that each copy gives the lesson to one pupil with 50 points and two with 60, out of the same
+  nine. The test then has to separate the lesson from the earlier score. It needs 144 pupils for the same gain.
+- **Expected means can come from coefficients.** Create the specification with any numbers as its response, then replace
+  them. The coefficients are in the order of the columns.
+
+  ```csharp
+  // These numbers are only a placeholder with one value for each pupil.
+  var rows = Gaussian(Series.Create(new double[9], name: "score")).On(Intercept + earlier + lesson);
+  var coefficients = rows.Design.Schema.BindCoefficients([20, 0.6, 5]);
+  var fromCoefficients = rows.WithResponse(Response.Gaussian(rows.PredictMean(coefficients)));
+  ```
+
+  ```fsharp
+  // These numbers are only a placeholder with one value for each pupil.
+  let blank = Series.Create(Array.zeroCreate<float> 9, name = "score")
+  let rows = Gaussian(blank).On(Intercept + Effect earlier + Effect lesson)
+  let coefficients = rows.Design.Schema.BindCoefficients(ReadOnlySpan [| 20.; 0.6; 5. |])
+  let fromCoefficients = rows.WithResponse(Response.Gaussian(ReadOnlySpan(rows.PredictMean coefficients)))
+  ```
+
+- **The model must be able to give the means.** `Create` throws an `ArgumentException` if it cannot, for example if the
+  gain depends on the earlier score but the model has no interaction. The test would count the difference as noise.
+- **A term with one coefficient has two more results.** `WrongSignRate` and `Exaggeration` describe [what a small study
+  can get wrong](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#what-a-small-study-can-get-wrong).
+
+`ExplainedShare` is the share of the variation that the term explains, out of what the other terms leave. Other names
+are partial η² and partial R². Cohen's f² is the share divided by one minus the share. `Create` does not take f² as an
+input, because it hides the rows, the standard deviation and the effect that it was calculated from.
+
+The power is exact for independent normal errors with one standard deviation, and for the values of the predictors that
+you plan. If you cannot choose those values, the real ones will differ and so will the power. Try several plausible
+sets.
+
 ## Choose standard errors
 
 A standard error estimates how much an estimate would vary across repeated samples. The usual calculation assumes
