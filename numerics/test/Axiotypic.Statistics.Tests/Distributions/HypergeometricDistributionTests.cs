@@ -136,7 +136,10 @@ public sealed class HypergeometricDistributionTests
     public void AComparisonOfIntegersFindsTiesAndTheOrderOfOtherCounts()
     {
         foreach (var (population, successes, draws) in new[]
-            { (31, 11, 14), (15, 4, 4), (40, 25, 30), (24, 12, 9), (147, 49, 72), (159, 40, 52), (400, 150, 330) })
+            {
+                (31, 11, 14), (15, 4, 4), (40, 25, 30), (24, 12, 9), (147, 49, 72), (159, 40, 52), (400, 150, 330),
+                (102, 52, 52), (102, 50, 52), (101, 50, 51), (101, 40, 50), (120, 40, 61),
+            })
         {
             var distribution = new HypergeometricDistribution(population, successes, draws);
             var (smallest, largest) = distribution.Support;
@@ -156,6 +159,40 @@ public sealed class HypergeometricDistributionTests
     }
 
     [Theory]
+    [InlineData(2_000_000_000, 1_000_000_001, 1_000_000_001, 22_501)]
+    [InlineData(2_000_000_000, 999_999_990, 1_000_000_007, 3_000)]
+    [InlineData(int.MaxValue - 1, 1_073_741_824, 1_073_741_821, 3_000)]
+    public void NearlyBalancedTotalsLeaveFewNumbersToCompare(int population, int successes, int draws, int distance)
+    {
+        // Both tails have nearly the same probabilities, so a p-value always compares these two as whole numbers. The
+        // products of every ratio would need megabytes.
+        var distribution = new HypergeometricDistribution(population, successes, draws);
+        var above = (int)Math.Round(distribution.Mean) + distance;
+        var mirror = (int)Math.Round((2.0 * distribution.Mean) - above);
+        var first = distribution.CompareExactly(above, mirror);
+
+        var before = AllocationCounter.Start();
+        var again = distribution.CompareExactly(above, mirror);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000);
+        Assert.Equal(first, again);
+
+        var (numerator, denominator) = (BigInteger.One, BigInteger.One);
+        for (var k = mirror; k < above; k++)
+        {
+            numerator *= new BigInteger(successes - k) * (draws - k);
+            denominator *= new BigInteger(k + 1L) * ((long)population - successes - draws + k + 1);
+
+            // Keep the products short. What is left of each still says which is larger, unless they are very close.
+            var extra = (int)long.Max(0, numerator.GetBitLength() - 4_000);
+            numerator >>= extra;
+            denominator >>= extra;
+        }
+
+        Assert.True(BigInteger.Abs(numerator - denominator) > numerator >> 3_000);
+        Assert.Equal(numerator.CompareTo(denominator), Math.Sign(first));
+    }
+
+    [Theory]
     [InlineData(147, 49, 72, 19, 29)]
     [InlineData(159, 40, 52, 12, 14)]
     [InlineData(167, 48, 49, 13, 15)]
@@ -170,6 +207,50 @@ public sealed class HypergeometricDistributionTests
         var tails = distribution.CumulativeProbability(below) + distribution.UpperProbability(above - 1);
         Assert.Equal(tails, distribution.GetProbabilityNoMoreLikely(below));
         Assert.Equal(tails, distribution.GetProbabilityNoMoreLikely(above), 1e-15);
+    }
+
+    [Fact]
+    public void AProbabilityFromWholeNumbersIsTheNearestDouble()
+    {
+        foreach (var (population, successes, draws) in new[]
+            {
+                (13, 10, 5), (52, 13, 13), (90, 45, 45), (100, 50, 50), (112, 56, 56), (119, 40, 59), (1000, 3, 500),
+                (int.MaxValue, 2, 1_000_000_000), (int.MaxValue, 1, 1), (1_429_694_576, 2, 554_189_026),
+                (1_000_000_007, 3, 600_000_001),
+            })
+        {
+            var distribution = new HypergeometricDistribution(population, successes, draws);
+            var (smallest, largest) = distribution.Support;
+            var drawn = Math.Min(successes, draws);
+            var marked = Math.Max(successes, draws);
+            var total = Choose(population, drawn);
+            var sum = BigInteger.Zero;
+
+            for (var k = smallest; k <= largest; k++)
+            {
+                var ways = Choose(marked, k) * Choose(population - marked, drawn - k);
+                sum += ways;
+                AssertNearest(ways, total, distribution.Probability(k));
+                AssertNearest(sum, total, distribution.CumulativeProbability(k));
+                AssertNearest(total - sum, total, distribution.UpperProbability(k));
+            }
+        }
+    }
+
+    [Fact]
+    public void AQuantileAtATailThatADoubleHoldsIsItsCount()
+    {
+        // The probability of no success is exactly 3/8.
+        var lower = new HypergeometricDistribution(1_429_694_576, 2, 554_189_026);
+        Assert.Equal(0.375, lower.CumulativeProbability(0));
+        Assert.Equal(0, lower.Quantile(0.375));
+        Assert.Equal(1, lower.Quantile(Math.BitIncrement(0.375)));
+
+        // The probability of any success is exactly 23/32.
+        var upper = new HypergeometricDistribution(1_108_652_161, 2, 520_700_565);
+        Assert.Equal(23.0 / 32, upper.UpperProbability(0));
+        Assert.Equal(0, upper.UpperQuantile(23.0 / 32));
+        Assert.Equal(1, upper.UpperQuantile(Math.BitDecrement(23.0 / 32)));
     }
 
     [Fact]
@@ -365,6 +446,16 @@ public sealed class HypergeometricDistributionTests
     [
         .. s_probabilities.SelectMany(p => new[] { distribution.Quantile(p), distribution.UpperQuantile(p) }),
     ];
+
+    private static void AssertNearest(BigInteger part, BigInteger whole, double actual)
+    {
+        // Write the double as a whole number over a power of two, and compare its error with those of its neighbors.
+        BigInteger Error(double value) =>
+            BigInteger.Abs((new BigInteger(Math.ScaleB(value, 200)) * whole) - (part << 200));
+
+        Assert.True(Error(actual) <= Error(Math.BitIncrement(actual)), $"{part}/{whole}: got {actual:R}.");
+        Assert.True(Error(actual) <= Error(Math.BitDecrement(actual)), $"{part}/{whole}: got {actual:R}.");
+    }
 
     private static BigInteger Choose(int items, int chosen)
     {

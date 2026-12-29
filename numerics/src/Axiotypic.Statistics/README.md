@@ -848,9 +848,9 @@ more pairs there than in the opposite cell. If the change is equally likely in e
 with a probability of a half. That is symmetric, so the two-sided p-values always agree.
 
 No p-value can be smaller than the probability of the least likely count. With few observations, that can be large, so
-no result could count against the hypothesis. `Support` gives the possible counts. If a row or column is empty, or no
-pair differs, only one count is possible and the p-value is 1. Both tests take at most `int.MaxValue` observations or
-pairs that differ.
+no result could count against the hypothesis. `Support` gives the possible counts. In Fisher's test, an empty row or
+column leaves only one possible count. In McNemar's test, that happens only if no pair differs. The p-value is then 1.
+Fisher's test takes at most `int.MaxValue` observations. McNemar's test takes at most `int.MaxValue` pairs that differ.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -1305,11 +1305,11 @@ To compare how well distributions fit some counts, add up `LogProbability` for e
 [log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
 for a count that is not possible, such as one below zero.
 
-The quantile of 0 is 0 for a Poisson or binomial count, the smallest one. A Poisson count has no upper limit, so
-`Quantile(1)` and `UpperQuantile(0)` throw `OverflowException`, unless the mean is zero. So does a quantile above
-`int.MaxValue`, which only a mean near that limit has. For a binomial count, both are the number of trials, or 0 if no
-trial can succeed. For a hypergeometric count, both are the largest possible count, and the quantile of 0 is the
-smallest. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+By convention, `Quantile(0)` and `UpperQuantile(1)` are 0. The smallest possible hypergeometric count can be larger, and
+`Support.Lower` gives it. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)` throw
+`OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that limit
+has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. For a hypergeometric count, both
+are the largest possible count. A probability that is NaN or outside 0 to 1 throws `ArgumentOutOfRangeException`.
 
 `Sample` draws the same Poisson and binomial counts as `NextPoisson` and `NextBinomial` from the same source. It does not
 apply `Quantile` to a uniform draw. The time that a hypergeometric tail or draw takes grows with the standard deviation,

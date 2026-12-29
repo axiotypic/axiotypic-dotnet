@@ -260,6 +260,38 @@ public sealed class ExactTableTests
         Assert.Equal((0, 2), McNemar.Exact(huge, ExactTail.Upper).Support);
     }
 
+    [Theory]
+    [InlineData(ExactTail.Doubled)]
+    [InlineData(ExactTail.ProbabilityOrder)]
+    public void TwoTailsThatAreEachTooSmallForADoubleStillAddUp(ExactTail tail)
+    {
+        // Each tail is half of the smallest double here, and about a third of it in the other table.
+        var pairs = TwoWayTable.Analyze([0, 1075, 0, 0], 2, 2);
+        Assert.Equal(0.0, McNemar.Exact(pairs, ExactTail.Upper).PValue);
+        Assert.Equal(double.Epsilon, McNemar.Exact(pairs, tail).PValue);
+
+        var groups = TwoWayTable.Analyze([544, 0, 1, 545], 2, 2);
+        Assert.Equal(0.0, FisherExact.Test(groups, ExactTail.Upper).PValue);
+        Assert.Equal(double.Epsilon, FisherExact.Test(groups, tail).PValue);
+
+        // One more pair makes the sum of both tails half of the smallest double, which rounds to zero.
+        Assert.Equal(0.0, McNemar.Exact(TwoWayTable.Analyze([0, 1076, 0, 0], 2, 2), tail).PValue);
+        Assert.Equal(2 * double.Epsilon, McNemar.Exact(TwoWayTable.Analyze([0, 1074, 0, 0], 2, 2), tail).PValue);
+    }
+
+    [Fact]
+    public void AnEmptyRowOrNoDiscordanceSettlesOnlyOneOfTheTests()
+    {
+        var emptyRow = TwoWayTable.Analyze([0, 0, 8, 2], 2, 2);
+        Assert.Equal((0, 0), FisherExact.Test(emptyRow, ExactTail.Doubled).Support);
+        Assert.Equal((0, 8), McNemar.Exact(emptyRow, ExactTail.Doubled).Support);
+        Assert.Equal(1.0 / 128, McNemar.Exact(emptyRow, ExactTail.Doubled).PValue);
+
+        var noDiscordance = TwoWayTable.Analyze([3, 0, 0, 3], 2, 2);
+        Assert.Equal(1.0, McNemar.Exact(noDiscordance, ExactTail.ProbabilityOrder).PValue);
+        Assert.Equal(0.1, FisherExact.Test(noDiscordance, ExactTail.ProbabilityOrder).PValue);
+    }
+
     private static IEnumerable<int[]> FisherTables() =>
         s_reference.GetProperty("fisher").EnumerateArray().Select(c => Integers(c, "table"));
 

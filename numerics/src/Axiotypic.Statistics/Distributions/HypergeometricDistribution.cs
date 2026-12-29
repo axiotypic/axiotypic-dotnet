@@ -97,6 +97,10 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
     public int Draws { get; }
 
     /// <summary>Gets the smallest and the largest possible count. Every count between them is possible.</summary>
+    /// <remarks>
+    /// The smallest count can be more than 0. By convention, <see cref="DiscreteDistribution.Quantile"/> of 0 and
+    /// <see cref="DiscreteDistribution.UpperQuantile"/> of 1 are still 0.
+    /// </remarks>
     public (int Lower, int Upper) Support => (_smallest, _largest);
 
     /// <inheritdoc/>
@@ -183,34 +187,34 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
         return (0.5 * Math.Log(squaredFactor)) + exponent;
     }
 
-    private protected override (double Lower, double Upper) GetTails(int k)
+    private protected override (double Lower, double Upper) GetScaledTails(int k)
     {
         if (k < _smallest)
         {
-            return (0.0, 1.0);
+            return (0.0, TailScale);
         }
 
         if (_ways is { } ways)
         {
             var lowerWays = ways[k - _smallest];
-            return (Divide(lowerWays, ways[^1]), Divide(ways[^1] - lowerWays, ways[^1]));
+            return (TailScale * Divide(lowerWays, ways[^1]), TailScale * Divide(ways[^1] - lowerWays, ways[^1]));
         }
 
         // Rounding could put a tail on the wrong side of a half, and that would move the median.
         if (IsSymmetric && (2L * k) + 1L == (long)_smallest + _largest)
         {
-            return (0.5, 0.5);
+            return (0.5 * TailScale, 0.5 * TailScale);
         }
 
         // Add the probabilities away from the mode, where each is smaller than the one before.
         if (k < _mode)
         {
             var lower = SumTail(k, isUpper: false);
-            return (lower, 1.0 - lower);
+            return (lower, TailScale - lower);
         }
 
         var upper = SumTail(k + 1, isUpper: true);
-        return (1.0 - upper, upper);
+        return (TailScale - upper, upper);
     }
 
     /// <summary>
@@ -273,9 +277,10 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
             }
         }
 
-        return Math.Min(1.0, isAbove
-            ? UpperProbability(count - 1) + CumulativeProbability((int)other)
-            : CumulativeProbability(count) + UpperProbability((int)(other - 1)));
+        var tails = isAbove
+            ? GetScaledTailsAt(count - 1).Upper + GetScaledTailsAt((int)other).Lower
+            : GetScaledTailsAt(count).Lower + GetScaledTailsAt((int)(other - 1)).Upper;
+        return Math.Min(TailScale, tails) / TailScale;
     }
 
     /// <summary>
@@ -289,12 +294,38 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
         }
 
         // Multiply the ratios of neighbors from the second count up to the first. Each of the four factors of a ratio
-        // changes by one from a neighbor to the next.
+        // changes by one from a neighbor to the next, so each gives a run of whole numbers.
         var steps = first - second;
-        var both = (long)Population - Successes - Draws;
-        var numerator = Multiply(Successes - first + 1L, steps) * Multiply(Draws - first + 1L, steps);
-        var denominator = Multiply(second + 1L, steps) * Multiply(both + second + 1L, steps);
-        return numerator.CompareTo(denominator);
+        var successesLeft = Successes - first + 1L;
+        var failuresDrawn = Draws - first + 1L;
+        var successesDrawn = second + 1L;
+        var failuresLeft = (long)Population - Successes - Draws + second + 1L;
+
+        // If about half of the population is drawn, or about half are successes, each run above the line nearly equals
+        // one below it. Pair these, so that few numbers are left to multiply. The probabilities of two counts are often
+        // very close there, which makes this comparison common.
+        if (Math.Abs(successesLeft - successesDrawn) + Math.Abs(failuresDrawn - failuresLeft)
+            > Math.Abs(successesLeft - failuresLeft) + Math.Abs(failuresDrawn - successesDrawn))
+        {
+            (successesDrawn, failuresLeft) = (failuresLeft, successesDrawn);
+        }
+
+        var (above, below) = MultiplyWithoutShared(successesLeft, successesDrawn, steps);
+        var (moreAbove, moreBelow) = MultiplyWithoutShared(failuresDrawn, failuresLeft, steps);
+        return (above * moreAbove).CompareTo(below * moreBelow);
+    }
+
+    /// <summary>
+    /// Multiplies each of two runs of whole numbers with the same length, and leaves out the numbers that are in both.
+    /// </summary>
+    private static (BigInteger First, BigInteger Second) MultiplyWithoutShared(long first, long second, int count)
+    {
+        // Only the start of the lower run and the end of the higher one are not shared.
+        var different = (int)Math.Min(Math.Abs(first - second), count);
+        var skipped = count - different;
+        return first < second
+            ? (Multiply(first, different), Multiply(second + skipped, different))
+            : (Multiply(first + skipped, different), Multiply(second, different));
     }
 
     // Halving keeps the two factors of each product about as long as each other, which makes large products faster.
@@ -315,9 +346,40 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
         return product;
     }
 
+    /// <summary>
+    /// Divides a number of ways by the total, which is under 2¹²⁷, and rounds once. A tail that a <see cref="double"/>
+    /// can hold is then exact, so a quantile at it gives the right count.
+    /// </summary>
     private static double Divide(UInt128 part, UInt128 whole)
     {
-        return (double)part / (double)whole;
+        if (part == UInt128.Zero || whole <= 1UL << 53)
+        {
+            // Both numbers are exact.
+            return (double)part / (double)whole;
+        }
+
+        // Give the part as many bits as the total, and divide one bit at a time. The first or the second bit of the
+        // quotient is then 1, so 56 bits hold at least two more than a double keeps.
+        const int Bits = 56;
+        var shift = (int)(UInt128.LeadingZeroCount(part) - UInt128.LeadingZeroCount(whole));
+        var remainder = part << shift;
+        var quotient = 0UL;
+
+        for (var i = 0; i < Bits; i++)
+        {
+            quotient <<= 1;
+            if (remainder >= whole)
+            {
+                remainder -= whole;
+                quotient |= 1;
+            }
+
+            remainder <<= 1;
+        }
+
+        // A last bit of 1 says that something is left, so that the conversion does not take it for a tie.
+        quotient |= remainder == UInt128.Zero ? 0UL : 1UL;
+        return Math.ScaleB((double)quotient, 1 - Bits - shift);
     }
 
     private UInt128 GetWays(UInt128[] ways, int k)
@@ -408,6 +470,7 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
         return ((ulong)(Successes - k) * (ulong)(Draws - k), (ulong)(k + 1L) * (ulong)(both + 1L));
     }
 
+    /// <summary>Adds the probabilities of a count and of every count beyond it, times the scale of the tails.</summary>
     private double SumTail(int first, bool isUpper)
     {
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushka);
@@ -439,7 +502,7 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
             }
         }
 
-        return sum.GetSum() / TailScale;
+        return sum.GetSum();
     }
 
     private double GetScaledProbability(int k, double scale)
