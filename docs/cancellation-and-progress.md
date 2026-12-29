@@ -100,6 +100,24 @@ Use the [fitted model directly][gp-cancel] to pass a token. A pre-canceled call 
 After work starts, an `Into` method can write part of any buffer. Discard those contents on cancellation. Concurrent
 readers and later retries can still use the model and its completed training covariances.
 
+#### Joint predictions with unknown scale
+
+[`UnknownScaleGaussianProcessModel`][unknown-scale] passes the token to each kernel's prediction. After that call,
+`PredictJointLatent` and `PredictJointObservations` copy the means and covariance matrix. The latter also adds
+observation noise to the diagonal. [Combining the predictions][joint-mixture] can take time even after the last
+kernel finishes. For 512 queries, the model computes 131,328 entries and uses symmetry to fill the rest of the matrix.
+
+At [81ee707c][joint-trial], a test hook canceled the token on entry to `MixtureCovariance`. Both methods returned
+a matrix in all three runs. The six calls with 512 queries took 313 to 463 ms from the request to the return.
+Each run used a fresh process on macOS Arm64 with SDK 11.0.101 and Release JIT. Use the [five training rows][gp-test],
+three exponential kernels, independent trend and variance scale prior with parameters 3 and 1. Fill two columns
+in row order with `(i % 167) / 20.0` from index zero. Call both methods with 8, 128 and then 512 rows.
+
+**Proposed checks.** Check after each prediction, before large copies and at intervals while adding noise, averaging
+means and combining query pairs. Check again before returning, even when there are too few degrees of freedom
+to compute a covariance. Keep the order of the sums and compute each pair once. A copy in progress can finish.
+On cancellation, throw with the caller's token, discard the unfinished prediction and allow a retry on the same model.
+
 ### Boosted tree preparation
 
 Before fitting the first tree, the trainer sorts sampled values to choose cut points for each column. It then encodes
@@ -113,6 +131,28 @@ worker despite a higher limit.
 
 A sort or chunk already in progress can finish. In a parallel loop, another worker may already have started
 the next one. The trainer also waits for a caller's scoring function to return.
+
+### Permuting outcomes for a model search
+
+[`Validation.TestPermutedOutcomes`][search-permutations] repeats a caller's search after rearranging the outcomes.
+It first copies and checks the outcomes and [finds which rows or groups can exchange them][exchange]. If the
+caller cancels before the call, it still waits for this work. The procedure itself never starts in that case.
+
+A trial at [0bf654f0][search-trial] used 262,144 rows, outcome `i` for row `i`, one worker, seed 17 and a budget of
+eight permutations. The caller prepared the inputs and exchange rule and canceled the token before each timed call.
+With `OutcomeExchange.BetweenRows`, median waits from entry to the exception ranged from 2.25 to 3.14 ms. With pairs
+defined by `Within(labels)` and integer labels `i / 2`, they rose to 113 to 124 ms. Median allocations on the calling
+thread rose from 6.0 to 25.3 MiB. Each range covers three fresh processes, each with three warmups and nine timed
+calls on macOS Arm64 with SDK 11.0.101 and Release JIT.
+
+**Proposed checks.** Check before copying the outcomes and during each pass over rows and groups. A worker
+[chooses source rows][source-rows] and copies their outcomes. Check at least every 256 visits or swaps across
+blocks, so that many small blocks cannot postpone a stop. Preserve the order of first appearance of groups and
+blocks and the order of rows within them. Both seeded shuffles and exact enumeration depend on these orders.
+
+Check immediately before calling the procedure on either the original or the rearranged outcomes. A procedure
+already running gets the token and controls when it stops. Join the workers and check before returning the result.
+Cancellation must not count as a failed search or produce a partial test.
 
 ### Regression fits and refits
 
@@ -157,6 +197,10 @@ affect seeded shuffles and exact enumeration. In the [block preparation study][b
 grouped 262,144 rows into pairs. Without checks, a request after the first row left 262,143 labels to read and
 131,072 groups to copy. With the trial checks, the call read 255 more labels and copied no groups. The median
 time from the request until the caller caught the exception fell from 40.53 ms to 0.015 ms in this case.
+
+In the [comparison with the library checks][block-cost], all 1,584 uninterrupted calls matched the original
+results, including the order of the statistics, failures and both probability bounds. With one worker and three
+pairs, the median allocation fell from 12,320 to 12,280 bytes per call. The runs did not isolate a time cost.
 
 #### Shuffling within blocks
 
@@ -229,12 +273,12 @@ selection of 128 quantities spared the other 127.
 
 #### Bayesian logistic comparisons
 
-[`SampleLogistic`][logistic] uses the caller's token for sampling and for the [posterior estimates][cancel-logistic].
-After sampling, it checks the token and passes it to the single-element summary of the paired probability difference
-between the two interventions. The summary uses a central 95% credible interval. The method checks again before
-computing each intervention's mean probability and before returning the result.
+[`SampleLogistic`][logistic] checks the caller's token after sampling and before copying each set of draws into
+one reusable buffer. It computes the mean of the paired probability differences, then checks again before finding
+their 2.5th and 97.5th percentiles for the central 95% credible interval. It then computes the control and treated
+mean probabilities in turn and checks before returning the [posterior estimates][cancel-logistic].
 
-A sort or mean already in progress can finish. If a check observes cancellation, the method throws
+A copy and its mean, or a sort already in progress, can finish. If a check observes cancellation, the method throws
 `OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
 outside the checked model still gives an unverified report without sampling.
 
@@ -271,10 +315,17 @@ unit. Workers must never wait for the application to display an update or queue 
 Counts from different workers can reflect slightly different times. Keep the last counts after a failure or
 cancellation. They may lag the stop.
 
-For a command line tool, read the counts independently of the workers and write progress to standard error.
-Keep standard output for the result. Clear the display before reporting an error or acknowledging Ctrl+C.
-If the command takes time to stop, tell the user it is stopping. Distinguish a command that stopped from one
-that was still running when the wait ended.
+### Command line progress
+
+In an asynchronous command action, pass the action's token to the synchronous calculation. Give
+[`ProgressDisplay.Start`][display] a function that reads the latest counts. The display reads on its own thread
+after a quarter of a second. It writes to standard error at most ten times a second at a terminal. If the caller
+redirects standard error, the display writes plain lines at most once every 30 seconds by default. In the
+[C# and F# examples][display-example], `ResultWriter` stops the display before writing the interval to standard output.
+
+The runner clears the display before reporting an error or [responding to Ctrl+C][cancel-command]. If the command
+is still running after a second and the wait limit allows it, the runner writes a notice once. The wait starts
+at cancellation. Reaching the limit means the runner stopped waiting. The calculation may still be running.
 
 ### Recorded Bayesian sampling
 
@@ -304,13 +355,26 @@ Publish the final status after all workers stop. A rejected start or worker fail
 | Monitor and where to supply it | What a reader can see | Where a stop can be delayed |
 | --- | --- | --- |
 | [`ValidationProgress` on `ValidationScores.Progress`][validation] | Scored folds, the current candidate and inner folds for each search, and the winner's refit | A fit, prediction or scoring function |
-| [`BoostingProgress` in `FitWithProgress`][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
+| [`BoostingProgress` in `FitWithProgress` for regression][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
 | [`ShapProgress` on `ShapLimits.Progress`][shap] | Prediction batches that passed the checks and pairs of orders evaluated in both directions | A prediction already in progress |
 | [`ResamplingProgress` on seeded calls][replicates] | Completed replicates or permutations and whether interval calculation has started | The caller's statistic or the final interval calculation |
 
 Report a total only when the operation knows it. With two groups of two observations, an exact permutation test
 visits six assignments even if the caller budgets 100. A count of six still leaves the final calculation to do.
 Only the call's outcome establishes success. A custom function can check the same token if its own work is expensive.
+
+#### Progress for boosted tree classifiers
+
+**Proposal.** Extend `FitWithProgress` to `BoostedTreesClassifier` and `EarlyStoppingClassifier` with optional weights.
+Use the same [snapshot][boosting-snapshot] as for regression. Report preparation, then the starting prediction
+at round zero. Count a tree only after its prediction updates and all requested scores have finished.
+Keep the last complete snapshot if a later round fails or the caller cancels.
+
+Without early stopping, leave the score and best round empty. With [early stopping][stop-classifier], report the
+first metric's current score, its best score and the first round that achieved it. Round zero can win. Another
+metric can end training when it goes too long without improving. The classifier then keeps that metric's best
+round. If training reaches the tree limit without such a stop, it uses the first metric. Read `TreeCount` on
+the fitted model for the number of trees kept. It can differ from both `CompletedTrees` and `BestTreeCount`.
 
 ### Bayesian refits
 
@@ -362,8 +426,16 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [noise]: ../learning/benchmarks/Learning-performance.md#little-noise
 [subtract]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/TrainingSystem.cs
 [prediction-study]: ../learning/benchmarks/Cancellation/README.md#a-single-low-noise-prediction
+[unknown-scale]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/UnknownScaleGaussianProcessModel.cs
+[joint-mixture]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/JointStudentTPrediction.cs
+[joint-trial]: https://github.com/axiotypic/axiotypic-dotnet/tree/81ee707c94ffede1ebf9962ed458974344a9e5a0bb4eb60b3bfa582272f43757
+[gp-test]: ../learning/test/Axiotypic.MachineLearning.GaussianProcesses.Tests/UnknownScaleTests.cs
 [bins]: ../learning/src/Axiotypic.MachineLearning.Trees/BinnedColumn.cs
 [tree-study]: ../learning/benchmarks/Cancellation/Preparation.md#work-after-a-request
+[search-permutations]: ../learning/src/Axiotypic.MachineLearning/Validation.PermutedOutcomes.cs
+[search-trial]: https://github.com/axiotypic/axiotypic-dotnet/tree/0bf654f0a5bd9441768bb14d2f956148182e17de12501b7f9e937421d9f29905
+[exchange]: ../learning/src/Axiotypic.MachineLearning/OutcomeExchange.cs
+[source-rows]: ../learning/src/Axiotypic.MachineLearning/ExchangeUnits.cs
 [projection]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/KernelProjection.cs
 [bootstrap]: ../numerics/src/Axiotypic.Statistics.Regression/MixedBootstrap.cs
 [mixed]: ../numerics/src/Axiotypic.Statistics.Regression/MixedModelSolver.cs
@@ -371,6 +443,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
 [refinement]: ../numerics/benchmarks/RefitCancellation/Refinement.md
 [block-study]: ../numerics/benchmarks/RefitCancellation/Preparation.md
+[block-cost]: ../numerics/benchmarks/RefitCancellation/Preparation.md#cost-of-the-library-checks
 [shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
@@ -392,12 +465,17 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [ode-calls]: ../numerics/Differential-equations.md#cancel-a-solve
 [ode-comparison]: ../numerics/benchmarks/Differential-equations-performance.md#public-token-overloads
 [ode-study]: ../numerics/benchmarks/Differential-equations-performance.md#cancellation-during-a-solve
+[display]: ../commandline/src/Axiotypic.CommandLine/README.md#show-progress
+[display-example]: ../commandline/samples/BootstrapProgress/README.md
+[cancel-command]: ../commandline/src/Axiotypic.CommandLine/README.md#cancel-a-command
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
 [recorded]: ../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsSampler.cs
 [sampling-progress]: ../bayesian/Sampling.md#follow-a-recorded-fit
 [validation]: ../learning/src/Axiotypic.MachineLearning/README.md#follow-validation-progress
 [trees]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#follow-a-boosted-tree-fit
+[boosting-snapshot]: ../learning/src/Axiotypic.MachineLearning.Trees/BoostingSnapshot.cs
+[stop-classifier]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#stop-a-classifier-early
 [shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md#track-progress-and-cancel-a-call
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
 [refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs

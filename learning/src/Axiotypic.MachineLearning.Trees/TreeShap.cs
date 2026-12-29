@@ -23,7 +23,8 @@ public static class TreeShap
     /// </remarks>
     /// <exception cref="ArgumentNullException">The model or a matrix is null.</exception>
     /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite or a limit is invalid.</exception>
-    /// <exception cref="NotSupportedException">The model is unsupported or a limit is exceeded.</exception>
+    /// <exception cref="NotSupportedException">The model is unsupported, one of its columns is marked as a category, or a
+    /// limit is exceeded.</exception>
     /// <exception cref="OverflowException">A prediction or contribution is not finite.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Exact(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
@@ -40,6 +41,12 @@ public static class TreeShap
             BoostedTreesRegressionModel forest => forest.Nodes.Length / 2,
             _ => throw new NotSupportedException("Use TreeShap with a fitted regression tree or boosted regression trees."),
         };
+        if (model is RegressionTreeModel { Categories.Count: > 0 } or BoostedTreesRegressionModel { Categories.Count: > 0 })
+        {
+            throw new NotSupportedException("TreeShap does not support columns marked as categories yet. Use Shap.Exact or "
+                + "Shap.Permutation.");
+        }
+
         var width = model.FeatureCount;
         var count = Shap.RowCount(reference.Lengths, width, nameof(reference));
         var queries = Shap.RowCount(rows.Lengths, width, nameof(rows));

@@ -261,6 +261,80 @@ match LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal
 - A restricted fit keeps `Basis` from the first fit, and `Restriction` returns the hypothesis. The coefficients in
   `Poisson` then belong to combinations of the columns. Ask `SamplingInference` for estimates instead.
 
+## Rank candidate models
+
+`ModelCriteria.From` gives numbers that rank models of one table. Most of them weigh how well a
+model fits against its number of parameters. Give it a fit, and the fit of the smallest model of interest as a reference.
+This example ranks four models for severity in the injury table.
+
+```csharp
+TableFit Fit(params Generator[] generators)
+{
+    var model = LogLinearSpec.Create(table, GeneratorSet.Maximal(generators), SamplingPlan.FixedBy(a, b));
+    return LogLinear.Fit(model, options, CancellationToken.None) is TableFitResult.Regular regular
+        ? regular.Fit : throw new InvalidOperationException("Expected a regular fit.");
+}
+
+var smallest = Fit(Generator.Of(c));
+TableFit[] candidates =
+    [smallest, Fit(Generator.Of(a, c)), Fit(Generator.Of(b, c)), Fit(Generator.Of(a, c), Generator.Of(b, c))];
+foreach (var candidate in candidates)
+{
+    var criteria = ModelCriteria.From(candidate, smallest);
+    Console.WriteLine($"{criteria.Aic:F2} {criteria.RSquared:F3} {criteria.AdjustedRSquared:F3}");
+}
+
+// 42.53 0.000 0.000
+// 38.22 0.273 -0.090
+// 28.96 0.673 0.510
+// 24.75 0.942 0.827
+```
+
+```fsharp
+let fit generators =
+    let model =
+        LogLinearSpec.Create(table, GeneratorSet.Maximal(List.toArray generators), SamplingPlan.FixedBy(a, b))
+
+    match LogLinear.Fit(model, options, CancellationToken.None) with
+    | :? TableFitResult.Regular as regular -> regular.Fit
+    | _ -> failwith "Expected a regular fit"
+
+let smallest = fit [ Generator.Of c ]
+
+let candidates =
+    [ smallest
+      fit [ Generator.Of(a, c) ]
+      fit [ Generator.Of(b, c) ]
+      fit [ Generator.Of(a, c); Generator.Of(b, c) ] ]
+
+for candidate in candidates do
+    let criteria = ModelCriteria.From(candidate, smallest)
+    printfn $"%.2f{criteria.Aic} %.3f{criteria.RSquared} %.3f{criteria.AdjustedRSquared}"
+
+// 42.53 0.000 0.000
+// 38.22 0.273 -0.090
+// 28.96 0.673 0.510
+// 24.75 0.942 0.827
+```
+
+- A smaller `Aic` is better. Only the differences between models of one table have a meaning. `AicFromSaturated` is
+  the difference from the model with one parameter for each cell. It is negative if the model is better than that one.
+- `RSquared` is the share of the smallest model's deviance that a model removes. It never falls when you add a term,
+  so do not use it to choose. `AdjustedRSquared` allows for the degrees of freedom, and a larger number is better.
+- For Mallows's Cₚ, also give the largest model of interest:
+  `ModelCriteria.From(fit, smallest, largest, DispersionEstimator.Pearson)`. The largest model gives `Dispersion`, the
+  variance of the counts as a multiple of what the sampling plan gives them. Use a model with many residual degrees of
+  freedom, because an estimate from a few is poor.
+- The criteria can disagree. In the
+  [table that the tests use](../../test/Axiotypic.Statistics.Categorical.Tests/ModelCriteriaTests.cs), AIC and Cₚ
+  choose a smaller model than adjusted R² does.
+- All fits need the same axes, counts, support, sampling plan and offsets. Each candidate must contain the smallest
+  model, and the largest model must contain each candidate.
+- A number is NaN if its denominator is zero. That happens if the smallest model fits exactly, or if the largest model
+  has no residual degrees of freedom.
+- The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
+  choice.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads

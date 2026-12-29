@@ -116,6 +116,44 @@ public sealed class SavedRunTests
         Assert.Equal(SavedTrainingData.Derived, Open(bytes).TrainingData);
     }
 
+    [Theory]
+    [InlineData("original.v1.run")]
+    [InlineData("changed-plan.v1.run")]
+    public void AFileSaysThatItHoldsARun(string name)
+    {
+        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
+        var info = SavedFileInfo.Read(file);
+        Assert.Equal(("axiotypic.run-record", 1, SavedTrainingData.Derived, file.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
+    [Theory]
+    [InlineData("study.plan.json")]
+    [InlineData("original.v1.run")]
+    public void AProgramCanChooseTheLoader(string name)
+    {
+        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, name));
+        Assert.Equal("task-success-v1", LoadPlan(file).Id);
+
+        using var schema = new MemoryStream();
+        Plan().Bind(Data(Original), OriginalRequest).Specification.Design.Schema.Save(schema);
+        schema.Position = 0;
+        Assert.Throws<NotSupportedException>(() => LoadPlan(schema));
+
+        // The example in docs/saved-files.md.
+        static AnalysisPlan LoadPlan(Stream file)
+        {
+            var info = SavedFileInfo.Read(file);
+            file.Position = 0; // Go back to the start, because Read has moved past the manifest.
+            return info.Format switch
+            {
+                "axiotypic.analysis-plan" => AnalysisPlan.Load(file),
+                "axiotypic.run-record" => RunRecord.Load(file).Plan,
+                _ => throw new NotSupportedException("The file holds neither a plan nor a run record."),
+            };
+        }
+    }
+
     [Fact]
     public void AReplicationHasTheDocumentedContent()
     {

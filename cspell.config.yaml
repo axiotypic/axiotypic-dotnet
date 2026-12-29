@@ -69,8 +69,10 @@ words:
   - André
   - anova
   - anticorrelation
+  - arandiga
   - arctan
   - arev
+  - Aràndiga
   - ascontiguousarray
   - asymptotics
   - autocorrelations
@@ -116,7 +118,9 @@ words:
   - Bowker's
   - brentq
   - brms
+  - Brodlie
   - broyden
+  - Butland
   - Bürkner
   - Businger
   - bvls
@@ -152,6 +156,7 @@ words:
   - csljson
   - cutoff
   - cval
+  - CVODE
   - DACFX
   - DACPAC
   - DACPACs
@@ -234,6 +239,7 @@ words:
   - Forney
   - Fournier
   - frequentist
+  - Fritsch
   - Frobenius
   - frombuffer
   - Fstat
@@ -263,6 +269,7 @@ words:
   - goldfarb
   - Golub
   - Gosset
+  - gough
   - gpos
   - gsub
   - gtol
@@ -284,8 +291,10 @@ words:
   - Hernán
   - Hestenes
   - Hesterberg
+  - Hiebert
   - Higham
   - Hillstrom
+  - hindmarsh
   - hinkley
   - hmean
   - Hotelling
@@ -323,6 +332,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Jarratt
   - Joffrain
   - jsonlite
   - Jørgensen
@@ -428,6 +438,7 @@ words:
   - missingness
   - mnorm
   - Modrák
+  - Moler
   - momiq
   - monic
   - Moré
@@ -479,8 +490,10 @@ words:
   - nonmonotone
   - nonnegative
   - nonnested
+  - nonnullable
   - nonpositive
   - nonregular
+  - nonseekable
   - nonsingular
   - nonstationary
   - nonstiff
@@ -498,6 +511,7 @@ words:
   - Nychka
   - Ogita
   - Oijen
+  - oleary
   - Olsson
   - opset
   - opsets
@@ -601,6 +615,7 @@ words:
   - Riutort
   - Rizzo
   - Rodríguez
+  - rootfinding
   - rootogram
   - rootograms
   - rosen
@@ -619,6 +634,7 @@ words:
   - Schipf
   - Silvapulle
   - Skaug
+  - SLATEC
   - Starmer
   - Stigler
   - subnamespace

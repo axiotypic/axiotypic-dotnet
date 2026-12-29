@@ -68,6 +68,19 @@ check (intervention.Caption = "Intervention at 1 hides arrows into the treatment
 for before, after in Seq.zip failed.Nodes intervention.Nodes do
     check (before.Bounds = after.Bounds) (after.Variable.Id + " must not move.")
 
+// The layout chooses the page. The label breaks over two lines, and every arrow points right.
+let across =
+    diagram
+        .WithLayout(DagLayout.Layered(dag).WithDirection DiagramDirection.LeftToRight)
+        .WithLabel(prior, "Prior attainment")
+        .WithMaximumLabelWidth(80.)
+        .Layout(style)
+
+check (across.Picture.Size.Width > across.Picture.Size.Height) "The diagram must be wider than it is high."
+
+for arrow in across.Arrows do
+    check (arrow.Points[0].X < arrow.Points[arrow.Points.Length - 1].X) (arrow.To.Id + " must be on the right.")
+
 // An estimate can come from any program. The plot needs only its rows, and no estimator.
 let row measure value =
     EffectRow(measure, value, "tutoring = 1", "tutoring = 0", "All 200 training rows, equally weighted")

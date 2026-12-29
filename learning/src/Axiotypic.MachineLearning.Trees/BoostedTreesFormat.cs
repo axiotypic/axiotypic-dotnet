@@ -15,6 +15,11 @@ internal static class BoostedTreesFormat
     public static void Save(Stream destination, BoostedTreesRegressionModel model, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
+        if (model.Categories.Count > 0)
+        {
+            throw new NotSupportedException("A model with a column marked as a category cannot be saved yet.");
+        }
+
         var nodes = model.Nodes.ToArray();
         List<SavedArray> arrays = [SavedArray.Create<double>("gains", model.TotalGains.ToArray(), model.FeatureCount)];
 
@@ -123,7 +128,7 @@ internal static class BoostedTreesFormat
             var end = tree + 1 < roots.Length ? roots[tree + 1] : nodes.Length;
             for (var i = roots[tree]; i < end; i++)
             {
-                var (_, left, column, missingLeft) = nodes[i];
+                var (_, left, column, missingLeft, _) = nodes[i];
                 if (i != roots[tree] && !hasParent[i])
                 {
                     throw content.Required("children").Invalid("one parent for each node that does not start a tree");

@@ -35,9 +35,10 @@ shows how.
 The [Gaussian regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/GaussianRegression)
 shows how to fit a line with known offsets in C# and F#. Both versions run from a clean checkout.
 
-Reference the `Axiotypic.Statistics.Regression` package in a C# project. The first example fits a line with a known
-adjustment for each score. Later C# examples reuse these imports. The builder, series formula and named frame formula
-all return a `RegressionSpec`.
+Reference `Axiotypic.Statistics.Regression` in either a C# or an F# project. The first example fits a line with a known
+adjustment for each score. Later examples reuse the imports for their language. Run each model example separately
+because the names `spec` and `fit` recur. The builder, series formula and named frame formula all return a
+`RegressionSpec`.
 The same specification can be used in the [Bayesian graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
 
 ```csharp
@@ -56,6 +57,32 @@ double intercept = fit.Coefficients[0];  // 3
 double slope = fit.Coefficients[1];      // 1.5
 double slopeVariance = fit.Covariance[1, 1];  // 0.75
 double noiseVariance = fit.ResidualVariance;  // 1.5
+```
+
+In F#, `open type` brings the formula functions into scope. `Effect x` turns the series into a formula term.
+`ReadOnlySpan` passes a view of an array. The covariance matrix takes a row and column as native integers,
+so `[| 1n; 1n |]` selects the second diagonal entry. Indices start at zero. See the
+[F# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling-fsharp.md)
+for formulas with several predictors.
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let x = Series.Create([| -1.; 0.; 1. |], name = "x")
+let y = Series.Create([| 2.; 3.; 6. |], name = "score")
+let shifts = Offset.Fixed(ReadOnlySpan [| 1.; -1.; 2. |])
+let spec = Gaussian(y).On(Intercept + Effect x, offset = shifts)
+let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+
+let intercept = fit.Coefficients[0] // 3
+let slope = fit.Coefficients[1]     // 1.5
+let slopeVariance = fit.Covariance[ReadOnlySpan<nativeint> [| 1n; 1n |]] // 0.75
+let noiseVariance = fit.ResidualVariance // 1.5
 ```
 
 Subtract the offsets from the scores to get [1, 4, 4]. The line that minimizes the sum of squared residuals is
@@ -107,6 +134,8 @@ Console.WriteLine(line);
 ```
 
 ```fsharp
+let ages = Series.Create([| -3.; -1.; 0.; 2.; 5.; 1.; -2.; 4.; 3.; -4. |], name = "age")
+let scores = Series.Create([| -2.; 1.; 3.; 6.; 14.; 2.; -4.; 9.; 11.; -9. |], name = "score")
 let line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + Effect ages))
 Console.WriteLine line
 ```
@@ -150,6 +179,8 @@ var text = TextContentWriter.Render(line, new ContentOptions { MaxDigits = 4 });
 ```
 
 ```fsharp
+open Axiotypic.Content
+
 let text = TextContentWriter.Render(line, ContentOptions(MaxDigits = 4))
 ```
 
@@ -166,6 +197,16 @@ var offset = Offset.Fixed([0d]);
 double prediction = fit.PredictMean(rows, offset)[0];  // 6
 var mean = fit.GetConfidenceIntervals(rows, offset, level: 0.95)[0];
 var observation = fit.GetPredictionIntervals(rows, offset, level: 0.95)[0];
+```
+
+```fsharp
+let frame = DataFrame()
+frame.Add(Series.Create([| 2. |], name = "x"))
+let rows = fit.Schema.Transform frame
+let offset = Offset.Fixed(ReadOnlySpan [| 0. |])
+let prediction = fit.PredictMean(rows, offset)[0] // 6
+let mean = fit.GetConfidenceIntervals(rows, offset, level = 0.95)[0]
+let observation = fit.GetPredictionIntervals(rows, offset, level = 0.95)[0]
 ```
 
 The confidence interval describes uncertainty about the *average* score at x = 2. The prediction interval describes
@@ -194,6 +235,20 @@ var test = fit.TTest(contrast.EqualTo([1d]));
 var joint = fit.WaldTest(contrast.EqualTo());
 var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(term)).GetFitOrThrow();
 var comparison = fit.CompareNested(reduced);
+```
+
+In F#, `let struct (lower, upper)` unpacks the two limits returned as a .NET value tuple. Use
+the `fit` and `spec` from the [first example](#fit-a-gaussian-model).
+
+```fsharp
+let term = fit.Schema.Term "x"
+let contrast = Contrast.ForTerm term
+let estimate = fit.Estimate(contrast)[0]
+let struct (lower, upper) = estimate.GetConfidenceInterval(level = 0.95)
+let test = fit.TTest(contrast.EqualTo(ReadOnlySpan [| 1. |]))
+let joint = fit.WaldTest(contrast.EqualTo())
+let reduced = GeneralizedLinearModel.FitGaussian(spec.Without term).GetFitOrThrow()
+let comparison = fit.CompareNested reduced // F = 3
 ```
 
 The t test asks whether the slope could be 1. The joint and nested tests ask whether it could be zero. A p-value is
@@ -374,11 +429,17 @@ var bySchool = line.WithErrors(ErrorMethod.Groups(schools));
 var table = bySchool.ToDataFrame();                               // its "method" column says "Groups"
 ```
 
+In F#, reuse `line` from [Print a fit](#print-a-fit). Each pair of scores comes from one school. With five
+schools, the grouped test has four degrees of freedom.
+
 ```fsharp
+let keys = [| "A"; "A"; "B"; "B"; "C"; "C"; "D"; "D"; "E"; "E" |]
+let schools = Series.Create(keys, name = "school")
 let fittedLine = line.GetFitOrThrow()
 let robust = fittedLine.WithErrors(ErrorMethod.UnequalVariance())
 let struct (low, high) = robust.GetCoefficientTest(1).GetConfidenceInterval(level = 0.95)
-let table = fittedLine.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
+let bySchool = fittedLine.WithErrors(ErrorMethod.Groups schools)
+let table = bySchool.ToDataFrame()
 ```
 
 Run the [StandardErrors sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/StandardErrors)
@@ -516,6 +577,27 @@ var oddsRatio = Math.Exp(logOddsRatio.Estimate);
 var difference = full.FittedValues[5] - full.FittedValues[2];
 ```
 
+The F# formula uses `*` to include age, group and their interaction. The interaction lets each group have its
+own slope. Removing it gives one slope shared by all three groups. Rows 5 and 2 are B and A at age 12.
+
+```fsharp
+let age = Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age")
+let levels = CategorySet<string>([| "A"; "B"; "C" |])
+let names = [| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |]
+let group = Series.Create(names, name = "group", categories = levels)
+let hits = Series.Create([| 2; 3; 4; 3; 5; 7; 4; 6; 8 |], name = "hits")
+let centered = Continuous(age, center = Center.Mean)
+let counts = Binomial(hits, 10).On(Intercept + centered * Effect group)
+let full = GeneralizedLinearModel.FitBinomial(counts).GetFitOrThrow()
+
+let slopes = full.Schema.Interaction("age", "group")
+let smaller = GeneralizedLinearModel.Fit(counts.Without slopes).GetFitOrThrow()
+let lr = LikelihoodRatioTest.Compare(smaller, full)
+let logOddsRatio = full.Estimate(Contrast.Difference(counts.Design, 5, 2))[0]
+let oddsRatio = exp logOddsRatio.Estimate
+let difference = full.FittedValues[5] - full.FittedValues[2]
+```
+
 Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets add to log odds.
 `FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
 probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
@@ -604,9 +686,9 @@ else
 ```
 
 ```fsharp
-let plan = plan.WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
+let planned = plan.WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
 
-let bound = plan.Bind(data, request)
+let bound = planned.Bind(data, request)
 let result = WaldLogit.Run(bound, "wald")
 let run = bound.StartRun()
 run.Record result.Outcome
@@ -721,6 +803,22 @@ var ratio = LikelihoodRatioTest.Compare(reduced, fit);
 var wald = fit.WaldTest(Contrast.ForTerm(group).EqualTo());
 ```
 
+In F#, the third coefficient compares group 1 with group 0 at the same x. Exponentiate it to compare rates.
+
+```fsharp
+let events = Series.Create([| 0; 2; 4; 3; 1; 5; 7; 10 |], name = "events")
+let x = Series.Create([| -1.; 0.; 1.; 2.; -1.; 0.; 1.; 2. |], name = "x")
+let g = Series.Create([| 0.; 0.; 0.; 0.; 1.; 1.; 1.; 1. |], name = "g")
+let time = Offset.LogExposure(ReadOnlySpan [| 1.; 2.; 1.; 1.; 1.; 2.; 2.; 1. |])
+let spec = Poisson(events).On(Intercept + Effect x + Effect g, offset = time)
+let group = spec.Design.Schema.Term "g"
+let reduced = GeneralizedLinearModel.Fit(spec.Without group).GetFitOrThrow()
+let score = ScoreTest.Compare(reduced, spec)
+let fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
+let ratio = LikelihoodRatioTest.Compare(reduced, fit)
+let rateRatio = exp fit.Coefficients[2]
+```
+
 Exposure is the amount of time or opportunity for events to occur. For example, a rate of three calls per hour gives
 an expected six calls in two hours. `Offset.LogExposure` takes the original exposures and logs them for you.
 
@@ -754,6 +852,8 @@ Gaussian fits or two binomial fits. Construct the smaller specification with `Wi
 var test = ParametricBootstrapTest.Compare(reduced, fit, replicates: 999, seed: 17);
 Console.WriteLine(test);
 ```
+
+In F#, the `UL` suffix gives the seed type `uint64`.
 
 ```fsharp
 let test = ParametricBootstrapTest.Compare(reduced, fit, replicates = 999, seed = 17UL)
@@ -801,7 +901,15 @@ Console.WriteLine(pairs);
 ```
 
 ```fsharp
-let pairs = PairsBootstrap.ConfidenceIntervals(rates, 1999, 173UL, contrast = Contrast.ForTerm(rates.Schema.Term "treated"))
+let values =
+    [| 2; 1; 3; 4; 2; 1; 5; 2; 3; 4; 2; 1
+       4; 5; 3; 6; 4; 3; 2; 7; 5; 4; 3; 6 |]
+let groupCounts = Series.Create(values, name = "events")
+let treated = Series.Create(Array.init 24 (fun i -> if i < 12 then 0. else 1.), name = "treated")
+let spec = Poisson(groupCounts).On(Intercept + Effect treated)
+let rates = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
+let effect = Contrast.ForTerm(rates.Schema.Term "treated")
+let pairs = PairsBootstrap.ConfidenceIntervals(rates, 1999, 173UL, contrast = effect)
 printfn "%O" pairs
 ```
 
@@ -884,6 +992,11 @@ Console.WriteLine(test);
 ```
 
 ```fsharp
+let treated = Series.Create([| 0.; 0.; 0.; 1.; 1.; 1. |], name = "treated")
+let outcomes = Series.Create([| 0; 0; 0; 1; 1; 1 |], name = "outcome")
+let binary = Binomial(outcomes, 1).On(Intercept + Effect treated)
+let nullSpec = binary.Without(binary.Design.Schema.Term "treated")
+let control = GeneralizedLinearModel.Fit(nullSpec).GetFitOrThrow()
 let test = RegressionPermutationTest.Compare(control, binary, permutations = 999, seed = 17UL)
 printfn "%O" test
 ```
@@ -982,12 +1095,21 @@ bool single = estimable.DesignRank.IsEstimable(Contrast.ForColumn(design.Schema.
 ```
 
 ```fsharp
+let design =
+    DesignMatrixBuilder()
+        .Intercept()
+        .Continuous("A", ReadOnlySpan [| 1.; 1.; 0.; 0.; 0. |])
+        .Continuous("B", ReadOnlySpan [| 0.; 0.; 1.; 1.; 1. |])
+        .Build()
+
+let response = Response.Gaussian(ReadOnlySpan [| 1.; 3.; 4.; 6.; 8. |])
+let aliasedSpec = RegressionSpec(design, response, Link.Identity)
 let fit = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow()
-let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; -1.0; 1.0 |], "B - A")
+let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.; -1.; 1. |], "B - A")
 
 if fit.DesignRank.IsEstimable gap then
     let estimate = fit.Estimate(gap)[0]
-    printfn $"{estimate.Estimate}"
+    printfn $"{estimate.Estimate}" // Group B averages 6 and A averages 2, so the gap is 4.
 ```
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
@@ -1077,13 +1199,19 @@ static string Describe(RegressionFit fit) => fit switch
 ```
 
 If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
-`InvalidOperationException` that gives the reason. F# has no patterns for a C# union, so match its `Value`:
+`InvalidOperationException` that gives the reason. In F#, match the result's `Value` with type tests. The final
+case covers an empty result or any case you have left out. Try the function with the [Gaussian
+specification](#fit-a-gaussian-model) and the [aliased design](#estimate-contrasts-of-an-aliased-design).
 
 ```fsharp
-match GeneralizedLinearModel.Fit(spec).Value with
-| :? RegressionFit as fit -> $"{fit.Rank} coefficients"
-| :? Separated -> "There is no finite estimate"
-| other -> $"No fit: {other}"
+let describe (spec: RegressionSpec) =
+    match GeneralizedLinearModel.Fit(spec).Value with
+    | :? RegressionFit as fit -> $"Model rank {fit.Rank}"
+    | :? MissingData as missing -> $"Missing inputs: {missing.Observations.Count}"
+    | :? RankDeficient -> "Check for redundant columns or too few rows"
+    | :? Separated -> "There is no finite estimate"
+    | :? NotConverged as stopped -> $"Stopped after {stopped.Iterations} iterations"
+    | _ -> "No fit"
 ```
 
 | Case | Meaning |
@@ -1139,10 +1267,13 @@ run.Record.Save(destination);
 var fit = run.GetFitOrThrow();
 ```
 
+In F#, reuse `counts` from [logistic regression](#fit-logistic-regression). You can read `status` even when the
+solver fails. To save the settings and outcome, pass a writable stream to `run.Record.Save`.
+
 ```fsharp
 let controls = CountFitOptions(MaxIterations = 80, Tolerance = 1e-10)
-let run = GeneralizedLinearModel.FitBinomial(spec, controls)
-run.Record.Save(destination)
+let run = GeneralizedLinearModel.FitBinomial(counts, controls)
+let status = run.Record.Status
 let fit = run.GetFitOrThrow()
 ```
 
@@ -1167,10 +1298,16 @@ var recorded = GeneralizedLinearModel.FitPoisson(spec, controls, token);
 var mixed = GeneralizedLinearMixedModel.Fit(mixedSpec, method: MixedModelMethod.Laplace, cancellationToken: token);
 ```
 
+The F# function `fitCounts` runs both overloads to compare their results. Choose one for a single fit.
+
 ```fsharp
-let result = GeneralizedLinearModel.FitPoisson(spec, token, maxIterations = 80)
-let recorded = GeneralizedLinearModel.FitPoisson(spec, controls, token)
-let mixed = GeneralizedLinearMixedModel.Fit(mixedSpec, method = MixedModelMethod.Laplace, cancellationToken = token)
+let fitCounts (spec: RegressionSpec) (controls: CountFitOptions) (token: Threading.CancellationToken) =
+    let result = GeneralizedLinearModel.FitPoisson(spec, token, maxIterations = 80)
+    let recorded = GeneralizedLinearModel.FitPoisson(spec, controls, token)
+    result, recorded
+
+let fitMixedCounts (mixedSpec: RegressionSpec) (token: Threading.CancellationToken) =
+    GeneralizedLinearMixedModel.Fit(mixedSpec, method = MixedModelMethod.Laplace, cancellationToken = token)
 ```
 
 Each fit runs on the calling thread. When the solver observes a stop request it throws `OperationCanceledException`
@@ -1201,17 +1338,25 @@ double again = loaded.PredictMean(newRows, Offset.Fixed([0d]))[0];  // 6
 var slopeTest = loaded.GetCoefficientTest(1);
 ```
 
-F# uses the same methods.
+In F#, the `use` bindings close each stream when the function returns. Reuse the [Gaussian fit](#fit-a-gaussian-model)
+and the [prediction frame](#predict-on-new-rows). The example supplies a zero offset for each new row.
 
 ```fsharp
-let save (fit: RegressionFit) path =
+open System.IO
+
+let save (model: GaussianFit) path =
     use file = File.Create path
-    fit.Save file
+    model.Save file
 
 let predict path (frame: IReadOnlyDataFrame) =
     use file = File.OpenRead path
-    let fit = GeneralizedLinearModel.Load<PoissonFit> file
-    fit.PredictMean(fit.Schema.Transform frame, Offset.LogExposure(ReadOnlySpan [| 1.0 |]))
+    let loaded = GeneralizedLinearModel.Load<GaussianFit> file
+    let rows = loaded.Schema.Transform frame
+    let offsets = Offset.Fixed(ReadOnlySpan (Array.zeroCreate<float> rows.RowCount))
+    loaded.PredictMean(rows, offsets)
+
+save fit "model.fit"
+let again = predict "model.fit" frame // [| 6.0 |]
 ```
 
 `Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
@@ -1284,6 +1429,21 @@ var deviation = schools.Modes[0, 0];      // -2.85
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
+In F#, make the school numbers categorical so they identify groups. Each school has three pupils. The test
+of the population intercept uses information from four independent schools, even though there are twelve rows.
+
+```fsharp
+let score = Series.Create([| 0.; 1.; 2.; 2.; 3.; 4.; 4.; 5.; 6.; 6.; 7.; 8. |], name = "score")
+let ids = Array.init 12 (fun i -> 1 + i / 3)
+let levels = CategorySet<int>([| 1; 2; 3; 4 |])
+let school = Series.Create(ids, name = "school", categories = levels)
+let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
+let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
+let population = fit.Coefficients[0] // 4
+let conditional = fit.FittedValues[0] // About 1.15
+let interceptTest = fit.GetCoefficientTest 0 // About 3 degrees of freedom
+```
+
 The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
 the estimate toward the overall mean of 4. This is called *partial pooling*.
 
@@ -1326,13 +1486,21 @@ var spread = Math.Sqrt(better.Varying[0].Covariance[0, 0]);  // 1.44
 With a standard deviation of 1.44, the model expects 36% of people to get one right, and 9 of 25 did. With 1.05, it
 expects 41%.
 
-In F#, the same call names the optional argument:
+The F# example sets the quadrature order explicitly. It uses 25 points to approximate the integral for each person.
 
 ```fsharp
+let right = Array.concat [ Array.create 8 0; Array.create 9 1; Array.create 8 2 ]
+let correct = Series.Create(right, name = "correct")
+let people = [| 1 .. 25 |]
+let person = Series.Create(people, name = "person", categories = CategorySet<int>(people))
+let tests = Binomial(correct, 2).On(Intercept + Varying(Intercept, person))
+
 let better =
     GeneralizedLinearMixedModel
         .Fit(tests, MixedModelMethod.AdaptiveQuadrature, quadratureOrder = 25)
         .GetFitOrThrow()
+
+let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About 1.44
 ```
 
 - **When it applies.** The model needs one varying block with one column, such as an intercept for each person. For other
@@ -1540,6 +1708,17 @@ var mapped = fit.Varying[0].ForRows(local.Design, local.Groups);
 var predictions = fit.PredictMean(subset.Design, [mapped]);
 ```
 
+In F#, reuse the [school model](#fit-a-mixed-effects-model). Row 9 belongs to school 4, and rows 1 and 0
+belong to school 1. The conditional means are about 6.85, 1.15 and 1.15. The shared mean is 4 in all three rows.
+
+```fsharp
+let subset = spec.SelectRows(ReadOnlySpan [| 9; 1; 0 |])
+let local = subset.Varying[0]
+let mapped = fit.Varying[0].ForRows(local.Design, local.Groups)
+let predictions = fit.PredictMean(subset.Design, ReadOnlySpan [| mapped |])
+let shared = fit.PredictPopulationMean(subset.Design)
+```
+
 For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels absent from training
 have zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
 proportions. `FittedValues` and `Residuals` condition on the group modes.
@@ -1566,21 +1745,27 @@ var interceptTest = loaded.GetCoefficientTest(0);
 ```
 
 ```fsharp
-let save (fit: MixedModelFit) path =
-    use file = File.Create path
-    fit.Save file
+open System.IO
 
-let predict path (frame: IReadOnlyDataFrame) (schools: int array) =
+let saveMixed (model: MixedModelFit) path =
+    use file = File.Create path
+    model.Save(file, includeKenwardRoger = true)
+
+let predictSchools path (schools: int array) =
     use file = File.OpenRead path
-    let fit = GeneralizedLinearMixedModel.Load file
-    let effects = fit.Varying[0]
+    let loaded = GeneralizedLinearMixedModel.Load file
+    let effects = loaded.Varying[0]
     let keys = (effects.Groups :?> GroupIndex<int>).Map(ReadOnlySpan schools)
-    let known = effects.ForRows(effects.Schema.Transform frame, keys)
-    fit.PredictMean(fit.Schema.Transform frame, ReadOnlySpan [| known |])
+    let local = effects.Schema.Transform(schools.Length)
+    let known = effects.ForRows(local, keys)
+    loaded.PredictMean(loaded.Schema.Transform(schools.Length), ReadOnlySpan [| known |])
+
+saveMixed fit "mixed.fit"
+let forSchools = predictSchools "mixed.fit" [| 4; 1 |] // About 6.85 and 1.15
 ```
 
-The F# function suits a model with predictors in both designs. A design with an intercept alone takes a row count and
-not a frame, as in the C# example.
+The F# cast to `GroupIndex<int>` uses the type of the school keys in training. Each design has only an intercept,
+so `Transform` takes a row count. For a design with predictors, pass a frame containing those predictors instead.
 
 Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
 did not see is an error, as before. For a new group, use `PredictPopulationMean`. On the same kind of processor, the

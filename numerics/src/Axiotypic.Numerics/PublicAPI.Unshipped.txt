@@ -16,7 +16,13 @@ Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Succeeded.get -> bool
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningOutcomePermutation = 261 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsForecast = 515 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.RegressionBlockBootstrap = 1112297291 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
+Axiotypic.Numerics.Serialization.SavedFileInfo
+Axiotypic.Numerics.Serialization.SavedFileInfo.Format.get -> string!
+Axiotypic.Numerics.Serialization.SavedFileInfo.Length.get -> long
+Axiotypic.Numerics.Serialization.SavedFileInfo.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData?
+Axiotypic.Numerics.Serialization.SavedFileInfo.Version.get -> int
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.Joint(System.ReadOnlySpan<double> mean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> crossCovariance, System.ReadOnlySpan<double> observationMean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> observationCovariance, System.ReadOnlySpan<double> observation) -> Axiotypic.Numerics.Conditioning.GaussianConditioningResult!
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.JointCovariance(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> crossCovariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> observationCovariance) -> Axiotypic.Numerics.Conditioning.GaussianCovarianceResult!
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.Linear(System.ReadOnlySpan<double> mean, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> design, System.ReadOnlySpan<double> offset, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> errorCovariance, System.ReadOnlySpan<double> observation) -> Axiotypic.Numerics.Conditioning.GaussianConditioningResult!
 static Axiotypic.Numerics.Conditioning.GaussianConditioning.LinearCovariance(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> design, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> errorCovariance) -> Axiotypic.Numerics.Conditioning.GaussianCovarianceResult!
+static Axiotypic.Numerics.Serialization.SavedFileInfo.Read(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Numerics.Serialization.SavedFileInfo!

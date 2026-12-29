@@ -41,8 +41,12 @@ public static class TableComparison
         if (!Enum.IsDefined(statistic))
             throw new ArgumentOutOfRangeException(nameof(statistic), statistic, "Expected a defined statistic.");
 
-        CheckExperiment(reduced, full);
-        CheckNesting(reduced, full);
+        CheckExperiment(reduced, full, nameof(reduced));
+        if (reduced.Rank >= full.Rank)
+            throw new ArgumentException("The first fit does not have fewer parameters than the second.", nameof(reduced));
+        if (!Contains(full, reduced))
+            throw new ArgumentException("The second model does not contain the first.", nameof(reduced));
+
         var df = full.Rank - reduced.Rank;
         var value = statistic switch
         {
@@ -60,9 +64,13 @@ public static class TableComparison
         };
     }
 
-    private static void CheckExperiment(TableFit reduced, TableFit full)
+    /// <summary>Refuses two fits of different experiments.</summary>
+    /// <param name="fit">The fit that the caller of the public member gave as <paramref name="parameter"/>.</param>
+    /// <param name="other">The other fit.</param>
+    /// <param name="parameter">The name of the parameter to blame.</param>
+    internal static void CheckExperiment(TableFit fit, TableFit other, string parameter)
     {
-        var (first, second) = (reduced.Spec, full.Spec);
+        var (first, second) = (fit.Spec, other.Spec);
         if (!first.Table.Axes.SequenceEqual(second.Table.Axes))
             throw Different("axes");
         if (!first.Table.Counts.SequenceEqual(second.Table.Counts))
@@ -78,17 +86,16 @@ public static class TableComparison
         if (first.Sample.Kind != second.Sample.Kind || !first.Sample.FixedAxes.SequenceEqual(second.Sample.FixedAxes))
             throw Different("sampling plan");
 
-        static ArgumentException Different(string part) =>
-            new($"The two fits do not have the same {part}.", nameof(reduced));
+        ArgumentException Different(string part) => new($"The two fits do not have the same {part}.", parameter);
     }
 
     // Both designs have one row for each active cell, in the same order. The smaller model is inside the larger one if each of
     // its columns is a combination of the larger model's columns. A restriction can also add a fixed part to the log means.
-    // The two fixed parts can then differ only by such a combination.
-    private static void CheckNesting(TableFit reduced, TableFit full)
+    // The two fixed parts can then differ only by such a combination. A model contains itself.
+    internal static bool Contains(TableFit full, TableFit reduced)
     {
-        if (reduced.Rank >= full.Rank)
-            throw new ArgumentException("The first fit does not have fewer parameters than the second.", nameof(reduced));
+        if (reduced.Rank > full.Rank)
+            return false;
 
         var basis = ColumnSpace.Orthonormal(full.Columns);
         var vector = new double[basis.RowCount];
@@ -97,11 +104,12 @@ public static class TableComparison
             for (var row = 0; row < vector.Length; row++)
                 vector[row] = reduced.Columns[row, j];
 
-            Check(vector, TensorPrimitives.Norm<double>(vector));
+            if (!Inside(vector, TensorPrimitives.Norm<double>(vector)))
+                return false;
         }
 
         if (reduced.FixedPart.IsEmpty && full.FixedPart.IsEmpty)
-            return;
+            return true;
 
         reduced.FixedPart.CopyTo(vector);
         if (reduced.FixedPart.IsEmpty)
@@ -113,13 +121,10 @@ public static class TableComparison
             TensorPrimitives.Subtract(vector, full.FixedPart, vector);
         }
 
-        Check(vector, size);
+        return Inside(vector, size);
 
-        void Check(double[] values, double size)
-        {
-            if (!(ColumnSpace.PartOutside(basis, values) <= ColumnSpace.LargestPartOutside * size))
-                throw new ArgumentException("The second model does not contain the first.", nameof(reduced));
-        }
+        bool Inside(double[] values, double size) =>
+            ColumnSpace.PartOutside(basis, values) <= ColumnSpace.LargestPartOutside * size;
     }
 
     // This has the rounding allowance of Regression's LikelihoodRatioTest. That test needs one response object for both fits.

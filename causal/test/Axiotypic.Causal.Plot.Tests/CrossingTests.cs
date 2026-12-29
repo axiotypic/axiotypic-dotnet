@@ -97,8 +97,10 @@ public sealed class CrossingTests
         }
     }
 
-    [Fact]
-    public void RandomPinsStayInPlaceAndNoArrowPassesThroughAVariable()
+    [Theory]
+    [InlineData(DiagramDirection.TopToBottom)]
+    [InlineData(DiagramDirection.LeftToRight)]
+    public void RandomPinsStayInPlaceAndNoArrowPassesThroughAVariable(DiagramDirection direction)
     {
         var random = new Random(1237);
         int fitted = 0;
@@ -114,7 +116,7 @@ public sealed class CrossingTests
             DiagramLayout view;
             try
             {
-                view = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithPositions(pins)).Layout(Page, Style);
+                view = Layout(graph, pins);
             }
             catch (InvalidOperationException)
             {
@@ -126,12 +128,15 @@ public sealed class CrossingTests
             Assert.All(pins, pin => Assert.Equal(pin.Value, view.Positions[pin.Key]));
             CheckClear(view);
 
-            var saved = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithPositions(view.Positions)).Layout(Page, Style);
+            var saved = Layout(graph, view.Positions);
             Assert.Equal(view.Positions, saved.Positions);
             CheckClear(saved);
         }
 
         Assert.InRange(fitted, 200, 1_000);
+
+        DiagramLayout Layout(Dag graph, IReadOnlyDictionary<string, PointD> positions) => CausalPlot.Diagram(graph)
+            .WithLayout(DagLayout.Layered(graph).WithDirection(direction).WithPositions(positions)).Layout(Page, Style);
     }
 
     [Fact]
@@ -189,15 +194,17 @@ public sealed class CrossingTests
         }
     }
 
-    [Fact]
-    public void HidingOrHighlightingArrowsMovesNothing()
+    [Theory]
+    [InlineData(DiagramDirection.TopToBottom)]
+    [InlineData(DiagramDirection.LeftToRight)]
+    public void HidingOrHighlightingArrowsMovesNothing(DiagramDirection direction)
     {
         var random = new Random(1237);
         int hidden = 0;
         for (int trial = 0; trial < 100; trial++)
         {
             var graph = RandomGraph(random, count: 8, density: 0.4);
-            var diagram = CausalPlot.Diagram(graph);
+            var diagram = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithDirection(direction));
             var original = diagram.Layout(new(2_000, 1_000), Style);
             var treatment = graph.Variables[random.Next(1, 8)];
             var view = diagram.Intervene(treatment, value: 1).Layout(new(2_000, 1_000), Style);
@@ -226,7 +233,7 @@ public sealed class CrossingTests
     }
 
     // Checks that no variables overlap and that no arrow passes through a variable that it does not join.
-    private static void CheckClear(DiagramLayout view)
+    internal static void CheckClear(DiagramLayout view)
     {
         foreach (var node in view.Nodes)
         {
@@ -260,7 +267,7 @@ public sealed class CrossingTests
         }
     }
 
-    private static Dag RandomGraph(Random random, int count, double density)
+    internal static Dag RandomGraph(Random random, int count, double density)
     {
         var builder = new DagBuilder();
         DagVariable[] variables = [.. Enumerable.Range(0, count).Select(i => builder.Observed($"v{i}"))];
