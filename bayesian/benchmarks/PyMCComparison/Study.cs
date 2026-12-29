@@ -3,17 +3,46 @@
 
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
-internal sealed class Study(string directory, string dataFile, TextWriter output)
+/// <summary>Runs one part of the comparison for one model at a time.</summary>
+internal sealed class Study(string directory, string dataFile, string part, Action<JsonObject> output)
 {
+    internal static readonly string[] Parts = ["check", "gradients", "matched", "defaults", "launch"];
     internal static readonly string[] Engines = ["axiotypic", "nutpie", "pymc"];
 
     private readonly JsonElement _data = JsonElement.Parse(File.ReadAllText(dataFile));
 
+    /// <summary>Runs the part. Returns false when the two declarations of the model disagree.</summary>
+    internal bool Run(string model, int repeats)
+    {
+        switch (part)
+        {
+            case "check":
+                return Check(model);
+            case "gradients":
+                Gradients(model);
+                break;
+            case "matched":
+                Fit(model, _ => new(1000, 1000, 0.9), repeats);
+                break;
+            case "defaults":
+                // The defaults of NutsOptions and of pm.sample.
+                Fit(model, e => e == "axiotypic" ? new(500, 1000, 0.9) : new(1000, 1000, 0.8), repeats);
+                break;
+            default:
+                // A launch varies less than a fit, because most of it is the same work each time.
+                Launch(model, new(1000, 1000, 0.9), Math.Min(repeats, 3));
+                break;
+        }
+
+        return true;
+    }
+
     /// <summary>Compares log densities and gradients at the same points. Returns whether they agree.</summary>
-    internal bool Check(string model)
+    private bool Check(string model)
     {
         var ours = Ours(model);
         using var theirs = Python(model, "pymc", ours);
@@ -34,7 +63,7 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
     }
 
     /// <summary>Times fits in processes that have already compiled and fitted the model once.</summary>
-    internal void Fit(string model, string protocol, Func<string, Settings> settings, int repeats)
+    private void Fit(string model, Func<string, Settings> settings, int repeats)
     {
         var ours = Ours(model);
         var names = ours.Parameters.SelectMany(p => Enumerable.Range(0, p.Length)
@@ -53,7 +82,6 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
                 {
                     kind = "primer",
                     model,
-                    protocol,
                     engine = engine.Name,
                     compile = engine.CompileSeconds,
                     seconds = Stopwatch.GetElapsedTime(clock).TotalSeconds,
@@ -76,7 +104,6 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
                 {
                     kind = "fit",
                     model,
-                    protocol,
                     engine = engine.Name,
                     seed = 1001 + repeat,
                     settings = used,
@@ -96,12 +123,12 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
 
         foreach (var other in engines[1..])
         {
-            Compare(model, protocol, other.Name, names, scores["axiotypic"], scores[other.Name]);
+            Compare(model, other.Name, names, scores["axiotypic"], scores[other.Name]);
         }
     }
 
     /// <summary>Times one gradient on one thread at draws from the posterior.</summary>
-    internal void Gradients(string model)
+    private void Gradients(string model)
     {
         var ours = Ours(model);
         var points = ours.Points(8, posterior: true);
@@ -123,7 +150,7 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
     }
 
     /// <summary>Times a script that fits the model once, from the start of its process to the end.</summary>
-    internal void Launch(string model, Settings settings, int repeats)
+    private void Launch(string model, Settings settings, int repeats)
     {
         for (var repeat = 0; repeat < repeats; repeat++)
         {
@@ -153,7 +180,7 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
         }
     }
 
-    private void Compare(string model, string protocol, string engine, string[] names, List<Score> ours, List<Score> theirs)
+    private void Compare(string model, string engine, string[] names, List<Score> ours, List<Score> theirs)
     {
         var left = Score.Pool(ours.ConvertAll(s => s.Means));
         var right = Score.Pool(theirs.ConvertAll(s => s.Means));
@@ -163,7 +190,6 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
         {
             kind = "agreement",
             model,
-            protocol,
             engine,
             comparisons = 2 * names.Length,
             means = Score.LargestDifference(left, right),
@@ -180,7 +206,8 @@ internal sealed class Study(string directory, string dataFile, TextWriter output
 
     private void Write(object row)
     {
-        output.WriteLine(JsonSerializer.Serialize(row, JsonSerializerOptions.Web));
-        output.Flush();
+        var node = JsonSerializer.SerializeToNode(row, JsonSerializerOptions.Web)!.AsObject();
+        node.Insert(1, "part", part);
+        output(node);
     }
 }

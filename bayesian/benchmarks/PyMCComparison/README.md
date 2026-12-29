@@ -27,8 +27,8 @@ fixed seeds.
 A coordinate is one number that the sampler explores. [Models.cs](Models.cs) and [models.py](models.py) declare the same
 models with the same priors. Both libraries read their data from one file.
 
-`Compare.cs check` tests that the models are the same. It evaluates the log density and its gradient in both libraries
-at ten points for each model. The largest relative difference is 1.3e-13 in a log density and 7e-12 in a gradient.
+Each run first tests that the models are the same. It evaluates the log density and its gradient in both libraries
+at ten points for each model, and stops if they differ.
 
 ## How the fits were timed
 
@@ -51,24 +51,44 @@ The machine is a shared virtual machine with four processors of an Intel Xeon at
 versions are .NET SDK 11.0.101, Python 3.14.11, PyMC 6.5.1, nutpie 0.16.11 and numba 0.68.1. The runs are from
 29 December 2026.
 
-## Run it again
+## Run it on your machine
 
-The Python part needs [uv](https://docs.astral.sh/uv/). From this directory:
-
-```bash
-uv sync --locked
-```
+You need the .NET SDK that `global.json` names and [uv](https://docs.astral.sh/uv/), which also installs the right
+Python. From this directory, run the comparison and name the file after the machine:
 
 ```bash
-dotnet run --file Compare.cs -c Release -- check
+dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl
 ```
+
+The command installs the locked Python packages, checks that the models match, times everything and adds the rows to the
+file. If you stop it, run it again to continue. It repeats only the part that it had not finished.
+
+You can name parts and models to run less. This shows whether everything works, and took a minute and a half after the
+build on a machine with four 2.3 GHz processors:
 
 ```bash
-dotnet run --file Compare.cs -c Release -- matched radon items > rows.jsonl
+dotnet run --file Compare.cs -c Release -- run try.jsonl check matched gradients launch schools radon --repeats 1
 ```
+
+Then compare the files of two or more machines:
 
 ```bash
-dotnet run --file Compare.cs -c Release -- summarize rows.jsonl
+dotnet run --file Compare.cs -c Release -- report results/xeon-2.3ghz-4vcpu.jsonl results/my-machine.jsonl
 ```
 
-The other commands are `defaults`, `gradients` and `launch`. Without a model name, a command runs all eight.
+For a fair comparison between machines:
+
+- Close other programs, and plug in a laptop. Four chains need four free processors.
+- Start with the first tables of the report. They divide the speed of Axiotypic by that of the other engines on the same
+  machine, so the speed of the machine cancels.
+- Compare machines by the time per step, not by ESS/s. The chains differ from machine to machine because the last digits
+  of the arithmetic differ, and that changes the effective sample size by chance.
+- Read the warning under the first table. It names the versions, inputs and settings that differ between the files. A
+  change to the source of a library counts as a different version.
+
+Each file starts with a row about the machine: its processor, operating system, versions and library commit. It holds no
+computer name or user name, so you can add the file to `results` in a pull request.
+
+The locked packages have ready-made builds for Linux x64, Windows x64 and Macs with Apple silicon. Elsewhere, some must
+be compiled first, which can fail: PyTensor on Linux arm64, nutpie and others on Windows arm64, and numba on Macs with an
+Intel processor. Only Linux x64 has been tested.

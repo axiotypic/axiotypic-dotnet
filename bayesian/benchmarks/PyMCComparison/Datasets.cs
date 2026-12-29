@@ -7,7 +7,8 @@ using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
-// Both libraries read these values from one file, so a rounded or reordered input cannot separate them.
+// Both libraries read these values from one file, so a rounded or reordered input cannot separate them. Six decimals
+// make the values the same on every machine, where the last digits of Math.Sin and Math.Log can differ.
 internal static class Datasets
 {
     // Mean 1 and variance 1/3, which makes the visits negative binomial with precision 3.
@@ -57,7 +58,7 @@ internal static class Datasets
             for (var j = 1; j <= Predictors; j++)
             {
                 var fresh = NormalDistribution.Standard.Sample(random);
-                x[i][j] = j == 1 ? fresh : (0.5 * x[i][j - 1]) + (Math.Sqrt(0.75) * fresh);
+                x[i][j] = Math.Round(j == 1 ? fresh : (0.5 * x[i][j - 1]) + (Math.Sqrt(0.75) * fresh), 6);
                 eta += x[i][j] * (j % 2 == 0 ? 0.3 : -0.2) / Math.Sqrt(j);
             }
 
@@ -154,8 +155,9 @@ internal static class Datasets
         var y = new double[Readings];
         for (var i = 0; i < Readings; i++)
         {
-            x[i] = 10 * (i + random.NextDouble()) / Readings;
-            y[i] = Math.Sin(1.3 * x[i]) + (0.5 * Math.Cos(2.9 * x[i])) + (0.3 * NormalDistribution.Standard.Sample(random));
+            x[i] = Math.Round(10 * (i + random.NextDouble()) / Readings, 6);
+            y[i] = Math.Round(Math.Sin(1.3 * x[i]) + (0.5 * Math.Cos(2.9 * x[i]))
+                + (0.3 * NormalDistribution.Standard.Sample(random)), 6);
         }
 
         return new { x, y };
@@ -164,5 +166,5 @@ internal static class Datasets
     private static double Share(double logit) => 1 / (1 + Math.Exp(-logit));
 
     private static double[] Normals(Philox random, int count, double scale) =>
-        [.. Enumerable.Range(0, count).Select(_ => scale * NormalDistribution.Standard.Sample(random))];
+        [.. Enumerable.Range(0, count).Select(_ => Math.Round(scale * NormalDistribution.Standard.Sample(random), 6))];
 }

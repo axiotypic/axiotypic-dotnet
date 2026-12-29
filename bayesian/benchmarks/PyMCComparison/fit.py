@@ -1,6 +1,7 @@
 """Fits one model with PyMC for Compare.cs, which starts this script and sends it commands.
 
 fit.py once <model> <engine> <data> <seed> <tune> <draws> <target>   Fit in a fresh process and exit.
+fit.py about                                                         Describe the Python environment.
 fit.py serve <model> <engine> <data>                                 Read one JSON command per line until end of input.
 
 The engine is "pymc" for PyMC's own NUTS or "nutpie" for the sampler that PyMC picks when nutpie is installed.
@@ -9,12 +10,15 @@ The engine is "pymc" for PyMC's own NUTS or "nutpie" for the sampler that PyMC p
 import ctypes
 import json
 import logging
+import platform
 import sys
 import time
 import warnings
+from importlib.metadata import version
 
 import numpy as np
 import pymc as pm
+import scipy
 from models import build
 from threadpoolctl import threadpool_limits
 
@@ -23,6 +27,17 @@ CHAINS = 4
 
 def reply(value):
     print(json.dumps(value), flush=True)
+
+
+def about():
+    # PyTensor takes matrix routines from SciPy. macOS can supply its own.
+    blas = scipy.show_config(mode="dicts")["Build Dependencies"]["blas"]
+    packages = ("pymc", "nutpie", "pytensor", "numba", "numpy")
+    reply({
+        "python": platform.python_version(),
+        "packages": ", ".join(f"{name} {version(name)}" for name in packages),
+        "blas": f"{blas['name']} {blas['version']}",
+    })
 
 
 def once(model, engine, seed, tune, draws, target):
@@ -177,6 +192,9 @@ def batch(evaluate, points, calls):
 
 
 def main():
+    if sys.argv[1:] == ["about"]:
+        about()
+        return
     mode, name, engine, path, *settings = sys.argv[1:]
     logging.getLogger("pymc").setLevel(logging.ERROR)
     warnings.filterwarnings("ignore", category=UserWarning)
