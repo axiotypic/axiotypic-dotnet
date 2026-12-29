@@ -49,7 +49,9 @@ internal sealed class SqlProjectSchema
         var elements = Single(root.Elements(s_dac + "Model"), "Model element").Elements(s_dac + "Element").ToList();
 
         // A project's collation is case-insensitive unless the model says otherwise.
-        var names = root.Attribute("CollationCaseSensitive")?.Value is "True" ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        var names = Flag(root.Attribute("CollationCaseSensitive")?.Value, "CollationCaseSensitive")
+            ? StringComparer.Ordinal
+            : StringComparer.OrdinalIgnoreCase;
         var tables = new Dictionary<string, TableBuilder>(names);
         var aliasTypes = new Dictionary<string, XElement>(names);
         foreach (var alias in elements.Where(element => ElementType(element) is "SqlUserDefinedDataType"))
@@ -77,6 +79,11 @@ internal sealed class SqlProjectSchema
                 case "SqlPrimaryKeyConstraint":
                     if (DefiningTable(element, tables, declared) is { } keyed)
                     {
+                        if (keyed.PrimaryKey is not null)
+                        {
+                            throw new InvalidDataException("The DACPAC's model.xml declares two primary keys for one table.");
+                        }
+
                         keyed.PrimaryKey = [.. RelatedElements(element, "ColumnSpecifications")
                             .Select(specification => ColumnName(Single(References(specification, "Column"), "Column reference")))];
                     }
@@ -87,12 +94,13 @@ internal sealed class SqlProjectSchema
                         [.. References(element, "Columns").Select(ColumnName)],
                         ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference")),
                         [.. References(element, "ForeignColumns").Select(ColumnName)],
-                        Property(element, "OnDeleteAction") switch
+                        IntProperty(element, "OnDeleteAction") switch
                         {
-                            "1" => ReferentialAction.Cascade,
-                            "2" => ReferentialAction.SetNull,
-                            "3" => ReferentialAction.SetDefault,
-                            _ => ReferentialAction.NoAction,
+                            null or 0 => ReferentialAction.NoAction,
+                            1 => ReferentialAction.Cascade,
+                            2 => ReferentialAction.SetNull,
+                            3 => ReferentialAction.SetDefault,
+                            _ => throw new InvalidDataException("The DACPAC's model.xml has an unknown OnDeleteAction."),
                         }));
                     break;
                 case "SqlDefaultConstraint":
@@ -212,8 +220,8 @@ internal sealed class SqlProjectSchema
                 "SqlSimpleColumn" => new SqlColumnSchema(
                     name,
                     ReadType(column, aliasTypes),
-                    IsNullable: Property(column, "IsNullable") != "False",
-                    IsIdentity: Property(column, "IsIdentity") == "True",
+                    IsNullable: BoolProperty(column, "IsNullable", defaultValue: true),
+                    IsIdentity: BoolProperty(column, "IsIdentity"),
                     IsGeneratedAlways: Property(column, "GeneratedAlwaysType") is not (null or "0")),
                 "SqlComputedColumn" => new SqlColumnSchema(name, Type: null, IsNullable: true),
                 // The xml column that stands for a table's sparse columns.
@@ -255,7 +263,7 @@ internal sealed class SqlProjectSchema
         return SqlStoreType.Create(
             typeName,
             IntProperty(specifier, "Length"),
-            Property(specifier, "IsMax") == "True",
+            BoolProperty(specifier, "IsMax"),
             IntProperty(specifier, "Precision"),
             IntProperty(specifier, "Scale") ?? 0);
     }
@@ -293,6 +301,17 @@ internal sealed class SqlProjectSchema
 
         return property?.Attribute("Value")?.Value ?? property?.Element(s_dac + "Value")?.Value;
     }
+
+    private static bool BoolProperty(XElement element, string name, bool defaultValue = false) =>
+        Flag(Property(element, name), name, defaultValue);
+
+    private static bool Flag(string? value, string name, bool defaultValue = false) => value switch
+    {
+        null => defaultValue,
+        "True" or "true" or "1" => true,
+        "False" or "false" or "0" => false,
+        _ => throw new InvalidDataException($"The {name} flag must be true or false."),
+    };
 
     private static int? IntProperty(XElement element, string name)
     {

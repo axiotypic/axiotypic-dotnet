@@ -94,6 +94,7 @@ public class SqlProjectSchemaTests
 
     [Theory]
     [InlineData(null, ReferentialAction.NoAction)]
+    [InlineData(0, ReferentialAction.NoAction)]
     [InlineData(1, ReferentialAction.Cascade)]
     [InlineData(3, ReferentialAction.SetDefault)]
     public void Delete_actions_read(int? onDeleteAction, ReferentialAction expected)
@@ -105,6 +106,43 @@ public class SqlProjectSchemaTests
             .Read();
 
         Assert.Equal(expected, Assert.Single(schema.Tables["dbo.d"].ForeignKeys).OnDelete);
+    }
+
+    [Fact]
+    public void An_unknown_delete_action_fails_as_an_invalid_model()
+    {
+        var model = ShopModel.Sql(customerDeleteAction: 4);
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Fact]
+    public void A_second_primary_key_cannot_replace_the_first()
+    {
+        var model = ShopModel.Sql().PrimaryKey("shop.order", "customer_id");
+
+        Assert.Throws<InvalidDataException>(model.Read);
+    }
+
+    [Theory]
+    [InlineData("IsNullable")]
+    [InlineData("IsIdentity")]
+    [InlineData("IsMax")]
+    public void An_invalid_column_flag_is_an_error(string name)
+    {
+        var model = ShopModel.Sql().ToDocument();
+        model.Descendants().First(e => (string?)e.Attribute("Name") == name).SetAttributeValue("Value", "bad");
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
+    }
+
+    [Fact]
+    public void An_invalid_case_sensitivity_is_an_error()
+    {
+        var model = ShopModel.Sql().ToDocument();
+        model.Root!.SetAttributeValue("CollationCaseSensitive", "bad");
+
+        Assert.Throws<InvalidDataException>(() => SqlProjectSchema.Read(model));
     }
 
     [Theory]
