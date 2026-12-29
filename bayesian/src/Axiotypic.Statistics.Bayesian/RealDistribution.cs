@@ -7,8 +7,10 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A distribution of independent real values, such as <see cref="Normal"/> or <see cref="Beta"/>.</summary>
+/// <summary>A continuous distribution such as <see cref="Normal"/> or <see cref="Beta"/>.</summary>
 /// <remarks>
+/// Given the inputs, the elements are independent. For example, several measurements can have independent
+/// errors around the same unknown mean. Learning about the mean from one measurement helps predict the others.
 /// To supply your own density, use <see cref="CustomDistribution"/>.
 /// A model uses the same distribution as a prior, for data and for predictions. Pass it to
 /// <see cref="Model.Parameter(string, RealDistribution, Dimension?)"/>,
@@ -40,8 +42,11 @@ public abstract class RealDistribution
 
     /// <summary>Copies the observations and returns one log density per value, including all constants.</summary>
     /// <remarks>
-    /// This adds no evidence. Combine the terms with <see cref="Functions.LogAddExp"/> or
-    /// <see cref="Functions.LogSumExp"/> and pass the resulting scalar to <see cref="Model.AddLogDensity"/>.
+    /// This adds no evidence by itself. For independent rows, add their log densities with <see cref="Functions.Sum"/>.
+    /// For a mixture of two distributions, add the log of each mixing probability to the corresponding log
+    /// density. Combine the two terms with <see cref="Functions.LogAddExp"/> to get the log density of the
+    /// mixture for each row. Use <see cref="Model.ObserveLogLikelihoods"/> to keep one contribution per row,
+    /// or <see cref="Model.AddLogDensity"/> for a single total.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The observations are empty, nonfinite or outside the distribution's support, or the inputs do not fit the

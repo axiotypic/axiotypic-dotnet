@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 
 namespace Axiotypic.MachineLearning;
 
@@ -9,10 +10,17 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>The scores of the best plan are a little too good, because the plan was chosen for having them. For a fair
 /// estimate, score <see cref="Model"/> on rows that were not part of the comparison.</remarks>
 /// <typeparam name="TModel">The type of model fitted by the plans, including any fitted transforms.</typeparam>
-public sealed class PlanSelection<TModel>
+public sealed class PlanSelection<TModel> : IContentSource
 {
-    internal PlanSelection(TModel model, int bestIndex, CrossValidationResult best, PlanScores[] scores)
+    private readonly ComparedScore _compared;
+    private readonly string? _primaryName;
+
+    internal PlanSelection(TModel model, int bestIndex, CrossValidationResult best, PlanScores[] scores,
+        ComparedScore compared, string? primaryName)
     {
+        // An unnamed delegate and a threshold search do not retain a list of named measures.
+        _compared = compared;
+        _primaryName = primaryName;
         Model = model;
         BestIndex = bestIndex;
         Seed = best.Seed;
@@ -51,4 +59,11 @@ public sealed class PlanSelection<TModel>
 
     /// <summary>Gets the scores of every plan, in the order of the list.</summary>
     public IReadOnlyList<PlanScores> Scores { get; }
+
+    /// <summary>Shows pooled scores by zero-based plan index, marking the winner even when rows are limited.</summary>
+    public RichContent ToContent(ContentOptions options) =>
+        SelectionContent.Plans(options, BestIndex, Scores, _compared, _primaryName);
+
+    /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

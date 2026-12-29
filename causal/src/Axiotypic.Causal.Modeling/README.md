@@ -1,6 +1,14 @@
 # Check a regression against a causal graph
 
-`Axiotypic.Causal.Modeling` inspects a bound `RegressionSpec` before fitting. It is in development and has no package yet.
+`Axiotypic.Causal.Modeling` inspects a bound `RegressionSpec` before fitting.
+
+```shell
+dotnet add package Axiotypic.Causal.Modeling
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
 
 Suppose prior attainment affects who receives tutoring and who passes. Tutoring can help directly and through
 practice. Both tutoring and passing can affect whether a student replies to a survey.
@@ -39,6 +47,9 @@ var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t * s).Bind(studen
 var effect = question.CheckOutcome(spec);
 var direct = graph.CheckMechanism(passed, spec);
 var review = graph.CheckMechanism(passed, spec, mode: MechanismMode.Review);
+Console.WriteLine(effect);
+Console.WriteLine(direct);
+Console.WriteLine(review);
 ```
 
 ## F\#
@@ -78,6 +89,9 @@ let spec = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s
 let effect = question.CheckOutcome(spec)
 let direct = graph.CheckMechanism(passed, spec)
 let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
+printfn "%O" effect
+printfn "%O" direct
+printfn "%O" review
 ```
 
 ## Read the results
@@ -95,7 +109,7 @@ read a required reference for a custom input type, it reports `UnsupportedTerm` 
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
 model or estimate an effect.
 
-[Run the tutoring sample](../../samples/Tutoring/README.md) to compare five sets of predictors in either language.
+[Run the tutoring sample][sample] to compare five sets of predictors in either language.
 
 ## Match sources
 
@@ -182,8 +196,11 @@ interactions. `Predict` takes coefficients from that schema and returns the cont
 the average paired difference in that order. Each row names both interventions and the target. Fixed coefficients
 supply no uncertainty interval.
 
-For a Bernoulli outcome the means are probabilities after applying the inverse link. For a
-[Gaussian outcome](../Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores) they stay in
-the original units. With the identity link, `MeanDifferenceContrast` averages the treated design rows minus
-the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response
-this property is null because the probability difference depends on the coefficients.
+For a Bernoulli outcome the means are probabilities after applying the inverse link. For a [Gaussian outcome][scores]
+they stay in the original units. With the identity link, `MeanDifferenceContrast` averages the treated design rows minus
+the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response this property
+is null because the probability difference depends on the coefficients.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md
+[scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores

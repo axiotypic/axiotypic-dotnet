@@ -1,0 +1,91 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open Axiotypic.Causal
+
+let check condition (message: string) = if not condition then failwith message
+
+let names (variables: DagVariable seq) = String.Join(", ", variables |> Seq.map _.Id)
+
+let same (expected: DagVariable seq) (actual: DagVariable seq) =
+    check (Seq.toArray expected = Seq.toArray actual) ("Expected " + names expected + ", got " + names actual)
+
+// Prior attainment affects tutoring and the result. Practice carries part of the effect. Both affect who replies.
+let builder = DagBuilder()
+let prior = builder.Observed "prior"
+let tutoring = builder.Observed "tutoring"
+let practice = builder.Observed "practice"
+let passed = builder.Observed "passed"
+let reply = builder.Observed "reply"
+
+let graph =
+    builder
+        .Arrow(prior, tutoring)
+        .Arrow(prior, passed)
+        .Arrow(tutoring, practice)
+        .Arrow(practice, passed)
+        .Arrow(tutoring, passed)
+        .Arrow(tutoring, reply)
+        .Arrow(passed, reply)
+        .Build()
+
+Console.WriteLine(graph.ToString())
+
+let separated (first: DagVariable) (second: DagVariable) (given: DagVariable array) expected =
+    let actual = graph.IsDSeparated(first, second, given)
+    let pair = first.Id + " and " + second.Id + " given {" + names given + "}"
+    check (actual = expected) pair
+    Console.WriteLine(pair + (if actual then " separated" else " connected"))
+
+// These answers match dagitty. See ReferenceValues/graphs.json in the tests of Axiotypic.Causal.
+separated prior practice [||] false
+separated prior practice [| tutoring |] true
+separated prior reply [| tutoring |] false
+separated prior reply [| tutoring; passed |] true
+
+let question = graph.TotalEffect(tutoring, passed)
+let minimal = question.MinimalAdjustmentSets 1
+check (minimal.IsComplete && minimal.HasAdjustmentSet) "The search finds every set."
+same [ prior ] (Seq.exactlyOne minimal.Sets).Variables
+same [ prior ] (nonNull (question.OptimalAdjustmentSet().Formula)).Variables
+
+// Only prior attainment on its own is valid. The report names the reason and the path for each other choice.
+let accepted = question.CheckAdjustment [| prior |]
+check (accepted.Report.Passed && not (isNull accepted.Formula)) "Prior attainment is a valid choice."
+
+let rejected (adjustment: DagVariable array) (codes: AdjustmentCode array) (paths: DagVariable array array) =
+    let result = question.CheckAdjustment adjustment
+    let findings = Seq.toArray result.Report.Diagnostics
+    check (not result.Report.Passed && isNull result.Formula) (names adjustment + " must fail.")
+    check (Array.map (fun (d: AdjustmentDiagnostic) -> d.Code) findings = codes) (result.Report.ToString())
+    Array.iter2 (fun (d: AdjustmentDiagnostic) path -> same path d.Path) findings paths
+    Console.WriteLine(result.Report.ToString())
+
+rejected [||] [| AdjustmentCode.OpenBackDoor |] [| [| tutoring; prior; passed |] |]
+rejected [| prior; practice |] [| AdjustmentCode.BlockedCausalPath |] [| [| tutoring; practice; passed |] |]
+
+rejected
+    [| prior; reply |]
+    [| AdjustmentCode.OutcomeDescendant; AdjustmentCode.OpenedCollider |]
+    [| [| passed; reply |]; [| tutoring; reply; passed |] |]
+
+// The invitation and an unmeasured interest meet at the reply. Conditioning on its descendant opens the trail.
+let letters = DagBuilder()
+let invitation = letters.Observed "invitation"
+let interest = letters.Latent "interest"
+let answer = letters.Observed "reply"
+let followUp = letters.Observed "follow-up"
+let dag = letters.Arrow(invitation, answer).Arrow(interest, answer).Arrow(answer, followUp).Build()
+let mutable trail: OpenTrail | null = null
+check (dag.IsDSeparated(invitation, interest, [||])) "The invitation does not depend on interest."
+check (not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail))) "The follow-up opens the trail."
+let witness = nonNull trail
+same [ invitation; answer; interest ] witness.Variables
+same [ answer; followUp ] (witness.OpeningRoute(Seq.exactlyOne witness.Colliders))
+Console.WriteLine("Opened by " + names (witness.OpeningRoute answer))
+
+// A cycle is not a graph of causes.
+let built, _, faults = letters.Arrow(followUp, invitation).TryBuild()
+check (not built && (Seq.exactlyOne faults).Code = DagFaultCode.Cycle) "A cycle must not build."
+Console.WriteLine "Refused a cycle"

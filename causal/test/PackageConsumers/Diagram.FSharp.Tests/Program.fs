@@ -1,0 +1,93 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+open System
+open System.IO
+open System.Text
+open Axiotypic.Causal
+open Axiotypic.Causal.Plot
+open Axiotypic.Drawing
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let check condition (message: string) = if not condition then failwith message
+
+let contains (expected: string) (text: string) =
+    check (text.Contains(expected, StringComparison.Ordinal)) ("'" + expected + "' in '" + text + "'")
+
+let arrows (items: DiagramArrow seq) =
+    items |> Seq.map (fun arrow -> arrow.From.Id + " -> " + arrow.To.Id) |> Seq.toList
+
+let style = TextStyle(DejaVuSans.Regular, 14.)
+
+let layout title (picture: DagDiagram) =
+    let view = picture.Layout(SizeD(320., 180.), style)
+    use stream = new MemoryStream()
+    SvgWriter.Write(view.Picture, stream, SvgOptions(Title = title, Description = view.Summary))
+    let image = Encoding.UTF8.GetString(stream.ToArray())
+    contains ("<title>" + title + "</title>") image
+    Console.WriteLine(title)
+    Console.WriteLine(view.Summary)
+    view
+
+// The Diagram sample. An unmeasured interest in the subject can affect both study time and the exam result.
+let builder = DagBuilder()
+let interest = builder.Latent "interest"
+let study = builder.Observed "study"
+let result = builder.Observed "result"
+let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+let mutable trail: OpenTrail | null = null
+check (not (graph.IsDSeparated(study, result, [||], &trail))) "The common cause connects the two."
+let position = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
+let labelled = CausalPlot.Diagram(graph).WithLayout(position).WithLabel(study, "Study time")
+let common = labelled.Highlight(nonNull trail) |> layout "A common cause"
+contains "study <- interest -> result" common.Summary
+check (common.Arrows |> Seq.forall _.IsHighlighted) "Both arrows belong to the trail."
+
+// Prior attainment is a measured common cause. Each view hides a different arrow and moves nothing.
+let exam = DagBuilder()
+let prior = exam.Observed "prior"
+let tutoring = exam.Observed "tutoring"
+let passed = exam.Observed "passed"
+let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let question = dag.TotalEffect(tutoring, passed)
+let diagram = CausalPlot.Diagram dag
+let failed = diagram.Highlight(question.CheckAdjustment [||]) |> layout "Tutoring without adjustment"
+contains "Adjustment criterion failed" failed.Summary
+contains "tutoring <- prior -> passed" failed.Summary
+let adjusted = diagram.Highlight(question.CheckAdjustment [| prior |])
+let adjustment = adjusted.AdjustmentView() |> layout "Adjust for prior attainment"
+let intervention = adjusted.Intervene(tutoring, value = 1.) |> layout "Give everyone tutoring"
+contains "prior [observed] [adjusted]" adjustment.Summary
+contains "Adjustment criterion passed" adjustment.Summary
+check (arrows adjustment.HiddenArrows = [ "tutoring -> passed" ]) adjustment.Summary
+check (arrows intervention.HiddenArrows = [ "prior -> tutoring" ]) intervention.Summary
+check (adjustment.Caption = "Adjustment check hides the first arrow on each causal path.") adjustment.Summary
+check (intervention.Caption = "Intervention at 1 hides arrows into the treatment.") intervention.Summary
+
+for before, after in Seq.zip failed.Nodes intervention.Nodes do
+    check (before.Bounds = after.Bounds) (after.Variable.Id + " must not move.")
+
+// An estimate can come from any program. The plot needs only its rows, and no estimator.
+let row measure value =
+    EffectRow(measure, value, "tutoring = 1", "tutoring = 0", "All 200 training rows, equally weighted")
+
+let change =
+    EffectRow(
+        EffectMeasure.ProbabilityDifference,
+        0.15,
+        "tutoring = 1",
+        "tutoring = 0",
+        "All 200 training rows, equally weighted",
+        EffectInterval.Confidence,
+        lower = Nullable 0.0058893,
+        upper = Nullable 0.2941107
+    )
+
+let effects =
+    CausalPlot.Effects(
+        [| row EffectMeasure.ControlProbability 0.45; row EffectMeasure.TreatedProbability 0.6; change |]
+    )
+
+contains "The probability difference is 0.15. Confidence interval from 0.0058893 to 0.294111." effects.Summary
+Console.WriteLine(effects.Summary)

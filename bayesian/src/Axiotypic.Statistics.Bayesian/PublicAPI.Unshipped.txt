@@ -10,5 +10,20 @@ Axiotypic.Statistics.Bayesian.BayesianComparison.OriginalEffect.get -> Axiotypic
 Axiotypic.Statistics.Bayesian.BayesianComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
 Axiotypic.Statistics.Bayesian.BayesianComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Bayesian.BayesianComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.Expr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[System.ReadOnlySpan<int> indices].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[int index].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.UpdateModel.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 override Axiotypic.Statistics.Bayesian.BayesianComparison.ToString() -> string!
 static Axiotypic.Statistics.Bayesian.BayesianComparison.Independent(Axiotypic.Statistics.Modeling.Plans.RunRecord! original, Axiotypic.Statistics.Bayesian.Posterior? originalDraws, Axiotypic.Statistics.Modeling.Plans.RunRecord! replication, Axiotypic.Statistics.Bayesian.Posterior? replicationDraws, string! methodId, string! estimandId) -> Axiotypic.Statistics.Bayesian.BayesianComparison!
+static Axiotypic.Statistics.Bayesian.Expr.Zero.get -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!

@@ -2,12 +2,12 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Checks regression specifications against causal graphs before fitting.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <!-- Both estimators use the same table for the three rows of a comparison. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
   </ItemGroup>
 </Project>

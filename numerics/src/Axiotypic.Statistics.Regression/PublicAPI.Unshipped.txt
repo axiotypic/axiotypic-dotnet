@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!

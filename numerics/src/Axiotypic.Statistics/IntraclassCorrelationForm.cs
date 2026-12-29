@@ -7,6 +7,9 @@ namespace Axiotypic.Statistics;
 /// The kind of intraclass correlation, for a table with one subject in each row and one rater in each column.
 /// </summary>
 /// <remarks>
+/// Choose a single rating or the average of k ratings according to the score you plan to use. When the same raters
+/// score every subject, choose agreement if a constant difference between raters matters and consistency if it
+/// does not. For example, a rater who always adds two points can be perfectly consistent with another rater.
 /// <para>
 /// A form answers two questions. The first is what to do if one rater scores higher than another throughout. The
 /// agreement forms count that as disagreement, and the consistency forms ignore it. Use the one-way forms if each

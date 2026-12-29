@@ -13,9 +13,9 @@ internal static class LinkAddress
     private static readonly SearchValues<char> s_address =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%");
 
-    // In a path, a question mark or a number sign is part of a name.
+    // In a path, a colon, question mark or number sign is part of a name.
     private static readonly SearchValues<char> s_path =
-        SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/[]@!$&'()*+,;=%");
+        SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/[]@!$&'()*+,;=%");
 
     /// <summary>The address of a link.</summary>
     public static string Of(Uri target) => Encode(target.AbsoluteUri, s_address);
@@ -25,7 +25,8 @@ internal static class LinkAddress
     /// <param name="name">The name of the file, which needs no escape.</param>
     public static string OfFile(string directory, string name)
     {
-        var path = Encode(directory, s_path);
+        // A leading double slash introduces a host in a URL. Keep a rooted path rooted on the same host.
+        var path = Encode(directory.StartsWith("//", StringComparison.Ordinal) ? "/" + directory.TrimStart('/') : directory, s_path);
         return path.Length is 0 || path.EndsWith('/', StringComparison.Ordinal) ? path + name : $"{path}/{name}";
     }
 

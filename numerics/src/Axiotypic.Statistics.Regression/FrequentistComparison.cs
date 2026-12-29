@@ -70,7 +70,8 @@ public sealed class FrequentistComparison
     /// <remarks>
     /// <para>
     /// Both estimates must come from <see cref="WaldLogit"/>. The variance of the change is the sum of the two variances, because
-    /// the studies are independent. The interval has the level of the method and uses the standard normal distribution.
+    /// the studies are independent. The interval has the level of the method and uses the standard normal distribution. See
+    /// <see href="https://doi.org/10.1136/bmj.326.7382.219">Altman and Bland (2003)</see>.
     /// </para>
     /// <para>
     /// There is no change in these cases. The replication does not name the first record as the run that it replicates. A study
