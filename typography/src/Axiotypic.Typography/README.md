@@ -144,7 +144,7 @@ file made to cause harm.
 ## Scope
 
 The library sets one horizontal line using only fonts the caller supplies. It does not break paragraphs.
-The preview uses Unicode 18 from Meziantou.Framework.Unicode 2.0.20 and the SharpAstro.Fonts.Shaping 3.2.1951
+The preview uses Unicode 18 from Meziantou.Framework.Unicode 2.0.21 and the SharpAstro.Fonts.Shaping 3.2.1951
 source at revision `65775137a7d716babd806a7e3e2272225644741b`.
 
 | Capability | Qualification |

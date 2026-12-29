@@ -110,7 +110,7 @@ outside that range can still take part in a dot product.
 
 ## Validation
 
-The tests compare the results with SciPy 1.18.1 and NumPy 2.5.5.
+The tests compare the results with SciPy 1.18.1 and NumPy 2.6.0.
 
 | Problems | Reference | Largest difference allowed |
 | --- | --- | --- |

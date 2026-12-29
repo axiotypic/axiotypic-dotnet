@@ -201,9 +201,9 @@ check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 | Problems | Reference | Largest difference allowed in the log likelihood |
 | --- | --- | --- |
 | 16 groups with their own intercepts and slopes, by ML and REML | lme4 2.1-0 in R 4.6.2 | $5 \times 10^{-9}$ |
-| 217 calibration readings from NIST, with half-years within years | nlme 3.1-173 in R 4.6.2, and MixedModels 5.15.5 in Julia | $10^{-9}$, relative |
-| 300 resistivity readings from NIST, with five wafers crossed with five probes | lme4 2.1-0 and MixedModels 5.15.5 | $10^{-9}$, relative |
-| 25 resistance readings from NIST, with a variance of zero | lme4 2.1-0 and MixedModels 5.15.5 | $10^{-11}$, relative |
+| 217 calibration readings from NIST, with half-years within years | nlme 3.1-173 in R 4.6.2, and MixedModels 5.16.0 in Julia | $10^{-9}$, relative |
+| 300 resistivity readings from NIST, with five wafers crossed with five probes | lme4 2.1-0 and MixedModels 5.16.0 | $10^{-9}$, relative |
+| 25 resistance readings from NIST, with a variance of zero | lme4 2.1-0 and MixedModels 5.16.0 | $10^{-11}$, relative |
 | 100 simulated sets of 20 groups at five times, with the zero of time moved as far as the year 2016 | The exact maximum | $10^{-6}$ |
 | 60 simulated sets of 6 groups with an intercept, a slope and a curve, in all six orders of the columns | The exact maximum | $10^{-6}$ |
 | 6 groups with a correlation of 1, in both orders | mpmath, 40 digits | $10^{-8}$ |

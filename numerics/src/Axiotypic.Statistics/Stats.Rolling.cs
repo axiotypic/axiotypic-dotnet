@@ -34,6 +34,16 @@ public static partial class Stats
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="window"/> is less than two.</exception>
     /// <exception cref="NumericsArgumentException"><paramref name="destination"/> is shorter than the values, or
     /// overlaps them without being the same memory.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] values = [1, 2, 3, 6];
+    /// double[] result = new double[values.Length];
+    /// Stats.RollingVariance&lt;double, double&gt;(values, 3, result); // [NaN, NaN, 1, 4.333…]
+    /// </code>
+    /// The last window contains 2, 3 and 6. No earlier window uses the final value.
+    /// </example>
     // Inlining this into a caller, or the checks into this, could bring the compiler to its limit. The additions for
     // each window would then be a call.
     [MethodImpl(MethodImplOptions.NoInlining)]

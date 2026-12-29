@@ -1,8 +1,15 @@
 # Axiotypic.Statistics.GaussianProcesses
 
-A Gaussian process describes an unknown curve by how strongly its values at any two inputs vary together. A covariance
-function, or kernel, gives that covariance for each pair of inputs. This package provides kernels and fills covariance
-matrices from them. It also has a basis that approximates a curve. It does not fit a model.
+A Gaussian process is a model for an unknown function. Pick any finite set of inputs and the function values there
+have a joint normal distribution. A mean function gives the expected value at each input. A **kernel** gives the
+covariance between the function values at each pair of inputs.
+
+For example, imagine a curve of temperature over time. If the temperature at noon is above its expected value, the
+temperature five minutes later is likely to be above its own expected value too. That is positive covariance. At a
+single time, the covariance of the temperature with itself is its variance.
+
+This package computes covariances before you observe any data. It also provides sine waves and weights for
+approximating a random curve.
 
 To fit a Gaussian process, use one of these libraries, which build on this one.
 
@@ -28,9 +35,9 @@ There are two ways to describe a kernel. They are separate types, and neither co
 | Library that accepts it | `Axiotypic.MachineLearning.GaussianProcesses` | None |
 | Input | Rows of one or more features | One number for each point |
 | Kernels | Constant, linear, squared exponential and their sums | Squared exponential, Matérn 3/2 and Matérn 5/2 |
-| Variance | Zero or more | More than zero |
+| Variance parameter | Finite and nonnegative | Finite and positive |
 | Parameters | Cannot be read back | `LengthScale`, `Variance` and `Kernel` |
-| Output | A row-major span | A two-dimensional tensor span |
+| Matrix output | A span in row-major order | A two-dimensional tensor span |
 
 `Axiotypic.Statistics.Bayesian` does not accept a `StationaryCovariance`. Pass it the length scale, the variance and a
 `GaussianProcessKernel`. `GaussianProcess.Condition` returns a result whose `Covariance` is a `StationaryCovariance`.
@@ -40,8 +47,9 @@ a sum of kernels. Use `StationaryCovariance` for a Matérn kernel, or to read th
 
 ## Name the variance and length scale
 
-For a squared exponential kernel, the variance is the covariance of a point with itself. Square a standard deviation or
-an amplitude before you pass it. The length scale controls how quickly covariance falls as points move apart.
+For a squared exponential kernel, the variance is the same at every input. Square a standard deviation or an amplitude
+before you pass it. The length scale controls how quickly covariance falls as points move apart. If time is in hours
+and temperature in degrees, the length scale is in hours and the variance is in degrees squared.
 
 `Kernels.SquaredExponential` takes the variance first, and `StationaryCovariance` takes the length scale first. Name
 both arguments to get the same squared exponential kernel for one feature.
@@ -67,7 +75,9 @@ shows how to check both values. With zero variance, `Kernels.SquaredExponential`
 
 ## Fill a matrix from rows of features
 
-This example has three rows of two features. Its kernel adds a constant, a linear and a squared exponential term.
+This example has three rows of two features. The kernel adds three independent contributions to a random function.
+The constant term gives a shared random offset, the linear term gives a random slope for each feature and the squared
+exponential term allows smooth departures from that trend.
 
 ```csharp
 using System.Numerics.Tensors;
@@ -102,22 +112,37 @@ let fill () =
 let covariance = fill ()
 ```
 
-`Cross` fills the covariances between two sets of rows. `Diagonal` writes only the variance of each row. The destination
-must have exactly the required length and must not overlap the inputs. If a covariance is outside the range of a
+The result holds the three rows of the covariance matrix one after another. For example, `covariance[1]` and
+`covariance[3]` both pair the first row with the second. The rows have dot product zero and are one unit apart,
+so both entries are 2 + 0.5 × 0 + 2 × exp(−1/18), about 3.892.
+
+To compare two sets of rows, call `Cross(x, y, destination)`. With m rows in x and n rows in y, the result has m × n
+entries. The covariance between row i of x and row j of y goes at index `i * n + j`, counting from zero. To get just
+the variance at each row of x, call `Diagonal(x, destination)` with m entries.
+
+Each destination must have exactly the required length and must not overlap the inputs. If a covariance overflows a
 `double`, these methods throw `OverflowException` and can leave the destination partly written.
 
-For rows x and y at distance d, with variance v and length scale ℓ, the kernels are:
+For rows x and y at Euclidean distance d, the kernels use variance parameter v and length scale ℓ as follows.
 
-- **Constant:** v
-- **Linear:** v times the dot product of x and y, without centering
-- **Squared exponential:** v exp(−d² / (2ℓ²))
+- **Constant** gives v for every pair, including different rows.
+- **Linear** gives v times the dot product of x and y. Multiply matching features and add the products, without
+  subtracting the column means. Here v is the variance of each slope. At a single row, the variance of the linear
+  term is v times the sum of the squared features.
+- **Squared exponential** gives v exp(−d² / (2ℓ²)). To get d², sum the squared differences between matching features.
 
 One length scale applies to every feature, so put features with different units on a common scale first. You cannot
 write your own `Kernel` class.
 
 ## Fill a matrix from single inputs
 
+Stationary means that moving both inputs by the same amount leaves the covariance unchanged. For example,
+`Evaluate(0, 1)` and `Evaluate(2, 3)` give the same value because both pairs are one unit apart.
+
 ```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+
 double[] inputs = [0, 1, 3];
 var matern = new StationaryCovariance(lengthScale: 2, variance: 3, kernel: GaussianProcessKernel.Matern52);
 
@@ -127,6 +152,10 @@ matern.Fill(inputs, new TensorSpan<double>(matrix, [3, 3]));
 ```
 
 ```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.GaussianProcesses
+
 let inputs = [| 0.; 1.; 3. |]
 let matern = StationaryCovariance(lengthScale = 2., variance = 3., kernel = GaussianProcessKernel.Matern52)
 
@@ -135,24 +164,31 @@ let matrix = Array.zeroCreate<float> 9
 matern.Fill(inputs, TensorSpan<float>(matrix, ReadOnlySpan [| 3n; 3n |]))
 ```
 
-`Cross` and `Diagonal` work as they do for rows, except that `Cross` takes a tensor span for its destination and
-`Diagonal` accepts a longer span and leaves the rest of it unchanged.
+`Fill` writes one row and column per input. The three diagonal entries are all 3, the variance. `Cross` takes two sets
+of inputs and writes a tensor with one row per input in the first set and one column per input in the second.
+`Diagonal` writes one copy of the variance per input and leaves any extra elements in the destination unchanged.
 
-For two inputs at distance d, with variance v and length scale ℓ, the kernels are:
+For two inputs at distance d, with variance v and length scale ℓ, choose a kernel by the smoothness you expect.
 
-- **Squared exponential:** v exp(−d² / (2ℓ²)). Its curves are very smooth.
-- **Matérn 3/2:** v (1 + t) exp(−t), where t = √3 d / ℓ. Its curves are the roughest of the three.
-- **Matérn 5/2:** v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ. Its curves are between the other two.
+- **Squared exponential** gives v exp(−d² / (2ℓ²)). Its curves are very smooth.
+- **Matérn 3/2** gives v (1 + t) exp(−t), where t = √3 d / ℓ. Its curves are the roughest of the three.
+- **Matérn 5/2** gives v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ. Its curves are between the other two.
 
 The formulas are in chapter 4 of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/chapters/RW4.pdf)
 by Rasmussen and Williams (2006).
 
-No kernel here adds observation noise. The libraries that fit a model add it to the diagonal.
+These kernels describe the underlying function. Independent measurement errors add their variance only to the
+diagonal of the observation covariance matrix. A constant kernel would add it to every entry.
 
 ## Approximate a curve over many inputs
 
-`HilbertSpaceBasis` writes a smooth curve over one input as a weighted sum of sine waves, for the squared exponential
-kernel. The work then grows with the number of functions and not with the cube of the number of inputs. The guide
+`HilbertSpaceBasis` approximates a squared exponential Gaussian process on an interval. `Evaluate` fills a matrix
+with one row per input and one column per sine wave. `Weights` gives the standard deviation of each wave's random
+coefficient. To draw a curve, multiply each weight by an independent standard normal draw, then use the same
+coefficients at every input. With n inputs and m waves, evaluating the curve takes work proportional to n × m.
+
+All the waves are zero at the ends, so extend the interval beyond the inputs you want to predict. Include enough
+waves to capture changes on the shortest length scale you expect. The guide
 [says how to choose the interval and the number of
 functions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#basis-functions-for-a-curve),
 and has examples in C# and F#.

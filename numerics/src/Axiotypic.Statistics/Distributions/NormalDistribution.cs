@@ -7,6 +7,21 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics.Distributions;
 
 /// <summary>The normal distribution, also called the Gaussian distribution.</summary>
+/// <remarks>
+/// The mean locates the center of the symmetric bell curve. The standard deviation sets its width. About 68% of
+/// draws fall within one standard deviation of the mean and about 95% within two.
+/// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.Statistics.Distributions;
+///
+/// var time = new NormalDistribution(mean: 50, standardDeviation: 10);
+/// double middle = time.ProbabilityBetween(40, 60); // About 0.683
+/// double late = time.UpperProbability(70);         // About 0.023
+/// double cutoff = time.Quantile(0.95);             // About 66.45
+/// </code>
+/// Under this model, about 5% of times exceed the cutoff.
+/// </example>
 public sealed class NormalDistribution : ContinuousDistribution
 {
     /// <summary>Initializes a normal distribution from its mean and standard deviation.</summary>

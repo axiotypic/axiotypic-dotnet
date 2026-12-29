@@ -43,6 +43,7 @@ and pass its address, as above.
 | --- | --- |
 | `Axiotypic.Numerics` | [Interpolation and smoothing](#interpolation-and-smoothing), and numbers that [can be missing](#missing-values) |
 | `Axiotypic.Numerics.LinearAlgebra` | [Matrices and factorizations](#dense-linear-algebra), [sparse matrices](#sparse-matrices) and [least squares](#least-squares) |
+| `Axiotypic.Numerics.Conditioning` | [Updates of a Gaussian vector](#gaussian-conditioning) after an observation |
 | `Axiotypic.Numerics.RandomNumbers` | [Random number generators and their streams](#random-numbers-and-sampling) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
@@ -165,6 +166,53 @@ To compare contiguous and strided views with the span equivalents, run from the 
 ```shell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*TensorSpanBenchmarks*"
 ```
+
+## Gaussian conditioning
+
+Use `GaussianConditioning` when several uncertain quantities have a joint normal distribution and you observe something
+that depends on them. It returns their mean and covariance afterward, and the log density of the observation. Here the
+temperature at two sites differs from its forecast by unknown amounts, and a thermometer at the first site reads 5
+degrees above.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.Conditioning;
+
+double[] mean = [0, 0];
+var covariance = new ReadOnlyTensorSpan<double>([4, 1, 1, 2], [2, 2]);
+var design = new ReadOnlyTensorSpan<double>([1, 0], [1, 2]); // one reading, at the first site
+var error = new ReadOnlyTensorSpan<double>([1], [1, 1]);
+
+var result = GaussianConditioning.Linear(mean, covariance, design, offset: [0], error, observation: [5]);
+if (!result.Succeeded)
+{
+    throw new InvalidOperationException($"The reading could not be used ({result.Status}).");
+}
+
+var second = result.Mean[1]; // 1, although nobody measured the second site
+var variance = result.Covariance[1, 1]; // 1.8, down from 2
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Conditioning
+open Axiotypic.Numerics.LinearAlgebra
+
+let observeFirstSite (reading: float) =
+    let covariance = NumericMatrix([| [| 4.; 1. |]; [| 1.; 2. |] |]).AsReadOnlyTensorSpan()
+    let design = NumericMatrix([| [| 1.; 0. |] |]).AsReadOnlyTensorSpan()
+    let error = NumericMatrix([| [| 1. |] |]).AsReadOnlyTensorSpan()
+    let mean = ReadOnlySpan [| 0.; 0. |]
+    GaussianConditioning.Linear(mean, &covariance, &design, ReadOnlySpan [| 0. |], &error, ReadOnlySpan [| reading |])
+
+let result = observeFirstSite 5.
+let second = result.Mean[1] // 1, although nobody measured the second site
+let variance = result.Covariance[ReadOnlySpan [| 1n; 1n |]] // 1.8, down from 2
+```
+
+Use `Joint` instead if you have the covariance of the quantities with the observation. `LinearCovariance` and
+`JointCovariance` need no reading. See
+[how to choose between them, handle a failure and fit a line](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Gaussian-conditioning.md).
 
 ## Interpolation and smoothing
 
