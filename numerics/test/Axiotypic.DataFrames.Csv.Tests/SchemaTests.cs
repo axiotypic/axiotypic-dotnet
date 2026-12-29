@@ -13,6 +13,27 @@ namespace Axiotypic.DataFrames.Csv;
 public sealed class SchemaTests
 {
     [Fact]
+    public void MissingTokensMatchByExactNameAndDestinationType()
+    {
+        var first = Col.Named<double>("x");
+        var second = Col.Named<double>("X");
+        var schema = FrameSchema.Create(first.NullAs(double.NaN), second.NullAs(double.NaN));
+        var options = CsvOptions.Invariant.WithMissingTokens(second, "2").WithMissingTokens(first, "1");
+        using var input = Text("x,X\n1,1\n2,2");
+        var frame = CsvFrames.ReadFrame(input, schema, options);
+        Assert.Equal([double.NaN, 2], frame.Column(first).ToArray());
+        Assert.Equal([1, double.NaN], frame.Column(second).ToArray());
+
+        foreach (var invalid in new ColumnRef[] { Col.Named<double>("y"), Col.Named<int>("X") })
+        {
+            using var unread = Text("x,X\n1,2");
+            Assert.Throws<ArgumentException>("schema", () =>
+                CsvFrames.ReadFrame(unread, schema, options.WithMissingTokens(invalid, "NA")));
+            Assert.Equal(0, unread.Position);
+        }
+    }
+
+    [Fact]
     public void EverySeriesTypeHasATypedRoundTrip()
     {
         var seen = new HashSet<SeriesDataType>();
