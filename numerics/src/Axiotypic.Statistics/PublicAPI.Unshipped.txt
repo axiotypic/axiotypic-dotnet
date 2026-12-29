@@ -5,6 +5,11 @@ Axiotypic.Statistics.Distributions.HypergeometricDistribution.HypergeometricDist
 Axiotypic.Statistics.Distributions.HypergeometricDistribution.Population.get -> int
 Axiotypic.Statistics.Distributions.HypergeometricDistribution.Successes.get -> int
 Axiotypic.Statistics.Distributions.HypergeometricDistribution.Support.get -> (int Lower, int Upper)
+Axiotypic.Statistics.Distributions.NoncentralFDistribution
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.DenominatorDegreesOfFreedom.get -> double
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.NoncentralFDistribution(double numeratorDegreesOfFreedom, double denominatorDegreesOfFreedom, double noncentrality) -> void
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.Noncentrality.get -> double
+Axiotypic.Statistics.Distributions.NoncentralFDistribution.NumeratorDegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.DegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.NoncentralStudentTDistribution(double degreesOfFreedom, double noncentrality) -> void
@@ -150,6 +155,10 @@ Axiotypic.Statistics.TwoWayTable.Total.get -> long
 override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 override Axiotypic.Statistics.Distributions.HypergeometricDistribution.Variance.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.NoncentralFDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.NoncentralStudentTDistribution.Minimum.get -> double

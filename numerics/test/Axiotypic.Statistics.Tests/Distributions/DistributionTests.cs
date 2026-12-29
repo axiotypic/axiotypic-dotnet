@@ -8,7 +8,11 @@ public sealed class DistributionTests
 {
     private static readonly double[] s_degrees = [0.01, 0.3, 1, 2, 3.7, 24, 119.9, 120, 5_000, 1e8, 1e12, 1e15];
 
+    private static readonly double[] s_fewDegrees = [0.3, 2, 120, 1e12];
+
     private static readonly double[] s_noncentralities = [-25, 0.6];
+
+    private static readonly double[] s_sumsOfSquares = [3, 5_000];
 
     private static readonly double[] s_shapes = [0.005, 0.5, 1, 2.6, 59.9, 60, 5e7, 5e14];
 
@@ -29,6 +33,9 @@ public sealed class DistributionTests
         .. s_degrees.SelectMany(
             d => s_noncentralities.Select(
                 n => ($"NoncentralStudentT({d}, {n})", (ContinuousDistribution)new NoncentralStudentTDistribution(d, n)))),
+        .. s_fewDegrees.SelectMany(
+            d => s_fewDegrees.SelectMany(e => s_sumsOfSquares.Select(
+                n => ($"NoncentralF({d}, {e}, {n})", (ContinuousDistribution)new NoncentralFDistribution(d, e, n))))),
         ("HalfNormal(1)", new HalfNormalDistribution(1)),
         ("HalfNormal(1e-5)", new HalfNormalDistribution(1e-5)),
         .. s_degrees.Select(d => ($"HalfStudentT({d}, 2.5)", (ContinuousDistribution)new HalfStudentTDistribution(d, 2.5))),
