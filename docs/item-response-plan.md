@@ -361,7 +361,9 @@ invented words and simulated answers.
 
 **Explain** what sets the zero and the unit of the scale, and why discrimination needs a positive prior. Show how to
 leave out a whole person. Give the times from the trial, so that nobody starts a mixed model with 680 items. Show the
-model with age, school and word length, because scores followed by a regression would give errors that are too small.
+model with age, school and word length, because a regression on the scores makes effects too small. Scores are pulled
+toward the average. In 100 simulated sets with 400 children and 24 words, the average effect of age was 0.69 per year
+when the true effect was 0.80. One model gave 0.80.
 
 **Tests.** The sample tests compare the output with a file, as for the other samples. Check that each estimate from a
 fixed seed is within four standard errors of the true value. Do not require every 95% interval to hold it, because one
