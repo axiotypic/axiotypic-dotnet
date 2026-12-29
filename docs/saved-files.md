@@ -939,9 +939,9 @@ rows of early stopping. A loaded model can predict but not continue training.
 ## The fields of a posterior
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
-with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve. It
-changes nothing else. The library writes version 2 and reads both. Version 0.23.0 reads only version 1. The format has
-these fields:
+with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
+Version 3 adds `responses`. Neither changes anything else. The library writes version 3 and reads all three. Package
+version 0.23.0 reads only version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. The format has these fields:
 
 | Field | Content |
 | --- | --- |
@@ -954,14 +954,15 @@ these fields:
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
 | `parameters` | Every parameter of the model, in order, even one that the caller did not keep. For draws that began with an import, only the parameters that a later update added. Absent if there are none. |
 | `variables` | The draws of each variable that the caller kept |
+| `responses` | From version 3. The [likelihood of each response](#the-likelihood-of-each-response) that the original fit observed. Absent if it observed none, and for draws that began with the prior or an import. |
 | `logLikelihoods` | Optional, and only for `posterior`. The log likelihoods that the caller added for LOO and WAIC. |
 
-This small fit has one positive parameter:
+This small fit has one positive parameter and one response:
 
 ```json
 {
   "format": "axiotypic.posterior",
-  "version": 2,
+  "version": 3,
   "kind": "posterior",
   "chains": 4,
   "draws": 1000,
@@ -972,6 +973,7 @@ This small fit has one positive parameter:
   "variables": [
     { "parameter": 0, "values": { "array": "values.0" }, "coordinates": { "array": "coordinates.0" } }
   ],
+  "responses": [{ "name": "y", "distribution": "Normal" }],
   "sampler": {
     "method": "nuts",
     "warmup": 1000,
@@ -1144,14 +1146,14 @@ transition ends with `divergence` exactly when its energy increase is above `max
 `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN because
 a later parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
 `coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other. It also accepts a log
-likelihood above 0 for the kind `probability`.
+likelihood above 0 for the kind `probability`, and does not compare `logLikelihoods` with `responses`.
 
 **What the file leaves out:**
 
 - **The draws before an update.** The file holds only the updated draws. `OriginalFit` is null after a reload, and `Sampler`
   still gives the settings and transitions of the original run.
-- **The model.** The priors, the likelihood and the data are not saved. See
-  [Save and reload draws](../bayesian/Saved-draws.md) for what works without them.
+- **The model.** The priors, the formulas and the data are not saved. `responses` names each likelihood but does not hold
+  it. See [Save and reload draws](../bayesian/Saved-draws.md) for what works without them.
 - **The responses.** LOO and WAIC work after a reload only if the caller added `logLikelihoods`. Otherwise they fail with
   `TrainingDataRequired`. A comparison of two models checks that they have the same responses, so it always fails that
   way for a reloaded score.
@@ -1163,6 +1165,38 @@ likelihoods. The coefficients of an approximate curve do not count, because they
 interval can still show roughly where they are, if the caller chose it from the data. The library cannot tell what an
 application's own calculation holds. If a calculation has one value for each training row, leave it out with `Keep`
 before saving. Draws from the prior have no `Keep`, so leave the calculation out of the model that makes them.
+
+### The likelihood of each response
+
+`responses` lets the library refuse draws that came from another kind of likelihood. A logistic and a Poisson regression
+can have the same parameters, so nothing else in the file tells them apart. The list has one item for each response that
+the original fit observed, in the order of the model:
+
+| Field | Content |
+| --- | --- |
+| `name` | The name of the response. Each item has a different one. |
+| `distribution` | The name of its distribution, such as `Binomial`, or the name that the caller gave to a custom one. Absent if the model supplied the log likelihoods itself, with `ObserveLogLikelihoods`. |
+| `link` | Only for a regression: `identity`, `logit` or `log`. A likelihood that the caller writes by hand has none. |
+| `offset` | Only for a regression with an offset: `fixed`, or `logExposure` for the logarithm of an exposure |
+
+```json
+"responses": [
+  { "name": "visits", "distribution": "Poisson", "link": "log", "offset": "logExposure" },
+  { "name": "returns", "distribution": "Binomial" },
+  { "name": "first" }
+]
+```
+
+`link` needs `distribution`, and `offset` needs `link`. The list always describes the original fit. `Keep`, `Resample`,
+moves and updates do not change it, and it leaves out the responses that an update adds. A file of version 1 or 2 has no
+list, and saving its draws again does not add one.
+
+When a model is declared again, the library compares each response that the model and the file both have. The
+distributions must be the same. So must the link and the kind of offset, if both have a link.
+
+**What it cannot catch.** The list does not hold the formula, the priors, the data or the values of an offset. A response
+with another name counts as another response. Two custom distributions with the same name count as the same one. The
+library does not compare a response that the model declares only for new rows, with `Outcome`.
 
 ### The settings of a curve
 
@@ -1437,7 +1471,7 @@ A changed plan adds this to `parent`:
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
@@ -1445,7 +1479,7 @@ A changed plan adds this to `parent`:
 | Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
 | Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:
@@ -1457,8 +1491,9 @@ Every format can follow every rule. Three need care:
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
   updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
   and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys, the
-  values of latent curves, and the settings and coefficients of approximate ones. A Gaussian process also predicts from
-  its training data, so Bayesian compares the total log density of the model with the saved `logDensity` of every
-  original draw. Other predictions cannot show that the priors, data or formulas are the same.
+  distribution of each response, the link and kind of offset of a regression, the values of latent curves, and the
+  settings and coefficients of approximate ones. A Gaussian process also predicts from its training data, so Bayesian
+  compares the total log density of the model with the saved `logDensity` of every original draw. Other predictions
+  cannot show that the priors, data or formulas are the same.
 - **Gaussian processes in MachineLearning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.
