@@ -15,9 +15,11 @@ namespace Axiotypic.OpenApi;
 /// The schemas that the registered OpenAPI adapters publish for types and JSON converters.
 /// </summary>
 /// <remarks>
-/// A mapped schema needs a <see cref="OpenApiSchema.Type"/>. It can also set the format, pattern, examples, enum, length
-/// and numeric bounds, items, properties and required properties. Its description is added after the description that
-/// the type or property already has. Other keywords are not used.
+/// Finish configuration before generating documents. A factory can run repeatedly or concurrently. Each call must
+/// return a new schema with a <see cref="OpenApiSchema.Type"/>. A missing schema or type causes an
+/// <see cref="InvalidOperationException"/> during generation. Exceptions from the factory propagate to the caller.
+/// The transformer copies the format, pattern, examples, enum, length and numeric limits, items, properties and
+/// required properties. It appends the description to any description of the type or property.
 /// </remarks>
 public sealed class ValueTypeSchemaOptions
 {
@@ -88,12 +90,12 @@ public sealed class ValueTypeSchemaOptions
     }
 
     /// <summary>
-    /// Sets the schema of a type, in place of any that this package has for it.
+    /// Replaces the default schema for a type.
     /// </summary>
     /// <remarks>
     /// Register the underlying type once for both nullable and non-nullable properties and collection items.
-    /// The schema is not used where the type is written by a known converter whose schema has another
-    /// <see cref="OpenApiSchema.Type"/>.
+    /// This mapping takes precedence over a mapping for the type's converter if their JSON types agree.
+    /// A property that specifies a different converter can have its own schema.
     /// </remarks>
     /// <typeparam name="T">The type, which is not a <see cref="Nullable{T}"/>.</typeparam>
     /// <param name="createSchema">Creates the schema. Each call must return a new instance.</param>
@@ -118,7 +120,7 @@ public sealed class ValueTypeSchemaOptions
     }
 
     /// <summary>
-    /// Sets the schema of the values that a JSON converter writes, wherever a type or property names that converter.
+    /// Describes the JSON a converter writes. This does not register the converter with the serializer.
     /// </summary>
     /// <param name="converterType">
     /// The converter's type. It can be an open generic type, such as <c>typeof(MyConverter&lt;&gt;)</c>, or a
@@ -127,6 +129,9 @@ public sealed class ValueTypeSchemaOptions
     /// </param>
     /// <param name="createSchema">Creates the schema. Each call must return a new instance.</param>
     /// <returns>These options.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="converterType"/> or <paramref name="createSchema"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="converterType"/> is not a <see cref="JsonConverter"/>.</exception>
     public ValueTypeSchemaOptions MapConverter(Type converterType, Func<OpenApiSchema> createSchema)
     {
