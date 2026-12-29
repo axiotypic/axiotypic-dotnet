@@ -20,6 +20,10 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 /// noise and any small diagonal adjustment used to stabilize a calculation (jitter).
 /// </para>
 /// <para>
+/// The exponential covariance has a cusp where two inputs coincide, so it has no derivative there with respect to an
+/// input. The derivatives of every family with respect to the length scale and the variance exist everywhere.
+/// </para>
+/// <para>
 /// Use <see cref="Kernels"/> for inputs with several features or to add kernels.
 /// For the formulas, see Rasmussen and Williams (2006),
 /// <see href="https://gaussianprocess.org/gpml/chapters/RW4.pdf">chapter 4 of
@@ -47,7 +51,7 @@ public sealed class StationaryCovariance
     /// <param name="kernel">The shape of the covariance function. The default is squared exponential.</param>
     /// <remarks>
     /// Name both arguments, as in <c>new StationaryCovariance(lengthScale: 3, variance: 2)</c>.
-    /// <see cref="Kernels.SquaredExponential"/> takes the variance first.
+    /// <see cref="Kernels.SquaredExponential"/> and <see cref="Kernels.Exponential"/> take the variance first.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The length scale or variance is not finite and positive, or
     /// the kernel is not a defined value.</exception>
@@ -172,13 +176,14 @@ public sealed class StationaryCovariance
         var exponent = Kernel switch
         {
             GaussianProcessKernel.SquaredExponential => 0.5 * r * r,
+            GaussianProcessKernel.Exponential => r,
             GaussianProcessKernel.Matern32 => Math.Sqrt(3) * r,
             _ => Math.Sqrt(5) * r,
         };
         if (exponent <= 700)
         {
             var decay = Math.Exp(-exponent);
-            return Variance * (Kernel == GaussianProcessKernel.SquaredExponential
+            return Variance * (Kernel is GaussianProcessKernel.SquaredExponential or GaussianProcessKernel.Exponential
                 ? decay : MaternCorrelation(Kernel, exponent, decay));
         }
 
@@ -194,7 +199,7 @@ public sealed class StationaryCovariance
         var root = Math.Exp(-0.25 * exponent);
         var polynomial = Kernel switch
         {
-            GaussianProcessKernel.SquaredExponential => 1,
+            GaussianProcessKernel.SquaredExponential or GaussianProcessKernel.Exponential => 1,
             GaussianProcessKernel.Matern32 => 1 + exponent,
             _ => 1 + exponent + exponent * exponent / 3,
         };
@@ -253,13 +258,20 @@ public sealed class StationaryCovariance
             return decay;
         }
 
+        if (kernel == GaussianProcessKernel.Exponential)
+        {
+            decay = double.IsNaN(decay) ? Math.Exp(-r) : decay;
+            derivative = r * decay;
+            return decay;
+        }
+
         var t = (kernel == GaussianProcessKernel.Matern32 ? Math.Sqrt(3) : Math.Sqrt(5)) * r;
         decay = double.IsNaN(decay) ? Math.Exp(-t) : decay;
         derivative = kernel == GaussianProcessKernel.Matern32 ? t * t * decay : t * t * (1 + t) * decay / 3;
         return MaternCorrelation(kernel, t, decay);
     }
 
-    // For nearby inputs, rounding can take the Matérn 5/2 product just above 1. Limit both.
+    // For smoothness 3/2 and 5/2. For nearby inputs, rounding can take the second product just above 1. Limit both.
     private static double MaternCorrelation(GaussianProcessKernel kernel, double t, double decay) =>
         Math.Min(1, (kernel == GaussianProcessKernel.Matern32 ? 1 + t : 1 + t + t * t / 3) * decay);
 }

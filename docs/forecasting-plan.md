@@ -237,6 +237,16 @@ Against independent integration require mean gain and endpoint probabilities wit
 within 0.005 absolute. For simulated endpoints compare counts at eight mixture quantiles using 65,536 paths
 and two-sided exact binomial limits with 1% family error.
 
+#### Simulate joint paths
+
+Path `i` of a run draws from its own stream, `PhiloxStreams.Create(seed, NumericsForecast, run, i)`. It takes one uniform
+value for the setting and one for the scale, then a normal value for the level at the last row. Each month then takes
+one normal value for the change and one for the reading. All months on a path share the setting and the scale. This order
+is permanent, so a longer horizon or more paths keep the earlier values and the number of workers cannot matter.
+
+Take the total of each path first, and then its mean and quantiles. An average that did not settle has no paths. A
+backtest cannot pass a seed, so `Forecast(horizon)` draws 10,000 paths with a seed of zero.
+
 #### Verify annual coverage
 
 Start at zero, add an independent standard normal surprise to the previous level for each reading and move

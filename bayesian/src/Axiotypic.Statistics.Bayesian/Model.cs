@@ -177,7 +177,8 @@ public sealed partial class Model
     /// <remarks>
     /// The caller supplies the complete expression, including its dependence on the data. Each row is one scoring
     /// unit. Prior sampling remains available. Simulation and expected responses require a distribution and will
-    /// throw <see cref="InvalidOperationException"/> naming this response. See <see cref="CustomDistribution"/>.
+    /// throw <see cref="InvalidOperationException"/> naming this response. See <see cref="CustomDistribution"/> and
+    /// <see cref="CustomCountDistribution"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The name, kind, expression, responses or trial counts are invalid.</exception>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
@@ -191,7 +192,10 @@ public sealed partial class Model
 
         PointwiseLogLikelihood.CheckObservations(kind, observed, trials);
         var factor = new ObservedFactor(name, "Custom", kind, logLikelihoods, observed.ToArray(),
-            trials.IsEmpty ? null : trials.ToArray());
+            trials.IsEmpty ? null : trials.ToArray())
+        {
+            ScoresOnly = true,
+        };
         Reserve(name);
         _observations.Add(factor);
         _outcomes.Add(new(name, observed.Length, null, ScoresOnly: true));
@@ -238,32 +242,37 @@ public sealed partial class Model
     /// <see cref="ModelComparison"/> can compare with this one. For a Poisson regression with log mean <c>eta</c>,
     /// pass <c>new Poisson(Functions.Exp(eta))</c>. The constructor expects the mean count.
     /// </remarks>
-    /// <exception cref="ArgumentException">A count is missing.</exception>
+    /// <exception cref="ArgumentException">
+    /// A count is missing, the name is invalid or in use, or the distribution does not fit the rows or model. A
+    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms or uses a parameter
+    /// that no input depends on.
+    /// </exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         distribution.ValidateCounts(counts, _owner, nameof(distribution));
-        AddCounts(name, distribution, counts);
+        AddCounts(name, distribution, counts, null, nameof(distribution));
     }
 
     /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
     /// <remarks>
     /// For <see cref="Poisson"/> and <see cref="NegativeBinomial"/>, the probability is the sum over all counts
-    /// from the lower through the upper limit.
+    /// from the lower through the upper limit. A <see cref="CustomCountDistribution"/> supports only rows whose two
+    /// limits are equal.
     /// Predictions describe the count before reporting. Use <see cref="CountRange.Contains"/> to apply a reporting
     /// rule to simulated counts. Models compared with <see cref="ModelComparison"/> must have the same limits.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The distribution is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is invalid or in use, or the distribution does not fit the rows or model.
+    /// The name is invalid or in use, or the distribution does not fit the rows or model or does not support a range.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
         var (lower, upper) = distribution.Limits(counts, _owner, nameof(distribution));
-        AddCounts(name, distribution, lower, upper);
+        AddCounts(name, distribution, lower, upper, nameof(distribution));
     }
 
     private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)
@@ -273,9 +282,10 @@ public sealed partial class Model
         AddProbabilities(name, distribution.Name, terms, counts.Successes, counts.Trials.ToArray());
     }
 
-    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts, int[]? upper = null)
+    private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts, int[]? upper = null,
+        string? parameter = null)
     {
-        var terms = distribution.LogTerms(counts, upper);
+        var terms = distribution.LogTerms(counts, upper, parameter);
         CountOutcome(name, distribution, counts.Count, useDrawStream: false);
         AddProbabilities(name, distribution.Name, terms, counts.Counts, null, upper);
     }
@@ -355,6 +365,10 @@ public sealed partial class Model
         }
 
         _outcomes[^1] = _outcomes[^1] with { Offset = spec.Offset };
+        _observations[^1] = _observations[^1] with
+        {
+            Regression = new(spec, coefficients, effects, standardDeviation, additionalPredictor),
+        };
     }
 
     private static void CheckScale([NotNull] Expr? standardDeviation)

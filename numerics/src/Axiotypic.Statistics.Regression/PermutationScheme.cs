@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>What moves between rows in a regression permutation test.</summary>
+/// <remarks>
+/// The default moves observed responses. Freedman-Lane moves the part left over after fitting the
+/// reduced Gaussian model. With additional predictors in that model the residuals can have different
+/// variances and can be correlated, so the test is generally approximate.
+/// </remarks>
 public enum PermutationScheme
 {
     /// <summary>Shuffle outcomes within sets of identical null predictors, offsets and trial counts.</summary>

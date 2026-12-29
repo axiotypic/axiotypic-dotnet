@@ -35,6 +35,23 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheSimulatedYearMatches()
+    {
+        var visits = Series.Create([52.0, 48, 55, 61, 57, double.NaN, 63, 60, 66, 58, 64, 69]);
+        var model = Forecasters.LocalLevel().Fit(visits);
+        var year = model.Forecast(
+            horizon: 12, paths: 10_000, seed: 42, cancellationToken: TestContext.Current.CancellationToken);
+        var (low, high) = year.Total.GetInterval(level: 0.90);
+        var fewer = year.PathTotals.Count(total => total < 700);
+        var chance = (double)fewer / year.PathCount;
+
+        Assert.Equal((636.0, 960.0), (Math.Round(low), Math.Round(high)));
+        Assert.Equal(0.15, Math.Round(chance, 2));
+        Assert.Equal(0.60, Math.Round(model.Average.Gain, 2));
+        Assert.Equal(0.59, Math.Round(model.GetBestSetting().Gain, 2));
+    }
+
+    [Fact]
     public void TheReportMatches()
     {
         var report = Backtest.Run(new StraightLine(), s_income, horizon: 12, origins: 24, season: 12);

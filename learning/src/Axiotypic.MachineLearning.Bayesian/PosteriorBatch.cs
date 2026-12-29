@@ -8,19 +8,24 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
-/// <summary>Reuses one transformed row batch across a bounded block of complete coefficient vectors.</summary>
+/// <summary>Computes the mean prediction for each subset of inputs, separately for each draw.</summary>
+/// <remarks>
+/// A set bit selects the query's value for that input. Each other input comes from the same reference
+/// row. The formula therefore builds the same design rows for every draw in a batch. Only the
+/// coefficients change, so the draws can share the cost of rebuilding the design.
+/// </remarks>
 internal sealed class PosteriorBatch
 {
     private readonly FormulaRows _data;
     private readonly RegressionSpec _spec;
-    private readonly PredictionScale _scale;
+    private readonly QueryScale _scale;
     private readonly int _rows;
     private readonly int _subsets;
     private readonly double[] _means;
     private readonly double[] _remainders;
     private readonly CompensatedTotal[] _totals;
 
-    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec,
+    private PosteriorBatch(FormulaRows data, QueryScale scale, RegressionSpec spec,
         int rows, int draws, int subsets, bool keepRemainders)
     {
         _data = data;
@@ -39,7 +44,7 @@ internal sealed class PosteriorBatch
     internal ReadOnlySpan<double> Remainders(int draw) =>
         _remainders.Length == 0 ? default : _remainders.AsSpan(draw * _subsets, _subsets);
 
-    internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
+    internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, QueryScale scale,
         RegressionSpec spec, ShapLimits limits)
     {
         limits.CheckPositive(nameof(limits));
@@ -57,6 +62,8 @@ internal sealed class PosteriorBatch
             throw new NotSupportedException("A prediction batch or result exceeds the maximum array length.");
         }
 
+        // Budget before reading weights. A zero-weight draw can still have finite coefficients
+        // and must then produce a prediction, so allow for scoring every draw.
         var scores = data.Evaluations(scale.SharedBase);
         if (scores * count > limits.MaxEvaluations)
         {
@@ -68,6 +75,8 @@ internal sealed class PosteriorBatch
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
         var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (long)schema.ColumnCount +
             ExactContributions.Bytes(inputs) + 3L * IntPtr.Size * inputs;
+        // Two large subset averages can round to the same double while their difference is
+        // meaningful. A single score needs no averaging, and a model without inputs has no differences.
         var keepRemainders = b > 1 && subsets > 1;
         var meanCells = keepRemainders ? 2L * subsets : subsets;
         var drawBytes = sizeof(double) * (meanCells + schema.ColumnCount) + Unsafe.SizeOf<CompensatedTotal>() + IntPtr.Size;
@@ -84,9 +93,12 @@ internal sealed class PosteriorBatch
 
     internal void Calculate(int query, ReadOnlySpan<CoefficientVector?> vectors, CancellationToken token)
     {
+        // Mask zero averages the reference predictions. When that average is common to all
+        // queries, leave it in place after the first query. With no inputs it is also the full mask.
         var firstMask = _scale.SharedBase && query > 0 && _subsets > 1 ? 1 : 0;
         for (var mask = firstMask; mask < _subsets; mask++)
         {
+            // The full mask takes every input from the query, so all reference rows give the same score.
             var count = mask == _subsets - 1 ? 1 : _data.ReferenceCount;
             _totals.AsSpan(0, vectors.Length).Clear();
             var first = 0;
@@ -101,7 +113,7 @@ internal sealed class PosteriorBatch
                     token.ThrowIfCancellationRequested();
                     if (vectors[i] is { } coefficients)
                     {
-                        var scores = _scale.Output == FormulaShapOutput.LinearPredictor
+                        var scores = _scale.Name == PredictionScale.LinearPredictor
                             ? _spec.LinearPredictor(design, coefficients, offset)
                             : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query,
                                 design, coefficients, offset);

@@ -14,6 +14,9 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
+| DataFrames.Tests | Read and write plain dates and missing dates with source-generated JSON in C# |
+| GroupSummaries.Tests | Check sums, minima, maxima, distinct counts and a custom sum in C# with DataFrames alone. |
+| GroupSummaries.FSharp.Tests | Add Statistics to the F# pipeline and check sample variance, standard deviation, median, quantile and a custom sum. |
 | Import.Tests | Read the [attendance example][attendance] from records and a `DataTableReader` in C#. Compare the frames and the grouped counts and means, with and without hours at site B. Keep the position of each accepted row, and keep batches after the reader closes. |
 | Import.FSharp.Tests | The same example and expected values in F#, with DataFrames.FSharp and text that needs a conversion |
 | Csv.Tests | The same example from CSV, records and a `DataTableReader` in C#. Compare the written file with the expected text and read it back. Skip rows with the wrong width, and stop at broken quotes. |
@@ -37,9 +40,10 @@ Statistics.FSharp in F#. Their graphs show that:
 The columns, matrix, counts, imported values and grouped results must match exactly. Covariances, predictions and fitted
 values may differ from the expected value by at most 1e-12.
 
-The second command publishes the four import consumers as ordinary, trimmed and Native AOT programs. The third publishes
-every consumer as an ordinary program and for the browser, and runs the second one in Node.js. All must print the same
-lines. They print calculated values to at most six decimals, because the last bits can differ in the browser.
+The second command publishes DataFrames.Tests and the four import consumers as ordinary, trimmed and Native AOT programs.
+The third publishes every consumer as an ordinary program and for the browser, and runs the second one in Node.js.
+All must print the same lines. They print calculated values to at most six decimals, because the last bits can
+differ in the browser.
 
 The contract leaves out Numerics.AutomaticDifferentiation, Statistics.Categorical and Statistics.Forecasting. They are in
 development.

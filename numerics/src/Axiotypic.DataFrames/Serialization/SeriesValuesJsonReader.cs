@@ -322,6 +322,28 @@ public static class SeriesValuesJsonReader
         return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaString);
     }
 
+    /// <summary>Reads an array of dates in <c>yyyy-MM-dd</c> format.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
+    public static Series<DateOnly> ReadDateOnlyValues(
+        ref Utf8JsonReader reader,
+        int length,
+        SeriesJsonFormat format = default)
+    {
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadDateOnly);
+    }
+
+    /// <summary>Reads an array of dates in <c>yyyy-MM-dd</c> format and JSON nulls for NA.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
+    public static Series<NaValue<DateOnly>> ReadNaDateOnlyValues(
+        ref Utf8JsonReader reader,
+        int length,
+        SeriesJsonFormat format = default)
+    {
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaDateOnly);
+    }
+
     /// <summary>Reads a series of <see cref="DateTime"/> from <paramref name="reader"/>.</summary>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>

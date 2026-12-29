@@ -151,7 +151,7 @@ public class BoxPlotTests
         Assert.Equal([1, 2, 4], table.OmittedRows);
         Assert.Equal([0, 3], Assert.Single(table.SourceRows));
         Assert.Equal([4], table.Values<int>("category"));
-        Assert.Contains("Y from 1 to 3.", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains("Y from 0.9 to 3.1.", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("3 omitted", prepared.Summary, StringComparison.Ordinal);
     }
 

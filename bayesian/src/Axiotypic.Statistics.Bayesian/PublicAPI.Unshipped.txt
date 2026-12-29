@@ -10,6 +10,9 @@ Axiotypic.Statistics.Bayesian.BayesianComparison.OriginalEffect.get -> Axiotypic
 Axiotypic.Statistics.Bayesian.BayesianComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
 Axiotypic.Statistics.Bayesian.BayesianComparison.Replication.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
 Axiotypic.Statistics.Bayesian.BayesianComparison.ReplicationEffect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Bayesian.CountDrawFunction
+Axiotypic.Statistics.Bayesian.CustomCountDistribution
+Axiotypic.Statistics.Bayesian.CustomCountDistribution.CustomCountDistribution(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, System.Func<Axiotypic.Statistics.Modeling.PoissonResponse!, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.Expr!>!, Axiotypic.Statistics.Bayesian.Expr!>! logProbabilities, Axiotypic.Statistics.Bayesian.CountDrawFunction? draw = null, Axiotypic.Statistics.Bayesian.Expr? mean = null) -> void
 Axiotypic.Statistics.Bayesian.Expr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Expr.this[System.ReadOnlySpan<int> indices].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Expr.this[int index].get -> Axiotypic.Statistics.Bayesian.Expr!
@@ -41,3 +44,4 @@ override Axiotypic.Statistics.Bayesian.CrossValidationReport.ToString() -> strin
 override Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.InfluenceReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.RefitReport.ToString() -> string!
+virtual Axiotypic.Statistics.Bayesian.CountDrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int

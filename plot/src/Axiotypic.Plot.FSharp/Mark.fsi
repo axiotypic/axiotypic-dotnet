@@ -68,7 +68,8 @@ module Mark =
     /// The layer with a title for the reader.
     val withTitle: title: string -> layer: Layer -> Layer
 
-    /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default.
+    /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default, which for a
+    /// rule without a title is the color of the axes.
     val withColor: color: Rgba32 -> layer: Layer -> Layer
 
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
@@ -112,10 +113,10 @@ module Mark =
     /// Draws a bar for each complete category and height pair, retaining declared levels across gaps.
     val barsColumns: categories: Column<'T> -> heights: Column<'Y> -> Layer when 'T: not null and 'Y: not null
 
-    /// Draws a vertical rule.
+    /// Draws a vertical rule. Without a title it is a solid line in the color of the axes, and not a series.
     val ruleX: value: 'T -> Layer when 'T: not null
 
-    /// Draws a horizontal rule.
+    /// Draws a horizontal rule. Without a title it is a solid line in the color of the axes, and not a series.
     val ruleY: value: 'T -> Layer when 'T: not null
 
     /// Copies opposite corners and draws each complete rectangle.

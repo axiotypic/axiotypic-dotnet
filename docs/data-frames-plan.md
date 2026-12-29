@@ -12,7 +12,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 | Project | Responsibility | Dependencies |
 | --- | --- | --- |
-| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and MachineLearning references out. |
+| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
@@ -62,6 +62,16 @@ format](data-frames-decimal.md#changes-in-dataframes) from [issue #742](https://
 Keep ordinary decimal conversions and files unchanged. A generic mean over the wrapper and a mask for every
 series are separate decisions.
 
+**Store plain dates.** Use [`DateOnly` for calendar days](../numerics/src/Axiotypic.DataFrames/README.md#plain-dates)
+and `NaValue<DateOnly>` for dates that can be missing. Append tags 40 (`date`) and 41 (`na_date`) after
+`NaDecimal`. Keep day zero distinct from NA in cells, groups and joins. Resample by calendar day and return
+`DateOnly` period starts. Check the periods against the same observations at midnight UTC.
+
+Import accepts a driver's `DateOnly` directly. Dropping the time from a `DateTime` requires a converter. JSON and
+CSV use only `yyyy-MM-dd`. JSON represents NA as `null` and CSV uses the column's declared token. Verify both
+ends of the date range, leap day and NA in the same files from C# and F#. Check generated JSON under Native AOT
+and in two local time zones.
+
 **3. Select rows and columns.** Represent a selection by its input length and an owned array of source positions.
 Validate the entire array before copying anything. For two selections `a` then `b`, compose with `a[b[i]]`. Verify
 `[4, 0, 4]` followed by `[2, 1]` gives `[4, 0]`. Include the empty selection, a reversed selection and a mask of
@@ -91,8 +101,9 @@ release rented buffers, dispose an enumerator and leave caller-owned readers and
 
 Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
 Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
-and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Add a real
-provider test only in the optional adapter that needs it.
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Test one real
+driver, SQLite, which needs no server. Only the test projects reference it. Test any other provider in the optional
+adapter that needs it.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
@@ -116,6 +127,16 @@ Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
 
+**Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
+creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.
+Check missing tokens first. Leave conversions to the caller's function. A column can reuse strings across batches of
+one read because strings cannot change. Each batch still owns its arrays.
+
+Bound each lookup by both the number of names and their total length. Check how often the reader reuses a string in
+each block of fields. Drop the lookup when most fields miss, even if the file began with repeated names. The
+[Release comparison](../numerics/benchmarks/CsvText/README.md) covers repeated names, distinct identifiers and a
+switch between the two.
+
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
 ```csv
@@ -133,9 +154,25 @@ quote with no next record instead fails the whole read. Check a final newline an
 accepted rows through CSV with an explicit schema and through tagged JSON with metadata.
 
 **6. Clean and group.** Implement `Trim`, constant fill, checked conversion, recoding, stable sort and duplicate
-detection over the typed loops. Build grouping once and reuse its membership for counts and means. Test an empty
+detection over the typed loops. Build grouping once and reuse its membership for each summary. Test an empty
 grouping, all-missing groups, unused categories, conflicting labels, case-insensitive categories and numeric codes
 with a declared order. Compare a summary after sorting with the corresponding summary before sorting.
+
+Keep sums, minima, maxima, distinct counts and [custom summaries](../numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+in DataFrames. A custom function receives the group's present values in input order. Use checked
+`NaInt<long>` for integer sums so that the result can represent NA and round-trip through JSON. Reject an
+input or running total outside its range, including `long.MaxValue`, which represents NA. Preserve the column type
+and metadata for minima and maxima. Require an order for categories. Match distinct keys as `Profile` does.
+
+Put [sample variance, standard deviation, median and quantiles](../numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+in Statistics so that DataFrames stays independent of it. Call `Stats` on the original values. Reject category codes
+in numeric summaries. Propagate missing values unless the caller asks to omit them. Keep groups with no present
+values and report missing results. Sample variance and standard deviation also need at least two values.
+
+For sites A and B, check score sums of 18 and 14, minima of 5 and 6, maxima of 7 and 8, medians of 6 and 7,
+and sample standard deviations of 1 and √2. With `Missing.Omit`, fee totals are 7.50 and 12.50 and the counts of
+distinct fees are 2 and 1. With the default rule, B has a missing fee total. Check that a custom sum matches the
+built-in sum in C# and F#.
 
 **First release check.** Run the [grouped summary](data-frames.md#work-on-the-frame) in C# and F# for each source.
 Expect sites A and B in that order, participant counts 3 and 2, present duration counts 2 and 2, and means 1 and 1.
@@ -143,6 +180,13 @@ Repeat with both B durations missing. Keep B with two participants, zero recorde
 For the original fees, [select the present values](data-frames-decimal.md#what-works-today) and check that the
 ordinary decimal mean is 5.00. With the inserted bad row, the missing fee belongs to source index 3, case 003.
 Keep that row in the duration summary. Removing all incomplete rows fails this check.
+
+**Keep one result per visit.** Reuse `GroupByColumns` for lags, differences, ranks and means in input row order.
+Sort by date before grouping. With participants `[1, 2, 1, 2]` and scores `[10, 50, 11, 52]`, check that the previous
+scores are `[NaN, NaN, 10, 50]`. Check that ties share the average rank, missing scores take no rank and missing
+keys stay together. Repeat each group's mean on every row under both missing value rules. Compare a single group's
+lags and differences bit for bit with the series methods in the
+[visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
 ## Stage 3. Fit and reuse a model
 

@@ -7,9 +7,12 @@
     <Compile Include="Testing.fs" />
     <Compile Include="BayesTests.fs" />
     <Compile Include="CustomDistributionTests.fs" />
+    <Compile Include="CustomCountDistributionTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
+    <Compile Include="ModelDistributionTests.fs" />
+    <Compile Include="ModelProgramTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />

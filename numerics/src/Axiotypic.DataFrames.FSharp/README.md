@@ -2,7 +2,7 @@
 
 Use `Frame` to find typed columns, and to select, clean and group rows in a pipeline. The examples also use
 [Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md)
-for the means.
+for statistics such as the median.
 
 ## Bind columns
 
@@ -158,10 +158,68 @@ let report =
 Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows)
 for rules on missing values, decimal means, categories and labels.
 
+## Compare repeated visits
+
+Sort by visit date first. Here participants alternate. A lag on the whole series gives participant 2 a score of 10
+from participant 1. Grouping keeps each participant's visits in input order. Use `Frame.withSeries` to add the
+results in the original row order.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 2; 1; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 50.; 11.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 50, 11
+let byParticipant = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (byParticipant.Lag<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Difference<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Rank(score))
+    |> Frame.withSeries (byParticipant.Mean(score, Missing.Omit))
+```
+
+The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column holds `[| 10.5; 51.; 10.5; 51. |]`.
+See the [visit example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant)
+for tied ranks, missing scores and decimal results.
+
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
+
+## Summarize a column by group
+
+Reuse the groups from the attendance example. Both sites have two recorded durations, zero and two hours.
+The custom sum calls `Stats.SumChecked` on each site's recorded values in input order.
+
+```fsharp
+let durations =
+    groups
+    |> Frame.summarize [
+        hours.Sum(Missing.Omit)
+        hours.Min(Missing.Omit)
+        hours.Max(Missing.Omit)
+        hours.CountDistinct(Missing.Omit)
+        hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), Missing.Omit)
+        hours.Median(Missing.Omit)
+    ]
+let totals = durations.Column<float>("hours_sum") // 2, 2
+let same = durations.Column<float>("total") // 2, 2
+```
+
+Without `Missing.Omit` each calculation gives a missing result at A. A site with no recorded durations keeps its
+row and has missing results even with `Missing.Omit`. The function only runs when it has values to use.
+See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+for result types and category order. [Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+adds variance, standard deviation, median and quantiles.
 
 ## Combine and reshape frames
 

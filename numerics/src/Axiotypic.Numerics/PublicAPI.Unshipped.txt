@@ -14,6 +14,7 @@ Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Covariance.get -> Syste
 Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Status.get -> Axiotypic.Numerics.Conditioning.GaussianConditioningStatus
 Axiotypic.Numerics.Conditioning.GaussianCovarianceResult.Succeeded.get -> bool
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningOutcomePermutation = 261 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsForecast = 515 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.Serialization.SavedFileInfo
 Axiotypic.Numerics.Serialization.SavedFileInfo.Format.get -> string!
 Axiotypic.Numerics.Serialization.SavedFileInfo.Length.get -> long

@@ -61,6 +61,36 @@ module Step =
     /// for repeated invocations that declare the same names.
     /// </remarks>
     val toFunc: step: Step<'T> -> Func<ModelScope, 'T>
+    /// <summary>Runs a component for each item, in order, and returns an array of the results in that order.</summary>
+    /// <remarks>
+    /// The step copies the items when created and calls <c>declare</c> for each one at every build. The parameters and
+    /// their draws are the same as in a program that writes out each component. If the component returns nothing, use a
+    /// <c>for</c> loop inside <c>bayes</c>.
+    /// </remarks>
+    /// <example>
+    /// Give each predictor its own slope, then add the contributions to the mean of four readings.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let predictors = [ "heat", [| -1.; 0.; 0.; 1. |]; "rain", [| 1.; -1.; 1.; -1. |] ]
+    /// let effect (name, x: float array) =
+    ///     bayes {
+    ///         let! slope = parameter name (normal 0. 1.)
+    ///         return slope * x
+    ///     }
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! level = parameter "level" (normal 0. 1.)
+    ///         let! effects = Step.traverse effect predictors
+    ///         do! observeValues "y" (normal (level + Array.sum effects) 1.) [| 0.4; -0.2; 1.1; 0.7 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">The sequence of items is null.</exception>
+    val traverse: declare: ('T -> Step<'U>) -> items: 'T seq -> Step<'U array>
 
 /// <summary>Implements the F# computation expression <c>bayes { ... }</c>.</summary>
 /// <remarks>
@@ -88,6 +118,39 @@ type BayesBuilder =
     /// Runs two steps in order in the same scope. The first returns <c>unit</c> and the second supplies the result.
     /// </summary>
     member Combine: Step<unit> * Step<'T> -> Step<'T>
+    /// <summary>
+    /// Runs the body once for each item, in order in the same scope. Implements <c>for</c>. End the body with
+    /// <c>do!</c> or <c>return ()</c>. Use <c>Step.traverse</c> to keep a result for each item.
+    /// </summary>
+    /// <exception cref="T:System.ArgumentNullException">The sequence of items is null.</exception>
+    member For: items: 'T seq * body: ('T -> Step<unit>) -> Step<unit>
+
+/// <summary>Inputs for the likelihood of a regression, in any combination.</summary>
+/// <remarks>
+/// Start with <c>ObservationOptions.Default</c> and set the fields that the specification requires. The record holds
+/// the supplied array. The <c>observeWith</c> function copies it when it creates the step.
+/// </remarks>
+[<NoEquality; NoComparison>]
+type ObservationOptions =
+    {
+        /// <summary>
+        /// Positive Gaussian residual standard deviation, shared or one per row. Use <c>None</c> for counts.
+        /// </summary>
+        StandardDeviation: Expr option
+        /// <summary>
+        /// An optional term added to the linear predictor before converting it to a mean or probability. Use one value
+        /// for all rows or one per row.
+        /// </summary>
+        AdditionalPredictor: Expr option
+        /// <summary>
+        /// One result of <c>groupEffects</c> per varying block, in specification order. Use an empty array if there are
+        /// no blocks.
+        /// </summary>
+        Varying: GroupEffect array
+    }
+
+    /// <summary>A starting record with no group effects and <c>None</c> for the other fields.</summary>
+    static member Default: ObservationOptions
 
 /// <summary>Inputs for predicting a regression response on a set of rows.</summary>
 /// <remarks>
@@ -216,6 +279,34 @@ module ModelProgram =
     /// </code>
     /// </example>
     val build: program: Step<unit> -> Model
+    /// <summary>
+    /// Runs a program in the root scope of a fresh model and returns that model with the result of the program.
+    /// </summary>
+    /// <remarks>
+    /// Return the expressions that you need after the fit, for example to add an outcome. Use them only with the model
+    /// from the same call. Each call repeats the declarations, as <c>build</c> does.
+    /// </remarks>
+    /// <example>
+    /// Fit the mean of three readings, then add a prediction of one more. The expected response at each draw is mu.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let struct (model, (mu, sd)) =
+    ///     bayes {
+    ///         let! mu = parameter "mu" (normal 0. 1.)
+    ///         let! sd = parameter "sd" (halfNormal 1.)
+    ///         do! observeValues "y" (normal mu sd) [| 0.1; -0.2; 0.4 |]
+    ///         return mu, sd
+    ///     }
+    ///     |> buildWith
+    ///
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// model.Outcome("next", normal mu sd, 1)
+    /// let expected = model.PredictExpectedResponse(fit).["next"].Draws()
+    /// </code>
+    /// </example>
+    val buildWith: program: Step<'T> -> struct (Model * 'T)
     /// <summary>Runs a component under a name prefix and returns its result to the surrounding program.</summary>
     /// <remarks>
     /// Nested scopes join name segments with dots. All scopes share one model, so a component can use a parameter from
@@ -455,14 +546,16 @@ module ModelProgram =
     val observeCategories:
         name: string -> distribution: DirichletMultinomial -> counts: MultinomialResponse -> Step<unit>
 
-    /// <summary>Adds a Poisson or negative binomial likelihood for counts with no fixed upper limit.</summary>
+    /// <summary>Adds a likelihood for counts with no fixed upper limit, such as a Poisson or negative binomial.</summary>
     /// <remarks>
     /// The input to <c>Poisson</c> is the expected count for the whole row. At three events per hour, a two-hour row
     /// has mean and variance 6. If x is the log mean, use <c>Poisson(Functions.Exp x)</c>. A negative binomial
-    /// distribution with mean m and precision r allows extra variation, with variance m + m² / r.
+    /// distribution with mean m and precision r allows extra variation, with variance m + m² / r. To supply your own
+    /// log probabilities, use a <c>CustomCountDistribution</c>.
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
-    /// A count is missing or the distribution inputs do not match the rows.
+    /// A count is missing, the distribution inputs do not match the rows, or the formula of a
+    /// <c>CustomCountDistribution</c> is refused.
     /// </exception>
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
@@ -470,7 +563,7 @@ module ModelProgram =
     /// <remarks>
     /// For <c>CountRange(1, 3)</c> the model adds the logarithm of the sum of the probabilities of 1, 2 and 3. Use
     /// <c>CountRange 0</c> for an exact zero. Each row contributes one score. <c>Simulate</c> returns the underlying
-    /// counts before the reporting rule is applied.
+    /// counts before the reporting rule is applied. A <c>CustomCountDistribution</c> accepts only exact counts.
     /// </remarks>
     /// <exception cref="T:System.ArgumentOutOfRangeException">There are no rows.</exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
@@ -638,6 +731,46 @@ module ModelProgram =
         varying: GroupEffect array ->
             Step<unit>
 
+    /// <summary>
+    /// Adds the likelihood of a regression with any combination of group effects, a custom contribution to the linear
+    /// predictor and a Gaussian standard deviation.
+    /// </summary>
+    /// <remarks>
+    /// Use this for group effects together with your own contribution. Otherwise a function such as <c>observe</c> or
+    /// <c>observeMixed</c> is shorter. The step copies the array of effects. The model adds any offset once.
+    /// </remarks>
+    /// <example>
+    /// Each site has its own intercept, and the dose has a slope outside the design.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let dosed (spec: RegressionSpec) (dose: float array) =
+    ///     bayes {
+    ///         let! beta = coefficients "beta" spec.Design.Schema (normal 0. 1.)
+    ///         let! slope = parameter "dose" (normal 0. 1.)
+    ///         let! site = groupEffects "site" spec.Varying[0] (GaussianGroupPrior.Diagonal(halfNormal 1.))
+    ///         let options =
+    ///             { ObservationOptions.Default with
+    ///                 AdditionalPredictor = Some(slope * dose)
+    ///                 Varying = [| site |] }
+    ///         do! observeWith "y" spec beta options
+    ///     }
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">
+    /// The array of effects is null, or a Gaussian response has no standard deviation.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentException">
+    /// An option does not fit the specification or comes from another model. Counts take no standard deviation.
+    /// </exception>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// The specification requires group effects and none were supplied.
+    /// </exception>
+    val observeWith:
+        name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> options: ObservationOptions -> Step<unit>
+
     /// <summary>Declares a positive number of continuous prediction rows without adding observations.</summary>
     /// <remarks>
     /// For example, with <c>Normal(mu, sd)</c>, <c>PredictExpectedResponse</c> returns mu at each draw. <c>Simulate</c>
@@ -673,7 +806,7 @@ module ModelProgram =
     /// </exception>
     val outcomeCategories: name: string -> distribution: DirichletMultinomial -> trials: int array -> Step<unit>
 
-    /// <summary>Declares prediction rows for Poisson or negative binomial counts without adding observations.</summary>
+    /// <summary>Declares prediction rows for counts with no fixed upper limit, without adding observations.</summary>
     /// <remarks>
     /// Pass the positive number of rows in <c>count</c>. The distribution supplies each row's expected count. Each
     /// simulated count is a nonnegative integer.

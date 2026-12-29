@@ -95,6 +95,11 @@ public sealed class ScikitLearnReferenceTests
             terms.Add(Kernels.SquaredExponential(variance.GetDouble(), Number(parameters, "lengthScale")));
         }
 
+        if (parameters.TryGetProperty("exponential", out var exponential))
+        {
+            terms.Add(Kernels.Exponential(exponential.GetDouble(), Number(parameters, "lengthScale")));
+        }
+
         return terms.Aggregate(Kernels.Sum);
     }
 

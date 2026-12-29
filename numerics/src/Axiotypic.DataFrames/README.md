@@ -36,7 +36,7 @@ finds typed columns and works in pipelines.
 
 ## Series storage
 
-A series holds one of the 40 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+A series holds one of the 42 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
 cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
 `ArgumentException` for any other type before it allocates or copies.
 
@@ -139,6 +139,39 @@ Writes through the array bypass the indexer's category check and remain visible 
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
+
+### Plain dates
+
+Use `DateOnly` for a birthday or a visit date. It records a calendar day with no time or time zone.
+Use `NaValue<DateOnly>` if the date can be missing. The first day, `0001-01-01`, is a present date.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var leapDay = new DateOnly(2024, 2, 29);
+var visit = Series.Create([leapDay, new DateOnly(2024, 3, 1)], "visit");
+var followUp = Series.Create<NaValue<DateOnly>>([leapDay, default], "follow_up");
+var frame = DataFrame.Create(visit, followUp);
+DateOnly first = frame.Rows[0][0].ToDateOnly();
+bool missing = frame.Rows[1][1].ToNaDateOnly().IsNa; // true
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+
+let leapDay = DateOnly(2024, 2, 29)
+let visit = Series.Create([| leapDay; DateOnly(2024, 3, 1) |], "visit")
+let dates = [| NaValue<DateOnly>.op_Implicit(leapDay); NaValue<DateOnly>.Na |]
+let frame = DataFrame.Create(visit, Series.Create(dates, "follow_up"))
+let first = (frame.Rows[0][0]).ToDateOnly()
+let missing = (frame.Rows[1][1]).ToNaDateOnly().IsNa // true
+```
+
+Dates sort in calendar order unless an ordered category set specifies another order. Missing dates form a
+group of their own. A missing date never matches another missing date in a join.
 
 ## Data frames
 
@@ -576,6 +609,53 @@ declared category order and keeps tied rows in their input order. Text uses ordi
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
 
+### Summarize a column by group
+
+At each site, the participants with a recorded duration spent two hours in total. The shortest visit lasted zero
+hours and the longest lasted two. Use the same groups for all four calculations.
+
+```csharp
+var durations = groups.Summarize(
+    hours.Sum(Missing.Omit),
+    hours.Min(Missing.Omit),
+    hours.Max(Missing.Omit),
+    hours.CountDistinct(Missing.Omit));
+var totals = durations.Column<double>("hours_sum"); // 2, 2
+```
+
+Each summary propagates missing values by default. With `Missing.Omit`, it uses only present values. A group with no
+present values has a missing result in all four columns. Use `CountPresent()` if you need a zero for that group.
+
+| Calculation | Default name | Result |
+| --- | --- | --- |
+| `Sum()` | `hours_sum` | `double` for floating-point numbers, `NaInt<long>` for integers, `NaValue<decimal>` for decimals |
+| `Min()`, `Max()` | `hours_min`, `hours_max` | Original type, categories and labels |
+| `CountDistinct()` | `hours_distinct` | `NaInt<int>`, with the same rules for matching values as `Profile()` |
+
+Integer and decimal sums check each conversion and addition in input order. An integer input or running total must
+fit in a signed 64-bit integer and stay below `long.MaxValue`, which represents NA. A larger `ulong` or a total
+equal to that reserved value throws `OverflowException`. The sum and mean reject categorical columns.
+
+Minima and maxima work for numbers, dates, text and ordered categories. Text uses ordinal order by default.
+Ordered categories follow their declared order. Ties keep the first observation. Unordered categories raise an error.
+
+To define a summary, give the column a result name and a function. This example also uses
+[Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+to reproduce the sum and compute the median.
+
+```csharp
+var comparison = groups.Summarize(
+    hours.Sum(Missing.Omit),
+    hours.Summarize("total", values => Stats.SumChecked<double>(values), Missing.Omit),
+    hours.Median(Missing.Omit));
+```
+
+The function gets a read-only span of present values in input order. The span lasts for one call. The library skips
+the call when the group has no present values or a missing value propagates. Choose a result type that can hold a
+missing value, such as `double` or `NaInt<int>`, if this can happen. Otherwise a missing result raises
+`InvalidOperationException`. A custom calculation returns a new column without category metadata or labels.
+See the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md#summarize-a-column-by-group).
+
 ### Combine and reshape frames
 
 Two score files list the same visits in different orders. A site table gives the fee for each visit.
@@ -665,8 +745,8 @@ that needs it. Check `region[i].IsNa` before reading the text in `region[i].Valu
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
-Text, characters, Booleans, decimals, `DateTime` and `DateTimeOffset` become `NaValue<T>`. Null text becomes NA.
-Columns that already allow NA or NaN keep their type.
+Text, characters, Booleans, decimals, `DateOnly`, `DateTime` and `DateTimeOffset` become `NaValue<T>`.
+Null text becomes NA. Columns that already allow NA or NaN keep their type.
 
 **Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
 It gives one row per identifier combination and one value column per observed name, both in first appearance
@@ -790,6 +870,10 @@ read a view without copying it, and `Fill` and distribution `Sample` write to on
 
 ## Lags, changes and rolling statistics
 
+**A series has no group boundaries.** A lag on a whole column can give one participant another's score.
+Sorting by participant still leaves that error at the first visit of each new participant.
+[Group the visits](#compare-visits-within-each-participant) before comparing them.
+
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and
 `RollingCorrelation` cover each row and the ones just before it. The two rolling statistics come from
 `Axiotypic.Statistics`, and the rest from this package. All of them keep the length and name of the series and
@@ -845,16 +929,88 @@ Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results
 - **Rolling windows of a span.** `Stats.RollingVariance` and `RollingCorrelation` write to a span of yours,
   whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
+### Compare visits within each participant
+
+Sort by visit date first. `GroupByColumns` keeps the input order within each group, even when participants alternate.
+A lag of one refers to that participant's previous visit, even if the score at that visit is missing. Rows with a
+missing participant key form one group.
+
+Here the visits are already in date order for each participant. The whole column gives participant 2 a previous
+score of 11 at their first visit. The grouped lag leaves that score missing.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<int>("participant");
+var score = Col.Named<double>("score");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([1, 1, 2, 2], "participant"),
+    ReadOnlySeries.Create([10.0, 11, 50, 52], "score"));
+
+var across = visits.Column(score).Lag(1); // Wrong for visits: NaN, 10, 11, 50
+var groups = visits.GroupByColumns(participant);
+var compared = visits
+    .WithColumn(groups.Lag(score, 1))
+    .WithColumn(groups.Difference(score, 1))
+    .WithColumn(groups.Rank(score))
+    .WithColumn(groups.Mean(score, Missing.Omit));
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 1; 2; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 11.; 50.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 11, 50
+let groups = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (groups.Lag<float>(score, 1))
+    |> Frame.withSeries (groups.Difference<float>(score, 1))
+    |> Frame.withSeries (groups.Rank(score))
+    |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+```
+
+| participant | score | score_lag | score_difference | score_rank | score_mean |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 10 | NaN | NaN | 1 | 10.5 |
+| 1 | 11 | 10 | 1 | 2 | 10.5 |
+| 2 | 50 | NaN | NaN | 1 | 51 |
+| 2 | 52 | 50 | 2 | 2 | 51 |
+
+Each call returns a named series in the original row order. Use `WithName` to keep several lags, for example
+`groups.Lag(score, 2).WithName("two_visits_back")`. A group with two or fewer visits then has only missing lags.
+The series rules for result types apply within groups too. For a decimal fee, use
+`groups.Difference<decimal, double>(fee, 1)` in C# or `groups.Difference<decimal, float>(fee, 1)` in F#.
+
+`Rank` starts at one in each group and uses the same order as `SortRows`. Ties share their average rank. Scores
+`[5, 5, NaN, 7]` give ranks `[1.5, 1.5, NaN, 3]`. The missing score takes no place in the order.
+
+`Mean` uses the [grouped mean rules](#clean-and-group-rows). By default, a missing score makes the mean missing
+for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
+even one without a score. If no score is present, the mean stays missing.
+
 ## Resampling
 
-`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one timestamp per
-value in nondecreasing order. Equal times retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
+`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one date or
+timestamp per value in nondecreasing order. Ties retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
 `DateTime` uses the supplied wall-clock times. Local times repeat an hour when daylight saving time ends, and are then
 out of order, so use `DateTimeOffset` for them. The result has `period` and `value` columns. By default it skips periods
 that contain no observations. Values keep their type, and the mean of a period is the one that `Stats.Mean`
 gives. An integer mean drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers
 of a period are added in order. A running total that does not fit throws `OverflowException`, even if the final one
 would fit, so widen narrow integers first.
+
+For `DateOnly`, the periods start on the same days as for timestamps at midnight UTC. The `period` column holds
+the first day of each period as a `DateOnly`. On a read-only frame, `Resample` accepts either a `DateOnly` or a
+`DateTimeOffset` column. Resolve missing dates before resampling.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
 April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
@@ -916,6 +1072,13 @@ its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
+
+The `date` tag (40) stores a `DateOnly` as a string such as `"2024-02-29"`. The `na_date` tag (41) stores a
+`NaValue<DateOnly>` as the same string or `null` for NA. Series, categories, labels and cells require a valid
+`yyyy-MM-dd` date. A time, an offset, a localized date or the string `"NA"` raises `JsonException`.
+For a bare array, call `SeriesValuesJsonReader.ReadDateOnlyValues` or `ReadNaDateOnlyValues`.
+
+**Release note.** Older readers reject files that use `date` or `na_date`. Files without these tags are unchanged.
 
 The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
 decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying

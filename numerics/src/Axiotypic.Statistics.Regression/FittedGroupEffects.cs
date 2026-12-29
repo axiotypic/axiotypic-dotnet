@@ -7,6 +7,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Estimated Gaussian deviations for one varying block.</summary>
+/// <remarks>
+/// For a varying intercept, <see cref="Covariance"/> describes how much the intercepts vary across
+/// groups. <see cref="Modes"/> gives the estimated departure of each group from the common intercept.
+/// Neither quantity is a standard error of a population coefficient.
+/// </remarks>
 public sealed class FittedGroupEffects
 {
     private readonly VaryingBlock? _block;
@@ -33,6 +38,10 @@ public sealed class FittedGroupEffects
     /// <summary>Gets the covariance structure that the fit used.</summary>
     public Covariance Structure { get; }
     /// <summary>Gets the estimated group covariance in local column order on the linear predictor scale.</summary>
+    /// <remarks>
+    /// The diagonal entries are variances across groups. Off-diagonal entries describe how deviations such
+    /// as a group's intercept and slope vary together.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> Covariance => new(CovarianceMemory.Span, [Schema.ColumnCount, Schema.ColumnCount]);
     /// <summary>Gets deviations indexed by fitted group and local column. Unobserved levels have zero mode.</summary>
     public ReadOnlyTensorSpan<double> Modes => new(ModeMemory.Span, [Groups.Count, Schema.ColumnCount]);
@@ -41,6 +50,9 @@ public sealed class FittedGroupEffects
     public bool IsSingular { get; }
 
     /// <summary>Maps the fitted group modes to a new local design using the original key lookup.</summary>
+    /// <param name="design">Local predictors transformed with this block's schema.</param>
+    /// <param name="groups">One group per row, mapped with the fitted lookup.</param>
+    /// <exception cref="ArgumentException">The local schema, group levels or rows are incompatible.</exception>
     public GroupPredictionRows ForRows(DesignMatrix design, GroupIndex groups)
     {
         ArgumentNullException.ThrowIfNull(design);

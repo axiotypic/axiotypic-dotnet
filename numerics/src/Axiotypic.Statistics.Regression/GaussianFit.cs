@@ -63,12 +63,17 @@ public sealed partial class GaussianFit : RegressionFit
     /// <exception cref="InvalidOperationException"><see cref="RegressionFit.HasTrainingRows"/> is false.</exception>
     public override ReadOnlySpan<double> Residuals => Solution.Residuals;
     /// <summary>Gets the sum of squared residuals, also the Gaussian residual deviance.</summary>
+    /// <remarks>Squaring prevents errors of opposite signs from canceling and emphasizes large errors.</remarks>
     public double ResidualSumOfSquares => State.ResidualSumOfSquares;
     /// <inheritdoc/>
     public override double Deviance => ResidualSumOfSquares;
-    /// <summary>Gets the residual standard deviation before squaring, or NaN for a saturated model.</summary>
+    /// <summary>Gets the estimated noise in response units, or NaN without residual degrees of freedom.</summary>
     public double ResidualStandardDeviation => State.ResidualStandardDeviation;
     /// <summary>Gets the unbiased estimate of the error variance, or NaN for a saturated model.</summary>
+    /// <remarks>
+    /// Divide the residual sum of squares by the number of rows minus the rank. Estimating the coefficients
+    /// uses one degree of freedom per independent column. A saturated model uses all of them.
+    /// </remarks>
     public double ResidualVariance => State.ResidualVariance;
 
     internal double LogResidualNorm => State.LogResidualNorm;
@@ -77,8 +82,13 @@ public sealed partial class GaussianFit : RegressionFit
     /// <summary>Gets the coefficient covariance in schema order, all NaN for a saturated model.</summary>
     public override ReadOnlyTensorSpan<double> Covariance => new(State.Covariance.Span, [Rank, Rank]);
 
-    /// <summary>Gets R² for the adjusted response, uncentered without an intercept. Undefined for constant data.</summary>
+    /// <summary>Gets R² for the response after removing any offset. Zero total variation gives NaN.</summary>
     /// <remarks>
+    /// <para>
+    /// R² is one minus the residual sum of squares divided by the total sum of squares. With an intercept,
+    /// measure the total around the adjusted mean. Without an intercept, measure it around zero. A constant
+    /// nonzero response therefore has positive total sum of squares in a model without an intercept.
+    /// </para>
     /// See section 2.4.4 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>. Without an intercept, the
     /// rule is that of <c>summary.lm</c> in the
     /// <see href="https://cran.r-project.org/doc/manuals/r-release/fullrefman.pdf">R reference manual (2026)</see>.
@@ -113,7 +123,7 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
-    /// <summary>Predicts new means using the training schema. Supply fresh offsets for an offset model.</summary>
+    /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);

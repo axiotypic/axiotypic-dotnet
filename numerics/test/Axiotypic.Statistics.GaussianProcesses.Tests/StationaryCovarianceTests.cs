@@ -57,10 +57,13 @@ public sealed class StationaryCovarianceTests
     [InlineData(GaussianProcessKernel.Matern32, double.MaxValue, 810, 1.26993966443618662597e-298)]
     [InlineData(GaussianProcessKernel.Matern52, 1e300, 320, 3.00700019657146370813e-6)]
     [InlineData(GaussianProcessKernel.Matern52, 1e308, 334, 8.31155804978083941431e-12)]
+    [InlineData(GaussianProcessKernel.Exponential, 1e308, 1000, 5.07595889754945682102e-127)]
+    [InlineData(GaussianProcessKernel.Exponential, double.MaxValue, 1400, 1.74759540993909856307e-300)]
     // Here the exponential alone is not zero, but has lost many of its digits.
     [InlineData(GaussianProcessKernel.SquaredExponential, 1e308, 38.58, 6.22996135712132595323e-16)]
     [InlineData(GaussianProcessKernel.Matern32, 1e308, 429.5, 6.21685543255780550176e-13)]
     [InlineData(GaussianProcessKernel.Matern52, 1e308, 332.5, 2.35748339901387032197e-10)]
+    [InlineData(GaussianProcessKernel.Exponential, 1e308, 744.25, 5.9749165432958853421e-16)]
     public void ALargeVarianceKeepsTheCovarianceOfDistantInputs(GaussianProcessKernel family, double variance,
         double scaledDistance, double expected)
     {
@@ -83,6 +86,7 @@ public sealed class StationaryCovarianceTests
     [InlineData(GaussianProcessKernel.SquaredExponential)]
     [InlineData(GaussianProcessKernel.Matern32)]
     [InlineData(GaussianProcessKernel.Matern52)]
+    [InlineData(GaussianProcessKernel.Exponential)]
     public void AnUnlimitedScaledDistanceHasNoCovariance(GaussianProcessKernel family) =>
         Assert.Equal(0, new StationaryCovariance(lengthScale: 1e-300, variance: double.MaxValue, family).Evaluate(0, 1e10));
 
@@ -139,6 +143,7 @@ public sealed class StationaryCovarianceTests
     [InlineData(GaussianProcessKernel.SquaredExponential)]
     [InlineData(GaussianProcessKernel.Matern32)]
     [InlineData(GaussianProcessKernel.Matern52)]
+    [InlineData(GaussianProcessKernel.Exponential)]
     public void ACovarianceNeverExceedsTheVariance(GaussianProcessKernel family)
     {
         var kernel = new StationaryCovariance(lengthScale: 1, variance: double.MaxValue, family);
@@ -154,7 +159,7 @@ public sealed class StationaryCovarianceTests
     [InlineData(double.PositiveInfinity, 1, GaussianProcessKernel.Matern32, "lengthScale", double.PositiveInfinity)]
     [InlineData(1, -1, GaussianProcessKernel.Matern32, "variance", -1.0)]
     [InlineData(1, double.NaN, GaussianProcessKernel.Matern32, "variance", double.NaN)]
-    [InlineData(1, 1, (GaussianProcessKernel)3, "kernel", (GaussianProcessKernel)3)]
+    [InlineData(1, 1, (GaussianProcessKernel)4, "kernel", (GaussianProcessKernel)4)]
     public void AnInvalidParameterIsNamedInTheError(double lengthScale, double variance,
         GaussianProcessKernel family, string parameter, object actual)
     {

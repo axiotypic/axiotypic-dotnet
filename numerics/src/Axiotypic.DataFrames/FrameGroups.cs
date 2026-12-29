@@ -7,8 +7,8 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames;
 
 /// <summary>Observed groups in first occurrence order, with input positions for each group.</summary>
-/// <remarks>Groups borrow the bound series. Keep values and metadata stable until the last summary is complete.</remarks>
-public sealed class FrameGroups
+/// <remarks>Groups borrow the bound series. Keep values and metadata stable while using the groups.</remarks>
+public sealed partial class FrameGroups
 {
     private readonly int[] _keys;
     private readonly string? _name;
@@ -125,8 +125,9 @@ public sealed class FrameGroups
     /// <summary>Copies one key per group followed by the summaries in the requested order.</summary>
     /// <remarks>Uses the spelling of the first occurrence. Preserves key categories, unused levels and labels.</remarks>
     /// <exception cref="ArgumentException">An output name repeats or a column reference does not match.</exception>
-    /// <exception cref="InvalidOperationException">A mean references a categorical column.</exception>
-    /// <exception cref="OverflowException">A decimal mean overflows.</exception>
+    /// <exception cref="InvalidOperationException">A numeric summary references a categorical column,
+    /// an extremum requires an order that the categories lack, or a result cannot store a missing value.</exception>
+    /// <exception cref="OverflowException">A checked conversion or calculation overflows.</exception>
     public ReadOnlyDataFrame Summarize(params GroupSummary[] summaries)
     {
         ArgumentNullException.ThrowIfNull(summaries);

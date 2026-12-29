@@ -132,6 +132,59 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
   fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
 
+## Summaries by group
+
+How much do scores vary within each site? Trim the site names and keep the same groups for every calculation.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var site = Col.Named<string>("site");
+var score = Col.Named<double>("score");
+var visits = DataFrame.Create(
+    Series.Create([" A ", " B ", "B", "A", "A"], "site"),
+    Series.Create([5d, 8, 6, 7, 6], "score"));
+var groups = visits.WithColumn(site.Trim()).GroupByColumns(site);
+var report = groups.Summarize(score.Variance(), score.StandardDeviation(),
+    score.Median(), score.Quantile(0.25).As("lower_quartile"));
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let site = Col.Named<string>("site")
+let score = Col.Named<float>("score")
+let visits =
+    DataFrame.Create(
+        Series.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        Series.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
+    )
+let groups = visits.WithColumn(site.Trim()).GroupByColumns(site)
+let report =
+    groups.Summarize(
+        score.Variance(), score.StandardDeviation(),
+        score.Median(), score.Quantile(0.25).As("lower_quartile"))
+```
+
+| site | score_variance | score_standard_deviation | score_median | lower_quartile |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1 | 1 | 6 | 5.5 |
+| B | 2 | √2 | 7 | 6.5 |
+
+The sample variance divides the sum of squared distances from the mean by one less than the number of scores.
+The standard deviation is its square root. Both give NaN for fewer than two scores. At B the middle two scores
+are 6 and 8. The median is halfway between them, and the lower quartile is a quarter of the way from 6 to 8.
+To choose a different quantile rule, pass it after the probability, as in
+`score.Quantile(0.25, QuantileMethod.InvertedCdf)`. Use `As` for distinct names when requesting several quantiles.
+
+All four methods return `double` columns and reject category codes. By default, one missing score makes the
+group's result NaN. Use `score.Variance(Missing.Omit)` or `score.Quantile(0.25, missing: Missing.Omit)` in C#
+and `score.Quantile(0.25, missing = Missing.Omit)` in F# to use recorded scores. A group with no recorded scores
+keeps its row and gets NaN. The [DataFrames guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+shows how to add a calculation of your own.
+
 ## Mode and variance
 
 The mode is the most frequent value. In `[1, 2, 2, 1]`, both values occur twice, but 2 reaches its second occurrence
@@ -656,6 +709,86 @@ likelihood for those limits, as in the two-step estimate of Olsson (1979). A pro
 a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
 exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
 zero first.
+
+### Compare counts in two groups
+
+In two independent samples, 309 of 500 people and 319 of 600 people answered yes. Put each sample in a row with
+yes first. `TwoWayTable.Analyze` copies the counts in row order. The first sample has about 8.63 percentage points
+more yes answers. Its odds of yes are about 1.43 times those in the second sample.
+
+```csharp
+using Axiotypic.Statistics;
+
+var survey = TwoWayTable.Analyze([309, 191, 319, 281], 2, 2);
+var score = survey.CompareProportions(pooled: true);
+var odds = survey.LocalOdds(0, 0, 1, 1);
+var pearson = survey.Independence(continuityCorrection: false);
+var likelihood = survey.PowerDivergence(0);
+var cell = survey.Cell(0, 0);
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let survey = TwoWayTable.Analyze(ReadOnlySpan [| 309; 191; 319; 281 |], 2, 2)
+let score = survey.CompareProportions(pooled = true)
+let odds = survey.LocalOdds(0, 0, 1, 1)
+let pearson = survey.Independence(continuityCorrection = false)
+let likelihood = survey.PowerDivergence(0.)
+let struct (observed, expected, residual, adjusted) = survey.Cell(0, 0)
+```
+
+The pooled score test uses the common proportion under equality. Its squared z statistic agrees with Pearson's
+uncorrected statistic (8.298). Request Yates's correction for 7.949 instead. The unpooled Wald test estimates each
+variance separately. Both tests report two-sided normal probabilities and the same unpooled interval for the
+difference. `LogInterval` gives limits on the natural log scale. Exponentiate both for an odds ratio interval.
+With a zero cell the odds ratio can be zero, infinite or undefined. The log interval then has two NaN limits.
+
+`Cell` reports the independence estimate and signed Pearson and adjusted residuals. For larger tables, choose
+adjacent rows and columns in `LocalOdds` or keep a reference row and column fixed. The likelihood ratio statistic
+(8.322 here) equals twice the total times the mutual information in nats. `Partition()` compares each new row with
+the preceding rows combined and each new column with the preceding columns combined. Reordering categories
+changes these comparisons. The components add to the full likelihood ratio.
+
+### Paired observations and strata
+
+When the same people answer twice, use the same category order on both axes. Of 205 people, 28 changed from yes
+to no and 20 from no to yes. McNemar's test uses these 48 pairs. For independent groups observed in several
+strata, keep the strata separate. In the example below the common odds ratio is 1.5 even though pooling the counts
+reverses the direction of association.
+
+```csharp
+using Axiotypic.Statistics;
+
+var pairs = TwoWayTable.Analyze([60, 28, 20, 97], 2, 2);
+var change = PairedTable.McNemar(pairs, continuityCorrection: false);
+var first = TwoWayTable.Analyze([3, 1, 10, 5], 2, 2);
+var second = TwoWayTable.Analyze([2, 4, 1, 3], 2, 2);
+var common = StratifiedTable.MantelHaenszel([first, second], continuityCorrection: false);
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pairs = TwoWayTable.Analyze(ReadOnlySpan [| 60; 28; 20; 97 |], 2, 2)
+let change = PairedTable.McNemar(pairs, continuityCorrection = false)
+let first = TwoWayTable.Analyze(ReadOnlySpan [| 3; 1; 10; 5 |], 2, 2)
+let second = TwoWayTable.Analyze(ReadOnlySpan [| 2; 4; 1; 3 |], 2, 2)
+let strata = [| first; second |]
+let struct (ratio, difference, variance, test) =
+    StratifiedTable.MantelHaenszel(ReadOnlySpan strata, continuityCorrection = false)
+```
+
+For more than two paired categories, `Symmetry` compares each direction of change with its reverse.
+`MarginalHomogeneity` tests whether the overall category proportions changed. For rectangular strata,
+`GeneralAssociation` conditions on both margins in each stratum and uses up to 1,024 contrasts. Both covariance
+tests return NaN if the matrix fails Cholesky factorization or its estimated reciprocal condition number is at
+most the number of contrasts times 2⁻⁵².
+
+The chi-squared tests use the upper tail. They are large-sample approximations. Sparse counts, few discordances
+or little variation within strata can make them unreliable.
 
 ## Pairwise distances and hierarchical clustering
 

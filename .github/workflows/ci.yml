@@ -1,12 +1,14 @@
 name: CI
 
 # Builds the whole repository, unless a pull request touches only prose. A pull request runs the tests that it can
-# affect, and main runs them all. Pull requests from forks run without secrets and with a read-only token.
+# affect, and main runs them all. The merge queue repeats the checks of a pull request on top of main and the pull
+# requests ahead of it. Pull requests from forks run without secrets and with a read-only token.
 
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -24,7 +26,7 @@ jobs:
   # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
   # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     outputs:
@@ -37,7 +39,8 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # The first parent is the base of a pull request's merge commit. If a comparison fails, everything builds.
+      # The first parent is the base of a pull request's merge commit. In the merge queue, it is the entry ahead or
+      # main. If a comparison fails, everything builds.
       # TestSelection.cs in eng/src/Axiotypic.Engineering leaves out the same prose.
       - name: Compare a pull request with its base
         id: compare
@@ -99,7 +102,8 @@ jobs:
           EXPECTED: ${{ needs.changes.outputs.samples == '[]' && 'skipped' || 'success' }}
         run: |
           echo "Selection $SELECTION, build $BUILD, samples $SAMPLES (expected $EXPECTED)"
-          [[ ( "$GITHUB_EVENT_NAME" != pull_request || "$SELECTION" == success ) &&
+          # A push and a manual run skip the selection and run every test.
+          [[ ( "$SELECTION" == success || "$SELECTION" == skipped ) &&
              "$BUILD" == success && "$SAMPLES" == "$EXPECTED" ]]
 
   build:

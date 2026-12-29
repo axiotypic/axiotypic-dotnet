@@ -145,21 +145,18 @@ A [regression permutation][permutations] can restrict swaps to rows in the same 
 also checks that the predictors in the reduced model have the same values within each block. It compares offsets
 and trial counts where applicable. Residual permutations skip these comparisons.
 
-`Partition` currently runs to completion after a stop request. In the [block preparation study][block-study],
-a Gaussian test grouped 262,144 rows into pairs. A request after the first row left 262,143 labels to read and
+`Partition` checks the caller's token before grouping the first row and every 256 rows thereafter. It checks
+before examining each group's size, including groups of one. Validation starts a new count at the same interval.
+It counts visits across blocks because interleaved labels can put rows in a different order. A final check before
+returning the blocks also covers residual permutations. A copy of the labels or of one group's row indices can
+finish. If preparation observes cancellation, `Compare` throws `OperationCanceledException` with the caller's token
+before fitting the observed model or computing its score.
+
+Groups stay in order of first appearance and rows stay in their original order within each group. Both orders
+affect seeded shuffles and exact enumeration. In the [block preparation study][block-study], a Gaussian test
+grouped 262,144 rows into pairs. Without checks, a request after the first row left 262,143 labels to read and
 131,072 groups to copy. With the trial checks, the call read 255 more labels and copied no groups. The median
 time from the request until the caller caught the exception fell from 40.53 ms to 0.015 ms in this case.
-
-Pass the caller's token into `Partition`. Check before grouping the first row and every 256 rows thereafter.
-Start a new count for validation and check at the same interval. Count rows in the order visited across all blocks.
-Check before examining each group's size and before returning the blocks. If preparation observes cancellation,
-throw `OperationCanceledException` with the caller's token before fitting the observed model or computing its score.
-A copy in progress can finish, even for a single large block.
-
-Keep groups in order of first appearance and rows in their original order within each group. Both orders affect
-seeded shuffles and exact enumeration. All 1,584 uninterrupted calls in the study reproduced the original results.
-The trial checks added 72 bytes per call in the six-row case with one worker. The timings on the shared machine
-could not isolate the cost of a check.
 
 #### Shuffling within blocks
 

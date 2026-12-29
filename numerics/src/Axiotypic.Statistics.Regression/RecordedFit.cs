@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A fit or rejection and the controls that produced it.</summary>
+/// <typeparam name="TFit">Type of model returned on success.</typeparam>
+/// <remarks>
+/// Inspect <see cref="Record"/> to diagnose a rejected fit. Use <see cref="Result"/> to handle each
+/// failure separately or <see cref="GetFitOrThrow"/> when a failure is unexpected.
+/// </remarks>
 public sealed class RecordedFit<TFit> where TFit : class
 {
     internal RecordedFit(FitResult<TFit> result, FitRecord record)

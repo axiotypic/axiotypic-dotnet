@@ -6,14 +6,33 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// Keep the nonnegative exponent t as an exact ratio until evaluating exp(−t). For the squared
-// exponential kernel t = ‖x − y‖² / (2ℓ²). For its spectral density t = (ℓω)² / 2.
-internal readonly record struct ExponentialArgument(ExactProductSum Numerator, ExactProductSum Denominator)
+// Keep the nonnegative exponent t as an exact ratio, or as the square root of one, until evaluating exp(−t). For the
+// squared exponential kernel t = ‖x − y‖² / (2ℓ²). For its spectral density t = (ℓω)² / 2. For the exponential kernel t
+// is the square root of ‖x − y‖² / ℓ².
+internal readonly record struct ExponentialArgument(ExactProductSum Numerator, ExactProductSum Denominator,
+    bool Root = false)
 {
-    internal int Power => Numerator.Sign == 0 ? int.MinValue : Numerator.MagnitudeExponent - Denominator.MagnitudeExponent;
+    // t is below 2^(Power + 1). It is at least 2^(Power - 1).
+    internal int Power
+    {
+        get
+        {
+            if (Numerator.Sign == 0)
+            {
+                return int.MinValue;
+            }
+
+            var power = Numerator.MagnitudeExponent - Denominator.MagnitudeExponent;
+            return Root ? power >> 1 : power;
+        }
+    }
 
     // A sufficient test for exp(−t) < 2^-precision, since ln 2 < 0.7.
-    internal bool IsNegligible(int precision) => Numerator.GetSum(Denominator) > 0.7 * precision;
+    internal bool IsNegligible(int precision)
+    {
+        var ratio = Numerator.GetSum(Denominator);
+        return (Root ? Math.Sqrt(ratio) : ratio) > 0.7 * precision;
+    }
 
     internal ExactProductSum ExpNegative(int precision)
     {
@@ -28,7 +47,8 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));
         var bits = precision + squarings;
-        var t = Numerator.DivideToFixedPoint(Denominator, precision);
+        var t = Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, 2 * precision))
+            : Numerator.DivideToFixedPoint(Denominator, precision);
         var term = BigInteger.One << bits;
         var sum = term;
         for (var k = 1; !term.IsZero; k++)
@@ -49,5 +69,28 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         }
 
         return ExactProductSum.FromFixedPoint(sum, fractionBits);
+    }
+
+    // The largest integer whose square is at most value. Newton's method descends to it from any larger start.
+    private static BigInteger FloorSqrt(BigInteger value)
+    {
+        if (value.IsZero)
+        {
+            return value;
+        }
+
+        // Take the root of the leading digits first, and round it up. Each step then doubles the correct digits.
+        var shift = Math.Max(0, (int)value.GetBitLength() - 100) & ~1;
+        var root = (new BigInteger(Math.Sqrt((double)(value >> shift)) * (1 + 1e-15)) + 1) << (shift / 2);
+        while (true)
+        {
+            var next = (root + value / root) >> 1;
+            if (next >= root)
+            {
+                return root;
+            }
+
+            root = next;
+        }
     }
 }

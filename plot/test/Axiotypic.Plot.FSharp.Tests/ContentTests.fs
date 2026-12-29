@@ -11,7 +11,7 @@ open Xunit
 
 let private panel = Plots.points [| 1; 2; 3 |] [| 2; 4; 3 |]
 let private figure = panel |> Figure.single |> Figure.withTitle "Counts"
-let private summary = "X from 1 to 3. Y from 2 to 4. layer-1 (Points), 3 rows."
+let private summary = "X from 0.9 to 3.1. Y from 1.9 to 4.1. layer-1 (Points), 3 rows."
 
 [<Fact>]
 let ``A page takes a figure, a panel and a layout`` () =

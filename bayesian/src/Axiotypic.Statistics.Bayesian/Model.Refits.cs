@@ -118,7 +118,7 @@ public sealed partial class Model
 
         var outcome = _outcomes.Single(row => row.Name == observed.Name);
         var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs;
-        if (inputs is null || outcome.Distribution is CustomDistribution ||
+        if (inputs is null || outcome.Distribution is CustomDistribution || outcome.Counts is CustomCountDistribution ||
             CompiledModel.Order(inputs).Any(node => node.Length != 1))
         {
             throw new InvalidOperationException("Rebuild row-dependent inputs, learned transforms and custom likelihoods on training rows explicitly.");

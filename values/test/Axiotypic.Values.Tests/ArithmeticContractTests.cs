@@ -29,6 +29,22 @@ public class ArithmeticContractTests
             contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(INegatableValue<>);
     }
 
+    [Fact]
+    public void Negation_of_an_unsigned_value_overflows_unless_it_is_zero()
+    {
+        var zero = UInt16Value.FromValue(0);
+        var one = UInt16Value.FromValue(1);
+
+        Assert.Equal(zero, -zero);
+        Assert.Equal(zero, NegateOperator(zero));
+        Assert.Throws<OverflowException>(() => -one);
+        Assert.Throws<OverflowException>(() => unchecked(-one));
+        Assert.Throws<OverflowException>(() => NegateOperator(one));
+
+        // IAddableValue requires unary minus, so this constraint accepts values that do not implement INegatableValue.
+        static T NegateOperator<T>(T value) where T : IUnaryNegationOperators<T, T> => -value;
+    }
+
     private static T Add<T>(T left, T right) where T : IAdditionOperators<T, T, T> => left + right;
 
     private static T Negate<T>(T value) where T : struct, INegatableValue<T> => -value;

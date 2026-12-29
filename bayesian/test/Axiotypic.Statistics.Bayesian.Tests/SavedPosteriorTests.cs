@@ -80,7 +80,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 2,
+                "version": 3,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -124,6 +124,7 @@ public sealed class SavedPosteriorTests
                   { "parameter": 3, "values": { "array": "values.3" } },
                   { "name": "shifted", "length": 2, "dimension": 1, "values": { "array": "values.4" } }
                 ],
+                "responses": [{ "name": "y", "distribution": "Normal", "link": "identity" }],
                 "sampler": {
                   "method": "nuts",
                   "warmup": 5,
@@ -153,20 +154,73 @@ public sealed class SavedPosteriorTests
             BinaryPrimitives.ReadDoubleLittleEndian(arrays["values.0"].Bytes.AsSpan(((1 * 3 + 0) * 2 + 1) * 8)));
     }
 
-    // Version 2 only adds bounds and blocks with several transforms, so any other file has the same fields in both.
+    // Version 3 only adds the likelihood of each response. Version 2 only adds bounds, blocks with several transforms and
+    // curves, so any other file has the same fields in both.
     [Theory]
     [MemberData(nameof(Examples))]
-    public void AVersionOneFileLoadsAndIsSavedAsVersionTwo(string name)
+    public void AnOlderFileLoadsAndIsSavedAsTheNewestVersion(string name)
     {
         var newest = Save(ExampleDraws[name]());
-        var load = Change(newest, (manifest, _) => manifest["content"]!["version"] = 1);
+        var expected = Save(AsVersion(3, newest)());
+        var (first, second) = (Parts(newest), Parts(expected));
+        first.Manifest["content"]!.AsObject().Remove("responses");
+        Assert.True(JsonNode.DeepEquals(first.Manifest, second.Manifest));
+        Assert.Equal(expected, Save(AsVersion(2, newest)()));
         if (name is "bounded" or "columns" or "curve")
         {
-            Assert.Throws<FormatException>(load);
+            Assert.Throws<FormatException>(AsVersion(1, newest));
             return;
         }
 
-        Assert.Equal(newest, Save(load()));
+        Assert.Equal(expected, Save(AsVersion(1, newest)()));
+    }
+
+    [Fact]
+    public void AFileRecordsTheLikelihoodOfTheFirstFit()
+    {
+        var fit = Fit(Counts());
+        AssertResponses("""
+            [
+              { "name": "visits", "distribution": "Poisson", "link": "log", "offset": "logExposure" },
+              { "name": "returns", "distribution": "Binomial" },
+              { "name": "first" }
+            ]
+            """, fit);
+
+        // The update observes a response of its own, which the record leaves out.
+        var step = Expand(Weighted(fit.Keep("beta")));
+        Assert.All((ParameterDraws[])[fit.Keep("share"), step.Updated, step.Updated.Keep("beta"), step.Updated.Resample(5, Token),
+            step.Updated.Resample(5, Token).Keep("beta"), Move(step)], draws =>
+        {
+            Assert.Equal(Responses(fit), Responses(draws));
+            Assert.Equal(Responses(fit), Responses(Reload(draws)));
+        });
+        AssertResponses("""[{ "name": "y", "distribution": "Normal" }]""", ExampleDraws["scored"]());
+
+        // Neither draws from the prior nor draws from another program come from the likelihood of a model here.
+        Assert.All(["prior", "weightedPrior", "imported", "importedAndExpanded"], name => Assert.Null(Responses(ExampleDraws[name]())));
+
+        static string? Responses(ParameterDraws draws) => Parts(Save(draws)).Manifest["content"]!["responses"]?.ToJsonString();
+
+        static void AssertResponses(string expected, ParameterDraws draws) =>
+            Assert.Equal(JsonNode.Parse(expected)!.ToJsonString(), Responses(draws));
+    }
+
+    [Fact]
+    public void AResponseNeedsNamesThatAFileCanHold()
+    {
+        AssertRefused("y\uD800", new Normal(0, 1));
+        AssertRefused("y", new CustomDistribution("half\uD800", DistributionSupport.Real, [], (y, _) => -0.5 * y * y));
+
+        static void AssertRefused(string name, RealDistribution distribution)
+        {
+            var model = new Model();
+            model.Parameter("x", new Normal(0, 1));
+            model.Observe(name, distribution, [0.4]);
+            var fit = Fit(model);
+            var error = Assert.Throws<NotSupportedException>(() => Save(fit));
+            Assert.StartsWith("InvalidText. ", error.Message, StringComparison.Ordinal);
+        }
     }
 
     // With no bounds, the name alone must fail. Version 1 did not have it.
@@ -176,6 +230,7 @@ public sealed class SavedPosteriorTests
         {
             var content = manifest["content"]!;
             content["version"] = 1;
+            content.AsObject().Remove("responses");
             var parameter = content["parameters"]![0]!.AsObject();
             Assert.True(parameter.Remove("lower") && parameter.Remove("upper"));
         }));
@@ -183,6 +238,7 @@ public sealed class SavedPosteriorTests
     [Theory]
     [InlineData(1, "posterior-v1.axiotypic")]
     [InlineData(2, "posterior-v2.axiotypic")]
+    [InlineData(3, "posterior-v3.axiotypic")]
     public void TheStartOfAFileSaysWhatItHolds(int version, string name)
     {
         using var file = File.OpenRead(Path.Combine("Fixtures", name));
@@ -196,6 +252,7 @@ public sealed class SavedPosteriorTests
     [InlineData(1, "posterior-v1.axiotypic", "beta", "school.slope2.effect")]
     [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
     [InlineData(2, "posterior-v2-curve.axiotypic", "length", "grid")]
+    [InlineData(3, "posterior-v3.axiotypic", "beta", "share")]
     public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
     {
         var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
@@ -206,7 +263,7 @@ public sealed class SavedPosteriorTests
 
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
-        manifest["content"]!["version"] = 2;
+        manifest["content"]!["version"] = 3;
         Assert.True(JsonNode.DeepEquals(manifest, newManifest));
         Assert.Equal(arrays.Keys, newArrays.Keys);
         Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));

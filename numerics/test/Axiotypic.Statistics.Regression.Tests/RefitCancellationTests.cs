@@ -97,6 +97,80 @@ public sealed class RefitCancellationTests
     }
 
     [Theory]
+    [InlineData(false, PermutationScheme.ExchangeableResponses)]
+    [InlineData(false, PermutationScheme.FreedmanLane)]
+    [InlineData(true, PermutationScheme.ExchangeableResponses)]
+    public void AStopWhilePreparingPairsPreventsTheObservedFitOrScore(bool poisson, PermutationScheme scheme)
+    {
+        const int rows = 65_536;
+        var blocks = Enumerable.Range(0, rows).Select(i => i / 2).ToArray();
+        var (reduced, spec) = PermutationExample(rows, poisson);
+        Check(BlockStep.ReadingLabel, 256, 0, 0);
+        Check(BlockStep.Copying, rows, 1, 0);
+        if (scheme == PermutationScheme.ExchangeableResponses)
+        {
+            Check(BlockStep.Comparing, rows, rows / 2, 256);
+        }
+
+        void Check(BlockStep request, int labels, int copies, int comparisons) =>
+            AssertPreparationStops(reduced, spec, blocks, scheme, request, labels, copies, comparisons);
+    }
+
+    [Fact]
+    public void ValidationCountsVisitsAcrossInterleavedBlocks()
+    {
+        // The first pair visits rows 0 and 512. The singleton makes the grouping count end off the boundary.
+        var blocks = Enumerable.Range(0, 1_024).Select(i => i % 512).Append(-1).ToArray();
+        var (reduced, spec) = PermutationExample(blocks.Length);
+        AssertPreparationStops(reduced, spec, blocks, PermutationScheme.ExchangeableResponses,
+            BlockStep.Comparing, blocks.Length, 512, 256);
+    }
+
+    [Fact]
+    public void AStopBeforeTheFirstSingletonPrecedesTheEmptyPartitionError()
+    {
+        var (reduced, spec) = PermutationExample(6);
+        AssertPreparationStops(reduced, spec, [0, 1, 2, 3, 4, 5], PermutationScheme.ExchangeableResponses,
+            BlockStep.ReadingLabel, 6, 0, 0);
+    }
+
+    [Fact]
+    public void AStopDuringTheOnlyResidualBlockCopyPreventsTheFitAndAllowsARetry()
+    {
+        const int rows = 1_024;
+        var (reduced, spec) = PermutationExample(rows);
+        AssertPreparationStops(reduced, spec, [], PermutationScheme.FreedmanLane, BlockStep.Copying, rows, 1, 0);
+        var retry = RegressionPermutationTest.Compare(reduced, spec, 8, 17, scheme: PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(8, retry.Permutations);
+        Assert.Equal(0, retry.Failed);
+    }
+
+    private static void AssertPreparationStops(RegressionFit reduced, RegressionSpec spec, int[] blocks,
+        PermutationScheme scheme, BlockStep request, int labels, int copies, int comparisons)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var counts = new int[Enum.GetValues<BlockStep>().Length];
+        void Observe(BlockStep step)
+        {
+            var count = ++counts[(int)step];
+            if (step == request && count == (step == BlockStep.Copying ? 1 : 2))
+            {
+                stop.Cancel();
+            }
+        }
+
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.CompareCore(reduced, spec, 8, 17, blocks, scheme, 1, stop.Token,
+                observe: (_, _) => Assert.Fail("A permutation started."), preparing: Observe));
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.Equal(labels, counts[(int)BlockStep.ReadingLabel]);
+        Assert.Equal(copies, counts[(int)BlockStep.Copying]);
+        Assert.Equal(comparisons, counts[(int)BlockStep.Comparing]);
+        Assert.Equal(0, counts[(int)BlockStep.Prepared]);
+    }
+
+    [Theory]
     [InlineData(65_536, 256, 1)]
     [InlineData(1_024, 2, 2)]
     [InlineData(1_024, 1_024, 1)]
@@ -110,21 +184,29 @@ public sealed class RefitCancellationTests
     public void AStopAfterTheLastSwapPreventsEvaluationOfAnExactPermutation() =>
         AssertShuffleStops([0, 0, 1, 1, 2, 2], 1, requestAt: 3, expectedSwaps: 3);
 
-    private static void AssertShuffleStops(int[] blocks, int workers, int requestAt, int expectedSwaps)
+    private static (RegressionFit Reduced, RegressionSpec Full) PermutationExample(int rows, bool poisson = false)
     {
         var token = TestContext.Current.CancellationToken;
-        // The Gaussian example in benchmarks/RefitCancellation/Cases.cs.
-        var x = new double[blocks.Length];
-        var y = new double[blocks.Length];
+        // The examples in benchmarks/RefitCancellation/Cases.cs.
+        var x = new double[rows];
+        var y = new int[rows];
         for (var i = 0; i < x.Length; i++)
         {
             x[i] = (i % 5 - 2) / 4d;
-            y[i] = Math.Round(4 * Math.Exp(0.4 * x[i] + 0.9 * Math.Sin(1.7 * (i / 5)) + 0.3 * Math.Cos(3.5 * i)));
+            y[i] = (int)Math.Round(4 * Math.Exp(0.4 * x[i] + 0.9 * Math.Sin(1.7 * (i / 5)) + 0.3 * Math.Cos(3.5 * i)));
         }
 
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
-        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity);
+        var spec = poisson ? new RegressionSpec(design, Response.Poisson(y), Link.Log) :
+            new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(y, value => (double)value)), Link.Identity);
         var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+        return (reduced, spec);
+    }
+
+    private static void AssertShuffleStops(int[] blocks, int workers, int requestAt, int expectedSwaps)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (reduced, spec) = PermutationExample(blocks.Length);
         const int permutations = 8;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var ready = new Barrier(workers, _ => stop.Cancel());
