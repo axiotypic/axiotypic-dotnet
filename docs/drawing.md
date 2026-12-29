@@ -56,7 +56,7 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 
 ## A small recording API
 
-| Type or operation | Contract to test |
+| Type or operation | Behavior |
 | --- | --- |
 | `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
 | `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `RotationDegrees` takes degrees, so quarter turns are exact. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
@@ -67,7 +67,7 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
 | `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
 | `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
-| `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Second increment. Separate the owned bitmap, caller-supplied destination and encoded stream use cases. All consume the same `Picture`. |
+| `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Render the same `Picture` to an owned bitmap, a caller-supplied buffer or a PNG stream. |
 
 The origin is at the top left. The x axis points right and the y axis points down. A positive quarter turn sends a
 rightward vector down. Apply the child transform first, then its parent's. Use `TryInvert` to map a point back to
@@ -138,14 +138,13 @@ span y = 9 to 81 before rotation, so the rotated ink bounds span x = 114 to 186.
 `Picture.InkBounds` includes strokes and transforms. An empty picture has no bounds. A nonempty one can have bounds
 even when no ink shows, for example when two contours cancel. A path with no area can still have a visible stroke.
 
-Allow for the longest corner the pen permits. Rounding two nearby points can change an angle and lengthen a corner.
-Round bounds outward when scaling or moving a picture, so a narrow mark far from the origin keeps its width.
-Skip a nested picture only if its bounds miss the clip. Clip large off-screen segments before indexing pixels.
+Ink bounds allow for the longest corner the pen permits. Rounding two nearby points can change an angle and lengthen
+a corner. The builder rounds bounds outward when scaling or moving a picture. Even a curve that extends less than
+one step of a `double` beyond an endpoint needs room there, or a clip at that endpoint can discard the entire curve.
 
-Use [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) as the reference for fill rules, joins and dashes.
-Close open subpaths for filling while preserving open stroke ends. Restart dash phase at a new subpath and preserve it
-through clipping. Test a self-intersection and nested contours under even-odd and nonzero fill. Start with rectangular
-clips. Arbitrary polygon intersection can wait for a concrete use such as cutting a diagram shape into regions.
+Drawing follows the [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) for fills, joins and dashes.
+A fill closes each open contour. A stroke leaves its ends open. Dash phase restarts at each contour and continues
+through clipping. A pen measures its immutable dash pattern once, counting two passes for an odd number of lengths.
 
 ### Text bridge
 
@@ -182,8 +181,8 @@ Write numbers in the invariant culture with `TryFormat`, by these rules.
 
 * Use three decimals for a position or a length, and nine for each number of a transform. With three decimals for
   the factors, the far corner of a rotated 1200 × 800 group would move by up to 1 unit.
-* Give a shape that is drawn enlarged more decimals, so that enlarging it does not enlarge the
-  rounding error on the page. A shape that is drawn at several sizes gets enough for the largest.
+* Give an enlarged shape enough decimals for its largest copy. If the combined scale overflows, keep enough digits
+  to recover even the smallest nonzero coordinate.
 * Give a transform more decimals when it applies to points more than 10,000 units away, or when more than 20 transforms
   apply to one point.
 * Give a stroke more decimals when neighboring points are less than 0.1 units apart. A pen turns with every segment,
@@ -210,8 +209,9 @@ Correct numbers are not enough, because viewers have limits.
   picture.
 * **Open clips.** A huge number is the way to leave one side of a clip open, but viewers lose a clip with such an edge.
   Move an edge closer when it is more than 10,000 units from the ink and also more than 10 times the size of the ink.
-* **Deep nesting.** Some viewers reject files with more than 256 nested elements. Omit groups without a transform,
-  clip or title. Above 64 levels of nested pictures, turn off indentation so file size grows linearly with depth.
+* **Deep nesting.** The writer uses explicit stacks to plan and write nested pictures. Some viewers reject files with
+  more than 256 nested elements. The writer omits groups without a transform, clip or title and turns off indentation
+  above 64 levels of nesting so file size grows linearly with depth.
 * **Extreme scales.** Leave these to the caller. Chromium, resvg and CairoSVG drew every mark that was tried when each
   nested picture was drawn at between 1/4000 and 500 times its size, and lay within 100,000 units of the page. Beyond
   that, at least one of them lost or misplaced marks.
@@ -252,80 +252,55 @@ let export (picture: Picture) (svg: System.IO.Stream) (png: System.IO.Stream) =
     PngWriter.Write(picture, png, scale = 2)
 ```
 
-Round each positive scaled dimension up once. Reject zero area for a bitmap, invalid scale, overflow and excess memory
-before renting a buffer. Output rows are top to bottom with straight RGBA8 in sRGB. With positive stride in bytes,
-require `stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. Use checked arithmetic. Do not
-read or write caller padding. Specify transparent black when alpha is zero. For a solid background, composite before
-quantizing. Keep streams open. A partial write on cancellation must be reported.
+Each positive scaled dimension rounds up to a whole pixel. A bitmap can have up to 65,536 pixels per axis and
+64 million pixels in total. The renderer checks dimensions and buffer sizes before drawing. Each row holds straight
+RGBA8 in sRGB, starting at the top of the image. A fully transparent pixel has four zero bytes.
 
-The owned bitmap provides synchronous read-only row access until disposal. Use `Rasterizer.RenderInto` to draw
-into an existing buffer. `PngWriter.Write` processes bands of rows without an entire image buffer. The
-[dense plot comparison](plotting-rendering.md#a-file-size-comparison) gives a starting workload.
+Use `Rasterizer.RenderInto` to draw directly into an existing buffer. Both that method and `CopyPixelsTo` require
+`stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. Both leave padding untouched. A bitmap
+owns its buffer until disposal. Finish reading any row spans before disposing it. Both writers leave streams open.
+Discard partial output after an error or cancellation.
 
 ### Geometry and pixels
 
-1. **Prepare paths.** Use double precision for logical coordinates. Store move, line, quadratic, cubic and close
-   commands in contiguous buffers with offsets per path. Use `ReadOnlySpan<T>` during traversal. Compose device
-   transforms with `Matrix3x2` and `Vector2` where single precision meets the pixel error budget. Keep a double path for
-   large offsets. Clip before converting extreme values to integer pixel indices.
-2. **Generate coverage.** Start with spans of opaque rectangles, discs for points and stroked
-   polylines. Expand strokes into outlines with explicit caps, joins and a miter limit. Flatten
-   curves adaptively in device space with a depth limit. Fill contours by scanline with a consistent
-   half-open edge rule and nonzero winding. Include holes in glyphs. Validate antialiasing against
-   a slow supersampled reference on small fixtures. Avoid a full supersampled image for large plots.
-3. **Composite.** Multiply coverage by opacity and apply source-over on premultiplied components in encoded sRGB.
-   SVG viewers blend this way by default, so a half-covered black edge on white is 128 in both outputs. Linear light
-   gives 188 there, which thins dark text and lines and makes the PNG disagree with the SVG. Offer linear-light
-   compositing later as a named option with its own expected images. Test transparent, opaque and overlapping
-   marks against known values. Maintain paint order per tile. A solid run can use `Span<T>.Fill`. Benchmark
-   [`Vector<T>`](https://learn.microsoft.com/en-us/dotnet/standard/simd) for blending and row conversion with
-   a scalar fallback and a tail shorter than one vector. The [CI job without SIMD](../.github/workflows/ci.yml)
-   covers the fallback.
-4. **Bound storage.** Use a checked size and `IMemoryOwner<byte>` for an owned bitmap. Keep scratch
-   edges, coverage and color in bounded row or tile buffers. An `ArrayPool<T>` rental can exceed
-   the requested length. Slice and initialize the used region, return it in `finally` and never
-   publish pooled padding. A PNG-only call can pass final rows directly to its encoder.
-
-Follow [source-over compositing](https://www.w3.org/TR/compositing-1/) with explicit color space. Group opacity
-applies once after compositing an isolated group. Multiplying child opacities individually changes overlaps. The
-[reference check](drawing-typography-reference.fsx) gives two different expected pixels for this case, and the 128 and
-188 for the half-covered edge. Require agreement between geometry and pixel output on positions and coverage. A viewer's
-color interpolation or text rasterization can differ. Do not promise identical screenshots across SVG viewers.
+1. **Prepare paths.** The renderer composes transforms in double precision. It subdivides curves until the estimated
+   error is at most 0.01 pixel, subject to a depth limit. It expands strokes in path coordinates before applying the
+   transform so a nonuniform scale also changes the caps and joins. Copies of a symbol share the prepared edges.
+2. **Generate coverage.** Each pixel has eight scanlines with eight samples across. On each scanline, the renderer
+   intersects the clips, sorts edge crossings and applies the path's nonzero or even-odd fill rule. It clamps
+   intersections to the visible range before converting them to integer indices.
+3. **Composite.** The renderer multiplies opacity by coverage and blends premultiplied colors in paint order using
+   [source-over](https://www.w3.org/TR/compositing-1/) in encoded sRGB. A half-covered black edge on white gives 128.
+   Linear light gives 188 for the same edge, as the [reference check](drawing-typography-reference.fsx) shows.
+4. **Bound storage and work.** The renderer replays prepared marks in bands with up to 4 MiB of color data. Geometry
+   and scanline buffers use additional memory. The [renderer limits](../drawing/src/Axiotypic.Drawing.Raster/README.md#scope-and-limits)
+   bound nesting, marks, edges, dash boundaries and work during preparation and replay.
 
 ### PNG encoding
 
-Own the PNG framing and row filters. Take DEFLATE from the framework. Implement the encoder independently of shape
-drawing. Accept final RGBA rows so both an owned bitmap and a streaming renderer can use it. Keep PNG framing, row
-filtering and compression independently testable.
+`PngWriter.Write` sends each completed row to the encoder. `WriteBitmap` reads rows from an existing bitmap.
+Both produce non-interlaced RGBA8 with an sRGB chunk. Each chunk carries a big-endian CRC over its type and data.
 
-1. Start with non-interlaced RGBA8. Use `BinaryPrimitives` to write big-endian fields and
-   `System.IO.Hashing.Crc32` over each chunk type and payload. Emit the numeric checksum in PNG
-   byte order. Use `Stream` at the API boundary and bounded buffered writes internally.
-2. Compare the five PNG row filters on flat fills, gradients, labels and scatter. Retain the
-   previous unfiltered row. Include filter bytes in the compressed input. In the
-   [dense scatter measurement](plotting-rendering.md#a-file-size-comparison) the Up filter won
-   until the field filled and then lost, so choose by trial on each image.
-3. Write one [zlib stream](https://www.rfc-editor.org/rfc/rfc1950) with the framework's
-   `ZLibStream`, spanning bounded IDAT chunks. It uses the zlib inside the .NET runtime, which the
-   [managed rule](drawing-typography-plan.md#the-dependency-boundary) allows, and it ran in the
-   browser probe with no workload. The [reference](plotting-bitmap-reference.cs) shows the framing
-   around it. Do not write or adopt a second DEFLATE. Test a bounded working set and
-   incompressible rows. Never reset the compression state at a chunk boundary. Finish with IEND.
-4. Verify with an independent decoder and published format fixtures. Check every channel, chunk checksum, filter,
-   truncated output handling, non-seekable streams and cancellation. Track bytes, time and peak working storage
-   separately. Compressed bytes can differ between runtime versions, so compare decoded pixels and never the file. The
-   packages add no native codec or external executable.
+For each row, the encoder chooses the PNG filter with the smallest sum of absolute signed residuals. It keeps the
+previous unfiltered row for the predictors. The filter byte and filtered data go into one
+[zlib stream](https://www.rfc-editor.org/rfc/rfc1950) through the framework's `ZLibStream`. IDAT chunks carry up to
+32 KiB each. Compression continues across chunk boundaries and ends before IEND.
+
+The [PNG tests](../drawing/test/Axiotypic.Drawing.Tests/PngWriterTests.cs) check chunk order, checksums and every
+decoded channel. Compressed bytes can differ between runtime versions. The tests also cover non-seekable streams,
+cancellation and failures while writing.
 
 ## Delivery and verification
 
-| Stage | Deliverable | Gate |
-| --- | --- | --- |
-| Geometry, first release | Paths, affine transforms, bounds, immutable subpictures and SVG | An unlabeled icon with a hole, nested clip and rotated copy exports without Typography or Raster. |
-| Integration, first release | Text bridge, outlined SVG labels, report label and first two plots | Same glyph origins and clips in the SVG and in the raster prototype. Mutating input arrays and closing font streams leave the output unchanged. |
-| Software rendering, second increment | Opaque spans, coverage, antialiased strokes, composition, pixel copy and PNG | Tiny reference pixels, transparent overlaps, seams between tiles, off-screen geometry, odd strides, cancellation and vector tails pass. Same glyph origins and clips at 1× and 2×. Compare decoded channels independently. |
-| Later | Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations | Add each with a real consumer, a precision policy and a cost measurement. Defer SVG import, PDF and a general image processing framework. |
+| Area | Checks |
+| --- | --- |
+| Recording and SVG | An icon with a hole, a nested clip and a rotated copy exports without Typography or Raster. A shared picture has one definition. |
+| Text | Labels keep their glyph positions, original text and clips. A picture remains usable after the font stream closes. |
+| Software rendering | Compare coverage and decoded channels independently. Check overlaps, band boundaries, off-screen geometry, padded rows and cancellation. |
 
-Separate the costs of recording, flattening, glyph reuse, coverage, compositing, SVG encoding and PNG compression.
-Include repeated symbols, long clipped polylines, sparse and dense diagrams, opaque and translucent fills and a blank
-background. Measure storage per vertex, allocations per picture, peak scratch bytes and repeated replay time. Require
-deterministic command order across worker counts. Parallelize disjoint tiles only after measuring the scalar baseline.
+The [scatter benchmark](../drawing/benchmarks/Scatter.cs) checks all 960,000 pixels and measures recording, rendering
+and PNG encoding separately. The [SVG benchmark](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
+times writing a recorded path with up to one million points.
+
+Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations remain possible extensions.
+Each needs a concrete use, a precision policy and a cost measurement.

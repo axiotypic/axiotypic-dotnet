@@ -58,7 +58,7 @@ and rounds only after applying the background, which defaults to transparent.
   leave padding alone. With stride in bytes, allow at least `4 * width` per row and
   `(height - 1) * stride + 4 * width` overall. The last row needs no padding.
 - `PngWriter.Write` renders in bands using up to 4 MiB for the color buffer. It writes non-interlaced RGBA8 PNG
-  with adaptive filters and a single zlib stream across chunks of at most 32 KiB. Storage for paths, marks,
+  with adaptive filters and a single zlib stream across data chunks of at most 32 KiB. Storage for paths, marks,
   coverage and compression is separate.
 - Cancellation throws `OperationCanceledException`. Discard partial rows or files after any failure.
 
@@ -75,11 +75,14 @@ Each positive scaled dimension rounds up once. Use a finite positive scale, at m
 and at most 64 million pixels overall. Invalid dimensions fail before allocating the output.
 
 Coverage uses 8 × 8 samples per pixel. Features smaller than the sample spacing can disappear. The renderer
-subdivides curves to within 0.01 pixel, with a limit of 16 subdivisions along any branch. It throws
-`InvalidOperationException` when geometry or replay exceeds its limits. These include 256 levels of nesting,
-one million marks, two million nonhorizontal edges, 500,000 vertices and one million dash boundaries per
-stroke contour. The renderer also limits total preparation and band replay to 16 million steps and scanline
-work to one billion operations. These are upper bounds, so a picture can hit one limit before another.
+subdivides curves to within 0.01 pixel, with a limit of 16 levels of subdivision. It throws
+`InvalidOperationException` when geometry or replay exceeds its limits. A picture can have up to 256 levels of
+nesting, one million marks and two million nonhorizontal edges. Each stroke contour can have up to 500,000
+vertices and one million dash boundaries. An odd dash pattern repeats after two passes. Their combined length
+must fit in a `double`. If a dashed segment's length overflows before scaling, rendering throws `OverflowException`.
+
+The renderer also limits total preparation and band replay to 16 million steps. The scanline budget counts up to
+one billion edges, clips, scanlines and pixels in total. A picture can hit one limit before another.
 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
 from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.

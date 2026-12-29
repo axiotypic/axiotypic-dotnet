@@ -44,16 +44,16 @@ flowchart LR
     App --> R
 ```
 
-| Proposed package | Public responsibility | Can be used on its own for |
+| Package | Public responsibility | Can be used on its own for |
 | --- | --- | --- |
 | `Axiotypic.Typography` | Faces from supplied bytes, fallback, shaping, text metrics, line layout, glyph outlines and source ranges | Measuring a report column or returning positioned glyphs to another renderer |
 | `Axiotypic.Typography.Fonts.DejaVuSans` | One embedded [default face](typography.md#a-default-face) with its license | A label or figure when the caller has no font to supply |
 | `Axiotypic.Typography.Fonts.NotoSansMath` | One embedded [mathematical face](typography.md#a-default-face) with its license | Symbols that the first font of a label lacks |
 | `Axiotypic.Drawing` | Geometry, transforms, paths, paint, clips, picture builder, frozen pictures and SVG writing | A diagram or icon with no text engine or image codec |
 | `Axiotypic.Drawing.Text` | Record a Typography layout into a picture, preserving text and reusable glyph geometry | A labeled diagram exported to SVG |
-| `Axiotypic.Drawing.Raster` | CPU coverage, compositing, owned or borrowed pixel buffers and PNG writing. Second increment | A headless thumbnail, with no font dependency for a pre-recorded picture |
+| `Axiotypic.Drawing.Raster` | CPU coverage, compositing, owned or borrowed pixel buffers and PNG writing | A headless thumbnail, with no font dependency for a recorded picture |
 
-The `drawing/` family contains Drawing and Drawing.Text. Drawing.Raster belongs to the bitmap increment. The font
+The `drawing/` family contains Drawing, Drawing.Text and Drawing.Raster. The font
 packages live in `typography/`. The packages share [one version](versioning.md#one-version). Keep SVG in the core
 while it needs only framework APIs. The text bridge uses the public Typography API to get glyph contours in font units.
 It caches one path per face and glyph ID across pictures. Keep command storage internal to the Drawing assemblies.
