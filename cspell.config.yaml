@@ -69,8 +69,10 @@ words:
   - André
   - anova
   - anticorrelation
+  - arandiga
   - arctan
   - arev
+  - Aràndiga
   - ascontiguousarray
   - asymptotics
   - autocorrelations
@@ -115,7 +117,9 @@ words:
   - Bowdler
   - brentq
   - brms
+  - Brodlie
   - broyden
+  - Butland
   - Bürkner
   - Businger
   - bvls
@@ -232,6 +236,7 @@ words:
   - Forney
   - Fournier
   - frequentist
+  - Fritsch
   - Frobenius
   - frombuffer
   - Fstat
@@ -261,6 +266,7 @@ words:
   - goldfarb
   - Golub
   - Gosset
+  - gough
   - gpos
   - gsub
   - gtol
@@ -423,6 +429,7 @@ words:
   - missingness
   - mnorm
   - Modrák
+  - Moler
   - momiq
   - monic
   - Moré
@@ -492,6 +499,7 @@ words:
   - Nychka
   - Ogita
   - Oijen
+  - oleary
   - Olsson
   - opset
   - opsets
@@ -611,6 +619,7 @@ words:
   - rvalue
   - Silvapulle
   - Skaug
+  - SLATEC
   - Starmer
   - Stigler
   - subnamespace
