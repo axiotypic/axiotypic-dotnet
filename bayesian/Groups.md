@@ -113,8 +113,8 @@ under the prior to 0.035 after fitting. See [prior sensitivity][prior-sensitivit
 [prediction for a held-out group][held-out-group] for related checks.
 
 The [CatchRates sample][catch-rates] reports the same four rates for counts with a log link. There the average over new
-groups has a formula. With a gamma prior on the precision, the posterior mean of that average does not exist, so the
-sample reports medians.
+groups has a formula. With a gamma prior on the precision, the posterior mean of that average is infinite, so the sample
+reports medians.
 
 In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new levels and choosing
 `sample_new_levels = "gaussian"` draws fresh effects from the fitted population. [Stan's mixed predictive

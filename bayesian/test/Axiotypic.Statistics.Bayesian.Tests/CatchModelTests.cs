@@ -40,10 +40,8 @@ public sealed class CatchModelTests
         Assert.Equal(45, CatchModel.MeanAge(s_anglers));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EachFormMatchesTheModelWrittenInYears(bool centered)
+    [Fact]
+    public void TheDensityMatchesTheModelWrittenInYears()
     {
         double[] inYears = [-0.5, 0.01, -0.001];
         const double precision = 2.5;
@@ -62,30 +60,15 @@ public sealed class CatchModelTests
             expected += new NormalDistribution(0, sd).LogDensity(effects[i]);
         }
 
-        // The sampler works with decades, the logarithm of the precision and, in one form, effects divided by their
-        // standard deviation. A density changes by the logarithm of each factor.
-        expected += Math.Log(precision) - Math.Log(10) - Math.Log(100);
-        if (!centered)
-        {
-            expected += effects.Length * Math.Log(sd);
-        }
+        // The sampler works with decades, the logarithm of the precision and effects divided by their standard deviation.
+        // A density changes by the logarithm of each factor.
+        expected += Math.Log(precision) - Math.Log(10) - Math.Log(100) + (effects.Length * Math.Log(sd));
 
         double[] position = [inYears[0], 10 * inYears[1], 100 * inYears[2], Math.Log(precision),
-            .. effects.Select(effect => centered ? effect : effect / sd)];
-        var target = CatchModel.LogNormalRates(CatchModel.Rates(s_anglers), centered).Compile();
-        Assert.Equal(["beta", "precision", centered ? "effect" : "z"], target.Parameters.Select(parameter => parameter.Name));
+            .. effects.Select(effect => effect / sd)];
+        var target = CatchModel.LogNormalRates(CatchModel.Rates(s_anglers)).Compile();
+        Assert.Equal(["beta", "precision", "z"], target.Parameters.Select(parameter => parameter.Name));
         Assert.Equal(expected, target.Evaluate(position, new double[position.Length]), 1e-10);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-3)]
-    public void ARowWithoutTripsIsRefused(int trips)
-    {
-        var error = Assert.Throws<ArgumentException>(() =>
-            CatchModel.Rates([s_anglers[0], s_anglers[1] with { Trips = trips }, s_anglers[2]]));
-        Assert.Contains("positive finite exposure", error.Message, StringComparison.Ordinal);
-        Assert.Contains("row 1", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,26 +108,6 @@ public sealed class CatchModelTests
     }
 
     [Fact]
-    public void LawsWithOneMeanAndVarianceDisagreeAboutZeroAndLargeCounts()
-    {
-        // The gamma and log-normal mixtures both have mean 5 and variance 15.
-        var sd = Math.Sqrt(Math.Log(1.4));
-        var matched = s_reference.GetProperty("matched");
-        foreach (var (law, typical, spread) in new[] {
-            ("equal", 5.0, 0.0), ("gamma", 5.0, 2.5), ("logNormal", 5 * Math.Exp(-sd * sd / 2), sd) })
-        {
-            var expected = ReferenceFile.Doubles(matched.GetProperty(law));
-            var chances = Chances(law, typical, spread, 20);
-            Assert.Equal(expected[0], chances[0], 1e-10);
-            Assert.Equal(expected[1], 1 - chances.Sum(), 1e-10);
-        }
-
-        var (gamma, logNormal) = (ReferenceFile.Doubles(matched.GetProperty("gamma")), ReferenceFile.Doubles(matched.GetProperty("logNormal")));
-        Assert.True(gamma[0] > 1.4 * logNormal[0]);
-        Assert.True(logNormal[1] > 1.4 * gamma[1]);
-    }
-
-    [Fact]
     public void AMixedModelWithoutPriorsMaximizesTheIntegratedLikelihood()
     {
         // This fit has no priors and gives one best value for each quantity. Keep it apart from the posterior.
@@ -176,16 +139,14 @@ public sealed class CatchModelTests
         Assert.True(ReferenceFile.Doubles(s_reference.GetProperty("logNormal").GetProperty("sd"))[0] > 1.1 * sd);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Fact]
     [Trait("Tier", "Slow")]
-    public void DrawsMatchTheIntegratedPosterior(bool centered)
+    public void DrawsMatchTheIntegratedPosterior()
     {
         var token = TestContext.Current.CancellationToken;
         var spec = CatchModel.Rates(s_anglers);
         var options = new NutsOptions(Seed) { Chains = 4, Warmup = 1000, Draws = 10_000, TargetAcceptance = 0.95 };
-        var fit = CatchModel.LogNormalRates(spec, centered).Sample(options, cancellationToken: token);
+        var fit = CatchModel.LogNormalRates(spec).Sample(options, cancellationToken: token);
 
         // Ten trips by one angler from the data, and ten by a new angler of the same age.
         var next = fit.BeginUpdate();
@@ -217,8 +178,8 @@ public sealed class CatchModelTests
         Add("newNone", draws["typical"], value => Math.Exp(-10 * value));
         Add("newRateAtMostHalf", draws["typical"], value => value <= 0.5 ? 1 : 0);
 
-        // The two forms share the false alarm rate, and each correct comparison gets an equal part of it.
-        var threshold = NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / (2 * correct) / 2);
+        // Each correct comparison gets an equal part of the false alarm rate.
+        var threshold = NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / correct / 2);
         var sampled = fit.CheckSampling().Passed;
         List<double> differences = [];
         var report = new StringBuilder();

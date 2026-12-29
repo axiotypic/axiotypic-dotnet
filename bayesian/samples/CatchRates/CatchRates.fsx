@@ -67,8 +67,8 @@ let ageCoefficients (spec: RegressionSpec) =
         return beta
     }
 
-// A normal effect on the log rate of each angler. Both forms describe the same model.
-let logNormalRates spec centered =
+// A normal effect on the log rate of each angler.
+let logNormalRates spec =
     let anglers = Dimension("angler", fish.Length)
     bayes {
         let! beta = ageCoefficients spec
@@ -76,14 +76,8 @@ let logNormalRates spec centered =
         // The precision is one over the variance, so the standard deviation is one over its square root.
         let! precision = parameter "precision" (gamma 0.001 0.001)
         let! sd = deterministic "sd" (Exp(-0.5 * Log precision))
-        let! effect =
-            if centered then
-                parameterOn "effect" anglers (normal 0. sd)
-            else
-                bayes {
-                    let! z = parameterOn "z" anglers (normal 0. 1.)
-                    return! deterministic "effect" (sd * z)
-                }
+        let! z = parameterOn "z" anglers (normal 0. 1.)
+        let! effect = deterministic "effect" (sd * z)
         do! observeWithEffects "fish" spec beta effect
     }
     |> build
@@ -134,14 +128,12 @@ do
     with :? ArgumentException as refusal ->
         page.WriteLineFormat $"Refused: {refusal.Message}"
 
-    // Fit the same model in two forms. A higher target acceptance makes the sampler take smaller steps.
+    // A higher target acceptance makes the sampler take smaller steps.
     let options = NutsOptions(1074UL, Chains = 4, Warmup = 1000, Draws = 2000, TargetAcceptance = 0.95)
     let spec = rates anglers
-    let fit = (logNormalRates spec false).Sample options
-    let other = (logNormalRates spec true).Sample options
-    page.WriteHeading(1, "One model in two forms")
-    page.WriteLineFormat
-        $"Every check passed: {fit.CheckSampling().Passed} noncentered, {other.CheckSampling().Passed} centered"
+    let fit = (logNormalRates spec).Sample options
+    page.WriteHeading(1, "A normal effect for each angler")
+    page.WriteLineFormat $"Every check passed: {fit.CheckSampling().Passed}"
     page.WriteTable(
         [
             "Intercept", "log fish per trip", "betaInYears", 0
@@ -150,18 +142,11 @@ do
             "SD of the effects", "log fish per trip", "sd", 0
         ]
         |> List.map (fun (name, unit, variable, element) ->
-            {|
-                Name = name
-                Unit = unit
-                First = fit[variable].Summary element
-                Second = other[variable].Summary element
-            |}),
+            {| Name = name; Unit = unit; Summary = fit[variable].Summary element |}),
         ContentColumn("Quantity", _.Name),
         ContentColumn("Unit", _.Unit),
-        ContentColumn("Noncentered mean", (fun row -> row.First.Mean), Format = "F5"),
-        ContentColumn("Noncentered SD", (fun row -> row.First.StandardDeviation), Format = "F5"),
-        ContentColumn("Centered mean", (fun row -> row.Second.Mean), Format = "F5"),
-        ContentColumn("Centered SD", (fun row -> row.Second.StandardDeviation), Format = "F5")
+        ContentColumn("Mean", _.Summary.Mean, Format = "F5"),
+        ContentColumn("SD", _.Summary.StandardDeviation, Format = "F5")
     )
 
     // Compare one angler from the data with a new angler of the same age. Both plan ten trips.

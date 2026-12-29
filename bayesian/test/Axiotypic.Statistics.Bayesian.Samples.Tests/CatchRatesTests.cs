@@ -19,18 +19,18 @@ public sealed class CatchRatesTests
         var lines = await SampleProgram.OutputAsync("CatchRates.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("CatchRates.fsx"));
         Assert.StartsWith("Refused: Expected positive finite exposure", lines[0], StringComparison.Ordinal);
-        Assert.Contains("Every check passed: True noncentered, True centered", lines);
+        Assert.Contains("Every check passed: True", lines);
         Assert.Contains("Every check passed: True gamma, True equal rates", lines);
         var path = Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "count_mixtures.json");
         var reference = JsonElement.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         var logNormal = reference.GetProperty("logNormal");
 
-        var forms = new SampleTable(lines, "Quantity");
+        var estimates = new SampleTable(lines, "Quantity");
         var beta = logNormal.GetProperty("betaInYears");
-        CheckForms("Intercept", beta[0]);
-        CheckForms("Age", beta[1]);
-        CheckForms("Age squared", beta[2]);
-        CheckForms("SD of the effects", logNormal.GetProperty("sd"));
+        CheckMoments("Intercept", beta[0]);
+        CheckMoments("Age", beta[1]);
+        CheckMoments("Age squared", beta[2]);
+        CheckMoments("SD of the effects", logNormal.GetProperty("sd"));
 
         // A new angler varies more than the angler with effect zero, and has a wider interval than the average.
         var rates = new SampleTable(lines, "Rate");
@@ -54,14 +54,11 @@ public sealed class CatchRatesTests
 
         double Width(string label) => rates.Number(label, "95%") - rates.Number(label, "5%");
 
-        void CheckForms(string label, JsonElement moments)
+        void CheckMoments(string label, JsonElement moments)
         {
             var (mean, deviation) = (moments[0].GetDouble(), moments[1].GetDouble());
-            foreach (var form in (string[])["Noncentered", "Centered"])
-            {
-                Assert.Equal(mean, forms.Number(label, $"{form} mean"), (Errors * deviation / Math.Sqrt(Size)) + 0.000005);
-                Assert.Equal(deviation, forms.Number(label, $"{form} SD"), 0.15 * deviation);
-            }
+            Assert.Equal(mean, estimates.Number(label, "Mean"), (Errors * deviation / Math.Sqrt(Size)) + 0.000005);
+            Assert.Equal(deviation, estimates.Number(label, "SD"), 0.15 * deviation);
         }
 
         void CheckChances(string label, JsonElement law, string angler)

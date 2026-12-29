@@ -33,27 +33,22 @@ catch (ArgumentException refusal)
     page.WriteLine($"Refused: {refusal.Message}");
 }
 
-// Fit the same model in two forms. A higher target acceptance makes the sampler take smaller steps.
+// A higher target acceptance makes the sampler take smaller steps.
 var options = new NutsOptions(1074) { Chains = 4, Warmup = 1000, Draws = 2000, TargetAcceptance = 0.95 };
 var spec = CatchModel.Rates(anglers);
-var fit = CatchModel.LogNormalRates(spec, centered: false).Sample(options);
-var other = CatchModel.LogNormalRates(spec, centered: true).Sample(options);
-page.WriteHeading(1, "One model in two forms");
-page.WriteLine($"Every check passed: {fit.CheckSampling().Passed} noncentered, {other.CheckSampling().Passed} centered");
+var fit = CatchModel.LogNormalRates(spec).Sample(options);
+page.WriteHeading(1, "A normal effect for each angler");
+page.WriteLine($"Every check passed: {fit.CheckSampling().Passed}");
 (string Name, string Unit, string Variable, int Element)[] parameters = [
     ("Intercept", "log fish per trip", "betaInYears", 0),
     ("Age", "per year", "betaInYears", 1),
     ("Age squared", "per year squared", "betaInYears", 2),
     ("SD of the effects", "log fish per trip", "sd", 0)];
-var rows = parameters.Select(row => (row.Name, row.Unit, First: fit[row.Variable].Summary(row.Element),
-    Second: other[row.Variable].Summary(row.Element)));
-page.WriteTable(rows,
+page.WriteTable(parameters.Select(row => (row.Name, row.Unit, Summary: fit[row.Variable].Summary(row.Element))),
     new("Quantity", row => row.Name),
     new("Unit", row => row.Unit),
-    new("Noncentered mean", row => row.First.Mean) { Format = "F5" },
-    new("Noncentered SD", row => row.First.StandardDeviation) { Format = "F5" },
-    new("Centered mean", row => row.Second.Mean) { Format = "F5" },
-    new("Centered SD", row => row.Second.StandardDeviation) { Format = "F5" });
+    new("Mean", row => row.Summary.Mean) { Format = "F5" },
+    new("SD", row => row.Summary.StandardDeviation) { Format = "F5" });
 
 // Compare one angler from the data with a new angler of the same age. Both plan ten trips.
 const int Trips = 10;

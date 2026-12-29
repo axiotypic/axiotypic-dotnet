@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Axiotypic.Statistics.Bayesian.Samples;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -40,7 +41,8 @@ public sealed class PublishedHunterTests
         var token = TestContext.Current.CancellationToken;
         var spec = CatchModel.Rates(ReadHunters());
         var options = new NutsOptions((ulong)seed) { Chains = 4, Warmup = 1000, Draws = 10_000, TargetAcceptance = 0.95 };
-        var fit = CatchModel.LogNormalRates(spec, centered).Sample(options, cancellationToken: token);
+        var model = centered ? CenteredRates(spec) : CatchModel.LogNormalRates(spec);
+        var fit = model.Sample(options, cancellationToken: token);
         var checks = fit.CheckSampling();
         Assert.True(checks.Passed, $"Seed {seed}. {checks}");
 
@@ -82,6 +84,23 @@ public sealed class PublishedHunterTests
         var report = $"Seed {seed}. Expected {expected} ± {5 * error}, got {actual}.";
         TestContext.Current.TestOutputHelper?.WriteLine(report);
         Assert.True(Math.Abs(actual - expected) <= 5 * error, report);
+    }
+
+    // CatchRates multiplies a standard normal by the fitted standard deviation. Draw the effect directly here.
+    private static Model CenteredRates(RegressionSpec spec)
+    {
+        var model = new Model();
+        var columns = spec.Design.Schema.Columns;
+        var scale = Math.Sqrt(1000);
+        var beta = model.CoefficientsByColumn("beta", spec.Design.Schema, [
+            (columns[0], new Normal(0, scale)), (columns[1], new Normal(0, 10 * scale)), (columns[2], new Normal(0, 100 * scale))]);
+        double[] perYear = [1, 0.1, 0.01];
+        model.Deterministic("betaInYears", beta.Values * perYear);
+        var precision = model.Parameter("precision", new Gamma(0.001, 0.001));
+        var sd = model.Deterministic("sd", Functions.Exp(-0.5 * Functions.Log(precision)));
+        var effect = model.Parameter("effect", new Normal(0, sd), new Dimension("hunter", spec.Design.RowCount));
+        model.Observe("kills", spec, beta, additionalPredictor: effect);
+        return model;
     }
 
     private static Angler[] ReadHunters()

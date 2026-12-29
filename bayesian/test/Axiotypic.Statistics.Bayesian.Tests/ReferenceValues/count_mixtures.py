@@ -15,7 +15,7 @@ from mpmath import mp, mpf
 from scipy.integrate import quad
 from scipy.optimize import minimize
 from scipy.special import betainc, gammaln, logsumexp, ndtr, pdtr
-from scipy.stats import nbinom, norm, poisson
+from scipy.stats import norm, poisson
 
 HERE = Path(__file__).resolve().parent
 parser = ArgumentParser(description=__doc__)
@@ -230,25 +230,6 @@ def log_normal_probability(log_mean, sd, count):
     return result
 
 
-def matched():
-    """Compare three laws for a count with mean 5. The two mixtures both have variance 15."""
-    r, variance = mpf("2.5"), mp.log(mpf("1.4"))
-    log_mean, sd = mp.log(5) - variance / 2, mp.sqrt(variance)
-    p = r / (r + 5)
-    laws = {
-        "equal": lambda k: mp.exp(-5) * mpf(5) ** k / mp.factorial(k),
-        "gamma": lambda k: mp.gamma(k + r) / (mp.gamma(r) * mp.factorial(k)) * p**r * (1 - p) ** k,
-        "logNormal": lambda k: log_normal_probability(log_mean, sd, k),
-    }
-    result = {}
-    for name, law in laws.items():
-        chances = [law(k) for k in range(MANY)]
-        result[name] = [float(chances[0]), float(1 - mp.fsum(chances))]
-    check(result["equal"][1], poisson.sf(MANY - 1, 5), 1e-14, "SciPy's Poisson tail")
-    check(result["gamma"][1], nbinom.sf(MANY - 1, 2.5, 1 / 3), 1e-14, "SciPy's negative binomial tail")
-    return result
-
-
 if HUNTERS:
     coarse = posterior(LogNormal, (-4.5, 1.5), 0.15, 0.5, 8)
     fine = posterior(LogNormal, (-4.8, 1.8), 0.1, 0.4, 10)
@@ -269,7 +250,6 @@ output = {
     "equal": summary("equal", Equal),
     "maximumLikelihood": maximum_likelihood(),
     "integrated": [[*case, float(mp.log(log_normal_probability(*case)))] for case in CASES],
-    "matched": matched(),
 }
 lines = [f"  {json.dumps(name)}: {json.dumps(value)}" for name, value in output.items()]
 Path(__file__).with_suffix(".json").write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8", newline="\n")

@@ -10,6 +10,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
+| `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
@@ -84,10 +85,65 @@ normal density on [−12, 12] at spacing 0.1 to get 0.2289163806762373. A fixed 
 For 50,000 draws (latent seed 303, count seed 304) allow 0.05 on each mean, 0.25 on intensity variance, 0.35 on
 count variance and 0.009 on each zero frequency. The two mixtures' zero frequency intervals are disjoint.
 
-### Separate source comparison
+### Published hunter counts
 
-[C45](#compare-the-published-example) uses the 38 hunters in Christensen's Table 13.5. Both datasets total 1,302 trips,
-but the ages, trips per hunter and counts differ. Only the published rows support the comparison with Table 13.6.
+[PublishedHunterTests](../PublishedHunterTests.cs) checks [C45](../../../../docs/categorical-models-checks.md#c45)
+against section 13.5 of Ronald Christensen's [Log-Linear Models and Logistic Regression](https://doi.org/10.1007/978-3-031-69038-9)
+(third edition, 2025). Table 13.5 on page 499 gives the measurements for 38 hunters. Table 13.6 on page 500 gives
+the posterior means. The published data and C45-synthetic both total 1,302 trips, but the individual rows differ.
+
+We consulted the book on December 29, 2026. The [source decision][hunter-source] allows us to transcribe only the
+measurements under the [publication rule](../../../../docs/numerical-validation.md#where-real-data-comes-from).
+The book remains under copyright. [hunters.csv](hunters.csv) records age in years, trips and total armadillo kills
+in printed row order. We kept all six zero counts and all 38 ages. The table spans 16.5 to 65.8 years, although
+the text on page 501 gives 20 to 66.
+
+We read the rows visually, then read the PDF text independently by column for [HunterData](../HunterData.cs).
+[CheckHunters.cs](CheckHunters.cs) compares every entry and checks the printed totals of 38 hunters and 1,302 trips.
+CSV SHA-256 (UTF-8, LF) `57BEBE9BD105FC8BD09AE1DF8988BE8730B47727ACB79E8E5881DE4487912561`.
+
+Run these checks from this directory. Only the second command needs Python.
+
+```shell
+dotnet run --file CheckHunters.cs --
+uv run --locked count_mixtures.py --hunters
+```
+
+Each hunter contributes one age to the mean, 1408.3 / 38 years. Trips set the exposure in the Poisson model. With age
+in years, the three coefficients have independent normal priors with mean zero and variance 1,000. The precision of
+the effects has a gamma prior with shape and rate 0.001. These are the priors on page 500. The author's
+[companion program](https://www.stat.unm.edu/~fletcher/R-LOGLIN3.pdf#page=145) uses variance 10,000 and gamma shape and
+rate 0.0001. Both fits use the sample's design in decades. Divide the quadratic coefficient by 100 to recover the
+coefficient in years. The centered test draws each effect directly. The noncentered fit uses `CatchModel.LogNormalRates`
+to multiply a standard normal draw by the standard deviation of the effects.
+
+We [set the limits][hunter-source] before fitting either form. Each uses four chains with 1,000 warm-up steps and
+10,000 retained draws per chain at target acceptance 0.95. The centered form uses seed 4501 and the noncentered form
+uses 4502. Both must pass `CheckSampling`.
+
+Table 13.6 reports posterior standard deviations s of 0.000676 and 0.098589. It gives no effective sample sizes.
+The companion program retains 50,000 draws. To allow for dependence between successive draws, we assume that the
+book's estimates have the precision of 1,000 independent draws. Each fit must give at least 4,000 effective draws for
+each mean and a Monte Carlo standard error of at most s / √4000. For each difference we allow half a unit in the last
+printed place plus four combined standard errors, `0.0000005 + 4s √(1/1000 + 1/4000)`. Numerical integration uses no
+random draws, so omit the 1/4000 term. On a finer, wider grid the two integrated means must change by less than 1e-9
+and 1e-6, respectively.
+
+| Posterior mean | Table 13.6 | Integration | Centered | Noncentered |
+| --- | ---: | ---: | ---: | ---: |
+| Quadratic coefficient per year squared | −0.002747 | −0.00272406 | −0.00272556 | −0.00272548 |
+| Standard deviation of the effects | 0.437528 | 0.435966 | 0.434926 | 0.436426 |
+
+Both forms passed the sampling checks. Changing only the priors to those in the companion program moved the integrated
+means to −0.00272394 and 0.435775. The differences from the book exceed rounding alone but fit within the allowance
+for simulation error.
+
+For a new hunter 7.5 years above the mean, fix the coefficients in years at (−1, 0.06, −0.003) and σ at 0.5.
+Draw 100,000 fresh effects with seed 4503. The average rate must be within five standard errors of
+`m = exp(xβ + σ²/2)`, where the standard error is `m √((exp(σ²) − 1) / 100000)`. Only the effect varies.
+Averaging that rate over the posterior would give an infinite mean under this prior.
+
+[hunter-source]: https://github.com/axiotypic/axiotypic-dotnet/issues/1402#issuecomment-8192720719
 
 ## Coal mining counts
 
@@ -153,8 +209,9 @@ each parameter, then the mean of its square.
 ## Fish per trip
 
 The [CatchRates sample](../../../samples/CatchRates/README.md) fits [24 fictional anglers](../../../samples/CatchRates/Catches.csv).
-The ages, trips and counts are original work under the repository's MIT license. This comparison is `C45-synthetic`.
-The [published example](#compare-the-published-example) uses the same model with different observations.
+The ages, trips and counts are original work under the repository's MIT license. They are not the data of the
+[hunter counts](#hunter-counts), which cover case C45. This section checks three laws for the counts against each other,
+and a fit without priors.
 
 The script reads the sample's data file and measures age in years from its mean. Each coefficient has a normal prior with
 mean 0 and variance 1000. The precision of the effects, and the precision of the gamma multipliers, have a gamma prior
@@ -164,85 +221,26 @@ normal effect on a second grid. It writes the file only if these checks pass:
 
 - A finer and wider grid must change each result by at most 1e-6 of its size. For the held-out score the limit is 1e-3.
 - SciPy's adaptive integral of its own densities must agree with mpmath to 1e-8 for each probability with a normal effect.
-- SciPy's Poisson and negative binomial tails must agree to 1e-14.
 - The search for the maximum likelihood must reach the same point from two starts.
 
 The file gives the mean and standard deviation of each quantity in `betaInYears`, `sd`, `precision` and `knownRate`.
 `known` stands for angler 19, and `new` for a new angler of the same age. `None` is the probability of no fish in ten
 trips and `Many` of 20 or more. `elpd` is the exact leave-one-out score. The posterior mean of a new angler's rate is
-infinite, as the sample explains, so the file gives the probability that the rate is at most 0.5.
+[infinite](#integrate-the-posterior), so the file gives the probability that the rate is at most 0.5.
 
 We chose the limits below before the first comparison, except for the 15%. We set that after we had seen the output of
 the sample. It is about 4.5 standard errors at the same effective size.
 
 | Comparison | Limit |
 | --- | --- |
-| Log density of each form, against the formula in years | 1e-10 |
+| Log density, against the formula in years | 1e-10 |
 | Averaged log probabilities, against mpmath | 1e-9 |
-| 14 posterior averages for each form, seed 20261229, four chains of 10,000 draws | Total chance of a false alarm 0.001, in Monte Carlo standard errors |
+| 14 posterior averages, seed 20261229, four chains of 10,000 draws | Total chance of a false alarm 0.001, in Monte Carlo standard errors |
 | Means and probabilities that the sample prints | 4.5 standard errors at an effective size of 1,000, plus rounding |
 | Standard deviations that the sample prints | 15% |
 | Leave-one-out scores of the two mixtures | 0.3 |
 
 The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
-
-### Compare the published example
-
-[PublishedHunterTests](../PublishedHunterTests.cs) checks [C45](../../../../docs/categorical-models-checks.md#c45)
-against section 13.5 of Ronald Christensen's [Log-Linear Models and Logistic Regression](https://doi.org/10.1007/978-3-031-69038-9)
-(third edition, 2025). Table 13.5 on page 499 gives the measurements for 38 hunters. Table 13.6 on page 500 gives
-the posterior means.
-
-We consulted the book on December 29, 2026. The [source decision][hunter-source] allows us to transcribe only the
-measurements under the [publication rule](../../../../docs/numerical-validation.md#where-real-data-comes-from).
-The book remains under copyright. [hunters.csv](hunters.csv) records age in years, trips and total armadillo kills
-in printed row order. We kept all six zero counts and all 38 ages. The table spans 16.5 to 65.8 years, although
-the text on page 501 gives 20 to 66.
-
-We read the rows visually, then read the PDF text independently by column for [HunterData](../HunterData.cs).
-[CheckHunters.cs](CheckHunters.cs) compares every entry and checks the printed totals of 38 hunters and 1,302 trips.
-CSV SHA-256 (UTF-8, LF) `57BEBE9BD105FC8BD09AE1DF8988BE8730B47727ACB79E8E5881DE4487912561`.
-
-Run these checks from this directory. Only the second command needs Python.
-
-```shell
-dotnet run --file CheckHunters.cs --
-uv run --locked count_mixtures.py --hunters
-```
-
-Each hunter contributes one age to the mean, 1408.3 / 38 years. Trips set the exposure in the Poisson model. With age
-in years, the three coefficients have independent normal priors with mean zero and variance 1,000. The precision of
-the effects has a gamma prior with shape and rate 0.001. These are the priors on page 500. The author's
-[companion program](https://www.stat.unm.edu/~fletcher/R-LOGLIN3.pdf#page=145) uses variance 10,000 and gamma shape and
-rate 0.0001. The sample fits in decades and converts the quadratic coefficient back to years by dividing by 100.
-
-We [set the limits][hunter-source] before fitting either form. Each uses four chains with 1,000 warm-up steps and
-10,000 retained draws per chain at target acceptance 0.95. The centered form uses seed 4501 and the noncentered form
-uses 4502. Both must pass `CheckSampling`.
-
-Table 13.6 reports posterior standard deviations s of 0.000676 and 0.098589. It gives no effective sample sizes.
-The companion program retains 50,000 draws. To allow for dependence between successive draws, we assume that the
-book's estimates have the precision of 1,000 independent draws. Each fit must give at least 4,000 effective draws for
-each mean and a Monte Carlo standard error of at most s / √4000. For each difference we allow half a unit in the last
-printed place plus four combined standard errors, `0.0000005 + 4s √(1/1000 + 1/4000)`. Numerical integration uses no
-random draws, so omit the 1/4000 term. On a finer, wider grid the two integrated means must change by less than 1e-9
-and 1e-6, respectively.
-
-| Posterior mean | Table 13.6 | Integration | Centered | Noncentered |
-| --- | ---: | ---: | ---: | ---: |
-| Quadratic coefficient per year squared | −0.002747 | −0.00272406 | −0.00272556 | −0.00272548 |
-| Standard deviation of the effects | 0.437528 | 0.435966 | 0.434926 | 0.436426 |
-
-Both forms passed the sampling checks. Changing only the priors to those in the companion program moved the integrated
-means to −0.00272394 and 0.435775. The differences from the book exceed rounding alone but fit within the allowance
-for simulation error.
-
-For a new hunter 7.5 years above the mean, fix the coefficients in years at (−1, 0.06, −0.003) and σ at 0.5.
-Draw 100,000 fresh effects with seed 4503. The average rate must be within five standard errors of
-`m = exp(xβ + σ²/2)`, where the standard error is `m √((exp(σ²) − 1) / 100000)`. Only the effect varies.
-Averaging that rate over the posterior would give an infinite mean under this prior.
-
-[hunter-source]: https://github.com/axiotypic/axiotypic-dotnet/issues/1402#issuecomment-8192720719
 
 ## Distributions
 

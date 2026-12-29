@@ -335,7 +335,8 @@ The normal effect makes the rate lognormal. Mixing a Poisson count over a **gamm
 instead. Even when both count mixtures have mean 2 and variance 4, the probabilities of zero are about 0.229 for the
 lognormal mixture and 0.25 for the gamma mixture. A fixed Poisson mean of 2 gives variance 2 and probability 0.135.
 For example, set η to log(0.2) − log(1.5)/2 and σ² to log(1.5). A returning hunter with effect log 2 has an expected
-3.27 events in ten trips. A new hunter averages 2 events over ten trips after integrating out the effect.
+3.27 events in ten trips. A new hunter averages 2 events over ten trips after integrating out the effect. The
+[CatchRates sample][catch-rates] fits all three count models to one set of data and ranks them.
 
 ## Compare predictive accuracy
 
@@ -392,8 +393,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   last prediction with a fit that includes all the children.
 - **[Mediation][mediation]** follows a change in one input through two responses. The [guide][mediation-guide] explains
   the calculation.
-- **[CatchRates][catch-rates]** gives each angler a rate of their own and predicts the catch of a known angler and of a
-  new one. It compares three laws for counts that vary more than a Poisson.
+- **[CatchRates][catch-rates]** fits three models of how anglers differ to the same counts, ranks them and compares their
+  predictions for a new angler.
 - **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
