@@ -507,6 +507,54 @@ Redirected standard error and `TERM=dumb` get plain lines after the initial dela
 terminal uses the standard error handle, the writer and its encoding. `Console.SetError` can replace the writer
 with one of the same encoding without changing the handle. Pass a file or buffer directly to `RunAsync` instead.
 
+## Ask before an action
+
+Add an option to the command and pass it to `Confirmation.AskAsync`. Ask before you change any files or contact a
+server. Include the name of the resource in the question. The runner clears any progress display and escapes control
+characters in the question. The prompt goes to standard error, leaving standard output free for the result.
+
+```csharp
+var yes = new Option<bool>("--yes");
+var clean = new Command("clean") { yes };
+clean.SetAction(async (parsed, token) =>
+{
+    if (!await Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken: token))
+    {
+        return 2;
+    }
+
+    // Delete the cache here.
+    return 0;
+});
+```
+
+```fsharp
+let yes = Option<bool>("--yes")
+let clean = Command("clean")
+clean.Add yes
+
+clean.SetAction(
+    Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+        task {
+            let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken = token)
+            if agreed then
+                // Delete the cache here.
+                return 0
+            else
+                return 2
+        })
+)
+```
+
+With `--yes`, the command proceeds without reading a line. Otherwise both standard input and standard error must
+be connected to a terminal. Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end
+of input mean no. Ctrl+C stops the wait. End the command then, because the console can still be reading that line.
+
+If either stream is redirected, the default is to fail with an error naming the option. To preserve existing
+scripts, a tool can pass `allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the
+action without a question or an option whenever input or error is redirected. Redirecting just the result still
+leaves the question in place.
+
 ## How a run ends
 
 | What happened | Standard error | Exit code |

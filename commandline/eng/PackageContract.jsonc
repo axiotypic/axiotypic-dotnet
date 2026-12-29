@@ -14,7 +14,7 @@
     "content": ["Axiotypic.Content"]
   },
 
-  // Both Tools consumers run ProgressDisplay with their own counts. No statistics or terminal package is required.
+  // Both Tools consumers run ProgressDisplay and Confirmation. Neither needs a statistics or terminal package.
   // Every consumer must resolve exactly these packages.
   "consumers": {
     "Running.Tests": ["Axiotypic.Processes"],

@@ -2,6 +2,11 @@
 
 ## Next release
 
+### Confirmation before an action
+
+`Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
+The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains when the command can proceed without it.
+
 ### Progress on standard error
 
 Use [`ProgressDisplay`](src/Axiotypic.CommandLine/README.md#show-progress) to show counts and elapsed time while
