@@ -4,7 +4,7 @@
 namespace Axiotypic.Causal.Plot;
 
 /// <summary>Divides the free items of a layer between its gaps, so that as little as possible goes in the last one.</summary>
-/// <remarks>Only the last gap grows with the page, so this gives the narrowest page.</remarks>
+/// <remarks>Only the last gap grows with the page. A bounded search keeps the narrowest page it finds.</remarks>
 internal sealed class GapPacking
 {
     // Few layers have several pinned items and enough free items to reach this. The search then keeps its best answer.

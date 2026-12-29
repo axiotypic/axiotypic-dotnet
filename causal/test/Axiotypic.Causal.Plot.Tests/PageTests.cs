@@ -181,6 +181,40 @@ public sealed partial class PageTests
     }
 
     [Fact]
+    public void ACaptionClearsAnArrowThatSkipsAColumn()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var layout = DagLayout.Layered(graph).WithDirection(DiagramDirection.LeftToRight)
+            .Pin(a, 45, 30).Pin(b, 175, 30).Pin(c, 305, 30);
+        var original = CausalPlot.Diagram(graph).WithLayout(layout);
+        var diagram = original.Intervene(a, value: 1);
+
+        // The direct arrow passes below b, in the wider of the two spaces beside the nodes.
+        var chosen = diagram.Layout(Style);
+        var page = new SizeD(350, 65);
+        var fixedPage = diagram.Layout(page, Style);
+        foreach (var view in new[] { chosen, fixedPage })
+        {
+            var caption = DrawnText.Read(view).Single(text => text.Text == view.Caption);
+            var direct = Assert.Single(view.Arrows, arrow => arrow.From == a && arrow.To == c);
+            Assert.True(caption.Ink.Bottom < direct.Points.Min(point => point.Y)
+                || caption.Ink.Y > direct.Points.Max(point => point.Y));
+            CheckInside(view);
+        }
+
+        Assert.Equal(0.85 * Em, DrawnText.Read(chosen).Single(text => text.Text == chosen.Caption).Size, 6);
+
+        // Hiding the direct arrow frees the space below the nodes without moving them.
+        var hidden = original.Intervene(c, value: 1).Layout(page, Style);
+        Assert.Equal(fixedPage.Positions, hidden.Positions);
+        Assert.Equal(0.85 * Em, DrawnText.Read(hidden).Single(text => text.Text == hidden.Caption).Size, 6);
+    }
+
+    [Fact]
     public void AChainFromLeftToRightIsWiderThanItIsHighAndEveryArrowPointsRight()
     {
         var builder = new DagBuilder();

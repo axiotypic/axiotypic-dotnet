@@ -154,8 +154,8 @@ from that report. The summary keeps the entire path even when a view hides one o
 
 ## Choose the page, the direction and the line breaks
 
-The diagrams above go on a page of a given size. Call `Layout` with only a text style to let the layout choose the
-smallest page that works. The size is then in `view.Picture.Size`. A diagram of a long chain of causes is easier to read
+The diagrams above go on a page of a given size. Call `Layout` with only a text style to let the layout choose a
+page that fits. The size is then in `view.Picture.Size`. A diagram of a long chain of causes is easier to read
 from left to right. Long labels take less width on several lines.
 
 ### Choose them in C\#
@@ -181,8 +181,10 @@ let across =
         .Layout(Figure.DefaultTextStyle 14.)
 ```
 
-- The width and height of the chosen page are whole numbers. The page includes the pinned nodes and leaves room for the
-  caption at its normal size.
+- The chosen page has whole dimensions and includes the pinned nodes. The layout limits how many ways it tries to
+  fit nodes between pins, so a smaller page may also work.
+- The caption sits above or below the visible nodes and arrows. It keeps its normal size on a page the layout chooses
+  and can shrink to fit a page you supply.
 - Captions differ between views, so the chosen pages can differ too. To compare views, pass one size to all of them.
 - If a page that you give is too small, the error states a width and height that work.
 - A line break in a label starts a new line. `WithMaximumLabelWidth` also breaks each label at spaces so that its lines

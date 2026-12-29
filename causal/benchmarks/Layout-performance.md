@@ -23,16 +23,16 @@ dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release --
 ```
 
 The time depends more on how many layers the arrows skip than on the number of variables. Of the graphs in the next
-section, the one with 14 variables and 69 arrows took 73 ms. The one with 36 variables and 60 arrows took 7 ms. A limit
-on the number of steps in the search keeps dense graphs to about half a second. A graph with 50 variables and 300 arrows
-took 0.5 s. Without the limit it did not finish in 30 s.
+section, the one with 14 variables and 69 arrows took 73 ms. The one with 36 variables and 60 arrows took 7 ms. A graph
+with 50 variables and 300 arrows took 0.5 s with the search limit. Without it, that graph did not finish in 30 s.
 
 ## Crossings
 
 [Compare.cs](LayoutComparison/Compare.cs) draws the example graphs that come with
 [DAGitty](https://github.com/jtextor/dagitty) and counts the points where two arrows cross. It draws each graph on the
-smallest page that our layout can use. It gives `dot` the same graph, node sizes and gaps, and counts the crossings of
-its curves in the same way. One of DAGitty's eleven examples has two-headed arrows, so the script leaves it out.
+page our layout chooses. It gives `dot` the same graph, node sizes and gaps. It approximates each cubic segment of
+the curves from `dot` with 16 straight lines before counting crossings. One of DAGitty's eleven examples has
+two-headed arrows, so the script leaves it out.
 
 The table is for DAGitty 0.3-4 and Graphviz 2.43.0, with the variables declared in the order of DAGitty's file.
 

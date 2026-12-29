@@ -14,9 +14,9 @@ dotnet run --file causal/samples/Diagram/Diagram.cs -c Release --
 dotnet fsi causal/samples/Diagram/Diagram.fsx
 ```
 
-Each program writes five SVG files to `artifacts/causal` and prints a description of each. It also prints why the
-second graph fails the adjustment check. To choose another directory, pass its path after `--` in the C# command or
-after the script name in the F# command.
+Each program writes five SVG files to `artifacts/causal`, replacing files with the same names. It prints a description
+of each and explains why the unadjusted comparison fails. To choose another directory, pass its path after `--` in the
+C# command or after the script name in the F# command.
 
 ## Read the diagrams
 

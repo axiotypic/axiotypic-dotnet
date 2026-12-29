@@ -15,7 +15,7 @@ internal static class DiagramDrawing
     private const double LeastScale = 0.4;
 
     internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<DagVariable, DiagramLabel> labels,
-        ImmutableArray<DiagramArrow> arrows, DiagramDirection direction, TextStyle style, TextLine? caption)
+        ImmutableArray<DiagramArrow> arrows, DiagramDirection direction, TextStyle style, (TextLine Line, double Center)? caption)
     {
         double em = style.Size;
         var page = new PictureBuilder(size);
@@ -81,34 +81,24 @@ internal static class DiagramDrawing
             }
         }
 
-        if (caption is not null)
+        if (caption is { } title)
         {
-            double space = CaptionSpace(size, nodes, out bool below);
-            Center(page, caption, size.Width / 2, below ? size.Height - space / 2 : space / 2, ink);
+            Center(page, title.Line, size.Width / 2, title.Center, ink);
         }
 
         return page.Build();
     }
 
-    /// <summary>Gives the height of the larger space above or below the nodes.</summary>
-    internal static double CaptionSpace(SizeD size, ImmutableArray<DiagramNode> nodes, out bool below)
-    {
-        double top = nodes.Min(node => node.Bounds.Y);
-        double bottom = size.Height - nodes.Max(node => node.Bounds.Bottom);
-        below = bottom >= top;
-        return Math.Max(top, bottom);
-    }
-
-    /// <summary>Gives the page width and the space above or below the nodes that a caption needs at its normal size.</summary>
+    /// <summary>Gives the page width and the space above or below the graph that a caption needs at its normal size.</summary>
     internal static SizeD MeasureCaption(string caption, TextStyle style)
     {
         var box = DiagramLabel.Measure(TextLayout.SingleLine(caption, style));
         return new(CaptionScale * box.Width + style.Size, CaptionScale * box.Height + 0.3 * style.Size);
     }
 
-    /// <summary>Sets a caption in the space beside the nodes, or gives null if it would be too small to read.</summary>
-    internal static TextLine? SetCaption(string caption, TextStyle style, SizeD size, ImmutableArray<DiagramNode> nodes) =>
-        Fit(caption, style, CaptionScale, size.Width - style.Size, CaptionSpace(size, nodes, out _) - 0.3 * style.Size);
+    /// <summary>Sets a caption beside the graph, or gives null if it would be too small to read.</summary>
+    internal static TextLine? SetCaption(string caption, TextStyle style, double width, double height) =>
+        Fit(caption, style, CaptionScale, width - style.Size, height - 0.3 * style.Size);
 
     private static void Outline(PictureBuilder page, RectD box, Pen pen, double inset)
     {
