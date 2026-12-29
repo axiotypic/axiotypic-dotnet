@@ -35,7 +35,6 @@ public sealed class EarlyStoppingClassificationReport
     /// <remarks>The model keeps the number that belongs to <see cref="EndedBy"/>, or the first one if that is null.</remarks>
     public IReadOnlyList<int> BestTreeCounts { get; }
 
-    /// <summary>Gets the score that ended the fit, because it ran out of patience first. It is null if the fit reached the
-    /// largest number of trees.</summary>
+    /// <summary>Gets the first score to run out of patience, or null if none did by the last tree.</summary>
     public ValidationScore? EndedBy { get; }
 }

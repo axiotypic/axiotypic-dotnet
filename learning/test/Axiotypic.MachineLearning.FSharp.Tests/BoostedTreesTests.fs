@@ -240,6 +240,51 @@ let ``one tree of two leaves gives a raw score, a probability and a label`` () =
     Assert.Equal(4., model.TotalGains[0])
     Assert.Equal(1, model.SplitCounts[0])
 
+[<Theory>]
+[<InlineData(false)>]
+[<InlineData(true)>]
+let ``a classifier reports all trees and follows the first score even when the second stops the fit`` weighted =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let weights = [| 1.; 2.; 2.; 3. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let plan = TreeClassifiers.BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
+    let options = FitOptions(Seed = 1369UL)
+    let token = TestContext.Current.CancellationToken
+    let progress = BoostingProgress()
+
+    let model =
+        if weighted then
+            plan.FitWithProgress(x, labels, progress, weights, options, token)
+        else
+            plan.FitWithProgress(x, labels, progress, options = options, cancellationToken = token)
+
+    Assert.Equal(plan.Trees, model.TreeCount)
+    Assert.Equal(model.TreeCount, progress.Read().CompletedTrees)
+    Assert.False(progress.Read().Score.HasValue)
+    Assert.False(progress.Read().BestScore.HasValue)
+    Assert.False(progress.Read().BestTreeCount.HasValue)
+
+    let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
+    let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+    let monitor = BoostingProgress()
+
+    let stopped =
+        if weighted then
+            stopping.FitWithProgress(x, labels, monitor, weights, options, token)
+        else
+            stopping.FitWithProgress(x, labels, monitor, options = options, cancellationToken = token)
+
+    let last = monitor.Read()
+    let report = nonNull stopped.EarlyStopping
+    Assert.Equal(3, last.CompletedTrees)
+    Assert.Equal(Nullable 3, last.BestTreeCount)
+    Assert.Equal(Nullable(report.Scores[0][3]), last.Score)
+    Assert.Equal(last.Score, last.BestScore)
+    Assert.Equal((if weighted then 0.75 else 0.5), report.Scores[1][0])
+    Assert.Same(ValidationScore.AveragePrecision, report.EndedBy)
+    Assert.Equal(1, stopped.TreeCount)
+
 [<Fact>]
 let ``early stopping of a classifier from F# names the score that ended the fit`` () =
     let x, targets = data 400
