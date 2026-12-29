@@ -14,6 +14,11 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// Read from top to bottom. A bar to the right increases the running total and a bar to the left
 /// decreases it. A zero change keeps its label but has no bar. The final marker shows the prediction
 /// from the explanation, which can differ slightly from the running total because of rounding.
+/// <para>
+/// For example, suppose age adds 10 points when it enters first and 20 when it enters second.
+/// With two inputs its contribution is the average, 15 points. From a reference mean of 40% its
+/// bar would end at 55% if drawn first. Replacing age alone gives a mean of 50%.
+/// </para>
 /// </remarks>
 public sealed class ShapWaterfall : ShapChart
 {
@@ -27,7 +32,9 @@ public sealed class ShapWaterfall : ShapChart
     }
 
     /// <summary>Mean score for the reference rows in this query's comparison, in chart units.</summary>
-    /// <remarks>On the probability scale, a mean of 0.40 gives a starting value of 40.</remarks>
+    /// <remarks>On the probability scale, a mean of 0.40 gives a starting value of 40. This is the
+    /// mean of the predictions on the reference rows, which can differ from the prediction made
+    /// at the mean of the features.</remarks>
     public double BaseValue { get; }
 
     /// <summary>The query's predicted score in chart units. Probabilities are percentages.</summary>
@@ -35,7 +42,8 @@ public sealed class ShapWaterfall : ShapChart
 
     /// <summary>Steps between the reference and prediction markers, before label rounding.</summary>
     /// <remarks>
-    /// Steps follow display order. A final step can include several inputs. Inspect <see cref="ShapStep.Members"/>
+    /// The first step starts at <see cref="BaseValue"/>. Each later step starts at the previous step's
+    /// end. A final step can include several inputs. Inspect <see cref="ShapStep.Members"/>
     /// to see their individual changes. For an intercept-only formula the array is empty.
     /// </remarks>
     public ImmutableArray<ShapStep> Steps { get; }
