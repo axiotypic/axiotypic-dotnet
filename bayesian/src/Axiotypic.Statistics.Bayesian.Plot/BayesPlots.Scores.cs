@@ -29,12 +29,15 @@ public static partial class BayesPlots
     /// <para>
     /// A held-out unit is the observation or group of observations predicted together. The vertical coordinate is its
     /// contribution to the difference in expected log predictive density (ELPD), candidate minus reference. Scores use
-    /// natural logarithms, so a difference of ln(2), about 0.69 nats, corresponds to twice the predictive probability
-    /// or density for that unit.
+    /// natural logarithms. For example, if the candidate predicts a held-out outcome with probability 0.4 and the
+    /// reference gives it 0.2, the log score difference is ln(0.4 / 0.2) = ln(2), about 0.69 natural log units
+    /// (nats). For continuous readings the comparison uses densities in the same measurement units.
     /// </para>
     /// <para>
-    /// The model names and summary label only change the text. To reverse the sign, exchange the scores passed to
-    /// <see cref="ModelComparison.Compare"/>. To change how the predictor is summarized, recompute the rows.
+    /// For the full table the differences sum to <see cref="ModelComparison.ElpdDifference"/>. The reference stays
+    /// fixed even when the candidate scores better overall. The model names and summary label only change the text.
+    /// To reverse the sign, exchange the scores passed to <see cref="ModelComparison.Compare"/>. To change how
+    /// the predictor is summarized, recompute the rows.
     /// </para>
     /// <para>
     /// A warning or exact refit on either model affects the point's legend entry. Both can apply to one point. A failed
@@ -44,8 +47,9 @@ public static partial class BayesPlots
     /// </remarks>
     /// <example>
     /// Compare two assumed measurement standard deviations on six readings. The ranking compares totals with the
-    /// highest total. The two scatter plots show the same differences per reading, first by time and then by sensor.
-    /// <code>
+    /// highest total. The scatter plots keep SD 1 as the reference. Both show the same difference for each reading,
+    /// first by time and then by sensor. The readings are one second apart and alternate between sensors A and B.
+    /// <code language="csharp">
     /// using System.Collections.Generic;
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Bayesian.Plot;
@@ -84,6 +88,37 @@ public static partial class BayesPlots
     ///     comparison.ByUnit(times), "Time (s)", "reading", "SD 1", "SD 0.5");
     /// var bySensor = BayesPlots.ScoreDifferencesByCategory(
     ///     comparison.ByUnit(sensors), "Sensor", "reading", "SD 1", "SD 0.5");
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    ///
+    /// let keys = [| "a"; "b"; "c"; "d"; "e"; "f" |]
+    /// let y = [| 0.4; 1.3; 0.8; 1.2; 1.6; 0.7 |]
+    /// let target = ObservationTarget("y", ReadOnlySpan keys, "reading", "new reading")
+    ///
+    /// let score (sd: float) =
+    ///     let model = Model()
+    ///     let mu = model.Parameter("mu", Normal(0., 2.))
+    ///     model.Observe("y", Normal(mu, sd), ReadOnlySpan y)
+    ///     model.IdentifyObservations(target)
+    ///     let fit = model.Sample(NutsOptions(42UL))
+    ///     model.LogLikelihood(fit, "y").Loo()
+    ///
+    /// let baseline = score 1.
+    /// let candidate = score 0.5
+    /// let ranking = ModelRanking.Create(dict [ "SD 1", baseline; "SD 0.5", candidate ])
+    /// let totals = BayesPlots.Compare(ranking)
+    /// let comparison = ModelComparison.Compare(baseline, candidate)
+    /// let times = keys |&gt; Array.mapi (fun i key -&gt; key, float i) |&gt; readOnlyDict
+    /// let sensors = keys |&gt; Array.mapi (fun i key -&gt; key, (if i % 2 = 0 then "A" else "B")) |&gt; readOnlyDict
+    ///
+    /// let byTime =
+    ///     BayesPlots.ScoreDifferences(comparison.ByUnit(times), "Time (s)", "reading", "SD 1", "SD 0.5")
+    ///
+    /// let bySensor =
+    ///     BayesPlots.ScoreDifferencesByCategory(comparison.ByUnit(sensors), "Sensor", "reading", "SD 1", "SD 0.5")
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">The table or a required label is null.</exception>
@@ -134,7 +169,9 @@ public static partial class BayesPlots
     /// <para>
     /// Look for categories where most points fall on one side of zero. Points above zero favor the candidate. Below
     /// zero they favor the reference. Units in the same category keep their individual scores, so identical values
-    /// overlap.
+    /// overlap. For example, holding out individual visits and plotting them by clinic gives one point per visit.
+    /// To assess prediction for an entirely new clinic, hold out a whole clinic when scoring each model. Assigning
+    /// categories at plotting time leaves the prediction task unchanged.
     /// </para>
     /// <para>
     /// Warnings and exact refits can come from either model. Inspect both scores in the table to identify the units
