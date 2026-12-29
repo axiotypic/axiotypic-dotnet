@@ -53,21 +53,30 @@ internal static class ShapePlanner
             _ = OpenTypeTags.TryGetLanguage(name, out language);
         }
 
-        var choices = style.Features.DistinctBy(feature => feature.Tag)
-            .ToDictionary(feature => Tag.Parse(feature.Tag), feature => feature.Value == 1);
+        // A style rejects conflicting choices. Track only the requested tags, even in a font with many features.
+        var choices = new Dictionary<Tag, bool>();
+        var missing = new HashSet<Tag>();
+        foreach (var feature in style.Features)
+        {
+            var tag = Tag.Parse(feature.Tag);
+            choices[tag] = feature.Value == 1;
+            if (feature.Value == 1)
+            {
+                missing.Add(tag);
+            }
+        }
+
         var policy = Shaper.SelectShaper(script);
         var forms = new Dictionary<Tag, ushort>();
-        var present = new HashSet<Tag>();
         var substitutions = PlanStage(font.GsubRunner?.Table, policy.GsubFeatures, policy.PerGlyphFeatures);
         var positions = PlanStage(font.GposRunner?.Table, policy.GposFeatures, []);
 
-        var missing = choices.Where(choice => choice.Value && !present.Contains(choice.Key)).ToArray();
-        if (missing.Length > 0)
+        if (missing.Count > 0)
         {
             throw new TypographyException(
-                [.. missing.Select(choice => new TextDiagnostic(
+                [.. choices.Keys.Where(missing.Contains).Select(tag => new TextDiagnostic(
                     TextDiagnosticCode.UnsupportedFeature,
-                    $"The font has no feature '{choice.Key}' for the script {run.Script} and the language of the style.",
+                    $"The font has no feature '{tag}' for the script {run.Script} and the language of the style.",
                     run))]);
         }
 
@@ -78,7 +87,7 @@ internal static class ShapePlanner
             var masks = new SortedDictionary<ushort, ushort>();
             table?.VisitFeatures(script, language, (tag, lookups, isRequired) =>
             {
-                present.Add(tag);
+                missing.Remove(tag);
 
                 // The font requires at most one feature for a script and language, and then no choice turns it off. Nor
                 // does turning off one feature stop a lookup that another feature also asks for.

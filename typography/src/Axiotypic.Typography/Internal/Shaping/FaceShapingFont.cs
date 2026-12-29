@@ -19,18 +19,12 @@ internal sealed class FaceShapingFont : ShapingFont
             face.GetTable("GDEF") is { } definitions ? GdefTable.Parse(definitions.Span) : GdefTable.Empty)
     {
         _face = face;
-        var advances = new ushort[face.GlyphCount];
-        for (var glyph = 0; glyph < advances.Length; glyph++)
-        {
-            advances[glyph] = (ushort)face.GetAdvance(glyph);
-        }
-
-        Metrics = new(advances);
+        Metrics = face.ReadHorizontalMetrics();
     }
 
     public override int GlyphCount => _face.GlyphCount;
 
-    public uint Variant(uint scalar, uint selector) => _face.Variant(scalar, selector);
+    public override uint Variant(uint scalar, uint selector) => _face.Variant(scalar, selector);
 
     public override HorizontalMetrics Metrics { get; }
 

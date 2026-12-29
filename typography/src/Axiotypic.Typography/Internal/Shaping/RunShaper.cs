@@ -54,7 +54,7 @@ internal static class RunShaper
             glyphs.Add(new(
                 (int)glyph,
                 buffer.Clusters[i],
-                font.Metrics.GetAdvanceWidth(glyph) + buffer.XAdvanceDeltas[i],
+                ShapeBuffer.Position((long)font.Metrics.GetAdvanceWidth(glyph) + buffer.XAdvanceDeltas[i]),
                 buffer.XOffsets[i],
                 buffer.YOffsets[i]));
         }
@@ -71,14 +71,14 @@ internal static class RunShaper
     /// <param name="glyphs">The glyphs, from left to right.</param>
     /// <param name="pen">The advance of the glyphs before the run, in font units.</param>
     /// <param name="origin">Advance of preceding faces, in page units.</param>
-    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ImmutableArray<ShapedGlyph> glyphs, long pen = 0, double origin = 0)
+    public static ImmutableArray<PositionedGlyph> Scale(TextStyle style, ReadOnlySpan<ShapedGlyph> glyphs, long pen = 0, double origin = 0)
     {
         var scale = style.Size / style.Face.UnitsPerEm;
         var positioned = ImmutableArray.CreateBuilder<PositionedGlyph>(glyphs.Length);
         foreach (var glyph in glyphs)
         {
             positioned.Add(new(
-                glyph.GlyphId, origin + (scale * pen), 0, scale * glyph.OffsetX, scale * -glyph.OffsetY, scale * glyph.Advance)
+                glyph.GlyphId, origin + (scale * pen), 0, scale * glyph.OffsetX, scale * -(long)glyph.OffsetY, scale * glyph.Advance)
             {
                 IsHidden = glyph.IsHidden,
             });
