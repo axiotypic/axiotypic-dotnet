@@ -40,6 +40,11 @@ book:
         - methods/bayesian-model-comparison/psis-loo.qmd
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
+    - part: Interpolation
+      chapters:
+        - methods/interpolation/cubic-splines.qmd
+        - methods/interpolation/pchip.qmd
+        - methods/interpolation/akima.qmd
     - part: Worked examples
       chapters:
         - examples/trip-times.qmd
