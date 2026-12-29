@@ -9,6 +9,7 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>The solution of a linear model with weights. It keeps powers of two apart from numbers that they could overflow.</summary>
 internal sealed record LinearSolution(int Iterations)
 {
+    // Keep the column scales separate until the caller can combine them with the response scale.
     internal required DoublePair[] Coefficients { get; init; }
 
     // The mean of each row.
@@ -130,14 +131,13 @@ internal sealed partial class CountSolver
 
             if (isDone)
             {
-                var exponents = Array.ConvertAll(_scale, Math.ILogB);
                 return new LinearSolution(iteration)
                 {
-                    Coefficients = [.. coefficients.Zip(exponents, (coefficient, exponent) => coefficient.Scale(-exponent))],
+                    Coefficients = coefficients,
                     Predictors = predictors,
                     Residuals = residuals,
                     Factor = GetFactor(svd),
-                    ColumnExponents = exponents,
+                    ColumnExponents = Array.ConvertAll(_scale, Math.ILogB),
                 };
             }
 
