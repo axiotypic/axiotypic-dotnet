@@ -3,7 +3,14 @@
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-/// <summary>Univariate predictive distributions in query order.</summary>
+/// <summary>One normal distribution per query row, given the training data.</summary>
+/// <remarks>
+/// A marginal describes one predicted value on its own. The values can still be correlated.
+/// To find the uncertainty in their sum or difference, use
+/// <see cref="ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor{double})"/>
+/// for the underlying function.
+/// This result owns the arrays and exposes read-only views in query order.
+/// </remarks>
 public sealed class GaussianMarginals
 {
     private readonly double[] _mean;
@@ -16,12 +23,20 @@ public sealed class GaussianMarginals
         ClampedVarianceCount = clampedVarianceCount;
     }
 
-    /// <summary>Posterior mean at each query row.</summary>
+    /// <summary>The expected value at each input. The function and a new measurement have the same
+    /// mean because the measurement error has mean zero.</summary>
     public ReadOnlySpan<double> Mean => _mean;
 
-    /// <summary>Marginal variance at each row, including noise only for observation predictions.</summary>
+    /// <summary>The uncertainty at each input, in squared response units.</summary>
+    /// <remarks>
+    /// <c>PredictLatent</c> reports the variance of the underlying function. <c>PredictObservations</c>
+    /// includes the noise variance of a new measurement as well. Use <c>Math.Sqrt(result.Variance[i])</c>
+    /// for the standard deviation in the original units.
+    /// </remarks>
     public ReadOnlySpan<double> Variance => _variance;
 
-    /// <summary>Number of latent variances rounded up to zero after a small negative round-off error.</summary>
+    /// <summary>How many small negative function variances caused by rounding were set to zero.</summary>
+    /// <remarks>The count excludes exact zeros. For new measurements the correction happens before
+    /// adding the noise variance, so a corrected entry can have a positive final variance.</remarks>
     public int ClampedVarianceCount { get; }
 }
