@@ -27,7 +27,8 @@ internal enum Operation
 /// <see cref="Functions.Dot(System.Numerics.Tensors.ReadOnlyTensorSpan{double}, Expr)"/>.
 /// <para>
 /// Combining incompatible lengths, different models or different group levels throws <see cref="ArgumentException"/>.
-/// Use <see cref="Functions.Gather"/> to select or repeat elements.
+/// Use an index to select or repeat elements, as in <c>effect[2]</c> for one element or <c>effect[groups]</c> for the
+/// group of each row.
 /// </para>
 /// </remarks>
 public sealed class Expr

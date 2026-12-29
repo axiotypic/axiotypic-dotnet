@@ -125,13 +125,13 @@ public sealed class RowSelection
 
     internal ReadOnlySpan<int> Positions => _indices;
 
-    internal static RowSelection Where<T>(ReadOnlySpan<T> values, Func<T, bool?> predicate, UnknownRowPolicy unknown)
+    internal static RowSelection Where(int rowCount, Func<int, Trilean> predicate, UnknownRowPolicy unknown)
     {
         // A byte per row lets us size the position array without calling the predicate twice.
-        var mask = new bool[values.Length];
-        for (var i = 0; i < values.Length; i++)
+        var mask = new bool[rowCount];
+        for (var i = 0; i < rowCount; i++)
         {
-            mask[i] = predicate(values[i]) ?? (unknown switch
+            mask[i] = predicate(i).ToNullableBoolean() ?? (unknown switch
             {
                 UnknownRowPolicy.Keep => true,
                 UnknownRowPolicy.Discard => false,

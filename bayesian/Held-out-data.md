@@ -30,7 +30,7 @@ const double tau = 0.6;
 var visits = new Model();
 var mu = visits.Parameter("mu", new Normal(0, 1));
 var z = visits.Parameter("z", new Normal(0, 1), new Dimension("group", groups));
-visits.Observe("y", new Normal(mu + tau * Functions.Gather(z, ids), 1), y);
+visits.Observe("y", new Normal(mu + tau * z[ids], 1), y);
 var fit = visits.Sample(new NutsOptions(3513));
 var means = fit["mu"].Draws();
 var terms = new double[means.Length * groups];

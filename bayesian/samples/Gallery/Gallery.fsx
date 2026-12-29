@@ -97,8 +97,7 @@ let readings =
 
 let fit (noise: float) =
     let model = Model()
-    let days = Array.init readings.Length (fun i -> (float i - 24.5) / 25.)
-    let time = Expr.Constant(ReadOnlySpan<float> days)
+    let time = Array.init readings.Length (fun i -> (float i - 24.5) / 25.)
     let center = model.Parameter("center", Normal(0., 2.))
     let slope = model.Parameter("slope", Normal(0., 2.))
     let trend = model.Deterministic("trend", center + slope * time)

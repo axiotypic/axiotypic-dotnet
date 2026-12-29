@@ -35,7 +35,7 @@ public sealed class WorkflowTests
         Assert.Contains(pilot, line => line.StartsWith("Warning:", StringComparison.Ordinal));
         Assert.Equal(["Prior"], new SampleTable(pilot, "Stage").Labels);
         Assert.Contains("Posterior predictions and scores are unavailable.", pilot);
-        Assert.DoesNotContain(pilot, line => line.StartsWith("LOO ELPD:", StringComparison.Ordinal));
+        Assert.DoesNotContain(pilot, line => line.StartsWith("PSIS-LOO", StringComparison.Ordinal));
 
         CheckFit(common, "common", "10", WorkflowReferenceTests.Common, 0.30);
         Assert.Contains(common, line => line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal));
@@ -62,12 +62,12 @@ public sealed class WorkflowTests
 
         var change = SampleTable.Section(table, "separate - varying", '-');
         var expected = balanced ? WorkflowReferenceTests.Balanced : WorkflowReferenceTests.Separate;
-        Assert.Equal(expected - WorkflowReferenceTests.Varying, SampleTable.Value(change, "ELPD change: "), balanced ? 0.60 : 0.30);
+        Assert.Equal(expected - WorkflowReferenceTests.Varying, Score(change, "Difference"), balanced ? 0.60 : 0.30);
         Assert.Equal(balanced ? WorkflowReferenceTests.BalancedError : WorkflowReferenceTests.OriginalError,
-            SampleTable.Value(change, "Standard error: "), 0.10);
+            Score(change, "Paired SE"), 0.10);
         var baseline = SampleTable.Section(table, "varying - common", '-');
-        Assert.Equal(WorkflowReferenceTests.Varying - WorkflowReferenceTests.Common, SampleTable.Value(baseline, "ELPD change: "), 0.35);
-        Assert.Equal(4.3433774704613, SampleTable.Value(baseline, "Standard error: "), 0.07);
+        Assert.Equal(WorkflowReferenceTests.Varying - WorkflowReferenceTests.Common, Score(baseline, "Difference"), 0.35);
+        Assert.Equal(4.3433774704613, Score(baseline, "Paired SE"), 0.07);
         Assert.Contains("Candidates for averaging in ELPD order: " + (balanced ? "varying separate" : "separate varying"), table);
 
         CheckContributions(baseline, common, varying, balanced);
@@ -151,10 +151,12 @@ public sealed class WorkflowTests
         }
 
         // Each of the 20 contributions and the printed total can round by half a unit in the fifth decimal.
-        Assert.Equal(SampleTable.Value(reference, "LOO ELPD: "), first, 0.000106);
-        Assert.Equal(SampleTable.Value(candidate, "LOO ELPD: "), second, 0.000106);
-        Assert.Equal(SampleTable.Value(section, "ELPD change: "), total, 0.000106);
+        Assert.Equal(Score(reference, "ELPD"), first, 0.000106);
+        Assert.Equal(Score(candidate, "ELPD"), second, 0.000106);
+        Assert.Equal(Score(section, "Difference"), total, 0.000106);
     }
+
+    private static double Score(string[] section, string column) => new SampleTable(section, "Criterion").Number("PSIS-LOO", column);
 
     private static void CheckFit(string[] section, string name, string seed, double expected, double tolerance)
     {
@@ -165,7 +167,7 @@ public sealed class WorkflowTests
         Assert.True(diagnostics.Number(name, "E-BFMI") >= 0.3);
         Assert.InRange(diagnostics.Number(name, "R-hat"), 0.99, 1.01);
         Assert.True(diagnostics.Number(name, "Bulk ESS") >= 400 && diagnostics.Number(name, "Tail ESS") >= 400);
-        Assert.Equal(expected, SampleTable.Value(section, "LOO ELPD: "), tolerance);
-        Assert.Equal(0, SampleTable.Value(section, "Warnings: "));
+        Assert.Equal(expected, Score(section, "ELPD"), tolerance);
+        Assert.Equal(0, Score(section, "Warnings"));
     }
 }
