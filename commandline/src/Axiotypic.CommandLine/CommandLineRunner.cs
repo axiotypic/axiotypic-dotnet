@@ -189,7 +189,7 @@ public sealed class CommandLineRunner
             }
 
             parsed = result;
-            var invocation = parsed.InvokeAsync(run, cancellationToken);
+            var invocation = run.InvokeAsync(parsed);
             run.HasTask.SetResult();
             await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);
             if (run.Command is null && !run.IsOver.Task.IsCompleted)
@@ -204,11 +204,13 @@ public sealed class CommandLineRunner
                 return await (run.HasSignal ? run.Command! : invocation).ConfigureAwait(false);
             }
 
+            run.StopProgress(finished: true);
             await WriteErrorAsync(errors, "Canceled before the command had ended.").ConfigureAwait(false);
             return CancellationExitCode;
         }
         catch (OperationCanceledException exception) when (run.Token.IsCancellationRequested || cancellationToken.IsCancellationRequested)
         {
+            run.StopProgress(finished: true);
             await WriteErrorAsync(errors, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
             return CancellationExitCode;
         }
@@ -216,10 +218,15 @@ public sealed class CommandLineRunner
         catch (Exception exception)
 #pragma warning restore CA1031
         {
+            run.StopProgress(finished: true);
             var message = IsExpected(exception) ? exception.Message
                 : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
             await WriteErrorAsync(errors, message).ConfigureAwait(false);
             return FailureExitCode;
+        }
+        finally
+        {
+            run.StopProgress(finished: true);
         }
     }
 
