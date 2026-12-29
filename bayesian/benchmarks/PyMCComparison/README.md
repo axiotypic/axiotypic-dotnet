@@ -1,0 +1,74 @@
+# NUTS compared with PyMC
+
+How fast is NUTS in Axiotypic next to PyMC on models that people fit, and do the two give the same answers?
+
+PyMC can sample in two ways. It has its own NUTS, written in Python with a compiled gradient. It can also call
+[nutpie](https://github.com/pymc-devs/nutpie), a sampler written in Rust. Since version 6, `pm.sample` picks nutpie when
+it is installed. This comparison times both.
+
+The timed runs are not complete, so this page has no results yet.
+
+## The models
+
+Radon and the stock returns are real data. Eight schools uses the published estimates. The other data are simulated from
+fixed seeds.
+
+| Model | What it describes | Observations | Coordinates |
+| --- | --- | ---: | ---: |
+| `schools` | Effects of coaching in eight schools, with known standard errors | 8 | 10 |
+| `radon` | Radon in Minnesota houses, with an intercept and a floor effect for each county | 919 | 175 |
+| `logistic` | A yes or no outcome with 20 correlated predictors | 10,000 | 21 |
+| `items` | Answers of 400 pupils to 25 test items (a Rasch model) | 10,000 | 428 |
+| `visits` | Monthly visits to 40 clinics, as negative binomial counts | 2,000 | 47 |
+| `growth` | Vocabulary scores by age, as beta-binomial counts around an approximate Gaussian process | 300 | 33 |
+| `curve` | A Gaussian process with the curve integrated out, which factors a 200 by 200 matrix | 200 | 3 |
+| `volatility` | Daily S&P 500 returns whose spread follows a random walk, with Student t errors | 1,000 | 1,003 |
+
+A coordinate is one number that the sampler explores. [Models.cs](Models.cs) and [models.py](models.py) declare the same
+models with the same priors. Both libraries read their data from one file.
+
+`Compare.cs check` tests that the models are the same. It evaluates the log density and its gradient in both libraries
+at ten points for each model. The largest relative difference is 1.3e-13 in a log density and 7e-12 in a gradient.
+
+## How the fits were timed
+
+- **Work.** Each fit runs four chains on four processors and keeps 1,000 draws from each chain.
+- **Matched settings.** Every engine uses 1,000 warmup steps and a target acceptance of 0.9.
+- **Default settings.** Axiotypic uses 500 warmup steps and a target of 0.9. PyMC and nutpie use 1,000 and 0.8.
+- **Compilation is left out.** Each engine first fits the model without being recorded: three times for Axiotypic,
+  because the .NET compiler keeps improving code over the first few fits, and once for the others. The launch times
+  below include compilation.
+- **Order.** The engines take turns, and the order rotates. No build or test ran at the same time.
+- **PyMC's clock.** PyMC compiles again in every call, so the table uses the sampling time that PyMC reports. It leaves
+  out compilation, but it includes about 1 to 2 seconds to start four worker processes. That dominates the small models.
+
+The main measure is the effective sample size per second (ESS/s). Draws from NUTS are correlated, so 4,000 draws carry
+the information of fewer independent ones. The effective sample size estimates that smaller number. The tables give it
+for the worst coordinate of the model, because a fit is only as good as its worst estimate. The same Axiotypic code
+scores the draws of all three engines.
+
+The machine is a shared virtual machine with four processors of an Intel Xeon at 2.3 GHz, 15 GB of memory and Linux. The
+versions are .NET SDK 11.0.101, Python 3.14.11, PyMC 6.5.1, nutpie 0.16.11 and numba 0.68.1. The runs are from
+29 December 2026.
+
+## Run it again
+
+The Python part needs [uv](https://docs.astral.sh/uv/). From this directory:
+
+```bash
+uv sync --locked
+```
+
+```bash
+dotnet run --file Compare.cs -c Release -- check
+```
+
+```bash
+dotnet run --file Compare.cs -c Release -- matched radon items > rows.jsonl
+```
+
+```bash
+dotnet run --file Compare.cs -c Release -- summarize rows.jsonl
+```
+
+The other commands are `defaults`, `gradients` and `launch`. Without a model name, a command runs all eight.

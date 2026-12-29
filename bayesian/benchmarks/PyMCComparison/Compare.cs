@@ -8,6 +8,7 @@
 #:include Scoring.cs
 #:include Engines.cs
 #:include Study.cs
+#:include Summary.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -27,9 +28,16 @@ if (args is ["once", var once, var path, var seed, var warmup, var draws, var ta
     return 0;
 }
 
+if (args is ["summarize", var results])
+{
+    Summary.Write(results, Console.Out);
+    return 0;
+}
+
 if (args is not [("check" or "gradients" or "matched" or "defaults" or "launch") and var command, .. var models])
 {
     Console.Error.WriteLine("Usage: Compare.cs check|gradients|matched|defaults|launch [model ...]");
+    Console.Error.WriteLine("       Compare.cs summarize <file of recorded rows>");
     return 2;
 }
 

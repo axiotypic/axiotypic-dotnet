@@ -75,6 +75,7 @@ words:
   - Aràndiga
   - ascontiguousarray
   - asymptotics
+  - atleast
   - autocorrelations
   - autocovariance
   - autocovariances
@@ -179,6 +180,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - dlogp
   - docfx
   - dois
   - Dongarra
@@ -405,6 +407,7 @@ words:
   - logloss
   - lognorm
   - lognormal
+  - logp
   - logpdf
   - logpmf
   - longley
@@ -585,6 +588,7 @@ words:
   - ptgp
   - pvalue
   - pwrss
+  - PyMC
   - pyreadstat
   - pytensor
   - pytestmark
@@ -727,7 +731,9 @@ words:
   - tobytes
   - tocsr
   - toeplitz
+  - tofile
   - treebank
+  - treedepth
   - triang
   - tridiagonal
   - tril
