@@ -7,7 +7,13 @@ using Axiotypic.Plot;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>Signed changes for every query, with a common zero and one row per input.</summary>
+/// <summary>A dot plot of signed contributions across queries, with one row per input.</summary>
+/// <remarks>
+/// Each point is one input's contribution to one prediction. Points left of zero lower the score and
+/// points right of zero raise it. Points at the same position overlap. Read <see cref="ShapSeries.Values"/>
+/// to recover every value in query order. The spread describes differences across the supplied queries.
+/// It does not measure uncertainty about any one prediction.
+/// </remarks>
 public sealed class ShapDistribution : ShapChart
 {
     internal ShapDistribution(string title, string units, ImmutableArray<ShapSeries> inputs)
@@ -17,7 +23,11 @@ public sealed class ShapDistribution : ShapChart
         Inputs = inputs;
     }
 
-    /// <summary>Series in order of decreasing mean absolute contribution.</summary>
+    /// <summary>Series in display order, largest mean absolute contribution first.</summary>
+    /// <remarks>
+    /// The number beside each input name is its mean absolute contribution. Ties keep input order.
+    /// Use <see cref="ShapSeries.Input"/> to find the corresponding input in the original result.
+    /// </remarks>
     public ImmutableArray<ShapSeries> Inputs { get; }
 
     private static Panel Draw(ImmutableArray<ShapSeries> inputs, string units, out string[] labels, out string axis)
