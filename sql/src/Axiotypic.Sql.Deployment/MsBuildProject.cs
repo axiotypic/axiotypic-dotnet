@@ -16,11 +16,11 @@ internal static class MsBuildProject
     private static readonly char[] s_wildcards = ['*', '?'];
 
     /// <summary>
-    /// The <c>Include</c> values of each item of <paramref name="itemTypes"/>, with forward slashes and no leading
-    /// <c>./</c>, or <see langword="null"/> when the file is not well-formed XML. A wildcard gives the files beneath the
-    /// project's directory that it matches, less those that the item's <c>Exclude</c> does.
+    /// The files of <paramref name="itemType"/> after applying <c>Include</c>, <c>Exclude</c> and <c>Remove</c>
+    /// in project order. Paths have forward slashes and no leading <c>./</c>. Returns <see langword="null"/> for
+    /// malformed XML.
     /// </summary>
-    public static IReadOnlyList<string>? ReadItems(string projectFile, params string[] itemTypes)
+    public static IReadOnlyList<string>? ReadItems(string projectFile, string itemType)
     {
         XDocument document;
         try
@@ -35,15 +35,22 @@ internal static class MsBuildProject
         }
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(projectFile))!;
-        return [.. document.Descendants()
-            .Where(element => itemTypes.Contains(element.Name.LocalName, StringComparer.Ordinal))
-            .SelectMany(element =>
+        var items = new List<string>();
+        foreach (var item in document.Descendants().Where(element => element.Name.LocalName == itemType))
+        {
+            // Exclude applies to this Include alone. Remove applies to all earlier items of this type.
+            foreach (var remove in Paths(item, "Remove").Select(Pattern))
             {
-                var excludes = Paths(element, "Exclude").Select(Pattern).ToList();
-                return Paths(element, "Include")
-                    .SelectMany(include => Expand(directory, include))
-                    .Where(include => !excludes.Any(exclude => exclude.IsMatch(include)));
-            })];
+                _ = items.RemoveAll(path => remove.IsMatch(path));
+            }
+
+            var excludes = Paths(item, "Exclude").Select(Pattern).ToList();
+            items.AddRange(Paths(item, "Include")
+                .SelectMany(include => Expand(directory, include))
+                .Where(include => !excludes.Any(exclude => exclude.IsMatch(include))));
+        }
+
+        return items;
     }
 
     private static IEnumerable<string> Paths(XElement item, string attribute) =>

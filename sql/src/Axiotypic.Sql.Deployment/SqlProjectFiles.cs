@@ -17,6 +17,10 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// the refactor log reached it and names what the model has, and that it declares the variable and the journal that
     /// steps use.
     /// </summary>
+    /// <remarks>
+    /// Reads explicit project items in order, including wildcards, exclusions and removals. It does not evaluate
+    /// MSBuild properties, conditions or imports.
+    /// </remarks>
     /// <param name="projectFile">The <c>.sqlproj</c> file.</param>
     /// <param name="dacpacPath">The DACPAC built from it, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the check.</param>

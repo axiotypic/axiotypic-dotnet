@@ -317,6 +317,30 @@ public sealed class SqlProjectFilesTests
     }
 
     [Fact]
+    public async Task A_remove_applies_only_to_earlier_items_of_the_same_type()
+    {
+        using var project = await ProjectAsync();
+        await project.WriteAsync("shop.sqlproj", """
+            <Project>
+              <ItemGroup>
+                <None Include="deploy-steps/**/*.sql" />
+                <PostDeploy Include="PostDeployment.sql" />
+                <RefactorLog Include="shop.refactorlog" />
+                <None Remove="**/*.seed.sql;**/*.assert.sql;PostDeployment.sql" />
+                <None Include="deploy-steps\post\*.assert.sql" />
+                <RefactorLog Remove="./shop.refactorlog" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var problems = await CheckAsync(project);
+
+        Assert.Collection(problems,
+            problem => Assert.Contains(".seed.sql is not a <None> item", problem.Message, StringComparison.Ordinal),
+            problem => Assert.Contains("the build ignores it", problem.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_step_without_fixtures_or_with_a_retired_id_is_a_problem()
     {
         using var project = await ProjectAsync();
