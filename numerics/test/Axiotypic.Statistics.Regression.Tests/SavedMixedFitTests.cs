@@ -30,7 +30,12 @@ public sealed class SavedMixedFitTests
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}]""" +
         ""","terms":[[0]],"columns":["Intercept","x"],"groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2]}],"varying":[{"group":0,"covariance":"diagonal"}]}}""";
 
-    private static string Newest(string content) => Replace(content, "\"version\":2,\"method\"", "\"version\":3,\"method\"");
+    // Version 4 names the formula for the covariance.
+    private static string Newest(string content, string formula = "knownVariances") => Replace(
+        VersionThree(content), "\"version\":3,\"method\"", "\"version\":4,\"method\"")
+        .Replace("\"coefficients\":", $"\"covarianceMethod\":\"{formula}\",\"coefficients\":", StringComparison.Ordinal);
+
+    private static string VersionThree(string content) => Replace(content, "\"version\":2,\"method\"", "\"version\":3,\"method\"");
 
     // Quadrature needs a block with one column, which has a design of its own.
     private static readonly string s_quadrature = Replace(
@@ -81,7 +86,7 @@ public sealed class SavedMixedFitTests
     [Fact]
     public void AGaussianFileHasTheDocumentedText()
     {
-        // Version 3 has the same fields for a fit like this one, and a loaded fit saves as the newest version.
+        // A loaded fit saves as the newest version.
         var fit = Load(Wrap(VersionTwo, Arrays(), "derived"));
         var newest = Wrap(Newest(VersionTwo), Arrays(), "derived");
         Assert.Equal(newest, Save(fit, includeKenwardRoger: true));
@@ -125,6 +130,42 @@ public sealed class SavedMixedFitTests
         Assert.Equal((MixedModelMethod.AdaptiveQuadrature, 9, SavedTrainingData.None), (fit.Method, fit.QuadratureOrder, fit.TrainingData));
         Assert.Equal(1, Load(Wrap(Counts, CountArrays())).QuadratureOrder);
         Assert.Equal(0, Load(Wrap(VersionTwo, Arrays(), "derived")).QuadratureOrder);
+    }
+
+    [Fact]
+    public void AFileKeepsTheFormulaOfItsCovariance()
+    {
+        var file = Wrap(Newest(Counts, "curvature"), CountArrays());
+        var fit = Load(file);
+        Assert.Equal(MixedCovarianceMethod.Curvature, fit.CovarianceMethod);
+        Assert.Equal(file, Save(fit));
+
+        // A file from before version 4 has the only formula of its time.
+        foreach (var content in new[] { Counts, VersionThree(Counts), Newest(Counts) })
+        {
+            Assert.Equal(MixedCovarianceMethod.KnownVariances, Load(Wrap(content, CountArrays())).CovarianceMethod);
+        }
+
+        const string Field = "\"covarianceMethod\":\"knownVariances\",";
+        AssertWord("MissingField", Wrap(Replace(Newest(Counts), Field, ""), CountArrays()));
+        AssertWord("UnknownType", Wrap(Newest(Counts, "automatic"), CountArrays()));
+        AssertWord("UnknownType", Wrap(Newest(Counts, "sandwich"), CountArrays()));
+        AssertWord("InvalidValue", Wrap(Newest(VersionTwo, "curvature"), Arrays(), "derived"));
+        foreach (var content in new[] { Counts, VersionThree(Counts) })
+        {
+            AssertWord("InvalidValue", Wrap(Replace(content, "\"coefficients\":", Field + "\"coefficients\":"), CountArrays()));
+        }
+    }
+
+    [Fact]
+    public void AFileOfVersionThreeKeepsItsStandardErrors()
+    {
+        // Version 0.25.0 wrote this file from the 25 people of the README. It had only the formula with known variances.
+        var old = Load(File.ReadAllBytes(Path.Combine("SavedFits", "counts.v3.fit")));
+        Assert.Equal((MixedModelMethod.AdaptiveQuadrature, 25, MixedCovarianceMethod.KnownVariances),
+            (old.Method, old.QuadratureOrder, old.CovarianceMethod));
+        Assert.Equal(0.1782896411447706, old.Covariance[0, 0]);
+        Assert.Equal(MixedCovarianceMethod.KnownVariances, Load(Save(old)).CovarianceMethod);
     }
 
     [Theory]
@@ -276,7 +317,7 @@ public sealed class SavedMixedFitTests
     }
 
     [Theory]
-    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":4,\"later\":0,")]
+    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":5,\"later\":0,")]
     [InlineData("UnsupportedContent", "\"version\":2,", "\"version\":1,")] // Version 1 has no mixed fits.
     [InlineData("UnsupportedContent", "\"method\":\"restrictedMaximumLikelihood\",", "")]
     [InlineData("UnknownType", "\"method\":\"restrictedMaximumLikelihood\"", "\"method\":\"bayes\"")]
@@ -361,7 +402,7 @@ public sealed class SavedMixedFitTests
     }
 
     [Fact]
-    public void OnlyVersionThreeHasAnAdjustmentForASingularFit()
+    public void OnlyVersionThreeAndLaterHaveAnAdjustmentForASingularFit()
     {
         var unavailable = VersionTwo.IndexOf("{\"root\"", StringComparison.Ordinal);
         var end = VersionTwo.IndexOf(",\"kenwardRoger\"", StringComparison.Ordinal);
@@ -369,8 +410,11 @@ public sealed class SavedMixedFitTests
             "\"singular\":false", "\"singular\":true");
         var arrays = Arrays().Where(item => !item.Key.StartsWith("satterthwaite", StringComparison.Ordinal)).ToDictionary();
         AssertWord("InvalidValue", Wrap(content, arrays, "derived"));
-        var test = Load(Wrap(Newest(content), arrays, "derived")).KenwardRoger.GetCoefficientTest(0);
-        Assert.Equal((4, 2, 4, true), (test.Estimate, test.StandardError, test.DegreesOfFreedom, test.IsFitSingular));
+        foreach (var later in new[] { VersionThree(content), Newest(content) })
+        {
+            var test = Load(Wrap(later, arrays, "derived")).KenwardRoger.GetCoefficientTest(0);
+            Assert.Equal((4, 2, 4, true), (test.Estimate, test.StandardError, test.DegreesOfFreedom, test.IsFitSingular));
+        }
 
         // A fit that is not singular needs another reason for having no adjustment.
         var start = VersionTwo.IndexOf("{\"covariance\":{\"array\":\"kenwardRoger", StringComparison.Ordinal);

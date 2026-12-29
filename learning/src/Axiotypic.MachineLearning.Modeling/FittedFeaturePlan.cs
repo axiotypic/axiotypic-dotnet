@@ -14,13 +14,20 @@ public sealed class FittedFeaturePlan
     internal FittedFeaturePlan(DesignSchema schema, FittedFeature[] features) =>
         (Schema, Features) = (schema, features.ToImmutableArray());
 
-    /// <summary>Gets the fitted branches in input order. A design column's term ID indexes this list.</summary>
+    /// <summary>Gets the fitted branches in predictor order. A design column's zero-based <c>TermId</c>
+    /// indexes this list, so several indicators can point to the same branch.</summary>
     public IReadOnlyList<FittedFeature> Features { get; }
 
-    /// <summary>Gets the encoding of the prepared inputs. Use this plan to transform raw rows.</summary>
+    /// <summary>Gets the layout of the encoded columns, including the keys for categorical predictors.</summary>
+    /// <remarks>Use <see cref="Transform"/> on raw rows. The schema alone skips filling, scaling,
+    /// trimming text and mapping unseen values to a reserved key.</remarks>
     public DesignSchema Schema { get; }
 
-    /// <summary>Returns an owned dense matrix with one row per observation and no intercept column.</summary>
+    /// <summary>Encodes new observations using the rules learned during fitting.</summary>
+    /// <param name="data">A nonempty frame with the original predictors in any order. Extra columns are ignored.</param>
+    /// <returns>A dense matrix that owns its data, with one row per observation in input order and
+    /// <c>Schema.ColumnCount</c> columns. There is no intercept column.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible or the matrix is too large.</exception>
     /// <exception cref="OverflowException">A standardized result is outside the finite double range.</exception>
     public DesignMatrix Transform(IReadOnlyDataFrame data) => Encode(Index(data), null, default).Matrix;
@@ -39,7 +46,13 @@ public sealed class FittedFeaturePlan
         return (Schema.Create(data.RowCount, values), values[0]);
     }
 
-    /// <summary>Writes to a rows by features matrix. Checks the shape before preparing any values.</summary>
+    /// <summary>Writes the same encoded rows as <see cref="Transform"/> into caller-provided storage.</summary>
+    /// <param name="data">A nonempty frame with the original predictors in any order.</param>
+    /// <param name="destination">A two-dimensional tensor with one row per observation and
+    /// <c>Schema.ColumnCount</c> columns. Each indicator needs its own column.</param>
+    /// <remarks>The method checks the destination shape before preparing the predictors. It uses temporary
+    /// storage for prepared columns, so a preparation failure leaves the destination unchanged.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible, or the destination has
     /// the wrong shape or shares storage between rows or columns.</exception>
     /// <exception cref="OverflowException">A standardized result is outside the finite double range.</exception>

@@ -461,7 +461,8 @@ public sealed partial class CompiledModel
     private static ArithmeticException Refused(string input, string name, int chain, int draw, int row) =>
         new($"Invalid {input} for '{name}' at chain {chain}, draw {draw}, row {row}.");
 
-    private readonly record struct PriorSampler(Law? Law = null, double[]? Partials = null, Law[]? Columns = null)
+    private readonly record struct PriorSampler(Law? Law = null, double[]? Partials = null, Law[]? Columns = null,
+        InducedPrior? Induced = null)
     {
         // Gives all the priors one plan and returns the length of its workspace.
         internal static int Compile(PriorSampler[] samplers) => CompiledModel.Law.Compile(
@@ -473,6 +474,11 @@ public sealed partial class CompiledModel
         if (prior.PartialShapes is { } shapes)
         {
             return new PriorSampler(Partials: shapes);
+        }
+
+        if (prior.Induced is { } induced)
+        {
+            return new PriorSampler(Induced: induced);
         }
 
         if (prior.Columns is { } columns)
@@ -504,6 +510,10 @@ public sealed partial class CompiledModel
             {
                 values[j] = PartialCorrelation.Sample(shapes[j], rng);
             }
+        }
+        else if (law.Induced is { } induced)
+        {
+            induced.Draw(values, rng);
         }
         else if (law.Columns is { } columns)
         {

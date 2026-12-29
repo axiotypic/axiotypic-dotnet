@@ -8,7 +8,37 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>Builds an immutable row-major design from snapshots of aligned predictors.</summary>
+/// <summary>Builds a design matrix with one row per observation and one column per coefficient.</summary>
+/// <remarks>
+/// Supply the predictors in the same observation order. Each call copies the values, so later changes
+/// to a series do not change the design. A numeric input usually gives one column. A category or an
+/// interaction can give several. Call <see cref="Build"/> to get the matrix and its encoding rules.
+/// </remarks>
+/// <example>
+/// Subtracting the mean age, 10, gives the second column −2, 0, 2. The first column is always one.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// var design = new DesignMatrixBuilder().Intercept()
+///     .Continuous&lt;double&gt;("age", [8, 10, 12], center: Center.Mean)
+///     .Build();
+/// double first = design[0, 1]; // -2
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Modeling
+///
+/// let ages = [| 8.; 10.; 12. |]
+/// let design =
+///     DesignMatrixBuilder()
+///         .Intercept()
+///         .Continuous("age", ReadOnlySpan ages, center = Center.Mean)
+///         .Build()
+///
+/// let first = design[0, 1] // -2
+/// </code>
+/// </example>
 public sealed class DesignMatrixBuilder
 {
     private readonly List<DesignInput> _inputs = [];
@@ -26,6 +56,7 @@ public sealed class DesignMatrixBuilder
     }
 
     /// <summary>Specifies a positive row count, including for an intercept-only design.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row count is zero or negative.</exception>
     public DesignMatrixBuilder(int rowCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowCount);
@@ -33,6 +64,9 @@ public sealed class DesignMatrixBuilder
     }
 
     /// <summary>Adds a column of ones in position zero.</summary>
+    /// <remarks>The coefficient on this column gives the linear predictor when the other columns and offset
+    /// are zero. Call this method explicitly when the model needs an intercept.</remarks>
+    /// <exception cref="InvalidOperationException">The design already has an intercept or a full set of indicators.</exception>
     public DesignMatrixBuilder Intercept()
     {
         if (_intercept || _inputs.Any(input => input.UsesIndicators))
@@ -48,6 +82,14 @@ public sealed class DesignMatrixBuilder
     // Here the required parameters decide first: a name and a span, a series, or a name and a series.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>Copies a numeric predictor and learns any requested transformation.</summary>
+    /// <typeparam name="T">Numeric type expected in this column at prediction time.</typeparam>
+    /// <param name="name">A unique input name, also used to find the column in a prediction frame.</param>
+    /// <param name="values">One value per observation, in the order used for the other inputs.</param>
+    /// <param name="center">The amount to subtract. The default is zero.</param>
+    /// <param name="scale">The divisor after centering. The default is one.</param>
+    /// <returns>This builder, so you can add more terms.</returns>
+    /// <exception cref="ArgumentException">The name, length or values are invalid, or the requested center
+    /// or scale cannot be learned from the data.</exception>
     public DesignMatrixBuilder Continuous<T>(string name, ReadOnlySpan<T> values,
         Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
@@ -189,6 +231,13 @@ public sealed class DesignMatrixBuilder
     }
 
     /// <summary>Crosses two previously registered main effects. The right column varies fastest.</summary>
+    /// <remarks>
+    /// An interaction lets the effect of one predictor depend on another. For example, multiply a numeric
+    /// age column by a group indicator. The product is age for members of the group and zero for others.
+    /// Its coefficient measures a difference in slopes when the group uses treatment coding.
+    /// </remarks>
+    /// <exception cref="ArgumentException">An input is unknown, the two are the same or their interaction already exists.</exception>
+    /// <exception cref="InvalidOperationException">One input uses a full set of indicators.</exception>
     public DesignMatrixBuilder Interaction(string left, string right) =>
         Interaction(Find(left), Find(right));
 
@@ -196,11 +245,10 @@ public sealed class DesignMatrixBuilder
     public DesignMatrixBuilder Interaction(IReadOnlySeries left, IReadOnlySeries right) =>
         Interaction(Find(left), Find(right));
 
-    /// <summary>Materializes the design and its training schema without retaining the original series.</summary>
-    /// <exception cref="InvalidOperationException">
-    /// The design has no terms or no row count, or it has no intercept and a category has no chosen coding. The second
-    /// case is valid if one category uses <see cref="Coding.Indicators"/>.
-    /// </exception>
+    /// <summary>Creates a design matrix and a schema that can encode new data without the original series.</summary>
+    /// <exception cref="InvalidOperationException">There are no terms or no row count. This also occurs
+    /// when a design without an intercept leaves a category's coding unspecified and no category uses
+    /// <see cref="Coding.Indicators"/>.</exception>
     public DesignMatrix Build() => BuildSchema().Create(_rows!.Value, [.. _values]);
 
     internal DesignSchema BuildSchema()

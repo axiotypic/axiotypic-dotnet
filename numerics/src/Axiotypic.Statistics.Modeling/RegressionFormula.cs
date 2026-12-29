@@ -7,6 +7,11 @@ using Axiotypic.Statistics.Modeling.Plans;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>An immutable recipe for binding a fresh design and response on each training frame.</summary>
+/// <remarks>
+/// Bind once per training set. For cross-validation, learn a separate schema on the training
+/// rows of each fold, then transform that fold's held-out rows with the schema. This keeps
+/// information from the held-out rows out of the training transformations.
+/// </remarks>
 public sealed class RegressionFormula
 {
     private readonly FormulaPlan _plan;
@@ -20,6 +25,10 @@ public sealed class RegressionFormula
         => (_plan, _response, _offset, _link, _counts) = (plan, response, offset, link, counts);
 
     /// <summary>Reads the named columns and learns transforms from this frame alone.</summary>
+    /// <param name="frame">Training data with one column of the specified type for each required name.</param>
+    /// <returns>A new specification containing the encoded observations and their schema.</returns>
+    /// <exception cref="ArgumentException">A required column is missing, ambiguous or incompatible,
+    /// or the supplied data cannot be encoded as specified.</exception>
     public RegressionSpec Bind(IReadOnlyDataFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);

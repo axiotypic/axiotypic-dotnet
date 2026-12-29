@@ -9,6 +9,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Immutable group membership in observation order, independent of contrast coding.</summary>
+/// <remarks>
+/// The code for a row selects the group whose effects apply to that observation. Two pupils
+/// at the same school share a code. Codes are positions in the declared key list, so a school
+/// identifier of 100 can have code zero.
+/// </remarks>
 public abstract class GroupIndex
 {
     private readonly int[] _codes;
@@ -24,7 +29,9 @@ public abstract class GroupIndex
     /// <summary>Gets the zero-based group of each observation.</summary>
     public ReadOnlySpan<int> Codes => _codes;
 
-    /// <summary>Snapshots a named series, preserving category equality and the declared or supplied order.</summary>
+    /// <summary>Copies the row keys and assigns codes using the series' equality rules and resolved level order.</summary>
+    /// <remarks>Supply explicit levels for a series without categories. With category metadata, an explicit
+    /// order takes precedence. Otherwise the same ordering rules apply as for a categorical predictor.</remarks>
     public static GroupIndex<T> Create<T>(IReadOnlySeries<T> series, T[]? levels = null)
         where T : notnull, IEquatable<T> => Create(DesignMatrixBuilder.SeriesName(series), series, levels);
 
