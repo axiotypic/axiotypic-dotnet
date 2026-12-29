@@ -128,6 +128,11 @@ public static class OnnxExporter
             // alone can be as large as a typical distance from the mean.
             var rounded = precision == OnnxPrecision.Single ? (float)means[j] : means[j];
             rest[j] = means[j] - rounded + (remainders?[j] ?? 0);
+            // A loaded pipeline can have a finite correction outside the range of a float.
+            if (precision == OnnxPrecision.Single && !float.IsFinite((float)rest[j]))
+            {
+                throw Refused(nameof(FittedStandardizer), "mean correction", j, rest[j], precision);
+            }
         }
 
         if (rest.AsSpan().ContainsAnyExcept(0))

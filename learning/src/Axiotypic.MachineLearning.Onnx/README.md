@@ -128,8 +128,8 @@ The output has shape `[3, 1]`. The program prints 10, 11 and 9 on separate lines
 
 Export rejects other predictors, including ordinary least squares, the mean predictor and nested pipelines.
 It also checks that the two steps agree on the feature count. In single precision, export fails if a nonzero
-mean, scale, slope or intercept rounds to zero or infinity, or if a scale becomes subnormal. A
-`NotSupportedException` identifies the step that failed.
+mean, scale, slope or intercept rounds to zero or infinity, or if a scale becomes subnormal. Corrections to the means
+must stay finite but can round to zero. A `NotSupportedException` identifies the step that failed.
 
 To preserve the pipeline's .NET prediction behavior, save it with `fitted.Save(stream)`. Read that file with
 `Pipeline.Load<RidgeRegressionModel>(stream)` from its first byte. See the

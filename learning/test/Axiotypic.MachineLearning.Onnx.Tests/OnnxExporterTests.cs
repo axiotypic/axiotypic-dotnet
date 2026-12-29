@@ -275,6 +275,18 @@ public sealed class OnnxExporterTests
     }
 
     [Fact]
+    public void ALoadedMeanCorrectionMustStayFiniteInTheGraph()
+    {
+        var model = Example.Fit(Example.Matrix(1, -1, 1), [-1, 1]).Model;
+        var pipeline = Example.Reload(new FittedPipeline<RidgeRegressionModel>(
+            new FittedStandardizer([0], [1], [1e40], null), model));
+
+        var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, OnnxPrecision.Single));
+        Assert.Contains("mean correction at position 0", error.Message, StringComparison.Ordinal);
+        Example.Check(pipeline, Example.Matrix(1, 0), OnnxPrecision.Double);
+    }
+
+    [Fact]
     public void AnInterceptOutsideTheRangeOfSinglePrecisionIsNamed()
     {
         var pipeline = Example.Fit(Example.Matrix(1, 1, 1), [1e40, 1e40]);
