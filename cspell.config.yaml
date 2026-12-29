@@ -102,6 +102,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -297,6 +298,7 @@ words:
   - hazen
   - hbopen
   - Heisey
+  - Henckel
   - hermegauss
   - hermeval
   - hermitenorm
@@ -312,6 +314,7 @@ words:
   - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -419,6 +422,7 @@ words:
   - lstsq
   - Lundberg
   - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
   - Mandel
@@ -559,6 +563,7 @@ words:
   - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro

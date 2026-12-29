@@ -3,27 +3,72 @@
 
 namespace Axiotypic.MachineLearning.Onnx;
 
-/// <summary>Exports a standardized ridge pipeline as an ONNX graph.</summary>
+/// <summary>Exports a fitted standardizer followed by ridge regression as an Open Neural Network
+/// Exchange (ONNX) graph for prediction.</summary>
+/// <remarks>
+/// The graph contains the arithmetic and learned constants for both steps. Run it in an ONNX runtime
+/// with the original numeric features in training order. Keep a separate copy of the column names and
+/// units so that callers can build the input matrix correctly.
+/// </remarks>
 public static class OnnxExporter
 {
-    /// <summary>The name of the graph's input, a matrix with one row for each prediction.</summary>
+    /// <summary>The input name, <c>features</c>. Supply a matrix of raw numeric values with shape
+    /// <c>[N, P]</c>, where <c>N</c> is the batch size and <c>P</c> is the pipeline's fixed feature count.</summary>
     public const string Input = "features";
 
-    /// <summary>The name of the graph's output, a matrix with one column.</summary>
+    /// <summary>The output name, <c>predictions</c>. The result has shape <c>[N, 1]</c> with one
+    /// predicted response for each input row, in the same order.</summary>
     public const string Output = "predictions";
 
-    /// <summary>Returns the bytes of an ONNX file that holds the whole pipeline.</summary>
+    /// <summary>Builds an ONNX file in memory from a fitted standardizer and ridge model.</summary>
+    /// <typeparam name="TModel">The declared type of the predictor. The fitted instance must be a
+    /// <see cref="RidgeRegressionModel"/>.</typeparam>
+    /// <param name="pipeline">A fitted pipeline whose standardizer and ridge model use the same number of features.</param>
+    /// <param name="precision">The element type for the input, constants and output. The default is
+    /// <see cref="OnnxPrecision.Double"/>.</param>
+    /// <returns>All bytes of an ONNX file with one <see cref="Input"/> and one <see cref="Output"/>.
+    /// The graph uses ONNX intermediate representation version 8 and standard operator set 13.</returns>
     /// <remarks>
-    /// The graph uses the rounded coefficients and ordinary floating-point arithmetic. The pipeline itself solves again
-    /// with exact arithmetic if large terms cancel, so the two can differ for such a row. Where the pipeline throws,
-    /// for example because a prediction overflows, the graph returns an infinity or NaN. If a value is so far from the
-    /// mean that the subtraction overflows, the pipeline scales first and gives a finite result, and the graph returns an
-    /// infinity or NaN.
+    /// For each feature, the graph subtracts its training mean and divides by its training scale.
+    /// For a varying feature, this gives the distance above or below the mean in population standard
+    /// deviations. A constant training column uses scale one. Ridge multiplies each standardized value
+    /// by its fitted slope, sums the products and adds the intercept.
+    /// <para>Check that inputs and predictions are finite. The graph uses rounded coefficients and ordinary
+    /// floating-point operations. When large positive and negative terms nearly cancel, the pipeline can
+    /// recompute the result with higher precision. The graph can lose the small difference even in double
+    /// precision. It can also return infinity or NaN when the pipeline rejects a value or avoids an overflow
+    /// by scaling before subtraction.</para>
+    /// <para>For very small scales, the standardizer can change units before centering. The graph
+    /// divides by the reciprocal of each unit multiplier. In either precision, export checks that
+    /// the stored divisor times the original multiplier rounds to one in double precision.</para>
+    /// <para>To reload the original pipeline in .NET, use <see cref="FittedPipeline{TModel}.Save"/> and
+    /// <see cref="Pipeline.Load{TModel}"/>. The ONNX file omits the extra information used for precise
+    /// recalculation.</para>
     /// </remarks>
-    /// <param name="pipeline">The fitted pipeline. The columns of the input keep its order.</param>
-    /// <param name="precision">The type of the input, the constants and the output.</param>
-    /// <exception cref="NotSupportedException">The graph cannot express a step, which the message names. Nothing is
-    /// exported.</exception>
+    /// <example>
+    /// Fit a line to two visits with durations 0 and 2 hours and scores 2 and 6. The mean duration is 1 hour
+    /// and the scale is 1 hour. With this penalty the intercept is 4 and the fitted slope is approximately 1.
+    /// For an input of shape <c>[2, 1]</c> containing 1 and 3 hours, expect scores of 4 and 6 up to rounding.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Onnx;
+    ///
+    /// var hours = Tensor.Create&lt;double&gt;([0, 2], [2, 1]);
+    /// var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty: 2));
+    /// var fitted = plan.Fit(hours, [2, 6]);
+    /// byte[] model = OnnxExporter.Export(fitted);
+    ///
+    /// var visits = Tensor.Create&lt;double&gt;([1, 3], [2, 1]);
+    /// double[] expected = fitted.Predict(visits); // [4, 6] for comparison with the graph
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is not a defined precision.</exception>
+    /// <exception cref="NotSupportedException">The final step is not a ridge model, the feature counts differ,
+    /// a unit multiplier fails the reciprocal check, or a constant fails the checks for
+    /// <see cref="OnnxPrecision.Single"/>. The message identifies the step.
+    /// No partial file is returned.</exception>
     public static byte[] Export<TModel>(FittedPipeline<TModel> pipeline, OnnxPrecision precision = OnnxPrecision.Double)
         where TModel : IRegressionModel
     {
@@ -53,12 +98,14 @@ public static class OnnxExporter
         double[] intercept = [ridge.Intercept];
         Check(slopes, nameof(RidgeRegressionModel), "slope", precision);
         Check(intercept, nameof(RidgeRegressionModel), "intercept", precision);
+        // [N, P] times [P, 1] produces one dot product per row. Add broadcasts the intercept to all N rows.
         var product = model.Apply("MatMul", standardized, "slopes", slopes, [features, 1], "weighted");
         var output = model.Apply("Add", product, "intercept", intercept, [1], Output);
         return model.ToArray(Input, features, output, 1);
     }
 
-    // Repeat the operations of FittedStandardizer in the same order: (x · multiplier - mean - remainder) / scale.
+    // Use the stored units and both parts of the mean. The public summaries round back to the original units.
+    // Each length-P vector applies to every row of the [N, P] input.
     private static string Standardize(OnnxModel model, FittedStandardizer standardizer, OnnxPrecision precision)
     {
         var (means, scales, remainders, multipliers) = standardizer.State;
@@ -68,7 +115,8 @@ public static class OnnxExporter
         var value = Input;
         if (multipliers is not null)
         {
-            // Each multiplier is a power of two, so dividing by its reciprocal gives the same bits.
+            // Fitting can change units by a power of two to handle tiny scales. A loaded pipeline can
+            // supply other multipliers, so check the divisors before emitting this extra Div.
             value = model.Apply("Div", value, "units", Reciprocals(multipliers, precision), shape, "rescaled");
         }
 
@@ -76,8 +124,8 @@ public static class OnnxExporter
         var rest = new double[means.Length];
         for (var j = 0; j < rest.Length; j++)
         {
-            // In single precision, also keep what rounding removes from the mean. A mean that is large for its scale
-            // would otherwise move every standardized value.
+            // Subtract the rounded mean first, then its correction. Near a large mean the rounding error
+            // alone can be as large as a typical distance from the mean.
             var rounded = precision == OnnxPrecision.Single ? (float)means[j] : means[j];
             rest[j] = means[j] - rounded + (remainders?[j] ?? 0);
         }
@@ -99,7 +147,7 @@ public static class OnnxExporter
             var reciprocal = 1 / multipliers[j];
             reciprocals[j] = precision == OnnxPrecision.Single ? (float)reciprocal : reciprocal;
 
-            // An infinity, a zero and a rounded subnormal number all fail this.
+            // Test the divisor after conversion to the graph's precision. The product is evaluated in double.
             if (reciprocals[j] * multipliers[j] != 1)
             {
                 throw Refused(nameof(FittedStandardizer), "multiplier", j, multipliers[j], precision);
@@ -109,7 +157,7 @@ public static class OnnxExporter
         return reciprocals;
     }
 
-    // The pipeline holds finite doubles and normal scales. Only narrowing can break that, or lose a small constant.
+    // Check the main constants when narrowing to float. The optional correction to a mean can round to zero.
     private static void Check(double[] values, string step, string kind, OnnxPrecision precision)
     {
         if (precision == OnnxPrecision.Double)
