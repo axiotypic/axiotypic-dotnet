@@ -14,10 +14,6 @@ namespace Axiotypic.CommandLine;
 /// </summary>
 internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal)
 {
-    // Erase from the second column down, then the first line. tmux copies the screen to its history when a program erases
-    // from the top left corner down, so each drawing there would leave a copy.
-    private const string Erase = "\r\u001B[1C\u001B[J\r\u001B[2K";
-
     private ProgressStep[] _steps = [];
     private int _rows;
     private int _columns;
@@ -26,7 +22,6 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
 
     public void Show(ProgressStep[] steps, TimeSpan elapsed)
     {
-        Clear();
         if (terminal is null)
         {
             foreach (var step in steps)
@@ -60,6 +55,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         var (width, height) = terminal.Size;
         if (width == 0 || height == 0)
         {
+            error.Write(Erase());
             return;
         }
 
@@ -75,7 +71,10 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
             _ = lines.Append(Line(_steps[i], elapsed, width));
         }
 
+        // Erase and draw in one write. A console can show the empty rows between two writes, so the display would flicker.
+        var erase = Erase();
         _rows = rows;
+        _columns = DisplayText.Width(lines.ToString());
         if (terminal.UsesEscapes)
         {
             _ = lines.Append('\r');
@@ -84,32 +83,42 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
                 _ = lines.Append(CultureInfo.InvariantCulture, $"\u001B[{rows - 1}A");
             }
         }
-        else
-        {
-            _columns = DisplayText.Width(lines.ToString());
-        }
 
-        error.Write(lines.ToString());
+        error.Write(erase + lines);
     }
 
     public void Clear()
     {
         _steps = [];
-        if (_rows == 0 || terminal is null)
+        if (_rows == 0)
         {
             return;
         }
 
-        _rows = 0;
         try
         {
-            error.Write(terminal.UsesEscapes ? Erase : $"\r{new string(' ', Math.Min(terminal.Size.Width, _columns))}\r");
+            error.Write(Erase());
         }
 #pragma warning disable CA1031 // A failed display must not hide the result, even if the writer itself failed.
         catch (Exception)
 #pragma warning restore CA1031
         {
         }
+    }
+
+    private string Erase()
+    {
+        if (_rows == 0 || terminal is null)
+        {
+            return "";
+        }
+
+        _rows = 0;
+
+        // Erase from the second column down, then the first line. tmux copies the screen to its history when a program
+        // erases from the top left corner down, so each drawing there would leave a copy. A console without escapes can
+        // keep the whole line when its window becomes narrower, so erase all the columns that the line used.
+        return terminal.UsesEscapes ? "\r\u001B[1C\u001B[J\r\u001B[2K" : $"\r{new string(' ', _columns)}\r";
     }
 
     internal string Line(ProgressStep step, TimeSpan elapsed, int? width)

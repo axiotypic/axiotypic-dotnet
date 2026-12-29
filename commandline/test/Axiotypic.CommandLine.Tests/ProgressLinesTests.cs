@@ -113,6 +113,35 @@ public sealed class ProgressLinesTests
         Assert.Equal("東  1  1:12\r" + new string(' ', 11) + "\r", error.ToString());
     }
 
+    [Fact]
+    public void A_console_without_escapes_erases_the_whole_line_after_its_window_becomes_narrower()
+    {
+        using var error = new StringWriter();
+        var console = new ProgressTerminalTests.TestConsole(error) { AcceptsEscapes = false };
+        var lines = new ProgressLines(error, ProgressTerminal.For(error, console, "xterm"));
+        lines.Show([new("Files", 1234)], s_elapsed);
+        console.WindowWidth = 10;
+        lines.Clear();
+        Assert.Equal("Files  1,234  1:12\r" + new string(' ', 18) + "\r", error.ToString());
+    }
+
+    [Fact]
+    public void A_drawing_replaces_the_last_one_in_a_single_write()
+    {
+        using var error = new Writes();
+        var lines = new ProgressLines(error, ProgressTerminalTests.Terminal());
+        lines.Show([new("A", 1)], s_elapsed);
+        lines.Show([new("A", 2)], s_elapsed);
+        Assert.Equal(["A  1  1:12\r", Erase + "A  2  1:12\r"], error.Values);
+    }
+
+    private sealed class Writes : StringWriter
+    {
+        public List<string?> Values { get; } = [];
+
+        public override void Write(string? value) => Values.Add(value);
+    }
+
     /// <summary>
     /// The text of a terminal. When its window becomes narrower, a line that no longer fits either wraps or loses its end.
     /// The cursor stays with its text.
