@@ -354,7 +354,7 @@ five inputs. A second selection indexes the result of the first. Use `kept.Then(
 A selection checks length. It cannot detect two unrelated frames of equal length. Match by a stable key across
 sources. A join needs two positions per output row, including an absent side. A group needs its member positions.
 
-[Measured columns](../measurements/src/Axiotypic.Measurements.Numerics/README.md#select-observations) already retain
+[Measured columns](../site/guides/measurements/select-observations.qmd) already retain
 source indices, presence and exclusions. Preserve that information with the same selection. A frame's NA alone
 cannot distinguish "declined" from "not recorded". Keep the observation batch when that distinction matters.
 

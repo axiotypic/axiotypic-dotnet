@@ -8,3 +8,4 @@ Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Co
 override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
 override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
 override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
+static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!

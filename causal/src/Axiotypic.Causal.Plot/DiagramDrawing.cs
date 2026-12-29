@@ -10,8 +10,12 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class DiagramDrawing
 {
-    internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<DagVariable, TextLine> lines,
-        ImmutableArray<DiagramArrow> arrows, TextStyle style, string? caption)
+    // The normal size of a caption, and the least size of a caption or a role, as a share of the size of a label.
+    internal const double CaptionScale = 0.85;
+    private const double LeastScale = 0.4;
+
+    internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<DagVariable, DiagramLabel> labels,
+        ImmutableArray<DiagramArrow> arrows, DiagramDirection direction, TextStyle style, TextLine? caption)
     {
         double em = style.Size;
         var page = new PictureBuilder(size);
@@ -26,18 +30,24 @@ internal static class DiagramDrawing
             var pen = arrow.IsHighlighted ? accent : normal;
             var tip = arrow.Points[^1];
             double halfWidth = arrow.IsHighlighted ? 0.35 * em : 0.27 * em;
-            double baseY = tip.Y - 0.55 * em;
             var head = new PathBuilder();
             head.MoveTo(tip);
-            head.LineTo(new PointD(tip.X - halfWidth, baseY));
-            head.LineTo(new PointD(tip.X + halfWidth, baseY));
+            head.LineTo(FromTip(-halfWidth, 0.55 * em));
+            head.LineTo(FromTip(halfWidth, 0.55 * em));
             head.Close();
 
             // Stop the shaft inside the triangle so a thick stroke cannot blunt the tip.
             var shaft = arrow.Points.ToArray();
-            shaft[^1] = new PointD(tip.X, tip.Y - 0.3 * em);
+            shaft[^1] = FromTip(0, 0.3 * em);
             page.DrawPolyline(shaft, pen);
             page.FillPath(head.Build(), pen.Color);
+
+            // Gives a point beside the arrow, at a distance back from its tip.
+            PointD FromTip(double side, double back)
+            {
+                var offset = direction.Turn(new PointD(side, -back));
+                return new(tip.X + offset.X, tip.Y + offset.Y);
+            }
         }
 
         foreach (var node in nodes)
@@ -51,32 +61,54 @@ internal static class DiagramDrawing
                 Outline(page, box, border, 0.22 * em);
             }
 
-            var line = lines[node.Variable];
-            double y = node.Center.Y;
+            var label = labels[node.Variable];
+            double height = label.Lines.Length * label.LineHeight;
+            double top = node.Center.Y - height / 2;
             if (node.IsTreatment || node.IsOutcome)
             {
                 // Use the existing vertical padding. Changing a node's size would move the rest of the graph.
-                var role = Fit(node.IsTreatment ? "Treatment" : "Outcome", style, 0.64, box.Width - 0.4 * em, 0.7 * em);
-                double gap = 0.04 * em;
-                Center(page, role, node.Center.X, y - (LayeredLayout.Measure(line).Height + gap) / 2, accent.Color);
-                y += (LayeredLayout.Measure(role).Height + gap) / 2;
+                var role = Fit(node.IsTreatment ? "Treatment" : "Outcome", style, 0.64, box.Width - 0.4 * em, 0.7 * em)
+                    ?? throw new InvalidOperationException("The outline has too little room for the treatment or outcome label in this font.");
+                double space = DiagramLabel.Measure(role).Height + 0.04 * em;
+                Center(page, role, node.Center.X, node.Center.Y - (height + 0.04 * em) / 2, accent.Color);
+                top += space / 2;
             }
 
-            Center(page, line, node.Center.X, y, ink);
+            foreach (var line in label.Lines)
+            {
+                Center(page, line, node.Center.X, top + label.LineHeight / 2, ink);
+                top += label.LineHeight;
+            }
         }
 
         if (caption is not null)
         {
-            double top = nodes.Min(node => node.Bounds.Y);
-            double bottom = size.Height - nodes.Max(node => node.Bounds.Bottom);
-            double space = Math.Max(top, bottom);
-            var line = Fit(caption, style, 0.85, size.Width - em, space - 0.3 * em);
-            double y = bottom >= top ? size.Height - space / 2 : space / 2;
-            Center(page, line, size.Width / 2, y, ink);
+            double space = CaptionSpace(size, nodes, out bool below);
+            Center(page, caption, size.Width / 2, below ? size.Height - space / 2 : space / 2, ink);
         }
 
         return page.Build();
     }
+
+    /// <summary>Gives the height of the larger space above or below the nodes.</summary>
+    internal static double CaptionSpace(SizeD size, ImmutableArray<DiagramNode> nodes, out bool below)
+    {
+        double top = nodes.Min(node => node.Bounds.Y);
+        double bottom = size.Height - nodes.Max(node => node.Bounds.Bottom);
+        below = bottom >= top;
+        return Math.Max(top, bottom);
+    }
+
+    /// <summary>Gives the page width and the space above or below the nodes that a caption needs at its normal size.</summary>
+    internal static SizeD MeasureCaption(string caption, TextStyle style)
+    {
+        var box = DiagramLabel.Measure(TextLayout.SingleLine(caption, style));
+        return new(CaptionScale * box.Width + style.Size, CaptionScale * box.Height + 0.3 * style.Size);
+    }
+
+    /// <summary>Sets a caption in the space beside the nodes, or gives null if it would be too small to read.</summary>
+    internal static TextLine? SetCaption(string caption, TextStyle style, SizeD size, ImmutableArray<DiagramNode> nodes) =>
+        Fit(caption, style, CaptionScale, size.Width - style.Size, CaptionSpace(size, nodes, out _) - 0.3 * style.Size);
 
     private static void Outline(PictureBuilder page, RectD box, Pen pen, double inset)
     {
@@ -91,20 +123,15 @@ internal static class DiagramDrawing
 
     private static void Center(PictureBuilder page, TextLine line, double x, double y, Rgba32 ink)
     {
-        var text = LayeredLayout.Measure(line);
+        var text = DiagramLabel.Measure(line);
         page.DrawText(line, new PointD(x - text.X - text.Width / 2, y - text.Y - text.Height / 2), ink);
     }
 
-    private static TextLine Fit(string text, TextStyle style, double scale, double width, double height)
+    private static TextLine? Fit(string text, TextStyle style, double scale, double width, double height)
     {
-        var box = LayeredLayout.Measure(TextLayout.SingleLine(text, style));
+        var box = DiagramLabel.Measure(TextLayout.SingleLine(text, style));
         scale = Math.Min(scale, Math.Min(width / box.Width, height / box.Height));
-        if (scale < 0.4)
-        {
-            throw new InvalidOperationException("Leave more room for the diagram labels and caption on this page.");
-        }
-
-        return TextLayout.SingleLine(text, new TextStyle(style.Face, style.Size * scale)
+        return scale < LeastScale ? null : TextLayout.SingleLine(text, new TextStyle(style.Face, style.Size * scale)
         {
             FallbackFaces = style.FallbackFaces,
             UnsupportedText = style.UnsupportedText,

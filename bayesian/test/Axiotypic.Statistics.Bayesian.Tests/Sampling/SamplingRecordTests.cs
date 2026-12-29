@@ -3,6 +3,7 @@
 
 using System.Security.Cryptography;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
@@ -101,6 +102,21 @@ public sealed class SamplingRecordTests
         Assert.Equal(new PhiloxStreamRange(4101, RandomStreamOperation.BayesianFit, 2), shared);
         Assert.Equal(0, shared!.First);
         Assert.Equal(PhiloxStreams.Scheme, shared.Scheme);
+    }
+
+    [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var model = new Model();
+        _ = model.Parameter("x", new Normal(0, 1));
+        var run = NutsSampler.SampleRecorded(model.Compile(), new NutsOptions(66) { Chains = 1, Warmup = 5, Draws = 3 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var stream = new MemoryStream();
+        run.Record.Save(stream);
+        stream.Position = 0;
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.sampling-record", 1, SavedTrainingData.None, stream.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
     [Fact]

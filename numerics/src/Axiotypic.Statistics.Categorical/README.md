@@ -1,4 +1,4 @@
-# Regular log-linear fits
+# Log-linear models
 
 `Axiotypic.Statistics.Categorical` is an unpublished project. Use a
 [table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
@@ -65,6 +65,73 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Read the model graph
+
+`ModelGraph.Analyze` uses the terms of the specification. It needs no fit. Each axis is a vertex. An edge joins
+two axes if a term contains both. A clique is a set of vertices with every pair joined. A maximal clique cannot
+grow by one more vertex. The maximal cliques generate the smallest graphical model that contains the terms.
+
+In the examples above, the requested interactions are AC and BC. Fixing the AB totals adds AB. All three pairs
+are present, so the graph has one maximal clique, ABC. The model has no ABC interaction. The graph therefore
+allows more than the model does. Compare that experiment with fixing just the grand total.
+
+```csharp
+var profiles = ModelGraph.Analyze(spec);
+var joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+Console.WriteLine(profiles.IsGraphical);              // False
+Console.WriteLine(joint.IsDecomposable);              // True
+Console.WriteLine(joint.Separates([a], [b], c));     // True
+var ac = joint.PlanCollapse([a, c], Generator.Of(a, c));
+Console.WriteLine(ac.Status);                         // Preserved
+```
+
+```fsharp
+let profiles = ModelGraph.Analyze(spec)
+let joint = ModelGraph.Analyze(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+printfn "%b" profiles.IsGraphical                   // false
+printfn "%b" joint.IsDecomposable                   // true
+printfn "%b" (joint.Separates([| a |], [| b |], c)) // true
+let ac = joint.PlanCollapse([| a; c |], Generator.Of(a, c))
+printfn "%A" ac.Status                              // Preserved
+```
+
+Use the original axis objects. `Separates` asks whether removing the given axes cuts every path between the
+two sets. The graph describes the terms. A varying offset or impossible cells can change the associations.
+
+- `IsGraphical` means that the maximal generators and maximal cliques agree. An axis without a main effect
+  still appears in the graph as an isolated vertex.
+- `IsChordal` means that every cycle of four or more vertices has a shortcut between two nonconsecutive vertices.
+  `PerfectOrder` lists the vertices to remove in turn. At each step the remaining neighbors of the vertex form
+  a clique. If no such order exists, `ChordlessCycle` shows why.
+- `IsDecomposable` requires both properties. In a chordal graph, `MaximalCliques` orders the cliques so that one
+  earlier clique contains all the axes a new clique shares with its predecessors. `Separators` counts each shared
+  set, including the empty set at the start of each new connected component.
+
+The number of maximal cliques can grow exponentially. The search counts the empty set and each partial clique
+it visits. The default limit is 10,000 visits. Set `maxSearchNodes` to change it. The analysis accepts up to
+4,096 axes and throws `ArgumentOutOfRangeException` if either limit is exceeded.
+
+### Check before pooling
+
+`PlanCollapse` checks a proposed margin. It leaves the counts alone. Give the axes to keep and, optionally,
+one or more effects. Each connected group of dropped axes can change the log means through its boundary, the
+retained axes adjacent to the group.
+
+- With only the axes to keep, the check asks whether the marginal means still follow the model restricted to
+  those axes. Each boundary must fit inside a single generator.
+- With effects, the check asks whether each specified contrast of log means stays the same after pooling.
+  For a pair this means the odds ratio, with the other retained axes held fixed. Each boundary must miss at
+  least one axis of each effect. A change depending on only one side of an odds ratio cancels out.
+
+For example, in the AC and BC model above, dropping B leaves only C on the boundary. The AC odds ratio stays
+the same. The ratio of two C levels alone can change. Under a model with all three pairs, the AB margin can
+follow the restricted model even when pooling over C reverses the AB association.
+
+`Preserved` is a guarantee for positive means in the model. `NotGuaranteed` means the model allows a change.
+Inspect `Boundary` and, for an effect check, `Effect`. `Unknown` flags a varying offset, a single-level axis,
+incomplete support, an empty fixed profile or a request to pool across separately fixed totals. `Reason`
+explains the decision. These checks say nothing about whether the observed table fits the model.
 
 ## Reading a fit
 
@@ -260,6 +327,80 @@ match LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal
   equation for the mean of one cell depends on the total.
 - A restricted fit keeps `Basis` from the first fit, and `Restriction` returns the hypothesis. The coefficients in
   `Poisson` then belong to combinations of the columns. Ask `SamplingInference` for estimates instead.
+
+## Rank candidate models
+
+`ModelCriteria.From` gives numbers that rank models of one table. Most of them weigh how well a
+model fits against its number of parameters. Give it a fit, and the fit of the smallest model of interest as a reference.
+This example ranks four models for severity in the injury table.
+
+```csharp
+TableFit Fit(params Generator[] generators)
+{
+    var model = LogLinearSpec.Create(table, GeneratorSet.Maximal(generators), SamplingPlan.FixedBy(a, b));
+    return LogLinear.Fit(model, options, CancellationToken.None) is TableFitResult.Regular regular
+        ? regular.Fit : throw new InvalidOperationException("Expected a regular fit.");
+}
+
+var smallest = Fit(Generator.Of(c));
+TableFit[] candidates =
+    [smallest, Fit(Generator.Of(a, c)), Fit(Generator.Of(b, c)), Fit(Generator.Of(a, c), Generator.Of(b, c))];
+foreach (var candidate in candidates)
+{
+    var criteria = ModelCriteria.From(candidate, smallest);
+    Console.WriteLine($"{criteria.Aic:F2} {criteria.RSquared:F3} {criteria.AdjustedRSquared:F3}");
+}
+
+// 42.53 0.000 0.000
+// 38.22 0.273 -0.090
+// 28.96 0.673 0.510
+// 24.75 0.942 0.827
+```
+
+```fsharp
+let fit generators =
+    let model =
+        LogLinearSpec.Create(table, GeneratorSet.Maximal(List.toArray generators), SamplingPlan.FixedBy(a, b))
+
+    match LogLinear.Fit(model, options, CancellationToken.None) with
+    | :? TableFitResult.Regular as regular -> regular.Fit
+    | _ -> failwith "Expected a regular fit"
+
+let smallest = fit [ Generator.Of c ]
+
+let candidates =
+    [ smallest
+      fit [ Generator.Of(a, c) ]
+      fit [ Generator.Of(b, c) ]
+      fit [ Generator.Of(a, c); Generator.Of(b, c) ] ]
+
+for candidate in candidates do
+    let criteria = ModelCriteria.From(candidate, smallest)
+    printfn $"%.2f{criteria.Aic} %.3f{criteria.RSquared} %.3f{criteria.AdjustedRSquared}"
+
+// 42.53 0.000 0.000
+// 38.22 0.273 -0.090
+// 28.96 0.673 0.510
+// 24.75 0.942 0.827
+```
+
+- A smaller `Aic` is better. Only the differences between models of one table have a meaning. `AicFromSaturated` is
+  the difference from the model with one parameter for each cell. It is negative if the model is better than that one.
+- `RSquared` is the share of the smallest model's deviance that a model removes. It never falls when you add a term,
+  so do not use it to choose. `AdjustedRSquared` allows for the degrees of freedom, and a larger number is better.
+- For Mallows's Cₚ, also give the largest model of interest:
+  `ModelCriteria.From(fit, smallest, largest, DispersionEstimator.Pearson)`. The largest model gives `Dispersion`, the
+  variance of the counts as a multiple of what the sampling plan gives them. Use a model with many residual degrees of
+  freedom, because an estimate from a few is poor.
+- The criteria can disagree. In the
+  [table that the tests use](../../test/Axiotypic.Statistics.Categorical.Tests/ModelCriteriaTests.cs), AIC and Cₚ
+  choose a smaller model than adjusted R² does.
+- All fits need the same axes, counts, support, sampling plan and offsets. Each candidate must contain the smallest
+  model, and the largest model must contain each candidate.
+- A number is NaN if its denominator is zero. That happens if the smallest model fits exactly, or if the largest model
+  has no residual degrees of freedom.
+- The method does not search for a model. If these numbers choose one, its p-values and intervals do not allow for the
+  choice.
 
 ## Workspace
 

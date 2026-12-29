@@ -123,6 +123,7 @@
     <Project Path="measurements/src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Tests/Axiotypic.Measurements.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.FSharp.Tests/Axiotypic.Measurements.FSharp.Tests.fsproj" />
+    <Project Path="measurements/test/Axiotypic.Measurements.Samples.Tests/Axiotypic.Measurements.Samples.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Numerics.Tests/Axiotypic.Measurements.Numerics.Tests.csproj" />
     <Project Path="measurements/test/Axiotypic.Measurements.Numerics.FSharp.Tests/Axiotypic.Measurements.Numerics.FSharp.Tests.fsproj" />
     <Project Path="measurements/test/Axiotypic.Observations.Tests/Axiotypic.Observations.Tests.csproj" />
@@ -131,6 +132,7 @@
   </Folder>
   <Folder Name="/Numerics/">
     <Project Path="numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <Project Path="numerics/src/Axiotypic.DataFrames.Arrow/Axiotypic.DataFrames.Arrow.csproj" />
     <Project Path="numerics/src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
     <Project Path="numerics/src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
     <Project Path="numerics/src/Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
@@ -143,6 +145,7 @@
     <Project Path="numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
+    <Project Path="numerics/test/Axiotypic.DataFrames.Arrow.Tests/Axiotypic.DataFrames.Arrow.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Csv.FSharp.Tests/Axiotypic.DataFrames.Csv.FSharp.Tests.fsproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Csv.Tests/Axiotypic.DataFrames.Csv.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.FSharp.Tests/Axiotypic.DataFrames.FSharp.Tests.fsproj" />

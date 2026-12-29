@@ -13,6 +13,9 @@ Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypi
 Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
 Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
 Axiotypic.DataFrames.FrameGroups.Rank<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.PeriodSequence
+Axiotypic.DataFrames.PeriodSequence.Count.get -> int
+Axiotypic.DataFrames.PeriodSequence.Frequency.get -> Axiotypic.DataFrames.ResamplingFrequency
 Axiotypic.DataFrames.RowPredicate.And(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
 Axiotypic.DataFrames.RowPredicate.Not() -> Axiotypic.DataFrames.RowPredicate!
 Axiotypic.DataFrames.RowPredicate.Or(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
@@ -36,6 +39,9 @@ static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFram
 static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateOnly> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateOnly> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method, Axiotypic.DataFrames.ResamplingOptions! options) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadDateOnlyValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<System.DateOnly>!

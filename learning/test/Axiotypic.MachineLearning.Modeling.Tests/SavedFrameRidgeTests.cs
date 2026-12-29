@@ -46,6 +46,16 @@ public sealed class SavedFrameRidgeTests
     ];
 
     [Fact]
+    public void TheStartOfAFileSaysWhatItHolds()
+    {
+        var bytes = Wrap("derived", VersionOne, Arrays);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.frame-ridge", 1, SavedTrainingData.Derived, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
+    [Fact]
     public void VersionOnePredictsWithoutTheSourceOrTarget()
     {
         var bytes = Wrap("derived", VersionOne, Arrays);
