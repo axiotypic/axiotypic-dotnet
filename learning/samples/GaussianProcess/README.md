@@ -13,6 +13,14 @@ dotnet run --file learning/samples/GaussianProcess/GaussianProcess.cs -c Release
 dotnet fsi learning/samples/GaussianProcess/GaussianProcess.fsx
 ```
 
+Both print the same text.
+
+```text
+The mean at input 2 is 4.25.
+The latent variance is 1.58333333333333.
+The observation variance is 2.58333333333333.
+```
+
 ## Check the mean
 
 The [C#](../RegressionStudy.cs) and [F#](../RegressionStudy.fs) helpers supply the same three observations

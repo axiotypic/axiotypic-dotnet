@@ -255,6 +255,43 @@ Then draw 20,000 sets of eight binomial rows whose log odds are a straight line 
 With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
 not part of the test suite.
 
+## Fits from margins
+
+[IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
+same tolerances: absolute 10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude, and a maximum scaled margin error of
+10⁻⁹. All the data are synthetic. The tests for C11, C12, C15 and C29 also compare every fitted count and the rank with
+`LogLinear`, which has the cells. So does a table with an excluded total of zero.
+
+| Case | Independent reference |
+| --- | --- |
+| C05 | The nine expected counts are those of the regular fit above. Independence takes one sweep. |
+| C09 | The test gives the library only the 12 pair totals. The expected counts and event probabilities are those of the regular fit. The first sweep from a table of ones, in exact fractions, gives 995280/21787 for the first cell. The largest margin error after it is 3783285825/1578054197, in the total for a rollover without ejection. |
+| C10 | From the fitted counts of two margin fits, the likelihood ratio is 15.4662995358 and the Pearson statistic is 453818/29925, as in the comparison of nested models. |
+| C11 | The deviances and residual degrees of freedom for all main effects, pairs and triples are those of the regular fits. |
+| C12 | A 3 × 2 × 3 table and a second one, made by adding ±4 and ±5 to subtables, have the same pair totals. Both give the same fitted counts. Their deviances are 36.5532599631 and 89.4575019141. |
+| C15 | The [15 models](../../../docs/categorical-models-checks.md#worked-model-grids) of a constructed 2 × 2 × 3 × 6 table, with their residual degrees of freedom and deviances. |
+| C29 | The table with two impossible cells has rank 12 from 13 columns. Two of the three pair margins exclude those cells, so a request without a mask must give the same fit. |
+| Offsets | An additive model of six cells with exposures. Adding an effect that the model contains, up to 10⁶ on the log scale, must not change the counts. |
+| Impossible cells | Independence in a 4 × 4 table without its diagonal has rank 7. The test covers the table with and without exposures. Offsets in the impossible cells must have no effect. |
+
+For C12, C15, the offsets and the 4 × 4 tables, a separate program maximizes the Poisson likelihood by Newton's method
+with 60 digits. It chooses independent columns of the integer design in exact fractions. The largest margin error at
+each answer is below 10⁻⁵⁶. The counts for C15 are 4 + (⌊x/2¹⁶⌋ mod 57), where x starts at 20261229 and becomes
+(1103515245x + 12345) mod 2³¹ before each cell. The total is 2,259.
+
+The failure checks need no numerical reference. Each one follows from the totals.
+
+- Two margins that disagree about one factor, about two factors or about the grand total. The result must name the first
+  total that differs, and both values.
+- A positive total whose cells are all impossible, or all belong to totals of zero.
+- Pair totals that only a table with zeros in two opposite corners has. The scaled errors go below the tolerance of the
+  test, but the result must not be a fit. The error falls in proportion to one over the number of sweeps. A table with
+  one impossible cell has the same property.
+- Three pair margins that agree in pairs, with no table behind them. Each of `a` and `c` differs from `b` in 2 of 20
+  cases, so they can differ from each other in at most 4. The margin says 18.
+- A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
+- A limit of one sweep, and offsets so far apart that their difference is not finite.
+
 ## Maps of two-way tables
 
 [CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
@@ -300,6 +337,8 @@ two independent readings by key and have another reviewer check the measurements
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C12 needs the original margins of Exercises 3.8.12 and 3.8.13, with their common lower margins and the treatment of
+  Standard VIII.
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.

@@ -4,10 +4,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var ridge = args switch
 {
     ["save", var path] => Save(path),
@@ -16,8 +15,9 @@ var ridge = args switch
     _ => throw new ArgumentException("Use save PATH, load PATH or no arguments."),
 };
 
-Console.WriteLine($"Input scale = {ridge.Standardizer.Scales[0]:R}");
-Console.WriteLine($"Ridge at 2 = {ridge.Predict(RegressionStudy.Query)[0]:R}");
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"The input scale is {ridge.Standardizer.Scales[0]}.");
+page.WriteLine($"The ridge prediction at input 2 is {ridge.Predict(RegressionStudy.Query)[0]}.");
 
 static FittedPipeline<RidgeRegressionModel> Save(string path)
 {

@@ -139,49 +139,9 @@ public sealed class TableFit
 
     /// <summary>Normalizes across the specified table axis in full cell order. A zero-total profile gives NaN.</summary>
     /// <remarks>Use the axis object from the fitted table. This operation does not change the sampling plan.</remarks>
-    public double[] ConditionalProbabilities(TableAxis axis) => Probabilities(axis, null);
+    public double[] ConditionalProbabilities(TableAxis axis) => TableProbabilities.ForAllLevels(Spec.Table.Axes, _means, axis);
 
     /// <summary>Gets the probability of one event key in the order of the complementary axes.</summary>
-    public double[] ConditionalProbabilities<T>(TableAxis axis, T eventKey) where T : notnull, IEquatable<T>
-    {
-        ArgumentNullException.ThrowIfNull(axis);
-        ArgumentNullException.ThrowIfNull(eventKey);
-        var level = axis.Levels<T>().IndexOf(eventKey);
-        if (level < 0)
-            throw new ArgumentException("The event is not a level of the selected axis.", nameof(eventKey));
-
-        return Probabilities(axis, level);
-    }
-
-    private double[] Probabilities(TableAxis axis, int? level)
-    {
-        ArgumentNullException.ThrowIfNull(axis);
-        var axes = Spec.Table.Axes;
-        var stride = 1;
-        var index = axes.Count - 1;
-        while (index >= 0 && axes[index] != axis)
-            stride *= axes[index--].LevelCount;
-        if (index < 0)
-            throw new ArgumentException("Use an axis of the fitted table.", nameof(axis));
-
-        var size = axis.LevelCount;
-        var output = new double[level is null ? _means.Length : _means.Length / size];
-        for (var profile = 0; profile < _means.Length / size; profile++)
-        {
-            var first = (profile / stride * size * stride) + profile % stride;
-            var sum = 0.0;
-            for (var k = 0; k < size; k++)
-                sum += _means[first + k * stride];
-
-            if (level is int selected)
-                output[profile] = _means[first + selected * stride] / sum;
-            else
-            {
-                for (var k = 0; k < size; k++)
-                    output[first + k * stride] = _means[first + k * stride] / sum;
-            }
-        }
-
-        return output;
-    }
+    public double[] ConditionalProbabilities<T>(TableAxis axis, T eventKey) where T : notnull, IEquatable<T> =>
+        TableProbabilities.ForEvent(Spec.Table.Axes, _means, axis, eventKey);
 }

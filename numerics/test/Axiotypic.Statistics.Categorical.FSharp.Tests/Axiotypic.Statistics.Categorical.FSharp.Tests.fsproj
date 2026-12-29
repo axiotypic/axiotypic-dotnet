@@ -7,6 +7,7 @@
     <Compile Include="CategoricalWlsTests.fs" />
     <Compile Include="CorrespondenceAnalysisTests.fs" />
     <Compile Include="CountTableTests.fs" />
+    <Compile Include="IpfTests.fs" />
     <Compile Include="LogLinearSpecTests.fs" />
     <Compile Include="ModelGraphTests.fs" />
     <Compile Include="LogLinearTests.fs" />

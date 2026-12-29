@@ -21,11 +21,12 @@ public sealed class SavedAttendanceSampleTests
             var reloaded = await SampleProgram.RunSampleAsync(reader, limit, "load", path);
             reloaded.EnsureSuccess();
 
-            // Both programs use round-trip formatting. A change of one bit changes the printed value.
+            // Both programs print every digit. A change of one bit changes the printed value.
             Assert.Equal([
-                "Site A, hours missing 6.181818181818182",
-                "Site B, two hours 7.5606060606060606"
-            ], original.StandardOutput.Split('\n'));
+                "Visit | Predicted score",
+                "Site A, hours missing | 6.181818181818182",
+                "Site B, two hours | 7.5606060606060606"
+            ], SampleOutput.Rows(original.StandardOutput.Split('\n')));
             Assert.Equal(original.StandardOutput, reloaded.StandardOutput);
         }
         finally

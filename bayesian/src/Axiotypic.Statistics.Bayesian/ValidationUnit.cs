@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Rows predicted jointly under one training fit, for example all visits of a new participant.</summary>
+/// <remarks>
+/// The score averages the joint likelihood over parameter draws and takes its logarithm.
+/// For visits that share an uncertain participant effect, averaging each visit's likelihood
+/// separately and multiplying the averages would lose the dependence between visits.
+/// </remarks>
 public sealed class ValidationUnit
 {
     internal ValidationUnit(int unit, int fold, int[] rows, double[] data, int[] positions)
