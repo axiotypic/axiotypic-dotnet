@@ -46,7 +46,8 @@ The font joins the letters `ffi` into one glyph, and its range has all three. Le
 count from the start of the baseline, with y pointing down.
 
 - **`Advance`** is the distance to the next pen position, with any spaces at the end.
-- **`Ascent` and `Descent`** are the space that the font asks for above and below the baseline, whatever the text.
+- **`Ascent` and `Descent`** take the largest distance above and below the baseline, respectively, across the primary
+  face and the fallbacks used on the line.
 - **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
 
 ### Text that it cannot set
@@ -54,8 +55,8 @@ count from the start of the baseline, with y pointing down.
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
 with a code and a range of the text. The library never leaves out a character that it cannot set.
 
-A rule in the font can remove a glyph, for example to join two letters. The line then has no diagnostic if another glyph
-nearby is left, and the range of that glyph takes in the removed text.
+A font rule can remove a glyph, for example to join two letters. A neighboring glyph can then take in the removed text.
+If only hidden slots remain for a letter, layout reports `MissingGlyph`.
 
 | Text | Result |
 | --- | --- |
@@ -71,13 +72,14 @@ nearby is left, and the range of that glyph takes in the removed text.
 | A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
 
 To show the font's box in place of such text, set `UnsupportedText` to `UnsupportedText.Replace`. The line then lists
-each range that it replaced in `Diagnostics`. These still stop it: a line break, a size that is too large or too
-small, a language or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks,
-and a limit on the work.
+each range that it replaced in `Diagnostics`. A line break, an unusable size, an unsupported language, feature or
+layout rule, a damaged font or a work limit still stops layout.
 
 Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time.
 For example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a
-format 14 character map wins over a face with just the base. A renderer must skip slots with `IsHidden` set.
+format 14 character map wins over a face with just the base. Layout checks the original pair before normalizing
+the base. It chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it
+without trying more faces. A renderer must skip slots with `IsHidden` set.
 Pass a cancellation token to `TextLayout.SingleLine` to cancel before layout or between clusters.
 
 ## Read a font
@@ -122,8 +124,9 @@ The library reads static TrueType fonts, usually `.ttf` files, with a Unicode ch
 refuses collections, web fonts (WOFF and WOFF2), variable fonts, color fonts and fonts with CFF outlines.
 
 `FontFace.Load` throws a `TypographyException` for a font that it cannot read. Each entry of `Diagnostics` has a code to
-test and a message that names the format or the table. `Load` checks the tables, and `GetOutline` checks the glyph. A
-font with one damaged glyph therefore loads, and only that glyph fails.
+test and a message describing the problem. `Load` checks the directory, metrics and main character map.
+Layout reads the shaping tables on first use. Individual variation mappings, lookup rules and glyph outlines
+are checked as needed, so a damaged font can load and then fail during layout or `GetOutline`.
 
 | Limit | Value |
 | --- | --- |
@@ -134,12 +137,16 @@ font with one damaged glyph therefore loads, and only that glyph fails.
 | Components inside components | 8 levels |
 | Fallback attempts | 8 per cluster |
 | Cached ink measurements | Up to 8,192 per face. Collisions replace earlier entries. |
+| Layout table records | 1,048,576 per GDEF, GSUB or GPOS parse. Repeated references count each time. |
+| Lookup indices in selected features | 1,048,576 per table per plan |
+| Glyph advances and offsets | Signed 32-bit font units before scaling |
+| Ligatures and contextual input | Up to 16 components per ligature and 64 glyphs per matched input sequence |
 | Nested lookups | Depth 6 and up to 1,024 calls per UTF-16 unit, with a minimum budget of 16,384 |
 | Additional glyphs and comparisons | 64 and 16,384 per UTF-16 unit respectively, each with a minimum budget of 16,384 |
-| Lookup work | 65,536 visits, nested calls or comparisons per UTF-16 unit, with a minimum budget of 1,048,576 |
+| Lookup work | 65,536 glyph, subtable, rule or action visits, nested calls or comparisons per UTF-16 unit, with a minimum budget of 1,048,576 |
 
-Load only fonts that you trust. The checks and limits stop many damaged files, but nobody has tested them against a
-file made to cause harm.
+The per-unit limits apply to the entire line, including fallback runs. Each budget is capped at 2,147,483,647.
+Load only trusted fonts. The checks catch many damaged files but cannot guarantee safe handling of arbitrary fonts.
 
 ## Scope
 
@@ -156,5 +163,8 @@ source at revision `65775137a7d716babd806a7e3e2272225644741b`.
 | Arabic, Hebrew, mixed or right-to-left text | Declined, including the recorded vocalized Arabic example |
 | Indic and other scripts requiring reordering or a syllable model | Declined |
 | Collections, variable, color and CFF fonts | Declined at load |
+
+For a mark attached to a ligature, layout uses the anchor of the last component. A mark intended for an
+earlier component can therefore appear in the wrong place.
 
 Typography references no other Axiotypic library. An application can measure text without Drawing or Plot.

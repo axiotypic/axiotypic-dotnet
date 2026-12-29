@@ -52,7 +52,8 @@ public sealed class TextDiagnostic
     public string? Script { get; internal init; }
 
     /// <summary>
-    /// The fonts that layout tried, in order, for a script or a character that it cannot set. Empty for any other problem.
+    /// The faces tried, in order, for a missing glyph or variation. Only the primary face is listed for a control
+    /// character or unsupported script. Empty for other problems.
     /// </summary>
     public ImmutableArray<FontFace> Faces { get; internal init; } = [];
 }

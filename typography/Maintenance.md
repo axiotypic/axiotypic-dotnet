@@ -23,26 +23,27 @@ Fork paths start in `Internal/SharpAstro/SharpAstro.Fonts.Shaping/`.
 
 | Step | Where to look |
 | --- | --- |
-| Load the trusted face | `FontFace.cs` in the library root calls the reader. `Fonts/FontTables.cs` bounds table slices. `Fonts/CharacterMap.cs` maps scalars and variation sequences. `Fonts/HorizontalMetrics.cs` supplies advances and `Fonts/OutlineReader.cs` reads outlines. |
+| Load the trusted face | `FontFace.cs` in the library root calls the reader. `Fonts/FontTables.cs` bounds table slices. `Fonts/CharacterMap.cs` maps scalars and variation sequences. `Shaping/HorizontalMetrics.cs` supplies advances and `Fonts/OutlineReader.cs` reads outlines. |
 | Enter layout | `TextLayout.cs` calls `Layout/LineBuilder.cs`. Check the style, line breaks, replacement policy and limits here. |
 | Split text | `Unicode/SourceText.cs` finds graphemes and script runs. `Unicode/UnicodeLookup.cs` supplies properties. Positions and lengths refer to the original UTF-16 string. |
 | Choose the face | `Layout/LineBuilder.Fallback.cs` tries whole clusters, then joins adjacent choices. `Shaping/MappedRun.cs` and `Shaping/GraphemeNormalizer.cs` keep the source ranges when they compose, reorder or resolve selectors. |
 | Choose features | `Planning/ShapePlanner.cs` and `Planning/OpenTypeTags.cs` select script, language and features. `Shaping/FaceShapingFont.cs` adapts the face to the fork. |
 | Place glyphs | `Shaping/RunShaper.cs` drives the fork. In the fork, `Shaper.cs` and `Shapers/ShaperBase.cs` use `ShapeBuffer.cs` and `Otl/LookupRunner.cs`. `Otl/GsubApplier.cs` substitutes glyphs and `Otl/GposApplier.cs` adjusts positions. |
-| Return the line | `RunShaper.cs` handles hidden glyphs. `LineBuilder.cs` scales the pen, offsets and ink for each face. Inspect `TextLine.Runs`, glyph ranges and diagnostics before following `Drawing.Text` into paths. |
+| Return the line | `Shaping/RunShaper.cs` scales positions and gives hidden slots zero advance. `Layout/LineBuilder.cs` marks hidden slots, accumulates ink and advances the pen between faces. Inspect `TextLine.Runs`, glyph ranges and diagnostics before following `Drawing.Text` into paths. |
 
 ## Read a failure
 
 Under [the tests](test/Axiotypic.Typography.Tests), start with `RunShaperTests.cs`. The raw comparison deliberately
-preserves the prototype's 23 differences. The mapped comparison allows only the declined vocalized Arabic case.
-Feature and language requests have a separate comparison. Narrow a failure with
+preserves the prototype's 23 differences across its 56 cases. Of those 56, the mapped comparison differs only
+on vocalized Arabic, which public layout declines. A separate comparison checks 50 feature and language requests.
+Narrow a failure with
 
 ```shell
 dotnet test --project typography/test/Axiotypic.Typography.Tests --filter-class Axiotypic.Typography.Tests.RunShaperTests
 ```
 
-The assertion prints a list of differing cases. Find each added pair of font and text, even if the console
-makes two strings look identical. The JSON escapes invisible characters. To see them, search by font name
+For the prototype comparisons, check the list of differing cases. Find each added pair of font and text, even if the
+console makes two strings look identical. The JSON escapes invisible characters. To see them, search by font name
 and compare the text one UTF-16 unit at a time in the debugger. Check the source ranges before comparing glyphs.
 
 Find the font and exact text in `ReferenceValues/shaping-cases.json` or `feature-cases.json`. Check the script,
@@ -51,6 +52,11 @@ y offset. The last three values are font units. Compare the first differing tupl
 before trying layout. A different ID suggests mapping or substitution. A wrong advance with the right ID suggests
 metrics or positioning. If both agree, check size, scaling, fallback and source ranges in `TextLayoutTests.cs`
 and `PreviewTests.cs`. Also run the Drawing and Plot suites when positions change.
+
+For a `LimitExceeded` diagnostic, check the [limits](src/Axiotypic.Typography/README.md#which-fonts-it-reads).
+`LayoutBudget` in `Otl/LayoutTable.cs` counts records during parsing and feature selection. `ShapeBuffer.cs`
+shares the shaping budget across all runs and faces of a line. `LayoutErrorTests.cs` and `SubstitutionTests.cs`
+exercise the two limits separately.
 
 Never update a reference to silence a failure. To reproduce a deliberate change, follow the
 [reference guide](test/Axiotypic.Typography.Tests/ReferenceValues/README.md). In its directory compare first,
