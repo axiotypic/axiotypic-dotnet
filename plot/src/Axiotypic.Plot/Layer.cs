@@ -54,7 +54,10 @@ public sealed class Layer
     }
 
     /// <summary>Returns a layer with this stroke or fill color in both themes.</summary>
-    /// <param name="color">An sRGB color with straight alpha. By default the theme chooses a series color.</param>
+    /// <param name="color">
+    /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for a rule without
+    /// a title.
+    /// </param>
     public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
 
     /// <summary>Returns a layer with this opacity for each stroke and fill, including patterns and point outlines.</summary>

@@ -21,7 +21,7 @@ internal sealed partial class PanelPreparation
         _y.CheckValue(value, layer.Key);
         if (!runs.IsEmpty)
         {
-            _y.Include(value, reader.IsBinaryFloat);
+            _y.Include(value, reader.IsBinaryFloat, isBaseline: true);
         }
 
         var baseline = Column.Share(ImmutableArray.CreateRange(Enumerable.Repeat(data.Baseline, data.X.Values.Length)));

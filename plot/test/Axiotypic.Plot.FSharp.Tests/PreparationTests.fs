@@ -116,5 +116,6 @@ let ``Decimals and large integers share an axis without rounding`` () =
     match prepared.Panels[0].X.Domain with
     | Null -> Assert.Fail "The axis has values, so it needs limits."
     | NonNull domain ->
-        Assert.Equal("9007199254740992", string domain.Start)
-        Assert.Equal("9007199254740993", string domain.End)
+        // The range is one, so the margin is a twentieth.
+        Assert.Equal("9007199254740991.95", string domain.Start)
+        Assert.Equal("9007199254740993.05", string domain.End)

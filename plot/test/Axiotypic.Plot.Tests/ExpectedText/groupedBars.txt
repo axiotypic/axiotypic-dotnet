@@ -1,7 +1,7 @@
 figure "Orders by shift"
 panel panel-1
   x: category [Mon, Tue, Wed]
-  y: linear from 0 to 6
+  y: linear from 0 to 6.3
   layer layer-1: bars, "Morning"
     source: the caller's rows
     grouped bars, series 1 of 2

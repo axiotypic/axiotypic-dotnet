@@ -101,7 +101,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | --- | --- | --- | --- |
 | Data and preprocessing | Dense and sparse batches, standardization, [word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts), and mean imputation and category coding by [named column](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) | Min/max and robust scaling, polynomial and interaction terms | Text hashing, TF-IDF, image transforms, large streaming datasets |
 | Supervised | Constant baselines, ridge, ordinary least squares and binary logistic regression | Multinomial logistic regression, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
-| Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted trees](#boosted-trees) for numbers and for two classes, all with missing values | Classification with a single tree or with more than two classes, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
+| Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted trees](#boosted-trees) for numbers and for two classes, all with missing values and categories | Classification with a single tree or with more than two classes, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
 | [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds, permutation tests | Forward splits, grid and random search | MachineLearning and validation curves |
 | Model inspection | [SHAP values](shap-plan.md) and [tree importance](../learning/src/Axiotypic.MachineLearning.Trees/README.md#see-which-columns-matter) | Compare fitted models on the same rows | Feature selection, permutation importance, partial dependence, resource-bounded AutoML |
@@ -147,8 +147,12 @@ A [second test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/Reference
 compares this with LightGBM on made-up data with 1 positive row in 1,000. Over 30 seeds, our mean average precision can
 be at most 5% below that of LightGBM, and our mean log loss at most 1% above.
 
-Next, save classifiers, explain them with TreeSHAP and follow their fits. Then add splits on categories and training on
-tens of millions of rows.
+A split can send [any set of categories](../learning/src/Axiotypic.MachineLearning.Trees/README.md#split-on-categories)
+to one side. Learn the categories from the training rows alone, and treat a new one as missing. On made-up data with 40
+categories, our mean held-out log loss over at least 20 seeds can be at most 1% above that of LightGBM.
+
+Next, compare splits on categories with LightGBM, and save and explain models that have them. Save classifiers, explain
+them with TreeSHAP and follow their fits. Then train on tens of millions of rows.
 
 ## Model selection and evaluation
 

@@ -4,6 +4,9 @@
 publishing with Native AOT. If the deployment CPU is known, benchmark a CPU-targeted build too. It finished both of the
 larger single-run sampling jobs fastest on this machine.
 
+A CPU-targeted build can slow a log density or objective that you write by hand. Before you use one, see
+[how to set the gradient to zero](../../../numerics/Optimization.md#set-the-gradient-to-zero-with-fill).
+
 [Reproduce the comparison](Reproduce.md) with the [file-based app](Trial.cs) and [measurement driver](Measure.cs).
 
 ## What the SDK runs

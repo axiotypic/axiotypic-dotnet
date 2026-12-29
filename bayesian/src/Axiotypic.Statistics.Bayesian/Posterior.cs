@@ -25,6 +25,7 @@ public sealed partial class Posterior : ParameterDraws
     {
         IsReloaded = source.IsReloaded;
         KnownParameterCount = source.KnownParameterCount;
+        Responses = source.Responses;
         _logLikelihoods = Array.ConvertAll(logLikelihoods, item => item.For(this));
     }
 
@@ -61,7 +62,7 @@ public sealed partial class Posterior : ParameterDraws
         {
             Record = sample.Record,
         };
-        return new Posterior(sampler, variables, model.Parameters, model.DensityId);
+        return new Posterior(sampler, variables, model.Parameters, model.DensityId) { Responses = model.RecordResponses() };
     }
 
     // Null after a reload. A file cannot show that a new model has the same priors and data.
@@ -90,5 +91,10 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     public Posterior Keep(params string[] names)
-        => new(Sampler!, Select(names), Parameters, DensityId) { IsReloaded = IsReloaded, KnownParameterCount = KnownParameterCount };
+        => new(Sampler!, Select(names), Parameters, DensityId)
+        {
+            IsReloaded = IsReloaded,
+            KnownParameterCount = KnownParameterCount,
+            Responses = Responses,
+        };
 }

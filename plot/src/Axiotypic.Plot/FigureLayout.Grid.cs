@@ -180,7 +180,10 @@ internal sealed partial class FigureLayout
         {
             foreach (var layer in panel.Layers)
             {
-                owners.TryAdd(layer.Series, panel.Key);
+                if (layer.Series is { } series)
+                {
+                    owners.TryAdd(series, panel.Key);
+                }
             }
         }
 
@@ -190,11 +193,11 @@ internal sealed partial class FigureLayout
         {
             var layer = entry.Layer;
             var title = layer.Title!;
-            valid &= text.Check(title, owners[layer.Series], "legend", problems);
+            valid &= text.Check(title, OwnerOf(layer), "legend", problems);
             if (text.Measure(title) > size.Width - left - Padding)
             {
                 problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, "The shared legend entry is too wide. Use a wider page or shorter title.",
-                    owners[layer.Series], layer.Key, "legend"));
+                    OwnerOf(layer), layer.Key, "legend"));
                 valid = false;
             }
         }
@@ -213,7 +216,7 @@ internal sealed partial class FigureLayout
             return false;
         }
 
-        CheckStyles(legend, layer => owners[layer.Series], problems);
+        CheckStyles(legend, OwnerOf, problems);
         var y = bottom + Gap + ((height - line) / 2);
         foreach (var entry in legend)
         {
@@ -226,5 +229,8 @@ internal sealed partial class FigureLayout
         }
 
         return true;
+
+        // Every layer in a legend has a title, and so a series.
+        string OwnerOf(PreparedLayer layer) => owners[layer.Series!.Value];
     }
 }

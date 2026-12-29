@@ -1,7 +1,7 @@
 figure "Mean response with pointwise confidence limits"
 panel panel-1
-  x: linear from 0 to 3
-  y: linear from 0 to 9
+  x: linear from -0.15 to 3.15
+  y: linear from -0.45 to 9.45
   layer limits: band
     source: the caller's rows
     rows 0 to 3

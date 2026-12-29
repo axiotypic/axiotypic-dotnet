@@ -234,6 +234,27 @@ likelihood and supply its gradient. Fit positive parameters in log coordinates w
 chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
 local minimum from a saddle point.
 
+### Set the gradient to zero with `Fill`
+
+An objective often sets the gradient to zero, then loops over the rows and adds to it. If the loop calls `Math.Exp` or
+`Math.Log`, start with `gradient.Fill(0)`, not `gradient.Clear()`. Call the math function directly, not through a
+delegate made from it.
+
+On .NET 11.0.1, `Clear` leaves the processor in a state that slows these functions when the span has 9 to 128 `double`
+values. The [integration benchmarks](benchmarks/Integration-performance.md#integrands-that-call-native-code) explain the
+cause. This table gives the time of one run of the No-U-Turn sampler (NUTS) on a Poisson log density written by hand,
+with 5,000 rows, 20 parameters and 400 transitions.
+
+| Build | `Clear` | `Fill(0)` |
+| --- | ---: | ---: |
+| JIT with default settings | 0.57 s | 0.57 s |
+| JIT without profile-guided optimization | 2.87 s | 0.56 s |
+| Native AOT with `IlcInstructionSet=native` | 2.87 s | 0.56 s |
+
+The default JIT settings do not help a call through a delegate. The figures are from 29 December 2026 on a shared
+virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the mean of two processes, which each gave the median
+of three runs. The repository does not hold the code for them. Other processors and systems can differ.
+
 ## L-BFGS-B
 
 Use the same objective and gradient as for L-BFGS. To constrain the example above to
