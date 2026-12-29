@@ -3,7 +3,12 @@
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>Coordinates bound to a particular design schema.</summary>
+/// <summary>A vector of coefficient values in the column order of one design schema.</summary>
+/// <remarks>
+/// Entry i multiplies column i of a design made by <see cref="Schema"/>. A vector from another
+/// schema cannot be used even when the column counts agree. Use <see cref="DesignSchema.BindCoefficients"/>
+/// to associate known values with the intended schema.
+/// </remarks>
 public sealed class CoefficientVector
 {
     private readonly double[] _values;

@@ -5,6 +5,11 @@ namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Counts of mutually exclusive categories, with one observation per row.</summary>
 /// <remarks>
+/// <para>
+/// Each trial contributes to exactly one category. For example, a row with counts 3, 4 and 3
+/// records ten trials. The category order must be the same in every row. A row of zeros
+/// represents zero trials.
+/// </para>
 /// Use <see cref="Response.Multinomial"/> to copy a table. A <see cref="RegressionSpec"/> requires a single
 /// response value per row, so it cannot take this table.
 /// </remarks>

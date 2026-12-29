@@ -113,6 +113,10 @@ use `Col.Named<NaValue<DateOnly>>("visit")`. A `DateTime` source fails the type 
 To discard the time deliberately, use `visit.Import().ConvertFrom<DateTime>(DateOnly.FromDateTime)` with the
 plain column. The conversion keeps the calendar day of the supplied value without changing time zones.
 
+Drivers return different types for the same kind of column. For example, a `date` arrives as `DateOnly` from PostgreSQL,
+as `DateTime` from SQL Server and as text from SQLite. The [guide to sources][sources] lists the types and has recipes in
+C# and F# for SQLite, PostgreSQL, SQL Server and Entity Framework Core, and for Parquet, JSON Lines and Excel files.
+
 Start before the first row. The importer leaves the reader open and never calls `NextResult`. After success,
 the caller can advance to the next result. After failure, the reader's position depends on the provider.
 
@@ -200,3 +204,4 @@ A schema that does not fit the reader, or a reader with too many columns, throws
 row. Input beyond the record limit throws `InvalidOperationException`.
 
 [decimals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-decimal.md#read-exact-values
+[sources]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames-sources.md

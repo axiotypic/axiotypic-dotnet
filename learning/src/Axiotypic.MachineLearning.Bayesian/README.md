@@ -16,6 +16,13 @@ draws. Both require fixed effects, where the same coefficients apply to every ro
 - Use [`PosteriorShap.ExactFromCoefficients`](#check-the-arithmetic-with-two-weighted-draws) if you have
   an array of draws. Start here to check the arithmetic without running a sampler.
 
+## Using the library from F#
+
+Reference the same project from your F# application and `open Axiotypic.MachineLearning.Bayesian`. To try
+the fitted model in F# Interactive, run `dotnet fsi learning/samples/PosteriorShap/PosteriorShap.fsx` from the
+repository root. The [script][script] builds and loads the local libraries. The [sample guide][paired] shows
+how to compare the contributions of age and group within each draw.
+
 ## How a prediction is divided among inputs
 
 SHAP stands for Shapley additive explanations. It compares a query (the row you want to explain) with a
@@ -212,6 +219,10 @@ System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0])
 System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
 ```
 
+In F#, `[| 1n; 2n; 2n |]` gives the tensor dimensions as native integers. It describes one chain, two draws
+and two coefficients per draw. To read a value, pass all its indices in a single `ReadOnlySpan<nativeint>`.
+For example, `[| 0n; 1n; 0n; 0n |]` selects the first chain, second draw, first query and first input.
+
 ```fsharp
 open System
 open System.Numerics.Tensors
@@ -305,5 +316,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 
 [project]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
+[script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/PosteriorShap.fsx
+[paired]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md#compare-two-contributions-in-f
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md
 [scales]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain

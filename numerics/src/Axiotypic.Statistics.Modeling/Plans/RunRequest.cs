@@ -4,6 +4,12 @@
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>The choices for one run of a plan that differ between studies. A request never changes.</summary>
+/// <remarks>
+/// Use <see cref="Original"/> for a first analysis, <see cref="Replicate"/> to ask the
+/// question in an independent sample and <see cref="Replay"/> to check the calculation on
+/// the same data. A replication can yield different estimates even when both calculations
+/// are correct because outcomes vary from sample to sample.
+/// </remarks>
 public sealed class RunRequest
 {
     private RunRequest(ulong seed, BinomialGrid? expectedGrid, ParentRun? parent, ReplayedRun? replayed = null) =>

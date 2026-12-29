@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>The sampling distribution of the observations.</summary>
+/// <remarks>
+/// Choose a family according to what one observation records. A score can be Gaussian, the
+/// number correct out of ten can be binomial, and the number of calls in an hour can be Poisson.
+/// </remarks>
 public enum Family
 {
     /// <summary>Normally distributed observations.</summary>
