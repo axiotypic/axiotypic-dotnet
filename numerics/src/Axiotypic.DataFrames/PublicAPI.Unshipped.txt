@@ -1,1 +1,4 @@
 #nullable enable
+static Axiotypic.DataFrames.DataFrameExtensions.Join(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
+static Axiotypic.DataFrames.FrameColumnExtensions.AllowMissing(this Axiotypic.DataFrames.ColumnRef! column) -> Axiotypic.DataFrames.ColumnExpression!

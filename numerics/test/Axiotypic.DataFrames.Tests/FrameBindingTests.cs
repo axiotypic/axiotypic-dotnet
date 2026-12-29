@@ -400,6 +400,24 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void AllJoinPairsMustAgreeBeforeReadingTheFirstColumn()
+    {
+        var hours = Col.Named<double>("hours");
+        var site = Col.Named<string>("site");
+        var code = Col.Named<int>("code");
+        var left = new CountingFrame(new MetadataOnly(), Series.Create(["A"], "site"));
+        var numbers = new CountingFrame(new MetadataOnly(), Series.Create([1], "code"));
+        var ignoreCase = CategorySet.Create(new HashSet<string>(["A"], StringComparer.OrdinalIgnoreCase));
+        var texts = new CountingFrame(new MetadataOnly(), Series.Create(["A"], "site", ignoreCase));
+
+        // MetadataOnly throws if the join asks for the first key's values.
+        Assert.Throws<ArgumentException>("keys", () =>
+            left.Join(numbers, [(hours, hours), (site, code)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
+        Assert.Throws<ArgumentException>("right", () =>
+            left.Join(texts, [(hours, hours), (site, site)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
+    }
+
+    [Fact]
     public void CombiningFramesIdentifiesTheInputWithInconsistentColumns()
     {
         var id = Col.Named<int>("id");

@@ -149,3 +149,28 @@ The pivot allows four columns, including the two identifiers. Each join allows t
 `joined.RightRows` gives the source positions 0, -1 and 0. Use the
 [frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames)
 directly to pass a cell limit or a function to combine repeated observations.
+
+### Match more than one column
+
+When sites number visits independently, match the site and visit together. A report for visit 101 at A
+cannot supply a region for visit 101 at B. Use `AllowMissing()` before the join so that a visit without
+a report can have a missing region.
+
+```fsharp
+open Axiotypic
+
+let visit = Col.Named<int>("visit")
+let keys: (ColumnRef * ColumnRef) list = [ site, code; visit, visit ]
+let regions = reports |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
+let allVisits = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
+let reported = visits |> Frame.joinOn JoinKind.Inner JoinRelationship.ManyToOne 3 keys regions
+let region = allVisits.Frame.Column<NaValue<string>>("region")
+```
+
+Each pair must agree on type and comparison rules. `ManyToOne` checks that each complete pair of site and
+visit occurs at most once in the reports. A missing part prevents a match and does not count as a duplicate.
+The result keeps both left keys. A right position of -1 means the visit has no report.
+
+A left join keeps each column's type. Plain columns work if every row matches. `AllowMissing()` keeps the
+categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and
+integers to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.
