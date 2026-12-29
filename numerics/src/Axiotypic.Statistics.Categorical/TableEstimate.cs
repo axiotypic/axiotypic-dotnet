@@ -24,8 +24,9 @@ public sealed class TableEstimate
     /// <param name="values">The estimates. This instance keeps the array.</param>
     /// <param name="rows">The rows, one after the other. Those that hold only rounding become zero.</param>
     /// <param name="sizes">The size of the terms that make each row.</param>
+    /// <param name="rounding">The largest length of a row that counts as rounding, as a share of its size.</param>
     /// <exception cref="OverflowException">A value or a variance is not finite.</exception>
-    internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes)
+    internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes, double rounding = Rounding)
     {
         _values = values;
         _errors = new double[values.Length];
@@ -37,7 +38,7 @@ public sealed class TableEstimate
             foreach (var value in row)
                 _errors[i] = double.Hypot(_errors[i], value);
 
-            if (_errors[i] <= Rounding * sizes[i])
+            if (_errors[i] <= rounding * sizes[i])
             {
                 _errors[i] = 0;
                 row.Clear();

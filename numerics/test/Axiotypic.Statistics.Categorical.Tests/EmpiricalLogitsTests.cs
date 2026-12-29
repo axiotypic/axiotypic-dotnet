@@ -15,7 +15,7 @@ public sealed class EmpiricalLogitsTests
     public void C37ObservedProportionsGiveTheWeights()
     {
         // Two effects and no interaction leave one contrast of the four log odds, so each value has a closed form.
-        var fit = EmpiricalLogits.Fit(Severity([9, 29, 19, 37]));
+        var fit = EmpiricalLogits.Fit(Severity([9, 29, 19, 37])).GetFitOrThrow();
         Near([-1.6314168191528756, -0.15906469462968736, -0.52129692363328609, 0.27871340246902052], fit.Response);
         Near([7.5272727272727273, 15.650793650793651, 11.92156862745098, 15.938461538461538], fit.Weights);
         Near([-1.3712852411930614, -0.28417536799033416, -0.68554387749224298, 0.40156599571048422], fit.FittedValues);
@@ -31,7 +31,7 @@ public sealed class EmpiricalLogitsTests
     [Fact]
     public void C37AnAddedCountChangesTheResponseAndTheWeights()
     {
-        var fit = EmpiricalLogits.Fit(Severity([9, 29, 19, 37]), 0.5);
+        var fit = EmpiricalLogits.Fit(Severity([9, 29, 19, 37]), 0.5).GetFitOrThrow();
         Near([-1.5881605139868155, -0.15656906069153993, -0.51082562376599068, 0.27443684570176029], fit.Response);
         Near([7.8883928571428571, 15.90234375, 12.1875, 16.193181818181818], fit.Weights);
         Near([1.2527548808625456, 0.26302696154863052], [fit.SumOfSquares, fit.PValue]);
@@ -45,8 +45,8 @@ public sealed class EmpiricalLogitsTests
     {
         var (table, a, b, c) = TableComparisonTests.Injuries();
         var terms = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c));
-        var logs = CategoricalWls.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b)));
-        var logits = EmpiricalLogits.Fit(Severity([9, 29, 19, 37]));
+        var logs = CategoricalWls.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))).GetFitOrThrow();
+        var logits = EmpiricalLogits.Fit(Severity([9, 29, 19, 37])).GetFitOrThrow();
         LogLinearTests.Near(logits.SumOfSquares, logs.SumOfSquares);
         var effect = logs.Estimate(logs.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]))[0];
         CheckCoefficients(logits, [-1.3712852411930614, effect.Estimate, 1.0871098732027272],
@@ -60,7 +60,7 @@ public sealed class EmpiricalLogitsTests
     {
         var spec = Severity([9, successes, 19, 37]);
         Refuse("spec", "All trials of row 1 have the same outcome, so it has no log odds.", () => EmpiricalLogits.Fit(spec));
-        var fit = EmpiricalLogits.Fit(spec, 0.5);
+        var fit = EmpiricalLogits.Fit(spec, 0.5).GetFitOrThrow();
         LogLinearTests.Near((successes == 0 ? -1 : 1) * Math.Log(127), fit.Response[1]);
         LogLinearTests.Near(63.5 / 128, fit.Weights[1]);
     }
@@ -69,8 +69,9 @@ public sealed class EmpiricalLogitsTests
     public void AnOffsetEntersOnce()
     {
         var spec = Severity([9, 29, 19, 37]);
-        var plain = EmpiricalLogits.Fit(spec);
-        var moved = EmpiricalLogits.Fit(new RegressionSpec(spec.Design, spec.Response, Link.Logit, Offset.Fixed([2, 2, 2, 2])));
+        var plain = EmpiricalLogits.Fit(spec).GetFitOrThrow();
+        var moved = EmpiricalLogits.Fit(new RegressionSpec(spec.Design, spec.Response, Link.Logit,
+            Offset.Fixed([2, 2, 2, 2]))).GetFitOrThrow();
         Near(plain.Response, moved.Response);
         Near(plain.FittedValues, moved.FittedValues);
         CheckCoefficients(moved, [-3.3712852411930614, 0.68574136370081838, 1.0871098732027272],
@@ -78,8 +79,70 @@ public sealed class EmpiricalLogitsTests
 
         // The two fits have the same response and weights but not the same model.
         var level = new RegressionSpec(new DesignMatrixBuilder(4).Intercept().Build(), spec.Response, Link.Logit);
-        Refuse("reduced", "The two fits do not have the same response, weights and offsets.",
-            () => CategoricalWls.Compare(EmpiricalLogits.Fit(level), moved));
+        Refuse("reduced", "The two fits do not have the same offsets.",
+            () => CategoricalWls.Compare(EmpiricalLogits.Fit(level).GetFitOrThrow(), moved));
+    }
+
+    [Fact]
+    public void AComparisonNeedsOneResponseAndOneAddedCount()
+    {
+        // 19 + 1 of 98 + 2 trials and 20 of 100 trials give equal log odds and weights, but they are two samples.
+        var level = new DesignMatrixBuilder(4).Intercept().Build();
+        var first = new RegressionSpec(level, Response.Binomial([19, 79, 19, 79], [98, 98, 98, 98]), Link.Logit);
+        var second = new RegressionSpec(Design(4, "x", [0, 1, 0, 1]), Response.Binomial([20, 80, 20, 80], [100, 100, 100, 100]),
+            Link.Logit);
+        var full = EmpiricalLogits.Fit(second).GetFitOrThrow();
+        var other = EmpiricalLogits.Fit(first, 1).GetFitOrThrow();
+        Assert.True(other.Response.SequenceEqual(full.Response) && other.Weights.SequenceEqual(full.Weights));
+        CategoricalWlsFit[] wrong = [other,
+            EmpiricalLogits.Fit(new RegressionSpec(level, second.Response, Link.Logit), 1e-20).GetFitOrThrow(),
+            EmpiricalLogits.Fit(new RegressionSpec(level, Response.Binomial([20, 80, 20, 80], [100, 100, 100, 100]),
+                Link.Logit)).GetFitOrThrow()];
+        foreach (var fit in wrong)
+            Refuse("reduced", "The two fits do not have the same source.", () => CategoricalWls.Compare(fit, full));
+
+        var small = second.Without(second.Design.Schema.Terms[1]);
+        Refuse("reduced", "The two fits do not have the same source.", () => CategoricalWls.Compare(
+            EmpiricalLogits.Fit(small, 0.5).GetFitOrThrow(), EmpiricalLogits.Fit(second, 1).GetFitOrThrow()));
+        var same = EmpiricalLogits.Fit(small).GetFitOrThrow();
+        Check(CategoricalWls.Compare(same, full), 1, 64 * Math.Log(4) * Math.Log(4), null);
+    }
+
+    [Theory]
+    [InlineData(1e-308, 709.88935582272602, 9.9999999999999991e-309, 0.5)]
+    [InlineData(1e308, 0, 5e307, 5e307)]
+    [InlineData(double.MaxValue, 0, double.MaxValue / 2, double.MaxValue / 2)]
+    public void AnyFiniteAddedCountGivesFiniteLogOdds(double added, double response, double first, double second)
+    {
+        // Both trials of the first row are successes and both of the last are failures.
+        var spec = new RegressionSpec(Design(4, "x", [0, 1, 2, 3]), Response.Binomial([2, 1, 1, 0], [2, 2, 2, 2]), Link.Logit);
+        var fit = EmpiricalLogits.Fit(spec, added).GetFitOrThrow();
+        Near([response, 0, 0, -response], fit.Response);
+        double[] weights = [first, second, second, first];
+        for (var row = 0; row < 4; row++)
+            Assert.Equal(1, fit.Weights[row] / weights[row], 1e-12);
+        LogLinearTests.Near(0, fit.SumOfSquares);
+    }
+
+    [Fact]
+    public void AModelWithoutAPredictorFitsTheOffset()
+    {
+        var spec = Severity([9, 29, 19, 37]);
+        var none = new DesignMatrixBuilder(4).Continuous<double>("zero", [0, 0, 0, 0]).Build();
+        var fit = EmpiricalLogits.Fit(new RegressionSpec(none, spec.Response, Link.Logit)).GetFitOrThrow();
+        Near([24.907793197500519, 5.2503652218692133e-5], [fit.SumOfSquares, fit.PValue]);
+        Assert.Equal((0, 4), (fit.Rank, fit.DegreesOfFreedom));
+        Near([0, 0, 0, 0], fit.FittedValues);
+        Refuse("contrast", "The design cannot determine row 0 of the contrast.", () => Coefficients(fit));
+
+        var level = new DesignMatrixBuilder(4).Intercept().Build();
+        var mean = EmpiricalLogits.Fit(new RegressionSpec(level, spec.Response, Link.Logit)).GetFitOrThrow();
+        Check(CategoricalWls.Compare(fit, mean), 1, 5.3614558253217986, null);
+
+        var known = Offset.Fixed([.. fit.Response]);
+        var exact = EmpiricalLogits.Fit(new RegressionSpec(none, spec.Response, Link.Logit, known)).GetFitOrThrow();
+        Near(fit.Response, exact.FittedValues);
+        Assert.Equal((0, 1), (exact.SumOfSquares, exact.PValue));
     }
 
     [Fact]

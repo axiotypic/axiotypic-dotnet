@@ -421,10 +421,10 @@ The first and third methods are those of [Grizzle, Starmer and Koch (1969)](http
 GSK. Continue from the fit at the start. The sum of squares tests the model, and `Compare` tests it against a smaller one.
 
 ```csharp
-var weighted = CategoricalWls.Fit(spec, options);
+var weighted = CategoricalWls.Fit(spec, options).GetFitOrThrow();
 Console.WriteLine($"{weighted.SumOfSquares:F3} {weighted.DegreesOfFreedom} {weighted.PValue:F3}"); // 1.316 1 0.251
 
-var without = CategoricalWls.Fit(spec.Reduce(Generator.Of(b, c)), options);
+var without = CategoricalWls.Fit(spec.Reduce(Generator.Of(b, c)), options).GetFitOrThrow();
 var difference = CategoricalWls.Compare(without, weighted);
 Console.WriteLine($"{difference.Statistic:F3} {difference.NumeratorDegreesOfFreedom}"); // 14.067 1
 
@@ -433,10 +433,10 @@ Console.WriteLine($"{odds.Estimate:F3} {odds.StandardError:F3}"); // 0.686 0.283
 ```
 
 ```fsharp
-let weighted = CategoricalWls.Fit(spec, options)
+let weighted = CategoricalWls.Fit(spec, options).GetFitOrThrow()
 printfn $"%.3f{weighted.SumOfSquares} %d{weighted.DegreesOfFreedom} %.3f{weighted.PValue}" // 1.316 1 0.251
 
-let without = CategoricalWls.Fit(spec.Reduce(Generator.Of(b, c)), options)
+let without = CategoricalWls.Fit(spec.Reduce(Generator.Of(b, c)), options).GetFitOrThrow()
 let difference = CategoricalWls.Compare(without, weighted)
 printfn $"%.3f{difference.Statistic} %d{difference.NumeratorDegreesOfFreedom}" // 14.067 1
 
@@ -451,12 +451,29 @@ printfn $"%.3f{odds.Estimate} %.3f{odds.StandardError}" // 0.686 0.283
   the scale of the response. For a table, `FittedCounts` has their exponentials.
 - The model keeps the columns that the sampling plan forces into it. `Rank` counts them and `ParameterCount` does not. The
   covariance leaves out the variance of each fixed total. But the fitted counts need not add up to those totals.
-- `Compare` needs two fits with the same response, weights and offsets. For `FitWithin` and `OneStep`, that means the same
-  larger model or the same reference.
+- `Compare` needs two fits with one source. For the observed counts of a table, that is an equal table and sampling plan.
+  For the other methods it is the same object: the functions, the response, the larger fit or the reference. Equal numbers
+  in another object can come from other people. The offsets and any added count must be equal too.
 - An offset counts once. The response includes it and the coefficients do not.
 - The chi-squared distribution needs large counts. In a simulation with 76 observations in 8 cells, a test at the 5% level
   rejected a true model in 2.6% of the tables with observed counts, and in 4.5% with the fitted counts of a larger model.
   With 2,000 observations the rates were 4.9% and 5.0%. If you can iterate, use `LogLinear` or a logistic regression.
+
+### Fits that fail
+
+A wrong argument throws an exception. A valid experiment that has no fit gives a result with the reason, and
+`GetFitOrThrow` then throws `InvalidOperationException`.
+
+| Method | Result | Reasons |
+| --- | --- | --- |
+| `Fit(spec)`, `FitWithin` | `TableWlsResult` | The workspace limit, a table without an active cell, too few independent columns, or a fitted count outside the range of a double |
+| The other methods | `FitResult<CategoricalWlsFit>` | `RankDeficient`, if the weights differ so much that rounding hides a column |
+
+- A column that repeats others is not a failure. The fit leaves it out, and `ColumnRank.AliasedColumns` lists it. That can
+  happen to a time stamp whose values differ only from the 14th digit on. Subtract the first value from such a column.
+- With an intercept, or an indicator for every group, any other number can be added to a predictor without a change of the
+  model. The fit then measures it from its smallest value, so the sum of squares and the fitted values do not lose digits.
+  It does the same for the product of a predictor and a group.
 
 ### Cells with a count of zero
 
@@ -470,7 +487,8 @@ var pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c));
 if (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) is TableFitResult.Regular larger)
 {
     var one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c));
-    var within = CategoricalWls.FitWithin(larger.Fit, LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal));
+    var small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal);
+    var within = CategoricalWls.FitWithin(larger.Fit, small).GetFitOrThrow();
     Console.WriteLine($"{within.SumOfSquares:F3} {within.DegreesOfFreedom} {within.PValue:F3}"); // 7.767 1 0.005
 }
 ```
@@ -482,7 +500,8 @@ let pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c))
 match LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) with
 | :? TableFitResult.Regular as larger ->
     let one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c))
-    let within = CategoricalWls.FitWithin(larger.Fit, LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal))
+    let small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal)
+    let within = CategoricalWls.FitWithin(larger.Fit, small).GetFitOrThrow()
     printfn $"%.3f{within.SumOfSquares} %d{within.DegreesOfFreedom} %.3f{within.PValue}" // 7.767 1 0.005
 | _ -> failwith "Expected a regular fit"
 ```
@@ -502,7 +521,7 @@ var shares = GskTransform.Proportions(spec.Sample, [1, 3, 5, 7],
     [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 var design = new DesignMatrixBuilder(4).Intercept()
     .Continuous<double>("rollover", [0, 0, 1, 1]).Continuous<double>("ejection", [0, 1, 0, 1]).Build();
-var linear = CategoricalWls.Fit(shares, design);
+var linear = CategoricalWls.Fit(shares, design).GetFitOrThrow();
 var rise = linear.Estimate(Contrast.ForColumn(design.Schema.Columns[2]))[0];
 Console.WriteLine($"{linear.SumOfSquares:F3} {rise.Estimate:F3} {rise.StandardError:F3}"); // 0.676 0.253 0.060
 ```
@@ -519,7 +538,7 @@ let design =
         .Continuous<float>("ejection", ReadOnlySpan [| 0.0; 1.0; 0.0; 1.0 |])
         .Build()
 
-let linear = CategoricalWls.Fit(shares, design)
+let linear = CategoricalWls.Fit(shares, design).GetFitOrThrow()
 let rise = linear.Estimate(Contrast.ForColumn(design.Schema.Columns[2]))[0]
 printfn $"%.3f{linear.SumOfSquares} %.3f{rise.Estimate} %.3f{rise.StandardError}" // 0.676 0.253 0.060
 ```
@@ -528,6 +547,7 @@ printfn $"%.3f{linear.SumOfSquares} %.3f{rise.Estimate} %.3f{rise.StandardError}
   independent if the plan fixed the total of each profile.
 - A share of exactly zero or one has an estimated variance of zero, so it has no weight. `Fit` refuses it.
 - `Proportions` divides each count by the fixed total to which it belongs. A Poisson plan has none, so it is refused.
+- Within a fixed total, the same number added to every score does not change the variance.
 
 ### Log odds and one step
 
@@ -538,12 +558,13 @@ without a term would give. Continue with the design above.
 ```csharp
 var severity = Response.Binomial([9, 29, 19, 37], [55, 63, 51, 65]);
 var logistic = new RegressionSpec(design, severity, Link.Logit);
-var logits = EmpiricalLogits.Fit(logistic);
+var logits = EmpiricalLogits.Fit(logistic).GetFitOrThrow();
 Console.WriteLine($"{logits.SumOfSquares:F3} {logits.DegreesOfFreedom}"); // 1.316 1
 
 var both = GeneralizedLinearModel.FitBinomial(logistic).GetFitOrThrow();
 var single = logistic.Without(design.Schema.Terms[1]);
-var step = CategoricalWls.OneStep(both, single).Estimate(Contrast.ForColumn(single.Design.Schema.Columns[1]))[0];
+var ejection = Contrast.ForColumn(single.Design.Schema.Columns[1]);
+var step = CategoricalWls.OneStep(both, single).GetFitOrThrow().Estimate(ejection)[0];
 var refit = GeneralizedLinearModel.FitBinomial(single).GetFitOrThrow();
 Console.WriteLine($"{step.Estimate:F4} {refit.Coefficients.AsReadOnlySpan()[1]:F4}"); // 1.0569 1.0870
 ```
@@ -551,12 +572,13 @@ Console.WriteLine($"{step.Estimate:F4} {refit.Coefficients.AsReadOnlySpan()[1]:F
 ```fsharp
 let severity = Response.Binomial(ReadOnlySpan [| 9; 29; 19; 37 |], ReadOnlySpan [| 55; 63; 51; 65 |])
 let logistic = RegressionSpec(design, severity, Link.Logit)
-let logits = EmpiricalLogits.Fit(logistic)
+let logits = EmpiricalLogits.Fit(logistic).GetFitOrThrow()
 printfn $"%.3f{logits.SumOfSquares} %d{logits.DegreesOfFreedom}" // 1.316 1
 
 let both = GeneralizedLinearModel.FitBinomial(logistic).GetFitOrThrow()
 let single = logistic.Without(design.Schema.Terms[1])
-let step = CategoricalWls.OneStep(both, single).Estimate(Contrast.ForColumn(single.Design.Schema.Columns[1]))[0]
+let ejection = Contrast.ForColumn(single.Design.Schema.Columns[1])
+let step = CategoricalWls.OneStep(both, single).GetFitOrThrow().Estimate(ejection)[0]
 let refit = GeneralizedLinearModel.FitBinomial(single).GetFitOrThrow()
 printfn $"%.4f{step.Estimate} %.4f{refit.Coefficients.AsReadOnlySpan()[1]}" // 1.0569 1.0870
 ```
@@ -585,4 +607,5 @@ once. That is below the estimate for the fit, so it has no limit of its own. It 
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
 
 `CategoricalWls.Fit` and `FitWithin` use the estimate for `LogLinear.Fit`, which is more than they need. Above the limit
-they throw `ArgumentException` with the limit and the number of bytes.
+they return `TableWlsResult.Failure` with `WorkspaceLimit` and the number of bytes, before they allocate an array for the
+cells.

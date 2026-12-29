@@ -31,14 +31,19 @@ let ``log counts are fitted from observed counts or from a larger model`` () =
     let complete = [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 10L |]
     let table = spec complete [| Generator.Of(a, b); Generator.Of(c) |]
     let options = LogLinearOptions(Coding = CodingOptions.Sum)
-    let full = CategoricalWls.Fit(table, options, token)
+    let full = CategoricalWls.Fit(table, options, token).GetFitOrThrow()
     near 3.1860403753103447 full.SumOfSquares
     Assert.Equal(WlsReference.ObservedCounts, full.Reference)
 
-    let reduced = CategoricalWls.Fit(spec complete [| Generator.Of(a); Generator.Of(b) |])
+    let reduced = CategoricalWls.Fit(spec complete [| Generator.Of(a); Generator.Of(b) |]).GetFitOrThrow()
     let test = CategoricalWls.Compare(reduced, full)
     near 12.752819323312513 test.Statistic
     Assert.Equal(2, test.NumeratorDegreesOfFreedom)
+
+    // A limit that is too small is a result, not an exception.
+    match CategoricalWls.Fit(table, LogLinearOptions(MaxWorkspaceBytes = 1L), token) with
+    | :? TableWlsResult.Failure as failure -> Assert.Equal(TableFitError.WorkspaceLimit, failure.Error)
+    | _ -> failwith "Expected a failure"
 
     // The last cell has no log until a larger model gives it a positive mean.
     let sparse = [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 0L |]
@@ -50,7 +55,7 @@ let ``log counts are fitted from observed counts or from a larger model`` () =
 
     let larger = LogLinear.Fit(spec sparse [| Generator.Of(a, b); Generator.Of(b, c) |], options, token) |> regular
 
-    let within = CategoricalWls.FitWithin(larger, small, token)
+    let within = CategoricalWls.FitWithin(larger, small, token).GetFitOrThrow()
     near 7.7674654392704093 within.SumOfSquares
     Assert.Equal(1, within.DegreesOfFreedom)
 
@@ -71,17 +76,17 @@ let ``proportions and log odds are fitted by weighted least squares`` () =
             .Continuous<float>("ejection", ReadOnlySpan [| 0.0; 1.0; 0.0; 1.0 |])
             .Build()
 
-    let linear = CategoricalWls.Fit(shares, design)
+    let linear = CategoricalWls.Fit(shares, design).GetFitOrThrow()
     near 0.67623863681863587 linear.SumOfSquares
 
     let severe = Response.Binomial(ReadOnlySpan [| 9; 29; 19; 37 |], ReadOnlySpan [| 55; 63; 51; 65 |])
     let logistic = RegressionSpec(design, severe, Link.Logit)
-    near 1.3164999243990401 (EmpiricalLogits.Fit(logistic).SumOfSquares)
-    near 1.2527548808625456 (EmpiricalLogits.Fit(logistic, 0.5).SumOfSquares)
+    near 1.3164999243990401 (EmpiricalLogits.Fit(logistic).GetFitOrThrow().SumOfSquares)
+    near 1.2527548808625456 (EmpiricalLogits.Fit(logistic, 0.5).GetFitOrThrow().SumOfSquares)
 
     // One step from a model to itself does not move the estimates.
     let fit = GeneralizedLinearModel.FitBinomial(logistic).GetFitOrThrow()
-    let step = CategoricalWls.OneStep(fit, logistic)
+    let step = CategoricalWls.OneStep(fit, logistic).GetFitOrThrow()
     let slope = step.Estimate(Contrast.ForColumn(step.ColumnRank.Schema.Columns[1]))[0]
     near (fit.Coefficients.AsReadOnlySpan()[1]) slope.Estimate
     Assert.Equal(WlsReference.OneStep, step.Reference)

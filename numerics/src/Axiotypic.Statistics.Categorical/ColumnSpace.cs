@@ -44,18 +44,14 @@ internal static class ColumnSpace
         return TensorPrimitives.Norm<double>(vector);
     }
 
-    /// <summary>Whether orthonormal columns contain some columns of a design, after multiplying each row by a root weight.</summary>
-    /// <param name="basis">The orthonormal columns.</param>
-    /// <param name="roots">The root weight of each row, or nothing if every weight is one.</param>
-    /// <param name="design">The design.</param>
-    /// <param name="columns">The positions of its columns to check.</param>
-    internal static bool Contains(NumericMatrix<double> basis, ReadOnlySpan<double> roots, DesignMatrix design, int[] columns)
+    /// <summary>Whether orthonormal columns contain every column of a design.</summary>
+    internal static bool Contains(NumericMatrix<double> basis, DesignMatrix design)
     {
         var vector = new double[design.RowCount];
-        foreach (var column in columns)
+        for (var column = 0; column < design.ColumnCount; column++)
         {
             for (var row = 0; row < vector.Length; row++)
-                vector[row] = design[row, column] * (roots.IsEmpty ? 1 : roots[row]);
+                vector[row] = design[row, column];
             var size = TensorPrimitives.Norm<double>(vector);
             if (!(PartOutside(basis, vector) <= LargestPartOutside * size))
                 return false;

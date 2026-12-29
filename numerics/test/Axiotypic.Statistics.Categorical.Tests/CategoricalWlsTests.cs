@@ -4,6 +4,7 @@
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Categorical.Tests.GskTransformTests;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
@@ -35,7 +36,7 @@ public sealed class CategoricalWlsTests
     {
         var (table, a, b, c) = Table(Responses);
         var spec = Spec(table, Plan(kind, a, b), Generator.Of(a, b), Generator.Of(c));
-        var fit = CategoricalWls.Fit(spec, Coding(sum), Token);
+        var fit = Fit(spec, Coding(sum));
 
         // The four log odds of c have one value under the model. Weight each by the reciprocal of its variance.
         Near([3.1860403753103447, 0.36382120776112691], [fit.SumOfSquares, fit.PValue]);
@@ -72,10 +73,10 @@ public sealed class CategoricalWlsTests
     public void C36TheDifferenceBetweenSumsOfSquaresTestsASmallerModel(bool sum)
     {
         var (table, a, b, c) = Table(Responses);
-        var full = CategoricalWls.Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c)), Coding(sum), Token);
+        var full = Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c)), Coding(sum));
 
         // Neither the interaction of a and b nor c enters. A comparison does not need one coding.
-        var reduced = CategoricalWls.Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(a), Generator.Of(b)));
+        var reduced = Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(a), Generator.Of(b)));
         Near([15.938859698622858, 0.0070208174942366508], [reduced.SumOfSquares, reduced.PValue]);
         Assert.Equal((3, 5), (reduced.Rank, reduced.DegreesOfFreedom));
         Check(CategoricalWls.Compare(reduced, full), 2, 12.752819323312513, 0.001701219960175126);
@@ -90,7 +91,7 @@ public sealed class CategoricalWlsTests
         var equations = saturated.Basis.Contrast([0, 1, 2, 3, 4, 5, 6, 7],
             [1, -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, -1, 1, 0, 0, 1, -1, 0, 0, 0, 0, -1, 1]).EqualTo();
         var wald = SamplingInference.From(saturated, Token).WaldTest(equations);
-        var fit = CategoricalWls.Fit(Spec(table, Plan(kind, a), Generator.Of(a, b), Generator.Of(c)), Coding(sum), Token);
+        var fit = Fit(Spec(table, Plan(kind, a), Generator.Of(a, b), Generator.Of(c)), Coding(sum));
         Near(3.1860403753103447, wald.Statistic);
         Near(wald.Statistic, fit.SumOfSquares);
     }
@@ -108,7 +109,7 @@ public sealed class CategoricalWlsTests
         Refuse("spec", "Cell 7 has a count of zero, so it has no log. Fit a larger model by maximum likelihood and use FitWithin.",
             () => CategoricalWls.Fit(small));
 
-        var fit = CategoricalWls.FitWithin(larger, small, Token);
+        var fit = Within(larger, small);
         Near(larger.FittedCounts, fit.Weights);
         Near([7.7674654392704093, 0.0053195638773264414], [fit.SumOfSquares, fit.PValue]);
         Near([13.955453768144014, 17.031033819021147, 5.6000524576288737, 6.8342229768179054, 6.0473632995290726,
@@ -117,7 +118,7 @@ public sealed class CategoricalWlsTests
         Assert.Equal(WlsReference.LargerModel, fit.Reference);
         Assert.Same(larger, fit.Larger);
 
-        var least = CategoricalWls.FitWithin(larger, Spec(table, plan, Generator.Of(a), Generator.Of(b), Generator.Of(c)), Token);
+        var least = Within(larger, Spec(table, plan, Generator.Of(a), Generator.Of(b), Generator.Of(c)));
         Near([10.76363912619519, 0.0045994453304354767], [least.SumOfSquares, least.PValue]);
         Assert.Equal(2, least.DegreesOfFreedom);
         var odds = least.Estimate(least.Basis.Contrast([0, 1], [1, -1]))[0];
@@ -139,12 +140,12 @@ public sealed class CategoricalWlsTests
     {
         var (table, a, b, c) = Table(Responses);
         Generator[] terms = [Generator.Of(a, b), Generator.Of(c)];
-        var plain = CategoricalWls.Fit(Spec(table, SamplingPlan.Poisson, terms), Coding(sum), Token);
+        var plain = Fit(Spec(table, SamplingPlan.Poisson, terms), Coding(sum));
 
         // Twice the exposure in one cell takes log 2 from one of the four log odds.
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), SamplingPlan.Poisson,
             Offset.LogExposure([2, 1, 1, 1, 1, 1, 1, 1]));
-        var fit = CategoricalWls.Fit(spec, Coding(sum), Token);
+        var fit = Fit(spec, Coding(sum));
         Near(8.8896852433690197, fit.SumOfSquares);
         Near(Math.Log(9), fit.Response[0]);
         Near(-0.66645654423382002, fit.Estimate(fit.Basis.Contrast([0, 1], [1, -1]))[0].Estimate);
@@ -152,8 +153,8 @@ public sealed class CategoricalWlsTests
         Refuse("reduced", "The two fits do not have the same offsets.", () => CategoricalWls.Compare(fit, plain));
 
         // One factor for all exposures changes only the intercept.
-        var scaled = CategoricalWls.Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), SamplingPlan.Poisson,
-            Offset.LogExposure(Enumerable.Repeat(5.0, 8).ToArray())), Coding(sum), Token);
+        var scaled = Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), SamplingPlan.Poisson,
+            Offset.LogExposure(Enumerable.Repeat(5.0, 8).ToArray())), Coding(sum));
         Near(plain.FittedCounts, scaled.FittedCounts);
         for (var j = 0; j < plain.Rank; j++)
         {
@@ -170,7 +171,7 @@ public sealed class CategoricalWlsTests
     {
         var (table, a, b, c) = Table(Responses);
         var plan = Plan(kind, a, b);
-        var fit = CategoricalWls.Fit(Spec(table, plan, Generator.Of(a, b, c)), Coding(sum), Token);
+        var fit = Fit(Spec(table, plan, Generator.Of(a, b, c)), Coding(sum));
         Near(0, fit.SumOfSquares);
         Assert.Equal(0, fit.DegreesOfFreedom);
         Assert.Equal(double.NaN, fit.PValue);
@@ -199,8 +200,8 @@ public sealed class CategoricalWlsTests
         var level = TableAxis.Create<int>("level", [0, 1, 2, 3]);
         var support = Enumerable.Range(0, 16).Select(cell => cell is not (3 or 7)).ToArray();
         var table = CountTable.Create([h, s, level], [12, 7, 9, 0, 15, 11, 6, 0, 8, 14, 10, 5, 13, 9, 17, 7], CellMask.Create(support));
-        var fit = CategoricalWls.Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(h, s), Generator.Of(h, level),
-            Generator.Of(s, level)), Coding(sum), Token);
+        var fit = Fit(Spec(table, SamplingPlan.FixedTotal, Generator.Of(h, s), Generator.Of(h, level),
+            Generator.Of(s, level)), Coding(sum));
         Near([4.0484871468077311, 0.13209372461306422], [fit.SumOfSquares, fit.PValue]);
         Assert.Equal((12, 2, 11), (fit.Rank, fit.DegreesOfFreedom, fit.ParameterCount));
         Assert.Single(fit.ColumnRank.AliasedColumns);
@@ -220,9 +221,9 @@ public sealed class CategoricalWlsTests
         var a = TableAxis.Create<int>("a", [0, 1, 2]);
         var b = TableAxis.Create<int>("b", [0, 1, 2]);
         var kept = TableAxis.Create<int>("kept", [0, 2]);
-        var whole = CategoricalWls.Fit(Spec(CountTable.Create([a, b], [14, 9, 3, 0, 0, 0, 8, 12, 7]), SamplingPlan.FixedBy(a),
+        var whole = Fit(Spec(CountTable.Create([a, b], [14, 9, 3, 0, 0, 0, 8, 12, 7]), SamplingPlan.FixedBy(a),
             Generator.Of(a), Generator.Of(b)));
-        var active = CategoricalWls.Fit(Spec(CountTable.Create([kept, b], [14, 9, 3, 8, 12, 7]), SamplingPlan.FixedBy(kept),
+        var active = Fit(Spec(CountTable.Create([kept, b], [14, 9, 3, 8, 12, 7]), SamplingPlan.FixedBy(kept),
             Generator.Of(kept), Generator.Of(b)));
         Near(active.SumOfSquares, whole.SumOfSquares);
         Assert.Equal((4, 2, 2), (whole.Rank, whole.DegreesOfFreedom, whole.ParameterCount));
@@ -240,7 +241,7 @@ public sealed class CategoricalWlsTests
             [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
         var design = new DesignMatrixBuilder(4).Intercept().Continuous<double>("a", [0, 0, 1, 1])
             .Continuous<double>("b", [0, 1, 0, 1]).Build();
-        var fit = CategoricalWls.Fit(shares, design);
+        var fit = CategoricalWls.Fit(shares, design).GetFitOrThrow();
         Near([0.67623863681863587, 0.41088495282648479], [fit.SumOfSquares, fit.PValue]);
         Near([9.0 / 55, 29.0 / 63, 19.0 / 51, 37.0 / 65], fit.Response);
         double[] errors = [0.049883410274218678, 0.062795371384924019, 0.067701224769104617, 0.06142000433230403];
@@ -258,15 +259,22 @@ public sealed class CategoricalWlsTests
     {
         var scores = GskTransform.Proportions(Scores(), [0, 1, 2, 3, 4, 5, 6, 7, 8],
             [1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
-        var line = CategoricalWls.Fit(scores, Design(3, "x", [0, 1, 2]));
+        var line = CategoricalWls.Fit(scores, Design(3, "x", [0, 1, 2])).GetFitOrThrow();
         Near([0.54283984409657317, 0.46125818012443322], [line.SumOfSquares, line.PValue]);
         var slope = line.Estimate(Contrast.ForColumn(line.ColumnRank.Schema.Columns[1]))[0];
         Near([0.51822159193185628, 0.081256215719302132], [slope.Estimate, slope.StandardError]);
 
         // With one mean for all groups, the difference between the sums of squares is the squared ratio of the slope.
-        var level = CategoricalWls.Fit(scores, new DesignMatrixBuilder(3).Intercept().Build());
+        var level = CategoricalWls.Fit(scores, new DesignMatrixBuilder(3).Intercept().Build()).GetFitOrThrow();
         Check(CategoricalWls.Compare(level, line), 1, slope.Statistic * slope.Statistic, slope.PValue);
         Near(level.SumOfSquares - line.SumOfSquares, slope.Statistic * slope.Statistic);
+
+        // The same numbers in another object can come from other people.
+        var again = GskTransform.Proportions(Scores(), [0, 1, 2, 3, 4, 5, 6, 7, 8],
+            [1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
+        Assert.True(again.Values.SequenceEqual(scores.Values));
+        Refuse("reduced", "The two fits do not have the same source.", () => CategoricalWls.Compare(level,
+            CategoricalWls.Fit(again, Design(3, "x", [0, 1, 2])).GetFitOrThrow()));
     }
 
     [Fact]
@@ -276,7 +284,7 @@ public sealed class CategoricalWlsTests
             [1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
         foreach (var unit in new[] { 1e-20, 1e20 })
         {
-            var line = CategoricalWls.Fit(scores, Design(3, "x", [0, unit, 2 * unit]));
+            var line = CategoricalWls.Fit(scores, Design(3, "x", [0, unit, 2 * unit])).GetFitOrThrow();
             var slope = line.Estimate(Contrast.ForColumn(line.ColumnRank.Schema.Columns[1]))[0];
             Near(0.54283984409657317, line.SumOfSquares);
             Near(0.51822159193185628, slope.Estimate * unit);
@@ -293,7 +301,7 @@ public sealed class CategoricalWlsTests
         var none = GskTransform.Proportions(Scores(), [0, 6], [1, 0, 0, 1]);
         Refuse("functions", "Function 1 has a variance of 0, which gives no weight.", () => CategoricalWls.Fit(none, line));
         var some = GskTransform.Proportions(Scores(), [0, 7], [1, 0, 0, 1]);
-        Assert.Equal(0, CategoricalWls.Fit(some, line).DegreesOfFreedom);
+        Assert.Equal(0, CategoricalWls.Fit(some, line).GetFitOrThrow().DegreesOfFreedom);
         Refuse("design", "Expected 2 rows, one for each function.", () => CategoricalWls.Fit(some, Design(3, "x", [0, 1, 2])));
         Refuse("design", "The design has missing values.", () => CategoricalWls.Fit(some, Design(2, "x", [0, double.NaN])));
     }
@@ -304,7 +312,7 @@ public sealed class CategoricalWlsTests
         var shares = GskTransform.Proportions(Injuries(SamplingKind.ProductMultinomial), [1, 3, 5, 7],
             [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
         var fit = CategoricalWls.Fit(shares, new DesignMatrixBuilder(4).Intercept().Continuous<double>("low", [1, 1, 0, 0])
-            .Continuous<double>("high", [0, 0, 1, 1]).Build());
+            .Continuous<double>("high", [0, 0, 1, 1]).Build()).GetFitOrThrow();
         var schema = fit.ColumnRank.Schema;
         Assert.Equal((2, 2), (fit.Rank, fit.DegreesOfFreedom));
         Refuse("contrast", "The design cannot determine row 0 of the contrast.",
@@ -326,7 +334,7 @@ public sealed class CategoricalWlsTests
     public void ComparisonsNeedOneExperimentAndNestedModels()
     {
         var (table, a, b, c) = Table(Responses);
-        TableWlsFit Of(CountTable counts, SamplingPlan plan, params Generator[] terms) => CategoricalWls.Fit(Spec(counts, plan, terms));
+        TableWlsFit Of(CountTable counts, SamplingPlan plan, params Generator[] terms) => Fit(Spec(counts, plan, terms));
         var full = Of(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c));
         var other = Of(table, SamplingPlan.FixedTotal, Generator.Of(a, c));
         Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(other, full));
@@ -337,11 +345,15 @@ public sealed class CategoricalWlsTests
             () => CategoricalWls.Compare(Of(CountTable.Create([a, b, c], [9, 21, 4, 7, 5, 8, 12, 11]), SamplingPlan.FixedTotal,
                 Generator.Of(a)), full));
 
-        // The same table with weights from a larger model has other responses.
-        var larger = TableComparisonTests.Fit(table, SamplingPlan.FixedTotal, [Generator.Of(a, b), Generator.Of(b, c)]);
-        var within = CategoricalWls.FitWithin(larger, Spec(table, SamplingPlan.FixedTotal, Generator.Of(a)), Token);
-        Refuse("reduced", "The two fits do not have the same response, weights and offsets.",
-            () => CategoricalWls.Compare(within, full));
+        // The same table with weights from a larger model has other responses. A second fit of that model has almost the same.
+        TableFit Larger() => TableComparisonTests.Fit(table, SamplingPlan.FixedTotal, [Generator.Of(a, b), Generator.Of(b, c)]);
+        var larger = Larger();
+        var within = Within(larger, Spec(table, SamplingPlan.FixedTotal, Generator.Of(a)));
+        Refuse("reduced", "The two fits do not have the same source.", () => CategoricalWls.Compare(within, full));
+        var small = Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c));
+        Assert.Equal(3, CategoricalWls.Compare(within, Within(larger, small)).NumeratorDegreesOfFreedom);
+        Refuse("reduced", "The two fits do not have the same source.",
+            () => CategoricalWls.Compare(within, Within(Larger(), small)));
         Assert.Throws<ArgumentNullException>("reduced", () => CategoricalWls.Compare(null!, full));
         Assert.Throws<ArgumentNullException>("full", () => CategoricalWls.Compare(full, null!));
     }
@@ -365,9 +377,9 @@ public sealed class CategoricalWlsTests
         TableFit Restrict(double target) => Assert.IsType<TableFitResult.Regular>(
             LogLinear.FitRestricted(larger, interaction.EqualTo([target]), Token)).Fit;
         var main = Of(SamplingPlan.FixedTotal, Generator.Of(a), Generator.Of(b));
-        var restricted = CategoricalWls.FitWithin(Restrict(0), main, Token);
-        var same = CategoricalWls.FitWithin(TableComparisonTests.Fit(table, SamplingPlan.FixedTotal,
-            [Generator.Of(a), Generator.Of(b), Generator.Of(c)]), main, Token);
+        var restricted = Within(Restrict(0), main);
+        var same = Within(TableComparisonTests.Fit(table, SamplingPlan.FixedTotal,
+            [Generator.Of(a), Generator.Of(b), Generator.Of(c)]), main);
         Near(same.SumOfSquares, restricted.SumOfSquares);
         Assert.Equal(1, restricted.DegreesOfFreedom);
         var two = Restrict(Math.Log(2));
@@ -375,31 +387,92 @@ public sealed class CategoricalWlsTests
     }
 
     [Fact]
-    public void AFitNeedsStorageAndAnActiveCell()
+    public void ControlsAndArgumentsAreChecked()
     {
         var (table, a, b, c) = Table(Responses);
         var spec = Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c));
         var bytes = TableWorkspace.Estimate(spec)!.Value;
         var controls = new LogLinearOptions { MaxWorkspaceBytes = bytes, Counts = new CountFitOptions { RankTolerance = 2e-12 } };
-        Assert.Equal(2e-12, CategoricalWls.Fit(spec, controls, Token).ColumnRank.Tolerance);
+        Assert.Equal(2e-12, Fit(spec, controls).ColumnRank.Tolerance);
 
         // The larger fit passes its controls on.
         var larger = Assert.IsType<TableFitResult.Regular>(LogLinear.Fit(spec, controls, Token)).Fit;
         var small = Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b));
-        Assert.Equal(2e-12, CategoricalWls.FitWithin(larger, small, Token).ColumnRank.Tolerance);
-        Assert.Equal(DesignRank.DefaultTolerance, CategoricalWls.Fit(spec).ColumnRank.Tolerance);
-        Refuse("spec", $"The fit needs about {bytes} bytes. MaxWorkspaceBytes is {bytes - 1}.",
-            () => CategoricalWls.Fit(spec, new LogLinearOptions { MaxWorkspaceBytes = bytes - 1 }, Token));
+        Assert.Equal(2e-12, Within(larger, small).ColumnRank.Tolerance);
+        Assert.Equal(DesignRank.DefaultTolerance, CategoricalWls.Fit(spec).GetFitOrThrow().ColumnRank.Tolerance);
         Assert.Throws<ArgumentOutOfRangeException>("MaxWorkspaceBytes",
             () => CategoricalWls.Fit(spec, new LogLinearOptions { MaxWorkspaceBytes = 0 }, Token));
 
-        var empty = CountTable.Create([a, b, c], new long[8]);
-        Refuse("spec", "The table has no active cell.",
-            () => CategoricalWls.Fit(Spec(empty, SamplingPlan.FixedBy(a), Generator.Of(a, b))));
         Assert.Throws<ArgumentNullException>("spec", () => CategoricalWls.Fit(null!));
         Assert.Throws<ArgumentNullException>("options", () => CategoricalWls.Fit(spec, null!, Token));
         Assert.Throws<ArgumentNullException>("larger", () => CategoricalWls.FitWithin(null!, spec, Token));
         Assert.Throws<ArgumentNullException>("functions", () => CategoricalWls.Fit(null!, Design(1, "x", [1])));
+    }
+
+    [Fact]
+    public void AValidExperimentWithoutAFitGivesItsReason()
+    {
+        var (table, a, b, c) = Table(Responses);
+        var spec = Spec(table, SamplingPlan.FixedTotal, Generator.Of(a, b), Generator.Of(c));
+        var bytes = TableWorkspace.Estimate(spec)!.Value;
+        var limit = new LogLinearOptions { MaxWorkspaceBytes = bytes - 1 };
+        var failure = Fail(TableFitError.WorkspaceLimit, CategoricalWls.Fit(spec, limit, Token),
+            FormattableString.Invariant($"It needs about {bytes} bytes. MaxWorkspaceBytes is {bytes - 1}."));
+        Assert.Equal((spec, limit, bytes), (failure.Spec, failure.Options, failure.EstimatedWorkspaceBytes));
+        Assert.Null(failure.Basis);
+
+        var empty = Spec(CountTable.Create([a, b, c], new long[8]), SamplingPlan.FixedBy(a), Generator.Of(a, b));
+        Fail(TableFitError.EmptySupport, CategoricalWls.Fit(empty), "The table has no active cell.");
+
+        // This tolerance leaves only the intercept, which does not contain the two totals.
+        var coarse = new LogLinearOptions { Counts = new CountFitOptions { RankTolerance = 0.9 } };
+        failure = Fail(TableFitError.RankDeficient,
+            CategoricalWls.Fit(Spec(table, SamplingPlan.FixedBy(a), Generator.Of(a), Generator.Of(b)), coarse, Token),
+            "The rank tolerance or the weights leave too few independent columns.");
+        Assert.Equal(1, failure.Basis!.ColumnRank.Rank);
+
+        // One rate for both levels of b gives this cell a count near e⁸⁰⁰.
+        var square = CountTable.Create([a, b], [1, 1, 1, 1]);
+        var exposures = LogLinearSpec.Create(square, GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson,
+            Offset.Fixed([0, 1600, 0, 0]));
+        failure = Fail(TableFitError.InvalidSolution, CategoricalWls.Fit(exposures),
+            "A fitted count or the sum of squares is outside the range of a double.");
+        Assert.Equal(1, failure.Cell);
+    }
+
+    [Fact]
+    public void TheWorkspaceLimitAppliesBeforeAnArrayForTheCells()
+    {
+        var row = TableAxis.Create<int>("row", [0, 1, 2, 3]);
+        var column = TableAxis.Create("column", [.. Enumerable.Range(0, 900)]);
+        var table = CountTable.Create([row, column], [.. Enumerable.Repeat(1L, 3600)]);
+        var one = Spec(table, SamplingPlan.Poisson, Generator.Of(row));
+        var both = Spec(table, SamplingPlan.Poisson, Generator.Of(row), Generator.Of(column));
+        var limit = new LogLinearOptions { MaxWorkspaceBytes = TableWorkspace.Estimate(one)!.Value };
+        var fit = Assert.IsType<TableFitResult.Regular>(LogLinear.Fit(one, limit, Token)).Fit;
+
+        // One number for each cell takes 28,800 bytes.
+        foreach (var call in new Func<TableWlsResult>[] { () => CategoricalWls.Fit(both, limit, Token),
+            () => CategoricalWls.FitWithin(fit, both, Token) })
+        {
+            Assert.Equal(TableFitError.WorkspaceLimit, Assert.IsType<TableWlsResult.Failure>(call()).Error);
+            Assert.InRange(AllocationCounter.Allocated(call), 0, 5_000);
+        }
+    }
+
+    [Fact]
+    public void WeightsThatHideAColumnGiveAReason()
+    {
+        // The variances of the last two functions are 1e60 times the others, so the data hardly depend on the slope.
+        var functions = GskTransform.Delta(Scores(), [0, 1, 3, 4, 6, 7], [1, 2, 3], [1, 0, 0, 0, 0, 0, 0, 0, 1e30, 0, 0, 0,
+            0, 0, 0, 0, 0, 1e30]);
+        var result = CategoricalWls.Fit(functions, Design(3, "x", [1, 0, 2]));
+        Assert.Null(Assert.IsType<RankDeficient>(result.Value).AliasedColumn);
+        Assert.Throws<InvalidOperationException>(() => result.GetFitOrThrow());
+
+        // A sum of squares near 1e310 is not a number that a fit can report.
+        var large = GskTransform.Delta(Scores(), [1, 4, 7], [0, 1e5, 0], [1e-151, 0, 0, 0, 1e-151, 0, 0, 0, 1e-151]);
+        Assert.Throws<OverflowException>(() => CategoricalWls.Fit(large, Design(3, "x", [0, 1, 2])));
     }
 
     [Fact]
@@ -435,6 +508,21 @@ public sealed class CategoricalWlsTests
         Assert.Null(test.DenominatorDegreesOfFreedom);
         if (probability is double value)
             Near(value, test.PValue);
+    }
+
+    private static TableWlsFit Fit(LogLinearSpec spec, LogLinearOptions? options = null) =>
+        CategoricalWls.Fit(spec, options ?? new LogLinearOptions(), Token).GetFitOrThrow();
+
+    private static TableWlsFit Within(TableFit larger, LogLinearSpec spec) =>
+        CategoricalWls.FitWithin(larger, spec, Token).GetFitOrThrow();
+
+    private static TableWlsResult.Failure Fail(TableFitError error, TableWlsResult result, string reason)
+    {
+        var failure = Assert.IsType<TableWlsResult.Failure>(result);
+        Assert.Equal(error, failure.Error);
+        Assert.Equal("The model was not fitted. " + reason,
+            Assert.Throws<InvalidOperationException>(() => result.GetFitOrThrow()).Message);
+        return failure;
     }
 
     private static LogLinearOptions Coding(bool sum) => new() { Coding = sum ? CodingOptions.Sum : CodingOptions.Treatment };

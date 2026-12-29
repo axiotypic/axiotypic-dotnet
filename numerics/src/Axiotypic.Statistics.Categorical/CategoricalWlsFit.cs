@@ -4,7 +4,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
-using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -25,49 +24,36 @@ namespace Axiotypic.Statistics.Categorical;
 public class CategoricalWlsFit
 {
     private readonly WeightedLeastSquares _solution;
-    private readonly WlsRows _rows;
     private readonly double[] _fitted;
     private readonly double[] _residuals;
 
     /// <param name="columnRank">The rank of the design that contrasts refer to.</param>
-    /// <param name="design">A design with the same rows.</param>
-    /// <param name="columns">The positions of its independent columns.</param>
     /// <param name="rows">The response, offset and weight of each row.</param>
-    /// <param name="sample">The table whose cells are the rows, or null if no total is fixed.</param>
-    /// <param name="parameter">The parameter through which the caller of the public member gave the design.</param>
-    /// <param name="cancellationToken">A token that can stop the calculation.</param>
-    internal CategoricalWlsFit(DesignRank columnRank, DesignMatrix design, int[] columns, WlsRows rows, TableSample? sample,
-        string parameter, CancellationToken cancellationToken)
+    /// <param name="solution">The solution for these rows. The sum of squares can still be infinite.</param>
+    internal CategoricalWlsFit(DesignRank columnRank, WlsRows rows, WeightedLeastSquares solution)
     {
-        (ColumnRank, _rows) = (columnRank, rows);
-        var (response, offset) = (rows.Response, rows.Offset);
-        var values = new double[response.Length];
-        TensorPrimitives.Subtract(response, offset, values);
-        _solution = new WeightedLeastSquares(design, columns, values, rows.Weights, sample, parameter, cancellationToken);
-        _fitted = new double[response.Length];
-        TensorPrimitives.Add(_solution.Predictor, offset, _fitted);
-        _residuals = new double[response.Length];
+        (ColumnRank, Rows, _solution) = (columnRank, rows, solution);
+        _fitted = new double[rows.Response.Length];
+        TensorPrimitives.Add(solution.Predictor, rows.Offset, _fitted);
+        _residuals = new double[_fitted.Length];
         for (var row = 0; row < _residuals.Length; row++)
-            _residuals[row] = _solution.Roots[row] * (values[row] - _solution.Predictor[row]);
+            _residuals[row] = solution.Roots[row] * (rows.Response[row] - rows.Offset[row] - solution.Predictor[row]);
         SumOfSquares = TensorPrimitives.SumOfSquares<double>(_residuals);
-        if (!double.IsFinite(SumOfSquares))
-            throw new OverflowException("The sum of squares is outside the range of a double.");
-
-        PValue = DegreesOfFreedom == 0 ? double.NaN
+        PValue = DegreesOfFreedom == 0 || !double.IsFinite(SumOfSquares) ? double.NaN
             : new ChiSquaredDistribution(DegreesOfFreedom).UpperProbability(SumOfSquares);
     }
 
     /// <summary>Gets the source of the response and the weights, which is the approximation that this fit makes.</summary>
-    public WlsReference Reference => _rows.Reference;
+    public WlsReference Reference => Rows.Reference;
 
     /// <summary>Gets the rank of the design and its dependent columns. Contrasts refer to its schema.</summary>
     public DesignRank ColumnRank { get; }
 
     /// <summary>Gets the functions that were fitted, such as the logs of counts, one for each row.</summary>
-    public ReadOnlySpan<double> Response => _rows.Response;
+    public ReadOnlySpan<double> Response => Rows.Response;
 
     /// <summary>Gets the weight of each row, the reciprocal of the variance of its response.</summary>
-    public ReadOnlySpan<double> Weights => _rows.Weights;
+    public ReadOnlySpan<double> Weights => Rows.Weights;
 
     /// <summary>Gets the fitted value of each row on the scale of the response, with any offset.</summary>
     public ReadOnlySpan<double> FittedValues => _fitted;
@@ -87,14 +73,14 @@ public class CategoricalWlsFit
     /// <summary>Gets the number of functions less the rank.</summary>
     /// <remarks>The fitted counts of a larger model can vary in fewer directions. For <see cref="WlsReference.LargerModel"/>
     /// this is therefore the rank of that model less the rank of this one.</remarks>
-    public int DegreesOfFreedom => _rows.Dimension - Rank;
+    public int DegreesOfFreedom => Rows.Dimension - Rank;
 
     /// <summary>Gets the chi-squared probability of a sum of squares at least this large if the model is true.</summary>
     /// <remarks>It is NaN if no degrees of freedom are left, because the fit is then exact.</remarks>
     public double PValue { get; }
 
-    /// <summary>Gets the offset of each row, which is zero if there is none.</summary>
-    internal ReadOnlySpan<double> Offset => _rows.Offset;
+    /// <summary>Gets the rows with the source of their response and weights.</summary>
+    internal WlsRows Rows { get; }
 
     /// <summary>Estimates linear functions of the coefficients, such as one coefficient or the difference between two.</summary>
     /// <param name="contrast">A contrast on the schema of <see cref="ColumnRank"/>.</param>

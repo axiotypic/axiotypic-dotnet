@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
 
@@ -78,6 +79,67 @@ public sealed class GskTransformTests
         Assert.Equal(1, variance / 2.49999999875e-19, 1e-12);
         var both = GskTransform.LogCounts(sample, [0, 1], [0, 1]).Covariance[0, 0];
         Assert.Equal(1, both / 2.49999999875e-19, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1L << 53, 1, 1.2325951644078308e-32)]
+    [InlineData(1L << 60, 3, 2.256949153578792e-36)]
+    public void ATotalAboveTheIntegersOfADoubleKeepsEveryObservation(long most, long rest, double variance)
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([a], [most, rest]));
+        Assert.Equal(1, GskTransform.LogCounts(sample, [0], [1]).Covariance[0, 0] / variance, 1e-12);
+        Assert.Equal(1, GskTransform.LogCounts(sample, [0, 1], [1, 0]).Covariance[0, 0] / variance, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e10)]
+    [InlineData(-1e10)]
+    [InlineData(1e12)]
+    public void ANumberAddedToEveryScoreDoesNotChangeTheVariance(double number)
+    {
+        var a = TableAxis.Create<int>("a", [0, 1, 2]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([a], [14, 9, 3]));
+        double[] scores = [number + 1, number + 2, number + 3];
+        var mean = GskTransform.Proportions(sample, [0, 1, 2], scores);
+        Near(number + (41.0 / 26), mean.Values[0]);
+        Near(321.0 / 17576, mean.Covariance[0, 0]);
+        Assert.Equal(1, CategoricalWls.Fit(mean, new DesignMatrixBuilder(1).Intercept().Build()).GetFitOrThrow().Rank);
+
+        // The derivative of the mean score by a count is the score over the total.
+        var slopes = GskTransform.Delta(sample, [0, 1, 2], mean.Values, [.. scores.Select(score => score / 26)]);
+        Assert.Equal(1, slopes.Covariance[0, 0] / (321.0 / 17576), number == 0 ? 1e-12 : 1e-3);
+
+        // A score of zero for the cell that is left out is part of the function.
+        if (number == 1e10)
+        {
+            var some = GskTransform.Proportions(sample, [0, 1], [1e10, 1e10 + 1]);
+            Near(3.9258079201979974e17, some.Covariance[0, 0]);
+        }
+    }
+
+    [Fact]
+    public void AConstantScoreHasNoVariance()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([a], [47, 53]));
+        foreach (var score in new[] { 0.1, 1e10, -1e10 })
+            Assert.Equal(0, GskTransform.Proportions(sample, [0, 1], [score, score])[0].StandardError);
+
+        // Here the two scores of 0.3 differ by rounding.
+        Assert.NotEqual(0.3, 0.1 + 0.2);
+        Assert.Equal(0, GskTransform.Proportions(sample, [0, 1, 1], [0.3, 0.1, 0.2])[0].StandardError);
+
+        // The sum of 10,000 equal products ends about 1e-13 of itself away from the exact one.
+        var many = TableAxis.Create("many", [.. Enumerable.Range(0, 10_000)]);
+        var wide = SamplingPlan.FixedTotal.Apply(CountTable.Create([many], [.. Enumerable.Repeat(1L, 10_000)]));
+        var mean = GskTransform.Proportions(wide, [.. Enumerable.Range(0, 10_000)], [.. Enumerable.Repeat(0.1, 10_000)])[0];
+        Assert.Equal(0, mean.StandardError);
+
+        // The log of the total has the derivatives n / N by the logs of the counts.
+        var total = GskTransform.Delta(sample, [0, 1], [Math.Log(100)], [0.47, 0.53], MeanScale.Log);
+        Assert.Equal(0, total[0].StandardError);
     }
 
     [Fact]

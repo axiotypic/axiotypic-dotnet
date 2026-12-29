@@ -18,7 +18,7 @@ public sealed class OneStepTests
         var full = Binomial(true);
         var fit = Fit(full);
         var small = full.Without(full.Design.Schema.Terms[3]);
-        var step = CategoricalWls.OneStep(fit, small);
+        var step = CategoricalWls.OneStep(fit, small).GetFitOrThrow();
         CheckCoefficients(step, [-0.81765840437690021, 0.71935287232212009, 0.38915897324670238],
             [0.2238401060657078, 0.14459072671348422, 0.31344694566840246]);
         Near([-1.9119673904056574, -1.2192726336771156, -1.0291083204187244, -0.28759734357113477, -0.52296346810787659,
@@ -41,7 +41,7 @@ public sealed class OneStepTests
         LogLinearTests.Near(pearson + wald.Statistic, step.SumOfSquares);
 
         // One step to the larger model itself changes nothing, and the difference is the same Wald statistic.
-        var same = CategoricalWls.OneStep(fit, full);
+        var same = CategoricalWls.OneStep(fit, full).GetFitOrThrow();
         Near(fit.Coefficients.AsReadOnlySpan(), Coefficients(same).Values);
         LogLinearTests.Near(pearson, same.SumOfSquares);
         Check(CategoricalWls.Compare(step, same), 1, 0.81555488654209801, wald.PValue);
@@ -52,11 +52,11 @@ public sealed class OneStepTests
     {
         var full = Binomial(true);
         var small = Fit(full.Without(full.Design.Schema.Terms[3]));
-        var step = CategoricalWls.OneStep(small, full);
+        var step = CategoricalWls.OneStep(small, full).GetFitOrThrow();
         Near([-1.0949031617173173, 0.65265571460125286, 0.25139193728860654, 0.10483995558283548], Coefficients(step).Values);
         Near([1.2453319652192593, 0.87058009147558986], [step.SumOfSquares, step.PValue]);
 
-        var same = CategoricalWls.OneStep(small, small.Specification);
+        var same = CategoricalWls.OneStep(small, small.Specification).GetFitOrThrow();
         Check(CategoricalWls.Compare(same, step), 1, 0.81834228120176852, null);
     }
 
@@ -71,7 +71,7 @@ public sealed class OneStepTests
             var full = new RegressionSpec(design, Response.Poisson([12, 18, 9, 25, 31, 14]), Link.Log,
                 Offset.LogExposure([.. exposure.Select(time => factor * time)]));
             var fit = GeneralizedLinearModel.FitPoisson(full, tolerance: 1e-12).GetFitOrThrow();
-            var step = CategoricalWls.OneStep(fit, full.Without(design.Schema.Terms[2]));
+            var step = CategoricalWls.OneStep(fit, full.Without(design.Schema.Terms[2])).GetFitOrThrow();
             CheckCoefficients(step, [1.4652111700686626 - Math.Log(factor), 0.095350197037031768],
                 [0.19778425394500958, 0.061842029733504506]);
             Near([2.3815019019428177, 2.946855728225585, 2.0613766722508906, 3.3606996736138583, 3.3506893549930638,
@@ -106,12 +106,16 @@ public sealed class OneStepTests
         Refuse("spec", "Row 0 has a missing value.", () => CategoricalWls.OneStep(fit, new RegressionSpec(
             Design(8, "x", [double.NaN, 1, 2, 3, 4, 5, 6, 7]), spec.Response, Link.Logit)));
         Refuse("spec", "This fit has no group effects.", () => CategoricalWls.OneStep(fit, spec.WithVarying(
-            GroupIndex.Create(Series.Create([0, 0, 1, 1, 2, 2, 3, 3], name: "group"), [0, 1, 2, 3]), new DesignMatrixBuilder(8).Intercept().Build())));
+            GroupIndex.Create(Series.Create([0, 0, 1, 1, 2, 2, 3, 3], name: "group"), [0, 1, 2, 3]),
+            new DesignMatrixBuilder(8).Intercept().Build())));
 
-        // A comparison needs the steps of one reference.
-        var other = Fit(Binomial(false));
-        Refuse("reduced", "The two fits do not have the same response, weights and offsets.", () => CategoricalWls.Compare(
-            CategoricalWls.OneStep(other, other.Specification), CategoricalWls.OneStep(fit, spec)));
+        // A comparison needs the steps of one reference. A second fit to other people can have the same numbers.
+        var step = CategoricalWls.OneStep(fit, spec).GetFitOrThrow();
+        foreach (var other in new[] { Binomial(false), Binomial(true) })
+        {
+            var small = CategoricalWls.OneStep(Fit(other), other.Without(other.Design.Schema.Terms[^1])).GetFitOrThrow();
+            Refuse("reduced", "The two fits do not have the same source.", () => CategoricalWls.Compare(small, step));
+        }
     }
 
     // Eight groups with three predictors.

@@ -27,12 +27,16 @@ public static class EmpiricalLogits
     /// for the bias of such responses and of estimates of their variance.
     /// </para>
     /// </remarks>
+    /// <returns>The fit, or <see cref="RankDeficient"/> if rounding hides a column of the design after each row is multiplied
+    /// by the root of its weight. A column that repeats others does not cause that. <see cref="CategoricalWlsFit.ColumnRank"/>
+    /// lists it, and the fit leaves it out.</returns>
     /// <exception cref="ArgumentException">
     /// The response is not binomial, a value is missing, the model has group effects, or a row has no trials. Or nothing is
     /// added, and all trials of a row have the same outcome.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The number to add is negative or not finite.</exception>
-    public static CategoricalWlsFit Fit(RegressionSpec spec, double added = 0)
+    /// <exception cref="OverflowException">The sum of squares is outside the range of a double.</exception>
+    public static FitResult<CategoricalWlsFit> Fit(RegressionSpec spec, double added = 0)
     {
         ArgumentNullException.ThrowIfNull(spec);
         if (!(added >= 0) || !double.IsFinite(added))
@@ -56,11 +60,14 @@ public static class EmpiricalLogits
                     "model by maximum likelihood, or add a number to every count.", nameof(spec));
             }
 
-            response[row] = Math.Log(successes / failures);
-            weights[row] = successes / (successes + failures) * failures;
+            // The ratio of two finite numbers can be too large or too small for a double. Its log and the weight are not.
+            var ratio = successes / failures;
+            response[row] = double.IsNormal(ratio) ? Math.Log(ratio) : Math.Log(successes) - Math.Log(failures);
+            var (smaller, larger) = (Math.Min(successes, failures), Math.Max(successes, failures));
+            weights[row] = smaller / (1 + (smaller / larger));
         }
 
         return CategoricalWls.FitRows(spec, response, weights,
-            added == 0 ? WlsReference.ObservedCounts : WlsReference.AdjustedCounts);
+            added == 0 ? WlsReference.ObservedCounts : WlsReference.AdjustedCounts, counts, added);
     }
 }

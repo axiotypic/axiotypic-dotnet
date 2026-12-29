@@ -21,11 +21,9 @@ public sealed class TableWlsFit : CategoricalWlsFit
 {
     private readonly double[] _means;
 
-    internal TableWlsFit(TableBasis basis, WlsRows rows, TableFit? larger, string parameter, CancellationToken cancellationToken)
-        : base(basis.ColumnRank, basis.Matrix, [.. Enumerable.Range(0, basis.ColumnRank.Rank)], rows, basis.Design.Spec.Sample,
-            parameter, cancellationToken)
+    internal TableWlsFit(TableBasis basis, WlsRows rows, WeightedLeastSquares solution) : base(basis.ColumnRank, rows, solution)
     {
-        (Basis, Larger) = (basis, larger);
+        Basis = basis;
         ParameterCount = Rank;
         foreach (var total in Spec.Sample.FixedTotals)
         {
@@ -35,12 +33,7 @@ public sealed class TableWlsFit : CategoricalWlsFit
 
         _means = new double[Spec.Table.Counts.Length];
         for (var row = 0; row < FittedValues.Length; row++)
-        {
-            var mean = Math.Exp(FittedValues[row]);
-            if (!double.IsFinite(mean))
-                throw new OverflowException("A fitted count is outside the range of a double.");
-            _means[basis.Design.RowToCell[row]] = mean;
-        }
+            _means[basis.Design.RowToCell[row]] = Math.Exp(FittedValues[row]);
     }
 
     /// <summary>Gets the experiment, with its axes, support, offsets and fixed totals.</summary>
@@ -51,7 +44,7 @@ public sealed class TableWlsFit : CategoricalWlsFit
     public TableBasis Basis { get; }
 
     /// <summary>Gets the larger model that supplied the counts, or null if they are the observed ones.</summary>
-    public TableFit? Larger { get; }
+    public TableFit? Larger => Rows.Source as TableFit;
 
     /// <summary>Gets the rank less the number of positive fixed totals.</summary>
     public int ParameterCount { get; }
