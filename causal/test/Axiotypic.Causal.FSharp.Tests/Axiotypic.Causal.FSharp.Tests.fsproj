@@ -5,9 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="GraphTests.fs" />
+    <Compile Include="../../samples/GaussianNetwork/Networks.fs" Link="Networks.fs" />
+    <Compile Include="GaussianNetworkTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
   </ItemGroup>
 </Project>
