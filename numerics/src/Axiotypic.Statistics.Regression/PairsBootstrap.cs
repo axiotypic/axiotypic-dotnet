@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 
@@ -105,13 +106,9 @@ public sealed class PairsBootstrap
             throw new ArgumentOutOfRangeException(nameof(alternative));
         }
 
-        var options = new ParallelOptions
-        {
-            CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = maxDegreeOfParallelism,
-        };
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
-        // A fit without its training rows fails here, before any parallel work can wrap the error.
+        // A fit without its training rows fails here, before any sampling.
         var spec = fit.Specification;
         var restore = fit is GaussianFit { KeepsOffsets: true };
         var n = fit.ObservationCount;
@@ -129,12 +126,10 @@ public sealed class PairsBootstrap
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
         var sampleDifferences = new Differences?[samples.Length];
         var jackknifeDifferences = new Differences?[jackknife.Length];
-        Parallel.For(0, samples.Length, options, i =>
+        ReplicateLoop.Run(samples.Length, maxDegreeOfParallelism, () => new int[n], (i, indices) =>
         {
-            cancellation.Check();
             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPairsBootstrap, job: i);
-            var indices = new int[n];
             for (var j = 0; j < n; j++)
             {
                 cancellation.CheckRow(j);
@@ -142,12 +137,10 @@ public sealed class PairsBootstrap
             }
 
             (samples[i], sampleDifferences[i]) = Refit(spec, indices, contrast, restore, estimates, capture, i, cancellation);
-        });
+        }, finish: null, progress: null, cancellationToken);
 
-        Parallel.For(0, jackknife.Length, options, omitted =>
+        ReplicateLoop.Run(jackknife.Length, maxDegreeOfParallelism, () => new int[n - 1], (omitted, indices) =>
         {
-            cancellation.Check();
-            var indices = new int[n - 1];
             for (var j = 0; j < indices.Length; j++)
             {
                 cancellation.CheckRow(j);
@@ -156,9 +149,8 @@ public sealed class PairsBootstrap
 
             (jackknife[omitted], jackknifeDifferences[omitted]) =
                 Refit(spec, indices, contrast, restore, estimates, capture, omitted, cancellation, deleteOne: true);
-        });
+        }, finish: null, progress: null, cancellationToken);
 
-        cancellation.Check();
         var intervals = new BootstrapResult[estimates.Length];
         var column = new double[samples.Length];
         var deleted = new double[jackknife.Length];
@@ -356,8 +348,8 @@ public sealed class PairsBootstrap
     }
 
     private static InvalidOperationException CreateRoundingException(string label) =>
-        new($"Rounding could change the interval of '{label}', because the fit adds up terms that are far larger than its " +
-            "standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
+        new($"Rounding could change the interval of '{MessageText.Describe(label)}', because the fit adds up terms that are far " +
+            "larger than its standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
 
     // Returns how much rounding can change an interval that has no width of its own.
     private static double GetAllowance(double rounding, double error, RegressionFit fit, ReadOnlySpan<double> weights,

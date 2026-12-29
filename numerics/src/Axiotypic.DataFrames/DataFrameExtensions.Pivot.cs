@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Collections.Generic;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames;
 
@@ -22,12 +23,12 @@ public static partial class DataFrameExtensions
         var identifiers = Identifiers(index, selected);
         if (identifiers.Any(i => index[i].Name == namesTo))
         {
-            throw new ArgumentException($"Column '{namesTo}' is an identifier.", nameof(namesTo));
+            throw new ArgumentException($"Column '{MessageText.Describe(namesTo)}' is an identifier.", nameof(namesTo));
         }
 
         if (namesTo == valuesTo || identifiers.Any(i => index[i].Name == valuesTo))
         {
-            throw new ArgumentException($"Column '{valuesTo}' already exists in the result.", nameof(valuesTo));
+            throw new ArgumentException($"Column '{MessageText.Describe(valuesTo)}' already exists in the result.", nameof(valuesTo));
         }
 
         var first = (IReadOnlySeries<T>)index[selected[0]].Series;
@@ -123,7 +124,7 @@ public static partial class DataFrameExtensions
                 }
                 else if (combine is null)
                 {
-                    throw new ArgumentException($"Repeated cell for '{headings[column]}' at input row {source}. Supply a combining function.", nameof(frame));
+                    throw new ArgumentException($"Repeated cell for '{MessageText.Describe(headings[column])}' at input row {source}. Supply a combining function.", nameof(frame));
                 }
             }
 
@@ -203,7 +204,7 @@ public static partial class DataFrameExtensions
 
                 if (!used.Add(name))
                 {
-                    throw new ArgumentException($"Pivot column '{name}' conflicts with an existing name.", parameterName);
+                    throw new ArgumentException($"Pivot column '{MessageText.Describe(name)}' conflicts with an existing name.", parameterName);
                 }
 
                 column = headings.Count;

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Collections.Generic;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames;
 
@@ -25,10 +26,10 @@ public sealed class FrameGroups
         {
             // Refine the current groups by the next column without allocating a tuple of cells per row.
             var next = Codes(keys[i]);
-            var pairs = new Dictionary<(int, int), int>();
+            var pairs = new Dictionary<ulong, int>(PairComparer.Instance);
             for (int row = 0; row < ids.Length; row++)
             {
-                var pair = (ids[row], next[row]);
+                var pair = ((ulong)(uint)ids[row] << 32) | (uint)next[row];
                 if (!pairs.TryGetValue(pair, out int id))
                 {
                     id = pairs.Count;
@@ -140,7 +141,8 @@ public sealed class FrameGroups
             ArgumentNullException.ThrowIfNull(summary, nameof(summaries));
             if (!names.Add(summary.Name))
             {
-                throw new ArgumentException($"Repeated output name '{summary.Name}'.", nameof(summaries));
+                throw new ArgumentException(
+                    $"Repeated output name '{MessageText.Describe(summary.Name)}'.", nameof(summaries));
             }
         }
 
@@ -158,5 +160,16 @@ public sealed class FrameGroups
         }
 
         return new(ReadOnlyListCollection.CreateUnsafe(columns), _name);
+    }
+
+    // Data can choose pairs of codes that share a HashCode, whatever its seed is. SeededEqualityComparer would do, but
+    // it covers every element type in one method, which is slow until the JIT optimizes it.
+    private sealed class PairComparer : IEqualityComparer<ulong>
+    {
+        public static readonly PairComparer Instance = new();
+
+        public bool Equals(ulong x, ulong y) => x == y;
+
+        public int GetHashCode(ulong pair) => SeededHash.Compute(pair);
     }
 }

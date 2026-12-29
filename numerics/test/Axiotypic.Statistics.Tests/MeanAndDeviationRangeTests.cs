@@ -238,6 +238,109 @@ public sealed class MeanAndDeviationRangeTests
     }
 
     [Fact]
+    public void Variance_OfCloseDecimals_IsCorrectedForTheMean()
+    {
+        // The mean of 1, 2 and 4 has no digits left for its fraction after each of these origins.
+        AssertVariance<decimal>("1000000000000000000000000000", "1e-26");
+        AssertVariance<Decimal64>("1000000000000000", "1e-14");
+        AssertVariance<Decimal128>("1000000000000000000000000000000000", "1e-32");
+        AssertVariance<NaFloat<Decimal64>>("1000000000000000", "1e-14");
+
+        var values = Array.ConvertAll([1, 2, 4], v => Parse<Decimal64>("1e15") + v);
+        AssertClose("1.527525231651947", Stats.StandardDeviation<Decimal64>(values), "1e-14");
+        AssertClose("1.247219128924647", Stats.PopulationStandardDeviation<Decimal64>(values), "1e-14");
+        AssertClose("1.527525231651947", Stats.Describe<Decimal64>(values).StandardDeviation, "1e-14");
+
+        static void AssertVariance<T>(string origin, string tolerance)
+            where T : struct, INumber<T>
+        {
+            var values = Array.ConvertAll([1, 2, 4], v => Parse<T>(origin) + T.CreateChecked(v));
+
+            AssertClose("2.3333333333333333333333333333333333", Stats.Variance<T>(values), tolerance);
+            AssertClose("1.5555555555555555555555555555555556", Stats.PopulationVariance<T>(values), tolerance);
+            AssertClose("2.3333333333333333333333333333333333", Sequence.Variance(Stream(values)), tolerance);
+        }
+
+        static void AssertClose<T>(string expected, T actual, string tolerance)
+            where T : struct, INumber<T>
+        {
+            Assert.InRange(T.Abs(actual - Parse<T>(expected)), T.Zero, Parse<T>(tolerance));
+        }
+
+        static T Parse<T>(string text)
+            where T : struct, INumber<T>
+        {
+            return T.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
+    }
+
+    [Fact]
+    public void StandardDeviation_OfManyDecimals_IsCorrectedForTheMean()
+    {
+        // Each value from 0 to 999 occurs 100 times. The total has no digits left for these thousandths, and the
+        // mean is off by almost half of the range.
+        const int Count = 100_000;
+        var origin = Decimal64.Parse("1e12", CultureInfo.InvariantCulture);
+        Decimal64[] values = [.. Enumerable.Range(0, Count).Select(i => origin + ((Decimal64)(i * 7 % 1_000) / 1_000))];
+        var expected = Math.Sqrt((1e6 - 1) / 12 / 1e6 * Count / (Count - 1));
+
+        Assert.Equal(expected, (double)Stats.StandardDeviation<Decimal64>(values), 1e-13);
+    }
+
+    [Fact]
+    public void Deviation_OfEqualDecimals_IsZero()
+    {
+        // The mean of each of these samples rounds.
+        AssertZero(Decimal64.Parse("0.3846865689013741", CultureInfo.InvariantCulture));
+        AssertZero(Decimal128.Parse("0.9433478480919932589273814981052207", CultureInfo.InvariantCulture));
+
+        static void AssertZero<T>(T value)
+            where T : struct, IFloatingPointIeee754<T>
+        {
+            var values = Enumerable.Repeat(value, 10).ToArray();
+
+            Assert.NotEqual(value, Stats.Mean<T>(values));
+            Assert.Equal(T.Zero, Stats.Variance<T>(values));
+            Assert.Equal(T.Zero, Stats.StandardDeviation<T>(values));
+        }
+    }
+
+    [Fact]
+    public void Deviation_OfManyEqualDecimals_IsNotNaN()
+    {
+        // Here the correction for the mean rounds to a little more than the sum of the squares.
+        var value = Decimal64.Parse("0.9445329305432208", CultureInfo.InvariantCulture);
+        var values = Enumerable.Repeat(value, 300_000).ToArray();
+
+        Assert.Equal(Decimal64.Zero, Stats.Variance<Decimal64>(values));
+        Assert.Equal(Decimal64.Zero, Stats.StandardDeviation<Decimal64>(values));
+    }
+
+    [Fact]
+    public void Variance_InDecimals_KeepsAMissingOrInfiniteResult()
+    {
+        var one = Decimal64.One;
+
+        Assert.True(Decimal64.IsNaN(Stats.Variance<Decimal64>([one, Decimal64.NaN])));
+        Assert.True(Decimal64.IsNaN(Stats.Variance<Decimal64>([one, -Decimal64.NaN])));
+        Assert.True(Decimal64.IsNaN(Stats.Variance<Decimal64>([one, Decimal64.PositiveInfinity])));
+        Assert.True(Stats.Variance<NaFloat<Decimal64>>([one, NaFloat<Decimal64>.Na]).IsNa);
+
+        // The squares are too large, and so is the running total for the mean.
+        Decimal64[] large = [Decimal64.MaxValue, Decimal64.MaxValue, Decimal64.MinValue];
+        Assert.Equal(Decimal64.PositiveInfinity, Stats.Variance<Decimal64>(large));
+    }
+
+    [Fact]
+    public void Variance_OfComplexValues_AddsTheirSquares()
+    {
+        Complex[] values = [Complex.ImaginaryOne, -Complex.ImaginaryOne];
+
+        Assert.Equal(new Complex(-2, 0), Stats.Variance<Complex>(values));
+        Assert.Equal(new Complex(-1, 0), Stats.PopulationVariance<Complex>(values));
+    }
+
+    [Fact]
     public void Variance_WithASuppliedMean_UsesIt()
     {
         Assert.Equal(4.0, Stats.Variance<double>([1.0, 3.0], 1.0));

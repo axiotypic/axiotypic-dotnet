@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Tables;
 
@@ -23,7 +24,8 @@ public sealed class Generator
         {
             ArgumentNullException.ThrowIfNull(axis, nameof(axes));
             if (!distinct.TryAdd(axis.Name, axis) && !axis.SameKeys(distinct[axis.Name]))
-                throw new ArgumentException($"Inconsistent keys for axis '{axis.Name}'.", nameof(axes));
+                throw new ArgumentException(
+                    $"Inconsistent keys for axis '{MessageText.Describe(axis.Name)}'.", nameof(axes));
         }
 
         return new Generator([.. distinct.Values]);

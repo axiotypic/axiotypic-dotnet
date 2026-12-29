@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
@@ -15,7 +16,8 @@ internal sealed record Counts(string Name, int[] Values, bool[] Missing)
         ArgumentNullException.ThrowIfNull(series, parameter);
         if (series.IsCategorical)
         {
-            throw new ArgumentException($"Supply numeric counts for '{series.Name ?? role}'.", parameter);
+            throw new ArgumentException($"Supply numeric counts for '{MessageText.Describe(series.Name ?? role)}'.",
+                parameter);
         }
 
         return Read(series.Name ?? role, series.AsReadOnlySpan(), parameter);
@@ -38,7 +40,8 @@ internal sealed record Counts(string Name, int[] Values, bool[] Missing)
 
             if (!TryConvert(input[i], out values[i]))
             {
-                throw new ArgumentException($"Expected a non-negative Int32 count for '{name}' at row {i}.", parameter);
+                throw new ArgumentException(
+                    $"Expected a non-negative Int32 count for '{MessageText.Describe(name)}' at row {i}.", parameter);
             }
         }
 

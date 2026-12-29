@@ -33,7 +33,9 @@ public static partial class FrameColumnExtensions
             var categories = FrameSeries<T>.Categories(source, "frame");
             if (categories is { IsEmpty: false } && !categories.Contains(replacement))
             {
-                throw new ArgumentException($"The replacement for '{column.Name}' must be a declared category.", nameof(replacement));
+                throw new ArgumentException(
+                    $"The replacement for '{MessageText.Describe(column.Name)}' must be a declared category.",
+                    nameof(replacement));
             }
 
             var values = FrameSeries<T>.Values(source, "frame").ToArray();
@@ -72,7 +74,9 @@ public static partial class FrameColumnExtensions
             {
                 if (!map.TryAdd(pairs[i].Key, i))
                 {
-                    throw new ArgumentException($"Two replacements match the same key in '{column.Name}'.", nameof(replacements));
+                    throw new ArgumentException(
+                        $"Two replacements match the same key in '{MessageText.Describe(column.Name)}'.",
+                        nameof(replacements));
                 }
             }
 
@@ -122,7 +126,8 @@ public static partial class FrameColumnExtensions
         // Char implements INumberBase<char>, but a character series holds text.
         if (!Series.IsNumericType(column.ItemType))
         {
-            throw new ArgumentException($"Column '{column.Name}' must have a numeric element type.", parameterName);
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(column.Name)}' must have a numeric element type.", parameterName);
         }
     }
 
@@ -184,7 +189,8 @@ public static partial class FrameColumnExtensions
                     // A missing value keeps its own label even if the category comparer equates it with zero.
                     if (!CategorySet.IsMissing(key) && !seen.TryAdd(key, mapped.Count))
                     {
-                        throw new InvalidOperationException($"The transformation of '{column.Name}' would merge labeled values.");
+                        throw new InvalidOperationException(
+                            $"The transformation of '{MessageText.Describe(column.Name)}' would merge labeled values.");
                     }
 
                     mapped.Add(new(key, pair.Label));

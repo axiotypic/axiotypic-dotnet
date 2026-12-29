@@ -9,7 +9,7 @@ fits a formula with offsets and computes nested tests and prediction intervals. 
 [logistic sample](../numerics/samples/LogisticRegression/) uses three ways to specify a model for grouped counts.
 It compares slopes and predicts probabilities. The [Poisson sample](../numerics/samples/PoissonRegression/)
 accounts for unequal observation times. Each folder has a C# app, an F# script and instructions for both.
-The [Bayesian computation expression](bayesian-fsharp-api.md) is available from source.
+The [Bayesian computation expression](bayesian-fsharp-api.md) is in the F# companion package.
 
 Use the builder or a formula for a regression specification. Call the graph API directly or use
 `bayes { ... }` to compose a probabilistic model. Both routes produce an ordinary `Model` that can be

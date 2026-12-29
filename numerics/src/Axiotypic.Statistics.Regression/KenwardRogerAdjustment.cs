@@ -29,10 +29,13 @@ public sealed partial class KenwardRogerInference
     };
 
     /// <summary>Whether the calculation needs a matrix with more elements than an array can have.</summary>
-    internal static bool IsTooLarge(MixedModelFit fit)
+    internal static bool IsTooLarge(MixedModelFit fit) =>
+        IsTooLarge(new MixedDesign(fit.Specification, fit.Factorization), fit.Rank);
+
+    private static bool IsTooLarge(MixedDesign design, int rank)
     {
-        long effects = new MixedDesign(fit.Specification, fit.Factorization).Dimension;
-        return effects * Math.Max(effects, fit.Rank) > Array.MaxLength;
+        long effects = design.Dimension;
+        return effects * Math.Max(effects, rank) > Array.MaxLength;
     }
 
     internal static SmallSampleOutcome<KenwardRogerSummary> Evaluate(MixedModelFit fit)
@@ -45,6 +48,13 @@ public sealed partial class KenwardRogerInference
         // At a singular covariance, as at any other, take the derivatives for every component. pbkrtest does the same.
         // Halekoh and Højsgaard (2014), section 7, have no clear answer for this case.
         var design = new MixedDesign(fit.Specification, fit.Factorization);
+        if (IsTooLarge(design, fit.Rank))
+        {
+            // This needs no SmallSampleProblem for a saved file, because Save refuses such a fit first.
+            throw new InvalidOperationException("The Kenward-Roger adjustment needs a matrix with more elements than " +
+                "an array can have. It works for at most 46,340 group effects.");
+        }
+
         design.Update(fit.Factors);
         var (a, h) = fit.IsSingular ? design.ProjectSingularGroups(fit.Factors) : design.ProjectGroups();
         var components = design.CovarianceComponents();

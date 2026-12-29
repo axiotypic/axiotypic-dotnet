@@ -50,7 +50,7 @@ public static class Backtest
         ArgumentOutOfRangeException.ThrowIfLessThan(horizon, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(origins, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
-        ForecastValue.ThrowIfInvalidLevel(level);
+        StudentTInference.ValidateLevel(level);
         var needed = (long)season + horizon + origins;
         if (series.Length < needed)
         {

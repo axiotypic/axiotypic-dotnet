@@ -147,6 +147,22 @@ public sealed class BacktestContentTests
         Assert.Equal("1_5", ErrorIn(s_halves.ToString(format)));
     }
 
+    [Theory]
+    [InlineData(0.07, "7%")] // A hundred times this level is 7.000000000000001.
+    [InlineData(0.99999, "99.999%")]
+    [InlineData(0.00001, "0.001%")]
+    public void AHeadingDoesNotRoundTheLevelToNoneOrAll(double level, string expected)
+    {
+        var report = Backtest.Run(
+            Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), horizon: 1, origins: 1, season: 1, level);
+
+        var headings = report.ToContent(ContentOptions.Default).Blocks.OfType<TableBlock>()
+            .Select(table => Text(table.Columns[^1].Text));
+
+        var heading = $"Held by {expected} range";
+        Assert.Equal([heading, heading, $"{heading} (Last value)"], headings);
+    }
+
     [Fact]
     public void ANameWithALineBreakStaysOnOneLine()
     {

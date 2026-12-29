@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -34,7 +35,8 @@ public sealed class GroupPredictionRows
             {
                 if (!Design[i, local].Equals(other[i, shared]))
                 {
-                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.");
+                    throw new ArgumentException(
+                        $"Inconsistent prediction rows for '{MessageText.Describe(input.Name)}' at row {i}.");
                 }
             }
         }

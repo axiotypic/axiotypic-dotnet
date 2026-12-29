@@ -47,12 +47,6 @@ public sealed class RandomCountTests
         Assert.Throws<OverflowException>(() => rng.NextPoisson(int.MaxValue));
     }
 
-    private sealed class ScriptedSource(params ulong[] words) : RandomSource
-    {
-        private int _index;
-        public override ulong NextUInt64() => words[_index++];
-    }
-
     [Theory]
     [InlineData(0, 0.1)]
     [InlineData(0, 9.99)]
@@ -111,5 +105,34 @@ public sealed class RandomCountTests
         }
 
         Assert.InRange(ChiSquaredTest.GoodnessOfFit<double>(observed, expected).PValue, 0.001, 1);
+    }
+
+    [Fact]
+    public void BinomialDrawsFitTheExactProbabilities()
+    {
+        // This finds a wrong constant in the sampler that leaves the mean and variance within their limits. With 20
+        // trials it would not. The two end cells take the tails, so that each cell expects more than 30 draws.
+        const int draws = 500_000;
+        const int trials = 1000;
+        const int lowest = 445;
+        const int highest = 555;
+        var observed = new double[highest - lowest + 1];
+        var expected = new double[observed.Length];
+        var probability = Math.ScaleB(1, -trials);
+        for (var k = 0; k <= trials; k++)
+        {
+            expected[Cell(k)] += draws * probability;
+            probability *= (double)(trials - k) / (k + 1);
+        }
+
+        var rng = new Philox(5124);
+        for (var i = 0; i < draws; i++)
+        {
+            observed[Cell(rng.NextBinomial(trials, 0.5))]++;
+        }
+
+        Assert.InRange(ChiSquaredTest.GoodnessOfFit<double>(observed, expected).PValue, 0.001, 1);
+
+        static int Cell(int k) => Math.Clamp(k, lowest, highest) - lowest;
     }
 }

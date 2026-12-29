@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Tables;
 
@@ -24,7 +25,8 @@ internal sealed class TableHierarchy(CountTable table, int maxTerms, int maxColu
         {
             var axis = axes[i];
             if (!_positions.TryGetValue(axis.Name, out var index) || !axis.SameKeys(table.Axes[index]))
-                throw new ArgumentException($"Unknown axis or inconsistent ordered levels for '{axis.Name}'.", parameter);
+                throw new ArgumentException(
+                    $"Unknown axis or inconsistent ordered levels for '{MessageText.Describe(axis.Name)}'.", parameter);
             positions[i] = index;
             subsets *= 2;
             columns *= axis.LevelCount;

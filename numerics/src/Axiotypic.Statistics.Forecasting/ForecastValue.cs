@@ -66,7 +66,7 @@ public abstract class ForecastValue
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not between 0 and 1.</exception>
     public (double Lower, double Upper) GetInterval(double level)
     {
-        ThrowIfInvalidLevel(level);
+        StudentTInference.ValidateLevel(level);
 
         return GetIntervalCore(level);
     }
@@ -86,14 +86,6 @@ public abstract class ForecastValue
 
     /// <summary>Gets the range for a level between 0 and 1, or NaN for both ends if there is none.</summary>
     protected abstract (double Lower, double Upper) GetIntervalCore(double level);
-
-    internal static void ThrowIfInvalidLevel(double level)
-    {
-        if (level is not (> 0.0 and < 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
-    }
 
     private sealed class PointForecastValue(double point) : ForecastValue(point)
     {

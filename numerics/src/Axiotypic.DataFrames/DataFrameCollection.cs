@@ -30,7 +30,7 @@ public class DataFrameCollection : IList<DataFrame>
 
         for (var i = 0; i < dataFrames.Count; i++)
         {
-            ArgumentNullException.ThrowIfNull(dataFrames[i]);
+            ArgumentNullException.ThrowIfNull(dataFrames[i], nameof(dataFrames));
         }
 
         _dataFrames = dataFrames;

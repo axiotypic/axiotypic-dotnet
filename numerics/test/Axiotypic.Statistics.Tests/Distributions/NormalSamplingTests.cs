@@ -122,7 +122,7 @@ public sealed class NormalSamplingTests
         // Every word under 2^11 gives a zero. Two of the four that replace the first zeros are zeros too.
         const ulong Half = 1UL << 63;
         const ulong Quarter = 1UL << 62;
-        var rng = new Words(0, Half, 2047, 1, Quarter, 0, 0, Half, 3, Quarter, Quarter, Half);
+        var rng = new ScriptedSource(0, Half, 2047, 1, Quarter, 0, 0, Half, 3, Quarter, Quarter, Half);
         var values = new double[6];
         rng.FillOpen(values);
         Assert.Equal([0.5, 0.25, 0.5, 0.25, 0.25, 0.5], values);
@@ -137,7 +137,7 @@ public sealed class NormalSamplingTests
     {
         var values = new double[40];
         _ = Assert.Throws<IndexOutOfRangeException>(
-            () => NormalDistribution.Standard.Sample(values, new Words(1UL << 63, 1UL << 62, 1UL << 63)));
+            () => NormalDistribution.Standard.Sample(values, new ScriptedSource(1UL << 63, 1UL << 62, 1UL << 63)));
         Assert.Equal([0.0, NormalDistribution.Standard.Quantile(0.25), 0.0, 0.0], values[..4]);
     }
 
@@ -145,19 +145,6 @@ public sealed class NormalSamplingTests
     {
         Assert.True(BitConverter.DoubleToInt64Bits(expected) == BitConverter.DoubleToInt64Bits(actual),
             $"{at}: {actual:R} instead of {expected:R}.");
-    }
-
-    // A finite script also fails a test if a sampler consumes too many words.
-    private sealed class Words(params ulong[] words) : RandomSource
-    {
-        public int Used { get; private set; }
-
-        public override ulong NextUInt64()
-        {
-            var word = words[Used];
-            Used++;
-            return word;
-        }
     }
 
     private static double[] Around(double value)

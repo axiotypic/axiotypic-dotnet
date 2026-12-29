@@ -4,12 +4,15 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json.Serialization;
+using Axiotypic.DataFrames.Serialization;
 
 namespace Axiotypic.DataFrames;
 
 /// <summary>
 /// An immutable 3-D point with X, Y, and Z coordinates of type <typeparamref name="T"/>.
-/// JSON-serialized as <c>{ "x": …, "y": …, "z": … }</c>.
+/// JSON-serialized as <c>{ "x": …, "y": …, "z": … }</c>, or as <c>[x, y, z]</c> with a
+/// <see cref="DataPoint3DArrayJsonConverter{T}"/>. <see cref="DataFrameJsonSharedOptions"/> has these converters for the
+/// built-in number types, such as <see langword="int"/> and <see langword="double"/>.
 /// </summary>
 /// <typeparam name="T">The numeric type used for all three coordinates.</typeparam>
 public readonly record struct DataPoint3D<T> : IDataPoint<T>

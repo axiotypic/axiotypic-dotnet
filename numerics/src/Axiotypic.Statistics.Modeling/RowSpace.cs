@@ -25,6 +25,7 @@ internal sealed class RowSpace
 
     private readonly int _rowCount;
     private readonly bool[] _isZero;
+    private readonly int[] _used;
     private readonly double[] _scales;
     private readonly double[] _equations;
     private readonly double _norm;
@@ -32,9 +33,11 @@ internal sealed class RowSpace
 
     /// <summary>Factors the rows once, for any number of contrasts.</summary>
     /// <remarks>
-    /// If there are more rows than columns, the factor R of X = QR stands for the rows. It has one row for each column of the
-    /// design, and its rows have the same combinations. A question then takes the same time for any number of rows, and the
-    /// rounding of a sum over many rows does not enter the answer.
+    /// A level, or a pair of them, that no row has gives a column of zeros. X leaves those out, because a plan can
+    /// declare far more levels than a study has. If there are then more rows than columns, the factor R of X = QR
+    /// stands for the rows. It has one row for each column of X, and its rows have the same combinations. A question
+    /// then takes the same time for any number of rows, and the rounding of a sum over many rows does not enter the
+    /// answer.
     /// </remarks>
     /// <param name="design">The design, with no missing values.</param>
     /// <param name="rows">The positions of the rows to use.</param>
@@ -63,14 +66,20 @@ internal sealed class RowSpace
             }
         }
 
+        _used = [.. Enumerable.Range(0, width).Where(j => !_isZero[j])];
+        width = _used.Length;
         var scaled = new double[checked(width * rows.Length)];
         for (var i = 0; i < rows.Length; i++)
         {
-            PinnedPrimitives.Divide(design.RowSpan(rows[i]), _scales, scaled.AsSpan(i * width, width));
+            var values = design.RowSpan(rows[i]);
+            for (var j = 0; j < width; j++)
+            {
+                scaled[(i * width) + j] = values[_used[j]] / _scales[_used[j]];
+            }
         }
 
         _rowCount = rows.Length;
-        if (rows.Length > width)
+        if (width > 0 && rows.Length > width)
         {
             scaled = QrFactorization.Create(new ReadOnlyTensorSpan<double>(scaled, [rows.Length, width])).CopyR();
             _rowCount = width;
@@ -86,10 +95,10 @@ internal sealed class RowSpace
         }
 
         _norm = PinnedPrimitives.Norm<double>(_equations);
-        _factors = rows.IsEmpty ? null : SvdFactorization.Create(Equations);
+        _factors = _equations.Length == 0 ? null : SvdFactorization.Create(Equations);
     }
 
-    private ReadOnlyTensorSpan<double> Equations => new(_equations, [_scales.Length, _rowCount]);
+    private ReadOnlyTensorSpan<double> Equations => new(_equations, [_used.Length, _rowCount]);
 
     /// <summary>Whether a contrast is a combination of the rows.</summary>
     /// <param name="contrast">A contrast with one row. A row of zeros is not determined, because it states no difference.</param>
@@ -100,16 +109,20 @@ internal sealed class RowSpace
             return false;
         }
 
-        var target = contrast.RowSpan(0).ToArray();
-        for (var j = 0; j < target.Length; j++)
+        var weights = contrast.RowSpan(0);
+        for (var j = 0; j < weights.Length; j++)
         {
             // If a column is zero in every row, the rows say nothing about its coefficient.
-            if (_isZero[j] && target[j] != 0)
+            if (_isZero[j] && weights[j] != 0)
             {
                 return false;
             }
+        }
 
-            target[j] /= _scales[j];
+        var target = new double[_used.Length];
+        for (var j = 0; j < target.Length; j++)
+        {
+            target[j] = weights[_used[j]] / _scales[_used[j]];
         }
 
         var size = PinnedPrimitives.Norm<double>(target);

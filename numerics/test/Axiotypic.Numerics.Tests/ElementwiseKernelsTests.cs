@@ -9,8 +9,9 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Series arithmetic and reductions on <see cref="NaFloat{T}"/> run the TensorPrimitives kernel on the wrapped
-/// values, and so do the extremes of <see cref="NaInt{T}"/>. They must give exactly what the element operators give,
-/// including signed zeros, infinities and NA.
+/// values, and so do the sums, extremes and additions of <see cref="NaInt{T}"/>. They must give exactly what the
+/// element operators give, including signed zeros, infinities and NA. But a sum of <see cref="NaInt{T}"/> may pass
+/// through the sentinel, where the <c>+</c> operator throws.
 /// </summary>
 public sealed class ElementwiseKernelsTests
 {
@@ -89,6 +90,97 @@ public sealed class ElementwiseKernelsTests
 
         static TNumber Smallest<TNumber>(TNumber x, TNumber y)
             where TNumber : INumber<TNumber> => TNumber.Min(x, y);
+    }
+
+    [Fact]
+    public void NaIntSum_WrapsAndRefusesOnlyATotalEqualToTheSentinel()
+    {
+        Assert.Equal(2_147_483_642, (int)Series.Create<NaInt<int>>([2_147_483_646, 1, -5]).Sum());
+
+        AssertSums<sbyte>();
+        AssertSums<short>();
+        AssertSums<int>();
+        AssertSums<long>();
+        AssertSums<Int128>();
+        AssertSums<byte>();
+        AssertSums<ushort>();
+        AssertSums<uint>();
+        AssertSums<ulong>();
+        AssertSums<UInt128>();
+
+        static void AssertSums<T>()
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            for (var length = 0; length <= 70; length++)
+            {
+                // The first two values add up to the sentinel, and later ones wrap the sum around several times.
+                var values = new NaInt<T>[length];
+                var total = BigInteger.Zero;
+
+                for (var i = 0; i < length; i++)
+                {
+                    values[i] = i % 9 == 0 ? NaInt<T>.MaxValue : i % 9 == 5 ? T.MinValue : T.CreateChecked(i * i % 23);
+                    total += BigInteger.CreateChecked((T)values[i]);
+                }
+
+                var wrapped = T.CreateTruncating(total);
+                var series = Series.Create(values);
+
+                if (wrapped == T.MaxValue)
+                {
+                    _ = Assert.Throws<OverflowException>(() => series.Sum());
+                }
+                else
+                {
+                    Assert.Equal(wrapped, (T)series.Sum());
+                }
+
+                for (var missing = 0; missing < length; missing++)
+                {
+                    NaInt<T>[] withNa = [.. values];
+                    withNa[missing] = NaInt<T>.Na;
+                    Assert.True(Series.Create(withNa).Sum().IsNa);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(37)]
+    public void NaIntAddition_MatchesTheElementOperator(int length)
+    {
+        AssertAddition<int>(length);
+        AssertAddition<long>(length);
+        AssertAddition<short>(length);
+
+        static void AssertAddition<T>(int length)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            var x = new NaInt<T>[length];
+            var y = new NaInt<T>[length];
+
+            for (var i = 0; i < length; i++)
+            {
+                // Every fourth sum wraps around.
+                x[i] = i % 5 == 1 ? NaInt<T>.Na : i % 4 == 0 ? NaInt<T>.MaxValue : T.CreateChecked(i - 17);
+                y[i] = i % 7 == 2 ? NaInt<T>.Na : T.CreateChecked(i + 2);
+            }
+
+            var left = Series.Create(x);
+            Assert.Equal(x.Zip(y, (a, b) => a + b), left.Add(Series.Create(y)).ToArray());
+
+            // The largest value and 1 add up to the sentinel.
+            for (var i = 0; i < length; i++)
+            {
+                var largest = new NaInt<T>[length];
+                var ones = new NaInt<T>[length];
+                largest[i] = NaInt<T>.MaxValue;
+                ones[i] = T.One;
+                _ = Assert.Throws<OverflowException>(() => Series.Create(largest).Add(Series.Create(ones)));
+            }
+        }
     }
 
     [Theory]

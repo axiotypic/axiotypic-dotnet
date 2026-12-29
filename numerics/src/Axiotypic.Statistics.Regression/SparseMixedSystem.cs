@@ -105,8 +105,8 @@ internal sealed class SparseMixedSystem : MixedSystem
         }
     }
 
-    // Takahashi equations, see Zammit-Mangion & Rougier (2018), A sparse linear
-    // algebra algorithm for fast computation of prediction variances. For S = (LL')^-1,
+    // Takahashi equations, see Zammit-Mangion and Rougier (2018),
+    // https://doi.org/10.1016/j.csda.2018.02.001. For S = (LL')^-1,
     // L' S = L^-1. Solve for off-diagonals first, then the diagonal. Elimination
     // made each column's later neighbors a clique, so every S entry needed is stored. Each
     // stored entry stands for two, because S is symmetric.

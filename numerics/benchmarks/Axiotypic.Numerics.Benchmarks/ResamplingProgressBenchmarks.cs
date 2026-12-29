@@ -4,6 +4,7 @@
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
 using BenchmarkDotNet.Attributes;
+using static Axiotypic.Numerics.Benchmarks.BenchmarkStatistic;
 
 namespace Axiotypic.Numerics.Benchmarks;
 
@@ -36,9 +37,6 @@ public class ResamplingProgressBenchmarks
 
     [Benchmark]
     public PermutationTestResult Independent() => TrackProgress
-        ? PermutationTest.TwoSample(_x, _y, Difference, new ResamplingProgress(), Draws, 729, Workers)
-        : PermutationTest.TwoSample(_x, _y, Difference, Draws, 729, Workers);
-
-    private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        Stats.Mean(x) - Stats.Mean(y);
+        ? PermutationTest.TwoSample(_x, _y, MeanDifference, new ResamplingProgress(), Draws, 729, Workers)
+        : PermutationTest.TwoSample(_x, _y, MeanDifference, Draws, 729, Workers);
 }

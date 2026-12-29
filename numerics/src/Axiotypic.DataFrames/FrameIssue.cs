@@ -1,9 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.DataFrames;
 
-/// <summary>A single column mismatch. Positions start at zero. Messages can quote column names.</summary>
+/// <summary>A single column mismatch. Positions start at zero.</summary>
+/// <remarks>A message quotes a column name with control characters escaped and a long name shortened.</remarks>
 public sealed class FrameIssue
 {
     internal FrameIssue(FrameIssueCode code, string? name, Type? expectedType, int? index = null,
@@ -38,7 +41,7 @@ public sealed class FrameIssue
     /// <summary>Describes the mismatch, including both positions for a repeated name.</summary>
     public override string ToString()
     {
-        var name = Name is null ? "" : $" '{Name}'";
+        var name = Name is null ? "" : $" '{MessageText.Describe(Name)}'";
         return Code switch
         {
             FrameIssueCode.Missing => $"The frame has no column{name}.",

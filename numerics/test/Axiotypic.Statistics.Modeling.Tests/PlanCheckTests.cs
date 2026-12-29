@@ -613,6 +613,54 @@ public sealed class PlanCheckTests
     }
 
     [Fact]
+    public void LevelsThatNoRowHasTakeLittleMemoryInTheCheck()
+    {
+        // The categories have 3,600 pairs of levels, and the rows have three of them. The design has a column of zeros
+        // for almost all of the others. Factoring those columns takes several times the memory of the design, and
+        // seconds.
+        var levels = Enumerable.Range(0, 60).Select(i => $"k{i}").ToArray();
+        var rows = Enumerable.Range(0, 399).ToArray();
+        var frame = new DataFrame
+        {
+            Series.Create(rows, name: "cell"),
+            Series.Create([.. rows.Select(_ => 1)], name: "successes"),
+            Series.Create([.. rows.Select(_ => 2)], name: "trials"),
+            Series.Create([.. rows.Select(row => row % 3 == 2 ? "k1" : "k0")], name: "g"),
+            Series.Create([.. rows.Select(row => row % 3 == 1 ? "k1" : "k0")], name: "h"),
+        };
+        var g = Formula.Categorical("g", Coding.Treatment("k0"), levels);
+        var h = Formula.Categorical("h", Coding.Treatment("k0"), levels);
+        var data = StudyData.FromFrame("s", "v1", frame);
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("successes", "trials").On(Formula.Intercept + (g * h)))
+            .WithSample(SampleRule.RequireComplete("cell"))
+            .WithEstimand(Estimand.LogOddsRatio("yes", At("k0", "k1"), At("k1", "k0")));
+        var bound = plan.Bind(data, RunRequest.Original(1));
+        var no = Estimand.LogOddsRatio("no", At("k1", "k1"), At("k0", "k0")).AllowExtrapolation();
+        var issue = Assert.Single(Refuse(plan.WithEstimand(no), data, RunRequest.Original(1)));
+        Assert.Equal((EstimandUnsupported, "no"), (issue.Code, issue.EstimandId));
+
+        var (design, contrast) = (bound.Specification.Design, bound.Resolve("yes").Contrast);
+        var bytes = AllocationCounter.Allocated(() => new RowSpace(design, rows).Contains(contrast));
+        Assert.InRange(bytes, 1, (long)design.RowCount * design.ColumnCount * sizeof(double) / 10);
+
+        static Profile At(string g, string h) => Profile.Empty.With("g", g).With("h", h);
+    }
+
+    [Fact]
+    public void RowsWithOnlyZerosDetermineNothing()
+    {
+        // With no intercept, the only column of the design is zero in every row.
+        var (one, zero) = (Profile.Empty.With("age", 1d), Profile.Empty.With("age", 0d));
+        var plan = AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Continuous<double>("age")))
+            .WithUnit("age", "year").WithSample(SampleRule.RequireComplete("id"))
+            .WithEstimand(Estimand.LogOddsRatio("e", one, zero).AllowExtrapolation());
+        var data = StudyData.FromFrame("s", "v1", People([0, 0, 0], [0, 1, 0])).WithUnit("age", "year");
+        var issue = Assert.Single(Refuse(plan, data, RunRequest.Original(1)));
+        Assert.Equal(EstimandUnsupported, issue.Code);
+        Assert.StartsWith("The rows do not determine", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OneMissingRowCanStopOneEstimandAndNotAnother()
     {
         // Two groups at one age and one group at three. The two estimands are checked in the order of the plan.

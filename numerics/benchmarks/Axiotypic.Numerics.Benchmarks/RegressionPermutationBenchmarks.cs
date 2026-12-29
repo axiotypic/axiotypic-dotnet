@@ -19,7 +19,7 @@ public class RegressionPermutationBenchmarks
     private RegressionSpec _gaussian = null!;
     private RegressionSpec _logistic = null!;
     private RegressionFit _linear = null!;
-    private RegressionFit _count = null!;
+    private RegressionFit _reducedLogistic = null!;
 
     [Params(200, 1000)]
     public int Observations { get; set; }
@@ -81,7 +81,7 @@ public class RegressionPermutationBenchmarks
         _gaussian = new RegressionSpec(design, Response.Gaussian(values), Link.Identity);
         _logistic = new RegressionSpec(design, Response.Bernoulli(outcomes), Link.Logit);
         _linear = GeneralizedLinearModel.Fit(_gaussian.Without(term)).GetFitOrThrow();
-        _count = GeneralizedLinearModel.Fit(_logistic.Without(term)).GetFitOrThrow();
+        _reducedLogistic = GeneralizedLinearModel.Fit(_logistic.Without(term)).GetFitOrThrow();
         if (Exchangeable().Failed + FreedmanLane().Failed + Score().Failed != 0)
         {
             throw new InvalidOperationException("Every permuted comparison must be defined.");
@@ -97,6 +97,6 @@ public class RegressionPermutationBenchmarks
         Permutations, 31, _blocks, PermutationScheme.FreedmanLane, maxDegreeOfParallelism: 1);
 
     [Benchmark]
-    public RegressionPermutationTest Score() => RegressionPermutationTest.Compare(_count, _logistic,
+    public RegressionPermutationTest Score() => RegressionPermutationTest.Compare(_reducedLogistic, _logistic,
         Permutations, 31, _blocks, maxDegreeOfParallelism: 1);
 }

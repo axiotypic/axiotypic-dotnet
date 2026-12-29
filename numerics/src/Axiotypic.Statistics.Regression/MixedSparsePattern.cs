@@ -46,6 +46,22 @@ internal sealed class MixedSparsePattern
         for (var j = 0; j < order; j++)
         {
             var next = queue.Min;
+            if (next.Degree == order - j - 1)
+            {
+                // The remaining coordinates are all neighbors, so eliminating one adds no entry and the ties leave them
+                // in order of index. Crossed groups soon get here, and updating their graph would take cubic time.
+                var rest = queue.Select(item => item.Index).ToArray();
+                for (var k = 0; k < rest.Length; k++)
+                {
+                    _original[j + k] = rest[k];
+                    _permuted[rest[k]] = j + k;
+                    rows.AddRange(rest.AsSpan(k));
+                    _offsets[j + k + 1] = rows.Count;
+                }
+
+                break;
+            }
+
             queue.Remove(next);
             var pivot = next.Index;
             _original[j] = pivot;

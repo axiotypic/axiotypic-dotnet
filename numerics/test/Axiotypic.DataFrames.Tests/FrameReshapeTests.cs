@@ -12,6 +12,48 @@ public sealed class FrameReshapeTests
     private static ColumnRef<double> Value => Col.Named<double>("value");
 
     [Fact]
+    public void MessagesEscapeAndShortenNamesFromTheData()
+    {
+        // A message shows 64 characters: these two and 62 of the others.
+        var name = "a\n" + new string('x', 5_000);
+        var shown = "'a\\u000a" + new string('x', 62) + "...'";
+        var key = Col.Named<int>(name);
+        var text = Col.Named<string>(name);
+        var one = DataFrame.Create(Series.Create([1], name));
+        var twice = DataFrame.Create(Series.Create([1, 1], name));
+        var numbered = DataFrame.Create(Series.Create([1], "id"), Series.Create([1], name));
+        var pivot = DataFrame.Create(Series.Create([1, 1], "id"), Series.Create([name, name], "measure"), Series.Create([1d, 2], "value"));
+        var ordered = DataFrame.Create(Series.Create([1], name, CategorySet.CreateOrdered(1, 2)));
+        var reordered = DataFrame.Create(Series.Create([1], name, CategorySet.CreateOrdered(2, 1)));
+        var labeled = DataFrame.Create(Series.Create([1], name, CategorySet.CreateOrdered(1, 2)));
+        ((Series<int>)labeled[0]).ValueLabels.Add(1, "first");
+        var ignoresCase = DataFrame.Create(Series.Create(["b"], name,
+            CategorySet.Create(new HashSet<string>(["b"], StringComparer.OrdinalIgnoreCase))));
+        var exact = DataFrame.Create(Series.Create(["b"], name, CategorySet.Create(["b"])));
+        Action[] failures =
+        [
+            () => one.AppendRows(DataFrame.Create(Series.Create([1], "id"))),
+            () => one.AppendRows(DataFrame.Create(Series.Create([1d], name))),
+            () => ordered.AppendRows(reordered),
+            () => ordered.AppendRows(labeled),
+            () => ignoresCase.Join(exact, text, text, JoinKind.Inner, JoinRelationship.OneToOne, 1),
+            () => numbered.Join(numbered, Id, Id, JoinKind.Inner, JoinRelationship.OneToOne, 1),
+            () => one.Join(twice, key, key, JoinKind.Inner, JoinRelationship.OneToOne, 2),
+            () => twice.Join(one, key, key, JoinKind.Inner, JoinRelationship.OneToOne, 2),
+            () => DataFrame.Create(Series.Create([2], "id")).Join(numbered, Id, Id, JoinKind.Left, JoinRelationship.OneToOne, 1),
+            () => numbered.PivotLonger(name, "value", Id),
+            () => numbered.PivotLonger("measure", name, Id),
+            () => pivot.PivotWider(Name, Value, 9),
+            () => pivot.RenameColumn(0, name).PivotWider(Name, Value, 9),
+        ];
+        for (var i = 0; i < failures.Length; i++)
+        {
+            var message = Record.Exception(failures[i])?.Message;
+            Assert.True(message?.Contains(shown, StringComparison.Ordinal), $"Failure {i}: {message}");
+        }
+    }
+
+    [Fact]
     public void AppendingAlignsColumnsByNameAndKeepsTheSelectedOrderAndCopiesMetadata()
     {
         var codes = Series.Create([1, 2], "id", CategorySet.CreateOrdered(2, 1, 3));

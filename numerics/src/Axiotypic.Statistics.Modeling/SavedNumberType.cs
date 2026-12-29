@@ -47,7 +47,7 @@ internal abstract class SavedNumberType(string name)
     /// <exception cref="NotSupportedException">The type has none.</exception>
     public static SavedNumberType<T> Of<T>(string input) where T : struct, INumberBase<T> =>
         s_all.OfType<SavedNumberType<T>>().FirstOrDefault() ?? throw SavedFileError.Save(SavedFileError.UnknownType,
-            $"The numeric input '{input}' has the type {typeof(T).Name}, which cannot be saved.");
+            $"The numeric input '{MessageText.Describe(input)}' has the type {typeof(T).Name}, which cannot be saved.");
 
     public static DesignInput Read(SavedField field)
     {

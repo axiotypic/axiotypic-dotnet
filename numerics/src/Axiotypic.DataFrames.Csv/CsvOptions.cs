@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using Axiotypic.DataFrames.Import;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Csv;
 
@@ -76,12 +77,15 @@ public sealed record CsvOptions
         {
             if (schema is not null && !schema.Fields.Any(field => field.Name == name && field.ItemType == rule.Type))
             {
-                throw new ArgumentException($"Missing tokens refer to an unknown or mistyped column '{name}'.", nameof(schema));
+                throw new ArgumentException(
+                    $"Missing tokens refer to an unknown or mistyped column '{MessageText.Describe(name)}'.",
+                    nameof(schema));
             }
 
             if (rule.Tokens.Any(t => t.Length > Limits.MaxFieldLength))
             {
-                throw new ArgumentException($"A missing token for '{name}' exceeds the field length limit.");
+                throw new ArgumentException(
+                    $"A missing token for '{MessageText.Describe(name)}' exceeds the field length limit.");
             }
         }
 

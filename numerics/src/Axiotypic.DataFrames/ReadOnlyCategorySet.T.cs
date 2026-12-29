@@ -68,7 +68,8 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     }
 
     private ReadOnlyCategorySet(OrderedCategories<T>? order, IEnumerable<T> categories)
-        : base(order ?? (IReadOnlySet<T>)new HashSet<T>(categories))
+        : base(order ?? (IReadOnlySet<T>)new HashSet<T>(
+            categories ?? throw new ArgumentNullException(nameof(categories))))
     {
         _positions = order;
     }

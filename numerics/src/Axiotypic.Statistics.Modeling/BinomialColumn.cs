@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
@@ -19,7 +20,7 @@ public sealed class BinomialColumn
     {
         if (trials.Name == successes.Name)
         {
-            throw new ArgumentException($"Duplicate input '{trials.Name}'.", nameof(trials));
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(trials.Name)}'.", nameof(trials));
         }
 
         _successes = successes.Name;

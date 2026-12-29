@@ -4,6 +4,7 @@
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
 using BenchmarkDotNet.Attributes;
+using static Axiotypic.Numerics.Benchmarks.BenchmarkStatistic;
 
 namespace Axiotypic.Numerics.Benchmarks;
 
@@ -45,8 +46,8 @@ public class SeededResamplingBenchmarks
 
     [Benchmark]
     public PermutationTestResult Independent() => Workers == 0
-        ? PermutationTest.TwoSample(_x, _y, Difference, Iterations, _rng)
-        : PermutationTest.TwoSample(_x, _y, Difference, Iterations, 729, Workers);
+        ? PermutationTest.TwoSample(_x, _y, MeanDifference, Iterations, _rng)
+        : PermutationTest.TwoSample(_x, _y, MeanDifference, Iterations, 729, Workers);
 
     [Benchmark]
     public PermutationTestResult Pairings() => Workers == 0
@@ -54,7 +55,4 @@ public class SeededResamplingBenchmarks
         : PermutationTest.Pairings(_x, _y, Stats.PearsonCorrelation, Iterations, 729, Workers);
 
     private static double Median(ReadOnlySpan<double> sample) => Stats.Median(sample);
-
-    private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        Stats.Mean(x) - Stats.Mean(y);
 }

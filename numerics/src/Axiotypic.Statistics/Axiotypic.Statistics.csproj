@@ -21,10 +21,11 @@
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
-    <!-- MachineLearning, Forecasting and Regression share the regression solver and the t intervals. -->
+    <!-- MachineLearning, Forecasting, Modeling and Regression share the regression solver or the t intervals. -->
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Tests" />
   </ItemGroup>

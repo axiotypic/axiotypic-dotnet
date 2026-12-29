@@ -24,7 +24,8 @@ public class CoverageDataReadOnlyDataFrameTests
     public void Constructor_WithNullColumns_ThrowsArgumentNullException()
     {
         _ = Assert.Throws<ArgumentNullException>(() => new ReadOnlyDataFrame(null!));
-        _ = Assert.Throws<ArgumentNullException>(() => new ReadOnlyDataFrame(null!, "name"));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => new ReadOnlyDataFrame(null!, "name"));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => new ReadOnlyDataFrame([null!]));
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public class CoverageDataReadOnlyDataFrameTests
     {
         var a = ReadOnlySeries.Create([1, 2], "a");
 
-        _ = Assert.Throws<ArgumentNullException>(() => ReadOnlyDataFrame.Create(a, null!));
+        _ = Assert.Throws<ArgumentNullException>("columns", () => ReadOnlyDataFrame.Create(a, null!));
         _ = Assert.Throws<NumericsArgumentException>(
             () => ReadOnlyDataFrame.Create(a, ReadOnlySeries.Create([1, 2, 3])));
     }

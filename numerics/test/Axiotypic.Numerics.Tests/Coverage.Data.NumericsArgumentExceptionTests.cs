@@ -123,6 +123,8 @@ public class CoverageDataNumericsArgumentExceptionTests
     {
         _ = Assert.Throws<ArgumentNullException>(
             () => NumericsArgumentException.ThrowIfNotEqualLength((IReadOnlyCollection<IReadOnlySeries>)null!));
+        _ = Assert.Throws<ArgumentNullException>(
+            "collection", () => NumericsArgumentException.ThrowIfNotEqualLength(new IReadOnlySeries[] { null! }));
     }
 
     [Fact]

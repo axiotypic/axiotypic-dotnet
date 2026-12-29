@@ -16,27 +16,32 @@ public static class SeriesArgumentExtensions
         {
             ArgumentNullException.ThrowIfNull(collection);
 
+            if (collection.Count == 0)
+            {
+                return;
+            }
+
             int? length = null;
             foreach (var series in collection)
             {
-                length = CheckLength(series, length);
+                length = CheckLength(series, length, nameof(collection));
             }
         }
     }
 
     // Check every column before the frame assigns any names. A span avoids boxing the list enumerator.
-    internal static void ValidateColumns<T>(ReadOnlySpan<T> columns) where T : IReadOnlySeries
+    internal static void ValidateColumns<T>(ReadOnlySpan<T> columns, string parameterName) where T : IReadOnlySeries
     {
         int? length = null;
         foreach (var series in columns)
         {
-            length = CheckLength(series, length);
+            length = CheckLength(series, length, parameterName);
         }
     }
 
-    private static int CheckLength(IReadOnlySeries series, int? expected)
+    private static int CheckLength(IReadOnlySeries series, int? expected, string parameterName)
     {
-        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(series, parameterName);
         var length = series.Length;
         if (expected.HasValue && length != expected.GetValueOrDefault())
         {

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.DataFrames.Import;
 
 // Resolve input positions before either adapter consumes a data row.
@@ -27,7 +29,10 @@ internal static class InputColumns
             int ordinal = field.Ordinal ?? ResolveName(field.SourceName ?? column.Name, column.Name);
             if (ordinal >= width)
             {
-                throw new ArgumentException($"Input ordinal {ordinal} for '{column.Name}' is outside the {width} input columns.", nameof(schema));
+                throw new ArgumentException(
+                    $"Input ordinal {ordinal} for '{MessageText.Describe(column.Name)}' is outside the "
+                    + $"{width} input columns.",
+                    nameof(schema));
             }
 
             if (!used.Add(ordinal))
@@ -44,12 +49,18 @@ internal static class InputColumns
         {
             if (!positions.TryGetValue(source, out var match))
             {
-                throw new ArgumentException($"The input has no column '{source}' for field '{destination}'.", nameof(schema));
+                throw new ArgumentException(
+                    $"The input has no column '{MessageText.Describe(source)}' "
+                    + $"for field '{MessageText.Describe(destination)}'.",
+                    nameof(schema));
             }
 
             if (match.Second is { } second)
             {
-                throw new ArgumentException($"Input columns {match.First} and {second} both have the name '{source}'. Specify an ordinal for '{destination}'.", nameof(schema));
+                throw new ArgumentException(
+                    $"Input columns {match.First} and {second} both have the name '{MessageText.Describe(source)}'. "
+                    + $"Specify an ordinal for '{MessageText.Describe(destination)}'.",
+                    nameof(schema));
             }
 
             return match.First;

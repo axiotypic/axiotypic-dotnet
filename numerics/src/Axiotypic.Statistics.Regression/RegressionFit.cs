@@ -304,7 +304,7 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
     internal const double UnitRoundoff = RegressionRounding.UnitRoundoff;
 
     /// <summary>Gets how large the smallest singular value of dependent rows of L B can be, in units of their terms.</summary>
-    internal static double GetRoundingLimit(int count, int width) => count * width * (double.BitIncrement(1) - 1);
+    internal static double GetRoundingLimit(int count, int width) => count * width * DoubleConstants.MachineEpsilon;
 
     /// <summary>Restrictions whose terms are far above the smallest double.</summary>
     /// <param name="Contrast">The rows.</param>

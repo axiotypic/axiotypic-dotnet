@@ -9,6 +9,7 @@ namespace Axiotypic.Statistics;
 public static partial class KernelDensity
 {
     private static readonly ScalarSolverOptions s_solverOptions = new() { AbsoluteTolerance = 1e-10 };
+    private static readonly ScalarSolverOptions s_peakOptions = new() { AbsoluteTolerance = 1e-4 };
 
     /// <summary>Applies the rule to distinct values, and returns the bandwidth as a fraction of their range.</summary>
     private static double ApplySheatherJones(
@@ -58,20 +59,34 @@ public static partial class KernelDensity
         // Rounded values can give several solutions, and the smallest then follows the rounding. Search from the top for
         // the largest. No density with this standard deviation needs a bandwidth above 1.144 n^(-1/5), but its estimate can
         // go past that.
-        const double Step = 0.2;
-        var upper = Math.Log(4 * 1.144) - (0.2 * size);
-        while (Excess(upper) >= 0)
+        const double Step = 0.1;
+        var upper = At(Math.Log(4 * 1.144) - (0.2 * size));
+        while (upper.Excess >= 0)
         {
-            upper += Step;
+            upper = At(upper.Bandwidth + Step);
         }
 
-        var lower = upper - Step;
-        while (Excess(lower) < 0)
+        var above = upper;
+        var lower = At(upper.Bandwidth - Step);
+        while (lower.Excess < 0)
         {
-            (lower, upper) = (lower - Step, lower);
+            // The excess can rise above zero and fall back within a step. Then the highest of three points is near a peak.
+            if (upper.Excess >= lower.Excess && upper.Excess >= above.Excess)
+            {
+                var peak = ScalarMinimization.Brent(x => -Excess(x), lower.Bandwidth, above.Bandwidth, s_peakOptions);
+                if (peak.Value <= 0)
+                {
+                    (lower, upper) = ((peak.X, -peak.Value), above);
+                    break;
+                }
+            }
+
+            (lower, upper, above) = (At(lower.Bandwidth - Step), lower, upper);
         }
 
-        return Math.Exp(RootFinding.Brent(Excess, lower, upper, s_solverOptions).X);
+        return Math.Exp(RootFinding.Brent(Excess, lower.Bandwidth, upper.Bandwidth, s_solverOptions).X);
+
+        (double Bandwidth, double Excess) At(double bandwidth) => (bandwidth, Excess(bandwidth));
 
         // The logarithms of the estimates of the integrals of f f'''' and of -f f'''''', where f is the density. The kernel is
         // as wide as the exponential of the argument. A very large total weight makes the kernel so narrow that a double
@@ -95,7 +110,8 @@ public static partial class KernelDensity
     /// </remarks>
     private sealed class PairSums(double[] positions, double[] shares)
     {
-        // With this many grid points per unit of the function, the bandwidth changes by less than 1 part in 100,000.
+        // With this many grid points per unit of the function, the bandwidth changes by less than 1 part in 100,000. It can
+        // change more if two solutions nearly coincide.
         private const int PointsPerWidth = 32;
 
         // From this index on, a double holds no fractions.

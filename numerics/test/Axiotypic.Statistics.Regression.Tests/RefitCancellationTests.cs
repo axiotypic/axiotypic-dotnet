@@ -115,4 +115,29 @@ public sealed class RefitCancellationTests
         Assert.Equal(stop.Token, error.CancellationToken);
         Assert.Equal(1, solves);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(-1)]
+    public void AFailureThatNoReplicateHandlesReachesTheCallerUnwrapped(int workers)
+    {
+        // A replicate handles errors of arithmetic. A lack of memory says nothing about the data, so it stops the run.
+        static void Fail() => throw new InsufficientMemoryException();
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 0, 0, 1, 1, 1]).Build();
+        var counts = new RegressionSpec(design, Response.Poisson([3, 5, 4, 7, 6, 8]), Link.Log);
+        var full = GeneralizedLinearModel.Fit(counts, token).GetFitOrThrow();
+        var reduced = GeneralizedLinearModel.Fit(counts.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+        Assert.Throws<InsufficientMemoryException>(() => ParametricBootstrapTest.CompareCore(
+            reduced, full, 16, 14, workers, null, null, token, _ => Fail()));
+        Assert.Throws<InsufficientMemoryException>(() => PairsBootstrap.ConfidenceIntervalsCore(
+            full, 16, 14, null, 0.95, BootstrapIntervalMethod.Percentile, AlternativeHypothesis.TwoSided, workers, null,
+            token, _ => Fail()));
+
+        var values = new RegressionSpec(design, Response.Gaussian([1, 2, 3, 4, 5, 6]), Link.Identity);
+        var line = GeneralizedLinearModel.FitGaussian(values.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        Assert.Throws<InsufficientMemoryException>(() => RegressionPermutationTest.CompareCore(
+            line, values, 720, 17, default, PermutationScheme.ExchangeableResponses, workers, token, Fail));
+    }
 }

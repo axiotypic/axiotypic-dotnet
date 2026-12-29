@@ -42,7 +42,12 @@ public static class Forecasters
     /// The changes and measurement errors are normal with mean zero. The first known value fixes the estimate of
     /// the level, with uncertainty equal to the measurement variance. The history needs at least one known value.
     /// A missing row advances the calendar. Ranges assume the supplied variances are known.
-    /// An exact reading of a level already known without uncertainty makes the likelihood singular.
+    /// <para>
+    /// Fitting throws an <see cref="InvalidOperationException"/> if a reading has zero predictive variance, because the
+    /// level is already known exactly and readings have no error. It throws an <see cref="ArithmeticException"/>, which
+    /// can be an <see cref="OverflowException"/>, if a variance or the log likelihood does not fit in a
+    /// <see cref="double"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A variance is negative or not finite.</exception>
     public static Forecaster LocalLevel(double levelVariance, double measurementVariance) =>
@@ -56,8 +61,13 @@ public static class Forecasters
     /// <remarks>
     /// The history needs at least one row. No change precedes the first row. Every subsequent row, even a missing
     /// one, advances the level by one independent normal change. Measurement errors are independent and normal.
-    /// Ranges assume the supplied variances are known. An exact reading of a level already known without uncertainty
-    /// makes the likelihood singular.
+    /// Ranges assume the supplied variances are known.
+    /// <para>
+    /// Fitting throws an <see cref="InvalidOperationException"/> if a reading has zero predictive variance, because the
+    /// level is already known exactly and readings have no error. It throws an <see cref="ArithmeticException"/>, which
+    /// can be an <see cref="OverflowException"/>, if a variance or the log likelihood does not fit in a
+    /// <see cref="double"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An argument is not finite or a variance is negative.</exception>
     public static Forecaster LocalLevel(double levelVariance, double measurementVariance,

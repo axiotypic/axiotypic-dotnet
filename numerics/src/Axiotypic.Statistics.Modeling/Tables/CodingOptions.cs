@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Tables;
 
@@ -35,7 +36,8 @@ public sealed class CodingOptions
         // Keep the declared position, since a separate lookup key can change after this call.
         int? reference = coding.Kind == CodingKind.Sum ? null : coding.Reference is { } key ? axis.IndexOfKey(key) : 0;
         if (reference < 0)
-            throw new ArgumentException($"Unknown reference key for '{axis.Name}'.", nameof(coding));
+            throw new ArgumentException(
+                $"Unknown reference key for '{MessageText.Describe(axis.Name)}'.", nameof(coding));
         return new CodingOptions(_defaultReference, _choices.SetItem(axis.Name, (axis, reference)));
     }
 
@@ -49,7 +51,8 @@ public sealed class CodingOptions
             if (_choices.TryGetValue(axis.Name, out var choice))
             {
                 if (!axis.SameKeys(choice.Axis))
-                    throw new ArgumentException($"Inconsistent ordered levels for '{axis.Name}'.", parameter);
+                    throw new ArgumentException(
+                        $"Inconsistent ordered levels for '{MessageText.Describe(axis.Name)}'.", parameter);
                 reference = choice.Reference;
                 matched++;
             }
@@ -60,7 +63,7 @@ public sealed class CodingOptions
         if (matched != _choices.Count)
         {
             var missing = _choices.Keys.Except(table.Axes.Select(axis => axis.Name), StringComparer.Ordinal).First();
-            throw new ArgumentException($"Unknown coding axis '{missing}'.", parameter);
+            throw new ArgumentException($"Unknown coding axis '{MessageText.Describe(missing)}'.", parameter);
         }
 
         return result.MoveToImmutable();

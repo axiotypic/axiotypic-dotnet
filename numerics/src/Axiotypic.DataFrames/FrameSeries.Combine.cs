@@ -12,7 +12,7 @@ internal sealed partial class FrameSeries<T>
     {
         if (!MissingValue<T>.Is(missing))
         {
-            throw new ArgumentException($"Column '{name}' needs a type that can store NA or NaN.", parameterName);
+            throw new ArgumentException($"Column '{MessageText.Describe(name)}' needs a type that can store NA or NaN.", parameterName);
         }
     }
 
@@ -35,7 +35,7 @@ internal sealed partial class FrameSeries<T>
     {
         if (second is not IReadOnlySeries<T> typed || second.ItemType != typeof(T))
         {
-            throw new ArgumentException($"Column '{first.Name}' must have element type {typeof(T)}.", nameof(second));
+            throw new ArgumentException($"Column '{MessageText.Describe(first.Name)}' must have element type {typeof(T)}.", nameof(second));
         }
 
         CheckMetadata((IReadOnlySeries<T>)first, typed, nameof(second));
@@ -64,14 +64,14 @@ internal sealed partial class FrameSeries<T>
                 ? a.SequenceEqual(b!, CategorySet.GetComparers(a).Equality)
                 : b!.All(a.Contains))))
         {
-            throw new ArgumentException($"Column '{second.Name}' has different categories or category order.", parameterName);
+            throw new ArgumentException($"Column '{MessageText.Describe(second.Name)}' has different categories or category order.", parameterName);
         }
 
         if (first.HasValueLabels != second.HasValueLabels || first.HasValueLabels &&
             (first.ValueLabels.Count != second.ValueLabels.Count
             || first.ValueLabels.Any(pair => !second.ValueLabels.TryGetLabel(pair.Value, out var label) || pair.Label != label)))
         {
-            throw new ArgumentException($"Column '{second.Name}' has different value labels.", parameterName);
+            throw new ArgumentException($"Column '{MessageText.Describe(second.Name)}' has different value labels.", parameterName);
         }
     }
 
@@ -80,7 +80,7 @@ internal sealed partial class FrameSeries<T>
     {
         if (Membership(FrameKeys.Rules(first, firstParameter)) != Membership(FrameKeys.Rules(second, parameterName)))
         {
-            throw new ArgumentException($"Column '{name}' uses different category comparison rules.", parameterName);
+            throw new ArgumentException($"Column '{MessageText.Describe(name)}' uses different category comparison rules.", parameterName);
         }
     }
 

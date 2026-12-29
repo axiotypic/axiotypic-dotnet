@@ -841,7 +841,8 @@ let fit = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow()
 let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; -1.0; 1.0 |], "B - A")
 
 if fit.DesignRank.IsEstimable gap then
-    printfn $"{fit.Estimate(gap)[0].Estimate}"
+    let estimate = fit.Estimate(gap)[0]
+    printfn $"{estimate.Estimate}"
 ```
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
@@ -1297,12 +1298,13 @@ scaling one. For independent joint restrictions the reported F statistic include
 Degrees of freedom depend on the restrictions. ML and count models require a different method. Unidentifiable variance
 components cannot supply the adjustment. The components count as unidentifiable if rounding could change the adjusted
 variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees of freedom has no result.
-In each case the request throws `InvalidOperationException`.
+The calculation needs memory that grows with the square of the number of group effects, and works for at most 46,340 of
+them. In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
-REML information. It projects the group design using the joint penalized system, avoiding an
-observation-by-observation covariance matrix. It supports diagonal and unstructured blocks
-and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
+REML information. It factors the penalized system of the group coordinates alone and then projects the population
+columns off the group effects. This avoids an observation-by-observation covariance matrix. It supports diagonal and
+unstructured blocks and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
 [Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
 
 The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R)
@@ -1521,7 +1523,8 @@ which is more accurate.
 
 `GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed group coordinates
 than population coefficients, and the dense factor otherwise. A group with an intercept and a slope contributes two
-coordinates. Override this choice to compare fits or account for the structure of a crossed design.
+coordinates. Override this choice to compare fits or account for the structure of a crossed design. With more than
+46,340 coordinates the dense matrix does not fit in an array, and the fit returns `NotConverged` with zero iterations.
 
 ```csharp
 var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();

@@ -101,11 +101,7 @@ public sealed partial class ParametricBootstrapTest
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(replicates);
-        var options = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = maxDegreeOfParallelism,
-            CancellationToken = cancellationToken,
-        };
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
         var observed = reduced is GaussianFit small && full is GaussianFit large
             ? large.CompareNested(small).Statistic : CompareStatistic(reduced, full);
@@ -139,14 +135,12 @@ public sealed partial class ParametricBootstrapTest
             full is GaussianFit { IsCorrected: true };
         var results = new ParametricBootstrapReplicate[replicates];
         var cancellation = new FitCancellation(cancellationToken, trialStarted);
-        Parallel.For(0, replicates, options, i =>
+        ReplicateLoop.Run(replicates, maxDegreeOfParallelism, () => results, (i, results) =>
         {
-            cancellation.Check();
             // Use a separate seed domain from inference and an independent child per replicate.
             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionParametricBootstrap, job: i);
             results[i] = Refit(reduced, full.Specification, rng, noiseOnly, reducedRefits, fullRefits, i, cancellation);
-        });
-        cancellation.Check();
+        }, finish: null, progress: null, cancellationToken);
         return new ParametricBootstrapTest(observed, seed, results)
         {
             ReducedRefits = reducedRefits,

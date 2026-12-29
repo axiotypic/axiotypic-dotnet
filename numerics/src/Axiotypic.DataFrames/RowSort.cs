@@ -15,27 +15,46 @@ public sealed class RowSort
         }
 
         Column = column;
-        _direction = descending ? -1 : 1;
-        _missing = missing == MissingPlacement.First ? -1 : 1;
+        _descending = descending;
+        _missingFirst = missing == MissingPlacement.First;
     }
 
-    private readonly int _direction;
-    private readonly int _missing;
+    private readonly bool _descending;
+    private readonly bool _missingFirst;
 
     internal ColumnRef Column { get; }
 
-    internal int Compare(int left, int right)
+    // A stable counting sort. The ranks of FrameKeys leave gaps only for unused categories, and -1 marks a missing key.
+    internal void Sort(ReadOnlySpan<int> positions, ReadOnlySpan<int> ranks, Span<int> sorted)
     {
-        if (left == right)
+        int count = 0;
+        foreach (int rank in ranks)
         {
-            return 0;
+            count = Math.Max(count, rank + 1);
         }
 
-        if (left < 0 || right < 0)
+        // Missing keys take the first slot or the last. Each rank takes one between them.
+        int missing = _missingFirst ? 0 : count;
+        int lowest = _missingFirst ? 1 : 0;
+        int highest = lowest + count - 1;
+
+        // Count the rows in each slot one place up, so that the running total is where each slot starts.
+        var starts = new int[count + 2];
+        foreach (int rank in ranks)
         {
-            return left < 0 ? _missing : -_missing;
+            starts[Slot(rank) + 1]++;
         }
 
-        return left < right ? -_direction : _direction;
+        for (int i = 1; i < starts.Length; i++)
+        {
+            starts[i] += starts[i - 1];
+        }
+
+        foreach (int position in positions)
+        {
+            sorted[starts[Slot(ranks[position])]++] = position;
+        }
+
+        int Slot(int rank) => rank < 0 ? missing : _descending ? highest - rank : lowest + rank;
     }
 }

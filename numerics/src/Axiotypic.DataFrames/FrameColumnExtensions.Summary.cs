@@ -78,7 +78,8 @@ public static partial class FrameColumnExtensions
             var series = groups.Source.Typed(column);
             if (FrameSeries<T>.Categories(series, "frame") is { IsEmpty: false })
             {
-                throw new InvalidOperationException($"Column '{column.Name}' is categorical. A mean requires numeric measurements.");
+                throw new InvalidOperationException(
+                    $"Column '{MessageText.Describe(column.Name)}' is categorical. A mean requires numeric measurements.");
             }
 
             var values = FrameSeries<T>.Values(series, "frame");

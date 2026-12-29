@@ -4,6 +4,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
@@ -44,7 +45,8 @@ public abstract class GroupIndex
             codes[i] = lookup.IndexOf(values[i]);
             if (codes[i] < 0)
             {
-                throw new ArgumentException($"Missing or unknown group '{name}' at row {i}.", parameter);
+                throw new ArgumentException($"Missing or unknown group '{MessageText.Describe(name)}' at row {i}.",
+                    parameter);
             }
         }
 
@@ -67,7 +69,8 @@ public abstract class GroupIndex
         ArgumentNullException.ThrowIfNull(design);
         if (design.RowCount != RowCount)
         {
-            throw new ArgumentException($"Supply one group '{Name}' per design row.", nameof(design));
+            throw new ArgumentException($"Supply one group '{MessageText.Describe(Name)}' per design row.",
+                nameof(design));
         }
 
         if (design.Schema.Inputs.FirstOrDefault(input => input.Name == Name) is not { } shared)
@@ -84,14 +87,15 @@ public abstract class GroupIndex
             if (!shared.TryEncode(shared.ReadGroupKey(this, row, nameof(design)), expected) ||
                 !design.RowSpan(row).Slice(first, expected.Length).SequenceEqual(expected))
             {
-                throw new ArgumentException($"Conflicting values of '{Name}' at row {row}.", nameof(design));
+                throw new ArgumentException($"Conflicting values of '{MessageText.Describe(Name)}' at row {row}.",
+                    nameof(design));
             }
         }
     }
 
     internal T KeyAt<T>(int row, string parameter) where T : notnull, IEquatable<T> =>
         this is GroupIndex<T> typed ? typed.Keys[_codes[row]]
-            : throw new ArgumentException($"Conflicting input types for '{Name}'.", parameter);
+            : throw new ArgumentException($"Conflicting input types for '{MessageText.Describe(Name)}'.", parameter);
 
     /// <summary>Writes one key as text that does not depend on the current culture.</summary>
     /// <remarks>Only keys of an application's own type can differ and still give the same text.</remarks>

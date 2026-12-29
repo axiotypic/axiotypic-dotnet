@@ -850,10 +850,14 @@ NA, which is written as `null`. The data-type tags also match in any case.
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the type for missing
 text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`, text, label or name.
 
-A data point writes a coordinate that is NaN or infinite as `"NaN"`, `"Infinity"` or `"-Infinity"`,
-and reads exactly those three back, when the serializer options allow named floating-point literals.
-Under strict number handling both directions fail with `JsonException`. `NaInt<T>` and `NaFloat<T>` follow
-the same rules, as a coordinate or as a property of another type: a value is a number and NA is `"NaN"`.
+A data point is written as `{"x":1,"y":2}`. For built-in number types such as `int` and `double`, the shared options
+write the array `[1,2]` instead. Neither form can be read as the other.
+
+A coordinate that is NaN or infinite is written as `"NaN"`, `"Infinity"` or `"-Infinity"`, and exactly those three are
+read back, when the serializer options allow named floating-point literals. Under strict number handling both directions
+fail with `JsonException`, except that writing a `double` or `float` in the object form fails with the
+`ArgumentException` of System.Text.Json. `NaInt<T>` and `NaFloat<T>` follow the same rules, as a coordinate or as a
+property of another type: a value is a number and NA is `"NaN"`.
 
 `NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a nullable
 `NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type tag, as in

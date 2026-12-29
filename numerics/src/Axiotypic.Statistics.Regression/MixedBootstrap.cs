@@ -48,11 +48,7 @@ public sealed partial class ParametricBootstrapTest
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(replicates);
-        var options = new ParallelOptions
-        {
-            CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = maxDegreeOfParallelism,
-        };
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
         // Without the rows no comparison is possible, whatever the methods are.
         var small = reduced.Specification;
@@ -96,13 +92,11 @@ public sealed partial class ParametricBootstrapTest
         var design = new MixedDesign(small);
         design.Update(reduced.Factors);
         var results = new ParametricBootstrapReplicate[replicates];
-        Parallel.For(0, replicates, options, i =>
+        ReplicateLoop.Run(replicates, maxDegreeOfParallelism, () => results, (i, results) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionMixedBootstrap, job: i);
             results[i] = RefitMixed(reduced, full, design, rng, reducedRefits, fullRefits, i, cancellationToken);
-        });
-        cancellationToken.ThrowIfCancellationRequested();
+        }, finish: null, progress: null, cancellationToken);
         return new(observed, seed, results)
         {
             Operation = RandomStreamOperation.RegressionMixedBootstrap,

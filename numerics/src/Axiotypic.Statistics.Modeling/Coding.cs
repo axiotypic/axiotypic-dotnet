@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>Chooses the encoding for a categorical predictor.</summary>
@@ -61,7 +63,7 @@ public sealed class Coding
 
         static string List(IEnumerable<string> names, string conjunction)
         {
-            var quoted = names.Select(name => $"'{name}'").ToArray();
+            var quoted = names.Select(name => $"'{MessageText.Describe(name)}'").ToArray();
             return quoted.Length == 1 ? quoted[0]
                 : $"{string.Join(", ", quoted[..^1])} {conjunction} {quoted[^1]}";
         }

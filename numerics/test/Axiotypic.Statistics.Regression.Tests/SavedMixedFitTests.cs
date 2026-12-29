@@ -551,6 +551,29 @@ public sealed class SavedMixedFitTests
         }
     }
 
+    [Theory]
+    [InlineData(double.Epsilon, 0)] // The derivative of the variance divided by its scale overflows.
+    [InlineData(1e-300, 1 - 1e-12)] // Only its product with the inverse of the information overflows.
+    public void ATestWithAnUncertaintyOutsideTheRangeOfADoubleIsRefused(double scale, double correlation)
+    {
+        var arrays = Arrays();
+        arrays["satterthwaite.scales"] = (new[] { scale, 2 }, [2]);
+        arrays["satterthwaite.information"] = (new[] { 1, correlation, correlation, 1 }, [2, 2]);
+        var fit = Load(Wrap(VersionTwo, arrays, "derived"));
+        var mean = Contrast.ForColumn(fit.Schema.Columns[0]);
+        Func<object>[] tests =
+        [
+            () => fit.GetCoefficientTest(0),
+            () => fit.WaldTest(mean.EqualTo()),
+            () => fit.Estimate(mean)[0],
+        ];
+        foreach (var test in tests)
+        {
+            var error = Assert.Throws<InvalidOperationException>(test);
+            Assert.Equal("The contrast variance uncertainty is not estimable.", error.Message);
+        }
+    }
+
     [Fact]
     public void WeightsInVeryDifferentUnitsLoad()
     {
@@ -742,6 +765,8 @@ public sealed class SavedMixedFitTests
         Assert.Equal(0, stream.Length);
         fit.Save(stream);
         Assert.NotEqual(0, stream.Length);
+        var refused = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+        Assert.Contains("46,340", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

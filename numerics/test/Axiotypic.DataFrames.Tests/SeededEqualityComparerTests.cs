@@ -203,6 +203,39 @@ public class SeededEqualityComparerTests
     }
 
     [Fact]
+    public void ExactValuesThatShareADefaultHash_AreSpread()
+    {
+        var numbers = GetNumbers(0x4000_0000);
+        AssertSpread(numbers);
+        AssertSpread([.. numbers.Select(NaFloat<double>.FromValue)]);
+
+        // Default equality merges every NaN, so only the bits tell these apart.
+        AssertSpread(GetNumbers(0x7FF8_0000));
+
+        AssertSpread([.. Enumerable.Range(1, Count).Select(static half => new decimal(half, half, 0, false, 0))]);
+
+        DateTime[] dates = [.. s_equalHalves.Select(static ticks => new DateTime(ticks, DateTimeKind.Utc))];
+        AssertSpread(dates);
+        AssertSpread([.. dates.Select(static date => new DateTimeOffset(date))]);
+
+        // Default equality ignores nothing in an integer.
+        AssertSpread(s_equalHalves);
+
+        static double[] GetNumbers(int firstHalf) => [.. Enumerable.Range(firstHalf, Count)
+            .Select(static half => BitConverter.Int64BitsToDouble(EqualHalves(half)))];
+
+        static void AssertSpread<T>(T[] values)
+            where T : IEquatable<T>
+        {
+            _ = Assert.Single(values.Select(static value => value.GetHashCode()).Distinct());
+
+            var comparer = ExactEqualityComparer<T>.Instance;
+            Assert.NotNull(comparer);
+            Assert.InRange(values.Select(comparer.GetHashCode!).Distinct().Count(), Count - 5, Count);
+        }
+    }
+
+    [Fact]
     public void EvenlySpacedBits_AreScatteredAcrossTheBucketsOfATable()
     {
         AssertScattered(static i => (ulong)i);

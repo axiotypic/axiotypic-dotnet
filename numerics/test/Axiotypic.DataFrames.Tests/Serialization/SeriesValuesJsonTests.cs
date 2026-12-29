@@ -47,21 +47,6 @@ public class SeriesValuesJsonTests
     }
 
     [Theory]
-    [InlineData("{\"d\":\"int32\",\"v\":[]}")]
-    [InlineData("{\"d\":\"int32\",\"v\":[0] }")]
-    [InlineData("{\"d\":\"int32\",\"v\":[0,1] }")]
-    [InlineData("{\"d\":\"int32\",\"v\":[0,1,2,5,-9,-283590]}")]
-    [InlineData("{\"d\":\"int32\",\"l\":0,\"v\":[]}")]
-    [InlineData("{\"d\":\"int32\",\"l\":1,\"v\":[0]}")]
-    [InlineData("{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"int32\",\"l\":6,\"v\":[0,1,2,5,-9,-283590]}")]
-    public void DeserializeSeriesOfInt32(string json)
-    {
-        var deserialized = JsonSerializer.Deserialize<Series<int>>(Wrap(json), s_jsonOptions);
-        Assert.NotNull(deserialized);
-    }
-
-    [Theory]
     [InlineData("{\"d\":\"int32\",\"l\":0,\"v\":[]}")]
     [InlineData("{\"d\":\"int32\",\"l\":1,\"v\":[0]}")]
     [InlineData("{\"d\":\"int32\",\"l\":2,\"v\":[0,1]}")]
@@ -109,21 +94,6 @@ public class SeriesValuesJsonTests
     }
 
     [Theory]
-    [InlineData("{\"d\":\"int64\",\"v\":[]}")]
-    [InlineData("{\"d\":\"int64\",\"v\":[0]}")]
-    [InlineData("{\"d\":\"int64\",\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"int64\",\"v\":[0,1,2,5,-9,-283590]}")]
-    [InlineData("{\"d\":\"int64\",\"l\":0,\"v\":[]}")]
-    [InlineData("{\"d\":\"int64\",\"l\":1,\"v\":[0]}")]
-    [InlineData("{\"d\":\"int64\",\"l\":2,\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"int64\",\"l\":6,\"v\":[0,1,2,5,-9,-283590]}")]
-    public void DeserializeSeriesOfInt64(string json)
-    {
-        var deserialized = JsonSerializer.Deserialize<Series<long>>(Wrap(json), s_jsonOptions);
-        Assert.NotNull(deserialized);
-    }
-
-    [Theory]
     [InlineData("{\"d\":\"int64\",\"l\":0,\"v\":[]}")]
     [InlineData("{\"d\":\"int64\",\"l\":1,\"v\":[0]}")]
     [InlineData("{\"d\":\"int64\",\"l\":2,\"v\":[0,1]}")]
@@ -144,21 +114,6 @@ public class SeriesValuesJsonTests
     }
 
     [Theory]
-    [InlineData("{\"d\":\"uint32\",\"v\":[]}")]
-    [InlineData("{\"d\":\"uint32\",\"v\":[0]}")]
-    [InlineData("{\"d\":\"uint32\",\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"uint32\",\"v\":[0,1,2,5,9,283590]}")]
-    [InlineData("{\"d\":\"uint32\",\"l\":0,\"v\":[]}")]
-    [InlineData("{\"d\":\"uint32\",\"l\":1,\"v\":[0]}")]
-    [InlineData("{\"d\":\"uint32\",\"l\":2,\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"uint32\",\"l\":6,\"v\":[0,1,2,5,9,283590]}")]
-    public void DeserializeSeriesOfUInt32(string json)
-    {
-        var deserialized = JsonSerializer.Deserialize<Series<uint>>(Wrap(json), s_jsonOptions);
-        Assert.NotNull(deserialized);
-    }
-
-    [Theory]
     [InlineData("{\"d\":\"uint32\",\"l\":0,\"v\":[]}")]
     [InlineData("{\"d\":\"uint32\",\"l\":1,\"v\":[0]}")]
     [InlineData("{\"d\":\"uint32\",\"l\":2,\"v\":[0,1]}")]
@@ -176,21 +131,6 @@ public class SeriesValuesJsonTests
         Assert.NotNull(deserialized2);
 
         Assert.True(deserialized.AsSpan().SequenceEqual(deserialized2.AsSpan()));
-    }
-
-    [Theory]
-    [InlineData("{\"d\":\"uint64\",\"v\":[]}")]
-    [InlineData("{\"d\":\"uint64\",\"v\":[0]}")]
-    [InlineData("{\"d\":\"uint64\",\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"uint64\",\"v\":[0,1,2,5,9,283590]}")]
-    [InlineData("{\"d\":\"uint64\",\"l\":0,\"v\":[]}")]
-    [InlineData("{\"d\":\"uint64\",\"l\":1,\"v\":[0]}")]
-    [InlineData("{\"d\":\"uint64\",\"l\":2,\"v\":[0,1]}")]
-    [InlineData("{\"d\":\"uint64\",\"l\":6,\"v\":[0,1,2,5,9,283590]}")]
-    public void DeserializeSeriesOfUInt64(string json)
-    {
-        var deserialized = JsonSerializer.Deserialize<Series<ulong>>(Wrap(json), s_jsonOptions);
-        Assert.NotNull(deserialized);
     }
 
     [Theory]

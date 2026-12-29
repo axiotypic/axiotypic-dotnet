@@ -39,7 +39,8 @@ public abstract class TableAxis
     /// <summary>Gets the original keys and the lookup for their zero-based positions.</summary>
     /// <exception cref="ArgumentException">The requested type differs from the axis key type.</exception>
     public CategoryLookup<T> Levels<T>() where T : notnull, IEquatable<T> =>
-        this is Ordered<T> axis ? axis.Lookup : throw new ArgumentException($"Wrong key type for '{Name}'.");
+        this is Ordered<T> axis ? axis.Lookup : throw new ArgumentException(
+            $"Wrong key type for '{MessageText.Describe(Name)}'.");
 
     internal abstract bool SameKeys(TableAxis other);
 
@@ -64,12 +65,14 @@ public abstract class TableAxis
             if (categories is { IsEmpty: true })
                 categories = null;
             if (categories is not null && !UsesDefaultKeys(categories))
-                throw new ArgumentException($"Column '{Name}' requires unambiguous default key equality.", nameof(frame));
+                throw new ArgumentException(
+                    $"Column '{MessageText.Describe(Name)}' requires unambiguous default key equality.", nameof(frame));
 
             var values = FrameSeries<T>.Values(column, nameof(frame));
             if (values.Length != frame.RowCount)
                 throw new ArgumentException(
-                    $"Column '{Name}' supplies {values.Length} rows. Expected {frame.RowCount}.", nameof(frame));
+                    $"Column '{MessageText.Describe(Name)}' supplies {values.Length} rows. Expected {frame.RowCount}.",
+                    nameof(frame));
 
             // A custom series can report a length without supplying the rows. Allocate only after reading the first span.
             if (cells.Length == 0 && !values.IsEmpty)
@@ -78,12 +81,15 @@ public abstract class TableAxis
             for (var row = 0; row < values.Length; row++)
             {
                 if (CategorySet.IsMissing(values[row]))
-                    throw new ArgumentException($"Missing key for '{Name}' at row {row}.", nameof(frame));
+                    throw new ArgumentException($"Missing key for '{MessageText.Describe(Name)}' at row {row}.",
+                        nameof(frame));
                 if (categories is not null && !categories.Contains(values[row]))
-                    throw new ArgumentException($"Undeclared category for '{Name}' at row {row}.", nameof(frame));
+                    throw new ArgumentException($"Undeclared category for '{MessageText.Describe(Name)}' at row {row}.",
+                        nameof(frame));
                 var level = Lookup.IndexOf(values[row]);
                 if (level < 0)
-                    throw new ArgumentException($"Unknown key for '{Name}' at row {row}.", nameof(frame));
+                    throw new ArgumentException($"Unknown key for '{MessageText.Describe(Name)}' at row {row}.",
+                        nameof(frame));
                 cells[row] = checked(cells[row] + level * stride);
             }
 

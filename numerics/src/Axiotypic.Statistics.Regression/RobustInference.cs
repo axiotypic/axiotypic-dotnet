@@ -137,7 +137,7 @@ public sealed class RobustInference : IContentSource
         var errors = new double[count];
         for (var i = 0; i < count; i++)
         {
-            var (_, error, limit) = EstimateError(restrictions.Contrast.RowSpan(i), $"'{hypothesis.Contrast.Labels[i]}'");
+            var (_, error, limit) = EstimateError(restrictions.Contrast.RowSpan(i), Quote(hypothesis.Contrast.Labels[i]));
             tolerance = Math.Max(tolerance, limit / error);
             errors[i] = error;
         }
@@ -243,9 +243,11 @@ public sealed class RobustInference : IContentSource
     private RobustTest Test(Contrast contrast, int row, double target)
     {
         var label = contrast.Labels[row];
-        var (estimate, error, _) = EstimateError(contrast.RowSpan(row), $"'{label}'");
+        var (estimate, error, _) = EstimateError(contrast.RowSpan(row), Quote(label));
         return new RobustTest(label, estimate, error, target, DegreesOfFreedom, Method.Name);
     }
+
+    private static string Quote(string label) => $"'{MessageText.Describe(label)}'";
 
     private (double Estimate, double Error, double Limit) EstimateError(ReadOnlySpan<double> weights, string what)
     {

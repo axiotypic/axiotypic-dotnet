@@ -1139,12 +1139,12 @@ across C# and F#. A registration service, general workflow engine and public dat
 ## 9. Equivalent calculations with the current API
 
 These functions use the source APIs at [revision dea58ba7486c][revision-dea58ba7486c]. For phase 0, copy the namespace
-imports and the corresponding `frame` construction block from section 4. Omit all proposed plan, grid, request and run
+imports and the corresponding `frame` construction block from section 4. Omit all plan, grid, request and run
 calls. Reference the Numerics, Modeling, Regression and Bayesian projects from the same source revision. Run each
 language with both frames, passing `false` for the original and `true` for the replication.
 
 These helpers cover the two fixed frames. They check coverage and the profile contrast before fitting. The private run
-record, reuse check and independent comparison belong to the proposed layer in sections 3–7. Use the other grids from
+record, reuse check and independent comparison belong to the layer in sections 3–7. Use the other grids from
 section 5 as separate binding tests with their own expected cells.
 
 Pass the current cohort’s seed. For replication, also pass the verified original seed or use `null` in C# and `None` in

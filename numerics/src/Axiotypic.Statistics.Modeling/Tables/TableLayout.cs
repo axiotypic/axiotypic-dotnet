@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Tables;
 
@@ -68,7 +69,8 @@ internal sealed class TableLayout
             var axis = axes[i];
             ArgumentNullException.ThrowIfNull(axis, parameter);
             if (!positions.Remove(axis.Name, out var position) || !axis.SameKeys(Axes[position]))
-                throw new ArgumentException($"Axis '{axis.Name}' must occur once with the same ordered keys.", parameter);
+                throw new ArgumentException(
+                    $"Axis '{MessageText.Describe(axis.Name)}' must occur once with the same ordered keys.", parameter);
             result[i] = position;
         }
 

@@ -42,7 +42,7 @@ internal static class ValueLabelCollectionJsonReader
             }
             else if (property == DataFramePropertyNames.Values)
             {
-                if (seenValues || labels is not null)
+                if (seenValues)
                 {
                     throw new JsonException("Label values must be specified only once.");
                 }

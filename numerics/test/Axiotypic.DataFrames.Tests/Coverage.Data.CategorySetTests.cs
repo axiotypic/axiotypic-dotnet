@@ -22,6 +22,14 @@ public class CoverageDataCategorySetTests
         Assert.Equal([1], set.ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnumerableConstructor_WithNull_NamesTheParameter(bool ordered)
+    {
+        _ = Assert.Throws<ArgumentNullException>("categories", () => new CategorySet<int>(null!, ordered));
+    }
+
     [Fact]
     public void EnumerableConstructor_CopiesAndDeduplicates()
     {

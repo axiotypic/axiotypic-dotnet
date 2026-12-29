@@ -18,6 +18,9 @@
     <!-- These libraries share the exact and vector kernels, or the reader and writer of saved files.
          Measurements.Numerics shares Selection. -->
     <InternalsVisibleTo Include="Axiotypic.DataFrames" />
+    <!-- CSV shares the exact decimal reader. CSV and Import share the escaping of names in messages. -->
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Csv" />
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Tests" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.GaussianProcesses" />

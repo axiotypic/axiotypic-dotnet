@@ -34,6 +34,55 @@ public sealed class LargeCountTests
         Assert.InRange(fit.Iterations, 1, 12);
     }
 
+    // Two groups with the same counts at each x have the same fitted line, so the exact statistic is zero. Rounding of
+    // the log means can make the deviance of the larger model the larger of the two, by about 1e-9 for counts near 1e9.
+    [Theory]
+    [InlineData(0, new[] { 59976, 66520, 73056, 80658, 89416 })]
+    [InlineData(0, new[] { 601535, 662576, 731663, 808545, 895564 })]
+    [InlineData(0, new[] { 599229, 663981, 732154, 808376, 896635 })]
+    [InlineData(0, new[] { 5996528, 6634605, 7327621, 8096982, 8953544 })]
+    [InlineData(0, new[] { 59985342, 66321187, 73277636, 81007290, 89505403 })]
+    [InlineData(0, new[] { 599984653, 663113110, 732887931, 809884176, 895150173 })]
+    [InlineData(200_000_000, new[] { 75515340, 85115207, 95006588, 105009337, 114887761 })]
+    [InlineData(2_000_000_000, new[] { 755105063, 851076334, 950086129, 1049939233, 1148872523 })]
+    public void RoundingInTheDevianceDoesNotPreventAComparison(int trials, int[] counts)
+    {
+        var (full, reduced) = FitTwoEqualGroups(counts, trials, CountFitOptions.DefaultTolerance);
+        var test = LikelihoodRatioTest.Compare(reduced, full);
+        Assert.InRange(test.Statistic, 0, 1e-7);
+        Assert.InRange(test.PValue, 0.999, 1);
+    }
+
+    [Theory]
+    [InlineData(0, new[] { 6, 7, 7, 8, 9 })]
+    [InlineData(0, new[] { 599984653, 663113110, 732887931, 809884176, 895150173 })]
+    [InlineData(2_000_000_000, new[] { 900000000, 300000000, 700000000, 200000000, 800000000 })]
+    public void ALargerModelThatStoppedTooEarlyIsStillRefused(int trials, int[] counts)
+    {
+        // With this tolerance the larger model stops after one step, short of the maximum that the smaller one reaches.
+        var (full, reduced) = FitTwoEqualGroups(counts, trials, 0.9);
+        Assert.Equal(1, full.Iterations);
+        Assert.InRange(full.Deviance - reduced.Deviance, 1e-3, double.MaxValue);
+        var error = Assert.Throws<InvalidOperationException>(() => LikelihoodRatioTest.Compare(reduced, full));
+        Assert.StartsWith("The larger model has a worse fit.", error.Message, StringComparison.Ordinal);
+    }
+
+    // Trials of zero give Poisson counts. Only the larger model has a term for the group and uses the tolerance.
+    private static (CountFit Full, CountFit Reduced) FitTwoEqualGroups(int[] counts, int trials, double tolerance)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0, 1, 2, 3, 4, 0, 1, 2, 3, 4])
+            .Continuous("group", [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]).Build();
+        int[] both = [.. counts, .. counts];
+        var spec = trials == 0
+            ? new RegressionSpec(design, Response.Poisson(both), Link.Log)
+            : new RegressionSpec(design, Response.Binomial(both, trials), Link.Logit);
+        return (Fit(spec, tolerance), Fit(spec.Without(design.Schema.Term("group")), CountFitOptions.DefaultTolerance));
+
+        static CountFit Fit(RegressionSpec spec, double tolerance) => spec.Response is PoissonResponse
+            ? GeneralizedLinearModel.FitPoisson(spec, tolerance: tolerance).GetFitOrThrow()
+            : GeneralizedLinearModel.FitBinomial(spec, tolerance: tolerance).GetFitOrThrow();
+    }
+
     [Fact]
     public void AStepThatOvershootsIsStillShortened()
     {

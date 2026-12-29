@@ -4,6 +4,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
@@ -15,7 +16,8 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
     {
         if (ColumnCount <= 0)
         {
-            throw new ArgumentException($"The coding for '{name}' requires more levels.", nameof(levels));
+            throw new ArgumentException($"The coding for '{MessageText.Describe(name)}' requires more levels.",
+                nameof(levels));
         }
 
         Levels = levels;
@@ -27,7 +29,8 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
                 : coding.Reference is T key ? levels.IndexOf(key) : -1;
             if (ReferenceIndex < 0)
             {
-                throw new ArgumentException($"Unknown reference level for '{name}'.", nameof(coding));
+                throw new ArgumentException($"Unknown reference level for '{MessageText.Describe(name)}'.",
+                    nameof(coding));
             }
         }
     }
@@ -49,7 +52,8 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
     internal override double ReadGroupKey(GroupIndex groups, int row, string parameter)
     {
         var index = Levels.IndexOf(groups.KeyAt<T>(row, parameter));
-        return index >= 0 ? index : throw new ArgumentException($"Unknown level of '{Name}' at row {row}.", parameter);
+        return index >= 0 ? index : throw new ArgumentException(
+            $"Unknown level of '{MessageText.Describe(Name)}' at row {row}.", parameter);
     }
 
     internal override void CheckSaved() => SavedKeyType.Check(Name, Levels);
@@ -69,7 +73,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
             var position = Levels.IndexOf(values[i]);
             if (position < 0)
             {
-                throw new ArgumentException($"Unknown level of '{Name}' at row {i}.", parameter);
+                throw new ArgumentException($"Unknown level of '{MessageText.Describe(Name)}' at row {i}.", parameter);
             }
 
             result[i] = position;

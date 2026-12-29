@@ -58,7 +58,17 @@ internal static class CsvDecimal
         {
             input = input[format.PositiveSign.Length..];
         }
+        else if (input.StartsWith('-') && IsDash(format.NegativeSign))
+        {
+            digits[written++] = (byte)'-';
+            input = input[1..];
+        }
     }
+
+    // Many cultures use U+2212, but programs often write a hyphen. The runtime parsers accept a hyphen for these signs,
+    // so a decimal column must too. They do not accept it if the sign has a direction mark, as in Arabic and Hebrew.
+    private static bool IsDash(string sign) =>
+        sign is ['\u2012' or '\u207B' or '\u208B' or '\u2212' or '\u2796' or '\uFE63' or '\uFF0D'];
 
     private static void Digits(ref ReadOnlySpan<char> input, scoped Span<byte> digits, ref int written)
     {

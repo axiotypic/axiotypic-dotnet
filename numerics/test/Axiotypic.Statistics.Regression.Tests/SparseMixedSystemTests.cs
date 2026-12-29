@@ -15,6 +15,63 @@ public sealed class SparseMixedSystemTests
     private static readonly int[][] s_rows =
         [.. Enumerable.Range(0, 24).Select(i => new[] { i % 6, 6 + (i % 6 + i / 6 % 2) % 6, 12 + i / 5 % 2 })];
 
+    [Theory]
+    [InlineData("crossed")]
+    [InlineData("nested")]
+    [InlineData("mixed")]
+    public void ThePatternIsThatOfAMinimumDegreeElimination(string groups)
+    {
+        // Seven levels crossed with nine, where 40 of the 63 pairs have a row. Twelve classes with an intercept and a
+        // slope each, in five schools. The same classes and schools, crossed with seven readers.
+        (int Order, int Count, Func<int, int[]> Row) design = groups switch
+        {
+            "crossed" => (16, 40, i => [i % 7, 7 + i * 5 % 9]),
+            "nested" => (29, 48, i => [i % 12 * 2, i % 12 * 2 + 1, 24 + i % 12 % 5]),
+            _ => (36, 48, i => [i % 12 * 2, i % 12 * 2 + 1, 24 + i % 12 % 5, 29 + i * 5 % 7]),
+        };
+        var order = design.Order;
+        int[][] rows = [.. Enumerable.Range(0, design.Count).Select(design.Row)];
+        var pattern = new MixedSparsePattern(order, rows);
+
+        // Eliminate on a full matrix. Take the coordinate with the fewest neighbors, or the first of several.
+        var adjacent = Enumerable.Range(0, order).Select(_ => new bool[order]).ToArray();
+        foreach (var indices in rows)
+        {
+            Connect(indices);
+        }
+
+        var remaining = Enumerable.Range(0, order).ToList();
+        var columns = new List<(int Pivot, int[] Neighbors)>();
+        while (remaining.Count > 0)
+        {
+            var pivot = remaining.MinBy(i => remaining.Count(j => adjacent[i][j]));
+            remaining.Remove(pivot);
+            int[] neighbors = [.. remaining.Where(j => adjacent[pivot][j])];
+            columns.Add((pivot, neighbors));
+            Connect(neighbors);
+        }
+
+        var positions = columns.Index().ToDictionary(item => item.Item.Pivot, item => item.Index);
+        Assert.Equal(columns.Sum(column => column.Neighbors.Length + 1), pattern.Count);
+        for (var j = 0; j < order; j++)
+        {
+            Assert.Equal(columns[j].Pivot, pattern.Original(j));
+            Assert.Equal([j, .. columns[j].Neighbors.Select(i => positions[i]).Order()],
+                Enumerable.Range(pattern.Start(j), pattern.End(j) - pattern.Start(j)).Select(pattern.Row));
+        }
+
+        void Connect(int[] indices)
+        {
+            foreach (var i in indices)
+            {
+                foreach (var j in indices)
+                {
+                    adjacent[i][j] |= i != j;
+                }
+            }
+        }
+    }
+
     [Fact]
     public void SelectedInverseMatchesADenseInverseWithFill()
     {

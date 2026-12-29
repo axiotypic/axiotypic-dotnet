@@ -260,8 +260,6 @@ internal sealed class FitScores
 /// </remarks>
 internal sealed class RoundingLimit
 {
-    private const double Epsilon = 2.220446049250313e-16;
-
     private readonly int _rank;
     private readonly double[] _products;
     private readonly double[] _sizes;
@@ -300,8 +298,8 @@ internal sealed class RoundingLimit
         // Scores that cancel leave a part of their own size, and each score has the rounding error of its two terms.
         // The last limit is for the triangles, which mix the coordinates.
         var cancelled = 1e-10 * Length(_products, factor);
-        var rounded = 16 * Epsilon * Length(_sizes, factor);
-        var mixed = 64 * Epsilon * RobustInference.Length(factor);
+        var rounded = 16 * DoubleConstants.MachineEpsilon * Length(_sizes, factor);
+        var mixed = 64 * DoubleConstants.MachineEpsilon * RobustInference.Length(factor);
         return Math.Max(Math.Max(_factor * sum, cancelled), Math.Max(rounded, mixed));
     }
 

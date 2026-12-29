@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.DataFrames.Import;
 
 /// <summary>The first rejected field in a strict import. Source and selector exceptions propagate separately.</summary>
@@ -25,7 +27,9 @@ public sealed class FrameImportException : Exception
             return $"{record} differs from the header width at input column {issue.InputColumn}.";
         }
 
-        string column = issue.Column.Length == 0 ? $"input column {issue.InputColumn}" : $"column '{issue.Column}'";
+        string column = issue.Column.Length == 0
+            ? $"input column {issue.InputColumn}"
+            : $"column '{MessageText.Describe(issue.Column)}'";
         return $"{record}, {column} expected {issue.ExpectedType}. Reason: {issue.Reason}.";
     }
 }

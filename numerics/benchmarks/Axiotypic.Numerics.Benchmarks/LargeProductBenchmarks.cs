@@ -62,10 +62,7 @@ public class LargeProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
         var tolerance = typeof(T) == typeof(float) ? 1e-3 : 1e-12;
         for (var i = 0; i < Order; i++)
         {
-            if (!(Math.Abs(double.CreateChecked(actual[i] / expected[i]) - 1) <= tolerance))
-            {
-                throw new InvalidOperationException("The product differs from the reference.");
-            }
+            BenchmarkCheck.Near(1, double.CreateChecked(actual[i] / expected[i]), tolerance);
         }
     }
 

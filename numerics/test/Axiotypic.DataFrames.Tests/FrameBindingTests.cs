@@ -151,6 +151,23 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void ACollectionCastCannotChangeTheResultsOfAFrame()
+    {
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1], "id"));
+        var check = frame.Check(FrameSchema.Create(Col.Named<int>("missing")));
+        var id = Col.Named<int>("id");
+        var join = frame.JoinWithPositions(frame, id, id, JoinKind.Inner, JoinRelationship.OneToOne, 1);
+        foreach (var result in new object[] { check.Issues, frame.DescribeColumns(), frame.Profile(), join.LeftRows, join.RightRows })
+        {
+            Assert.Throws<NotSupportedException>(() => ((ICollection)result).SyncRoot);
+            Assert.Throws<NotSupportedException>(() => ((IList)result).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList)result)[0] = null);
+        }
+
+        Assert.False(check.IsValid);
+    }
+
+    [Fact]
     public void ReferencesAndSchemasValidateNamesTypesAndOwnership()
     {
         Assert.Throws<ArgumentNullException>("name", () => Col.Named<int>(null!));
@@ -399,6 +416,65 @@ public sealed class FrameBindingTests
         }
     }
 
+    [Fact]
+    public void MessagesEscapeAndShortenColumnNamesThatAnIssueKeepsWhole()
+    {
+        // A message shows 64 characters: these two and 62 of the others.
+        var name = "a\n" + new string('x', 5_000);
+        var shown = "'a\\u000a" + new string('x', 62) + "...'";
+        var number = Col.Named<int>(name);
+        var text = Col.Named<string>(name);
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1], name));
+        var twice = ReadOnlyDataFrame.Create(frame[0], frame[0]);
+        var texts = DataFrame.Create(Series.Create(["b"], name, CategorySet.Create(["b", " b"])));
+        ((Series<string>)texts[0]).ValueLabels.Add("b", "B");
+        ((Series<string>)texts[0]).ValueLabels.Add(" b", "Other");
+
+        var issue = Assert.Single(frame.Check(FrameSchema.Create(), exact: true).Issues);
+        Assert.Equal(name, issue.Name);
+        Assert.Equal($"Column 0 {shown} is outside the schema.", issue.ToString());
+
+        var bound = frame.Bind(FrameSchema.Create(number));
+        var levels = new ReadOnlyCategorySet<double>([1.0, 2.0]);
+        var integers = new ReadOnlyCategorySet<int>([1]);
+        Action[] failures =
+        [
+            () => FrameSchema.Create(number, number),
+            () => frame.Bind(FrameSchema.Create(), exact: true),
+            () => frame.Column(text),
+            () => frame.Column<int>("a\n" + new string('x', 4_000)),
+            () => twice.Column(number),
+            () => bound.Column(text),
+            () => frame.Bind(FrameSchema.Create()).Column(number),
+            () => frame.GroupByColumns(number, number),
+            () => frame.SelectColumns(number, number),
+            () => twice.WithColumn(Series.Create([1], "b")),
+            () => frame.WithColumn(Series.Create([1, 2], name)),
+            () => frame.WithColumn(Series.Create([1], "b")).RenameColumn(1, name),
+            () => frame.GroupByColumns(number).Summarize(Rows.Count().As(name)),
+            () => Col.Named<char>(name).Mean(),
+            () => texts.WithColumn(text.Trim()),
+            () => texts.WithColumn(text.FillMissing("c")),
+            () => Categorical(1).GroupByColumns(Col.Named<double>(name)).Summarize(Col.Named<double>(name).Mean()),
+            () => Categorical(3).Profile(),
+            () => IgnoresCase().WithColumn(text.Recode(new Dictionary<string, string> { ["b"] = "c", ["B"] = "c" })),
+            () => Custom(new MetadataOnly { Name = name, Values = [] }),
+            () => Custom(new MetadataOnly { Name = name, Values = [1], Categories = levels }),
+            () => Custom(new MetadataOnly { Name = name, Values = [1], Categories = integers }),
+        ];
+        for (var i = 0; i < failures.Length; i++)
+        {
+            var message = Record.Exception(failures[i])?.Message;
+            Assert.True(message?.Contains(shown, StringComparison.Ordinal), $"Failure {i}: {message}");
+        }
+
+        CountingFrame Categorical(double value) =>
+            new(new MetadataOnly { Name = name, Values = [value], Categories = levels, IsCategorical = true });
+        DataFrame IgnoresCase() => DataFrame.Create(Series.Create(["b"], name,
+            CategorySet.Create(new HashSet<string>(["b"], StringComparer.OrdinalIgnoreCase))));
+        static void Custom(MetadataOnly series) => new CountingFrame(series).Snapshot();
+    }
+
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }
@@ -420,7 +496,7 @@ public sealed class FrameBindingTests
 
     private sealed class MetadataOnly : IReadOnlySeries<double>
     {
-        public string Name => "hours";
+        public string Name { get; init; } = "hours";
         public int Length => 1;
         public int Count => Length;
         public bool IsEmpty => false;

@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling.Formulas;
 
 namespace Axiotypic.Statistics.Modeling;
@@ -111,7 +112,7 @@ internal sealed class FormulaPlan
     {
         if (offset is not null && (offset == response || offset == trials))
         {
-            throw new ArgumentException($"Duplicate input '{offset}'.", nameof(offset));
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(offset)}'.", nameof(offset));
         }
 
         var sources = new Dictionary<string, Predictor>(StringComparer.Ordinal);
@@ -169,7 +170,8 @@ internal sealed class FormulaPlan
         {
             if (sources.TryGetValue(block.Group.Name, out var predictor) && !predictor.Matches(block.Group))
             {
-                throw new ArgumentException($"Conflicting declarations for '{block.Group.Name}'.", nameof(terms));
+                throw new ArgumentException($"Conflicting declarations for '{MessageText.Describe(block.Group.Name)}'.",
+                    nameof(terms));
             }
         }
 
@@ -192,7 +194,9 @@ internal sealed class FormulaPlan
 
             if (!mains.Contains(left) || !mains.Contains(right))
             {
-                throw new ArgumentException($"Include both main effects for '{left}:{right}'.", nameof(terms));
+                throw new ArgumentException(
+                    $"Include both main effects for '{MessageText.Describe(left)}:{MessageText.Describe(right)}'.",
+                    nameof(terms));
             }
         }
 
@@ -214,12 +218,13 @@ internal sealed class FormulaPlan
         {
             if (input.Name == response || input.Name == offset || input.Name == trials)
             {
-                throw new ArgumentException($"Duplicate input '{input.Name}'.", nameof(terms));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(input.Name)}'.", nameof(terms));
             }
 
             if (!sources.TryAdd(input.Name, input) && !input.Matches(sources[input.Name]))
             {
-                throw new ArgumentException($"Conflicting declarations for '{input.Name}'.", nameof(terms));
+                throw new ArgumentException($"Conflicting declarations for '{MessageText.Describe(input.Name)}'.",
+                    nameof(terms));
             }
         }
 
@@ -228,7 +233,7 @@ internal sealed class FormulaPlan
             var name = block.Group.Name;
             if (name == response || name == offset || name == trials)
             {
-                throw new ArgumentException($"Duplicate input '{name}'.", nameof(terms));
+                throw new ArgumentException($"Duplicate input '{MessageText.Describe(name)}'.", nameof(terms));
             }
 
             var local = block.Plan;
@@ -236,7 +241,8 @@ internal sealed class FormulaPlan
             {
                 if (!existing.Group.Matches(block.Group))
                 {
-                    throw new ArgumentException($"Conflicting groups for '{name}'.", nameof(terms));
+                    throw new ArgumentException($"Conflicting groups for '{MessageText.Describe(name)}'.",
+                        nameof(terms));
                 }
 
                 var other = existing.Plan;
@@ -249,7 +255,8 @@ internal sealed class FormulaPlan
                 if ((other._intercept && local._intercept) ||
                     other._inputs.Any(input => local._inputs.Any(x => x.Name == input.Name)))
                 {
-                    throw new ArgumentException($"Overlapping varying terms for '{name}'.", nameof(terms));
+                    throw new ArgumentException($"Overlapping varying terms for '{MessageText.Describe(name)}'.",
+                        nameof(terms));
                 }
             }
 

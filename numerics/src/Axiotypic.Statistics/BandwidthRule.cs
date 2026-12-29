@@ -45,8 +45,10 @@ public enum BandwidthRule
     /// </para>
     /// <para>
     /// The equation can have several solutions if the values are rounded to a few distinct numbers. The rule then takes
-    /// the largest, where R can return a smaller one. If only a small one exists, the curve shows a peak at each number.
-    /// Use another rule for such a sample.
+    /// the largest that it finds, where R can return a smaller one. It searches down from about 4.6 n^(-1/5) times the
+    /// smaller of <c>s</c> and the interquartile range / 1.349, in steps of about 10%. Between the steps it looks for a
+    /// solution only where the equation comes closest to one, so it can miss two that are within about 10% of each other.
+    /// If only a small one exists, the curve shows a peak at each number. Use another rule for such a sample.
     /// </para>
     /// </remarks>
     SheatherJones = 2,

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.DataFrames;
 
 // Dispatch once per column. The inner loops always read and write the concrete element type.
@@ -58,7 +60,9 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
         var values = series.AsReadOnlySpan();
         if (values.Length != series.Length)
         {
-            throw new ArgumentException($"Column '{series.Name}' reports {series.Length} rows but supplies {values.Length}.", parameterName);
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(series.Name ?? "")}' reports {series.Length} rows but supplies {values.Length}.",
+                parameterName);
         }
 
         return values;
@@ -106,13 +110,16 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
             {
                 IReadOnlyCategorySet<T> typed => typed,
                 { IsEmpty: true, IsOrdered: false } => null,
-                _ => throw new ArgumentException($"Column '{source.Name}' has incompatible categories.", parameterName),
+                _ => throw new ArgumentException(
+                    $"Column '{MessageText.Describe(source.Name ?? "")}' has incompatible categories.", parameterName),
             },
         };
 
         if (source.IsCategorical != (categories is { IsEmpty: false }))
         {
-            throw new ArgumentException($"Column '{source.Name}' has inconsistent category metadata.", parameterName);
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(source.Name ?? "")}' has inconsistent category metadata.",
+                parameterName);
         }
 
         return categories;
@@ -128,7 +135,9 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
         var categorical = copy is { IsEmpty: false };
         if (categorical != source.IsCategorical)
         {
-            throw new ArgumentException($"Column '{name}' must report IsCategorical as {categorical} for its category set.", parameterName);
+            throw new ArgumentException(
+                $"Column '{MessageText.Describe(name ?? "")}' must report IsCategorical as {categorical} for its category set.",
+                parameterName);
         }
 
         ReadOnlyValueLabelCollection<T>? labels = source.HasValueLabels ? new(source.ValueLabels) : null;

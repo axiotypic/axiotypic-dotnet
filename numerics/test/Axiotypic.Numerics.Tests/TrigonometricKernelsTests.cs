@@ -75,10 +75,14 @@ public sealed class TrigonometricKernelsTests
     {
         // More than one buffer of 512 values.
         var x = Values<double>(new Philox(13), 1100, double.NaN);
-        var expected = new double[x.Length];
-        Kernel<double>(function)(x, expected);
-        Kernel<double>(function)(x, x);
-        Assert.Equal(expected, x);
+        AssertSame(() =>
+        {
+            var expected = new double[x.Length];
+            Kernel<double>(function)(x, expected);
+            double[] inPlace = [.. x];
+            Kernel<double>(function)(inPlace, inPlace);
+            return (expected, inPlace);
+        });
     }
 
     [Theory]
@@ -122,16 +126,31 @@ public sealed class TrigonometricKernelsTests
         for (var length = 200; length < 260; length++)
         {
             var x = Values<T>(random, length, double.NaN);
-            var expected = new T[length];
-            Kernel<T>(function)(x, expected);
             var series = Series.Create(x);
-            var actual = function switch
+            AssertSame(() =>
             {
-                "Sin" => series.Sin(),
-                "Cos" => series.Cos(),
-                _ => series.Tan(),
-            };
-            Assert.Equal(expected, actual.ToArray());
+                var expected = new T[x.Length];
+                Kernel<T>(function)(x, expected);
+                var actual = function switch
+                {
+                    "Sin" => series.Sin(),
+                    "Cos" => series.Cos(),
+                    _ => series.Tan(),
+                };
+                return (expected, actual.ToArray());
+            });
+        }
+    }
+
+    // .NET can recompile the kernel between the two results, so only a second difference counts.
+    private static void AssertSame<T>(Func<(T[] Expected, T[] Actual)> evaluate)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        var (expected, actual) = evaluate();
+        if (!actual.AsSpan().SequenceEqual(expected))
+        {
+            (expected, actual) = evaluate();
+            Assert.Equal(expected, actual);
         }
     }
 

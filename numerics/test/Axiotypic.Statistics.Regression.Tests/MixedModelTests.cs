@@ -311,6 +311,61 @@ public sealed partial class MixedModelTests
         }
     }
 
+    // The maximum of the Laplace likelihood, from mpmath with 40 significant digits. Copies of every group do not
+    // move it.
+    [Theory]
+    [InlineData(Family.Binomial, 1000, 1, new[] { 500, 724, 202, 674, 567, 237, 783, 385, 370, 788 },
+        0.10136568761689276, 0.85136379558175544)]
+    [InlineData(Family.Poisson, 1000, 1, new[] { 500, 724, 202, 674, 567, 237, 783, 385, 370, 788 },
+        -0.74348794897572067, 0.21249715266779853)]
+    [InlineData(Family.Poisson, 5, 100, new[] { 0, 0, 1, 1, 2, 3, 5, 5, 5, 5 },
+        -0.74403270186714052, 0.26552654989207197)]
+    public void RoundingOverManyRowsDoesNotPreventACountFit(Family family, int rows, int copies, int[] events,
+        double intercept, double variance)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        var n = events.Length * copies * rows;
+        var groups = Enumerable.Range(0, n).Select(i => i / rows).ToArray();
+        var outcomes = groups.Select((g, i) => i % rows < events[g % events.Length] ? 1 : 0).ToArray();
+        var design = new DesignMatrixBuilder(n).Intercept().Build();
+        var spec = (family == Family.Binomial
+            ? new RegressionSpec(design, Response.Bernoulli(outcomes), Link.Logit)
+            : new RegressionSpec(design, Response.Poisson(outcomes), Link.Log)).WithVarying(Groups(groups), design);
+        var fit = Fit(spec).GetFitOrThrow();
+
+        Success(fit);
+        Assert.Equal(intercept, fit.Coefficients[0], 1e-6);
+        Assert.Equal(variance, fit.Varying[0].Covariance[0, 0], 1e-6);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void RoundingOverManyGroupsDoesNotLengthenTheSearch()
+    {
+        const int n = 50_000;
+        int[] events = [0, 0, 1, 1, 2, 3, 5, 5, 5, 5];
+        var groups = Enumerable.Range(0, n).ToArray();
+        var design = new DesignMatrixBuilder(n).Intercept().Build();
+        var response = Response.Binomial(groups.Select(g => events[g % events.Length]).ToArray(), 5);
+        var spec = new RegressionSpec(design, response, Link.Logit).WithVarying(Groups(groups), design);
+        // The same fit with 1,000 groups needs 85 trials. Stop a search that loses its way, because it can take
+        // minutes.
+        var trials = 0;
+        var solver = new MixedModelSolver(spec, MixedModelMethod.Laplace, 1, MixedModelFactorization.Automatic,
+            new FitCancellation(default, trial =>
+            {
+                trials += trial == FitTrial.Mode ? 1 : 0;
+                Assert.InRange(trials, 0, 300);
+            }));
+        // Start from the log odds of the mean, as the public method does.
+        var fit = solver.Fit(design.Schema.BindCoefficients([Math.Log(27.0 / 23)]), 300, 1e-6).GetFitOrThrow();
+
+        Success(fit);
+        // The maximum of the Laplace likelihood, from mpmath with 40 significant digits.
+        Assert.Equal(0.66592176885812344, fit.Coefficients[0], 1e-6);
+        Assert.Equal(11.225380702868904, fit.Varying[0].Covariance[0, 0], 1e-6);
+    }
+
     [Theory]
     [InlineData(1.0)]
     [InlineData(100.0)]

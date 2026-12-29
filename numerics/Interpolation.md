@@ -170,8 +170,10 @@ is one range. An empty array means that the curve never has the value.
 
 `Solve` looks only between `Start` and `End` of the curve, and at every interval, so its time grows with the number of
 knots. A jump of a step curve passes no values in between. For a step, the range ends at the last `double` before the
-next one starts, because the curve has already changed there. If the curve turns at almost exactly the value, rounding
-decides whether `Solve` finds no point, one point or two close together.
+next one starts, because the curve has already changed there. If a linear or PCHIP curve turns at a knot that has the
+value, the result there is that knot alone. That holds for a spline too, unless its knots are very unevenly spaced. Then,
+or for an Akima curve, there can be a second point close beside the knot. If a curve turns between knots at almost
+exactly the value, rounding decides whether `Solve` finds no point, one point or two close together.
 
 ### Cost and precision
 

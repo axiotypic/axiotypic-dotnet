@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Regression;
 
@@ -36,7 +37,7 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
         MissingData missing => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
         RankDeficient { AliasedColumn: { } column } => $"The model was not fitted. Apart from rounding, the column " +
-            $"'{column.DisplayName}' is zero, constant or a combination of the columns before it. If it repeats them, remove it. " +
+            $"'{MessageText.Describe(column.DisplayName)}' is zero, constant or a combination of the columns before it. If it repeats them, remove it. " +
             "If the values of this column or a column before it are close together for their size, such as time stamps, subtract " +
             "the first value from each. Beside a start time, use a duration instead of an end time.",
         RankDeficient => "The model was not fitted. The columns are linearly dependent, or too close to it for the solver, " +

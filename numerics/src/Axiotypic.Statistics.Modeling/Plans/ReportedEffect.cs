@@ -62,10 +62,7 @@ public sealed class ReportedEffect
         RequireFinite(estimate, nameof(estimate));
         RequireFinite(lower, nameof(lower));
         RequireFinite(upper, nameof(upper));
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level, "The level must be between 0 and 1.");
-        }
+        StudentTInference.ValidateLevel(level);
 
         return lower <= upper
             ? new ReportedEffect(estimandId, kind, estimate, level, lower, upper, details ?? MethodValues.Empty)

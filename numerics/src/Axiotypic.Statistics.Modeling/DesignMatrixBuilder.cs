@@ -130,13 +130,16 @@ public sealed class DesignMatrixBuilder
         if (series.IsCategorical)
         {
             categories = series.Categories as IReadOnlyCategorySet<T>
-                ?? throw new ArgumentException($"Incompatible category metadata for '{name}'.", nameof(series));
+                ?? throw new ArgumentException($"Incompatible category metadata for '{MessageText.Describe(name)}'.",
+                    nameof(series));
         }
 
         if (levels is null)
         {
             return categories is not null ? KeepCulture(new CategoryLookup<T>(categories, Order(categories, nameof(levels))))
-                : throw new ArgumentException($"Column '{name}' has no declared categories. Supply explicit levels.", nameof(levels));
+                : throw new ArgumentException(
+                    $"Column '{MessageText.Describe(name)}' has no declared categories. Supply explicit levels.",
+                    nameof(levels));
         }
 
         return KeepCulture(Lookup<T>(name, levels, categories, null));
@@ -172,7 +175,8 @@ public sealed class DesignMatrixBuilder
         {
             // The lookup names its own parameter, and does not know the input.
             throw new ArgumentException(
-                $"The levels of '{name}' must be present and distinct, and match any declared categories and their order.",
+                $"The levels of '{MessageText.Describe(name)}' must be present and distinct, and match any " +
+                "declared categories and their order.",
                 nameof(levels), e);
         }
     }
@@ -264,12 +268,12 @@ public sealed class DesignMatrixBuilder
         ArgumentOutOfRangeException.ThrowIfZero(rows, parameter);
         if (_rows.HasValue && _rows != rows)
         {
-            throw new ArgumentException($"Input '{name}' requires {_rows} rows.", parameter);
+            throw new ArgumentException($"Input '{MessageText.Describe(name)}' requires {_rows} rows.", parameter);
         }
 
         if (_positions.ContainsKey(name))
         {
-            throw new ArgumentException($"Duplicate input '{name}'.", nameParameter);
+            throw new ArgumentException($"Duplicate input '{MessageText.Describe(name)}'.", nameParameter);
         }
     }
 
@@ -293,7 +297,7 @@ public sealed class DesignMatrixBuilder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name, parameter);
         return _positions.TryGetValue(name, out var index) ? index
-            : throw new ArgumentException($"Unregistered input '{name}'.", parameter);
+            : throw new ArgumentException($"Unregistered input '{MessageText.Describe(name)}'.", parameter);
     }
 
     private int Find(IReadOnlySeries series, [CallerArgumentExpression(nameof(series))] string? parameter = null)

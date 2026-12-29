@@ -10,20 +10,20 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 ## Where the code belongs
 
-| Proposed home | Responsibility | Dependencies |
+| Project | Responsibility | Dependencies |
 | --- | --- | --- |
 | `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
-| [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.DataFrames.Csv/README.md#parser-choice). |
+| [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
-These are proposed boundaries. Create a project when its first consumer or an optional dependency requires it.
-DataFrames defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
-`ColumnRef<T>` derives from that class. Import accepts a reference as a field or supplies its own implementation
-with a source binding and conversion rule. Put `NullAs` in Import and `ImputeMean` in MachineLearning.Modeling as extension
-methods. This keeps DataFrames independent of both consumers and avoids implicit conversions in F#.
+Create another project only when its first consumer or an optional dependency requires it. DataFrames defines
+`IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and `ColumnRef<T>` derives from
+that class. Import accepts a reference as a field or supplies its own implementation with a source binding and
+conversion rule. Put `NullAs` in Import and `ImputeMean` in MachineLearning.Modeling as extension methods. This keeps
+DataFrames independent of both consumers and avoids implicit conversions in F#.
 
 ## Changes in order
 
@@ -89,6 +89,22 @@ UTF-8 split across buffers, duplicate headers, length limits, cancellation and a
 dependency size, trimming and Native AOT. Reject a parser that silently converts records or cannot distinguish the
 field states promised by the API. Record why the selected options meet the contract. Add a dependency only to
 the adapter and put its version in [central packages](../Directory.Packages.props).
+
+The adapter needs independent limits on decoded fields, columns and bytes. We tested two .NET parsers in Release on a
+non-seekable stream with one-byte reads. We read the header as data and set the separator to comma. Both kept duplicate
+names, split UTF-8 characters, quoted newlines, doubled quotes, blank records and empty final fields. Both rejected an
+unclosed quote and a 9,001-field record with a small buffer limit. Both observed a pre-canceled read.
+
+- [CsvHelper 34.1.0](https://www.nuget.org/packages/CsvHelper/34.1.0) (MS-PL or Apache-2.0, 296 KiB assembly) rejected a
+  stray quote with `MalformedData` set to `Throw` and `SkipEmptyLines` disabled. It returned `12345` from `12345,6` with
+  `MaxRecordSize` set to 4. We need a separate limit on the decoded field.
+- [Sylvan.Data.Csv 1.4.4](https://www.nuget.org/packages/Sylvan.Data.Csv/1.4.4) (MIT, 97 KiB assembly) with `BufferSize`
+  256 and `MaxBufferSize` 512 accepted a quote in unquoted text and skipped a literal `#comment` record. Publishing the
+  probe with Native AOT reported trim warning `IL2104` for this assembly.
+
+Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before either
+parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
+[CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
 
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
