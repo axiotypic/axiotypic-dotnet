@@ -126,6 +126,16 @@ Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
 
+**Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
+creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.
+Check missing tokens first. Leave conversions to the caller's function. A column can reuse strings across batches of
+one read because strings cannot change. Each batch still owns its arrays.
+
+Bound each lookup by both the number of names and their total length. Check how often the reader reuses a string in
+each block of fields. Drop the lookup when most fields miss, even if the file began with repeated names. The
+[Release comparison](../numerics/benchmarks/CsvText/README.md) covers repeated names, distinct identifiers and a
+switch between the two.
+
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
 ```csv
