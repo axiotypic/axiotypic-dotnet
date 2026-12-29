@@ -403,8 +403,10 @@ the response scales. Its linear predictor requires the original specification.
 Use complete rows with the names, types and levels the fitted schema accepts. Each comparison takes all
 remaining inputs from the same reference row. The method gives each reference row equal weight.
 
-For `p` original inputs the method evaluates all `2^p` subsets. This example scores 28 rows in total. There are
-nine reference rows, nine with only age replaced, nine with only group replaced and one complete query.
+For `p` original inputs the method evaluates all `2^p` subsets. It keeps `p²` running totals, one per input and
+position in an order. Each subset mean contributes its rounding remainder, so even means that round to the same
+`double` can give a nonzero change. This example scores 28 rows in total. There are nine reference rows, nine with
+only age replaced, nine with only group replaced and one complete query.
 
 `result.EvaluationCount` counts rows scored and `result.BatchCount` counts prediction calls. Use `ShapLimits` from
 `Axiotypic.MachineLearning.Explainability` to bound the batch size, total predictions and storage.
