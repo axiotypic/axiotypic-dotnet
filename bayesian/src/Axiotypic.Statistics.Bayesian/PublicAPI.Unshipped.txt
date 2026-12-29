@@ -198,6 +198,9 @@ Axiotypic.Statistics.Bayesian.Exponential
 Axiotypic.Statistics.Bayesian.Exponential.Exponential(Axiotypic.Statistics.Bayesian.DistributionInput rate) -> void
 Axiotypic.Statistics.Bayesian.Expr
 Axiotypic.Statistics.Bayesian.Expr.Length.get -> int
+Axiotypic.Statistics.Bayesian.Expr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[int index].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Expr.this[System.ReadOnlySpan<int> indices].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ForecastAttempt
 Axiotypic.Statistics.Bayesian.ForecastAttempt.Check.get -> Axiotypic.Statistics.Bayesian.SamplingCheck?
 Axiotypic.Statistics.Bayesian.ForecastAttempt.Elpd.get -> double?
@@ -377,6 +380,7 @@ Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Statistics.Bayesian.Model.OutcomeWithNewGroups(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.PredictiveGroup!> varying, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null) -> void
 Axiotypic.Statistics.Bayesian.Model.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Model.PredictExpectedResponse(Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.Model.PredictExpectedResponseWithNewGroups(Axiotypic.Statistics.Bayesian.ParameterDraws! source, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.Model.PredictGaussianProcess(string! name, Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.ReadOnlySpan<double> query, Axiotypic.Statistics.Bayesian.Expr? queryMean = null, ulong? seed = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
@@ -478,6 +482,7 @@ Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statist
 Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.OutcomeWithNewGroups(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.PredictiveGroup!> varying, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ModelScope.Scope(string! segment) -> Axiotypic.Statistics.Bayesian.ModelScope!
 Axiotypic.Statistics.Bayesian.MonteCarloPrecision
 Axiotypic.Statistics.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
@@ -1170,6 +1175,7 @@ Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statis
 Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Bayesian.SuccessDistribution! distribution, System.ReadOnlySpan<int> trials) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Modeling.Offset? offset = null, System.ReadOnlySpan<int> trials = default(System.ReadOnlySpan<int>), Axiotypic.Statistics.Bayesian.Expr? standardDeviation = null, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Parameter(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.UpdateModel.ParameterBy(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.UpdateModel.PredictExpectedResponse(Axiotypic.Statistics.Bayesian.ParameterDraws! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.UpdateModel.ResampleAndMove(Axiotypic.Statistics.Bayesian.UpdatedPosterior! updated, int moves, double? stepSize = null, int maxDepth = 8, ulong? seed = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ResampledPosterior!
 Axiotypic.Statistics.Bayesian.UpdateModel.Retain(string! name) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -1362,18 +1368,27 @@ static Axiotypic.Statistics.Bayesian.Expr.Multiply(Axiotypic.Statistics.Bayesian
 static Axiotypic.Statistics.Bayesian.Expr.Negate(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator *(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator *(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator +(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator +(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator -(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator -(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, double right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(Axiotypic.Statistics.Bayesian.Expr! left, double[]! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.operator /(double left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.operator /(double[]! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Expr.Subtract(Axiotypic.Statistics.Bayesian.Expr! left, Axiotypic.Statistics.Bayesian.Expr! right) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Expr.Zero.get -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.ByRow(Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Expr! effect) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Clip(Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Expr! lower, Axiotypic.Statistics.Bayesian.Expr! upper) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.Concat(params Axiotypic.Statistics.Bayesian.Expr![]! values) -> Axiotypic.Statistics.Bayesian.Expr!

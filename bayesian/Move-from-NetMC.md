@@ -127,9 +127,9 @@ model.Observe("successes", counts, Response.Binomial(successes, trials));
 | `LogOneMinus(p)` | `Functions.Log(1 - p)` |
 | `Logit(p)` | `Functions.Log(p) - Functions.Log(1 - p)` |
 | `Square(x)` | `x * x` |
-| `x[2]`, `x[rows]` | `Functions.Gather(x, [2])`, `Functions.Gather(x, rows)` |
+| `x[2]`, `x[rows]` | The same after version 0.24.0. Before that, `Functions.Gather(x, [2])` and `Functions.Gather(x, rows)`. |
 | `Dot(new Matrix(table), x)` | `Functions.Dot(new ReadOnlyTensorSpan<double>(table), x)`, where `table` is a `double[,]` |
-| `new Constant(values)`, or an array where NetMC expects an `Expr` | `Expr.Constant(values)` |
+| `new Constant(values)`, or an array where NetMC expects an `Expr` | `Expr.Constant(values)`. After version 0.24.0, an operator also takes the array, as in `x * values`. |
 | A number where NetMC expects an `Expr` | The same |
 
 For a regression, a [design][design] can replace the matrix. It keeps the names of the columns, and encodes new rows in
