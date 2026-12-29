@@ -4,6 +4,12 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A measure that <see cref="ParameterDraws.CheckSampling"/> checks.</summary>
+/// <remarks>
+/// R-hat checks whether chains agree. Bulk effective sample size measures the
+/// information in the middle of the distribution, while tail effective sample size
+/// focuses on the extremes. Divergences, depth limits and the energy diagnostic
+/// describe how individual chains moved.
+/// </remarks>
 public enum SamplingDiagnostic
 {
     /// <summary>Number of divergent transitions in one chain.</summary>

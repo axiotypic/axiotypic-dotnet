@@ -123,8 +123,18 @@
   },
 
   // The date and na_date tags must survive source-generated JSON without reflection.
-  // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
-  "trimmedConsumers": ["DataFrames.Tests", "Arrow.Tests", "Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+  // The importers bind each column type at compile time, and a small service can load a saved predictor.
+  // These must give the same results trimmed and with Native AOT.
+  "trimmedConsumers": [
+    "DataFrames.Tests",
+    "Arrow.Tests",
+    "Import.Tests",
+    "Import.FSharp.Tests",
+    "Csv.Tests",
+    "Csv.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests"
+  ],
 
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [

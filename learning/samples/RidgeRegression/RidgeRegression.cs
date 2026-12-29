@@ -4,15 +4,15 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var leastSquares = Regressors.OrdinaryLeastSquares().Fit(RegressionStudy.Inputs, RegressionStudy.Targets);
 var ridge = RegressionStudy.FitRidge();
 
 // Both models take the original input. The pipeline applies its training scale to the new row.
 var query = RegressionStudy.Query;
-Console.WriteLine($"Input scale = {ridge.Standardizer.Scales[0]:R}");
-Console.WriteLine($"Least squares at 2 = {leastSquares.Predict(query)[0]:R}");
-Console.WriteLine($"Ridge at 2 = {ridge.Predict(query)[0]:R}");
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"The input scale is {ridge.Standardizer.Scales[0]}.");
+page.WriteLine($"The least squares prediction at input 2 is {leastSquares.Predict(query)[0]}.");
+page.WriteLine($"The ridge prediction at input 2 is {ridge.Predict(query)[0]}.");

@@ -17,8 +17,12 @@ It brings in Axiotypic.Plot and its fonts, but not the Bayesian packages. Code t
 keep its existing references, and then restores nothing that draws. Give every Axiotypic package in a program the same
 version. For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser].
 
-Use `ShapPlot.FromFormula` for [a fitted formula](#draw-both-figures-in-c-and-f) or `ShapPlot.FromDense` for
-[a model fitted to a matrix](#plot-a-matrix-model-and-combine-small-changes).
+Start with the result that describes the predictions you want to plot.
+
+| Result | Method | Input names |
+| --- | --- | --- |
+| `FormulaShapResult` | `ShapPlot.FromFormula` | [Use the names from the formula](#draw-both-figures-in-c-and-f) |
+| `ShapResult` | `ShapPlot.FromDense` | [Supply one name per input](#plot-a-matrix-model-and-combine-small-changes) |
 
 ## Read the numbers
 
@@ -28,7 +32,8 @@ Use `ShapPlot.FromFormula` for [a fitted formula](#draw-both-figures-in-c-and-f)
 
 Read from top to bottom. Each bar starts where the previous step ended. A positive contribution moves to the right
 and a negative one to the left. With the rounded labels here, `46.67 + 18.28 + 5.05 = 70.00`. The levels are
-percentages. The changes are **percentage points**, so a change of +5 takes 40% to 45%.
+percentages. The changes are **percentage points**, so a change of +5 takes 40% to 45%. That same increase
+as a fraction of the starting probability is `5 / 40 = 0.125`, or 12.5%.
 
 Why does age get 18.28 points? The model lets the effect of age vary by group. Start with the nine training rows
 as the reference. Copy the query's values into them one input at a time. After each replacement, average the nine
@@ -43,9 +48,10 @@ The [Shapley value][explain] for age is its average change across the two orders
 `(16.5674 + 20) / 2 = 18.2837` points. The rest of the change goes to group, about 5.05 points. These contributions
 describe the model's predictions relative to the chosen reference rows. They cannot establish cause and effect.
 
-The waterfall shows the largest contributions by magnitude first. Its first bar ends at 64.95% because it adds the average
-contribution of age to the starting value. The 63.2341% in the table is the mean prediction when only age
-has been replaced.
+The waterfall shows the largest contributions by magnitude first. Its first bar ends at 64.95% because it adds the
+average contribution of age to the starting value. The 63.2341% in the table is the mean prediction when only age has
+been replaced. Intermediate levels are running sums and can even fall outside the range from 0% to 100%. The final
+marker shows the model's prediction. Adding rounded labels may give a slightly different total.
 
 ### Compare predictions
 
@@ -63,8 +69,12 @@ between the queries and gives no measure of uncertainty about any one prediction
 All entries are in percentage points. The number beside each name in the chart averages the sizes of the changes,
 giving each query equal weight. For age, `(18.2837 + 13.2185) / 2 ≈ 15.75`. Taking absolute values keeps increases and
 decreases from canceling. The largest mean comes first. Both charts break ties in the original input order.
-For sampled explanations, the dots show the estimates. Check `ShapResult.StandardErrors` separately for the
-uncertainty from sampling input orders.
+The ranking depends on the queries. Repeating a query gives it more weight here, even if its dots overlap.
+
+For sampled explanations, each dot is an estimate. Call `result.GetStandardErrors(row)` on the original
+`ShapResult` to see how much the estimates might vary across repeated samples of input orders. With only one
+pair of orders, the span is empty. Otherwise, use the series' `Input` index to read its standard error. Multiply
+probability standard errors by 100 to compare them with the plotted changes.
 
 [waterfall]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/waterfall.png?raw=true
 [distribution]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/distribution.png?raw=true
@@ -74,12 +84,13 @@ uncertainty from sampling input orders.
 ## Draw both figures in C# and F#
 
 [Run the ShapPlots sample][sample] from a checkout or install the package in a .NET 11 console application. Each example
-below fits the model once and writes two SVG files to the working directory.
+below fits the model once and writes two SVG files to the working directory. It replaces any existing files with the
+same names.
 
 Each training row records the number of successes (`hits`) in ten trials. The binomial regression estimates the
 probability of success in one trial. The `age * group` term includes both inputs and their interaction, allowing
-a different age slope in each group. The explanation uses the original two inputs, even though fitting the model
-requires several coefficients.
+a different age slope on the log odds scale in each group. The explanation uses the original two inputs.
+When either changes, the formula updates the interaction too. The interaction has no separate bar.
 
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/README.md
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
@@ -162,49 +173,89 @@ save "distribution.svg" distribution
 ### Inspect the charts and include them in a report
 
 Continue the example in your language. Indices start at zero. The steps and series keep the values before the
-labels are rounded. `Inputs[0]` identifies the highest ranked series. Its `Input` property gives the original input
-index and its `Values` follow query order.
+labels are rounded. The chart sorts the inputs but keeps the original query order. Use the series' `Input`
+index to look up the same point in the explanation. Here the second query is age 8 in group A.
 
 ```csharp
 var level = waterfall.Steps[0].End; // About 64.95 percent
-var other = distribution.Inputs[0].Values[1]; // About -13.22 percentage points for age
+var top = distribution.Inputs[0]; // Age has the largest mean absolute contribution.
+var other = top.Values[1]; // About -13.22 percentage points
+var source = result.GetValues(1)[top.Input]; // About -0.1322 on the probability scale
+Console.WriteLine($"{top.Name} changes the probability by {100 * source:F2} percentage points.");
 Console.Write(waterfall);
 var html = Axiotypic.Content.HtmlContentWriter.Render(distribution);
 ```
 
 ```fsharp
 let level = waterfall.Steps[0].End // About 64.95 percent
-let other = distribution.Inputs[0].Values[1] // About -13.22 percentage points for age
+let top = distribution.Inputs[0] // Age has the largest mean absolute contribution.
+let other = top.Values[1] // About -13.22 percentage points
+let source = result.GetValues(1)[top.Input] // About -0.1322 on the probability scale
+printfn "%s changes the probability by %.2f percentage points." top.Name (100. * source)
 System.Console.Write(waterfall)
 let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 ```
 
 Plain text gives the title and description without drawing the figure. The HTML writer embeds the SVG produced
 by `Layout()`. The chart measures its labels in the default Plot fonts and sizes the page for them. The SVG
-contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style.
+contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. Setting
+`ContentOptions.MaxRows` limits each table in a report. The chart still includes every point.
 
 ### Choose the comparison and units
 
 - `population` labels the reference rows in the title. To compare against a different population, calculate a new
   explanation with those reference rows.
-- A [formula explanation][formula] can have a different starting value for each query. For example, a mean probability
-  of 0.4 gives 4 expected successes in 10 trials and 10 in 25 trials. Use `PredictionScale.Probability` to compare
-  probabilities across different trial counts.
+- A [formula explanation][formula] uses each query's trial count, exposure or offset where applicable, even for
+  the reference rows. Rates use one unit of exposure.
 - For probabilities, both chart types multiply the result's values by 100. Leave `units` unset. For other outputs
   it labels the axis without converting the numbers. For example, adding `ln(2)` to the log odds doubles the odds.
   The corresponding probability change depends on the starting odds.
 - For a formula with only an intercept, the waterfall has a starting value and a prediction with no steps.
   `Distribution()` throws `InvalidOperationException` because there are no inputs to rank.
 
+### Change from probabilities to expected counts
+
+Keep the fitted model and the two queries. Suppose the first query represents 25 trials and the second represents
+10. Ask for a new explanation on the expected successes scale, supplying the counts in query order.
+
+```csharp
+var counts = FormulaShap.Exact(fit, reference, rows, PredictionScale.ExpectedSuccesses, trials: [25, 10]);
+var expected = ShapPlot.FromFormula(counts, "Training rows");
+var first = expected.Waterfall(0);
+var second = expected.Waterfall(1);
+Console.WriteLine($"{first.BaseValue:F2} to {first.Prediction:F2} expected successes");
+Console.WriteLine($"{second.BaseValue:F2} to {second.Prediction:F2} expected successes");
+```
+
+```fsharp
+let counts = FormulaShap.Exact(fit, reference, rows, PredictionScale.ExpectedSuccesses, trials = [| 25; 10 |])
+let expected = ShapPlot.FromFormula(counts, "Training rows")
+let first = expected.Waterfall(0)
+let second = expected.Waterfall(1)
+printfn "%.2f to %.2f expected successes" first.BaseValue first.Prediction
+printfn "%.2f to %.2f expected successes" second.BaseValue second.Prediction
+```
+
+Both rows start from the same mean probability of about 0.4667. Multiplying by the trial count gives different
+starting values, about 11.67 and 4.67. The first prediction is `25 × 0.70 = 17.5` expected successes. An expected
+count can be fractional because it describes an average over repetitions. The second prediction is about 2.03.
+
+The second waterfall illustrates rounding. Adding its labels gives `4.67 − 1.32 − 1.31 = 2.04`. Before rounding,
+the sum is about `4.66667 − 1.32185 − 1.31193 = 2.03289`. Use `second.Prediction` for the model's score and
+`second.Steps` for the individual changes.
+
+The contributions scale with the trial count too. For the first query, age adds `25 × 0.182837 ≈ 4.57`
+expected successes. To compare changes in the chance of success per trial, use the probability chart.
+
 [formula]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain
 
 ## Plot a matrix model and combine small changes
 
-For a `ShapResult` from a model fitted to a matrix, use `ShapPlot.FromDense`. Give each explained input a distinct,
-nonblank name in result order. A group of columns takes one name. For binary classifiers, the title identifies the
-positive class.
+Start a new program for this example. Use `ShapPlot.FromDense` with a `ShapResult`. Give each explained input a
+distinct, nonblank name in result order. A group of columns takes one name. For binary classifiers, the title
+identifies the positive class, even when the predicted label is the other class.
 
-This separate example fits `5 + 3x - 2y` to four rows. Both columns have a mean of 1. Moving from those means
+The example fits `5 + 3x - 2y` to four rows. Both columns have a mean of 1. Moving from those means
 to `(2, 2)` increases each input by one. The slopes give contributions of +3 kg and −2 kg, taking the prediction
 from 6 kg to 7 kg. A limit of one step combines the changes into a net gain of 1 kg. The step keeps both members.
 
@@ -215,7 +266,7 @@ using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.MachineLearning.Explainability.Plot;
 
 var training = Tensor.Create<double>([0, 0, 0, 2, 2, 0, 2, 2], [4, 2]);
-var queries = Tensor.Create<double>([2, 2, 0, 0], [2, 2]);
+var queries = Tensor.Create<double>([2, 2, 1, 0], [2, 2]);
 var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
 var result = Shap.Linear(model, training, queries);
 var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
@@ -223,6 +274,7 @@ var chart = plots.Waterfall(0, maxInputs: 1);
 var net = chart.Steps[0].Change; // +1 kg
 var first = chart.Steps[0].Members[0].Value; // +3 kg
 var second = chart.Steps[0].Members[1].Value; // -2 kg
+var leading = plots.Distribution().Inputs[0]; // y, original input 1
 ```
 
 ```fsharp
@@ -233,7 +285,7 @@ open Axiotypic.MachineLearning.Explainability
 open Axiotypic.MachineLearning.Explainability.Plot
 
 let training = Tensor.Create([| 0.; 0.; 0.; 2.; 2.; 0.; 2.; 2. |], ReadOnlySpan [| 4n; 2n |])
-let queries = Tensor.Create([| 2.; 2.; 0.; 0. |], ReadOnlySpan [| 2n; 2n |])
+let queries = Tensor.Create([| 2.; 2.; 1.; 0. |], ReadOnlySpan [| 2n; 2n |])
 let model = Regressors.OrdinaryLeastSquares().Fit(training, [| 5.; 1.; 11.; 7. |])
 let result = Shap.Linear(model, training, queries)
 let plots = ShapPlot.FromDense(result, [| "x"; "y" |], "Training rows", units = "kg")
@@ -241,9 +293,37 @@ let chart = plots.Waterfall(0, maxInputs = Nullable 1)
 let net = chart.Steps[0].Change // +1 kg
 let first = chart.Steps[0].Members[0].Value // +3 kg
 let second = chart.Steps[0].Members[1].Value // -2 kg
+let leading = plots.Distribution().Inputs[0] // y, original input 1
 ```
 
 By default, `Waterfall` shows every input. If there are more inputs than the positive limit `maxInputs`, the last
 step sums the remaining signed changes. With a limit of five, the first four appear separately. The combined
 step can be zero even when its members are large. The limit leaves the explanation and distribution plot unchanged.
-To make several columns act as one input in the calculation itself, group them when calling `Shap`.
+
+Why does the distribution show y first? In the second query, `(1, 0)`, x is at its mean and y is one unit below
+its mean. Their contributions are 0 kg and +2 kg. Across both queries, the mean absolute contributions are
+`(3 + 0) / 2 = 1.5` kg for x and `(2 + 2) / 2 = 2` kg for y. The signed changes for y cancel in the average,
+but they matter for both predictions. Use `leading.Values[0]` and `leading.Values[1]` to see them separately.
+
+### Combine steps or group inputs
+
+The chart combines steps after calculating the contributions. To change several columns together during the
+calculation, pass `groups` to `Shap.Linear`. Grouping x and y here gives the same net change of +1 kg for the
+first query. The grouped result has only one input and no separate contributions for x and y.
+
+```csharp
+var grouped = Shap.Linear(model, training, queries, groups: [[0, 1]]);
+var joint = ShapPlot.FromDense(grouped, ["x and y"], "Training rows", units: "kg");
+var members = joint.Waterfall(0).Steps[0].Members.Length; // 1, compared with 2 in chart
+```
+
+```fsharp
+let grouped = Shap.Linear(model, training, queries, groups = [| [| 0; 1 |] |])
+let joint = ShapPlot.FromDense(grouped, [| "x and y" |], "Training rows", units = "kg")
+let members = joint.Waterfall(0).Steps[0].Members.Length // 1, compared with 2 in chart
+```
+
+Grouping can also change the numbers when inputs interact. For example, consider the product of three inputs.
+Moving from `(0, 0, 0)` to `(1, 1, 1)` changes the product only when the last input enters. Each input comes last
+in one third of the orders and contributes 1/3. Combining two steps shows 2/3. Group those inputs before the
+calculation and there are only two possible orders. The group comes last once, so its contribution is 1/2.

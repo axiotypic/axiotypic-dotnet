@@ -372,6 +372,10 @@ events. If you have the log mean, pass `Functions.Exp` of it. The likelihood kee
 to zero. Simulation first draws a gamma rate, then a Poisson count. If the mean, sampled rate or count exceeds
 `int.MaxValue`, simulation throws `OverflowException`.
 
+A normal effect on the log mean of each row also lets the variance exceed the mean. It gives each row an estimate of its
+own. The [CatchRates sample](samples/CatchRates/README.md#three-laws-for-the-counts) fits both laws and shows where they
+differ.
+
 ## Divide a total among categories
 
 Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A

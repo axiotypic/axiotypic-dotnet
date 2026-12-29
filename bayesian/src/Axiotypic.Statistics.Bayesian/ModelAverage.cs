@@ -4,7 +4,14 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Bayesian model probabilities and complete prediction draws for one observation history.</summary>
-/// <remarks>These probabilities use prior model masses and joint evidence. For predictive stacking use <see cref="ModelRanking"/>.</remarks>
+/// <remarks>
+/// <para>
+/// For each candidate, multiply its prior model probability by the probability or
+/// density it assigns to the observed data after averaging over its parameter prior.
+/// Normalize those products to sum to one. For equally likely models, an evidence
+/// ratio of two to one gives posterior model probabilities of 2/3 and 1/3.
+/// </para>
+/// These probabilities use prior model masses and joint evidence. For predictive stacking use <see cref="ModelRanking"/>.</remarks>
 public sealed class ModelAverage
 {
     private ModelAverage(IReadOnlyList<ObservationTarget> targets, Dictionary<string, ModelEvidence> evidence,

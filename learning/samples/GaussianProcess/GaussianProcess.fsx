@@ -11,11 +11,11 @@
 
 #load "../RegressionStudy.fs"
 
-open System.Globalization
+open System
+open Axiotypic.Content
 open Axiotypic.MachineLearning.GaussianProcesses
 open Axiotypic.Statistics.GaussianProcesses
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let kernel = Kernels.Constant(variance = 1.) + Kernels.Linear(variance = 1.)
 let plan = GaussianProcessRegressors.Exact(kernel, noiseVariance = 1.)
 let model = plan.Fit(RegressionStudy.inputs, RegressionStudy.targets)
@@ -23,6 +23,9 @@ let model = plan.Fit(RegressionStudy.inputs, RegressionStudy.targets)
 // A new measurement includes the noise as well as the uncertainty about the line.
 let latent = model.PredictLatent(RegressionStudy.query)
 let observed = model.PredictObservations(RegressionStudy.query)
-printfn $"Mean at 2 = {latent.Mean[0]:G15}"
-printfn $"Latent variance = {latent.Variance[0]:G15}"
-printfn $"Observation variance = {observed.Variance[0]:G15}"
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The mean at input 2 is {latent.Mean[0]:G15}."
+    page.WriteLineFormat $"The latent variance is {latent.Variance[0]:G15}."
+    page.WriteLineFormat $"The observation variance is {observed.Variance[0]:G15}."
