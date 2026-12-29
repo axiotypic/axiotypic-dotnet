@@ -7,6 +7,8 @@
     <Compile Include="CountTableTests.fs" />
     <Compile Include="LogLinearSpecTests.fs" />
     <Compile Include="LogLinearTests.fs" />
+    <Compile Include="SamplingInferenceTests.fs" />
+    <Compile Include="TableComparisonTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

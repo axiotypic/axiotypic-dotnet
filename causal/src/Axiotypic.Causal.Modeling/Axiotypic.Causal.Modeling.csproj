@@ -2,12 +2,13 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Checks regression specifications against causal graphs before fitting.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <!-- Both estimators share the effect table. Regression also uses the logistic slopes for its confidence interval. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
   </ItemGroup>
 </Project>

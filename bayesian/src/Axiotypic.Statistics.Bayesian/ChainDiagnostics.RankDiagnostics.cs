@@ -11,11 +11,18 @@ namespace Axiotypic.Statistics.Bayesian;
 public static partial class ChainDiagnostics
 {
     /// <summary>Computes rank-normalized split R-hat and bulk and tail ESS for [chain, draw] values.</summary>
-    /// <remarks>Uses average ranks for ties. Odd chains lose the middle draw after computing the
+    /// <remarks>
+    /// Pool the draws and turn their ranks into scores on a standard normal distribution. This reduces the
+    /// influence of a few extreme values. Repeating the comparison on distances from the pooled median
+    /// (folding) helps detect chains with similar centers but different spreads.
+    /// <para>
+    /// Ties receive their average rank. Odd-length chains lose the middle draw after computing the
     /// pooled median and quantiles. R-hat needs four draws per chain and ESS needs six.
     /// Non-finite draws or constant retained draws give undefined diagnostics. If folding
     /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone. If most
-    /// draws share the lowest or the highest value, the tail ESS uses the other tail alone.</remarks>
+    /// draws share the lowest or highest value, the tail ESS uses the other tail alone.
+    /// </para>
+    /// </remarks>
     public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) => EvaluateRanks(chains, null);
 
     internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace,
@@ -38,6 +45,7 @@ public static partial class ChainDiagnostics
     public static double RankNormalizedRHat(IReadOnlyList<double[]> chains) => RankNormalizedRHat(Pack(chains));
 
     /// <summary>Estimates ESS from the pooled normal scores of split chains.</summary>
+    /// <remarks>Bulk ESS describes how well the chains explore the main body of the distribution.</remarks>
     public static double BulkEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: true, tail: false).BulkEffectiveSampleSize;
 
@@ -45,7 +53,10 @@ public static partial class ChainDiagnostics
     public static double BulkEffectiveSampleSize(IReadOnlyList<double[]> chains) => BulkEffectiveSampleSize(Pack(chains));
 
     /// <summary>Returns the smaller ESS of the lower 5% and upper 5% indicators, including ties.</summary>
-    /// <remarks>If every draw has the same value of one indicator, returns the ESS of the other.</remarks>
+    /// <remarks>
+    /// Each indicator is one when the draw lies in that tail and zero otherwise. A low tail ESS warns that
+    /// estimates of extreme percentiles may be noisy. If one indicator is constant, only the other contributes.
+    /// </remarks>
     public static double TailEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: false, tail: true).TailEffectiveSampleSize;
 

@@ -9,8 +9,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Any number of models, from the best to the worst at predicting left-out data, with a weight for each.</summary>
 /// <remarks>
+/// Stacking chooses weights for combining the models' predictions. A weight of 0.7 gives that model a 70%
+/// share in the predictive mixture. It does not give a probability that the model is true.
+/// <para>
 /// The best of several models tends to look better than it is, because luck helps to decide which one comes first. See
 /// McLatchie and Vehtari (2024), https://doi.org/10.1007/s11222-024-10442-4. The effect grows with the number of models.
+/// </para>
 /// </remarks>
 public sealed partial class ModelRanking : IContentSource
 {

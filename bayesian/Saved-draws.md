@@ -33,8 +33,8 @@ var schools = ((GroupIndex<string>)slope.Dimension!.Groups!).Map(["B", "C", "B"]
 
 var next = loaded.BeginUpdate();
 var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
-    + Functions.ByRow(schools, next.Fitted("school.intercept.effect"))
-    + Functions.ByRow(schools, next.Fitted("school.slope.effect")) * Functions.DesignColumn(varying, slope.EffectColumn!);
+    + next.Fitted("school.intercept.effect")[schools]
+    + next.Fitted("school.slope.effect")[schools] * Functions.DesignColumn(varying, slope.EffectColumn!);
 next.Deterministic("eta", eta);
 var predictions = next.PredictExpectedResponse(loaded);
 ```

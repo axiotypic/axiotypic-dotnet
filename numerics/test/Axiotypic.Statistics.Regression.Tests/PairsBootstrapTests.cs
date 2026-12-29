@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 
@@ -8,6 +10,36 @@ namespace Axiotypic.Statistics.Regression;
 
 public sealed class PairsBootstrapTests
 {
+    [Fact]
+    public void TheTableShowsEachIntervalAndEscapesItsNameOnce()
+    {
+        const string Name = "a|b\n\u202Ec";
+        var x = Enumerable.Range(1, 20).Select(i => (double)i).ToArray();
+        var design = new DesignMatrixBuilder().Intercept().Continuous(Name, x).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([.. x.Select(i => i + i % 3)]), Link.Identity);
+        var token = TestContext.Current.CancellationToken;
+        var result = PairsBootstrap.ConfidenceIntervals(GeneralizedLinearModel.Fit(spec, token).GetFitOrThrow(), 32, 7,
+            level: 0.9, method: BootstrapIntervalMethod.Basic, cancellationToken: TestContext.Current.CancellationToken);
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new() { MaxDigits = null }).Blocks));
+        Assert.Equal("Pairs bootstrap. Repeats: 32. Seed: 7.", table.Title!.ToString());
+        Assert.Equal("Method: Basic. Confidence level: 0.9.", Assert.Single(table.Notes).ToString());
+        Assert.Equal(2, table.Rows.Length);
+        for (var i = 0; i < result.Labels.Count; i++)
+        {
+            var value = result.Intervals[i];
+            Assert.Equal([result.Labels[i], Show(value.Estimate), Show(value.StandardError), Show(value.Lower), Show(value.Upper)],
+                table.Rows[i].Select(cell => cell.ToString()));
+        }
+
+        var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new() { MaxRows = 1 }).Blocks));
+        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Contains(@"a|b\n\u202Ec", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
+        Assert.Contains(@"a|b\n\u202Ec", HtmlContentWriter.Render(result), StringComparison.Ordinal);
+
+        static string Show(double value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
     [Theory]
     [InlineData(BootstrapIntervalMethod.Percentile)]
     [InlineData(BootstrapIntervalMethod.Basic)]
@@ -152,6 +184,12 @@ public sealed class PairsBootstrapTests
         Assert.Equal(result.Failed, result.Replicates.Count(x => x.Status == FitStatus.RankDeficient));
         Assert.Equal(1, result.FailedJackknife);
         Assert.Equal(FitStatus.RankDeficient, result.Jackknife[3].Status);
+        var content = result.ToContent(ContentOptions.Default);
+        var warnings = content.Blocks.OfType<CalloutBlock>().ToArray();
+        Assert.All(warnings, warning => Assert.Equal(CalloutKind.Warning, warning.Kind));
+        Assert.Equal([FormattableString.Invariant($"Failed bootstrap refits: {result.Failed}. Standard errors and limits are unavailable."),
+            "Failed delete-one refits: 1. The BCa limits are unavailable."], warnings.Select(warning => warning.Text.ToString()));
+        Assert.DoesNotContain("NaN", result.ToString(), StringComparison.Ordinal);
         Assert.True(result.Jackknife[3].Estimates.IsEmpty);
         Assert.All(result.Intervals, i => Assert.True(double.IsNaN(i.Lower) &&
             double.IsNaN(i.Upper) && double.IsNaN(i.StandardError)));

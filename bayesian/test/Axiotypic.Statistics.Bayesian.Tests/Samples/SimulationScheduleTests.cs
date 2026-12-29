@@ -97,8 +97,8 @@ public sealed class SimulationScheduleTests
         Assert.Null(Schedule.Select(rebuilt, retryJob.Options.Seed, retry: true));
         Assert.Null(Schedule.Select(rebuilt, failed.Job.DataSeed, retry: false));
         var report = Report.Format(rows);
-        Assert.Contains("attempt 0  completed 2/3  failed 1", report, StringComparison.Ordinal);
-        Assert.Contains("attempt 1  completed 3/3  failed 0", report, StringComparison.Ordinal);
+        Assert.Contains("attempt 0, 2 of 3 completed, 1 failed", report, StringComparison.Ordinal);
+        Assert.Contains("attempt 1, 3 of 3 completed, 0 failed", report, StringComparison.Ordinal);
         Assert.Contains("unresolved", report, StringComparison.Ordinal);
         Assert.Contains("injected failure", report, StringComparison.Ordinal);
 
@@ -116,8 +116,8 @@ public sealed class SimulationScheduleTests
         var rows = Schedule.Run([first, second], 2, true, (job, token) =>
             job.Id.Fold == 0 ? Fit(job, token) : throw new InvalidOperationException("Missing training data."), Token);
         var report = Report.Format(rows);
-        Assert.Contains("fold 0 attempt 0  completed 1/1  failed 0", report, StringComparison.Ordinal);
-        Assert.Contains("fold 1 attempt 0  completed 0/1  failed 1", report, StringComparison.Ordinal);
+        Assert.Contains("fold 0, attempt 0, 1 of 1 completed, 0 failed", report, StringComparison.Ordinal);
+        Assert.Contains("fold 1, attempt 0, 0 of 1 completed, 1 failed", report, StringComparison.Ordinal);
         Assert.Equal(1, Report.ExitCode(rows));
         Assert.Contains("unresolved", report, StringComparison.Ordinal);
     }
@@ -131,7 +131,7 @@ public sealed class SimulationScheduleTests
         Assert.All(rows, row => Assert.Equal(Outcome.Blocked, row.Outcome));
         Assert.Equal(0, Report.ExitCode(rows));
         var report = Report.Format(rows);
-        Assert.Contains("completed 0/1  failed 0  blocked 1", report, StringComparison.Ordinal);
+        Assert.Contains("0 of 1 completed, 0 failed and 1 could not start", report, StringComparison.Ordinal);
         Assert.Contains("Empty tutoring cell", report, StringComparison.Ordinal);
         Assert.DoesNotContain("RMSE", report, StringComparison.Ordinal);
         Assert.Contains("Empty tutoring cell", Report.Single(rows[0], false), StringComparison.Ordinal);
@@ -146,7 +146,7 @@ public sealed class SimulationScheduleTests
         Assert.Equal(jobs, rows.Select(row => row.Job));
         Assert.Equal([Outcome.Completed, Outcome.Canceled, Outcome.Unattempted, Outcome.Unattempted],
             rows.Select(row => row.Outcome).ToArray());
-        Assert.Contains("canceled 1  unattempted 0", Report.Format(rows), StringComparison.Ordinal);
+        Assert.Contains("canceled 1 and left 0 unattempted", Report.Format(rows), StringComparison.Ordinal);
         Assert.Equal(1, Report.ExitCode(rows[..2]));
         Assert.Equal(1, Report.ExitCode([rows[2]]));
         Assert.Contains("Canceled during fit or scoring", Report.Single(rows[1], false), StringComparison.Ordinal);

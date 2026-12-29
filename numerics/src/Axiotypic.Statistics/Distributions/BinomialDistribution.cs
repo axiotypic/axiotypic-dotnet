@@ -11,6 +11,20 @@ namespace Axiotypic.Statistics.Distributions;
 /// The distribution of the number of successes in a fixed number of independent trials, each with the same
 /// probability of success.
 /// </summary>
+/// <remarks>
+/// For n trials with success probability p, the expected number of successes is np and the variance is np(1 − p).
+/// Count one outcome as a success, for example rolling a six.
+/// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.Statistics.Distributions;
+///
+/// var heads = new BinomialDistribution(trials: 3, probability: 0.5);
+/// double exactlyTwo = heads.Probability(2);       // 3/8
+/// double atLeastTwo = heads.UpperProbability(1);  // 4/8
+/// double atMostTwo = heads.CumulativeProbability(2); // 7/8
+/// </code>
+/// </example>
 public sealed class BinomialDistribution : DiscreteDistribution
 {
     // The success probability is this many parts of 2 to a power. The power is zero if exact sums do not fit.

@@ -5,13 +5,14 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// What the training rows leave undetermined about one query, held without rounding. It replaces the rounded projection
-// where double precision loses a posterior covariance to cancellation.
+// When the prior covariance and the reduction from training nearly cancel, their difference can lose
+// most of its significant digits. Instead, track the prediction error f(x) − wᵀy at higher precision.
 //
 // For a query x let b be its covariances with the training rows and w an approximate solution of A w = b, which leaves
-// the remainder r = b - A w. The inner product of two queries x and z is their posterior covariance plus rₓᵀA⁻¹r_z.
-// That error is at most √(Eₓ E_z) for E = rᵀA⁻¹r. Each correction of w reduces E. The queries of a joint prediction can
-// therefore share their projections and correct each one only as often as some pair needs.
+// the remainder r = b − Aw. The covariance of two prediction errors is the posterior covariance of the
+// function values plus rₓᵀA⁻¹r_z. By the Cauchy-Schwarz inequality the extra term has magnitude at most
+// √(Eₓ E_z), where E = rᵀA⁻¹r. A joint prediction can reuse the same projection in many pairs and
+// improve its weights whenever a pair needs a smaller error bound.
 internal abstract class QueryProjection(TrainingSystem system, CancellationToken cancellationToken)
 {
     // No product of a variance and two features is smaller than 2^(3 × -1074), other than zero.
@@ -28,8 +29,8 @@ internal abstract class QueryProjection(TrainingSystem system, CancellationToken
     // Solved from the present remainder, but not yet applied.
     private Correction Next => _next ??= Correction.Solve(System.Factor, Remainder());
 
-    // Returns the posterior covariance of two queries plus the noise of a new observation, rounded once. It corrects
-    // the projections until every value that the error allows rounds to the same double.
+    // Refine until the error bounds round to the same double or the tie rule below applies.
+    // For the variance of a new observation, add its noise variance before rounding.
     internal static double Covariance(QueryProjection first, QueryProjection second, double noise = 0)
     {
         while (true)

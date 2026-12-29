@@ -10,16 +10,28 @@ public sealed partial class PointwiseLogLikelihood
 {
     /// <summary>Estimates leave-one-unit-out predictive accuracy with Pareto-smoothed importance sampling.</summary>
     /// <remarks>
+    /// Leave-one-out (LOO) asks how well a fit without one unit would predict that unit. Instead of fitting
+    /// again for every unit, Pareto-smoothed importance sampling (PSIS) reweights the full fit's draws.
+    /// Before smoothing, a draw's weight is proportional to the reciprocal of the omitted unit's likelihood.
+    /// <para>
+    /// A few very large weights can dominate the estimate. Pareto k describes the upper tail of the weights.
+    /// Check <see cref="PredictiveScore.WarningCount"/> and consider refitting without each flagged unit.
     /// See Vehtari et al. (2024), https://jmlr.org/papers/v25/19-556.html.
     /// Check each Pareto k. If the tail cannot be fitted, k is positive infinity and the estimate is not smoothed.
-    /// Constant likelihoods need no smoothing and have negative infinity.
+    /// Constant likelihoods need no smoothing and have k equal to negative infinity.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">There are fewer than two draws.</exception>
     public PredictiveScore Loo(CancellationToken cancellationToken = default)
         => Score(PredictiveCriterion.PsisLoo, cancellationToken);
 
-    /// <summary>Estimates WAIC with a sample variance penalty and flags unit penalties above 0.4.</summary>
-    /// <remarks>See Vehtari, Gelman and Gabry (2017), https://doi.org/10.1007/s11222-016-9696-4.</remarks>
+    /// <summary>Estimates predictive accuracy using the widely applicable information criterion (WAIC).</summary>
+    /// <remarks>
+    /// For each unit, first average its likelihood across draws and take the logarithm. Then subtract the sample
+    /// variance of its log likelihood across draws. This penalty adjusts for using the same data to fit and score
+    /// the model. A penalty above 0.4 raises a warning for that unit. The sum of the adjusted contributions gives
+    /// <see cref="PredictiveScore.Elpd"/>. See Vehtari, Gelman and Gabry (2017), https://doi.org/10.1007/s11222-016-9696-4.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">There are fewer than two draws.</exception>
     public PredictiveScore Waic(CancellationToken cancellationToken = default)
         => Score(PredictiveCriterion.Waic, cancellationToken);

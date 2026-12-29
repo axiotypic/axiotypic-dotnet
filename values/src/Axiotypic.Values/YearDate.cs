@@ -12,8 +12,8 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without a format, a value is written as <c>yyyy-MM-dd</c> or <c>yyyy</c> in the Gregorian calendar, whatever the
-/// culture.
+/// Without a format, or with <c>G</c>, a value is written as <c>yyyy-MM-dd</c> or <c>yyyy</c> in the Gregorian
+/// calendar, whatever the culture.
 /// </para>
 /// <para>
 /// Parsing accepts an empty string, a four-digit year or a full date with an optional time and offset.
@@ -169,6 +169,12 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// For a full date, use an empty format or <c>G</c> for <c>yyyy-MM-dd</c> in the Gregorian calendar, whatever the
+    /// provider. Any other format is passed with the provider to <see cref="DateOnly"/>. A lowercase <c>g</c> is
+    /// unsupported. A year alone is written as <c>yyyy</c> and an empty value as an empty string, whatever the format.
+    /// </remarks>
+    /// <exception cref="FormatException">The value is a full date and the format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
         if (_kind == KindEmpty)
@@ -185,6 +191,12 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// For a full date, use an empty format or <c>G</c> for <c>yyyy-MM-dd</c> in the Gregorian calendar, whatever the
+    /// provider. Any other format is passed with the provider to <see cref="DateOnly"/>. A lowercase <c>g</c> is
+    /// unsupported. A year alone is written as <c>yyyy</c> and an empty value as an empty string, whatever the format.
+    /// </remarks>
+    /// <exception cref="FormatException">The value is a full date and the format is unsupported.</exception>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
@@ -197,7 +209,8 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return true;
         }
 
-        if (format.IsEmpty)
+        // The case of a letter can change the meaning of a date format, so g is not accepted as another way to write G.
+        if (format is "" or "G")
         {
             format = FullDateFormat;
             provider = CultureInfo.InvariantCulture;

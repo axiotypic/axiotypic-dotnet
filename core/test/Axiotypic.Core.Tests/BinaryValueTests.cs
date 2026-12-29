@@ -50,6 +50,7 @@ public class BinaryValueTests
 
     [Theory]
     [InlineData("")]
+    [InlineData("G")]
     [InlineData("B")]
     [InlineData("b")]
     [InlineData("x")]
@@ -73,6 +74,37 @@ public class BinaryValueTests
         _ = Assert.Throws<FormatException>(() => value.ToString("q", null));
         _ = Assert.Throws<FormatException>(() => value.TryFormat(new byte[8], out _, "xx", null));
         _ = Assert.Throws<FormatException>(() => value.TryFormat(new char[8], out _, "q", null));
+    }
+
+    [Fact]
+    public void GeneralFormatGivesTheDefaultText()
+    {
+        var value = new BinaryValue([0xFF]);
+        Span<char> chars = stackalloc char[4];
+        Span<byte> bytes = stackalloc byte[4];
+
+        Assert.Equal("/w==", value.ToString("G", null));
+        Assert.Equal(value.ToString(), value.ToString("G", null));
+
+        Assert.True(value.TryFormat(chars, out var written, "G", null));
+        Assert.Equal(4, written);
+        Assert.Equal("/w==", chars.ToString());
+
+        Assert.True(value.TryFormat(bytes, out written, "G", null));
+        Assert.Equal(4, written);
+        Assert.True(bytes.SequenceEqual("/w=="u8));
+    }
+
+    [Theory]
+    [InlineData("g")]
+    [InlineData("GG")]
+    public void RejectsVariantsOfTheGeneralFormat(string format)
+    {
+        var value = new BinaryValue([0xFF]);
+
+        _ = Assert.Throws<FormatException>(() => value.ToString(format, null));
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new char[8], out _, format, null));
+        _ = Assert.Throws<FormatException>(() => value.TryFormat(new byte[8], out _, format, null));
     }
 
     [Fact]
@@ -132,6 +164,8 @@ public class BinaryValueTests
     }
 
     [Theory]
+    [InlineData("", BinaryStringEncoding.Base64)]
+    [InlineData("G", BinaryStringEncoding.Base64)]
     [InlineData("B", BinaryStringEncoding.Base64)]
     [InlineData("b", BinaryStringEncoding.Base62)]
     [InlineData("x", BinaryStringEncoding.HexLower)]
@@ -428,6 +462,7 @@ public class BinaryValueTests
     }
 
     [Theory]
+    [InlineData("G")]
     [InlineData("B")]
     [InlineData("b")]
     public void TryFormat_Base62OrBase64WithShortDestination_ReturnsFalse(string format)

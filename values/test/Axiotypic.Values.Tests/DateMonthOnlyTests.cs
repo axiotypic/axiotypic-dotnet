@@ -210,4 +210,62 @@ public class DateMonthOnlyTests
         Assert.Equal("2024-02", month.ToString(null, CultureInfo.InvariantCulture));
         Assert.Equal("2024-02", month.ToString(string.Empty, CultureInfo.InvariantCulture));
     }
+
+    // The default format ignores the culture, so the general format must too. The last three cultures use a calendar
+    // other than the Gregorian one by default.
+    [Theory]
+    [InlineData("")]
+    [InlineData("en-US")]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void General_format_gives_the_default_text(string name)
+    {
+        var culture = CultureInfo.GetCultureInfo(name);
+        var month = new DateMonthOnly(new(2026, 12, 29));
+        Span<char> buffer = stackalloc char[7];
+
+        Assert.Equal("2026-12", month.ToString("G", culture));
+        Assert.Equal("2026-12", string.Create(culture, $"{month:G}"));
+        Assert.Equal("2026-12", string.Format(culture, "{0:G}", month));
+
+        Assert.True(month.TryFormat(buffer, out var written, "G", culture));
+        Assert.Equal(7, written);
+        Assert.Equal("2026-12", buffer.ToString());
+
+        Assert.False(month.TryFormat(buffer[..6], out written, "G", culture));
+        Assert.Equal(0, written);
+    }
+
+    // The case of a letter can change the meaning of a date format, so g is not another way to write G.
+    [Theory]
+    [InlineData("g")]
+    [InlineData("s")]
+    [InlineData("t")]
+    public void Unsupported_format_throws(string format)
+    {
+        var month = new DateMonthOnly(new(2026, 12, 29));
+
+        _ = Assert.Throws<FormatException>(() => month.ToString(format, CultureInfo.InvariantCulture));
+        _ = Assert.Throws<FormatException>(
+            () => month.TryFormat(new char[40], out _, format, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("d", "12/01/2026")]
+    [InlineData("D", "Tuesday, 01 December 2026")]
+    [InlineData("o", "2026-12-01")]
+    [InlineData("y", "2026 December")]
+    [InlineData("yyyy", "2026")]
+    [InlineData("%g", "A.D.")]
+    [InlineData("GG", "GG")]
+    public void Other_formats_apply_to_the_first_day_of_the_month(string format, string expected)
+    {
+        var month = new DateMonthOnly(new(2026, 12, 29));
+        Span<char> buffer = stackalloc char[40];
+
+        Assert.Equal(expected, month.ToString(format, CultureInfo.InvariantCulture));
+        Assert.True(month.TryFormat(buffer, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, buffer[..written].ToString());
+    }
 }

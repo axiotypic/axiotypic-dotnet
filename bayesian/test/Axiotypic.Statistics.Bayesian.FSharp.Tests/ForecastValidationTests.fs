@@ -45,6 +45,8 @@ let ``Only a cutoff after the changed reading can use it to center the forecast`
                     cancellationToken = TestContext.Current.CancellationToken
                 )
         Assert.True(report.IsComplete)
+        Assert.Contains("Total ELPD", string report)
+        Assert.Contains("no standard error", string report)
         Assert.Equal<string>([ "t3"; "t4"; "t7" ], report.Attempts |> Seq.map _.Origin)
         centers, report.Attempts
 

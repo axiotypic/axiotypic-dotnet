@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
@@ -12,7 +13,7 @@ using Axiotypic.Typography;
 namespace Axiotypic.Causal.Plot;
 
 /// <summary>The standardized means or probabilities and their paired differences, with the data behind the figure.</summary>
-public sealed class EffectPlot
+public sealed class EffectPlot : IContentSource
 {
     internal EffectPlot(IReadOnlyList<EffectRow>[] estimates)
     {
@@ -109,6 +110,17 @@ public sealed class EffectPlot
     /// <summary>Gets the figure description with interventions, target, estimates and interval kinds.</summary>
     public string Summary { get; }
 
+    /// <summary>Describes the figure and its tables, honoring any formatter for <see cref="Figure"/>.</summary>
+    /// <remarks>The default formatter waits for a writer to request the SVG before laying out the figure.</remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetContent(Figure);
+    }
+
+    /// <summary>Writes the figure's title and description as invariant text without laying it out.</summary>
+    public override string ToString() => Figure.ToString();
+
     /// <summary>Places a diagram on the left and the figure on the right without rescaling either picture.</summary>
     /// <param name="diagram">A diagram already laid out at its own size.</param>
     /// <param name="plotSize">The page size for the figure alone.</param>
@@ -130,6 +142,7 @@ public sealed class EffectPlot
     }
 
     /// <summary>Writes the two pictures and their descriptions as one SVG. Leaves the stream open.</summary>
+    /// <remarks>The SVG includes variable IDs from the diagram summary, even for variables with custom labels.</remarks>
     /// <param name="stream">The destination for the SVG.</param>
     /// <param name="diagram">A diagram already laid out at its own size.</param>
     /// <param name="plotSize">The page size for the figure alone.</param>
@@ -176,6 +189,9 @@ public sealed class EffectPlot
     private static Axis PaddedAxis(double low, double high)
     {
         double margin = low == high ? Math.Max(1, Math.Abs(low) / 16) : (high / 16) - (low / 16);
-        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, low - margin), Math.Min(double.MaxValue, high + margin)));
+        // The margin can underflow or round away when the endpoints are only a few doubles apart.
+        double start = Math.Min(low - margin, double.BitDecrement(low));
+        double end = Math.Max(high + margin, double.BitIncrement(high));
+        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, start), Math.Min(double.MaxValue, end)));
     }
 }

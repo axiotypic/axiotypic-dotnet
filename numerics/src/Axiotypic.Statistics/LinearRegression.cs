@@ -9,14 +9,19 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics;
 
-/// <summary>Ordinary least squares with one predictor.</summary>
+/// <summary>Fits a line <c>y = intercept + slope × x</c> to predict a response y from one predictor x.</summary>
 /// <remarks>
+/// <para>
+/// Each observation contributes a residual, its observed y minus the fitted y. Ordinary least squares chooses the
+/// line that minimizes the sum of squared residuals. The slope describes a change in the fitted response per unit
+/// of x. A fitted relationship alone cannot establish cause and effect.
+/// </para>
 /// The tests and intervals assume independent, normally distributed errors of equal variance. A missing or infinite
 /// value on either side gives NaN for the fitted coefficients and statistics. Results are in double precision.
 /// <para>
 /// A <see cref="BigInteger"/> or <see cref="Decimal128"/>, for example, can be too large for a <see cref="double"/>. A
-/// line through such values has a slope if the distances between them fit in a <see cref="double"/>. A line fixed at
-/// zero has NaN for its slope and statistics.
+/// fit with an intercept can still give a slope if the differences fit in a <see cref="double"/>. For such inputs,
+/// a fit through the origin gives NaN for its slope and statistics.
 /// </para>
 /// <para>
 /// The intercept of such a line needs types that can be read exactly. The caller's own type cannot if it holds
@@ -40,6 +45,19 @@ public static class LinearRegression
     /// <exception cref="NumericsArgumentException">Lengths differ, there are fewer than two pairs, or the predictor
     /// is constant (all zero for a fit through the origin).</exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative is not a named one.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] hours = [1, 2, 3];
+    /// double[] distance = [3, 5, 10];
+    /// var fit = LinearRegression.Fit&lt;double, double&gt;(hours, distance);
+    /// double speed = fit.Slope;         // 3.5 distance units per hour
+    /// double predicted = fit.Predict(1.5); // 4.25 distance units
+    /// </code>
+    /// The fitted intercept is −1. Interpreting it as a physical distance at time zero would extend the model beyond
+    /// the observed times.
+    /// </example>
     public static LinearRegressionResult Fit<TX, TY>(
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,

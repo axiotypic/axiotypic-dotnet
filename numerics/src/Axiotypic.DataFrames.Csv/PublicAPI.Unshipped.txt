@@ -1,10 +1,10 @@
 #nullable enable
-Axiotypic.DataFrames.Csv.Csv
 Axiotypic.DataFrames.Csv.CsvColumnPreview
 Axiotypic.DataFrames.Csv.CsvColumnPreview.HasConflicts.get -> bool
 Axiotypic.DataFrames.Csv.CsvColumnPreview.MissingCount.get -> int
 Axiotypic.DataFrames.Csv.CsvColumnPreview.Name.get -> string!
 Axiotypic.DataFrames.Csv.CsvColumnPreview.SuggestedType.get -> System.Type?
+Axiotypic.DataFrames.Csv.CsvFrames
 Axiotypic.DataFrames.Csv.CsvOptions
 Axiotypic.DataFrames.Csv.CsvOptions.<Clone>$() -> Axiotypic.DataFrames.Csv.CsvOptions!
 Axiotypic.DataFrames.Csv.CsvOptions.CsvOptions() -> void
@@ -24,20 +24,20 @@ Axiotypic.DataFrames.Csv.CsvPreview.SampledRecords.get -> int
 override Axiotypic.DataFrames.Csv.CsvOptions.Equals(object? obj) -> bool
 override Axiotypic.DataFrames.Csv.CsvOptions.GetHashCode() -> int
 override Axiotypic.DataFrames.Csv.CsvOptions.ToString() -> string!
-static Axiotypic.DataFrames.Csv.Csv.Preview(System.IO.Stream! stream, int maxRecords, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.Csv.CsvPreview!
-static Axiotypic.DataFrames.Csv.Csv.PreviewAsync(System.IO.Stream! stream, int maxRecords, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Csv.CsvPreview!>!
-static Axiotypic.DataFrames.Csv.Csv.PreviewAsync(System.IO.Stream! stream, int maxRecords, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Csv.CsvPreview!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadBatchesAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, Axiotypic.DataFrames.Csv.CsvOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadBatchesAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadFrame(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
-static Axiotypic.DataFrames.Csv.Csv.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadWithReport(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.Import.FrameImportResult!
-static Axiotypic.DataFrames.Csv.Csv.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
-static Axiotypic.DataFrames.Csv.Csv.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
-static Axiotypic.DataFrames.Csv.Csv.Write(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> void
-static Axiotypic.DataFrames.Csv.Csv.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-static Axiotypic.DataFrames.Csv.Csv.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Axiotypic.DataFrames.Csv.CsvFrames.Preview(System.IO.Stream! stream, int maxRecords, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.Csv.CsvPreview!
+static Axiotypic.DataFrames.Csv.CsvFrames.PreviewAsync(System.IO.Stream! stream, int maxRecords, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Csv.CsvPreview!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.PreviewAsync(System.IO.Stream! stream, int maxRecords, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Csv.CsvPreview!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadBatchesAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, Axiotypic.DataFrames.Csv.CsvOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadBatchesAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, int batchSize, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadFrame(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.ReadOnlyDataFrame!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadWithReport(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> Axiotypic.DataFrames.Import.FrameImportResult!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Import.FrameImportResult!>!
+static Axiotypic.DataFrames.Csv.CsvFrames.Write(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options = null) -> void
+static Axiotypic.DataFrames.Csv.CsvFrames.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, Axiotypic.DataFrames.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Axiotypic.DataFrames.Csv.CsvFrames.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 static Axiotypic.DataFrames.Csv.CsvOptions.Invariant.get -> Axiotypic.DataFrames.Csv.CsvOptions!
 static Axiotypic.DataFrames.Csv.CsvOptions.operator !=(Axiotypic.DataFrames.Csv.CsvOptions? left, Axiotypic.DataFrames.Csv.CsvOptions? right) -> bool
 static Axiotypic.DataFrames.Csv.CsvOptions.operator ==(Axiotypic.DataFrames.Csv.CsvOptions? left, Axiotypic.DataFrames.Csv.CsvOptions? right) -> bool

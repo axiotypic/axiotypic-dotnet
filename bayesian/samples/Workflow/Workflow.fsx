@@ -39,9 +39,7 @@ let compareScores
     match reference, candidate with
     | Some first, Some second ->
         let comparison = ModelComparison.Compare(first, second)
-        page.WriteLineFormat $"ELPD change: {comparison.ElpdDifference:F5}"
-        page.WriteLineFormat $"Standard error: {comparison.StandardError:F5}"
-        if comparison.HasWarnings then page.WriteLine "Inspect the flagged units before interpreting this comparison."
+        page.Write comparison
         page.WriteTable(
             comparison.ByUnit<string * int>(predictors),
             ContentColumn("Batch", fun struct (row, _) -> row.RowKeys[0]),
@@ -109,7 +107,7 @@ let run (page: ContentWriter) assignment label =
 
     let rebuild (split: RefitSplit) =
         let model, rates = separatePrior ()
-        let law (labels: int array) = Binomial(Functions.Gather(rates, ReadOnlySpan<int> labels))
+        let law (labels: int array) = Binomial(rates[labels])
         split.Prepare(model, law (split.Training group), law (split.HeldOut group))
 
     let showInfluence (fit: Posterior) (score: PredictiveScore) =
@@ -179,8 +177,7 @@ let run (page: ContentWriter) assignment label =
             else
                 page.WriteLine "Expected B-A: 0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
-            page.WriteLineFormat $"LOO ELPD: {score.Elpd:F5}"
-            page.WriteLineFormat $"Warnings: {score.WarningCount}"
+            page.Write score
             if name = "common" then
                 // A precise mean for p can coexist with poor predictions of both spread and gap.
                 let rate = fit["p"].Summary()
@@ -214,7 +211,7 @@ let run (page: ContentWriter) assignment label =
 
     let separateModel () =
         let model, rates = separatePrior ()
-        model.Observe("y", Binomial(Functions.Gather(rates, ReadOnlySpan<int> group)), counts)
+        model.Observe("y", Binomial(rates[group]), counts)
         model
 
     // Deliberately limit the pilot to a single leapfrog step. Keep its failed diagnostic check visible.

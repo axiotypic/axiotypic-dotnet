@@ -2,9 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Statistical figures for Bayesian fits, predictions and model rankings.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />

@@ -18,8 +18,8 @@ public readonly record struct ChiSquaredTestResult
     public required double PValue { get; init; }
 
     /// <summary>
-    /// Gets the smallest expected count. The p-value is an approximation, and is usually trusted if this is at
-    /// least five.
+    /// Gets the smallest expected count under the null hypothesis. Small expected counts can make the chi-squared
+    /// approximation unreliable. Five is a common rule of thumb.
     /// </summary>
     public required double SmallestExpectedCount { get; init; }
 }

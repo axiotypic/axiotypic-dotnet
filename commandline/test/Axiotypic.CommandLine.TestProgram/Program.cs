@@ -17,6 +17,16 @@ if (args is ["list", ..])
     CodePage.Set437();
 }
 
+if (args is ["progress", "--busy"])
+{
+    ThreadPool.GetMinThreads(out _, out var ports);
+    ThreadPool.GetMaxThreads(out _, out var maxPorts);
+    if (!ThreadPool.SetMinThreads(1, ports) || !ThreadPool.SetMaxThreads(1, maxPorts))
+    {
+        throw new InvalidOperationException("Could not limit the thread pool to one worker.");
+    }
+}
+
 // Each command that takes a signal sends it to this process, as a terminal does for Ctrl+C.
 var signal = new Argument<PosixSignal>("signal");
 
@@ -43,13 +53,13 @@ hang.SetAction(async (parsed, _) =>
     await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
 });
 
-var block = new Command("block", "Is canceled twice before its first await, and then takes a while to end.") { signal };
+var block = new Command("block", "Is canceled twice before its first await, and waits for a line to end.") { signal };
 block.SetAction(async (parsed, cancellationToken) =>
 {
     Signals.Raise(parsed.GetValue(signal));
     cancellationToken.WaitHandle.WaitOne();
     Signals.Raise(parsed.GetValue(signal));
-    await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None).ConfigureAwait(false);
+    await Console.In.ReadLineAsync(CancellationToken.None).ConfigureAwait(false);
     await parsed.InvocationConfiguration.Output.WriteLineAsync("finished", CancellationToken.None).ConfigureAwait(false);
     return 3;
 });
@@ -108,9 +118,42 @@ var list = new Command("list", "Writes a result.") { name, format };
 list.SetAction((parsed, cancellationToken) => results.WriteAsync(
     [parsed.GetRequiredValue(name)], parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken));
 
+var busy = new Option<bool>("--busy");
+var progress = new Command("progress", "Shows counts while the command blocks its worker.") { busy };
+progress.SetAction(async (parsed, cancellationToken) =>
+{
+    var onlyWorker = parsed.GetValue(busy);
+    using var drawn = new ManualResetEventSlim();
+    var reads = 0;
+    var display = ProgressDisplay.Start(parsed, () =>
+    {
+        ThreadPool.GetAvailableThreads(out var workers, out _);
+        if (++reads == 2)
+        {
+            drawn.Set();
+        }
+
+        return [new ProgressStep(onlyWorker ? "Free workers" : "A very long name for the terminal", workers)];
+    });
+    await using (display.ConfigureAwait(false))
+    {
+        if (onlyWorker)
+        {
+            // Keep the only worker occupied until the parent has read a progress line.
+            _ = Console.ReadLine();
+        }
+        else
+        {
+            drawn.Wait(cancellationToken);
+        }
+    }
+
+    return 3;
+});
+
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, stall, callback, block, before, wait, lines, list,
+    stop, finish, hang, stall, callback, block, before, wait, lines, list, progress,
     new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });

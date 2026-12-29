@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics;
 
 public static partial class Sequence
 {
-    /// <summary>Returns the arithmetic mean as a <see cref="double"/>.</summary>
+    /// <summary>Returns the sum divided by the number of values, keeping fractions even for integer inputs.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The input is empty.</exception>
     /// <exception cref="OverflowException">An input overflows during conversion.</exception>
@@ -19,22 +19,20 @@ public static partial class Sequence
     }
 
     /// <summary>
-    /// Returns the sample arithmetic mean of a sequence. If the sequence is empty, an
-    /// <see cref="EmptySequenceException"/> is thrown.
+    /// Returns the sum divided by the number of values. An integer result drops the fractional part. Use
+    /// <c>MeanAsDouble</c> to keep it.
     /// </summary>
     /// <typeparam name="T">The type of the elements in the sequence.</typeparam>
     /// <param name="sequence">The sequence of elements to use for the calculation.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
     public static T Mean<T>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
     {
         return Mean<T, T>(sequence);
     }
 
-    /// <summary>
-    /// Returns the sample arithmetic mean of <paramref name="sequence"/>,
-    /// accumulated in a <typeparamref name="TResult"/> value. Throws
-    /// <see cref="EmptySequenceException"/> when the sequence is empty.
-    /// </summary>
+    /// <summary>Returns the arithmetic mean (sum divided by count) as a <typeparamref name="TResult"/>.</summary>
     /// <remarks>
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. If every value is
@@ -47,6 +45,8 @@ public static partial class Sequence
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
     public static TResult Mean<T, TResult>(IEnumerable<T> sequence)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>

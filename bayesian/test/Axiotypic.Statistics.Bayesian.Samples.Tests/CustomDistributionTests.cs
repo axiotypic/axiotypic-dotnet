@@ -53,9 +53,9 @@ public sealed class CustomDistributionTests
             sum += score;
         }
 
-        var elpd = SampleTable.Value(lines, "Total LOO log score: ");
+        var elpd = new SampleTable(lines, "Criterion").Number("PSIS-LOO", "ELPD");
         Assert.Equal(-16.7696, elpd, 0.80);
-        // Each row and the sum are rounded to four decimal places.
-        Assert.Equal(sum, elpd, (scores.Length + 1) * 0.00005);
+        // Each reading has four decimal places and the total has five.
+        Assert.Equal(sum, elpd, scores.Length * 0.00005 + 0.000005);
     }
 }

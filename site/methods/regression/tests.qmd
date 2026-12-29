@@ -13,6 +13,8 @@ apis:
   - Axiotypic.Statistics.Regression.GaussianFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis)
   - Axiotypic.Statistics.Regression.GaussianFit.CompareNested(Axiotypic.Statistics.Regression.GaussianFit)
   - Axiotypic.Statistics.Regression.GaussianFit.OverallTest
+  - Axiotypic.Statistics.Regression.WaldLogit
+  - Axiotypic.Statistics.Regression.FrequentistComparison
 ---
 
 ## Definition
@@ -63,9 +65,9 @@ the score test to Rao (1948). We did not read those three papers.
 
 ### Gaussian responses
 
-A Gaussian model has one more unknown, the variance of its errors. Let $S_0$ and $S_1$ be the sums of squared residuals
-of the smaller and the larger model, for $n$ rows. The estimate of the variance is $S_1 / (n - p)$. The statistic is
-[@rodriguez2007a, equation 2.13]
+A [Gaussian model](gaussian.qmd) has one more unknown, the variance of its errors. Let $S_0$ and $S_1$ be the sums of
+squared residuals of the smaller and the larger model, for $n$ rows. The estimate of the variance is $S_1 / (n - p)$.
+The statistic is [@rodriguez2007a, equation 2.13]
 
 $$ F = \frac{(S_0 - S_1) / q}{S_1 / (n - p)} . $$ {#eq-test-f}
 
@@ -79,6 +81,17 @@ It has Student's t distribution with $n - p$ degrees of freedom [@rodriguez2007a
 
 A *confidence interval* holds every target that the test of one statement would not reject. A 95% interval holds the
 targets with a p-value of at least 0.05.
+
+### Two independent studies
+
+A second study can repeat the first with other people. Let $a_1$ and $a_2$ be their estimates of the same quantity, with
+the standard errors $e_1$ and $e_2$. If the studies are independent, the variances add up. The difference between the
+estimates and its standard error are [@altman2003]
+
+$$ a_2 - a_1 , \qquad \sqrt{e_1^2 + e_2^2} . $$ {#eq-test-studies}
+
+If both studies are large, the difference has approximately a normal distribution. The paper calls the rule for the
+variances well known, and does not say who introduced it.
 
 ## Algorithm
 
@@ -154,6 +167,12 @@ An interval adds and subtracts a multiple of the standard error. The multiple is
 3.2.3]. `GetPredictionIntervals` is for a new observation, not for a mean. It adds the variance of one error to the
 squared standard error [@sas2015b, p. 54].
 
+`WaldLogit` runs a [logistic regression](logistic-poisson.qmd) from an analysis plan. It has no method of its own. It
+reports each log odds ratio with the interval for logistic fits.
+
+`FrequentistComparison` takes the estimates that `WaldLogit` gives for a study and for its replication. It calculates
+@eq-test-studies and an interval at the level that the plan sets.
+
 ## Departures
 
 | Difference | Reason |
@@ -163,6 +182,7 @@ squared standard error [@sas2015b, p. 54].
 | Both sources of @eq-test-f subtract two sums of squares. The code uses @eq-test-residuals. | The two sums can be nearly equal, and their difference would then lose digits. |
 | @smyth2003 uses the part of the score and of the information that belongs to the extra coefficients. The code uses all of both. | The slopes for the other coefficients are zero at the estimate of the smaller model. |
 | @rodriguez2001 [section A.2.2] allows the information at either estimate. The code uses the one at the smaller model. | The test then does not need the fit of the larger model. |
+| @altman2003 also test whether the difference between two studies is zero. `FrequentistComparison` gives only the interval. | Not recorded in the source code. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
 
@@ -190,6 +210,10 @@ squared standard error [@sas2015b, p. 54].
 - **The code refuses a Gaussian test that rounding could change.** This happens if rounding could move the fitted values
   by more than 0.01 of the residual standard deviation, or change a standard error by more than 1%. `OverallTest` has
   its own rule. It answers if rounding could change the p-value by at most 1%, or if the p-value is negligible.
+- **The comparison of two studies needs independent estimates.** @altman2003 say that they must not come from the same
+  people. The code cannot check this, but it gives no difference if both studies have the same counts.
+- **An interval that contains zero does not show that two studies agree.** Such a comparison often has little power to
+  find a difference [@altman2003].
 - **A very small p-value can be zero.** The smallest positive number that the result can hold is about
   $5 \times 10^{-324}$.
 
@@ -213,6 +237,8 @@ fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiot
 | Eleven datasets for analysis of variance, with up to 18,009 rows | The F statistics that NIST certifies | As many digits as the data allow |
 | Small Gaussian fits | Calculations by hand | 12 decimal places |
 | Joint tests in logistic and Poisson models with a predictor far from zero | mpmath, 40 digits | $10^{-9}$ for years and $10^{-6}$ for Unix times, relative |
+| The log odds ratios of a study and its replication, and the difference | `glm` in R | $10^{-9}$ in an estimate and its standard error |
+| Two studies with the standard errors 3 and 4 | 5, by hand | None in the standard error, $10^{-12}$ in the interval |
 
 : Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
 
@@ -234,8 +260,10 @@ fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axio
 [Poisson
 fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/PoissonFitTests.cs),
 [the NIST
-datasets](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/NistAnovaTests.cs)
-and [joint tests far from
-zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/DependentRestrictionTests.cs).
+datasets](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/NistAnovaTests.cs),
+[joint tests far from
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/DependentRestrictionTests.cs)
+and [two
+studies](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/FrequentistComparisonTests.cs).
 
 ## References {.unnumbered}

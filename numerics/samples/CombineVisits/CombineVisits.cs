@@ -4,6 +4,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic;
 using Axiotypic.DataFrames;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -51,3 +52,20 @@ for (int i = 0; i < rows.RowCount; i++)
 }
 
 Console.WriteLine($"Fee source rows {string.Join(", ", joined.RightRows)}");
+
+// Each site numbers its own visits. The report for visit 102 at A does not belong to visit 102 at B.
+ReadOnlyDataFrame reports =
+[
+    ReadOnlySeries.Create(["A", "A"], "code"),
+    ReadOnlySeries.Create([101, 102], "visit"),
+    ReadOnlySeries.Create(["North", "North"], "region"),
+];
+var visit = Col.Named<int>("visit");
+var regions = reports.WithColumn(Col.Named<string>("region").AllowMissing());
+var result = visits.JoinWithPositions(regions, [(site, code), (visit, visit)],
+    JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
+var region = result.Frame.Column<NaValue<string>>("region");
+if (region[0].Value != "North" || !region[1].IsNa || !region[2].IsNa)
+{
+    throw new InvalidOperationException("Only visit 101 at A has a matching report.");
+}
