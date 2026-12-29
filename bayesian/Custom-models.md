@@ -187,7 +187,7 @@ Simulation and expected responses fail by name because the expression supplies n
 
 ## Calculate with model expressions
 
-The first seven functions below work element by element. Each argument can be a single value or a vector. A single
+The first nine functions below work element by element. Each argument can be a single value or a vector. A single
 value pairs with every element of a vector. Vectors must have the same length.
 
 | Function | Result |
@@ -199,6 +199,8 @@ value pairs with every element of a vector. Vectors must have the same length.
 | `Functions.Softplus(x)` | ln(1 + exp(x)), even when exp(x) would overflow |
 | `Functions.Log1mExp(x)` | ln(1 − exp(x)) for x ≤ 0. A positive value rejects the position |
 | `Functions.Expm1(x)` | exp(x) − 1, even when exp(x) would round to 1 |
+| `Functions.Phi(x)` | The probability that a standard normal value is below x |
+| `Functions.LogPhi(x)` | The logarithm of that probability, even when the probability would round to 0 |
 | `Functions.Concat(x, y, …)` | One vector with all the elements in order. The lengths can differ |
 | `Functions.CumulativeSum(x)` | One total per element, from the first through that element |
 
@@ -228,6 +230,59 @@ infinite. The model uses zero for the gradient there.
 If x is the logarithm of a probability, `-Functions.Expm1(x)` gives the probability of the opposite outcome.
 `Functions.Log1mExp(x)` gives its logarithm. For example, at x = −40 the probability of the opposite outcome
 rounds to 1, but its logarithm is about −4.25 × 10⁻¹⁸. At x = 0 the logarithm is minus infinity.
+
+### Use a normal probability
+
+`Functions.Phi(x)` turns any number into a probability. It is the cumulative distribution function of the standard
+normal distribution, which has mean 0 and standard deviation 1. For example, x = 0 gives 0.5 and x = 1.96 gives about
+0.975.
+
+A signal detection model uses it. On each trial a person says whether a signal was there. The sensitivity d measures how
+well the person tells the two kinds of trial apart. A larger bias b means fewer answers of "yes" to both kinds. This
+person said yes in 60 of 100 trials with a signal and in 11 of 100 trials without one.
+
+```csharp
+var detection = new Model();
+var d = detection.Parameter("d", new Normal(1, 1));
+var b = detection.Parameter("b", new Normal(0, 1));
+detection.Observe("hits", new Binomial(Functions.Phi(d / 2 - b)), Response.Binomial([60], 100));
+detection.Observe("falseAlarms", new Binomial(Functions.Phi(-d / 2 - b)), Response.Binomial([11], 100));
+```
+
+```fsharp
+let detection =
+    bayes {
+        let! d = parameter "d" (Normal(1., 1.))
+        let! b = parameter "b" (Normal(0., 1.))
+        do! observeSuccesses "hits" (Binomial(Functions.Phi(d / 2. - b))) (Response.Binomial([| 60 |], 100))
+        do! observeSuccesses "falseAlarms" (Binomial(Functions.Phi(-d / 2. - b))) (Response.Binomial([| 11 |], 100))
+    }
+    |> build
+```
+
+The posterior means are about 1.47 for d and 0.48 for b.
+
+Use `LogPhi` to add the logarithm of a normal probability to the density. For example, a sensor gives normal readings
+with an unknown mean and a standard deviation of 2. It cannot report more than 10, and shows that limit instead. Two
+readings are at the limit, so all we know is that each is 10 or more.
+
+```csharp
+var sensor = new Model();
+var mean = sensor.Parameter("mean", new Normal(8, 5));
+sensor.Observe("readings", new Normal(mean, 2), [7.9, 9.2, 8.4]);
+sensor.AddLogDensity(2 * Functions.LogPhi((mean - 10) / 2));
+```
+
+```fsharp
+let sensor = Model()
+let mean = sensor.Parameter("mean", Normal(8., 5.))
+sensor.Observe("readings", Normal(mean, 2.), [| 7.9; 9.2; 8.4 |])
+sensor.AddLogDensity(2. * Functions.LogPhi((mean - 10.) / 2.))
+```
+
+**For the probability of a value above x, use `Phi(-x)`.** `1 - Phi(x)` is equal to it, but the subtraction loses digits
+as `Phi(x)` approaches 1, and gives zero for x above about 8.3. For the logarithm, use `LogPhi(-x)`. The sensor example
+does so with x = (10 − mean) / 2.
 
 ## Add up probabilities stored as logarithms
 
@@ -335,13 +390,14 @@ leaves it out without a warning. Never leave the logarithms on the way to a term
 ## Execution and validation
 
 [Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
-[functions][functions] for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
-design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+[functions][functions] for logarithms, exponentials, logistic and normal probabilities, sums, sums of logarithms,
+gathers, design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
 parameters in the same model and connect each to the target.
 
-Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
-recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))` and `Log(Exp(x))` directly. This keeps log values
-and gradients finite even when a separately computed probability would round to zero or one.
+Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. With a normal probability, use
+`LogPhi(x)` and `LogPhi(-x)`. The graph also recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))`, `Log(Phi(x))`,
+`Log(1 - Phi(x))` and `Log(Exp(x))` directly. This keeps log values and gradients finite even when a separately computed
+probability would round to zero or one. A binomial likelihood of `Phi(x)` or `1 - Phi(x)` also uses x itself.
 
 [Compilation][compiled-model] walks the graph iteratively and gives each distinct node one slice of
 storage. It evaluates nodes in dependency order and propagates derivatives in reverse order, as described
@@ -356,7 +412,8 @@ of threads does not change the result. The [measurements][row-block-timings] com
 calculations run as a whole, among them:
 
 - a Gaussian process
-- a binomial likelihood of a probability that is not [converted to log odds](Likelihoods.md#fit-counts-with-any-probability)
+- a binomial likelihood of a probability that is neither
+  [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
 - a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
   element
 - a multivariate normal likelihood

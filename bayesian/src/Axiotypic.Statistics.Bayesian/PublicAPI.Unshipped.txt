@@ -81,6 +81,8 @@ override Axiotypic.Statistics.Bayesian.CrossValidationReport.ToString() -> strin
 override Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.InfluenceReport.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.RefitReport.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.Functions.LogPhi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Functions.Phi(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.InducedPrior.Logit(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
 static Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior.Create(Axiotypic.Statistics.Modeling.DesignMatrix! anchors, params System.ReadOnlySpan<Axiotypic.Statistics.Distributions.BetaDistribution!> probabilities) -> Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior!
 virtual Axiotypic.Statistics.Bayesian.CountDrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
