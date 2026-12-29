@@ -300,7 +300,7 @@ let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.W
 ```
 
 **Empirical distribution.** Equal values make one point with one larger step. Weights must be finite and nonnegative,
-with at least one positive weight. Only their ratios matter. A missing value throws an exception.
+with at least one positive weight. Only their ratios matter. A missing value throws even when its weight is zero.
 
 **Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
 of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
@@ -358,8 +358,8 @@ let mode = curve.Mode // 0.1975
 - **Rounded values.** `SheatherJones` can follow the rounding if there are many values and few distinct ones. The curve
   then has a peak at each of them. Use another rule for such a sample.
 - **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
-  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
-  the number of independent values that the sample is worth.
+  treats the total weight as the sample size. For distinct values it needs a total of at least 2. A zero weight excludes
+  the value even if it is missing or outside the limits.
 - **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
   So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
 - **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
@@ -539,8 +539,8 @@ partial correlation, this includes values that differ only by rounding, such as 
 **Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
 feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is
 NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
-allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
-are often far from zero by chance.
+allow for changes nothing. With as many columns as rows or more, the centered columns are necessarily dependent.
+With only one or two more rows than columns, partial correlations are often far from zero by chance.
 
 ### Agreement
 
@@ -1490,17 +1490,17 @@ let strength = ContingencyTableStatistics.CramersV answers // 0.558
 let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
 ```
 
-Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
-count gives NaN, and a negative one throws an exception.
+Pass counts, which can include fractional weights. A missing count or positive infinity gives NaN. Negative counts,
+including negative infinity, throw an exception.
 
 **Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
 order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
-column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
-even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. Small samples tend to overstate
+V. To test for independence, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
 
 **Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
 Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
-of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+of rows or columns, whichever is smaller. Small samples tend to overstate mutual information too.
 
 **Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
 they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
@@ -1592,9 +1592,9 @@ The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` test
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
 `continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
 approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
-When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
-preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
-and column totals. Other types may need extra storage proportional to the number of cells.
+
+If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
+column totals. Other types may need extra storage proportional to the number of cells.
 
 ## Simple linear regression
 
@@ -1624,8 +1624,9 @@ Then at least one predictor must be nonzero, the correlation and R² are uncente
 no standard error or interval. Both fits require at least two pairs.
 
 For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
-with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
-use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+with apparent scatter, or hide a small residual. A rounded slope can also distort a small intercept when both samples
+are far from zero. In these cases, or when scaling would lose a small value, the fit can use exact integer sums and
+products before converting the results to `double`. This costs extra time and memory.
 The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
 your own to `double` first, which can merge close values.
 

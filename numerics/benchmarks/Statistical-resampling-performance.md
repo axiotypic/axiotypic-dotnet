@@ -9,7 +9,8 @@ stream, continuing across invocations. The timings exclude generator setup.
 - `BootstrapMeans` uses the specialized mean implementation. `BootstrapReplicates`
   passes the mean as a callback. Both return an array of 999 doubles.
 - The three interval methods estimate a two-sided 95% interval for the mean. BCa also computes a delete-one jackknife.
-  The interval methods sort the pooled replicate buffer in place.
+  These measurements used a full sort of the pooled replicate buffer. For 64 or more replicates, the interval methods
+  now select the neighbors of each limit.
 - `Independent` and `Paired` compare means. `Pairings` measures Pearson correlation with the first sample fixed. Its
   timing includes the extra work of computing the correlation for each assignment.
 

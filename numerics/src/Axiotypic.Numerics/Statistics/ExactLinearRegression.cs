@@ -14,17 +14,17 @@ internal static class ExactLinearRegression
 {
     /// <summary>
     /// Gets whether two finite samples can be fitted here. A type that this cannot read exactly is rounded to
-    /// <see cref="double"/>, which can merge its values. Accept that only in the range of a <see cref="double"/>, where
-    /// just the nearly perfect fits come here. Beyond it, every fit comes here for its intercept.
+    /// <see cref="double"/>. Keep the fit based on offsets if rounding would erase all variation in either sample.
     /// </summary>
-    internal static bool CanFit<TX, TY>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    internal static bool CanFit<TX, TY>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, bool includeIntercept)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
-        return (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || (CanRound(x) && CanRound(y));
+        return (ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact)
+            || (CanRound(x, includeIntercept) && CanRound(y, includeIntercept));
     }
 
-    private static bool CanRound<T>(ReadOnlySpan<T> values)
+    private static bool CanRound<T>(ReadOnlySpan<T> values, bool includeIntercept)
         where T : struct, INumberBase<T>
     {
         if (ExactUnits<T>.IsIntegerType && !ExactUnits<T>.IsExact)
@@ -32,15 +32,20 @@ internal static class ExactLinearRegression
             return false;
         }
 
+        var first = NumericsNumberHelper.ConvertInputChecked<T, double>(values[0]);
+        var varies = false;
         foreach (var item in values)
         {
-            if (!double.IsFinite(NumericsNumberHelper.ConvertInputChecked<T, double>(item)))
+            var value = NumericsNumberHelper.ConvertInputChecked<T, double>(item);
+            if (!double.IsFinite(value))
             {
                 return false;
             }
+
+            varies |= value != first;
         }
 
-        return true;
+        return !includeIntercept || varies;
     }
 
     internal static LinearRegressionResult Fit<TX, TY>(
@@ -109,8 +114,7 @@ internal static class ExactLinearRegression
             Slope = slope,
             Intercept = intercept,
             HasIntercept = includeIntercept,
-            // A constant response has no correlation. One that only rounds to a constant keeps zero.
-            Correlation = yy.IsZero && ExactUnits<TY>.IsExact ? double.NaN
+            Correlation = yy.IsZero ? double.NaN
                 : determinant.IsZero ? xy.Sign : xy.Sign * ExactUnits.Divide(xy * xy, xx * yy, squareRoot: true),
             ResidualStandardDeviation = degrees == 0 ? double.NaN
                 : ExactUnits.Divide(determinant, n * denominator, squareRoot: true),

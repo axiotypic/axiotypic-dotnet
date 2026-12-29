@@ -32,6 +32,15 @@ internal readonly struct BetaFunction
     /// <summary>Gets the logarithm of what <see cref="Front"/> multiplies its exponential by.</summary>
     public double LogScale => Math.Log(_scale);
 
+    /// <summary>Gets both tail probabilities at x, scaled to sum to the given whole.</summary>
+    public (double Lower, double Upper) Tails(double x, double whole)
+    {
+        return x <= 0.0 ? (0.0, whole)
+            : x >= 1.0 ? (whole, 0.0)
+            : x < DoubleConstants.SmallestNormal ? TailsAtEnd(Math.Log(x), isLower: true, whole)
+            : Tails(x, 1.0 - x, BetaDensity.ValueExcess(x, _a, _b), whole);
+    }
+
     /// <summary>Gets <c>xᵃ yᵇ / B(a, b)</c> times a factor and over a divisor.</summary>
     /// <param name="x">The argument.</param>
     /// <param name="y">1 - <paramref name="x"/>, which the caller can calculate without canceling.</param>

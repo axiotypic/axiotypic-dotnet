@@ -66,7 +66,7 @@ public static partial class KernelDensity
     /// defaults.</param>
     /// <exception cref="EmptySequenceException">The sample is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The bandwidth is not positive and finite, the rule is unknown, the
-    /// lower limit is not below the upper one, or there are fewer than two points.</exception>
+    /// lower limit is not below the upper one, or the number of points is outside its range.</exception>
     /// <exception cref="NumericsArgumentException">A value lies outside the limits. Or a <see cref="double"/> cannot hold
     /// the curve, because the numbers are too large or small, the bandwidth is too small beside the values, or the values
     /// differ only in digits that a <see cref="double"/> leaves out.</exception>
@@ -82,6 +82,11 @@ public static partial class KernelDensity
     public static DensityCurve Estimate<T>(ReadOnlyTensorSpan<T> sample, KernelDensityOptions? options = null)
         where T : struct, INumberBase<T>
     {
+        if (options is not null)
+        {
+            KernelDensityOptions.Validate(options);
+        }
+
         using var values = new TensorSample<T>(sample);
         return Estimate(values.Values, options);
     }
@@ -117,7 +122,7 @@ public static partial class KernelDensity
     /// <exception cref="EmptySequenceException">The sample is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A weight is negative, NaN or infinite, or the weights add up to zero or
     /// to more than a <see cref="double"/> can hold. Or the bandwidth is not positive and finite, the rule is unknown, the
-    /// lower limit is not below the upper one, or there are fewer than two points.</exception>
+    /// lower limit is not below the upper one, or the number of points is outside its range.</exception>
     /// <exception cref="NumericsArgumentException">The sample and the weights differ in length. A value lies outside the
     /// limits. A rule must choose the bandwidth for values that differ, and the weights add up to less than 2. Or a
     /// <see cref="double"/> cannot hold the curve, because the numbers are too large or small, the bandwidth is too small
@@ -136,6 +141,12 @@ public static partial class KernelDensity
         ReadOnlyTensorSpan<T> sample, ReadOnlyTensorSpan<double> weights, KernelDensityOptions? options = null)
         where T : struct, INumberBase<T>
     {
+        if (options is not null)
+        {
+            KernelDensityOptions.Validate(options);
+        }
+
+        TensorViews.ValidateWeights(sample, weights);
         using var values = new TensorSample<T>(sample);
         using var shares = new TensorSample<double>(weights);
         return Estimate(values.Values, shares.Values, options);
@@ -306,7 +317,7 @@ public static partial class KernelDensity
     }
 
     private static DensityCurve Draw(
-        ReadOnlySpan<double> values, ReadOnlySpan<double> shares, double bandwidth, KernelDensityOptions options)
+        Span<double> values, ReadOnlySpan<double> shares, double bandwidth, KernelDensityOptions options)
     {
         var (lower, upper) = (options.Lower, options.Upper);
 
@@ -320,11 +331,26 @@ public static partial class KernelDensity
         }
         else
         {
+            // A reflection can overflow even when the point and the height both fit. Leave room for nine
+            // bandwidths and two widths on either side. Only the pooled copy changes units.
+            var scale = 1.0;
+            if (Math.Max(Math.Abs(start), Math.Abs(end)) > double.MaxValue / 16 || bandwidth > double.MaxValue / 16)
+            {
+                scale = 1.0 / 16;
+                foreach (ref var value in values)
+                {
+                    value *= scale;
+                }
+
+                lower *= scale;
+                upper *= scale;
+            }
+
             Span<double> scratch = stackalloc double[Chunk];
-            var kernels = new KernelSum(values, shares, bandwidth, scratch);
+            var kernels = new KernelSum(values, shares, bandwidth * scale, scratch);
             for (var i = 0; i < points.Length; i++)
             {
-                heights[i] = kernels.Within(points[i], lower, upper);
+                heights[i] = scale * kernels.Within(points[i] * scale, lower, upper);
             }
         }
 
@@ -372,11 +398,14 @@ public static partial class KernelDensity
         var steps = Math.Max(pointCount - 1, closest);
         var step = (end - start) / steps;
         var largest = Math.Max(Math.Abs(start), Math.Abs(end));
+        var spacing = largest == double.MaxValue
+            ? largest - Math.BitDecrement(largest)
+            : Math.BitIncrement(largest) - largest;
 
         // A range that overflows gives an infinite or undefined step. A very small bandwidth, or very small space between
         // two limits, gives an infinite height.
         if (!double.IsFinite(step) || !double.IsFinite(1 / bandwidth) || !double.IsFinite(1 / (end - start)) ||
-            step < MinimumStepInUlps * (Math.BitIncrement(largest) - largest))
+            step < MinimumStepInUlps * spacing)
         {
             throw new NumericsArgumentException(
                 $"A double cannot hold this density. The bandwidth is {bandwidth}, and the curve goes from {start} to " +
@@ -415,9 +444,17 @@ public static partial class KernelDensity
 
     private static double GetMode(ReadOnlySpan<double> points, ReadOnlySpan<double> heights)
     {
+        // For two close limits the average height can fit even when the reflected peak does not.
+        var maximum = TensorPrimitives.Max(heights);
+        if (!double.IsFinite(maximum))
+        {
+            throw new NumericsArgumentException(
+                "A density height is too large for a double. Change the unit of the values.");
+        }
+
         // The top of a peak is within a quarter of a bandwidth of a grid point, which is at least 96% as high. So the
         // highest point can lie on the lower of two peaks. Compare the tops, and only of peaks high enough to matter.
-        var enough = 0.9 * TensorPrimitives.Max(heights);
+        var enough = 0.9 * maximum;
         var (mode, highest) = (double.NaN, double.NegativeInfinity);
         for (var i = 0; i < heights.Length; i++)
         {
@@ -498,7 +535,7 @@ public static partial class KernelDensity
             var sum = 0.0;
             while (first < end)
             {
-                var values = _values[first..Math.Min(end, first + _scratch.Length)];
+                var values = _values.Slice(first, Math.Min(end - first, _scratch.Length));
                 var shares = _shares.Slice(first, values.Length);
                 var kernels = _scratch[..values.Length];
                 for (var i = 0; i < values.Length; i++)

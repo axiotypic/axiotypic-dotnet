@@ -177,6 +177,7 @@ public sealed class EmpiricalDistribution
     public static EmpiricalDistribution Create<T>(ReadOnlyTensorSpan<T> sample, ReadOnlyTensorSpan<double> weights)
         where T : struct, INumberBase<T>
     {
+        TensorViews.ValidateWeights(sample, weights);
         using var values = new TensorSample<T>(sample);
         using var weightValues = new TensorSample<double>(weights);
         return Create(values.Values, weightValues.Values);

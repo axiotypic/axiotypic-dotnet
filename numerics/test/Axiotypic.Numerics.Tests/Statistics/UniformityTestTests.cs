@@ -14,6 +14,18 @@ public sealed class UniformityTestTests
     // https://github.com/axiotypic/axiotypic-dotnet/issues/683 set this limit before the test was written.
     private const double LargestError = 0.025;
 
+    [Fact]
+    public void OnlyTheResultNeedsStorageAfterWarmup()
+    {
+        // A missing value skips all rank calculations but returns the same size result.
+        var values = Enumerable.Range(1, 128).Select(i => i / 129.0).ToArray();
+        var missing = (double[])values.Clone();
+        missing[0] = double.NaN;
+        var result = AllocationCounter.Allocated(() => UniformityTest.PitValues(missing));
+
+        Assert.Equal(result, AllocationCounter.Allocated(() => UniformityTest.PitValues(values)));
+    }
+
     [Theory]
     [Trait("Tier", "Slow")]
     [InlineData(20)]

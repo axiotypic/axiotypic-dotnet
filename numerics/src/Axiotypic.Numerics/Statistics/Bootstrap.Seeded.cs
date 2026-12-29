@@ -45,9 +45,8 @@ public static partial class Bootstrap
         CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
+        ValidateSample(sample.Length, iterations);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
-        EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Begin(iterations);
         if (iterations == 0)
@@ -78,6 +77,12 @@ public static partial class Bootstrap
         where T : struct, INumberBase<T>
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        if (SkipTensor(sample, iterations, progress))
+        {
+            return [];
+        }
+
         using var values = new TensorSample<T>(sample);
         return Mean(values.Values, progress, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
@@ -133,9 +138,8 @@ public static partial class Bootstrap
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
-        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
+        ValidateSample(sample.Length, iterations);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
-        EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Begin(iterations);
         if (iterations == 0)
@@ -160,6 +164,13 @@ public static partial class Bootstrap
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(statistic);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        if (SkipTensor(sample, iterations, progress))
+        {
+            return [];
+        }
+
         using var values = new TensorSample<T>(sample);
         return Replicates(values.Values, statistic, progress, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
@@ -240,14 +251,8 @@ public static partial class Bootstrap
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
-        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 2);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
-        EmptySequenceException.ThrowIfEmpty(sample);
-        ValidateInterval(level, method, alternative);
-        if (method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated)
-        {
-            Jackknife.ValidateLength(sample.Length);
-        }
+        ValidateInterval(sample.Length, iterations, level, method, alternative);
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Begin(iterations);
@@ -309,6 +314,9 @@ public static partial class Bootstrap
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(statistic);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        ValidateInterval(TensorViews.VectorLength(sample), iterations, level, method, alternative);
         using var values = new TensorSample<T>(sample);
         return ConfidenceInterval(values.Values, statistic, progress, iterations, seed, maxDegreeOfParallelism,
             level, method, alternative, cancellationToken);
