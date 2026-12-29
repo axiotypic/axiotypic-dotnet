@@ -4,7 +4,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 // The first six rows are initial visits. Each participant returns two days later.
 int[] participant = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
@@ -51,11 +53,10 @@ ValidationModel Rebuild(ValidationSplit split)
 
 static Normal Visits(Model model, int[] ids, double[] days, double center)
 {
-    var keys = ids.Distinct().ToArray();
-    var indices = Array.ConvertAll(ids, id => Array.IndexOf(keys, id));
+    var people = GroupIndex.Create(Series.Create(ids, name: "participant"), levels: [.. ids.Distinct()]);
     var level = model.Parameter("level", new Normal(0, 1));
     var slope = model.Parameter("slope", new Normal(0, 1));
-    var z = model.Parameter("z", new Normal(0, 1), new Dimension("participant", keys.Length));
+    var z = model.ParameterBy("z", new Normal(0, 1), people);
     var trend = level + slope * (Expr.Constant(days) - center);
-    return new Normal(trend + 0.6 * Functions.Gather(z, indices), 1);
+    return new Normal(trend + 0.6 * z[people], 1);
 }

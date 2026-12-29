@@ -11,21 +11,20 @@ let private candidate (lowerCap: float option) batches =
     let rate = model.Parameter("rate", Uniform(0.75, 1.25))
     let cap = lowerCap |> Option.map (fun low -> model.Parameter("cap", Uniform(low, low + 2.)))
 
-    let height (time: Expr) =
+    let height (weeks: float array) =
         match cap with
-        | Some limit -> Functions.Min(rate * time, limit)
-        | None -> rate * time
+        | Some limit -> Functions.Min(rate * weeks, limit)
+        | None -> rate * weeks
 
-    let times (values: float array) = Expr.Constant(ReadOnlySpan values)
     let target name (keys: string array) history = ObservationTarget(name, ReadOnlySpan keys, "cm", history)
-    model.Observe("early", Normal(height (times [| 1.; 2. |]), 0.35), [| 1.; 2. |])
+    model.Observe("early", Normal(height [| 1.; 2. |], 0.35), [| 1.; 2. |])
     model.IdentifyObservations(target "early" [| "week1"; "week2" |] "baseline")
 
     if batches = 2 then
-        model.Observe("late", Normal(height (times [| 3.; 4. |]), 0.35), [| 3.; 3.2 |])
+        model.Observe("late", Normal(height [| 3.; 4. |], 0.35), [| 3.; 3.2 |])
         model.IdentifyObservations(target "late" [| "week3"; "week4" |] "through week 2")
 
-    let future = times [| 5.; 6. |]
+    let future = [| 5.; 6. |]
     model.Deterministic("potential", rate * future) |> ignore
     model.Outcome("height", Normal(height future, 0.35), 2)
     let history = if batches = 1 then "through week 2" else "through week 4"
