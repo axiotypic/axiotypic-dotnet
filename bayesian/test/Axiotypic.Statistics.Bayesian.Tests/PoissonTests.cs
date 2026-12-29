@@ -167,7 +167,7 @@ public sealed class PoissonTests
 
         // The standard deviation is below 0.8, so 1000 effective draws give five standard errors of 0.13.
         Assert.All(fit["rate"].Draws(), x => Assert.True(x >= 0));
-        Assert.InRange(Math.Abs(fit["rate"].Summary().Mean - (mean / mass)), 0, 0.13);
+        Assert.InRange(Math.Abs(fit["rate"].Summary(0, 0.9, token).Mean - (mean / mass)), 0, 0.13);
     }
 
     [Theory]
@@ -391,7 +391,7 @@ public sealed class PoissonTests
 
         // The posterior standard deviation is 0.4, so 4000 effective draws give five standard errors of 0.032.
         var (mass, mean) = Integrate(leftOut: -1);
-        Assert.InRange(Math.Abs(fit["rate"].Summary().Mean - mean), 0, 0.035);
+        Assert.InRange(Math.Abs(fit["rate"].Summary(0, 0.9, token).Mean - mean), 0, 0.035);
         var likelihood = model.LogLikelihood(fit, "events", token);
         Assert.Equal("Poisson", likelihood.Distribution);
         Assert.Equal(LikelihoodKind.Probability, likelihood.Kind);
@@ -443,7 +443,7 @@ public sealed class PoissonTests
         var weights = source["rate"].Draws().Select(x => Math.Exp(LogProbability(4, x + 0.5)
             + LogProbability(0, x + 0.5) + LogProbability(2, x * Math.Exp(0.5)))).ToArray();
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
-        Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
+        Assert.Equal(expected, updated["rate"].Summary(0, 0.9, token).Mean, 11);
         var means = batch.PredictExpectedResponse(updated, token);
         Assert.Equal(3 * source["rate"].Draws()[9], means["future"].Draws(0)[9], 12);
         Assert.Equal(0.5 * source["rate"].Draws()[9], means["future"].Draws(1)[9], 12);

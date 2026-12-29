@@ -17,7 +17,7 @@ public sealed class MonteCarloPrecisionTests
             var chains = item.GetProperty("chains").EnumerateArray()
                 .Select(row => row.EnumerateArray().Select(n => n.GetDouble() / 10000).ToArray()).ToArray();
             var variable = Variable(chains);
-            var summary = variable.Summary();
+            var summary = variable.Summary(0, 0.9, TestContext.Current.CancellationToken);
             var above = variable.ProbabilityPrecision(x => x > 0.5);
             var median = variable.QuantilePrecision(0.5);
             var sd = variable.StandardDeviationPrecision();
@@ -30,7 +30,7 @@ public sealed class MonteCarloPrecisionTests
             Assert.Equal(variable.Probability(x => x > 0.5), above.Estimate);
             Assert.Equal(variable.Quantile(0.5), median.Estimate);
             Assert.Equal(summary.StandardDeviation, sd.Estimate, 12);
-            Assert.Equal(summary, variable.Summary());
+            Assert.Equal(summary, variable.Summary(0, 0.9, TestContext.Current.CancellationToken));
 
             void Check(string name, MonteCarloPrecision actual)
             {

@@ -37,7 +37,7 @@ public sealed class SamplingTraceTests
         Assert.False(trace.Check.Passed);
         var shift = Assert.Single(trace.Check.Findings, f =>
             f.Diagnostic == SamplingDiagnostic.RankNormalizedRHat && f.Quantity == next);
-        Assert.Equal(next.Variable.Summary().RankNormalizedRHat, shift.Value);
+        Assert.Equal(next.Variable.Summary(0, 0.9, Token).RankNormalizedRHat, shift.Value);
         Assert.True(shift.Value > shift.Limit);
         Assert.Contains(trace.Check.Findings, f => f.Diagnostic == SamplingDiagnostic.Divergences && f.Chain == 1);
         Assert.Contains(trace.Check.Findings, f => f.Quantity == fit.Quantities[0]);

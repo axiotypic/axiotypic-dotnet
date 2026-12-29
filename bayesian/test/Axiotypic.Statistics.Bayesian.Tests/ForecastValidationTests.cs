@@ -146,7 +146,7 @@ public sealed class ForecastValidationTests
             var mu = draw["mu"];
             return LogLikelihood(4, mu + 0.15) - LogLikelihood(3, mu + 0.1);
         }, cancellationToken: Token);
-        Assert.Equal(updated["mu"].Summary().Mean + 0.15, next.Predictions![0], 1e-10);
+        Assert.Equal(updated["mu"].Summary(0, 0.9, Token).Mean + 0.15, next.Predictions![0], 1e-10);
         Assert.Equal(3, report.SeparateOrigins);
 
         double LogLikelihood(int count, double mu) => -0.5 * y.Take(count).Sum(value => (value - mu) * (value - mu));

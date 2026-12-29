@@ -336,7 +336,7 @@ public sealed class ModelRankingTests
         }
 
         Assert.Equal(500, mixed.Distinct().Count());
-        var summary = mix["y"].Summary();
+        var summary = mix["y"].Summary(0, 0.9, TestContext.Current.CancellationToken);
         Assert.True(double.IsNaN(summary.RHat) && double.IsNaN(summary.EffectiveSampleSize));
         Assert.Equal(mixed, Rows(ranking.MixPredictions(predictions, 8, TestContext.Current.CancellationToken)));
         Assert.NotEqual(mixed, Rows(ranking.MixPredictions(predictions, 9, TestContext.Current.CancellationToken)));

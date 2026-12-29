@@ -145,7 +145,7 @@ public sealed class PositiveAndUnitPriorTests
             var rate = batch.Retain("rate");
             batch.AddLogLikelihood((hits * Functions.Log(rate)) + ((10 - hits) * Functions.Log(1 - rate)));
             draws = batch.Update(cancellationToken: token);
-            var summary = draws["rate"].Summary();
+            var summary = draws["rate"].Summary(0, 0.9, token);
             var variance = alpha * beta / ((alpha + beta) * (alpha + beta) * (alpha + beta + 1));
             // At least 2,000 of the 20,000 draws count, so this allows more than four standard errors.
             Assert.InRange(Math.Abs(summary.Mean - (alpha / (alpha + beta))), 0, 0.1 * Math.Sqrt(variance));
@@ -205,7 +205,7 @@ public sealed class PositiveAndUnitPriorTests
         var updated = batch.Update(smooth: false, cancellationToken: token);
         var weights = source["logP"].Draws().Select(x => Math.Exp(3 * x)).ToArray();
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
-        Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
+        Assert.Equal(expected, updated["rate"].Summary(0, 0.9, token).Mean, 11);
         Assert.Equal(source["logQ"].Draws(), updated["again"].Draws());
         Assert.Equal(source["logQ"].Draws(), batch.PredictExpectedResponse(updated, token)["again"].Draws());
 

@@ -124,7 +124,8 @@ public sealed class HalfNormalTests
         {
             Assert.All(spread.Draws(j), value => Assert.True(value > 0));
             // A half-normal value has mean scale * sqrt(2 / pi). A missing change of variables moves it.
-            Assert.InRange(spread.Summary(j).Mean / scales[j], Math.Sqrt(2 / Math.PI) - 0.06, Math.Sqrt(2 / Math.PI) + 0.06);
+            Assert.InRange(spread.Summary(j, 0.9, TestContext.Current.CancellationToken).Mean / scales[j],
+                Math.Sqrt(2 / Math.PI) - 0.06, Math.Sqrt(2 / Math.PI) + 0.06);
         }
     }
 

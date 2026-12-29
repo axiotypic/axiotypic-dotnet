@@ -225,7 +225,7 @@ public sealed class BayesianLogitTests
         var beta = result.Posterior![BayesianLogit.Coefficients];
         foreach (var column in new[] { 3, 5 })
         {
-            var summary = beta.Summary(column);
+            var summary = beta.Summary(column, 0.9, TestContext.Current.CancellationToken);
             Assert.InRange(summary.MonteCarloStandardError, 0, 0.03 * deviation);
             Assert.InRange(summary.Mean - mean, -5 * summary.MonteCarloStandardError, 5 * summary.MonteCarloStandardError);
             Assert.InRange(summary.StandardDeviation / deviation, 0.93, 1.07);

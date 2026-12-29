@@ -26,7 +26,7 @@ public sealed class SeparateChainTests
         }
 
         Assert.True(moved.Keep("e").HasSeparateChains);
-        Assert.True(double.IsFinite(group.Simulate(moved, 3, Token)["e.next"].Summary().RHat));
+        Assert.True(double.IsFinite(group.Simulate(moved, 3, Token)["e.next"].Summary(0, 0.9, Token).RHat));
     }
 
     // With a table of every row for each chain, the cost would grow with the square of the number of chains.
@@ -97,7 +97,7 @@ public sealed class SeparateChainTests
         var (group, weighted) = Expand(model.Sample(Options(24) with { Draws = draws }, cancellationToken: Token), 1.0, 1.0);
         var moved = group.ResampleAndMove(weighted, 1, 0.5, cancellationToken: Token);
         Assert.True(moved.HasSeparateChains);
-        Assert.Equal(draws < 4, double.IsNaN(moved["e"].Summary().RHat));
+        Assert.Equal(draws < 4, double.IsNaN(moved["e"].Summary(0, 0.9, Token).RHat));
         Assert.Equal(draws < 4, moved.RHatUnavailableReason?.Contains("at least four draws", StringComparison.Ordinal) == true);
     }
 
@@ -108,7 +108,7 @@ public sealed class SeparateChainTests
         var moved = group.ResampleAndMove(weighted, 5, cancellationToken: Token);
         foreach (var name in (string[])["c", "e"])
         {
-            var summary = moved[name].Summary();
+            var summary = moved[name].Summary(0, 0.9, Token);
             Assert.InRange(summary.RHat, 0.99, 1.02);
             Assert.InRange(summary.RankNormalizedRHat, 0.99, 1.02);
             Assert.True(double.IsNaN(summary.EffectiveSampleSize));
@@ -122,13 +122,13 @@ public sealed class SeparateChainTests
     public void RHatStillShowsThatTheOriginalChainsDisagree()
     {
         var fit = FitTwoModes(21, -4, 4, 4, 4);
-        Assert.True(fit["c"].Summary().RankNormalizedRHat > 1.2);
+        Assert.True(fit["c"].Summary(0, 0.9, Token).RankNormalizedRHat > 1.2);
         var group = fit.BeginUpdate();
         group.Retain("c");
         group.Parameter("e", new Normal(0, 1));
         var moved = group.ResampleAndMove(group.Update(cancellationToken: Token), 10, cancellationToken: Token);
-        Assert.True(moved["c"].Summary().RankNormalizedRHat > 1.2);
-        Assert.InRange(moved["e"].Summary().RankNormalizedRHat, 0.99, 1.02);
+        Assert.True(moved["c"].Summary(0, 0.9, Token).RankNormalizedRHat > 1.2);
+        Assert.InRange(moved["e"].Summary(0, 0.9, Token).RankNormalizedRHat, 0.99, 1.02);
     }
 
     // In the lowest rows of the first chain, the prior is narrower than one rounding step, so those draws never move, and
@@ -165,7 +165,7 @@ public sealed class SeparateChainTests
     {
         var (group, weighted) = Expand(Fit(), 9.0, 0.1);
         var moved = group.ResampleAndMove(weighted, 1, maxDepth: 1, cancellationToken: Token);
-        Assert.True(moved["c"].Summary().RankNormalizedRHat > 1.05);
+        Assert.True(moved["c"].Summary(0, 0.9, Token).RankNormalizedRHat > 1.05);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SeparateChainTests
         Assert.Null(moved.RHatUnavailableReason);
         Assert.All(moved.Ancestors.Select((ancestor, i) => (ancestor, i)), item =>
             Assert.Equal(item.i / Draws, item.ancestor / weighted.Draws));
-        Assert.True(double.IsFinite(moved["e"].Summary().RankNormalizedRHat));
+        Assert.True(double.IsFinite(moved["e"].Summary(0, 0.9, Token).RankNormalizedRHat));
     }
 
     [Theory]
@@ -273,8 +273,8 @@ public sealed class SeparateChainTests
         {
             var (group, weighted) = Expand(Fit(seed), 2.5, Error);
             var moved = group.ResampleAndMove(weighted, 1, maxDepth: 1, cancellationToken: Token);
-            var fitted = moved["c"].Summary();
-            var effect = moved["e"].Summary();
+            var fitted = moved["c"].Summary(0, 0.9, Token);
+            var effect = moved["e"].Summary(0, 0.9, Token);
             var deviation = Error * Math.Sqrt(2 * precision);
             if (Math.Abs(effect.Mean - (5 * precision)) > 0.25 * deviation ||
                 effect.StandardDeviation / deviation is not (> 0.75 and < 1.25))
@@ -292,7 +292,7 @@ public sealed class SeparateChainTests
     {
         var (group, weighted) = Expand(Fit(), 1.0, 1.0);
         var next = group.ResampleAndMove(weighted, 1, cancellationToken: Token).Reweight(_ => 0, cancellationToken: Token);
-        Assert.True(double.IsNaN(next["e"].Summary().RHat));
+        Assert.True(double.IsNaN(next["e"].Summary(0, 0.9, Token).RHat));
         AssertNoRHat(next.Resample(cancellationToken: Token), "Resample selected across all chains");
     }
 

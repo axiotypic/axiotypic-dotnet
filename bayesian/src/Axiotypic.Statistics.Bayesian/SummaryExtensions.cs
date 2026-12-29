@@ -23,18 +23,63 @@ public static class SummaryExtensions
     /// <remarks>The table keeps the order and repetitions of the sequence. It does not retain the draws.</remarks>
     /// <exception cref="ArgumentNullException">The sequence or the options are null.</exception>
     /// <exception cref="ArgumentException">A quantity is null.</exception>
-    public static SummaryTable Summary(this IEnumerable<ElementDraws> quantities, SummaryOptions options)
+    public static SummaryTable Summary(this IEnumerable<ElementDraws> quantities, SummaryOptions options) =>
+        quantities.Summary(options, CancellationToken.None);
+
+    /// <summary>Summarizes the quantities with central 90% intervals, checking for cancellation.</summary>
+    /// <exception cref="ArgumentNullException">The sequence is null.</exception>
+    /// <exception cref="ArgumentException">A quantity is null.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public static SummaryTable Summary(this IEnumerable<ElementDraws> quantities,
+        CancellationToken cancellationToken) => quantities.Summary(new SummaryOptions(), cancellationToken);
+
+    /// <summary>Summarizes the quantities with central intervals, checking for cancellation.</summary>
+    /// <exception cref="ArgumentNullException">The sequence is null.</exception>
+    /// <exception cref="ArgumentException">A quantity is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public static SummaryTable Summary(this IEnumerable<ElementDraws> quantities, double level,
+        CancellationToken cancellationToken) => quantities.Summary(new SummaryOptions(level), cancellationToken);
+
+    /// <summary>Summarizes each quantity in sequence order with its own draw weights and chain order.</summary>
+    /// <remarks>
+    /// Reads the sequence once and keeps repetitions. Checks before requesting the next quantity and within each
+    /// calculation. An iterator call or a sort in progress can finish. Cancellation returns no partial table.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The sequence or the options are null.</exception>
+    /// <exception cref="ArgumentException">A quantity is null.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public static SummaryTable Summary(this IEnumerable<ElementDraws> quantities, SummaryOptions options,
+        CancellationToken cancellationToken) =>
+        quantities.SummaryCore(options, new SummaryCancellation(cancellationToken));
+
+    internal static SummaryTable SummaryCore(this IEnumerable<ElementDraws> quantities, SummaryOptions options,
+        SummaryCancellation cancellation)
     {
         ArgumentNullException.ThrowIfNull(quantities);
         ArgumentNullException.ThrowIfNull(options);
-        return new SummaryTable(Rows(), options);
+        cancellation.Start(SummaryPhase.Setup);
+        var table = new SummaryTable(Rows(), options);
+        cancellation.Check();
+        return table;
 
         IEnumerable<ElementSummary> Rows()
         {
             DrawSet? source = null;
             RankWorkspace? workspace = null;
-            foreach (var quantity in quantities)
+            cancellation.Check();
+            using var items = quantities.GetEnumerator();
+            while (true)
             {
+                // Both advancing the iterator and computing the previous row can request a stop.
+                cancellation.Check();
+                if (!items.MoveNext())
+                {
+                    yield break;
+                }
+
+                cancellation.Check();
+                var quantity = items.Current;
                 if (quantity is null)
                 {
                     throw new ArgumentException("A quantity is null.", nameof(quantities));
@@ -43,11 +88,13 @@ public static class SummaryExtensions
                 // A new source can have different chain lengths or weights.
                 if (source != quantity.Source)
                 {
+                    cancellation.Check();
                     source = quantity.Source;
                     workspace = quantity.Variable.CreateRankWorkspace();
                 }
 
-                yield return quantity.Variable.Summary(quantity.Element, options.Level, workspace, options.Interval);
+                yield return quantity.Variable.Summary(quantity.Element, options.Level, workspace, options.Interval,
+                    cancellation);
             }
         }
     }

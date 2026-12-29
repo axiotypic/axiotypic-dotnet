@@ -22,7 +22,7 @@ internal enum SummaryPhase
     ScanInterval,
 }
 
-// Each table owns its checks. A test can request a stop when a phase starts without racing a timer or another call.
+// Each call owns its checks. A test can request a stop when a phase starts without racing a timer or another call.
 internal readonly struct SummaryCancellation(CancellationToken token, Action<SummaryPhase>? started = null)
 {
     internal void Check() => token.ThrowIfCancellationRequested();

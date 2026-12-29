@@ -9,6 +9,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class PosteriorTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly NutsOptions s_settings = new(722)
     {
         Chains = 2,
@@ -123,7 +125,7 @@ public sealed class PosteriorTests
             }
         }
 
-        var summary = v.Summary(1);
+        var summary = v.Summary(1, 0.9, Token);
         Assert.Equal(ChainDiagnostics.SplitRHat(single), summary.RHat, 12);
         Assert.Equal(ChainDiagnostics.EffectiveSampleSize(single), summary.EffectiveSampleSize, 12);
         var ranks = ChainDiagnostics.EvaluateRanks(single);
@@ -144,7 +146,7 @@ public sealed class PosteriorTests
         byChain[0][0] = flat[0] = all[0, 0, 1] = double.NaN;
         Assert.True(double.IsFinite(v.ChainValues(0)[0, 1]));
         Assert.Throws<ArgumentOutOfRangeException>(() => v.Draws(2));
-        Assert.Throws<ArgumentOutOfRangeException>(() => v.Summary(level: 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => v.Summary(0, level: 1, Token));
         Assert.Throws<ArgumentException>(() => v.CopyDrawsTo(new TensorSpan<double>(buffer, [100, 2, 2])));
         Assert.Throws<ArgumentException>(() => v.CopyDrawsTo(0, new TensorSpan<double>(buffer, [2, 100], [0, 1])));
     }
@@ -246,13 +248,13 @@ public sealed class PosteriorTests
             cancellationToken: TestContext.Current.CancellationToken);
         var slopes = posterior["beta"];
         Assert.Same(design.Schema, slopes.Schema);
-        Assert.Equal("beta[x]", slopes.Summary(1).Name);
-        Assert.InRange(slopes.Summary().Mean, 2.15, 2.35);
-        Assert.InRange(slopes.Summary(1).Mean, 0.9, 1.1);
-        Assert.InRange(slopes.Summary(1).RHat, 0.95, 1.05);
-        Assert.InRange(slopes.Summary(1).RankNormalizedRHat, 0.95, 1.05);
-        Assert.True(slopes.Summary(1).BulkEffectiveSampleSize > 0);
-        Assert.True(slopes.Summary(1).TailEffectiveSampleSize > 0);
+        Assert.Equal("beta[x]", slopes.Summary(1, 0.9, Token).Name);
+        Assert.InRange(slopes.Summary(0, 0.9, Token).Mean, 2.15, 2.35);
+        Assert.InRange(slopes.Summary(1, 0.9, Token).Mean, 0.9, 1.1);
+        Assert.InRange(slopes.Summary(1, 0.9, Token).RHat, 0.95, 1.05);
+        Assert.InRange(slopes.Summary(1, 0.9, Token).RankNormalizedRHat, 0.95, 1.05);
+        Assert.True(slopes.Summary(1, 0.9, Token).BulkEffectiveSampleSize > 0);
+        Assert.True(slopes.Summary(1, 0.9, Token).TailEffectiveSampleSize > 0);
         Assert.Equal(1, posterior.Probability(draw =>
             Math.Abs(draw["mu", 2] - draw["mu", 0] - draw["change"]) < 1e-12));
     }

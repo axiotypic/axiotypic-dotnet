@@ -36,13 +36,13 @@ public sealed class QuantityTests
     {
         var draws = s_kinds[kind]();
         var table = draws.Summary(Token);
-        var selected = draws.Quantities.Summary();
+        var selected = draws.Quantities.Summary(Token);
         var variables = draws.Variables.SelectMany(variable => variable.Summaries()).ToArray();
         var shortest = draws.Summary(new SummaryOptions(0.75, SummaryInterval.Shortest), Token);
         for (var i = 0; i < draws.Quantities.Count; i++)
         {
             var q = draws.Quantities[i];
-            var expected = q.Variable.Summary(q.Element);
+            var expected = q.Variable.Summary(q.Element, 0.9, Token);
             Check(expected, table[i]);
             Check(expected, selected[i]);
             Check(expected, variables[i]);

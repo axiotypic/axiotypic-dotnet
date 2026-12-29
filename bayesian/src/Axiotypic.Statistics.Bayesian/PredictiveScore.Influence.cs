@@ -39,7 +39,7 @@ public sealed partial class PredictiveScore
         }
 
         // Even a pre-canceled request reports the full estimate and every reserved stream.
-        var summary = scalar.Summary();
+        var summary = scalar.Summary(element: 0, level: 0.9, CancellationToken.None);
         if (!double.IsFinite(summary.Mean))
         {
             throw new InvalidOperationException($"The full mean of '{target.Name}' is not finite.");
@@ -62,7 +62,7 @@ public sealed partial class PredictiveScore
                 throw new InvalidOperationException($"'{target.Name}' changed between a parameter and a calculation.");
             }
 
-            var result = omitted.Summary();
+            var result = omitted.Summary(element: 0, level: 0.9, cancellationToken);
             if (!double.IsFinite(result.Mean - summary.Mean))
             {
                 throw new ArithmeticException($"The change in '{target.Name}' is not finite.");

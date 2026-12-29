@@ -98,7 +98,7 @@ public sealed class PredictiveCheckTests
             Assert.Equal(reference.Probability(d => Difference(d) > 0), gap.AboveObserved);
             Assert.Equal(reference.Probability(d => Difference(d) < 0), gap.BelowObserved);
             Assert.True(gap.AtLeastObserved + gap.AtMostObserved > 1);
-            Assert.Equal(reference["y"].Summary(1).Mean, totals["A"].Replicated.Summary().Mean);
+            Assert.Equal(reference["y"].Summary(1, 0.9, Token).Mean, totals["A"].Replicated.Summary(0, 0.9, Token).Mean);
             var reduced = model.CheckStatistics(source, "y", 19, Sum, groups, Sum, Token);
             Assert.Same(source, reduced.Check.Source);
             Assert.Equal(19UL, reduced.Check.Seed);

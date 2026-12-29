@@ -8,6 +8,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class SummaryMeanTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const int Draws = 20_000;
 
     [Theory]
@@ -17,7 +19,7 @@ public sealed class SummaryMeanTests
     {
         // For a zero and a one the variance is p(1 - p). Here 1 - p rounds to one.
         var p = Math.ScaleB(1, -80);
-        var summary = first ? Variable([1, 0], [p, 1]).Summary() : Variable([0, 1], [1, p]).Summary();
+        var summary = first ? Variable([1, 0], [p, 1]).Summary(0, 0.9, Token) : Variable([0, 1], [1, p]).Summary(0, 0.9, Token);
         Assert.Equal(p, summary.Mean);
         Assert.Equal(Math.ScaleB(1, -40), summary.StandardDeviation);
     }
@@ -31,7 +33,7 @@ public sealed class SummaryMeanTests
         // The remote draw contributes less than 2^-90 of the variance of the adjacent pair.
         var a = Math.ScaleB(1, exponent);
         var b = Math.BitIncrement(a);
-        var summary = Variable([a, b, 3 * a], [0.5, 0.5, Math.ScaleB(1, -200)]).Summary();
+        var summary = Variable([a, b, 3 * a], [0.5, 0.5, Math.ScaleB(1, -200)]).Summary(0, 0.9, Token);
         Assert.Equal((b - a) / 2, summary.StandardDeviation);
     }
 
@@ -43,7 +45,7 @@ public sealed class SummaryMeanTests
     {
         var a = Math.ScaleB(1, exponent);
         var b = Math.BitIncrement(a);
-        Assert.Equal((b - a) / 2, Variable([a, b], [0.5, 0.5]).Summary().StandardDeviation);
+        Assert.Equal((b - a) / 2, Variable([a, b], [0.5, 0.5]).Summary(0, 0.9, Token).StandardDeviation);
     }
 
     // The draws are whole multiples of the spacing between doubles at the offset, and the weights are whole numbers over
@@ -75,7 +77,7 @@ public sealed class SummaryMeanTests
         }
 
         var weights = weighted ? Array.ConvertAll(counts, c => (double)c / total) : null;
-        var mean = Variable(values, weights).Summary().Mean;
+        var mean = Variable(values, weights).Summary(0, 0.9, Token).Mean;
 
         // Subtracting the offset is exact.
         var error = mean - offset - ((double)sum / total * step);
@@ -90,7 +92,7 @@ public sealed class SummaryMeanTests
         foreach (var value in new[] { 0.1, -1e13 / 3, 1e-310, double.MaxValue })
         {
             var weights = weighted ? Enumerable.Repeat(1.0 / 7, 7).ToArray() : null;
-            Assert.Equal(value, Variable(Enumerable.Repeat(value, 7).ToArray(), weights).Summary().Mean);
+            Assert.Equal(value, Variable(Enumerable.Repeat(value, 7).ToArray(), weights).Summary(0, 0.9, Token).Mean);
         }
     }
 
@@ -101,7 +103,7 @@ public sealed class SummaryMeanTests
     public void AMeanWhoseDeviationsOverflowIsStillFinite(bool weighted)
     {
         double[] values = [double.MaxValue, double.MaxValue, double.MaxValue, -double.MaxValue];
-        var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
+        var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary(0, 0.9, Token).Mean;
         Assert.Equal(0.5, mean / double.MaxValue, 12);
     }
 
@@ -123,7 +125,7 @@ public sealed class SummaryMeanTests
         var large = Math.ScaleB(1, exponent);
         var small = Math.ScaleB(1, exponent - 60);
         double[] values = [large, -large, small, 0];
-        var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
+        var mean = Variable(values, weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary(0, 0.9, Token).Mean;
         Assert.Equal(0.25, mean / small, 12);
     }
 
@@ -136,7 +138,7 @@ public sealed class SummaryMeanTests
         var values = new double[1024];
         values.AsSpan(256).Fill(1024 * double.Epsilon);
         var weights = weighted ? Enumerable.Repeat(1.0 / 1024, 1024).ToArray() : null;
-        Assert.Equal(768 * double.Epsilon, Variable(values, weights).Summary().Mean);
+        Assert.Equal(768 * double.Epsilon, Variable(values, weights).Summary(0, 0.9, Token).Mean);
     }
 
     // The large draws cancel exactly. Their deviations do not, because subtracting the mean from them changes nothing.
@@ -145,7 +147,7 @@ public sealed class SummaryMeanTests
     [InlineData(true)]
     public void LargeDrawsThatCancelLeaveTheMeanExact(bool weighted)
     {
-        var mean = Variable([1e16, -1e16, 1, 1], weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary().Mean;
+        var mean = Variable([1e16, -1e16, 1, 1], weighted ? [0.25, 0.25, 0.25, 0.25] : null).Summary(0, 0.9, Token).Mean;
         Assert.Equal(0.5, mean);
     }
 
@@ -165,7 +167,7 @@ public sealed class SummaryMeanTests
         }
 
         var weights = weighted ? Enumerable.Repeat(1.0 / 1024, 1024).ToArray() : null;
-        Assert.Equal(origin + (256 * double.Epsilon), Variable(values, weights).Summary().Mean);
+        Assert.Equal(origin + (256 * double.Epsilon), Variable(values, weights).Summary(0, 0.9, Token).Mean);
     }
 
     // The draws are whole numbers times a power of two, and the weights are whole numbers over a power of two. The exact
@@ -242,8 +244,8 @@ public sealed class SummaryMeanTests
     public void ADrawWithNoWeightDoesNotAffectTheMean()
     {
         // An excluded draw has no value, and its weight is zero.
-        Assert.Equal(2, Variable([1, double.NaN, 3], [0.5, 0, 0.5]).Summary().Mean);
-        Assert.Equal(double.NaN, Variable([1, double.NaN, 3], null).Summary().Mean);
+        Assert.Equal(2, Variable([1, double.NaN, 3], [0.5, 0, 0.5]).Summary(0, 0.9, Token).Mean);
+        Assert.Equal(double.NaN, Variable([1, double.NaN, 3], null).Summary(0, 0.9, Token).Mean);
     }
 
     private static VariableDraws Variable(double[] values, double[]? weights)

@@ -121,7 +121,7 @@ public sealed class ApproximateGaussianProcessTests
         Assert.Equal(0, posterior.Divergences);
         for (var i = 0; i < s_query.Length; i++)
         {
-            var summary = posterior["query"].Summary(i);
+            var summary = posterior["query"].Summary(i, 0.9, Token);
             var deviation = Math.Sqrt(exact.Variance[i]);
             Assert.True(deviation >= 0.1);
             Assert.True(summary.EffectiveSampleSize >= EffectiveDraws, $"{i}: {summary.EffectiveSampleSize}");
@@ -158,14 +158,17 @@ public sealed class ApproximateGaussianProcessTests
         approximate.Deterministic("query", curve.At(s_query));
         var draws = approximate.Sample(new NutsOptions(72) { Chains = 4, Warmup = 1000, Draws = 3000, TargetAcceptance = 0.95 }, cancellationToken: Token);
 
-        Check(exactDraws["length"].Summary(), draws["length"].Summary(), exactDraws["length"].Summary().StandardDeviation);
-        Check(exactDraws["sd"].Summary(), draws["sd"].Summary(), exactDraws["sd"].Summary().StandardDeviation);
+        Check(exactDraws["length"].Summary(0, 0.9, Token), draws["length"].Summary(0, 0.9, Token),
+            exactDraws["length"].Summary(0, 0.9, Token).StandardDeviation);
+        Check(exactDraws["sd"].Summary(0, 0.9, Token), draws["sd"].Summary(0, 0.9, Token),
+            exactDraws["sd"].Summary(0, 0.9, Token).StandardDeviation);
         for (var i = 0; i < s_query.Length; i++)
         {
             // The variance of the curve is the mean conditional variance plus the variance of the conditional means.
-            var means = conditional["mean"].Summary(i);
-            var deviation = Math.Sqrt(conditional["latentVariance"].Summary(i).Mean + (means.StandardDeviation * means.StandardDeviation));
-            Check(means, draws["query"].Summary(i), deviation);
+            var means = conditional["mean"].Summary(i, 0.9, Token);
+            var deviation = Math.Sqrt(conditional["latentVariance"].Summary(i, 0.9, Token).Mean
+                + (means.StandardDeviation * means.StandardDeviation));
+            Check(means, draws["query"].Summary(i, 0.9, Token), deviation);
         }
 
         static (Expr LengthScale, Expr Variance) Parameters(Model model)
@@ -588,7 +591,7 @@ public sealed class ApproximateGaussianProcessTests
         }
 
         Assert.Equal("day", fit["own"].Dimension!.Name);
-        Assert.Equal("named[Tue]", fit["named"].Summary(1).Name);
+        Assert.Equal("named[Tue]", fit["named"].Summary(1, 0.9, Token).Name);
         Assert.Equal(SavedTrainingData.None, fit.Keep("grid").TrainingData);
     }
 

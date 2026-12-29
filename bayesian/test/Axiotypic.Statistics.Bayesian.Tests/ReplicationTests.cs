@@ -206,7 +206,7 @@ public sealed class ReplicationTests(ITestOutputHelper output)
         {
             Assert.Equal((4, 2000, 1000), (fit.Chains, fit.Draws, fit.Options.Warmup));
             var theta = fit["theta"];
-            Assert.Equal(reference[offset], theta.Summary().Mean, 0.10);
+            Assert.Equal(reference[offset], theta.Summary(0, 0.9, TestContext.Current.CancellationToken).Mean, 0.10);
             Assert.Equal(reference[offset + 1], theta.Probability(t => t > 0), 0.03);
             Assert.Equal(reference[offset + 2], theta.Quantile(0.025), 0.20);
             Assert.Equal(reference[offset + 3], theta.Quantile(0.975), 0.20);

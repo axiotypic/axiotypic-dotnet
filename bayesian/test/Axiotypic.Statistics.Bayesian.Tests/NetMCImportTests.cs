@@ -29,7 +29,7 @@ public sealed class NetMCImportTests
     [InlineData("twice", 1.012137128232215, 0.49419459775731167, 0.33021943666523673, 1.7899310671147843)]
     public void SummariesMatchTheOnesFromNetMC(string name, double mean, double deviation, double lower, double upper)
     {
-        var summary = Import("original")[name].Summary();
+        var summary = Import("original")[name].Summary(0, 0.9, Token);
         AssertClose(mean, summary.Mean, Tolerance);
         AssertClose(deviation, summary.StandardDeviation, Tolerance);
         AssertClose(lower, summary.Lower, Tolerance);
@@ -46,7 +46,7 @@ public sealed class NetMCImportTests
     public void WeightedSummariesMatchTheOnesFromNetMC(string file, string name, double scale)
     {
         var draws = Import(file);
-        var summary = draws[name].Summary();
+        var summary = draws[name].Summary(0, 0.9, Token);
         var weights = draws.Weights();
         AssertClose(scale * 0.3321821794109698, summary.Mean, Tolerance);
         AssertClose(scale * 0.1178704524671539, summary.StandardDeviation / BiasCorrection(weights), Tolerance);
@@ -83,7 +83,7 @@ public sealed class NetMCImportTests
         double upper, double rHat)
     {
         var draws = Import(file);
-        foreach (var summary in new[] { draws[name].Summary(), Reload(draws)[name].Summary() })
+        foreach (var summary in new[] { draws[name].Summary(0, 0.9, Token), Reload(draws)[name].Summary(0, 0.9, Token) })
         {
             AssertClose(mean, summary.Mean, Tolerance);
 
@@ -107,20 +107,20 @@ public sealed class NetMCImportTests
         var many = Import("moved-256");
         foreach (var draws in new[] { few, Reload(few), Reload(few).Keep("level"), Reload(few.Keep("level")) })
         {
-            Assert.True(draws["level"].Summary().RHat > 1.1);
-            Assert.True(draws["level"].Summary().RankNormalizedRHat > 1.1);
+            Assert.True(draws["level"].Summary(0, 0.9, Token).RHat > 1.1);
+            Assert.True(draws["level"].Summary(0, 0.9, Token).RankNormalizedRHat > 1.1);
         }
 
         foreach (var draws in new[] { many, Reload(many) })
         {
-            Assert.InRange(draws["level"].Summary().RHat, 0.9, 1.01);
+            Assert.InRange(draws["level"].Summary(0, 0.9, Token).RHat, 0.9, 1.01);
         }
 
         // A calculation from the draws has the same problem as the draws.
         var batch = few.BeginUpdate();
         batch.Deterministic("shifted", batch.Fitted("level") + 1);
-        Assert.True(batch.PredictExpectedResponse(few, Token)["shifted"].Summary().RHat > 1.1);
-        Assert.Equal(double.NaN, batch.PredictExpectedResponse(few, Token)["shifted"].Summary().EffectiveSampleSize);
+        Assert.True(batch.PredictExpectedResponse(few, Token)["shifted"].Summary(0, 0.9, Token).RHat > 1.1);
+        Assert.Equal(double.NaN, batch.PredictExpectedResponse(few, Token)["shifted"].Summary(0, 0.9, Token).EffectiveSampleSize);
     }
 
     [Fact]
@@ -135,8 +135,8 @@ public sealed class NetMCImportTests
             }
         }));
         Assert.Equal(1, draws.Chains);
-        Assert.Equal(double.NaN, draws["level"].Summary().RHat);
-        Assert.Equal(double.NaN, draws["level"].Summary().RankNormalizedRHat);
+        Assert.Equal(double.NaN, draws["level"].Summary(0, 0.9, Token).RHat);
+        Assert.Equal(double.NaN, draws["level"].Summary(0, 0.9, Token).RankNormalizedRHat);
     }
 
     [Fact]
@@ -146,19 +146,19 @@ public sealed class NetMCImportTests
         var flat = imported.Reweight(_ => 0, cancellationToken: Token);
         AssertClose(64, flat.UpdateDiagnostics.WeightCheck.EffectiveSampleSize, Tolerance);
         Assert.False(flat.UpdateDiagnostics.EarlierWeightFailure);
-        Assert.Equal(double.NaN, flat["p"].Summary().EffectiveSampleSize);
+        Assert.Equal(double.NaN, flat["p"].Summary(0, 0.9, Token).EffectiveSampleSize);
         Assert.Equal((2u, 10), (flat.UpdateCount, flat.MoveCount));
 
         // A selection here runs across the chains, so they can share ancestors from then on.
         var selected = flat.Resample(cancellationToken: Token);
         Assert.Equal(10, selected.MoveCount);
-        Assert.Equal(double.NaN, selected["level"].Summary().RHat);
+        Assert.Equal(double.NaN, selected["level"].Summary(0, 0.9, Token).RHat);
         var moved = Move(Expand(imported));
         Assert.Equal(10 + moved.MoveDiagnostics!.MovesPerParticle, moved.MoveCount);
 
         // Two moves inside each chain keep the warning of the file.
         Assert.True(moved.HasSeparateChains);
-        Assert.True(moved["level"].Summary().RHat > 1.1);
+        Assert.True(moved["level"].Summary(0, 0.9, Token).RHat > 1.1);
         Assert.False(selected.HasSeparateChains);
     }
 
@@ -364,7 +364,7 @@ public sealed class NetMCImportTests
         Assert.True(double.IsNaN(draws["p"].ChainValues(1)[2, 0]));
         Assert.True(double.IsNaN(draws["twice"].ChainValues(1)[2, 0]));
         Assert.Equal(0, draws.Weights()[34]);
-        Assert.True(double.IsFinite(draws["p"].Summary().Mean));
+        Assert.True(double.IsFinite(draws["p"].Summary(0, 0.9, Token).Mean));
         Assert.Equal(double.NegativeInfinity, draws.Reweight(_ => 0, cancellationToken: Token).RawLogWeights()[1, 2]);
     }
 
@@ -384,7 +384,7 @@ public sealed class NetMCImportTests
         Assert.Equal((32, 64, 64), (twice.UpdateDiagnostics.OriginalDraws, twice.UpdateDiagnostics.InputDraws, twice.UpdateDiagnostics.OutputDraws));
         AssertClose(once.UpdateDiagnostics.WeightCheck.EffectiveSampleSize, twice.UpdateDiagnostics.WeightCheck.EffectiveSampleSize, Tolerance);
         AssertClose(once.UpdateDiagnostics.WeightCheck.ParetoK, twice.UpdateDiagnostics.WeightCheck.ParetoK, DiagnosticTolerance);
-        AssertClose(once["p"].Summary().Mean, twice["p"].Summary().Mean, Tolerance);
+        AssertClose(once["p"].Summary(0, 0.9, Token).Mean, twice["p"].Summary(0, 0.9, Token).Mean, Tolerance);
         Assert.Equal(32, twice.Resample(cancellationToken: Token).Draws);
 
         static UpdatedPosterior Update(ParameterDraws draws) => draws.Reweight(draw => 2 * draw["p"], cancellationToken: Token);

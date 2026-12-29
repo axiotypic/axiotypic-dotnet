@@ -19,7 +19,7 @@ public sealed class GlobeTests
         var before = model.Simulate(prior, 2, token)["water"].Draws();
         var options = new NutsOptions(3) { Chains = 4, Draws = 2000 };
         var fit = model.Sample(options, cancellationToken: token);
-        var summary = fit["p"].Summary();
+        var summary = fit["p"].Summary(0, 0.9, token);
         var expected = model.PredictExpectedResponse(fit, token)["water"].Draws();
         var after = model.Simulate(fit, 4, token)["water"].Draws();
 

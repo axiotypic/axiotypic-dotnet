@@ -49,7 +49,7 @@ internal static class Experiments
         var data = job.Data;
         var tutoring = !data.Probabilities.IsDefault;
         var variable = fit[tutoring ? "gain" : "p"];
-        var summary = variable.Summary();
+        var summary = variable.Summary(0, 0.9, token);
         if (!double.IsFinite(summary.Mean) || !double.IsFinite(summary.Lower) || !double.IsFinite(summary.Upper))
         {
             throw new InvalidOperationException("Invalid posterior estimate.");
