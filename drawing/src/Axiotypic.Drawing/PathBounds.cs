@@ -54,6 +54,8 @@ internal static class PathBounds
     /// <summary>The range of one coordinate.</summary>
     private struct Extent(double value)
     {
+        private static readonly double s_slopeScale = Math.ScaleB(1, -500);
+
         internal double Minimum { get; private set; } = value;
 
         internal double Maximum { get; private set; } = value;
@@ -67,7 +69,7 @@ internal static class PathBounds
         internal void IncludeQuadratic(double start, double control, double end)
         {
             Include(end);
-            if (control >= Math.Min(start, end) && control <= Math.Max(start, end))
+            if (Contains(control))
             {
                 return;
             }
@@ -75,11 +77,9 @@ internal static class PathBounds
             // The curve turns back where its slope is zero. The control point is beyond both ends, so the two
             // differences have the same sign and the position is between 0 and 1.
             var scale = ScaleFor(start, control, end);
-            start *= scale;
-            control *= scale;
-            end *= scale;
-            var before = start - control;
-            var after = end - control;
+            var scaledControl = control * scale;
+            var before = (start * scale) - scaledControl;
+            var after = (end * scale) - scaledControl;
 
             // Measure from the nearer end. A position close to 1 loses digits, and a large coordinate at the far end
             // would multiply that error.
@@ -87,9 +87,12 @@ internal static class PathBounds
             var t = part / (before + after);
             if (t > 0)
             {
-                var origin = Origin(near, control);
-                IncludeTurn(origin, Mix(near - origin, control - origin, t), scale);
+                var scaledNear = near * scale;
+                var origin = Origin(scaledNear, scaledControl);
+                IncludeTurn(origin, Mix(scaledNear - origin, scaledControl - origin, t), scale);
             }
+
+            IncludeDeparture(near, control);
         }
 
         internal void IncludeCubic(double start, double control1, double control2, double end)
@@ -102,6 +105,22 @@ internal static class PathBounds
             {
                 // Pass a copy so the JIT can keep the running bounds in registers in the command loop.
                 this = WithCubicTurns(this, start, control1, control2, end);
+                IncludeDeparture(start, control1 == start ? control2 : control1);
+                IncludeDeparture(end, control2 == end ? control1 : control2);
+            }
+        }
+
+        private void IncludeDeparture(double end, double control)
+        {
+            // The first distinct control sets the direction away from the end. Even if the turn position rounds
+            // to zero or interpolation rounds back to the end, the curve extends beyond it.
+            if (Minimum == end && control < end)
+            {
+                Minimum = Math.BitDecrement(end);
+            }
+            else if (Maximum == end && control > end)
+            {
+                Maximum = Math.BitIncrement(end);
             }
         }
 
@@ -120,13 +139,14 @@ internal static class PathBounds
                 return bounds;
             }
 
-            // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Dividing by the largest of the three
-            // keeps the squares finite.
+            // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Scaling a large slope down to 1
+            // can erase a small one. At 2^500 the discriminant still fits, even if its two products add.
             var d0 = control1 - start;
             var d1 = control2 - control1;
             var d2 = end - control2;
             var largest = Math.Max(Math.Abs(d0), Math.Max(Math.Abs(d1), Math.Abs(d2)));
-            (d0, d1, d2) = (d0 / largest, d1 / largest, d2 / largest);
+            var divisor = largest > 1 ? largest * s_slopeScale : largest;
+            (d0, d1, d2) = (d0 / divisor, d1 / divisor, d2 / divisor);
 
             var discriminant = (d1 * d1) - (d0 * d2);
             if (discriminant < 0)

@@ -194,10 +194,12 @@ public class PathTests
         Assert.Equal(4, bounds.Bottom, 1e-14);
     }
 
-    [Fact]
-    public void AContainedCubicHasTheSameBoundsInEitherDrawingOrder()
+    [Theory]
+    [InlineData(PathCommand.Quadratic)]
+    [InlineData(PathCommand.Cubic)]
+    public void AContainedCurveHasTheSameBoundsInEitherDrawingOrder(PathCommand command)
     {
-        // With the curve first we must measure its turns. With the line first both controls fit.
+        // With the curve first we must measure its turns. With the line first all controls fit.
         var curveFirst = new PathBuilder();
         var lineFirst = new PathBuilder();
         AddCurve(curveFirst);
@@ -212,10 +214,17 @@ public class PathTests
         Assert.Equal(new RectD(-10, -20, 35, 50), measured);
         Assert.Equal(measured, lineFirst.Build().Bounds);
 
-        static void AddCurve(PathBuilder path)
+        void AddCurve(PathBuilder path)
         {
             path.MoveTo(default);
-            path.CubicTo(new(25, 30), new(-10, -20), new(6, 3));
+            if (command == PathCommand.Quadratic)
+            {
+                path.QuadraticTo(new(25, 30), new(6, 3));
+            }
+            else
+            {
+                path.CubicTo(new(25, 30), new(-10, -20), new(6, 3));
+            }
         }
     }
 
@@ -328,6 +337,47 @@ public class PathTests
 
         Assert.Equal(-4e-210, curve.Bounds!.Value.Y, 1e-222);
         Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Fact]
+    public void AShortFirstStepCanSetTheBoundsOfALongCurve()
+    {
+        // Near zero, y = -3e-40 t (1 - t)² + 1e300 t³ turns at about t = 1e-170.
+        // The ratio of the first and last slopes rounds to zero, but the height of the turn fits.
+        var curve = Cubic(default, new(1, -1e-40), new(2, 0), new(3, 1e300));
+        var reversed = Cubic(new(3, 1e300), new(2, 0), new(1, -1e-40), default);
+
+        Assert.Equal(-2e-210, curve.Bounds!.Value.Y, 1e-222);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Fact]
+    public void AClipKeepsThePartOfACurveThatJustPassesItsEnd()
+    {
+        // Each curve turns less than one step of a double above its higher endpoint.
+        var justAbove = Math.BitDecrement(-1);
+        Path2D[] curves =
+        [
+            Cubic(new(0, -1), new(1, justAbove), new(2, 1), new(3, 1)),
+            Cubic(new(3, 1), new(2, 1), new(1, justAbove), new(0, -1)),
+            Quadratic(default, new(1, -1e-40), new(2, 1e300)),
+            Quadratic(new(2, 1e300), new(1, -1e-40), default),
+            Cubic(default, new(1, 0), new(2, -1e-40), new(3, 1e300)),
+            Cubic(new(3, 1e300), new(2, -1e-40), new(1, 0), default),
+        ];
+
+        Assert.All(curves, curve =>
+        {
+            var end = Math.Min(curve.Points[0].Y, curve.Points[^1].Y);
+            var clip = RectD.FromCorners(new(0, Math.BitDecrement(end)), new(3, end));
+            var child = new PictureBuilder(new(3, 3));
+            child.FillPath(curve, Colors.Red);
+            var page = new PictureBuilder(new(3, 3));
+            page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+            Assert.Equal(clip.Y, curve.Bounds!.Value.Y);
+            Assert.NotNull(page.Build().InkBounds);
+        });
     }
 
     [Fact]
