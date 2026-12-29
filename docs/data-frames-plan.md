@@ -101,8 +101,9 @@ release rented buffers, dispose an enumerator and leave caller-owned readers and
 
 Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
 Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
-and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Add a real
-provider test only in the optional adapter that needs it.
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Test one real
+driver, SQLite, which needs no server. Only the test projects reference it. Test any other provider in the optional
+adapter that needs it.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
@@ -153,9 +154,25 @@ quote with no next record instead fails the whole read. Check a final newline an
 accepted rows through CSV with an explicit schema and through tagged JSON with metadata.
 
 **6. Clean and group.** Implement `Trim`, constant fill, checked conversion, recoding, stable sort and duplicate
-detection over the typed loops. Build grouping once and reuse its membership for counts and means. Test an empty
+detection over the typed loops. Build grouping once and reuse its membership for each summary. Test an empty
 grouping, all-missing groups, unused categories, conflicting labels, case-insensitive categories and numeric codes
 with a declared order. Compare a summary after sorting with the corresponding summary before sorting.
+
+Keep sums, minima, maxima, distinct counts and [custom summaries](../numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+in DataFrames. A custom function receives the group's present values in input order. Use checked
+`NaInt<long>` for integer sums so that the result can represent NA and round-trip through JSON. Reject an
+input or running total outside its range, including `long.MaxValue`, which represents NA. Preserve the column type
+and metadata for minima and maxima. Require an order for categories. Match distinct keys as `Profile` does.
+
+Put [sample variance, standard deviation, median and quantiles](../numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+in Statistics so that DataFrames stays independent of it. Call `Stats` on the original values. Reject category codes
+in numeric summaries. Propagate missing values unless the caller asks to omit them. Keep groups with no present
+values and report missing results. Sample variance and standard deviation also need at least two values.
+
+For sites A and B, check score sums of 18 and 14, minima of 5 and 6, maxima of 7 and 8, medians of 6 and 7,
+and sample standard deviations of 1 and √2. With `Missing.Omit`, fee totals are 7.50 and 12.50 and the counts of
+distinct fees are 2 and 1. With the default rule, B has a missing fee total. Check that a custom sum matches the
+built-in sum in C# and F#.
 
 **First release check.** Run the [grouped summary](data-frames.md#work-on-the-frame) in C# and F# for each source.
 Expect sites A and B in that order, participant counts 3 and 2, present duration counts 2 and 2, and means 1 and 1.

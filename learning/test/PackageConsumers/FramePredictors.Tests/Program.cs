@@ -1,0 +1,259 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with F# and explains a fitted
+// formula. The package checks also publish this program trimmed, with Native AOT and for the browser, and every form must
+// print the same lines. A calculated value is checked to a tolerance and printed with six decimals. A loaded predictor
+// must give the same bits as the original.
+const double Tolerance = 1e-12;
+
+var hours = Col.Named<double>("hours");
+var site = Col.Named<string>("site");
+var score = Col.Named<double>("score");
+var caseId = Col.Named<string>("case");
+double[] trainingHours = [0, 2, 0, 2, double.NaN];
+double[] trainingScores = [5, 8, 6, 7, 6];
+ReadOnlyDataFrame training =
+[
+    ReadOnlySeries.Create(["case-001", "case-002", "case-003", "case-004", "case-005"], "case"),
+    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create(trainingHours, "hours"),
+    ReadOnlySeries.Create(trainingScores, "score"),
+];
+
+// The new visits have no score, and their columns are in another order.
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([double.NaN, 2d], "hours"),
+    ReadOnlySeries.Create([" A ", "B"], "site"),
+];
+var plan = Features.Combine(
+    hours.ImputeMean().Standardize(),
+    site.Trim().Treatment(reference: "A", levels: ["A", "B"])).Then(Regressors.Ridge(penalty: 1));
+
+// The mean is 1 and the population variance is 4/5, so two hours become 1 / √0.8. The indicators are exact.
+var design = plan.Features.Fit(training, target: score, splitKey: caseId).Transform(visits);
+Near("missing hours, encoded", 0, design[0, 0]);
+Near("two hours, encoded", 1 / Math.Sqrt(0.8), design[1, 0]);
+Require(design[0, 1] == 0 && design[1, 1] == 1, "The indicator of site B is wrong.");
+
+// The first equation for the intercept a and the effect b of site B is 5a + 2b = 32, and the second is 2a + 3b = 14. So a
+// is 68/11 and b is 6/11. The slope of the hours adds 5/6 at two hours.
+var fitted = plan.Fit(training, target: score, splitKey: caseId);
+var predictions = fitted.Predict(visits);
+Near("site A, hours missing", 68d / 11, predictions[0]);
+Near("site B, two hours", 499d / 66, predictions[1]);
+
+CheckExchange();
+CheckNoTrainingRows();
+CheckHeldOutRows();
+CheckInputs();
+CheckExplanation();
+
+void CheckExchange()
+{
+    // The F# program must write the same bytes from the same rows. So each program reads what the other one writes.
+    var file = ReadResource("attendance-v1.frame");
+    Require(file.AsSpan().SequenceEqual(Save(fitted)), "The saved predictor differs from the exchange file.");
+    var loaded = Load(file);
+    SameBits("the loaded predictor", predictions, loaded.Predict(visits));
+    SameBits("the loaded predictor, saved again", predictions, Load(Save(loaded)).Predict(visits));
+
+    // The last byte belongs to the checksum.
+    file[^1] ^= 1;
+    Rejects<FormatException>("a damaged file", "", () => Load(file));
+}
+
+void CheckNoTrainingRows()
+{
+    var file = Save(fitted);
+    Require(fitted.TrainingData == SavedTrainingData.Derived, "The predictor must declare values derived from its rows.");
+    foreach (var text in (string[])["case-00", "score"])
+    {
+        Require(file.AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) < 0, $"The file contains '{text}'.");
+    }
+
+    foreach (var values in (double[][])[trainingHours, trainingScores])
+    {
+        Require(file.AsSpan().IndexOf(MemoryMarshal.AsBytes(values.AsSpan(0, 2))) < 0, "The file contains a column.");
+    }
+
+    // 995 more rows add fewer than 995 bytes, so the file cannot hold even one byte for each row.
+    var repeated = training.TakeRows([.. Enumerable.Range(0, 1000).Select(row => row % 5)]);
+    var added = Save(plan.Fit(repeated, score)).Length - file.Length;
+    Require(added < 995, $"995 more rows added {added} bytes to the file.");
+    Console.WriteLine("training rows in the file: none");
+}
+
+void CheckHeldOutRows()
+{
+    // The only split trains on the first four rows, which give an intercept of 6.25, and tests case 005.
+    var split = Splits.FromAssignments([-1, -1, -1, -1, 0]);
+    var report = FrameValidation.CrossValidate(
+        plan, training, score, split, Metrics.RootMeanSquaredError, splitKey: caseId);
+    Near("held-out case 005", 6.25, report.Predictions[4]);
+
+    // An extreme value in the held-out row must not reach the mean, the scale or a coefficient.
+    var high = HoldOut(1000);
+    var low = HoldOut(-1000);
+    SameBits("the coefficients beside a held-out extreme",
+        [high.Model.Intercept, .. high.Model.Slopes], [low.Model.Intercept, .. low.Model.Slopes]);
+    Console.WriteLine("held-out extreme: no effect");
+
+    FittedFrameRidge HoldOut(double extreme)
+    {
+        var rows = training
+            .WithColumn(ReadOnlySeries.Create([0d, 2, 0, 2, extreme], "hours"))
+            .WithColumn(ReadOnlySeries.Create([5d, 8, 6, 7, extreme], "score"));
+        var model = FrameValidation.CrossValidateWithModels(
+            plan, rows, score, split, Metrics.RootMeanSquaredError).FoldModels[0];
+        var numeric = (FittedNumericFeature)model.Encoder.Features[0];
+        Require(numeric is { FillValue: 1, Standardizer: { } scaler } && scaler.Means[0] == 1 && scaler.Scales[0] == 1,
+            "The held-out row changed the training mean or scale.");
+        return model;
+    }
+}
+
+void CheckInputs()
+{
+    // Use the predictor that a file gives, because a program that predicts has no other.
+    var loaded = Load(Save(fitted));
+    var alone = loaded.Predict(Visits([double.NaN], ["A"]));
+    var beside = loaded.Predict(Visits([double.NaN, 1000], ["A", "A"]));
+    SameBits("missing hours beside an extreme", alone, beside[..1]);
+    SameBits("missing hours and the training mean", alone, loaded.Predict(Visits([1], ["A"])));
+    Require(loaded.Predict(Visits([], [])).Length == 0, "No rows must give no predictions.");
+
+    Rejects<ArgumentException>("a missing column", "hours", () => loaded.Predict(visits.DropColumns(hours)));
+    Rejects<ArgumentException>("a missing site", "site", () => loaded.Predict(Visits([1], [null!])));
+    Rejects<ArgumentException>("an unknown site", "site", () => loaded.Predict(Visits([1], ["C"])));
+    Rejects<ArgumentException>("infinite hours", "hours", () => loaded.Predict(Visits([double.PositiveInfinity], ["A"])));
+
+    // A reserved key gives an unknown site a column of its own. No training row has it, so its coefficient is zero.
+    var reserved = Load(Save(Features.Combine(
+        hours.ImputeMean().Standardize(),
+        site.Trim().Treatment(reference: "A", levels: ["A", "B"], unknownLevel: "other"))
+        .Then(Regressors.Ridge(penalty: 1)).Fit(training, score)));
+    var unknown = Visits([double.NaN], [" C "]);
+    var row = reserved.Encoder.Transform(unknown);
+    Require(row[0, 1] == 0 && row[0, 2] == 1, "The unknown site must use the reserved column.");
+    Near("unknown site with a reserved key", 68d / 11, reserved.Predict(unknown)[0]);
+}
+
+void CheckExplanation()
+{
+    // The worked example in docs/shap-plan.md. Each expected mean averages the probabilities that R fitted.
+    ReadOnlyDataFrame reference =
+    [
+        ReadOnlySeries.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], "age"),
+        ReadOnlySeries.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], "group"),
+        ReadOnlySeries.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], "hits"),
+    ];
+    ReadOnlyDataFrame query = [ReadOnlySeries.Create(["B"], "group"), ReadOnlySeries.Create([12d], "age")];
+    var age = Formula.Continuous<double>("age", Center.Mean);
+    var group = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
+    var specification = Formula.Binomial("hits", 10).On(Formula.Intercept + (age * group)).Bind(reference);
+    var fit = GeneralizedLinearModel.FitBinomial(specification, tolerance: 1e-13).GetFitOrThrow();
+
+    var probabilities = ReadFittedProbabilities();
+    var neither = probabilities.Average();
+    var ageOnly = (probabilities[2] + probabilities[5] + probabilities[8]) / 3;
+    var groupOnly = (probabilities[3] + probabilities[4] + probabilities[5]) / 3;
+    var both = probabilities[5];
+
+    var explanation = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability);
+    Require(explanation.InputNames.SequenceEqual(["age", "group"]), "The inputs must follow the formula.");
+    Near("mean probability", neither, explanation.BaseValues[0]);
+    Near("contribution of age", (ageOnly - neither + both - groupOnly) / 2, explanation.GetValues(0)[0]);
+    Near("contribution of group", (groupOnly - neither + both - ageOnly) / 2, explanation.GetValues(0)[1]);
+    Near("probability", both, explanation.Predictions[0]);
+}
+
+static ReadOnlyDataFrame Visits(double[] hours, string[] sites) =>
+    [ReadOnlySeries.Create(hours, "hours"), ReadOnlySeries.Create(sites, "site")];
+
+static List<double> ReadFittedProbabilities()
+{
+    using var document = JsonDocument.Parse(ReadResource("linear_models.json"));
+    foreach (var item in document.RootElement.GetProperty("cases").EnumerateArray())
+    {
+        if (item.GetProperty("name").GetString() == "binomial")
+        {
+            return [.. item.GetProperty("fittedValues").EnumerateArray().Select(value => value.GetDouble())];
+        }
+    }
+
+    throw new InvalidOperationException("The reference file has no binomial case.");
+}
+
+static byte[] ReadResource(string name)
+{
+    using var source = typeof(Program).Assembly.GetManifestResourceStream(name)
+        ?? throw new InvalidOperationException($"The program does not contain {name}.");
+    using var copy = new MemoryStream();
+    source.CopyTo(copy);
+    return copy.ToArray();
+}
+
+static byte[] Save(FittedFrameRidge predictor)
+{
+    using var file = new MemoryStream();
+    predictor.Save(file);
+    return file.ToArray();
+}
+
+static FittedFrameRidge Load(byte[] file)
+{
+    using var source = new MemoryStream(file);
+    return FittedFrameRidge.Load(source);
+}
+
+static void Rejects<TException>(string label, string word, Action action) where TException : Exception
+{
+    try
+    {
+        action();
+    }
+    catch (TException error) when (error.Message.Contains(word, StringComparison.Ordinal))
+    {
+        Console.WriteLine($"{label}: rejected");
+        return;
+    }
+
+    throw new InvalidOperationException($"{label}: accepted.");
+}
+
+static void SameBits(string label, ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)
+{
+    Require(MemoryMarshal.AsBytes(expected).SequenceEqual(MemoryMarshal.AsBytes(actual)), $"{label}: the bits differ.");
+}
+
+static void Near(string label, double expected, double actual)
+{
+    // The comparison is false for NaN, so NaN fails too.
+    Require(Math.Abs(actual - expected) <= Tolerance, $"{label}: expected {expected:R}, found {actual:R}.");
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{label}: {actual:F6}"));
+}
+
+static void Require(bool condition, string message)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException(message);
+    }
+}

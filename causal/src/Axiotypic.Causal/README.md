@@ -260,7 +260,7 @@ Explaining a rejected adjustment set can also require a search for each potentia
 To benchmark separation on chains of 10, 100 and 1,000 variables, run this command from the repository root.
 
 ```shell
-dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*'
+dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*Separation*'
 ```
 
 [adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment

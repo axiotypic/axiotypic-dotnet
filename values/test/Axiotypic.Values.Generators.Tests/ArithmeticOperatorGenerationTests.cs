@@ -246,19 +246,37 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     }
 
     [Theory]
-    [InlineData("byte")]
-    [InlineData("ushort")]
-    [InlineData("uint")]
-    [InlineData("ulong")]
-    [InlineData("nuint")]
-    [InlineData("UInt128")]
-    public void Negation_is_not_supported_for_unsigned_types(string underlyingType)
+    [InlineData("byte", "0", "1", "255")]
+    [InlineData("ushort", "0", "1", "65535")]
+    [InlineData("uint", "0", "1", "4294967295")]
+    [InlineData("ulong", "0", "1", "18446744073709551615")]
+    [InlineData("nuint", "0", "1", "4294967295")]
+    [InlineData("UInt128", "0", "1", "340282366920938463463374607431768211455")]
+    [InlineData("char", "\0", "\u0001", "\uffff")]
+    public void Negating_an_unsigned_value_returns_zero_for_zero_and_overflows_otherwise(
+        string underlyingType, string zero, string one, string large)
     {
         var type = GenerateAndLoad(underlyingType, "true");
 
-        var exception = Assert.Throws<TargetInvocationException>(() => Apply(type, "op_UnaryNegation", Parse(type, "5")));
+        Assert.Equal(zero, Apply(type, "op_UnaryNegation", Parse(type, zero)));
+        foreach (var operand in new[] { one, large })
+        {
+            var exception = Assert.Throws<TargetInvocationException>(
+                () => Apply(type, "op_UnaryNegation", Parse(type, operand)));
 
-        _ = Assert.IsType<NotImplementedException>(exception.InnerException);
+            _ = Assert.IsType<OverflowException>(exception.InnerException);
+        }
+    }
+
+    [Fact]
+    public void Negating_an_unsigned_default_validates_the_result()
+    {
+        var type = GenerateAndLoad("uint", "value >= 1");
+
+        var exception = Assert.Throws<TargetInvocationException>(
+            () => Apply(type, "op_UnaryNegation", Activator.CreateInstance(type)!));
+
+        _ = Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
     }
 
     private Type GenerateAndLoad(string underlyingType, string isValid, bool divisible = false)

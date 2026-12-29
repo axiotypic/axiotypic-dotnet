@@ -49,6 +49,7 @@
   <ItemGroup Label="Tests">
     <!-- Reads the Markdown that Axiotypic.Content writes. -->
     <PackageVersion Include="Markdig" Version="1.8.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <!-- Native files for Windows and Linux on x64 and Arm64, and for macOS on Arm64 only. -->

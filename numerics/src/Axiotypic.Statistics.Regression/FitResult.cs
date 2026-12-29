@@ -13,6 +13,20 @@ namespace Axiotypic.Statistics.Regression;
 /// A default value holds no case.
 /// </remarks>
 /// <typeparam name="TFit">The type of the fitted model.</typeparam>
+/// <example>
+/// A constant predictor adds no information when the design already has an intercept.
+/// <code language="csharp">
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.Statistics.Modeling;
+/// using Axiotypic.Statistics.Regression;
+/// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+///
+/// var x = Series.Create([2d, 2, 2], name: "x");
+/// var y = Series.Create([1d, 3, 5], name: "y");
+/// var result = GeneralizedLinearModel.FitGaussian(Gaussian(y).On(Intercept + x));
+/// bool redundant = result is RankDeficient; // true, x is twice the intercept column
+/// </code>
+/// </example>
 public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotConverged)
     : IEquatable<FitResult<TFit>>, IContentSource where TFit : class
 {

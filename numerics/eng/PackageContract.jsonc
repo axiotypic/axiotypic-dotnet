@@ -69,6 +69,14 @@
   "consumers": {
     "DataFrames.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
     "Arrow.Tests": ["Apache.Arrow", "Apache.Arrow.Scalars", "Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Arrow"],
+    "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
+    "GroupSummaries.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.FSharp",
+      "Axiotypic.Statistics",
+      "FSharp.Core"
+    ],
     "Import.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import"],
     "Import.FSharp.Tests": [
       "Axiotypic.Content",
@@ -121,6 +129,8 @@
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
     "DataFrames.Tests",
+    "GroupSummaries.Tests",
+    "GroupSummaries.FSharp.Tests",
     "Import.Tests",
     "Import.FSharp.Tests",
     "Csv.Tests",

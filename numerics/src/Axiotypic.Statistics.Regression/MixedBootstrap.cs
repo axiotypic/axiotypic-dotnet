@@ -12,7 +12,13 @@ public sealed partial class ParametricBootstrapTest
 {
     /// <summary>Tests nested population terms by a parametric bootstrap of the mixed-model likelihood ratio.</summary>
     /// <remarks>
-    /// Use ML for Gaussian fits. For counts, use Laplace or adaptive quadrature of the same order for both. Construct the reduced specification with Without.
+    /// <para>
+    /// Remove only population terms. Keep the grouping, varying coefficients and covariance structure fixed.
+    /// For Gaussian fits, use maximum likelihood (ML). Restricted likelihoods depend on the population
+    /// columns, so fits with different columns cannot be compared that way.
+    /// </para>
+    /// For counts, use Laplace for both fits or adaptive quadrature of the same order for both.
+    /// Construct the reduced specification with <c>Without</c>.
     /// Each replicate generates fresh random effects from the reduced covariance, then one shared
     /// response for the two refits. If the Gaussian population means or the offsets are so large that rounding could change the
     /// test, it first fits each model again, to the observed response less both. That does not change the ratio.

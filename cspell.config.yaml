@@ -113,6 +113,7 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker's
   - brentq
   - brms
   - broyden
@@ -328,9 +329,11 @@ words:
   - Kackar
   - kahan
   - Kallioinen
+  - Kampen
   - KaTeX
   - keepdims
   - kendalltau
+  - Kenney
   - kenward
   - KFAS
   - kidiq
@@ -444,6 +447,7 @@ words:
   - ndraws
   - nedev
   - Nelder
+  - Nesterov
   - netcore
   - netmc
   - netstandard
@@ -528,6 +532,7 @@ words:
   - polychoric
   - polyroots
   - polyval
+  - Polzer
   - posteriordb
   - posteriori
   - poststratification
@@ -613,6 +618,7 @@ words:
   - rtol
   - Rutishauser
   - rvalue
+  - Schipf
   - Silvapulle
   - Skaug
   - Starmer
@@ -631,6 +637,7 @@ words:
   - Schreiber
   - sdcb
   - Sealy
+  - Sebastiani
   - semidefinite
   - Seyboldt
   - sfnt
@@ -639,6 +646,7 @@ words:
   - shanno
   - shapley
   - shellcheck
+  - Shrier
   - significands
   - Silverman
   - skia
@@ -681,6 +689,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - Thoemmes
   - tibshirani
   - toarray
   - tobytes
@@ -737,6 +746,7 @@ words:
   - webassembly
   - Wedderburn
   - weibull
+  - Welford
   - Wermuth
   - wilk
   - winkler

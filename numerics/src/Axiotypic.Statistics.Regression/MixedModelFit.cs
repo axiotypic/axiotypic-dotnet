@@ -15,6 +15,11 @@ internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<dou
     IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
+/// <remarks>
+/// The population coefficients describe the shared part of the linear predictor. Each varying block
+/// adds a deviation for the row's group. For a random intercept, for example, all pupils in one school
+/// share an adjustment to the population intercept.
+/// </remarks>
 public sealed partial class MixedModelFit : IContentSource
 {
     // A loaded fit has none of these. The arrays have one entry for each training row.
@@ -112,6 +117,10 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
     public FitRecord? Record { get; internal set; }
     /// <summary>Gets the projected gradient infinity norm in predictor-scaled coordinates.</summary>
+    /// <remarks>
+    /// This is the largest absolute slope of the objective after scaling and allowing for parameter bounds.
+    /// A small value means the solver found little local improvement in any allowed direction.
+    /// </remarks>
     public double ProjectedGradientNorm { get; }
     /// <summary>Gets the fitted population coefficients in schema order.</summary>
     public CoefficientVector Coefficients => Estimates.Beta;
@@ -120,12 +129,20 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
+    /// <remarks>
+    /// For a Gaussian model this measures variation left within groups after accounting for the fitted effects.
+    /// For counts the response family already determines how variance depends on the mean.
+    /// </remarks>
     public double Dispersion => Estimates.Dispersion;
     /// <summary>Gets the normalized marginal log likelihood, restricted for REML and approximate for counts.</summary>
     public double LogLikelihood => Estimates.LogLikelihood;
     /// <summary>Gets fitted effects in specification order.</summary>
     public IReadOnlyList<FittedGroupEffects> Varying => Estimates.Varying;
     /// <summary>Whether any estimated group covariance is near a rank boundary.</summary>
+    /// <remarks>
+    /// A near-zero group variance or nearly perfect correlation can leave fewer independent sources of
+    /// variation than the model allows. Such a fit can converge. The Satterthwaite tests are unavailable.
+    /// </remarks>
     public bool IsSingular => Varying.Any(x => x.IsSingular);
 
     /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
@@ -179,7 +196,7 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets conditional fitted means, probabilities per trial for binomial data.</summary>
     /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> FittedValues => _fitted ?? throw FitSummary.TrainingDataRequired();
-    /// <summary>Gets observed means less conditional fitted means.</summary>
+    /// <summary>Gets observed responses minus conditional fitted means. Binomial responses are proportions.</summary>
     /// <exception cref="InvalidOperationException"><see cref="HasTrainingRows"/> is false.</exception>
     public ReadOnlySpan<double> Residuals => _residuals ?? throw FitSummary.TrainingDataRequired();
     /// <summary>Gets what a saved file of this fit keeps from the training rows.</summary>
@@ -230,7 +247,16 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Writes the tables from <see cref="ToContent"/> as text, in the invariant culture.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 
-    /// <summary>Predicts with group deviations set to zero. Nonlinear links give a different result from integrating over groups.</summary>
+    /// <summary>Predicts the mean response with all group deviations set to zero.</summary>
+    /// <remarks>
+    /// For a Gaussian response this also gives the mean over new groups. With a log or logit link, applying
+    /// the inverse link at zero deviation generally differs from averaging over possible group deviations.
+    /// </remarks>
+    /// <param name="rows">Population predictors transformed with <see cref="Schema"/>.</param>
+    /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
+    /// <returns>One mean per row, expressed as a probability per trial for binomial data.</returns>
+    /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -239,6 +265,34 @@ public sealed partial class MixedModelFit : IContentSource
     }
 
     /// <summary>Predicts conditional means given a mapped local design for every fitted block in order.</summary>
+    /// <param name="rows">Population predictors transformed with <see cref="Schema"/>.</param>
+    /// <param name="varying">One mapping from <see cref="FittedGroupEffects.ForRows"/> per block, in the
+    /// order of <see cref="Varying"/> and with the same row order as the population predictors.</param>
+    /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
+    /// <returns>Means including the fitted group deviations, on the response scale.</returns>
+    /// <exception cref="ArgumentException">Schemas, groups, shared inputs, row counts or offsets disagree.</exception>
+    /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
+    /// <example>
+    /// Compare the predictions for schools 1 and 4 with the shared population mean.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var score = Series.Create([0d, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8], name: "score");
+    /// var school = Series.Create([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4], name: "school",
+    ///     categories: new CategorySet&lt;int&gt;([1, 2, 3, 4]));
+    /// var spec = Gaussian(score).On(Intercept + Varying(Intercept, school));
+    /// var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+    /// var subset = spec.SelectRows([0, 9]);
+    /// var local = subset.Varying[0];
+    /// var mapped = fit.Varying[0].ForRows(local.Design, local.Groups);
+    /// var known = fit.PredictMean(subset.Design, [mapped]); // About 1.15 and 6.85
+    /// var shared = fit.PredictPopulationMean(subset.Design); // 4 for both
+    /// </code>
+    /// </example>
     public double[] PredictMean(DesignMatrix rows, ReadOnlySpan<GroupPredictionRows> varying, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);

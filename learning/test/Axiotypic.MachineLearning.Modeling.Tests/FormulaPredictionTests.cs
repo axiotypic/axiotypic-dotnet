@@ -26,7 +26,7 @@ public sealed class FormulaPredictionTests
         var reference = Rows(1, 2);
         var queries = Rows(4, 4);
         double[] offsets = [-1, 7];
-        var result = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.Mean,
+        var result = FormulaShap.Exact(fit, reference, queries, PredictionScale.Mean,
             offsets: offsets, cancellationToken: Token);
         var predicted = fit.PredictMean(fit.Schema.Transform(queries), Offset.Fixed(offsets));
         for (var i = 0; i < offsets.Length; i++)
@@ -41,11 +41,11 @@ public sealed class FormulaPredictionTests
         Assert.Equal(8, result.BaseValues[1] - result.BaseValues[0], 1e-12);
         Assert.Equal(result.Values[0, 0], result.Values[1, 0], 1e-12);
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Mean, cancellationToken: Token));
+            PredictionScale.Mean, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Mean, offsets: [1], cancellationToken: Token));
+            PredictionScale.Mean, offsets: [1], cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Mean, offsets: [1, double.NaN], cancellationToken: Token));
+            PredictionScale.Mean, offsets: [1, double.NaN], cancellationToken: Token));
     }
 
     [Fact]
@@ -58,11 +58,11 @@ public sealed class FormulaPredictionTests
         var reference = Rows(-1, 0);
         var queries = Rows(2, 2);
         double[] exposure = [0.5, 4];
-        var counts = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.ExpectedCount,
+        var counts = FormulaShap.Exact(fit, reference, queries, PredictionScale.ExpectedCount,
             exposure: exposure, cancellationToken: Token);
-        var rates = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.Rate,
+        var rates = FormulaShap.Exact(fit, reference, queries, PredictionScale.Rate,
             exposure: exposure, limits: new ShapLimits { MaxEvaluations = 4 }, cancellationToken: Token);
-        var logs = FormulaShap.Exact(fit, reference, queries, FormulaShapOutput.LinearPredictor,
+        var logs = FormulaShap.Exact(fit, reference, queries, PredictionScale.LinearPredictor,
             exposure: exposure, cancellationToken: Token);
         var predicted = fit.PredictMean(fit.Schema.Transform(queries), Offset.LogExposure(exposure));
         for (var i = 0; i < exposure.Length; i++)
@@ -85,11 +85,11 @@ public sealed class FormulaPredictionTests
         Assert.Equal(6, counts.EvaluationCount);
         Assert.Equal(logs.Values[0, 0], logs.Values[1, 0], 1e-12);
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.ExpectedCount, cancellationToken: Token));
+            PredictionScale.ExpectedCount, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.ExpectedCount, offsets: exposure, cancellationToken: Token));
+            PredictionScale.ExpectedCount, offsets: exposure, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, queries,
-            FormulaShapOutput.Rate, exposure: [1, 0], cancellationToken: Token));
+            PredictionScale.Rate, exposure: [1, 0], cancellationToken: Token));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class FormulaPredictionTests
         var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
         ReadOnlyDataFrame reference = [ReadOnlySeries.Create([a], name: "id")];
         ReadOnlyDataFrame query = [ReadOnlySeries.Create([b], name: "id")];
-        var result = FormulaShap.Exact(fit, reference, query, FormulaShapOutput.Mean, cancellationToken: Token);
+        var result = FormulaShap.Exact(fit, reference, query, PredictionScale.Mean, cancellationToken: Token);
         Assert.Equal(2, result.BaseValues[0], 1e-12);
         Assert.Equal(5, result.Values[0, 0], 1e-12);
         Assert.Equal(7, result.Predictions[0], 1e-12);
@@ -114,7 +114,7 @@ public sealed class FormulaPredictionTests
     {
         var y = Series.Create([1d, 3, 5], name: "y");
         var fit = GeneralizedLinearModel.FitGaussian(Gaussian(y).On(Intercept)).GetFitOrThrow();
-        var result = FormulaShap.Exact(fit, Rows(1, 2, 3), Rows(4, 5), FormulaShapOutput.Mean, cancellationToken: Token);
+        var result = FormulaShap.Exact(fit, Rows(1, 2, 3), Rows(4, 5), PredictionScale.Mean, cancellationToken: Token);
         Assert.True(result.InputNames.IsEmpty);
         Assert.True(result.GetValues(1).IsEmpty);
         Assert.Equal(3, result.BaseValues[1], 1e-12);

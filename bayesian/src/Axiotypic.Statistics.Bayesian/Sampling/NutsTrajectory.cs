@@ -12,10 +12,10 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 /// contains, moving forward or backward in time. A state with energy H has weight exp(−H). The sampler
 /// compares the combined weights of the new and existing parts to decide whether to take the new proposal.
 /// <para>
-/// Doubling and recursive stopping follow Hoffman and Gelman (2014), Algorithm 3,
-/// https://jmlr.org/papers/v15/hoffman14a.html. As in Stan, every join is also checked from each end
-/// to the nearest state across the join. Progressive multinomial selection follows
-/// Betancourt (2017), Appendix A.3–A.4, https://arxiv.org/abs/1701.02434.
+/// Doubling and recursive stopping follow
+/// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithm 3. As in Stan,
+/// every join is also checked from each end to the nearest state across the join. Progressive multinomial selection
+/// follows <see href="https://doi.org/10.48550/arXiv.1701.02434">Betancourt (2017)</see>, Appendix A.3.
 /// </para>
 /// </remarks>
 public sealed class NutsTrajectory
