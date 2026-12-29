@@ -25,6 +25,17 @@ public sealed class SavedPredictorTests
         Assert.Equal((SavedTrainingData.None, "1.2.3"), (predictor.TrainingData, predictor.LibraryVersion));
     }
 
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void TheStartOfAFileSaysWhatItHolds(string name)
+    {
+        var bytes = FileOf(name);
+        using var stream = new MemoryStream(bytes);
+        var info = SavedFileInfo.Read(stream);
+        Assert.Equal(("axiotypic.regression-predictor", 1, SavedTrainingData.None, bytes.Length),
+            (info.Format, info.Version, info.TrainingData, info.Length));
+    }
+
     // The library wrote these files while version 1 was the newest. Every later version of the library must read them.
     [Fact]
     public void FilesOfVersionOneStillLoad()
