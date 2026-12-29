@@ -14,6 +14,9 @@ internal abstract class MixedSystem
 
     // Sets only the entries of the result at the given indices. The gradient and leverage kernels read no others.
     internal abstract void SolveRow(ReadOnlySpan<int> indices, ReadOnlySpan<double> row, Span<double> result);
+
+    // An entry of the inverse. Some row of the data must have both coordinates, because a sparse system has no others.
+    internal abstract double Inverse(int i, int j);
 }
 
 internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSystem
@@ -54,4 +57,6 @@ internal sealed class DenseMixedSystem(CholeskyFactorization factor) : MixedSyst
             result[index] = sum;
         }
     }
+
+    internal override double Inverse(int i, int j) => (_inverse ??= factor.CopyInverse())[i * Order + j];
 }

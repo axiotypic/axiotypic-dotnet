@@ -43,6 +43,8 @@ internal sealed partial class MixedModelSolver
     private readonly double[] _rowSolutions;
     private double[] _rotated;
     private double _dispersion = 1;
+    // The factored system of the last evaluation.
+    private MixedSystem? _system;
 
     internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order,
         MixedModelFactorization factorization, FitCancellation cancellation = default)
@@ -196,7 +198,7 @@ internal sealed partial class MixedModelSolver
         }
 
         var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(point, gradient)))
+        if (search.Converged && double.IsFinite(Objective(point, gradient)) && _system is { } system)
         {
             try
             {
@@ -210,7 +212,7 @@ internal sealed partial class MixedModelSolver
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
                 }
 
-                var effects = _design.Effects(parameters, _u, _dispersion);
+                var effects = _design.Effects(parameters, _u, _dispersion, system);
                 var factors = _design.RestoreFactors(parameters);
                 var coefficients = _spec.Design.Schema.BindCoefficients(Coefficients());
                 var formula = MixedCovarianceMethod.KnownVariances;
@@ -415,6 +417,8 @@ internal sealed partial class MixedModelSolver
     private double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)
     {
         gradient.Clear();
+        // Let go of the last system before this evaluation makes another.
+        _system = null;
         _design.Update(point);
         try
         {
@@ -437,7 +441,7 @@ internal sealed partial class MixedModelSolver
     {
         var restricted = _method == MixedModelMethod.RestrictedMaximumLikelihood;
         var m = restricted ? _n - _p : _n;
-        var system = _design.Factor();
+        var system = _system = _design.Factor();
         _cancellation.Check();
         _population.Project(_design, system, response: _response);
         _cancellation.Check();
@@ -506,7 +510,7 @@ internal sealed partial class MixedModelSolver
             PinnedPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
         }
 
-        var system = FindMode();
+        var system = _system = FindMode();
         if (system is null)
         {
             return double.PositiveInfinity;

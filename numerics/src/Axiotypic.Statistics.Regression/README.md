@@ -1596,6 +1596,7 @@ var population = fit.Coefficients[0];     // 4
 var schools = fit.Varying[0];
 var variance = schools.Covariance[0, 0];  // 19 / 3
 var deviation = schools.Modes[0, 0];      // -2.85
+var error = schools.ModeErrors[0, 0];     // 0.56
 var conditional = fit.FittedValues[0];    // 1.15
 ```
 
@@ -1610,12 +1611,27 @@ let school = Series.Create(ids, name = "school", categories = levels)
 let spec = Gaussian(score).On(Intercept + Varying(Intercept, school))
 let fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow()
 let population = fit.Coefficients[0] // 4
+let deviation = fit.Varying[0].Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About -2.85
+let error = fit.Varying[0].ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]] // About 0.56
 let conditional = fit.FittedValues[0] // About 1.15
 let interceptTest = fit.GetCoefficientTest 0 // About 3 degrees of freedom
 ```
 
 The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves
 the estimate toward the overall mean of 4. This is called *partial pooling*.
+
+`ModeErrors` says how sure the model is about each deviation in `Modes`. It gives the standard deviation of a group's
+deviation given the responses.
+
+- **More rows, less error.** The deviation of the first school has an error of 0.56, from three pupils. With 30 pupils and
+  the same variances it would be 0.18. A group without rows has the standard deviation between the groups, here 2.52,
+  because the data say nothing about it.
+- **What it leaves out.** It takes the estimated coefficients and variances as known, as `lme4` does. The true uncertainty
+  is larger, above all with few groups. In a Poisson fit with 16 groups, one error was 0.126. The R package `glmmTMB`
+  includes that uncertainty and gave 0.203. If a group variance is estimated as zero, the errors are zero too.
+- **Counts.** The error comes from the curvature of the log likelihood at the mode. This differs from the standard
+  deviation of all plausible values if a group has few observations. In a test of four questions, a person with two right
+  answers had an error of 0.848, and that standard deviation was 0.874.
 
 Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
 Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
@@ -2147,6 +2163,10 @@ with residuals 1e-8 times as large as the group effects.
 For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
 the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
 at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
+
+The same ratio limits `ModeErrors` for a group whose rows cannot separate its deviations, such as an intercept and a slope
+from one row. In a test with nine groups, the relative error from rounding was at most 1e-7 at a ratio of 40,000 and 0.002
+at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.

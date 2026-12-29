@@ -68,6 +68,7 @@ Axiotypic.Statistics.Regression.EstimableFit.ToContent(Axiotypic.Content.Content
 Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 override Axiotypic.Statistics.Regression.EstimableFit.ToString() -> string!
 override Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToString() -> string!
+Axiotypic.Statistics.Regression.FittedGroupEffects.ModeErrors.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 override Axiotypic.Statistics.Regression.VarianceLaw.ToString() -> string!
 static Axiotypic.Statistics.Regression.Glm.Fit(Axiotypic.Statistics.Regression.GlmSpec! spec) -> Axiotypic.Statistics.Regression.ExtendedGlmResult!
 static Axiotypic.Statistics.Regression.Glm.Fit(Axiotypic.Statistics.Regression.GlmSpec! spec, Axiotypic.Statistics.Regression.CountFitOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.ExtendedGlmResult!

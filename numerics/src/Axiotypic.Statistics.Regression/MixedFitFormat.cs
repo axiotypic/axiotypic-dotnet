@@ -90,6 +90,11 @@ internal static class MixedFitFormat
                 json.WriteBoolean("singular", effects.IsSingular);
                 writer.WriteFiniteArray("covariance", name + ".covariance", effects.CovarianceMemory, q, q);
                 writer.WriteFiniteArray("modes", name + ".modes", effects.ModeMemory, effects.Groups.Count, q);
+                if (effects.ErrorMemory is { } errors)
+                {
+                    writer.WriteFiniteArray("modeErrors", name + ".modeErrors", errors, effects.Groups.Count, q);
+                }
+
                 json.WriteEndObject();
             }
 
@@ -224,7 +229,7 @@ internal static class MixedFitFormat
 
         var coefficients = SavedRegression.Finite(file, content.Required("coefficients"), p);
         var (covariance, factor) = ReadFactoredCovariance(file, content, p);
-        var varying = ReadVarying(file, content.Required("varying"), schema);
+        var varying = ReadVarying(file, content.Required("varying"), schema, version);
         var components = CountComponents(content, schema);
         var satterthwaite = gaussian
             ? ReadOutcome(content.Required("satterthwaite"), field => ReadSatterthwaite(file, field, p, components))
@@ -295,7 +300,8 @@ internal static class MixedFitFormat
         return new SmallSampleOutcome<T>(SavedRegression.ReadWord(word, s_problems, item => item.Name).Problem);
     }
 
-    private static ImmutableArray<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
+    private static ImmutableArray<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema,
+        int version)
     {
         if (field.Count() != schema.Varying.Count)
         {
@@ -306,7 +312,7 @@ internal static class MixedFitFormat
         var position = 0;
         return ImmutableCollectionsMarshal.AsImmutableArray(field.Items(item =>
         {
-            item.CheckObject("singular", "covariance", "modes");
+            item.CheckObject("singular", "covariance", "modes", "modeErrors");
             var block = schema.Varying[position++];
             var q = block.Design.ColumnCount;
             var covarianceField = item.Required("covariance");
@@ -317,8 +323,34 @@ internal static class MixedFitFormat
             }
 
             return new FittedGroupEffects(block, covariance,
-                SavedRegression.Finite(file, item.Required("modes"), block.Groups.Count, q), item.Required("singular").Boolean());
+                SavedRegression.Finite(file, item.Required("modes"), block.Groups.Count, q),
+                ReadErrors(file, item, version, block.Groups.Count, q), item.Required("singular").Boolean());
         }));
+    }
+
+    // A fit that came from an earlier version has no errors, even after a newer version saved it again.
+    private static ReadOnlyMemory<double>? ReadErrors(SavedFile file, SavedField block, int version, int groups, int q)
+    {
+        if (block.Optional("modeErrors") is not { } field)
+        {
+            return null;
+        }
+
+        if (version < 5)
+        {
+            throw field.Invalid("no such field before version 5");
+        }
+
+        var errors = SavedRegression.Finite(file, field, groups, q);
+        foreach (var error in errors.Span)
+        {
+            if (!(error >= 0))
+            {
+                throw field.Invalid("numbers that are not negative");
+            }
+        }
+
+        return errors;
     }
 
     private static bool IsDiagonal(ReadOnlySpan<double> matrix, int n)

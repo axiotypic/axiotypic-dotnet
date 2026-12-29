@@ -58,6 +58,7 @@ internal static class MixedFitExamples
         {
             Try(() => [.. Values(effects.Covariance), .. Values(effects.Modes), effects.IsSingular ? 1 : 0, (int)effects.Structure,
                 effects.Groups.Count, effects.Schema.ColumnCount]);
+            Try(() => Values(effects.ModeErrors));
         }
 
         // Known keys in other rows, a declared key without training rows, a missing predictor and an unknown key.

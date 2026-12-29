@@ -152,6 +152,7 @@ public sealed partial class MixedModelTests
                 for (var g = 0; g < block.Groups.Count; g++)
                 {
                     Assert.InRange(Math.Abs(dense.Varying[i].Modes[g, j] - sparse.Varying[i].Modes[g, j]), 0, 2e-6);
+                    Assert.InRange(Math.Abs(dense.Varying[i].ModeErrors[g, j] - sparse.Varying[i].ModeErrors[g, j]), 0, 2e-6);
                 }
             }
         }

@@ -30,8 +30,12 @@ public sealed class SavedMixedFitTests
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}]""" +
         ""","terms":[[0]],"columns":["Intercept","x"],"groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2]}],"varying":[{"group":0,"covariance":"diagonal"}]}}""";
 
+    // Version 5 can add the errors of the modes. A fit from an earlier file has none, even in a file of this version.
+    private static string Newest(string content, string formula = "knownVariances") =>
+        Replace(VersionFour(content, formula), "\"version\":4,\"method\"", "\"version\":5,\"method\"");
+
     // Version 4 names the formula for the covariance.
-    private static string Newest(string content, string formula = "knownVariances") => Replace(
+    private static string VersionFour(string content, string formula = "knownVariances") => Replace(
         VersionThree(content), "\"version\":3,\"method\"", "\"version\":4,\"method\"")
         .Replace("\"coefficients\":", $"\"covarianceMethod\":\"{formula}\",\"coefficients\":", StringComparison.Ordinal);
 
@@ -166,6 +170,47 @@ public sealed class SavedMixedFitTests
             (old.Method, old.QuadratureOrder, old.CovarianceMethod));
         Assert.Equal(0.1782896411447706, old.Covariance[0, 0]);
         Assert.Equal(MixedCovarianceMethod.KnownVariances, Load(Save(old)).CovarianceMethod);
+    }
+
+    [Fact]
+    public void AFileKeepsTheErrorsOfTheModes()
+    {
+        const string Modes = "\"modes\":{\"array\":\"varying.0.modes\"}";
+        const string Errors = Modes + ",\"modeErrors\":{\"array\":\"varying.0.modeErrors\"}";
+        var content = Replace(Newest(Counts), Modes, Errors);
+        var file = Wrap(content, With([0.5, 0, 0.25, 2, 1, 1.5]));
+        var fit = Load(file);
+        Assert.Equal((0.5, 0, 2, 1.5), (fit.Varying[0].ModeErrors[0, 0], fit.Varying[0].ModeErrors[0, 1],
+            fit.Varying[0].ModeErrors[1, 1], fit.Varying[0].ModeErrors[2, 1]));
+        Assert.Equal(file, Save(fit));
+
+        // An earlier version has no such field, and an error is a number that is not negative for each mode.
+        AssertWord("InvalidValue", Wrap(Replace(VersionFour(Counts), Modes, Errors), With([0.5, 0, 0.25, 2, 1, 1.5])));
+        AssertWord("InvalidValue", Wrap(content, With([0.5, 0, -0.25, 2, 1, 1.5])));
+        AssertWord("InvalidValue", Wrap(content, With([0.5, 0, double.NaN, 2, 1, 1.5])));
+        AssertWord("InvalidValue", Wrap(content, With([0.5, 0, double.PositiveInfinity, 2, 1, 1.5])));
+        AssertWord("DimensionMismatch", Wrap(content, With([0.5, 0, 0.25])));
+
+        static Dictionary<string, (Array Values, int[] Shape)> With(double[] errors)
+        {
+            // The writer puts the errors of a block after its modes, and both are the last arrays of a count fit.
+            var arrays = CountArrays();
+            arrays["varying.0.modeErrors"] = (errors, [errors.Length / 2, 2]);
+            return arrays;
+        }
+    }
+
+    [Fact]
+    public void AFileOfVersionFourHasNoErrorsForTheModes()
+    {
+        // The last build before version 5 wrote this file from the 25 people of the README.
+        var old = Load(File.ReadAllBytes(Path.Combine("SavedFits", "counts.v4.fit")));
+        foreach (var fit in new[] { old, Load(Save(old)), Load(File.ReadAllBytes(Path.Combine("SavedFits", "counts.v3.fit"))) })
+        {
+            Assert.Equal(-1.0655268346096285, fit.Varying[0].Modes[0, 0]);
+            var error = Assert.Throws<InvalidOperationException>(() => fit.Varying[0].ModeErrors[0, 0]);
+            Assert.Contains("Fit the model again", error.Message, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -317,7 +362,7 @@ public sealed class SavedMixedFitTests
     }
 
     [Theory]
-    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":5,\"later\":0,")]
+    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":6,\"later\":0,")]
     [InlineData("UnsupportedContent", "\"version\":2,", "\"version\":1,")] // Version 1 has no mixed fits.
     [InlineData("UnsupportedContent", "\"method\":\"restrictedMaximumLikelihood\",", "")]
     [InlineData("UnknownType", "\"method\":\"restrictedMaximumLikelihood\"", "\"method\":\"bayes\"")]
@@ -372,6 +417,7 @@ public sealed class SavedMixedFitTests
             ["covarianceFactor"] = (new[] { Math.Sqrt(fit.Covariance[0, 0]) }, [1, 1]),
             ["varying.0.covariance"] = (new[] { effects.Covariance[0, 0] }, [1, 1]),
             ["varying.0.modes"] = (new[] { effects.Modes[0, 0], effects.Modes[1, 0], effects.Modes[2, 0] }, [3, 1]),
+            ["varying.0.modeErrors"] = (new[] { effects.ModeErrors[0, 0], effects.ModeErrors[1, 0], effects.ModeErrors[2, 0] }, [3, 1]),
         };
         var content = ContentText(Save(fit));
         Assert.True(Load(Wrap(content, arrays, "derived")).IsSingular);

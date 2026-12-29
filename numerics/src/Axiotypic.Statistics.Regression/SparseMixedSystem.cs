@@ -105,6 +105,8 @@ internal sealed class SparseMixedSystem : MixedSystem
         }
     }
 
+    internal override double Inverse(int i, int j) => (_inverse ??= SelectedInverse())[_pattern.Entry(i, j)];
+
     // Takahashi equations, see Zammit-Mangion and Rougier (2018),
     // https://doi.org/10.1016/j.csda.2018.02.001. For S = (LL')^-1,
     // L' S = L^-1. Solve for off-diagonals first, then the diagonal. Elimination

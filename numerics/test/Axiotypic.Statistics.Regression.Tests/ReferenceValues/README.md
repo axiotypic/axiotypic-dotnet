@@ -9,7 +9,7 @@ to check the C# and F# output for logistic and Poisson regression.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
-| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including adaptive quadrature with likelihoods from R's `integrate` and [standard errors from second derivatives](#standard-errors-of-counts), and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
+| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including the errors of group effects, adaptive quadrature with likelihoods from R's `integrate` and [standard errors from second derivatives](#standard-errors-of-counts), and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
 | `mixed_models.jl` | `mixed_models_julia.json` | The same [small-sample tests](#small-sample-tests-of-mixed-models) from [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl). |
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |
 | `real_data.R` | `real_data.json` | Six [published datasets](#published-datasets), with logistic and Poisson regressions from `glm`. |
@@ -206,6 +206,13 @@ the derivatives for the others.
 
 `glmmTMB` has only the second formula, and MixedModels.jl only the first. So `binary_mixed.json` and `count_mixed.json`
 have a `covariance` for `glmmTMB` alone. The .NET tests allow a difference of 1e-6 in the first and 2e-7 in the second.
+
+## Errors of group effects
+
+`firstGroupErrors` holds the conditional standard deviations that `ranef` gives for the first level of each group.
+`lme4` [takes the estimates as known](https://search.r-project.org/CRAN/refmans/lme4/html/ranef.html), as this library
+does. `glmmTMB` adds the uncertainty of the estimates. In a Poisson fit with 16 groups it gave 0.203 where `lme4` gave
+0.126, so it is no reference for these values.
 
 ## Published datasets
 

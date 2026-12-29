@@ -469,7 +469,9 @@ internal sealed partial class MixedDesign
         }
     }
 
-    internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion)
+    // The effects of the groups at the modes u, with the factored system K of those modes.
+    internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion,
+        MixedSystem system)
     {
         var effects = ImmutableArray.CreateBuilder<FittedGroupEffects>(_spec.Varying.Count);
         var t = 0;
@@ -506,6 +508,24 @@ internal sealed partial class MixedDesign
                 }
             }
 
+            // The standard deviation of a deviation, given the responses. For a level without rows, that is the one between
+            // the groups, which the covariance below gives.
+            var errors = new double[modes.Length];
+            for (var j = 0; j < q; j++)
+            {
+                var row = factor.AsSpan(j * q, q);
+                for (var g = 0; g < levels.Length; g++)
+                {
+                    var error = Math.Sqrt(dispersion) * ConditionalError(system, start + g * q, row);
+                    if (!double.IsFinite(error))
+                    {
+                        throw new OverflowException("The error of a group mode is not representable in the original units.");
+                    }
+
+                    errors[levels[g] * q + j] = error;
+                }
+            }
+
             // The modes already have response units. Apply sigma to L before squaring
             // so a large relative factor need not overflow at a small residual scale.
             PinnedPrimitives.Multiply<double>(factor, Math.Sqrt(dispersion), factor);
@@ -524,10 +544,41 @@ internal sealed partial class MixedDesign
                 }
             }
 
-            effects.Add(new(block, covariance, modes, singular));
+            foreach (var level in Enumerable.Range(0, block.Groups.Count).Except(levels))
+            {
+                for (var j = 0; j < q; j++)
+                {
+                    errors[level * q + j] = Math.Sqrt(covariance[j * q + j]);
+                }
+            }
+
+            effects.Add(new(block, covariance, modes, errors, singular));
             start += levels.Length * q;
         }
 
         return effects.MoveToImmutable();
+    }
+
+    // Given the responses, the coordinates of a group have the covariance K^-1 for a residual variance of one. A deviation
+    // is their product with a row l of the factor, so its variance is l K^-1 l'.
+    private static double ConditionalError(MixedSystem system, int start, ReadOnlySpan<double> row)
+    {
+        // Large units or effects could overflow the squares.
+        var size = Math.Abs(TensorPrimitives.MaxMagnitude(row));
+        if (size == 0)
+        {
+            return 0;
+        }
+
+        var variance = 0.0;
+        for (var j = 0; j < row.Length; j++)
+        {
+            for (var k = 0; k < row.Length; k++)
+            {
+                variance += row[j] / size * (row[k] / size) * system.Inverse(start + j, start + k);
+            }
+        }
+
+        return size * Math.Sqrt(variance);
     }
 }

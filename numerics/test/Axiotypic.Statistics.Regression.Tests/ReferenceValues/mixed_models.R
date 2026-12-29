@@ -1,5 +1,6 @@
 # Write mixed_models.json from lme4, lmerTest and pbkrtest. README.md says how to run this. With --check, compare the
 # file with new results instead, and write nothing.
+# cspell:words condsd grpvar
 source("../../Axiotypic.Numerics.Tests/ReferenceValues/reference_file.R")
 use_locked_packages()
 suppressPackageStartupMessages(library(lme4))
@@ -28,6 +29,12 @@ polished <- function(fn, par, lower, upper, control) {
 linear <- lmerControl(optimizer = polished, optCtrl = list(rhoend = 1e-10))
 counts <- glmerControl(optimizer = polished, tolPwrss = 1e-13, calc.derivs = FALSE, optCtrl = list(rhoend = 1e-10))
 
+# The standard deviations of the effects of one level, given the responses. lme4 takes the estimates as known.
+errors_of <- function(fit, group, level) {
+  effects <- as.data.frame(ranef(fit, condVar = TRUE))
+  effects$condsd[effects$grpvar == group & effects$grp == level]
+}
+
 fit_case <- function(name, fit) {
   list(
     name = name,
@@ -38,6 +45,7 @@ fit_case <- function(name, fit) {
     # The off-diagonal terms are zero for uncorrelated effects. lme4 then has one block for each effect.
     groupCovariance = as.matrix(Matrix::bdiag(VarCorr(fit))),
     firstGroupEffects = I(unlist(ranef(fit)$school[1, ])),
+    firstGroupErrors = I(errors_of(fit, "school", 1)),
     firstFittedValue = fitted(fit)[1]
   )
 }
@@ -152,7 +160,8 @@ crossed_case <- function(name, fit) {
     name = name,
     covariance = as.matrix(vcovAdj(fit)),
     partial = kenward_roger_joint(fit, pair, truth),
-    full = kenward_roger_joint(fit, diag(3), truth)
+    full = kenward_roger_joint(fit, diag(3), truth),
+    firstGroupErrors = c(errors_of(fit, "school", 1), errors_of(fit, "reader", 0))
   )
 }
 # KRmodcomp takes a value for each coefficient, and contestMD one for each restriction.
