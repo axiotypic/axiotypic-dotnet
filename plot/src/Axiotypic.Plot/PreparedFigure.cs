@@ -325,7 +325,8 @@ public sealed class PreparedFigure
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>
     /// <remarks>
     /// <para>
-    /// Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to eleven ticks.
+    /// Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to eleven ticks. An axis of
+    /// counts has ticks only at whole numbers, so it gets fewer than two when its limits hold fewer than two whole numbers.
     /// Logarithmic axes favor powers of ten and square-root axes favor evenly spaced roots. Labels use the original units.
     /// A category axis gets one tick per level. An axis with no limits gets none.
     /// </para>

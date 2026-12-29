@@ -28,7 +28,7 @@ public sealed class SpssSurveySampleTests
     }
 
     [Fact]
-    public async Task BothLanguagesKeepTheLabelsQuestionsAndLevels()
+    public async Task BothLanguagesShowTheQuestionsLevelsAndCodes()
     {
         var lines = await BothLanguagesAsync();
         var columns = Reference().GetProperty("columns").EnumerateArray().ToArray();
@@ -37,15 +37,20 @@ public sealed class SpssSurveySampleTests
             {
                 column.GetProperty("name").GetString()!,
                 column.GetProperty("level").GetString()!,
+                // survey.py declares this range. The other missing codes are single numbers.
+                column.GetProperty("name").GetString() == "wait" ? "900 to 999" : "none",
                 column.GetProperty("question").GetString() ?? "none",
             }),
-            Table(lines, "Questions").Select(row => new[] { row[0], row[1].ToLowerInvariant(), row[2] }));
+            Table(lines, "Questions").Select(row => new[] { row[0], row[1].ToLowerInvariant(), row[2], row[3] }));
+
+        // The survey has an answer with each of its missing codes, so such a code has no value in the record.
         Assert.Equal(
             columns.SelectMany(column => column.GetProperty("labels").EnumerateArray().Select(label => new[]
             {
                 column.GetProperty("name").GetString()!, Number(label[0]), label[1].GetString()!,
+                IsMissingCode(column, label[0].GetDouble()) ? "yes" : "no",
             })),
-            Table(lines, "Value labels"));
+            Table(lines, "Codes"));
     }
 
     [Fact]
@@ -68,11 +73,6 @@ public sealed class SpssSurveySampleTests
         Assert.Equal([["A", "Don't know", "1"], ["A", "Refused", "1"]], Table(lines, "Reasons for no answer"));
     }
 
-    /// <summary>If a new version of the library finds all 7 rows, the sample no longer needs to read the cells itself.</summary>
-    [Fact]
-    public async Task TheReaderOfTheLibraryLosesTheLastRow() =>
-        Assert.Contains("SpssReader alone finds 6 of the 7 rows.", await BothLanguagesAsync());
-
     [Fact]
     public async Task AnUncompressedFileGivesTheSameAnswers()
     {
@@ -87,31 +87,26 @@ public sealed class SpssSurveySampleTests
         }
     }
 
-    [Fact]
-    public async Task ATruncatedFileFailsWhereverItEnds()
-    {
-        // The header has 176 bytes. A row of the uncompressed file has six cells of 8 bytes.
-        foreach (var length in new Index[] { 0, 100, 176, 400, ^400, ^64, ^16, ^8, ^1 })
-        {
-            await FailsAsync("SpssSurvey.cs", Compressed, bytes => bytes[..length], "Cannot read ");
-        }
-
-        foreach (var length in new Index[] { ^336, ^48, ^8, ^1 })
-        {
-            await FailsAsync("SpssSurvey.cs", Uncompressed, bytes => bytes[..length], "It ends early.");
-        }
-
-        await FailsAsync("SpssSurvey.fsx", Compressed, bytes => bytes[..^1], "It ends early.");
-        await FailsAsync("SpssSurvey.fsx", Uncompressed, bytes => bytes[..^48], "It ends early.");
-    }
-
+    /// <summary>The tests of the reader cut each file at every length. These check that both programs report the error.</summary>
     [Theory]
     [InlineData("SpssSurvey.cs")]
     [InlineData("SpssSurvey.fsx")]
-    public async Task AnUnknownOrExcessiveNumberOfRowsFails(string program)
+    public async Task AFileThatMayHaveLostRowsFails(string program)
     {
-        await FailsAsync(program, Compressed, bytes => WithRows(bytes, -1), "It does not give its number of rows");
-        await FailsAsync(program, Compressed, bytes => WithRows(bytes, int.MaxValue), "It claims 2147483647 rows");
+        await FailsAsync(program, Compressed, bytes => bytes[..^1], "The file ends early.");
+
+        // A row has six cells of 8 bytes, so this leaves out the last row and nothing else.
+        await FailsAsync(program, Uncompressed, bytes => bytes[..^48], "The file ends early.");
+
+        // pyreadstat writes the number of rows twice, and this changes only the first.
+        await FailsAsync(program, Uncompressed, bytes => WithRows(bytes, 8), "The file gives two numbers of rows, 8 and 7.");
+    }
+
+    [Fact]
+    public async Task AnotherKindOfFileFails()
+    {
+        await FailsAsync("SpssSurvey.cs", Compressed, _ => [], "Cannot read ");
+        await FailsAsync("SpssSurvey.cs", Compressed, bytes => [.. "$FL3"u8, .. bytes[4..]], "This is a .zsav file.");
     }
 
     private static byte[] WithRows(byte[] bytes, int count)
@@ -171,6 +166,10 @@ public sealed class SpssSurveySampleTests
                 : "NA";
         }
     }
+
+    private static bool IsMissingCode(JsonElement column, double code) =>
+        column.GetProperty("codes").EnumerateArray().Zip(column.GetProperty("values").EnumerateArray())
+            .Any(pair => IsReason(pair.First, pair.Second) && pair.First.GetDouble() == code);
 
     private static bool IsReason(JsonElement code, JsonElement value) =>
         code.ValueKind != JsonValueKind.Null && value.ValueKind == JsonValueKind.Null;

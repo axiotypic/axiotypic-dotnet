@@ -4,7 +4,8 @@ The survey lists stages 40, 10 and 70 in that order. The three responses are 70,
 labels, so sorting them by value would change the order of the survey.
 
 `CategorySet.CreateOrdered` gives the axis its order. `Plots.Counts` keeps all three stages. Look for a bar of height 1
-at 40, an empty position at 10 and a bar of height 2 at 70.
+at 40, an empty position at 10 and a bar of height 2 at 70. The vertical axis has ticks at 0, 1 and 2 only, because a
+count is a whole number.
 
 ## Run the sample
 

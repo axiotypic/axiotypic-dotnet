@@ -501,16 +501,19 @@ public sealed class SavedPipelineTests
         var (penalty, x, y, queries) = s_ridge["opposing slopes"];
         var expected = Regressors.Ridge(penalty).Fit(x, y, cancellationToken: Token).Predict(queries);
         var states = new HashSet<(bool, bool)>();
+        var limit = TimeSpan.FromSeconds(30);
         for (var round = 0; round < 200; round++)
         {
             var model = WithoutScaling(Regressors.Ridge(penalty).Fit(x, y, cancellationToken: Token));
             using var barrier = new Barrier(3);
-            var saves = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+
+            // Three threads must meet. Do not take the other two from the pool, because other tests can keep it busy.
+            var saves = Enumerable.Range(0, 2).Select(_ => Task.Factory.StartNew(() =>
             {
-                barrier.SignalAndWait(Token);
+                Assert.True(barrier.SignalAndWait(limit, Token));
                 return Save(model);
-            }, Token)).ToArray();
-            barrier.SignalAndWait(Token);
+            }, Token, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            Assert.True(barrier.SignalAndWait(limit, Token));
             Assert.Equal(expected, model.Predict(queries));
             foreach (var bytes in await Task.WhenAll(saves))
             {

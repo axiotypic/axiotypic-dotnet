@@ -314,13 +314,16 @@ public sealed class RefitTests
     }
 
     [Fact]
-    public void ALongRefitHoldsUpNoOtherUnit()
+    public async Task ALongRefitHoldsUpNoOtherUnit()
     {
         const int units = 8;
         var score = Warnings([.. Enumerable.Range(0, units).Select(unit => -1.0 - unit),
             .. Enumerable.Range(0, units).Select(unit => -9.0 - 2 * unit)], [.. Enumerable.Range(0, units)]);
         using var others = new CountdownEvent(units - 1);
-        var report = score.RefitFlagged(Short, split =>
+
+        // The second worker needs a thread from the pool. Give it the thread of this test: run the first worker on a
+        // thread outside the pool, and await the result.
+        var report = await Task.Factory.StartNew(() => score.RefitFlagged(Short, split =>
         {
             // Hold the second unit until the other worker has finished all the rest.
             if (split.Original.Unit == 1 && !others.Wait(TimeSpan.FromSeconds(30), Token))
@@ -335,7 +338,8 @@ public sealed class RefitTests
             {
                 others.Signal();
             }
-        }, cancellationToken: Token);
+        }, cancellationToken: Token), Token, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .ConfigureAwait(true);
         Assert.Equal(units, report.Attempts.Count);
         Assert.All(report.Attempts, attempt => Assert.Null(attempt.Failure));
         Assert.True(report.IsComplete);
