@@ -3,7 +3,9 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Axiotypic.DataFrames.Import;
+using Axiotypic.DataFrames.Serialization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Csv;
@@ -67,7 +69,58 @@ public sealed class SchemaTests
         Check<NaInt<UInt128>>(UInt128.MaxValue - 1);
         Check<decimal>(12.50m);
         Check<NaValue<decimal>>(12.50m);
+        Check<DateOnly>(new DateOnly(2024, 2, 29));
+        Check<NaValue<DateOnly>>(DateOnly.MinValue);
         Assert.Equal(Enum.GetValues<SeriesDataType>().Length, seen.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DatesMatchTheSharedCsvAndJsonFiles(bool generated)
+    {
+        var visit = Col.Named<DateOnly>("visit");
+        var followUp = Col.Named<NaValue<DateOnly>>("follow_up");
+        var schema = FrameSchema.Create(visit, followUp);
+        var options = new CsvOptions { Culture = CultureInfo.GetCultureInfo("fr-FR") }.WithMissingTokens(followUp, "NA");
+        var settings = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
+        var directory = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        var json = File.ReadAllText(Path.Combine(directory, "dates.json")).TrimEnd();
+        var csv = File.ReadAllText(Path.Combine(directory, "dates.csv")).ReplaceLineEndings("\r\n");
+        using var input = Text(csv);
+        var fromCsv = CsvFrames.ReadFrame(input, schema, options);
+        var fromJson = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, settings)!;
+        var leapDay = new DateOnly(2024, 2, 29);
+        foreach (var frame in new[] { fromCsv, fromJson })
+        {
+            Assert.Equal([DateOnly.MinValue, leapDay, leapDay, DateOnly.MaxValue], frame.Column(visit).ToArray());
+            Assert.Equal<NaValue<DateOnly>>([DateOnly.MinValue, leapDay, default, DateOnly.MaxValue], frame.Column(followUp).ToArray());
+        }
+
+        Assert.Equal(json, JsonSerializer.Serialize(fromCsv, settings));
+        using var output = new MemoryStream();
+        CsvFrames.Write(output, fromJson, schema, options);
+        Assert.Equal(csv, Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Theory]
+    [InlineData("2023-02-29")]
+    [InlineData("10/01/2024")]
+    [InlineData("2024-01-10T00:00:00")]
+    [InlineData("2024-01-10Z")]
+    [InlineData("2024-01-10+00:00")]
+    [InlineData("2024-1-10")]
+    [InlineData("2024-01-10\0")]
+    [InlineData(" 2024-01-10")]
+    [InlineData("\"NA\"")]
+    public void OnlyExactDatesAndDeclaredMissingTokensAreAccepted(string text)
+    {
+        using var input = Text($"visit,follow_up\n{text},{text}");
+        var schema = FrameSchema.Create(Col.Named<DateOnly>("visit"), Col.Named<NaValue<DateOnly>>("follow_up"));
+        var result = CsvFrames.ReadWithReport(input, schema);
+        Assert.Equal(0, result.AcceptedCount);
+        Assert.Equal(2, result.Issues.Count);
+        Assert.All(result.Issues, issue => Assert.Equal(FrameImportReason.InvalidFormat, issue.Reason));
     }
 
     [Fact]

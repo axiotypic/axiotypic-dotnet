@@ -32,6 +32,10 @@ internal abstract class SeriesJsonCodec
         Number(static value => value.ToInt8()),
         Number(static value => value.ToUInt8()),
         Number(static value => value.ToDateTime64()),
+        new SeriesJsonCodec<DateOnly>(
+            SeriesJsonScalar.ReadDateOnly,
+            static value => value.ToDateOnly(),
+            WriteDateOnly),
         new SeriesJsonCodec<DateTime>(
             SeriesJsonScalar.ReadDateTime,
             static value => value.ToDateTime(),
@@ -68,6 +72,10 @@ internal abstract class SeriesJsonCodec
             SeriesJsonScalar.ReadNaDecimal,
             static value => value.ToNaDecimal(),
             static (writer, value) => writer.WriteNullableNumberValue<NaValue<decimal>, decimal>(value)),
+        new SeriesJsonCodec<NaValue<DateOnly>>(
+            SeriesJsonScalar.ReadNaDateOnly,
+            static value => value.ToNaDateOnly(),
+            static (writer, value) => WriteNaValue(writer, value, WriteDateOnly)),
         new SeriesJsonCodec<NaValue<DateTime>>(
             SeriesJsonScalar.ReadNaDateTime,
             static value => value.ToNaDateTime(),
@@ -160,6 +168,17 @@ internal abstract class SeriesJsonCodec
             getValue,
             static (writer, value) => writer.WriteNullableNumberValue<TSelf, T>(value, true),
             SeriesJsonScalar.ReadNaNumberLabel<TSelf, T>);
+    }
+
+    private static void WriteDateOnly(Utf8JsonWriter writer, DateOnly value)
+    {
+        Span<byte> date = stackalloc byte[10];
+        if (!value.TryFormat(date, out int written, "O", CultureInfo.InvariantCulture))
+        {
+            throw new JsonException("Could not format a date as yyyy-MM-dd.");
+        }
+
+        writer.WriteStringValue(date[..written]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

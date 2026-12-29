@@ -12,7 +12,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 | Project | Responsibility | Dependencies |
 | --- | --- | --- |
-| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and MachineLearning references out. |
+| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
@@ -61,6 +61,16 @@ names, unnamed columns, case differences, empty frames and a changed column betw
 format](data-frames-decimal.md#changes-in-dataframes) from [issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742).
 Keep ordinary decimal conversions and files unchanged. A generic mean over the wrapper and a mask for every
 series are separate decisions.
+
+**Store plain dates.** Use [`DateOnly` for calendar days](../numerics/src/Axiotypic.DataFrames/README.md#plain-dates)
+and `NaValue<DateOnly>` for dates that can be missing. Append tags 40 (`date`) and 41 (`na_date`) after
+`NaDecimal`. Keep day zero distinct from NA in cells, groups and joins. Resample by calendar day and return
+`DateOnly` period starts. Check the periods against the same observations at midnight UTC.
+
+Import accepts a driver's `DateOnly` directly. Dropping the time from a `DateTime` requires a converter. JSON and
+CSV use only `yyyy-MM-dd`. JSON represents NA as `null` and CSV uses the column's declared token. Verify both
+ends of the date range, leap day and NA in the same files from C# and F#. Check generated JSON under Native AOT
+and in two local time zones.
 
 **3. Select rows and columns.** Represent a selection by its input length and an owned array of source positions.
 Validate the entire array before copying anything. For two selections `a` then `b`, compose with `a[b[i]]`. Verify
