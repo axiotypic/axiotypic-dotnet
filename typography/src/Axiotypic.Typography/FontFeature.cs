@@ -23,9 +23,9 @@ public sealed record FontFeature
     {
         ArgumentNullException.ThrowIfNull(tag);
         ArgumentOutOfRangeException.ThrowIfNegative(value);
-        if (tag.Length != 4 || tag.Any(character => character is < ' ' or > '~'))
+        if (tag.Length != 4 || tag.AsSpan().ContainsAnyExceptInRange(' ', '~'))
         {
-            throw new ArgumentException($"'{tag}' is not an OpenType tag of four characters.", nameof(tag));
+            throw new ArgumentException("An OpenType tag must have four printable ASCII characters.", nameof(tag));
         }
 
         Tag = tag;
@@ -35,6 +35,6 @@ public sealed record FontFeature
     /// <summary>The OpenType tag.</summary>
     public string Tag { get; }
 
-    /// <summary>1 if the feature is on, or 0 if it is off.</summary>
+    /// <summary>The requested value. Layout accepts 1 for on and 0 for off, and reports other values as unsupported.</summary>
     public int Value { get; }
 }

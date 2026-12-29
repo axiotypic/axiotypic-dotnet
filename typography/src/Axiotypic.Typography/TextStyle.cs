@@ -18,6 +18,7 @@ public sealed partial class TextStyle
 
     // A style never changes, so its plans stay right. There is at most one for each script that the library lays out.
     private readonly ConcurrentDictionary<string, ShapePlan> _plans = new(concurrencyLevel: 1, capacity: 3);
+    private ConcurrentDictionary<FontFace, TextStyle>? _alternates;
 
     /// <summary>Makes a style with no language and the usual features of the font, such as kerning and ligatures.</summary>
     /// <param name="face">The font.</param>
@@ -54,12 +55,22 @@ public sealed partial class TextStyle
         }
     } = [];
 
-    internal TextStyle ForFace(FontFace face) => new(face, Size)
+    // Only the fallbacks reached by layout enter this cache. Each one keeps its own plans across lines.
+    internal TextStyle ForFace(FontFace face)
     {
-        Features = Features,
-        Language = Language,
-        UnsupportedText = UnsupportedText,
-    };
+        if (face == Face)
+        {
+            return this;
+        }
+
+        var alternates = LazyInitializer.EnsureInitialized(ref _alternates, static () => new(concurrencyLevel: 1, capacity: 3));
+        return alternates.GetOrAdd(face, static (other, style) => new TextStyle(other, style.Size)
+        {
+            Features = style.Features,
+            Language = style.Language,
+            UnsupportedText = style.UnsupportedText,
+        }, this);
+    }
 
     /// <summary>The em size, in the units of the page.</summary>
     public double Size { get; }
@@ -84,7 +95,7 @@ public sealed partial class TextStyle
         {
             if (value is not null && !LanguageTag().IsMatch(value))
             {
-                throw new ArgumentException($"'{value}' is not a language tag. Use one such as 'en' or 'sr-Cyrl'.", nameof(value));
+                throw new ArgumentException("Supply a language tag such as 'en' or 'sr-Cyrl'.", nameof(value));
             }
 
             field = value;

@@ -561,6 +561,34 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void AHiddenSlotCannotStandInForARemovedLetter()
+    {
+        var file = Create(500, 400, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap(
+            (3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x200D, 0x200D, 2))));
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Expand(1, 0));
+        var face = file.Load();
+
+        Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, 0, 2, "A\u200D", new(face, 1000)));
+        var style = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+        var line = TextLayout.SingleLine("\u200DA", style, TestContext.Current.CancellationToken);
+        AssertGlyphs(line, [(2, 0), (0, 500)], [new(0, 1), new(1, 1)]);
+        Assert.True(line.Runs[0].Glyphs[0].IsHidden);
+        Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 1)], Summaries(line.Diagnostics));
+    }
+
+    [Fact]
+    public void AnExceptionExplainsTheFailureEvenAfterASelectorWarning()
+    {
+        var error = Assert.Throws<TypographyException>(() =>
+            TextLayout.SingleLine("A\uFE0F\t", s_style, TestContext.Current.CancellationToken));
+
+        Assert.Equal([TextDiagnosticCode.UnsupportedPresentation, TextDiagnosticCode.MissingGlyph],
+            error.Diagnostics.Select(diagnostic => diagnostic.Code));
+        Assert.Equal(error.Diagnostics[1].Message, error.Message);
+    }
+
+    [Fact]
     public void AnInvisibleCharacterThatARuleRemovesIsNoProblem()
     {
         // The rule removes glyph 1, which this font has for A and for the joiner. The joiner's glyph is empty.

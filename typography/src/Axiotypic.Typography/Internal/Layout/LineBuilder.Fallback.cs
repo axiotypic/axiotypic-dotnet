@@ -14,34 +14,57 @@ internal sealed partial class LineBuilder
     // contextual lookups see the same neighbors they would have seen with just one face.
     private void AddRuns(SourceText source, ScriptRun run)
     {
-        if (primary.FallbackFaces.IsEmpty || !s_scripts.Contains(run.Script))
+        if (!s_scripts.Contains(run.Script))
         {
             Use(primary.Face);
-            Add(source, run);
+            AddUnsupported(source, run);
             return;
         }
 
         var mapped = MappedRun.Create(source, run, primary.Face.ShapingFont);
-        var start = run.Source.Start;
-        FontFace? previous = null;
+        if (primary.FallbackFaces.IsEmpty)
+        {
+            Add(source, mapped);
+            return;
+        }
+
+        var start = 0;
+        (FontFace Face, MappedRun? FirstCluster) previous = (primary.Face, null);
         for (var i = 0; i < mapped.Characters.Length;)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var first = i;
             var range = ClusterAt(mapped, first, out i);
-            var face = Choose(source, run with { Source = range }, mapped.Characters.AsSpan()[first..i]);
-            if (previous is not null && previous != face)
+            var choice = Choose(source, run with { Source = range }, mapped.Characters.AsSpan()[first..i]);
+            if (previous.Face != choice.Face)
             {
-                Use(previous);
-                Add(source, run with { Source = new(start, range.Start - start) });
-                start = range.Start;
-            }
+                if (first > start)
+                {
+                    AddThrough(first, range.Start);
+                }
 
-            previous = face;
+                start = first;
+                previous = choice;
+            }
         }
 
-        Use(previous ?? primary.Face);
-        Add(source, run with { Source = new(start, run.Source.End - start) });
+        AddThrough(mapped.Characters.Length, run.Source.End);
+
+        // Reuse the primary mapping or the single fallback cluster we already mapped to check coverage.
+        void AddThrough(int last, int end)
+        {
+            Use(previous.Face);
+            if (previous.FirstCluster is not { } first)
+            {
+                Add(source, mapped.Slice(start, last));
+                return;
+            }
+
+            var from = first.Run.Source.Start;
+            Add(source, first.Run.Source.End == end
+                ? first
+                : MappedRun.Create(source, run with { Source = new(from, end - from) }, previous.Face.ShapingFont));
+        }
     }
 
     private void Use(FontFace face)
@@ -50,25 +73,23 @@ internal sealed partial class LineBuilder
         {
             _offset = CheckRange(_offset + Scale(_pen));
             _pen = 0;
-            _alternate = face == primary.Face ? null : primary.ForFace(face);
+            _alternate = primary.ForFace(face);
             _scale = Current.Size / face.UnitsPerEm;
-            CheckStyle();
+            CheckMetrics();
         }
     }
 
-    private FontFace Choose(SourceText source, ScriptRun cluster, ReadOnlySpan<MappedCharacter> characters)
+    private (FontFace Face, MappedRun? FirstCluster) Choose(
+        SourceText source, ScriptRun cluster, ReadOnlySpan<MappedCharacter> characters)
     {
-        FontFace? usable = null;
-        if (Covers(primary.Face, characters))
+        var covered = Unavailable(primary.Face, characters) is null;
+        if ((covered && !HasSelector(characters)) || TextProblem(source, characters, cluster.Source) is not null)
         {
-            if (!HasSelector(characters))
-            {
-                return primary.Face;
-            }
-
-            usable = primary.Face;
+            return (primary.Face, null);
         }
 
+        // Keep the first face that covers the base in case no face has the requested variation.
+        (FontFace Face, MappedRun? FirstCluster) usable = (primary.Face, null);
         for (var i = 0; i < primary.FallbackFaces.Length; i++)
         {
             if (i == MaxFallbacks)
@@ -79,31 +100,47 @@ internal sealed partial class LineBuilder
 
             var face = primary.FallbackFaces[i];
             var mapped = MappedRun.Create(source, cluster, face.ShapingFont);
-            if (Covers(face, mapped.Characters.AsSpan()))
+            if (Unavailable(face, mapped.Characters.AsSpan()) is null)
             {
                 if (!HasSelector(mapped.Characters.AsSpan()))
                 {
-                    return face;
+                    return (face, mapped);
                 }
 
-                usable ??= face;
+                if (!covered)
+                {
+                    usable = (face, mapped);
+                    covered = true;
+                }
             }
         }
 
-        return usable ?? primary.Face;
+        return usable;
     }
 
-    private static bool Covers(FontFace face, ReadOnlySpan<MappedCharacter> characters)
+    // Coverage and the final diagnostic must agree on which characters the face can show.
+    private static (uint Scalar, bool Visible)? Unavailable(FontFace face, ReadOnlySpan<MappedCharacter> characters)
     {
         foreach (var item in characters)
         {
-            if (item.Variant == 0 && !UnicodeLookup.IsHiddenOnLine(item.Scalar) && face.GetGlyphId((int)item.Scalar) == 0)
+            if (UnicodeLookup.IsHiddenOnLine(item.Scalar))
             {
-                return false;
+                continue;
+            }
+
+            var glyph = item.Variant != 0 ? (int)item.Variant : face.GetGlyphId((int)item.Scalar);
+            if (glyph == MissingGlyph)
+            {
+                return (item.Scalar, false);
+            }
+
+            if (UnicodeLookup.IsDefaultIgnorable(item.Scalar) && (face.GetAdvance(glyph) != 0 || face.GetInk(glyph) is not null))
+            {
+                return (item.Scalar, true);
             }
         }
 
-        return true;
+        return null;
     }
 
     private static bool HasSelector(ReadOnlySpan<MappedCharacter> characters)
