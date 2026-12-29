@@ -258,7 +258,7 @@ internal sealed partial class ScalePreparation(
         Add(layer, column, runs);
     }
 
-    public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
         if (_kind == ScaleKind.Utc)
@@ -267,7 +267,7 @@ internal sealed partial class ScalePreparation(
             return new PreparedColumn<T>(name, column);
         }
 
-        var heights = BindContinuous(layer, column, runs);
+        var heights = BindContinuous(layer, column, runs, sourceRow);
         if (!runs.IsEmpty)
         {
             IncludeZero(layer, isBaseline: true);
@@ -296,7 +296,7 @@ internal sealed partial class ScalePreparation(
     }
 
     /// <summary>Reports a type that the axis cannot place and each infinite value, and takes the others into the limits.</summary>
-    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, int[]? sourceRows = null)
+    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
         if (_kind == ScaleKind.Utc)
@@ -340,7 +340,8 @@ internal sealed partial class ScalePreparation(
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
-                    CheckValue(reader.ToExact(value), layer, sourceRows?[row] ?? row);
+                    // Sorted observations have a source index, but grid positions and counts have none.
+                    CheckValue(reader.ToExact(value), layer, sourceRow is null ? row : sourceRow(row));
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;

@@ -75,10 +75,10 @@ internal sealed partial class ScalePreparation
         return new PreparedColumn<int>(name, Column.Copy(indices));
     }
 
-    public PreparedColumn BindContinuous<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public PreparedColumn BindContinuous<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
-        Add(layer, column, runs);
+        Add(layer, column, runs, sourceRow);
         return new PreparedColumn<T>(name, column);
     }
 
