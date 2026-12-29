@@ -76,8 +76,20 @@ progress.SetAction(async (parsed, _) =>
     display.WriteLine("One file left.");
 });
 
+var yes = new Option<bool>("--yes");
+var clean = new Command("clean") { yes };
+clean.SetAction(async (parsed, token) =>
+{
+    if (!await Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken: token))
+    {
+        return 2;
+    }
+
+    return 0;
+});
+
 var trace = new Option<bool>("--trace") { Description = "Show the stack trace of an unexpected error.", Recursive = true };
-var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress };
+var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress, clean };
 root.HelpName = "counter";
 var tool = new CommandLineRunner(root)
 {
@@ -107,6 +119,7 @@ finally
 }
 
 await RequireAsync(["progress"], 0, "", "One file left.");
+await RequireAsync(["clean", "--yes"], 0, "", "");
 await RequireAsync(["list"], 0, "There are no files.*", "");
 await RequireAsync(["list", "-o", "csv"], 2, "", "Argument 'csv' not recognized. Must be one of:*");
 await RequireAsync(["count", path], 3, "", $"Could not find file '{path}'.");
