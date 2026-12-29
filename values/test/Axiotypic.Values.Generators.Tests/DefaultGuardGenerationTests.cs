@@ -23,6 +23,12 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
             public static bool IsValidValue(int value) => value >= 1;
         }
 
+        [AddableValue(RejectDefault = true, MaxSerializedCharLength = 10)]
+        public readonly partial struct UnsignedOneBased : IAddableValue<UnsignedOneBased, uint>
+        {
+            public static bool IsValidValue(uint value) => value >= 1;
+        }
+
         [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
         public readonly partial struct ZeroAllowed : IEquatableValue<ZeroAllowed, int>
         {
@@ -173,6 +179,9 @@ public sealed class DefaultGuardGenerationTests : ValueTypeGenerationTests
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Increment", uninitialized)));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_Decrement", uninitialized)));
         Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(oneBased, "op_UnaryNegation", uninitialized)));
+        var unsigned = assembly.GetType("Guards.UnsignedOneBased", throwOnError: true)!;
+        Assert.IsType<InvalidOperationException>(
+            Unwrap(() => Invoke(unsigned, "op_UnaryNegation", Activator.CreateInstance(unsigned)!)));
         Assert.True((bool)Invoke(oneBased, "op_Equality", uninitialized, Activator.CreateInstance(oneBased)!));
         _ = uninitialized.GetHashCode();
         Assert.Equal("1", one.ToString());

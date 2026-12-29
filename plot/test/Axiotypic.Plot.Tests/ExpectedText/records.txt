@@ -1,7 +1,7 @@
 figure
 panel panel-1
-  x: linear from 1 to 4
-  y: linear from 3 to 6
+  x: linear from 0.85 to 4.15
+  y: linear from 2.85 to 6.15
   layer layer-1: points
     source: the caller's rows
     rows 0 to 0

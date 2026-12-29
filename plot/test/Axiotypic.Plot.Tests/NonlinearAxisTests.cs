@@ -29,7 +29,7 @@ public class NonlinearAxisTests
     public void EqualGapsAndRoundTripsInBothDirections(bool reverse)
     {
         var x = Axis.Log10(new Range<int>(1, 100));
-        var y = Axis.SquareRoot();
+        var y = Axis.SquareRoot().WithMargin(0);
         var panel = Plots.Points([1, 10, 100, 10], [0, 1, 4, 9])
             .WithX(reverse ? x.Reverse() : x)
             .WithY(reverse ? y.Reverse() : y);
@@ -173,8 +173,8 @@ public class NonlinearAxisTests
     [Fact]
     public void SharedNonlinearAxesCombineValuesBeforePaddingAndProjectInPageCoordinates()
     {
-        var first = Plots.Points([1], [0]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot());
-        var second = Plots.Points([100m], [9]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot());
+        var first = Plots.Points([1], [0]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot()).WithoutMargins();
+        var second = Plots.Points([100m], [9]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot()).WithoutMargins();
         var grid = Figure.Grid(2, 2, first, null, Panel.Create(), second).WithSharedX().WithSharedY();
         var layout = grid.Prepare().Layout(new(960, 640), _style, CultureInfo.InvariantCulture, Token);
         foreach (var panel in layout.Panels)
@@ -187,7 +187,7 @@ public class NonlinearAxisTests
             Assert.Equal(4, panel.Y.FromPosition<int>(panel.Y.ToPosition(4)));
         }
 
-        var mixed = Figure.Grid(1, 2, first, second.WithX(Axis.Linear().Reverse())).WithSharedX();
+        var mixed = Figure.Grid(1, 2, first, second.WithX(Axis.Linear().Reverse().WithMargin(0))).WithSharedX();
         Assert.False(mixed.TryPrepare(out _, out var diagnostics));
         var fault = Assert.Single(diagnostics);
         Assert.Equal((PlotDiagnosticCode.AxisTypeMismatch, "panel-2", "x"), (fault.Code, fault.Panel, fault.Channel));
@@ -218,7 +218,7 @@ public class NonlinearAxisTests
     [Fact]
     public void MissingRowsSplitRunsAndDoNotContributeToTheLimits()
     {
-        var panel = Plots.Line([1, -1, 10], [1.0, double.NaN, 4]).WithX(Axis.Log10()).WithY(Axis.SquareRoot());
+        var panel = Plots.Line([1, -1, 10], [1.0, double.NaN, 4]).WithX(Axis.Log10().WithMargin(0)).WithY(Axis.SquareRoot());
         var prepared = Assert.Single(Figure.Single(panel).Prepare().Panels);
         Assert.Equal([new RowRun(0, 1), new RowRun(2, 1)], Assert.Single(prepared.Layers).Runs);
         Assert.Equal(ExactNumber.FromInteger(1), prepared.X.Domain!.Start);
@@ -393,7 +393,7 @@ public class NonlinearAxisTests
     {
         var domain = new PreparedDomain(ExactNumber.FromInteger(0), ExactNumber.FromInteger(9));
         Assert.Equal(["0", "1", "4", "9"], Ticks.Choose(domain, 3, ScaleKind.SquareRoot).Select(t => t.Label));
-        var layout = Draw(Plots.Line([0.0, 1, double.MaxValue], [1, 2, 3]).WithX(Axis.SquareRoot()));
+        var layout = Draw(Plots.Line([0.0, 1, double.MaxValue], [1, 2, 3]).WithX(Axis.SquareRoot().WithMargin(0)));
         var warning = Assert.Single(layout.Diagnostics);
         Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "x"), (warning.Code, warning.Channel));
         Assert.Equal(double.MaxValue, layout.Panels[0].X!.FromPosition<double>(layout.Panels[0].PlotArea.Right));

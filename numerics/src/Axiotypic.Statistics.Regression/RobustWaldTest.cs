@@ -6,6 +6,11 @@ using Axiotypic.Statistics.Distributions;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>A joint test of several restrictions, with the method that gave its covariance.</summary>
+/// <remarks>
+/// The null hypothesis says that all the restrictions hold together. The test combines the differences
+/// from the targets using their estimated covariance. If the method supplies denominator degrees of
+/// freedom, the statistic uses an F reference. Otherwise it uses a chi-squared reference.
+/// </remarks>
 public sealed record RobustWaldTest
 {
     internal RobustWaldTest(double sumOfSquares, int restrictions, int? denominator, double scaling, string method)

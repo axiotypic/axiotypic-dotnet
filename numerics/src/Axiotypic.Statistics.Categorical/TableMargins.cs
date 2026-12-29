@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -59,6 +60,44 @@ internal static class TableMargins
         }
 
         return (absolute, scaled);
+    }
+
+    // A restricted fit keeps the sum of the counts times each of its columns, and the totals that the sampling plan fixes.
+    internal static (double Absolute, double Scaled) Errors(TableSample sample, DesignMatrix columns, double[] means,
+        CancellationToken token)
+    {
+        var differences = new double[columns.ColumnCount];
+        var sizes = new double[columns.ColumnCount];
+        var totals = new double[sample.FixedTotals.Length];
+        for (var row = 0; row < columns.RowCount; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            var cell = sample.ActiveCells[row];
+            var count = sample.Table.Counts[cell];
+            var values = columns.RowSpan(row);
+            for (var j = 0; j < values.Length; j++)
+            {
+                differences[j] += values[j] * (means[cell] - count);
+                sizes[j] += Math.Abs(values[j]) * count;
+            }
+
+            if (totals.Length > 0)
+                totals[sample.StratumByCell[cell]] += means[cell] - count;
+        }
+
+        double absolute = 0, scaled = 0;
+        for (var j = 0; j < sizes.Length; j++)
+            Include(differences[j], sizes[j]);
+        for (var i = 0; i < totals.Length; i++)
+            Include(totals[i], sample.FixedTotals[i]);
+
+        return (absolute, scaled);
+
+        void Include(double difference, double size)
+        {
+            absolute = Math.Max(absolute, Math.Abs(difference));
+            scaled = Math.Max(scaled, Math.Abs(difference) / Math.Max(1, size));
+        }
     }
 
     // The joint Poisson mass factors into a conditional multinomial mass times the Poisson

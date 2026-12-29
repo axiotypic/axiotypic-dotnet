@@ -7,11 +7,12 @@
 using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.Spec, tolerance: 1e-13).GetFitOrThrow();
-var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, FormulaShapOutput.Probability);
+var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, PredictionScale.Probability);
 
 // The reference mean plus the two contributions gives the prediction for each row.
 var ages = AgeAndGroup.Queries.Column(Col.Named<double>("age"));

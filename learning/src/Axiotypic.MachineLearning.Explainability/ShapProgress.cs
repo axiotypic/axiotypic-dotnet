@@ -16,9 +16,10 @@ public sealed class ShapProgress
     private long _completedPairs;
     private long? _totalPairs;
 
-    /// <summary>Returns a copy of the counts across all workers. Call from any thread.</summary>
+    /// <summary>Reads the latest counts from any thread, for example on each tick of a display timer.</summary>
+    /// <returns>A consistent snapshot across all workers and queries, with null totals until validation succeeds.</returns>
     /// <remarks>
-    /// A reader can skip updates. The totals are null until the call has validated its inputs.
+    /// A reader can skip updates. Wait for the explanation to return before treating it as successful.
     /// Even after the last prediction, the call can still fail or be canceled while computing contributions.
     /// </remarks>
     public ShapSnapshot Read()

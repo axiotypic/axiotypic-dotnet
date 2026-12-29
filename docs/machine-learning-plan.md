@@ -6,9 +6,9 @@ logistic regression, word counts from text, validation, model selection and exac
 [C#](../learning/test/Axiotypic.MachineLearning.Tests) and
 [F#](../learning/test/Axiotypic.MachineLearning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted
 pipeline can be [saved and loaded](../learning/src/Axiotypic.MachineLearning/README.md#save-and-load-a-pipeline). GP
-regression and [SHAP explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) have packages of
-their own. Trees, named features and the ML.NET, ONNX and Bayesian adapters are in the repository without a package.
-Fitting GP parameters is future work.
+regression, [SHAP explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) and
+[named features](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) have packages of their own. Trees and the
+ML.NET, ONNX and Bayesian adapters are in the repository without a package. Fitting GP parameters is future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -324,9 +324,10 @@ Follow the [family layout](development.md#layout-of-a-family) with `learning/lea
 
 All MachineLearning projects, including adapters, take the [shared version](versioning.md), and each release
 [publishes every packable project](../.github/workflows/publish.yml) in the repository. `Axiotypic.MachineLearning`,
-`Axiotypic.MachineLearning.GaussianProcesses` and `Axiotypic.MachineLearning.Explainability` are packable. Keep
-`IsPackable` set to `false` on unfinished projects. Enable each package once its prerequisites have shipped and its
-acceptance checks pass. Each release republishes every package at the new version, so an adapter fix also advances core.
+`Axiotypic.MachineLearning.GaussianProcesses`, `Axiotypic.MachineLearning.Explainability` and
+`Axiotypic.MachineLearning.Modeling` are packable. Keep `IsPackable` set to `false` on unfinished projects. Enable each
+package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every package at
+the new version, so an adapter fix also advances core.
 
 A package can ship only when the Axiotypic packages it needs are packable too. The bridge needs Bayesian, which is.
 Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.

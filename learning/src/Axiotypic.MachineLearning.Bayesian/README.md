@@ -47,7 +47,6 @@ draws), each with 500 warmup steps followed by 1,000 retained draws.
 using System;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.MachineLearning.Bayesian;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
@@ -71,7 +70,7 @@ ReadOnlyDataFrame query =
     ReadOnlySeries.Create(["B"], name: "group"),
     ReadOnlySeries.Create([12d], name: "age"),
 ];
-var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability);
+var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability);
 for (var i = 0; i < result.InputNames.Length; i++)
 {
     var s = result.SummarizeContribution(0, i, 0.95);
@@ -84,7 +83,6 @@ Console.WriteLine(result); // Rank the inputs by magnitude.
 ```fsharp
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -104,7 +102,7 @@ let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws =
 let query = DataFrame()
 query.Add(Series.Create([| "B" |], name = "group"))
 query.Add(Series.Create([| 12. |], name = "age"))
-let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, FormulaShapOutput.Probability)
+let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
 for i in 0 .. result.InputNames.Length - 1 do
     let s = result.SummarizeContribution(0, i, 0.95)
     printfn "%s %.2f (%.2f to %.2f)" result.InputNames[i] (100. * s.Mean) (100. * s.Lower) (100. * s.Upper)
@@ -162,7 +160,6 @@ The starting value of 3 plus the signed mean of 2.5 gives the mean prediction of
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Bayesian;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 
 ReadOnlyDataFrame reference =
@@ -178,7 +175,7 @@ var spec = Formula.Gaussian("y").On(Formula.Intercept + x).Bind(reference);
 var beta = Tensor.Create<double>([4, -1, 1, 2], [1, 2, 2]);
 var weights = Tensor.Create<double>([1, 3], [1, 2]);
 var result = PosteriorShap.ExactFromCoefficients(
-    spec, beta, reference, query, FormulaShapOutput.Mean, weights);
+    spec, beta, reference, query, PredictionScale.Mean, weights);
 var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
 System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
 ```
@@ -188,7 +185,6 @@ open System
 open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 
 let reference = DataFrame()
@@ -201,7 +197,7 @@ let spec = Formula.Gaussian("y").On(Formula.Intercept + x).Bind(reference)
 
 let beta = Tensor.Create([| 4.; -1.; 1.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2n; 2n |]))
 let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
-let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, FormulaShapOutput.Mean, weights)
+let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
 let effect = result.SummarizeContribution(0, 0, level = 0.5)
 printfn "%O" result // Mean absolute contribution of x is 3.5.
 ```
@@ -240,12 +236,12 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - A fixed offset adds a known amount to the linear predictor. Supply one finite value per query for a model
   with a fixed offset. A model with log exposure instead needs a positive, finite exposure per query, even
   for rates. Leave both arguments out for a model without an offset.
-- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other outputs.
+- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other scales.
   Each comparison uses the query's measurements. Rates always use one unit of exposure.
-- Choose the [output scale][scales] before averaging predictions. For example, the average of several
+- Choose the [scale][scales] before averaging predictions. For example, the average of several
   probabilities can differ from the probability calculated from the average log odds.
 
-| Response | Output | Meaning |
+| Response | Scale | Meaning |
 | --- | --- | --- |
 | Gaussian | `Mean` | Expected response |
 | Binomial | `Probability` | Probability of success in one trial |

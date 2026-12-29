@@ -8,6 +8,11 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>A fit that gives the estimable contrasts of a design whose columns can be combinations of each other.</summary>
 /// <remarks>
 /// <para>
+/// A contrast is estimable if every choice of coefficients giving the same fitted linear predictors
+/// also gives the same contrast. With an intercept and indicators for every group, the group means
+/// can be compared even though individual coefficients are ambiguous.
+/// </para>
+/// <para>
 /// It has no coefficient vector, because some coefficients can have no unique estimate. To read one, estimate
 /// <see cref="Contrast.ForColumn"/>, which is refused if the data cannot estimate that coefficient.
 /// </para>

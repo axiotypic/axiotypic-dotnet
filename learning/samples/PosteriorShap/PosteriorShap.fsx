@@ -17,7 +17,7 @@ open System
 open System.Globalization
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
-open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 
@@ -35,7 +35,7 @@ printfn "Sampling checks passed %O" (posterior.CheckSampling().Passed)
 
 // Explain the first query (age 12, group B) at every joint draw of the six coefficients.
 let query = AgeAndGroup.queries.SliceRows(0, 1)
-let result = PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.reference, query, FormulaShapOutput.Probability)
+let result = PosteriorShap.Exact(spec, posterior, "beta", AgeAndGroup.reference, query, PredictionScale.Probability)
 printfn "Reference mean %.2f%%" (100. * result.SummarizeBaseValue(0).Mean)
 printfn "Prediction %.2f%%" (100. * result.SummarizePrediction(0).Mean)
 

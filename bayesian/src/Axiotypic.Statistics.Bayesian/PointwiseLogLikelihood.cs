@@ -12,7 +12,14 @@ namespace Axiotypic.Statistics.Bayesian;
 
 internal sealed record ObservedFactor(string Name, string Distribution, LikelihoodKind Kind, Expr Terms, double[] Data,
     int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null,
-    ObservationTarget? Target = null);
+    ObservationTarget? Target = null)
+{
+    /// <summary>Gets whether the caller supplied the log likelihoods, so that there is no distribution.</summary>
+    public bool ScoresOnly { get; init; }
+
+    /// <summary>Gets the parts of the regression, or null for any other likelihood.</summary>
+    public RegressionParts? Regression { get; init; }
+}
 
 /// <summary>The log likelihood of each observation or group at each posterior draw.</summary>
 /// <remarks>

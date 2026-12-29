@@ -61,7 +61,8 @@ public partial class LimitTextTests
     [Fact]
     public void SharedAxesKeepTheSourceOfEachLimit()
     {
-        var grid = Figure.Grid(1, 2, Plots.Points([1, LargeInteger], [0, 1]), Plots.Points([-1.2, 1], [0, 1]))
+        var grid = Figure.Grid(
+                1, 2, Plots.Points([1, LargeInteger], [0, 1]).WithoutMargins(), Plots.Points([-1.2, 1], [0, 1]).WithoutMargins())
             .WithSharedX(AxisSharing.Grid);
         Assert.Equal(["X from -1.2 to 1152921504606846976.", "X from -1.2 to 1152921504606846976."],
             LimitPattern().Matches(grid.Prepare().Summary).Where(match => match.Value[0] == 'X').Select(match => match.Value));
@@ -138,7 +139,7 @@ public partial class LimitTextTests
         {
             var (x, y) = (NextPair(), NextPair());
             // One pair comes from the data, and the caller sets the other.
-            var summary = Figure.Single(Plots.Points(x, [0, 1]).WithY(Axis.Linear(new Range<double>(y[0], y[1])))).Prepare().Summary;
+            var summary = Figure.Single(Plots.Points(x, [0, 1]).WithY(Axis.Linear(new Range<double>(y[0], y[1]))).WithoutMargins()).Prepare().Summary;
             var actual = LimitTexts(summary).Select(text => double.Parse(text, CultureInfo.InvariantCulture)).ToArray();
             Assert.True(actual.AsSpan().SequenceEqual([.. x, .. y]), $"Seed {seed}, figure {i / 4}: {summary}");
         }
@@ -186,7 +187,7 @@ public partial class LimitTextTests
     private static Panel OnAxis(Axis axis) => Plots.Points([1, 2], [0, 1]).WithX(axis);
 
     private static string Limits(Panel panel, char axis = 'X') =>
-        LimitPattern().Matches(Figure.Single(panel).Prepare().Summary).Single(match => match.Value[0] == axis).Value;
+        LimitPattern().Matches(Figure.Single(panel.WithoutMargins()).Prepare().Summary).Single(match => match.Value[0] == axis).Value;
 
     private static string[] LimitTexts(string summary) =>
         [.. LimitPattern().Matches(summary).SelectMany(match => new[] { match.Groups[1].Value, match.Groups[2].Value })];

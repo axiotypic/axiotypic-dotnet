@@ -546,14 +546,16 @@ module ModelProgram =
     val observeCategories:
         name: string -> distribution: DirichletMultinomial -> counts: MultinomialResponse -> Step<unit>
 
-    /// <summary>Adds a Poisson or negative binomial likelihood for counts with no fixed upper limit.</summary>
+    /// <summary>Adds a likelihood for counts with no fixed upper limit, such as a Poisson or negative binomial.</summary>
     /// <remarks>
     /// The input to <c>Poisson</c> is the expected count for the whole row. At three events per hour, a two-hour row
     /// has mean and variance 6. If x is the log mean, use <c>Poisson(Functions.Exp x)</c>. A negative binomial
-    /// distribution with mean m and precision r allows extra variation, with variance m + m² / r.
+    /// distribution with mean m and precision r allows extra variation, with variance m + m² / r. To supply your own
+    /// log probabilities, use a <c>CustomCountDistribution</c>.
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
-    /// A count is missing or the distribution inputs do not match the rows.
+    /// A count is missing, the distribution inputs do not match the rows, or the formula of a
+    /// <c>CustomCountDistribution</c> is refused.
     /// </exception>
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
@@ -561,7 +563,7 @@ module ModelProgram =
     /// <remarks>
     /// For <c>CountRange(1, 3)</c> the model adds the logarithm of the sum of the probabilities of 1, 2 and 3. Use
     /// <c>CountRange 0</c> for an exact zero. Each row contributes one score. <c>Simulate</c> returns the underlying
-    /// counts before the reporting rule is applied.
+    /// counts before the reporting rule is applied. A <c>CustomCountDistribution</c> accepts only exact counts.
     /// </remarks>
     /// <exception cref="T:System.ArgumentOutOfRangeException">There are no rows.</exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
@@ -804,7 +806,7 @@ module ModelProgram =
     /// </exception>
     val outcomeCategories: name: string -> distribution: DirichletMultinomial -> trials: int array -> Step<unit>
 
-    /// <summary>Declares prediction rows for Poisson or negative binomial counts without adding observations.</summary>
+    /// <summary>Declares prediction rows for counts with no fixed upper limit, without adding observations.</summary>
     /// <remarks>
     /// Pass the positive number of rows in <c>count</c>. The distribution supplies each row's expected count. Each
     /// simulated count is a nonnegative integer.

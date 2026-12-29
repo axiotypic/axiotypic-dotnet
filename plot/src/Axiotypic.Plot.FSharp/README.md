@@ -72,8 +72,8 @@ Plot README has examples of [frames][take-columns-from-a-data-frame] and [tensor
 
 ## Check the units of the limits
 
-`MeasuredPlot` takes values with F# units. Limits in another unit do not compile. Set the limits and the titles in either
-order.
+`MeasuredPlot` takes values with F# units. Limits in another unit do not compile. Set the limits, margins and titles in
+any order.
 
 ```fsharp
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
@@ -90,6 +90,8 @@ let panel =
 ```
 
 `MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
+`MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
+has no margin.
 
 F# removes units when it compiles. The finished panel has none, so nothing checks the units of a layer that you add to it.
 

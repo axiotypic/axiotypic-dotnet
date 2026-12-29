@@ -4,7 +4,8 @@ Each row gives the left, right, lower and upper edges of one rectangle. The firs
 -1 to 2 on the y-axis. The second spans 1 to 3 on the x-axis and 0 to 1 on the y-axis.
 
 A rule is a reference line across the plot. The vertical rule at x = 2 cuts through the middle of the second
-rectangle. The horizontal rule at y = 0 follows its lower edge.
+rectangle. The horizontal rule at y = 0 follows its lower edge. Neither rule has a title, so both are solid lines in the
+color of the axes.
 
 ## Run the sample
 

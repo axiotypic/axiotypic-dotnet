@@ -158,7 +158,8 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
 - A standard error of exactly zero means that the plan or the model fixes the value. The test is then undefined (`NaN`).
-- Each test compares one estimate with zero. This type has no joint test and no adjustment for several tests.
+- Each test compares one estimate with zero. For several values together, see
+  [Test a restriction](#test-a-restriction). There is no adjustment for several tests.
 
 ## Compare two models
 
@@ -190,6 +191,75 @@ match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.
   codings can differ. If the larger model does not contain the smaller one, the method throws `ArgumentException`.
 - The degrees of freedom are the difference between the ranks, so a repeated column does not count.
 - Choose the two models before you see the data. If the data suggested them, the p-value tends to be too small.
+
+### Test a restriction
+
+A model can also be a set of equations for the coefficients of a larger one. `Basis.Contrast` states such equations in
+terms of cells. Two methods test them.
+
+- `SamplingInference.WaldTest` needs only the fit of the larger model. It is the least reliable of the tests with small
+  counts.
+- `LogLinear.FitRestricted` fits the model again so that the equations hold. `TableComparison.Nested` then compares the
+  two fits.
+
+This example has the ratings that two people gave to the same 235 items. If the table is symmetric, a rating of low and
+then middle is as likely as middle and then low, and so on for each pair of levels. Quasi-symmetry asks for less. One
+person can give more high ratings than the other, but the association between the ratings is still symmetric. For three
+levels, that is one equation: the means of cells 1, 5 and 6 have the same product as those of their mirror images,
+cells 3, 7 and 2.
+
+```csharp
+string[] levels = ["low", "middle", "high"];
+var first = TableAxis.Create<string>("first", levels);
+var second = TableAxis.Create<string>("second", levels);
+var ratings = CountTable.Create([first, second], [62, 14, 7, 23, 41, 18, 5, 29, 36]);
+var every = GeneratorSet.Maximal(Generator.Of(first, second));
+if (LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) is TableFitResult.Regular full)
+{
+    var equation = full.Fit.Basis.Contrast([1, 5, 6, 3, 7, 2], [1, 1, 1, -1, -1, -1]).EqualTo();
+    var wald = SamplingInference.From(full.Fit).WaldTest(equation);
+    Console.WriteLine($"{wald.Statistic:F3} {wald.NumeratorDegreesOfFreedom} {wald.PValue:F3}"); // 3.132 1 0.077
+    if (LogLinear.FitRestricted(full.Fit, equation) is TableFitResult.Regular quasi)
+    {
+        var ratio = TableComparison.Nested(quasi.Fit, full.Fit, NestedStatistic.LikelihoodRatio);
+        Console.WriteLine($"{ratio.Statistic:F3} {ratio.DegreesOfFreedom} {ratio.PValue:F3}"); // 3.188 1 0.074
+    }
+}
+```
+
+```fsharp
+let levels = [| "low"; "middle"; "high" |]
+let first = TableAxis.Create("first", levels)
+let second = TableAxis.Create("second", levels)
+let ratings = CountTable.Create([| first; second |], [| 62L; 14L; 7L; 23L; 41L; 18L; 5L; 29L; 36L |])
+let every = GeneratorSet.Maximal(Generator.Of(first, second))
+
+match LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) with
+| :? TableFitResult.Regular as full ->
+    let cells = ReadOnlySpan [| 1; 5; 6; 3; 7; 2 |]
+    let equation = full.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |]).EqualTo()
+    let wald = SamplingInference.From(full.Fit).WaldTest(equation)
+    printfn $"%.3f{wald.Statistic} %d{wald.NumeratorDegreesOfFreedom} %.3f{wald.PValue}" // 3.132 1 0.077
+
+    match LogLinear.FitRestricted(full.Fit, equation) with
+    | :? TableFitResult.Regular as quasi ->
+        let ratio = TableComparison.Nested(quasi.Fit, full.Fit, NestedStatistic.LikelihoodRatio)
+        printfn $"%.3f{ratio.Statistic} %d{ratio.DegreesOfFreedom} %.3f{ratio.PValue}" // 3.188 1 0.074
+    | _ -> failwith "Expected a regular fit"
+| _ -> failwith "Expected a regular fit"
+```
+
+- Pass one target for each equation to `EqualTo` if the values are not zero. For an odds ratio of 2, the target is
+  log 2.
+- The degrees of freedom are the number of independent equations. With four levels or more, write one equation for each
+  set of three levels. Some then follow from the others and add nothing. Equations that contradict each other throw
+  `ArgumentException`.
+- You can compare two restricted fits of one table. If you fit symmetry with the pairs of cells 1 and 3, 2 and 6, and 5
+  and 7, a test of symmetry against quasi-symmetry asks whether both people use each level equally often.
+- If the design fixed totals, `FitRestricted` accepts only equations that do not depend on them, such as odds ratios. An
+  equation for the mean of one cell depends on the total.
+- A restricted fit keeps `Basis` from the first fit, and `Restriction` returns the hypothesis. The coefficients in
+  `Poisson` then belong to combinations of the columns. Ask `SamplingInference` for estimates instead.
 
 ## Workspace
 
