@@ -651,14 +651,37 @@ public sealed class NetMCImportTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TheTimeToReadManyChainsIsInProportionToTheFile()
     {
-        // Finding each chain from the start of the list takes a minute. Reading the list once takes less than a second.
-        const int Chains = 75_000;
-        var bytes = ManyChains(Chains, 1, weights: null);
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(Chains, Read(bytes).Chains);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        // One long file and many short ones hold the same number of chains. If the reader goes through each list once,
+        // both take about as long. A reader that found each chain from the start of one of its two lists took at least
+        // 12 times as long for the long file. Both sides do the same work, so other programs slow both alike. Do not
+        // time only one short file: it can end before another program gets the processor, and the long file cannot.
+        const int Files = 120;
+        const int Chains = 500;
+        const double Limit = 4;
+        var shortFile = ManyChains(Chains, 1, weights: null);
+        var longFile = ManyChains(Files * Chains, 1, weights: null);
+
+        // The load can change between the two times, so a high ratio counts only if it happens every time.
+        var ratio = double.PositiveInfinity;
+        for (var attempt = 0; attempt < 3 && ratio > Limit; attempt++)
+        {
+            // The long file goes first, so that the time to compile the reader cannot hide a slow read of it.
+            var watch = Stopwatch.StartNew();
+            Assert.Equal(Files * Chains, Read(longFile).Chains);
+            var together = watch.Elapsed;
+            watch.Restart();
+            for (var i = 0; i < Files; i++)
+            {
+                Assert.Equal(Chains, Read(shortFile).Chains);
+            }
+
+            ratio = Math.Min(ratio, together / watch.Elapsed);
+        }
+
+        Assert.InRange(ratio, 0, Limit);
     }
 
     [Fact]
