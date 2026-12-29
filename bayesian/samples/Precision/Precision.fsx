@@ -6,6 +6,7 @@
 #load "../References.fsx"
 
 open System
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 
@@ -20,26 +21,35 @@ let model =
 let fit = model.Sample(NutsOptions(720UL, Chains = 4, Warmup = 500, Draws = 1000))
 let x = fit.Quantities |> Seq.exactlyOne
 
-let report name (result: MonteCarloPrecision) tolerance =
-    let met = result.MeetsTolerance tolerance
-    let estimate = result.Estimate
-    let size = result.EffectiveSampleSize
-    let error = result.MonteCarloStandardError
-    match Option.ofNullable result.Failure with
-    | Some reason ->
-        Console.WriteLine(FormattableString.Invariant $"{name} | {estimate:F4} | - | {reason} | {tolerance:F2} | {met}")
-    | None ->
-        Console.WriteLine(
-            FormattableString.Invariant $"{name} | {estimate:F4} | {size:F0} | {error:F4} | {tolerance:F2} | {met}"
-        )
-
 // Check the sampler separately. Each tolerance is in the units of the reported number.
-Console.WriteLine($"Sampling checks passed: {fit.CheckSampling().Passed}")
-Console.WriteLine("Quantity | Estimate | ESS | MCSE | Tolerance | Met")
-report "P(signal > 1)" (x.ProbabilityPrecision(fun value -> value > 1.)) 0.02
-report "Median" (x.QuantilePrecision 0.5) 0.02
-report "95th percentile" (x.QuantilePrecision 0.95) 0.01
-report "Standard deviation" (x.StandardDeviationPrecision()) 0.01
+let quantities =
+    [
+        "P(signal > 1)", x.ProbabilityPrecision(fun value -> value > 1.), 0.02
+        "Median", x.QuantilePrecision 0.5, 0.02
+        "95th percentile", x.QuantilePrecision 0.95, 0.01
+        "Standard deviation", x.StandardDeviationPrecision(), 0.01
+        // A run with no exceedances leaves the precision of this probability unknown.
+        "P(signal > 5)", x.ProbabilityPrecision(fun value -> value > 5.), 0.01
+    ]
 
-// A run with no exceedances leaves the precision of this probability unknown.
-report "P(signal > 5)" (x.ProbabilityPrecision(fun value -> value > 5.)) 0.01
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLine(if fit.CheckSampling().Passed then "Sampling checks passed." else "Sampling checks failed.")
+    page.WriteTable(
+        quantities,
+        ContentColumn("Quantity", fun (name, _, _) -> name),
+        ContentColumn("Estimate", (fun (_, result, _) -> result.Estimate), Format = "F4"),
+        ContentColumn(
+            "ESS",
+            (fun (_, r, _) -> if r.Failure.HasValue then null else box r.EffectiveSampleSize),
+            Format = "F0"
+        ),
+        ContentColumn(
+            "MCSE",
+            (fun (_, r, _) -> if r.Failure.HasValue then null else box r.MonteCarloStandardError),
+            Format = "F4"
+        ),
+        ContentColumn("Tolerance", (fun (_, _, tolerance) -> tolerance), Format = "F2"),
+        ContentColumn("Met", fun (_, result, tolerance) -> result.MeetsTolerance tolerance),
+        ContentColumn("Reason", fun (_, result, _) -> result.Failure)
+    )

@@ -27,21 +27,24 @@ about 5.73.
 Both programs use the same seeds. One run gave these estimates.
 
 ```text
-Divergences 0
-R-hat 1.002
-Bulk ESS 2746
-Mean probability of water 0.6392
-Hits             Mean  Variance
-Prior          4.5053    8.2708
-Expected       5.7528    1.5195
-Simulated      5.7334    3.4455
-Statistic      Estimate    MCSE     ESS   Within 0.01
-Above 0.5        0.8324  0.0066    3211   yes
-Median           0.6488  0.0028    4614   yes
-SD               0.1370  0.0016    2880   yes
+0 divergences, R-hat 1.002
+Bulk ESS: 2746
+Mean probability of water: 0.6392
+
+Hits         Mean  Variance
+---------  ------  --------
+Prior      4.5053    8.2708
+Expected   5.7528    1.5195
+Simulated  5.7334    3.4455
+
+Statistic  Estimate    MCSE   ESS  Within 0.01
+---------  --------  ------  ----  -----------
+Above 0.5    0.8324  0.0066  3211  yes
+Median       0.6488  0.0028  4614  yes
+SD           0.1370  0.0016  2880  yes
 ```
 
-The first three lines help you check the sampler. Look for zero divergences and an R-hat near 1, which indicates
+The first two lines help you check the sampler. Look for zero divergences and an R-hat near 1, which indicates
 that the four chains agree. Bulk ESS estimates how many independent draws would give similar precision in the
 center of the distribution.
 
@@ -63,4 +66,4 @@ and effective sample sizes (ESS). The SD of 0.1370 describes the spread of plaus
 The much smaller MCSE of 0.0016 describes the sampling error in that SD.
 
 Check the [precision guide](../../Convergence.md#check-the-precision-of-a-reported-statistic)
-for the methods and the reasons an error can be unavailable. Each program prints the reason if that happens.
+for the methods and the reasons an error can be unavailable. If that happens, the last column gives the reason.

@@ -6,6 +6,7 @@
 #load "../References.fsx"
 
 open System
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.Modeling
@@ -27,41 +28,50 @@ let prior = model.SamplePrior(20_000, seed = 1UL)
 let before = model.Simulate(prior, seed = 2UL).["water"].Draws()
 let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
 let water = fit["p"].Summary()
-printfn "Divergences %d" fit.Divergences
-printfn "R-hat %.3f" water.RankNormalizedRHat
-printfn "Bulk ESS %.0f" water.BulkEffectiveSampleSize
-printfn "Mean probability of water %.4f" water.Mean
 
 // Each draw gives an expected count of 9p. Simulating nine new tosses adds variation.
 let expected = model.PredictExpectedResponse(fit).["water"].Draws()
 let after = model.Simulate(fit, seed = 4UL).["water"].Draws()
 
-let print label (hits: float array) =
-    let values = ReadOnlySpan<float>(hits)
-    printfn "%-10s %10.4f %9.4f" label (Stats.Mean<float>(values)) (Stats.Variance<float>(values))
-
-printfn "Hits             Mean  Variance"
-print "Prior" before
-print "Expected" expected
-print "Simulated" after
-
 // Each statistic has its own sampling error. Choose a tolerance before inspecting the estimates.
 let tolerance = 0.01
+let statistics =
+    [
+        "Above 0.5", fit["p"].ProbabilityPrecision(fun draw -> draw > 0.5)
+        "Median", fit["p"].QuantilePrecision 0.5
+        "SD", fit["p"].StandardDeviationPrecision()
+    ]
 
-let precision label (result: MonteCarloPrecision) =
-    if result.Failure.HasValue then
-        printfn "%s unavailable  %O" label result.Failure.Value
-    else
-        let meets = if result.MeetsTolerance tolerance then "yes" else "no"
-        printfn
-            "%-14s %8.4f %7.4f %7.0f   %s"
-            label
-            result.Estimate
-            result.MonteCarloStandardError
-            result.EffectiveSampleSize
-            meets
+let within (_, result: MonteCarloPrecision) =
+    if result.Failure.HasValue then string result.Failure.Value
+    elif result.MeetsTolerance tolerance then "yes"
+    else "no"
 
-printfn "Statistic      Estimate    MCSE     ESS   Within %.2f" tolerance
-precision "Above 0.5" (fit["p"].ProbabilityPrecision(fun draw -> draw > 0.5))
-precision "Median" (fit["p"].QuantilePrecision 0.5)
-precision "SD" (fit["p"].StandardDeviationPrecision())
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Divergences} divergences, R-hat {water.RankNormalizedRHat:F3}"
+    page.WriteLineFormat $"Bulk ESS: {water.BulkEffectiveSampleSize:F0}"
+    page.WriteLineFormat $"Mean probability of water: {water.Mean:F4}"
+    page.WriteTable(
+        [ "Prior", before; "Expected", expected; "Simulated", after ],
+        ContentColumn("Hits", fun (name, _) -> name),
+        ContentColumn("Mean", (fun (_, hits) -> Stats.Mean<float>(ReadOnlySpan hits)), Format = "F4"),
+        ContentColumn("Variance", (fun (_, hits) -> Stats.Variance<float>(ReadOnlySpan hits)), Format = "F4")
+    )
+    let heading = page.Options.Format $"Within {tolerance:F2}"
+    page.WriteTable(
+        statistics,
+        ContentColumn("Statistic", fun (name, _) -> name),
+        ContentColumn("Estimate", (fun (_, result) -> result.Estimate), Format = "F4"),
+        ContentColumn(
+            "MCSE",
+            (fun (_, r) -> if r.Failure.HasValue then null else box r.MonteCarloStandardError),
+            Format = "F4"
+        ),
+        ContentColumn(
+            "ESS",
+            (fun (_, r) -> if r.Failure.HasValue then null else box r.EffectiveSampleSize),
+            Format = "F0"
+        ),
+        ContentColumn(string heading, fun row -> within row)
+    )
