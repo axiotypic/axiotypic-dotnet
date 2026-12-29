@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
@@ -36,16 +37,85 @@ public static class GaussianProcessRegressors
         return Configure(kernel, noiseVariance, trend);
     }
 
+    /// <summary>
+    /// Configures a process whose overall variance is unknown, and averages over a list of kernels with prior masses, for
+    /// example one kernel per length scale. The training data then weight the kernels.
+    /// </summary>
+    /// <param name="kernels">Covariance functions in units of the common variance scale. A kernel with variance 1 gives
+    /// the process that variance scale as its own variance.</param>
+    /// <param name="priorMasses">Relative prior probability of each kernel, above zero. The sum need not be one.</param>
+    /// <param name="relativeNoiseVariance">Variance of the independent noise in each observation, in the same
+    /// units.</param>
+    /// <param name="scale">Prior for the common variance scale.</param>
+    /// <param name="trend">Prior for a linear trend, or null for a prior mean of zero. Its covariance is in the same
+    /// units, so its variances grow and shrink with the kernel's.</param>
+    /// <exception cref="ArgumentNullException">The kernels, one of them or the scale is null.</exception>
+    /// <exception cref="ArgumentException">There is no kernel, or not one mass per kernel.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A mass is not positive and finite, or the noise variance is negative or
+    /// not finite.</exception>
+    public static UnknownScaleGaussianProcessRegressor UnknownScale(IReadOnlyList<Kernel> kernels,
+        ReadOnlySpan<double> priorMasses, double relativeNoiseVariance, VarianceScalePrior scale, LinearTrend? trend = null)
+    {
+        ArgumentNullException.ThrowIfNull(kernels);
+        ArgumentNullException.ThrowIfNull(scale);
+        CheckNoise(relativeNoiseVariance, nameof(relativeNoiseVariance));
+        Kernel[] copy = [.. kernels];
+        if (copy.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one kernel.", nameof(kernels));
+        }
+
+        if (Array.Exists(copy, kernel => kernel is null))
+        {
+            throw new ArgumentNullException(nameof(kernels), "A kernel is null.");
+        }
+
+        if (priorMasses.Length != copy.Length)
+        {
+            throw new ArgumentException($"Supply one mass per kernel, {copy.Length} in all.", nameof(priorMasses));
+        }
+
+        // Divide by the largest mass first, because the sum could overflow. The exact sum does not depend on the order.
+        var largest = 0.0;
+        foreach (var mass in priorMasses)
+        {
+            if (!(mass > 0) || !double.IsFinite(mass))
+            {
+                throw new ArgumentOutOfRangeException(nameof(priorMasses), "Every mass must be positive and finite.");
+            }
+
+            largest = Math.Max(largest, mass);
+        }
+
+        var total = new ExactProductSum();
+        var masses = new double[copy.Length];
+        for (var i = 0; i < masses.Length; i++)
+        {
+            masses[i] = priorMasses[i] / largest;
+            total.AddProduct(masses[i], 1);
+        }
+
+        for (var i = 0; i < masses.Length; i++)
+        {
+            masses[i] /= total.GetSum();
+        }
+
+        return new UnknownScaleGaussianProcessRegressor(copy, masses, relativeNoiseVariance, scale, trend);
+    }
+
     private static ExactGaussianProcessRegressor Configure(Kernel kernel, double noiseVariance, LinearTrend? trend)
     {
         ArgumentNullException.ThrowIfNull(kernel);
-        if (!double.IsFinite(noiseVariance) || noiseVariance < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(noiseVariance),
-                "Observation noise variance must be finite and nonnegative.");
-        }
-
+        CheckNoise(noiseVariance, nameof(noiseVariance));
         return new ExactGaussianProcessRegressor(kernel, noiseVariance, trend);
+    }
+
+    private static void CheckNoise(double value, string name)
+    {
+        if (!double.IsFinite(value) || value < 0)
+        {
+            throw new ArgumentOutOfRangeException(name, "Observation noise variance must be finite and nonnegative.");
+        }
     }
 
     /// <summary>

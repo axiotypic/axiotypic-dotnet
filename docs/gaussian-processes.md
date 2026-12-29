@@ -80,7 +80,9 @@ Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
 provides the constant, linear, squared exponential and exponential kernels and the sums that this estimator accepts. The
-estimator uses fixed parameters and no jitter. Its prior mean is zero, or a line with
+estimator uses fixed parameters and no jitter. [Another
+estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels. The
+prior mean is zero, or a line with
 [uncertain coefficients](#an-uncertain-trend). More kernels, parameter fitting and approximations for it remain
 proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and
 `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
@@ -141,6 +143,54 @@ other. Leaving it out of one block gives a wrong variance, and can give a negati
   where it would lose too many.
 * **The checks.** The tests compare predictions with a dense solution of the same equations. They also compare with a
   general Gaussian calculation in which the coefficients and `g` are separate unknowns.
+
+### An unknown variance and a list of ranges
+
+[`GaussianProcessRegressors.UnknownScale`](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#average-over-an-unknown-variance-and-length-scale)
+integrates over one variance `v` that several terms share, and averages over a list of kernels `k₁, …, k_m`. Kernels with
+different length scales, or ranges in spatial statistics, are the usual list. For kernel `j`:
+
+```text
+latent curve      f ~ normal with mean φ(x)ᵀβ₀ and covariance v (φ(x)ᵀ S φ(z) + kⱼ(x, z))
+measurements      y = f(x) + noise of variance v τ
+prior for v       ν₀ s₀² / v ~ chi-squared with ν₀ degrees of freedom
+prior for j       mass pⱼ > 0
+```
+
+So `v` multiplies the kernel, the covariance `S` of the trend and the relative noise `τ` together. It does not multiply
+the prior mean `β₀`. Write `Aⱼ` for the training covariance at `v = 1`, `r` for the responses less their prior mean and
+`Qⱼ = rᵀ Aⱼ⁻¹ r`. The integral over `v` then has a closed form:
+
+```text
+degrees of freedom  ν = ν₀ + n
+scale               sⱼ² = (ν₀ s₀² + Qⱼ) / ν
+log density of y    log Γ(ν/2) − log Γ(ν₀/2) − n/2 log(π ν₀ s₀²) − ½ log|Aⱼ| − ν/2 log(1 + Qⱼ / (ν₀ s₀²))
+prediction          Student t with ν degrees of freedom, the mean mⱼ of the exact fit, and scale matrix sⱼ² Cⱼ
+weight of kernel j  wⱼ in proportion to pⱼ × the density of y
+```
+
+`Cⱼ` is the covariance of the exact fit at `v = 1`, with `τ` on the diagonal for new measurements. The prediction is the
+mixture of the `m` Student t distributions with weights `wⱼ`. For `ν > 2` its covariance is
+`Σ wⱼ (ν/(ν−2) sⱼ² Cⱼ + (mⱼ − m̄)(mⱼ − m̄)ᵀ)`, where `m̄ = Σ wⱼ mⱼ`. The second term is the disagreement between kernels.
+
+* **Whole draws.** A joint draw picks one kernel, then one `v`, then one curve. Every query in the draw shares them. If
+  each query picked its own kernel or variance, each marginal distribution would stay right and every difference or
+  average over queries would be wrong.
+* **A grid is a prior.** Two equal kernels with half the mass each act as one. The results do not depend on the order,
+  because the weights and the means are summed exactly and rounded once. A finer grid in one region does not add weight
+  there unless you give it more mass.
+* **Large and small likelihoods.** The weights are divided by the largest before they are added, so they do not
+  underflow together. A weight that underflows alone becomes zero. For a large `ν₀` the terms of the log density are
+  arranged to approach the density for a known variance `s₀²` without large terms that cancel.
+* **Proper priors only.** `ν₀` is at least 0.01 and `s₀²` is positive. With an improper prior the density of `y` has an
+  arbitrary constant. That constant cancels between kernels, but not between two models with different priors.
+* **The checks.** The tests compare the log density, the weights, the means, the covariances and the probabilities far
+  into both tails with numerical integration over `log v`. One kernel recovers the exact fit, and so does a large `ν₀`.
+
+**Where it belongs.** Everything here has a closed form given the list, so it needs no sampler and lives beside the exact
+fit in MachineLearning. The library does not refer to the Bayesian packages. For a continuous prior on a length scale,
+separate priors for the noise and the kernel, or a response that is not normal, use the [integrated curve in
+Bayesian](../bayesian/Curves.md#integrate-out-a-gaussian-curve).
 
 ### Components
 

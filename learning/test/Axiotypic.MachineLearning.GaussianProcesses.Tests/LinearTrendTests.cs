@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.Conditioning;
 using Axiotypic.Statistics.GaussianProcesses;
+using static Axiotypic.MachineLearning.GaussianProcesses.DenseSystem;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
@@ -37,7 +38,7 @@ public sealed class LinearTrendTests
         {
             var site = sites[i];
             double[] cross = [.. x.Select(value => Covariance(value, site))];
-            var weights = Solve([.. x.Select(a => x.Select(b => Covariance(a, b)).ToArray())], cross);
+            var weights = Solve(Matrix(3, 3, (row, column) => Covariance(x[row], x[column])), cross);
             Assert.Equal(Dot(weights, y), latent.Mean[i], 1e-5);
             Assert.Equal(Covariance(site, site) - Dot(weights, cross), latent.Variance[i], 1e-5);
 
@@ -457,37 +458,4 @@ public sealed class LinearTrendTests
 
         return (latentMean, latentCovariance, update.LogDensity);
     }
-
-    // Gaussian elimination with row exchanges.
-    private static double[] Solve(double[][] matrix, double[] right)
-    {
-        var a = matrix.Select((row, i) => (double[])[.. row, right[i]]).ToArray();
-        var n = right.Length;
-        for (var k = 0; k < n; k++)
-        {
-            var pivot = Enumerable.Range(k, n - k).MaxBy(i => Math.Abs(a[i][k]));
-            (a[k], a[pivot]) = (a[pivot], a[k]);
-            for (var i = k + 1; i < n; i++)
-            {
-                var factor = a[i][k] / a[k][k];
-                for (var j = k; j <= n; j++)
-                {
-                    a[i][j] -= factor * a[k][j];
-                }
-            }
-        }
-
-        var solution = new double[n];
-        for (var i = n - 1; i >= 0; i--)
-        {
-            solution[i] = (a[i][n] - Enumerable.Range(i + 1, n - i - 1).Sum(j => a[i][j] * solution[j])) / a[i][i];
-        }
-
-        return solution;
-    }
-
-    private static double Dot(double[] left, double[] right) => left.Zip(right, (a, b) => a * b).Sum();
-
-    private static Tensor<double> Rows(int columns, params double[] values) =>
-        Tensor.Create(values, [values.Length / columns, columns]);
 }

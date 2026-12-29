@@ -175,6 +175,126 @@ let values = line.PredictLatent(newSites)
 
 `model.Kernel` stays the kernel that you passed, and `model.Trend` holds the prior.
 
+## Average over an unknown variance and length scale
+
+`GaussianProcessRegressors.Exact` treats its variances and length scale as known, so its intervals are too narrow when
+you had to guess them. `GaussianProcessRegressors.UnknownScale` allows for two unknowns:
+
+- **One overall variance.** You give the kernel and the noise as multiples of it, and a prior for it. The model averages
+  over every value of that variance exactly. The predictions become Student t distributions, which have wider tails than
+  the normal distribution.
+- **A choice between kernels.** You list a few, for example one per length scale, with a prior probability for each. The
+  training data then weight them. This is an average, not a search for the best one.
+
+This example has six measurements, as differences from a known average. It predicts at 4, between two measurements, and
+at 12, beyond the last one.
+
+```csharp
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.GaussianProcesses;
+using System.Numerics.Tensors;
+
+var places = Tensor.Create(new double[] { 1, 2, 3, 5, 8, 9 }, [6, 1]);
+double[] differences = [0.8, 1.1, 0.3, -1.2, -0.4, 0.2];
+var newPlaces = Tensor.Create(new double[] { 4, 12 }, [2, 1]);
+
+// Each kernel has variance 1, so the overall variance is the variance of the curve. The noise has a tenth of it.
+double[] lengthScales = [1, 3, 10];
+Kernel[] candidates = [.. lengthScales.Select(length => Kernels.Exponential(variance: 1, lengthScale: length))];
+
+// About as much knowledge as four earlier residuals with a mean square of 1.
+var prior = new VarianceScalePrior(degreesOfFreedom: 4, scale: 1);
+var averaged = GaussianProcessRegressors
+    .UnknownScale(candidates, priorMasses: [1, 1, 1], relativeNoiseVariance: 0.1, prior)
+    .Fit(places, differences);
+
+double[] masses = [.. averaged.Candidates.Select(candidate => candidate.PosteriorMass)];
+// 0.381, 0.427 and 0.192
+
+var curve = averaged.PredictLatent(newPlaces);
+var (lower, upper) = curve.GetInterval(query: 0, level: 0.9);
+// The mean is -0.299, and the interval runs from -1.384 to 0.798.
+
+// Each draw gives one value per place, with one kernel and one variance for both.
+var draws = averaged.PredictJointLatent(newPlaces).Sample(count: 10_000, new Philox(1));
+double share = Enumerable.Range(0, draws.Count).Average(i => draws.Draw(i)[1] > draws.Draw(i)[0] ? 1.0 : 0.0);
+// About 0.62, the probability that the value at 12 is above the value at 4.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics.GaussianProcesses
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let places = column [| 1.; 2.; 3.; 5.; 8.; 9. |]
+let differences = [| 0.8; 1.1; 0.3; -1.2; -0.4; 0.2 |]
+let newPlaces = column [| 4.; 12. |]
+
+// Each kernel has variance 1, so the overall variance is the variance of the curve. The noise has a tenth of it.
+let candidates =
+    [| 1.; 3.; 10. |]
+    |> Array.map (fun length -> Kernels.Exponential(variance = 1., lengthScale = length))
+
+// About as much knowledge as four earlier residuals with a mean square of 1.
+let prior = VarianceScalePrior(degreesOfFreedom = 4., scale = 1.)
+let equal = [| 1.; 1.; 1. |]
+
+let averaged =
+    GaussianProcessRegressors
+        .UnknownScale(candidates, equal, relativeNoiseVariance = 0.1, scale = prior)
+        .Fit(places, differences)
+
+let masses = averaged.Candidates |> Seq.map _.PosteriorMass |> Seq.toArray
+// 0.381, 0.427 and 0.192
+
+let curve = averaged.PredictLatent(newPlaces)
+let struct (lower, upper) = curve.GetInterval(query = 0, level = 0.9)
+// The mean is -0.299, and the interval runs from -1.384 to 0.798.
+
+// Each draw gives one value per place, with one kernel and one variance for both.
+let draws = averaged.PredictJointLatent(newPlaces).Sample(10_000, Philox(1UL))
+
+let share =
+    Seq.init draws.Count (fun i -> if draws.Draw(i)[1] > draws.Draw(i)[0] then 1. else 0.)
+    |> Seq.average
+// About 0.62, the probability that the value at 12 is above the value at 4.
+```
+
+**What scales together.** The overall variance multiplies the kernel, the noise and the covariance of a trend's
+coefficients. So `relativeNoiseVariance: 0.1` always means noise with a tenth of the curve's variance, whatever that
+turns out to be. The prior mean of a trend does not scale. If you know the noise variance itself, this model does not
+suit it.
+
+**The prior matters with few data.** This table changes the prior in the example, which has six measurements. The mean
+at 4 stays between -0.302 and -0.293. The width of the 90% interval changes much more.
+
+| Prior degrees of freedom | Prior scale | Width of the interval at 4 | Probability of length scale 10 |
+| ---: | ---: | ---: | ---: |
+| 4 | 0.25 | 1.81 | 0.07 |
+| 4 | 1 | 2.18 | 0.19 |
+| 4 | 4 | 2.94 | 0.49 |
+| 1 | 1 | 2.14 | 0.18 |
+| 100 | 1 | 2.23 | 0.20 |
+
+Run your own model with a few priors before you rely on an interval. Also check the list of kernels. The average covers
+only the kernels that you list, and a longer list costs one exact fit each.
+
+**Choose what to read.** `PredictLatent` and `PredictObservations` return a distribution for each query, with `Mean`,
+`Variance`, `CumulativeProbability`, `Quantile` and `GetInterval`. `PredictJointLatent` and `PredictJointObservations`
+return the covariance between queries and whole draws. Use a joint draw for any quantity that combines queries. For new
+measurements, call `PredictJointObservations` instead of adding noise to latent draws, because the noise shares the
+unknown variance.
+
+**Without a variance.** The degrees of freedom are the prior's plus the number of training rows. With two or fewer, a
+Student t distribution has no finite variance. `Variance` is then infinite and `Covariance` throws
+`InvalidOperationException`. Quantiles and draws still work.
+
 ## Cancel a prediction
 
 Pass a `CancellationToken` as the last argument to any of the prediction methods above. Use the fitted
@@ -208,7 +328,9 @@ and a retry can reuse training covariances that the canceled call finished compu
 
 - **Fixed parameters.** You supply the kernel variances, the length scale and the noise variance. The package does not
   estimate them. `LogMarginalLikelihood` is the log probability density of the training responses, so you can compare
-  settings on the same rows. The variances do not include any uncertainty about the settings.
+  settings on the same rows. The variances of an exact fit do not include any uncertainty about the settings.
+  [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes it for the overall variance and a short
+  list of kernels.
 - **A prior mean of zero, unless you add a trend.** Far from the training rows, a squared exponential or exponential
   kernel predicts zero. [Add a trend](#add-an-uncertain-trend) to change that. With one intercept variance and the same
   variance for each slope, a constant plus a linear kernel gives the same model.

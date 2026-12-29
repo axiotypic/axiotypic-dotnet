@@ -64,8 +64,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     // The targets are the responses less the prior mean, in factor order.
     internal ExactGaussianProcessModel(Kernel kernel, LinearTrend? trend, int featureCount, TrainingSystem system,
-        ScaledLinearSolution weights, double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets,
-        double halfQuadratic)
+        ScaledLinearSolution weights, LikelihoodTerms likelihood, GaussianProcessCondition condition, double[] targets)
         : base(featureCount)
     {
         Kernel = kernel;
@@ -73,6 +72,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         _system = system;
         _weights = weights;
         _targets = targets;
+        Likelihood = likelihood;
+        var halfQuadratic = likelihood.HalfQuadratic;
         _targetNormPower = halfQuadratic == 0 ? -1074 : Math.ILogB(halfQuadratic) + 1;
         _refinementThreshold = condition.RefinementThreshold;
         _varianceThreshold = condition.VarianceThreshold;
@@ -101,7 +102,6 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             _meanThreshold = _targetNorm * _refinementThreshold;
         }
 
-        LogMarginalLikelihood = logMarginalLikelihood;
         if (Prior.TryGetVariance(out var variance))
         {
             (_distantVariance, _negligibleProjection, _roundsUp) = RoundBelow(variance);
@@ -138,7 +138,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     public double NoiseVariance => _system.NoiseVariance;
 
     /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
-    public double LogMarginalLikelihood { get; }
+    public double LogMarginalLikelihood => Likelihood.LogDensity;
+
+    internal LikelihoodTerms Likelihood { get; }
 
     // The covariance of two latent values, with the coefficients of the trend integrated out.
     private Kernel Prior => _system.Kernel;

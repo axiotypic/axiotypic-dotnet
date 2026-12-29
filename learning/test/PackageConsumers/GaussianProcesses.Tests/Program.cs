@@ -8,6 +8,7 @@ using System.Linq;
 using System.Numerics.Tensors;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.GaussianProcesses;
 
 // Fits, predicts and reads the variances. The package checks also publish this program trimmed, with Native AOT and for
@@ -90,6 +91,33 @@ var related = LinearTrend.Correlated([2, 0], Matrix([1, 0.5, 0.5, 1], 2));
 var slope = GaussianProcessRegressors.Exact(Kernels.Constant(variance: 0), noiseVariance: 1, related).Fit(Matrix([0], 1), [4]);
 Near("correlated trend mean", [3.5], slope.Predict(Matrix([1], 1)), [1e-12]);
 Near("correlated trend variance", [15 / 8d], slope.PredictLatent(Matrix([1], 1)).Variance, [1e-12]);
+
+// An unknown overall variance and three length scales. Numerical integration in Python with 30 digits gave the values.
+var prior = new VarianceScalePrior(degreesOfFreedom: 4, scale: 1);
+var places = Matrix([1, 2, 3, 5, 8, 9], 1);
+double[] differences = [0.8, 1.1, 0.3, -1.2, -0.4, 0.2];
+var newPlaces = Matrix([4, 12], 1);
+Kernel[] candidates = [Kernels.Exponential(1, 1), Kernels.Exponential(1, 3), Kernels.Exponential(1, 10)];
+var averaged = GaussianProcessRegressors.UnknownScale(candidates, [1, 1, 1], relativeNoiseVariance: 0.1, prior)
+    .Fit(places, differences);
+Near("averaged masses", [0.38138244936464693, 0.42675855658762239, 0.19185899404773068],
+    averaged.Candidates.Select(candidate => candidate.PosteriorMass).ToArray(), [1e-12, 1e-12, 1e-12]);
+Near("averaged likelihood", [-7.4068332202809209], [averaged.LogMarginalLikelihood], [1e-12]);
+var measured = averaged.PredictJointObservations(newPlaces);
+Near("averaged mean", [-0.29932534252236078, 0.026565399263412441], measured.Mean, [1e-12, 1e-12]);
+Near("averaged covariance", [0.562660570567912, -0.00037834549426618138, 0.95826005352993909],
+    [measured.Covariance[0, 0], measured.Covariance[0, 1], measured.Covariance[1, 1]], [1e-12, 1e-12, 1e-12]);
+var draws = measured.Sample(count: 1000, new Philox(1));
+Near("averaged draws", [1000, 2], [draws.Count, draws.Draw(999).Length], [0, 0]);
+
+// The prior matters with six rows: four times the scale widens the interval. In other units nothing else changes.
+var (lower, upper) = averaged.PredictLatent(newPlaces).GetInterval(query: 0, level: 0.9);
+var wide = GaussianProcessRegressors.UnknownScale(candidates, [1, 1, 1], 0.1, new VarianceScalePrior(4, 4))
+    .Fit(places, differences).PredictLatent(newPlaces).GetInterval(0, 0.9);
+Near("prior sensitivity", [2.183, 2.936], [upper - lower, wide.Upper - wide.Lower], [5e-4, 5e-4]);
+var tiny = GaussianProcessRegressors.UnknownScale(candidates, [1, 1, 1], 0.1, new VarianceScalePrior(4, 1e-300))
+    .Fit(places, [.. differences.Select(value => value * 1e-150)]).PredictLatent(newPlaces).GetInterval(0, 0.9);
+Near("other units", [lower, upper], [tiny.Lower / 1e-150, tiny.Upper / 1e-150], [1e-12, 1e-12]);
 
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.

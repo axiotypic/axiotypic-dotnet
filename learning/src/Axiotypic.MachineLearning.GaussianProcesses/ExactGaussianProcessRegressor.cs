@@ -85,10 +85,9 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
 
         var system = new TrainingSystem(_covariance, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
-        var (likelihood, halfQuadratic) = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
+        var likelihood = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
             cancellationToken);
-        return new ExactGaussianProcessModel(Kernel, Trend, width, system, weights, likelihood, condition, orderedTargets,
-            halfQuadratic);
+        return new ExactGaussianProcessModel(Kernel, Trend, width, system, weights, likelihood, condition, orderedTargets);
     }
 
     // Adds the noise to the diagonal and returns the tolerance for the pivots.
@@ -152,8 +151,8 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         }
     }
 
-    // Returns the log likelihood and yᵀA⁻¹y / 2. Uses the matrix and the permutation as scratch.
-    private (double Likelihood, double HalfQuadratic) LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
+    // Uses the matrix and the permutation as scratch.
+    private LikelihoodTerms LogLikelihood(TrainingSystem system, ScaledLinearSolution weights,
         double[] targets, GaussianProcessCondition condition, double[] matrix, int[] permutation,
         CancellationToken cancellationToken)
     {
@@ -182,7 +181,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         }
 
         return double.IsFinite(likelihood)
-            ? (likelihood, halfQuadratic)
+            ? new LikelihoodTerms(likelihood, logNormalization, halfQuadratic)
             : throw new OverflowException("The log marginal likelihood exceeded the range of double precision.");
     }
 
