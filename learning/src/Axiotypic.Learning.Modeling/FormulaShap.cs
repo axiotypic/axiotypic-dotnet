@@ -46,7 +46,7 @@ public static class FormulaShap
             throw new NotSupportedException("Exact enumeration supports at most 30 original inputs.");
         }
 
-        var data = new FormulaRows(fit.Schema, reference, rows);
+        var data = new FormulaRows(fit.Schema, reference, rows, cancellationToken);
         var n = data.QueryCount;
         var family = fit switch
         {
@@ -157,7 +157,7 @@ public static class FormulaShap
                 return Fit.Specification.LinearPredictor(design, Fit.Coefficients, offset);
             }
 
-            return Scale.ApplyTrials(Fit.PredictMean(design, offset), query);
+            return Scale.ApplyTrials(Fit.PredictMean(design, offset), query, design, Fit.Coefficients, offset);
         }
     }
 }

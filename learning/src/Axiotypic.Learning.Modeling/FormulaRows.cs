@@ -13,17 +13,18 @@ internal sealed class FormulaRows
     private readonly DesignSchema _schema;
     private readonly Column[] _columns;
 
-    internal FormulaRows(DesignSchema schema, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows)
+    internal FormulaRows(DesignSchema schema, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, CancellationToken token)
     {
         _schema = schema;
-        var background = Index(reference, nameof(reference));
-        var queries = Index(rows, nameof(rows));
-        ReferenceCount = background.RowCount;
-        QueryCount = queries.RowCount;
+        var positions = Enumerable.Range(0, schema.Inputs.Count).ToDictionary(i => schema.Inputs[i].Name, StringComparer.Ordinal);
+        var (background, referenceCount) = ReadInputs(reference, positions, nameof(reference), token);
+        var (queries, queryCount) = ReadInputs(rows, positions, nameof(rows), token);
+        ReferenceCount = referenceCount;
+        QueryCount = queryCount;
         _columns = new Column[schema.Inputs.Count];
         for (var i = 0; i < _columns.Length; i++)
         {
-            _columns[i] = BindColumn(schema.Inputs[i], background, queries);
+            _columns[i] = BindColumn(schema.Inputs[i], background[i], queries[i]);
             BytesPerRow += _columns[i].Size;
         }
     }
@@ -59,19 +60,48 @@ internal sealed class FormulaRows
     internal Int128 Evaluations(bool sharedBase) => _columns.Length == 0 ? QueryCount :
         QueryCount + (Int128)ReferenceCount * ((long)QueryCount * ((1 << _columns.Length) - 2) + (sharedBase ? 1 : QueryCount));
 
-    private static FrameColumnIndex Index(IReadOnlyDataFrame frame, string parameter)
+    // Keep only the schema's inputs. A frame can have many unrelated columns, even for an intercept alone.
+    private static (IReadOnlySeries?[] Inputs, int Rows) ReadInputs(IReadOnlyDataFrame frame,
+        Dictionary<string, int> positions, string parameter, CancellationToken token)
     {
-        var index = new FrameColumnIndex(frame);
-        return index.RowCount > 0 ? index : throw new ArgumentException("Supply a nonempty data frame.", parameter);
+        var count = FrameColumnIndex.GetColumnCount(frame, parameter);
+        var inputs = new IReadOnlySeries?[positions.Count];
+        int? length = null;
+        for (var i = 0; i < count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var column = FrameColumnIndex.Read(frame, i, ref length, parameter);
+            if (column.Name is { } name && positions.TryGetValue(name, out var position))
+            {
+                if (inputs[position] is not null)
+                {
+                    throw FrameExtensions.Ambiguous(name, parameter);
+                }
+
+                inputs[position] = column;
+            }
+        }
+
+        return length is > 0 ? (inputs, length.Value) : throw new ArgumentException("Supply a nonempty data frame.", parameter);
     }
 
     // Dispatch once per input. Keeping the original types preserves distinct keys such as adjacent large integers.
-    private static Column BindColumn(DesignInput input, FrameColumnIndex reference, FrameColumnIndex rows)
+    private static Column BindColumn(DesignInput input, IReadOnlySeries? reference, IReadOnlySeries? rows)
     {
         Column Bind<T>() where T : IEquatable<T>
         {
-            var column = Col.Named<T>(input.Name);
-            return new TypedColumn<T>(input.Name, reference.Typed(column, nameof(reference)), rows.Typed(column, nameof(rows)));
+            IReadOnlySeries<T> Require(IReadOnlySeries? column, string parameter)
+            {
+                if (column is null)
+                {
+                    throw FrameExtensions.Missing(input.Name, parameter);
+                }
+
+                return column.ItemType == typeof(T) && column is IReadOnlySeries<T> typed ? typed :
+                    throw new ArgumentException($"Input '{input.Name}' requires {typeof(T).Name} values.", parameter);
+            }
+
+            return new TypedColumn<T>(input.Name, Require(reference, nameof(reference)), Require(rows, nameof(rows)));
         }
 
         return Series.GetDataType(input.ItemType) switch

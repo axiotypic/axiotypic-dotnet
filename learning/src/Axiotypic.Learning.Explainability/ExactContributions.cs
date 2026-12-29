@@ -65,14 +65,16 @@ internal sealed class ExactContributions(int inputs)
     }
 
     // Formula and posterior adapters supply a completed table of subset means.
-    internal void Calculate(ReadOnlySpan<double> means, Span<double> contributions, int row, CancellationToken token)
+    internal void Calculate(ReadOnlySpan<double> means, Span<double> contributions, int row, CancellationToken token,
+        ReadOnlySpan<double> remainders = default)
     {
         for (var mask = 1; mask < means.Length - 1; mask++)
         {
             token.ThrowIfCancellationRequested();
-            Add(mask, (means[mask], 0));
+            Add(mask, (means[mask], remainders.IsEmpty ? 0 : remainders[mask]));
         }
 
-        Finish((means[0], 0), means[^1], contributions, row);
+        // The complete subset scores the query once, so only the baseline can have a remainder here.
+        Finish((means[0], remainders.IsEmpty ? 0 : remainders[0]), means[^1], contributions, row);
     }
 }
