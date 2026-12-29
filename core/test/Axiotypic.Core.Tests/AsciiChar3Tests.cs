@@ -202,6 +202,26 @@ public class AsciiChar3Tests
         Assert.Equal("abc", buffer[..3].ToString());
     }
 
+    [Theory]
+    [InlineData("G")]
+    [InlineData("g")]
+    public void GeneralFormat_KeepsTheOriginalCase(string format)
+    {
+        var v = new AsciiChar3('a', 'B', 'c');
+        Span<char> chars = stackalloc char[3];
+        Span<byte> bytes = stackalloc byte[3];
+
+        Assert.Equal("aBc", v.ToString(format, null));
+
+        Assert.True(v.TryFormat(chars, out var written, format, null));
+        Assert.Equal(3, written);
+        Assert.Equal("aBc", chars.ToString());
+
+        Assert.True(v.TryFormat(bytes, out written, format, null));
+        Assert.Equal(3, written);
+        Assert.True(bytes.SequenceEqual("aBc"u8));
+    }
+
     [Fact]
     public void ToStringLower_ReturnsLowercase()
     {
