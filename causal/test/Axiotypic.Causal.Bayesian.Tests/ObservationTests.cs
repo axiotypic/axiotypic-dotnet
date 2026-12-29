@@ -180,13 +180,10 @@ public sealed class ObservationTests
         DataFrame data = [Series.Create([0, 1], name: "t"), Series.Create([0, 1], name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
         var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
-        var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 1 };
-        TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
-        var result = comparison.SampleLogistic(new Uniform(lower, upper), options, cancellationToken: TestContext.Current.CancellationToken);
+        var (result, draw) = SingleDraw(comparison, new Uniform(lower, upper));
 
         // At large logits, subtract failure probabilities. Near zero the logistic slope is 1/4
         // and the cubic correction is smaller than 1e-49 for every draw in this prior.
-        var draw = Assert.IsType<Posterior>(result.Posterior).GetDraw(0, 0);
         double intercept = draw["beta", 0];
         double slope = draw["beta", 1];
         double expected = lower == 40 ? 1 / (1 + Math.Exp(intercept)) - 1 / (1 + Math.Exp(intercept + slope)) : slope / 4;
@@ -195,6 +192,58 @@ public sealed class ObservationTests
         Assert.Equal(expected, result.Summary[2].Value, 1e-31);
         Assert.Equal(expected, result.Summary[2].Lower!.Value, 1e-31);
         Assert.Equal(expected, result.Summary[2].Upper!.Value, 1e-31);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ADrawRetainsTheTreatmentEffectWhenItsLogitsRoundToTheSameValue()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [Series.Create([0d, 1e-18], name: "t"), Series.Create([0, 1], name: "y")];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t"));
+        var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1e-18, 0d);
+        var (result, draw) = SingleDraw(comparison, new Uniform(1, 2));
+
+        // The logit change is at most 2e-18. Its quadratic correction to the probability is below 1e-36.
+        double p = 1 / (1 + Math.Exp(-draw["beta", 0]));
+        double expected = p * (1 - p) * draw["beta", 1] * 1e-18;
+        Assert.Equal(draw["control"], draw["treated"]);
+        Assert.Equal(expected, draw["difference"], 1e-32);
+        Assert.Equal(expected, result.Summary[2].Value, 1e-32);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void OpposingStrataCannotEraseASmallChangeInTheMiddleStratum()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var u = builder.Observed("u");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [
+            Series.Create([-100, 100, -100, 100, -100, 100], name: "t"),
+            Series.Create([0, 0, 0, 0, -2, -2], name: "s"),
+            Series.Create([0, 0, 150, 150, 0, 0], name: "u"),
+            Series.Create([0, 1, 1, 1, 1, 0], name: "y")
+        ];
+        var terms = Formula.Continuous<int>("t") * Formula.Continuous<int>("s") + Formula.Continuous<int>("u");
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + terms);
+        var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(100, -100);
+        var (result, draw) = SingleDraw(comparison, new Uniform(1, 1.01));
+
+        // The first and last changes round to +1 and -1. In the middle stratum, the logits
+        // exceed 49 and 250. Only the failure probability under control matters to 13 digits.
+        var schema = comparison.TreatedRows.Schema;
+        double b = draw["beta", 0] - 100 * draw["beta", schema.Term("t").ColumnIndices[0]]
+            + 150 * draw["beta", schema.Term("u").ColumnIndices[0]];
+        double expected = Math.Exp(-b) / 3;
+        Assert.InRange(Math.Abs(draw["difference"] / expected - 1), 0, 1e-13);
+        Assert.InRange(Math.Abs(result.Summary[2].Value / expected - 1), 0, 1e-13);
     }
 
     [Theory]
@@ -206,6 +255,17 @@ public sealed class ObservationTests
         var token = canceled ? new CancellationToken(canceled: true) : TestContext.Current.CancellationToken;
         Assert.Throws<ArgumentException>("comparison", () => comparison.SampleLogistic(new Normal(0, 2),
             new NutsOptions(8128), cancellationToken: token));
+    }
+
+    private static (LogisticResult Result, JointDraw Draw) SingleDraw(OutcomeComparison comparison, RealDistribution prior)
+    {
+        var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 1 };
+        TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
+        var result = comparison.SampleLogistic(prior, options, cancellationToken: TestContext.Current.CancellationToken);
+        var posterior = Assert.IsType<Posterior>(result.Posterior);
+        Assert.Equal(1, posterior["difference"].Length);
+        Assert.Null(posterior["difference"].Dimension);
+        return (result, posterior.GetDraw(0, 0));
     }
 
     private static OutcomeComparison Compare(bool gaussian = false)

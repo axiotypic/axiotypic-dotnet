@@ -18,12 +18,13 @@ dotnet fsi causal/samples/BayesianTutoring/BayesianTutoring.fsx
 
 The model gives each logistic regression coefficient an independent normal prior with mean 0 and standard
 deviation 2. For each draw of the coefficients, the program predicts each student's chance of passing with
-and without tutoring. It averages each set of predictions over the class. The difference is the average
-with tutoring minus the average without it.
+and without tutoring. It averages each set of predictions over the class. For the difference it averages
+the changes in each student's probability, with tutoring minus without. Read the difference from its own
+row. Subtracting the rounded probabilities in the table can give a different last digit.
 
 For just the estimates and the interval of the difference, write `page.Write(result)` in C# or `page.Write result`
-in F#. If sampling did not run, the same call explains why. The sample prints the full posterior summary so you can
-also check the draws for each quantity.
+in F#. If sampling did not run, the same call explains why. The sample prints a posterior summary for each of the
+three quantities, then checks sampling across the whole fit, including the coefficients.
 
 Expect pass rates near 47% without tutoring and 60% with tutoring. The
 [independent calculation](../../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) gives a mean increase
