@@ -14,7 +14,7 @@ public sealed class CommandLineRunnerTests : IDisposable
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(30);
 
     private readonly StringWriter _output = new();
-    private readonly StringWriter _error = new();
+    private readonly ErrorWriter _error = new();
 
     [Fact]
     public async Task A_command_returns_its_own_code_and_writes_to_the_writers_of_the_run()
@@ -239,6 +239,98 @@ public sealed class CommandLineRunnerTests : IDisposable
         end.SetResult(3);
     }
 
+    [Theory]
+    [InlineData(false, 300, "Canceling. Waiting up to 5 minutes for the command to stop.")]
+    [InlineData(true, 60, "Canceling. Waiting up to 1 minute for the command to stop.")]
+    [InlineData(false, 0, "Canceling. Waiting for the command to stop.")]
+    public async Task An_action_that_takes_time_to_stop_gets_one_notice(bool isOption, int seconds, string notice)
+    {
+        var clock = new StopClock();
+        var timeout = seconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(seconds);
+        var copy = new Command("copy");
+        if (isOption)
+        {
+            copy.Add(new Option<bool>("--log") { Action = new FirstAction(WaitAsync) });
+            copy.SetAction(int (_) => throw new InvalidOperationException("The command must not start."));
+        }
+        else
+        {
+            copy.SetAction(WaitAsync);
+        }
+
+        var run = CancelAsync(Tool(clock, timeout, copy), isOption ? ["copy", "--log"] : ["copy"]);
+        await clock.ReachNoticeAsync();
+        Assert.Equal(75, await run.WaitAsync(s_timeout, TestContext.Current.CancellationToken));
+        AssertWrote("", notice, "Canceled.");
+
+        async Task<int> WaitAsync(ParseResult parsed, CancellationToken cancellationToken)
+        {
+            var writer = parsed.InvocationConfiguration.Error;
+            Assert.Same(writer, TextWriter.Synchronized(writer));
+            await _error.Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return 0;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_notice_does_not_restart_the_deadline_even_if_the_writer_is_closed(bool closed)
+    {
+        var clock = new StopClock();
+        var hang = new Command("hang");
+        hang.SetAction((_, _) => Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None));
+        if (closed)
+        {
+            await _error.DisposeAsync();
+        }
+
+        var run = CancelAsync(Tool(clock, TimeSpan.FromSeconds(15), hang), "hang");
+        await clock.ReachNoticeAsync();
+        await _error.Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.FromSeconds(15), clock.Limit);
+        clock.ReachLimit();
+
+        Assert.Equal(75, await run.WaitAsync(s_timeout, TestContext.Current.CancellationToken));
+        if (!closed)
+        {
+            AssertWrote("", "Canceling. Waiting up to 15 seconds for the command to stop.", "Canceled before the command had ended.");
+        }
+    }
+
+    [Fact]
+    public async Task A_writer_that_refuses_the_notice_does_not_prevent_the_run_from_ending()
+    {
+        var clock = new StopClock();
+        var hang = new Command("hang");
+        hang.SetAction((_, _) => Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None));
+        _error.RefuseNotice = true;
+
+        var run = CancelAsync(Tool(clock, TimeSpan.FromSeconds(15), hang), "hang");
+        await clock.ReachNoticeAsync();
+        await _error.Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+        clock.ReachLimit();
+
+        Assert.Equal(75, await run.WaitAsync(s_timeout, TestContext.Current.CancellationToken));
+        AssertWrote("", "Canceled before the command had ended.");
+    }
+
+    [Fact]
+    public async Task An_action_that_stops_before_the_notice_writes_only_the_last_line()
+    {
+        var clock = new StopClock();
+        var end = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var copy = new Command("copy");
+        copy.SetAction((_, _) => end.Task);
+        var run = CancelAsync(Tool(clock, s_timeout, copy), "copy");
+        await clock.Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+        end.SetCanceled(TestContext.Current.CancellationToken);
+
+        Assert.Equal(75, await run.WaitAsync(s_timeout, TestContext.Current.CancellationToken));
+        AssertWrote("", "Canceled.");
+    }
+
     [Fact]
     public async Task A_command_that_ends_just_after_its_time_never_gives_a_code_that_nobody_chose()
     {
@@ -456,7 +548,13 @@ public sealed class CommandLineRunnerTests : IDisposable
 
     private static CommandLineRunner Tool(TimeSpan timeout, params Command[] commands) => Tool(allowsResponseFiles: false, timeout, commands);
 
-    private static CommandLineRunner Tool(bool allowsResponseFiles, TimeSpan timeout, params Command[] commands)
+    private static CommandLineRunner Tool(TimeProvider clock, TimeSpan timeout, params Command[] commands) =>
+        Tool(clock, allowsResponseFiles: false, timeout, commands);
+
+    private static CommandLineRunner Tool(bool allowsResponseFiles, TimeSpan timeout, params Command[] commands) =>
+        Tool(TimeProvider.System, allowsResponseFiles, timeout, commands);
+
+    private static CommandLineRunner Tool(TimeProvider clock, bool allowsResponseFiles, TimeSpan timeout, params Command[] commands)
     {
         var trace = new Option<bool>("--trace") { Recursive = true };
         var root = new RootCommand("A tool for these tests.") { trace };
@@ -474,6 +572,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             IsExpected = exception => exception is FormatException or CopyCanceledException,
             ShowsStackTrace = parsed => parsed.GetValue(trace),
             CancellationTimeout = timeout,
+            Clock = clock,
             AllowsResponseFiles = allowsResponseFiles,
         };
     }
@@ -533,9 +632,66 @@ public sealed class CommandLineRunnerTests : IDisposable
 
     private sealed class CopyCanceledException(string message) : OperationCanceledException(message);
 
+    /// <summary>The test releases each timer in turn. Neither timer advances with real time.</summary>
+    private sealed class StopClock : TimeProvider
+    {
+        private ITimer? _deadline;
+
+        public TimeSpan? Limit { get; private set; }
+
+        public TaskCompletionSource<ITimer> Notice { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
+            if (dueTime == TimeSpan.FromSeconds(1))
+            {
+                Notice.SetResult(timer);
+            }
+            else
+            {
+                Limit = dueTime;
+                _deadline = timer;
+            }
+
+            return timer;
+        }
+
+        public async Task ReachNoticeAsync()
+        {
+            var timer = await Notice.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+            Assert.True(timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan));
+        }
+
+        public void ReachLimit() => Assert.True(_deadline!.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan));
+    }
+
+    private sealed class ErrorWriter : StringWriter
+    {
+        public bool RefuseNotice { get; set; }
+
+        public TaskCompletionSource Notice { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void WriteLine(string? value)
+        {
+            if (value?.StartsWith("Canceling.", StringComparison.Ordinal) == true)
+            {
+                Notice.TrySetResult();
+                if (RefuseNotice)
+                {
+                    throw new NotSupportedException();
+                }
+            }
+
+            base.WriteLine(value);
+        }
+    }
+
     /// <summary>What is left to write to when whoever read it has gone.</summary>
     private sealed class ClosedWriter : StringWriter
     {
+        public override void WriteLine(string? value) => throw new IOException("The pipe is closed.");
+
         public override Task WriteLineAsync(string? value) => Task.FromException(new IOException("The pipe is closed."));
     }
 }

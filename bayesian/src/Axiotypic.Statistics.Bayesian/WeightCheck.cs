@@ -4,6 +4,15 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Reliability of the current importance ratios aggregated by original draw across all chains.</summary>
+/// <remarks>
+/// A draw with high weight has more influence on a weighted estimate. If 100 original draws have equal
+/// total weight, the effective sample size here is 100. If one draw has all the weight, it is 1. This
+/// measures how concentrated the weights are, before accounting for dependence between successive draws.
+/// <para>
+/// The Pareto tail check looks for a few unusually large weights. A pass cannot detect important regions
+/// that none of the original draws reached.
+/// </para>
+/// </remarks>
 /// <param name="EffectiveSampleSize">Inverse sum of squared source masses, before accounting for serial dependence.</param>
 /// <param name="MaximumWeight">Largest total normalized weight of one original draw and its descendants.</param>
 /// <param name="ParetoK">The shape of the tail. It is negative infinity if all ratios are equal, NaN if the whole tail holds the largest ratio, and positive infinity if the tail cannot be fitted.</param>

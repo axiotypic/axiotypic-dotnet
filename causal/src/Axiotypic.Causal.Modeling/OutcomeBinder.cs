@@ -28,11 +28,6 @@ public static class OutcomeBinder
     {
         ArgumentNullException.ThrowIfNull(formula);
         ArgumentNullException.ThrowIfNull(frame);
-        if (!question.IsSupported && map is not null)
-        {
-            // The graph check returns the endpoint diagnostics before resolving names in this case.
-            VariableMap.Resolve(question.Graph, map);
-        }
 
         // Training, support checks and both interventions must read the same untransformed rows.
         var snapshot = frame.Snapshot();

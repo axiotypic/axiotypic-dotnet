@@ -595,6 +595,15 @@ that is too narrow for every measure, `ConsoleContentWriter` leaves out measures
 By default the table shows up to 20 folds. It keeps the first and last folds and counts those it skips. Both summaries
 use all folds. Pass `ContentOptions` to the writer to change `MaxRows`, `MaxDigits` or the culture.
 
+Use the same calls with a result from `SelectBest`, `SelectThreshold` or `SelectBestRepeated` to see each plan's pooled
+scores and, for a threshold search, its exact cutoff and tie rule. A repeated search shows the mean across repetitions.
+The table marks the winner with `(best)` and keeps it even if only one row fits. Its score is optimistic because the
+search used it to choose the plan. To estimate how well the search works on new data, use nested validation.
+
+`CrossValidateRepeated` and `EvaluateSelectionRepeated` show each repetition's pooled scores and fold means. The latter
+also lists which plan won in each outer split. The final row averages all repetitions, even those left out by
+`MaxRows`. Repeated predictions for the same observation are dependent.
+
 ### Keep each fold's model
 
 Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find

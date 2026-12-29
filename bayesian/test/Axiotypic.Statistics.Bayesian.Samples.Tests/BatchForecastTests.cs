@@ -6,47 +6,59 @@ namespace Axiotypic.Statistics.Bayesian.Samples;
 [Trait("Tier", "Functional")]
 public sealed class BatchForecastTests
 {
+    // What each forecast uses and predicts. The score also needs the two counts that come later.
+    private static readonly string[] s_forecast = ["Origin", "First", "Second", "Method", "First mean", "Second mean"];
+    private static readonly string[] s_results = ["First mean", "Second mean", "Joint log score"];
+
     [Fact]
     public async Task BothLanguagesReplayTheRecordedBatchesAndMatchTheJointPredictiveProbability()
     {
         var lines = await SampleProgram.OutputAsync("BatchForecasts.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("BatchForecasts.fsx"));
-        var rows = lines.Where(line => line.Length > 0).Select(line => line.Split('|', StringSplitOptions.TrimEntries)).ToArray();
-        Assert.Equal(9, rows.Length);
+        var originals = Rows("original");
+        var refits = Rows("full");
+        var revisions = Rows("changed");
         int[] cutoffs = [4, 5, 8];
         string[] methods = ["fit", "weighted", "refit"];
         for (var i = 0; i < cutoffs.Length; i++)
         {
-            var original = rows[i];
-            var full = rows[i + 3];
-            var changed = rows[i + 6];
-            Assert.Equal("original", original[0]);
-            Assert.Equal("full", full[0]);
-            Assert.Equal("changed", changed[0]);
-            Assert.Equal(methods[i], original[4]);
-            Assert.Equal("fit", full[4]);
+            var original = originals[i];
+            var full = refits[i];
+            var changed = revisions[i];
+            Assert.Equal(methods[i], original["Method"]);
+            Assert.Equal("fit", full["Method"]);
             Check(original, cutoffs[i], 8);
             Check(full, cutoffs[i], 8);
             Check(changed, cutoffs[i], 6);
-            for (var j = 5; j <= 7; j++)
+            foreach (var column in s_results)
             {
-                Assert.Equal(SampleEstimate.Number(full[j]), SampleEstimate.Number(original[j]), j == 7 ? 0.08 : 0.075);
+                var tolerance = column == "Joint log score" ? 0.08 : 0.075;
+                Assert.Equal(SampleEstimate.Number(full[column]), SampleEstimate.Number(original[column]), tolerance);
             }
         }
 
         // Batch 7 is outside the first window, scored in the second and in training for the third.
-        Assert.Equal(rows[0][1..], rows[6][1..]);
-        Assert.Equal(rows[1][1..7], rows[7][1..7]);
-        Assert.NotEqual(rows[1][7], rows[7][7]);
-        Assert.NotEqual(rows[2][5], rows[8][5]);
-        Assert.Equal(rows[2][5..], rows[5][5..]);
+        Assert.Equal(originals[0], revisions[0]);
+        Assert.Equal(Cells(originals[1], s_forecast), Cells(revisions[1], s_forecast));
+        Assert.NotEqual(originals[1]["Joint log score"], revisions[1]["Joint log score"]);
+        Assert.NotEqual(originals[2]["First mean"], revisions[2]["First mean"]);
+        Assert.Equal(Cells(originals[2], s_results), Cells(refits[2], s_results));
+
+        IReadOnlyList<IReadOnlyDictionary<string, string>> Rows(string run)
+        {
+            var rows = new SampleTable(SampleTable.Section(lines, run), "Origin").Rows;
+            Assert.Equal(3, rows.Count);
+            return rows;
+        }
+
+        static IEnumerable<string> Cells(IReadOnlyDictionary<string, string> row, string[] columns) => columns.Select(column => row[column]);
     }
 
-    private static void Check(string[] row, int cutoff, int seventh)
+    private static void Check(IReadOnlyDictionary<string, string> row, int cutoff, int seventh)
     {
-        Assert.Equal($"batch{cutoff}", row[1]);
-        Assert.Equal($"batch{cutoff + 1}", row[2]);
-        Assert.Equal($"batch{cutoff + 2}", row[3]);
+        Assert.Equal($"batch{cutoff}", row["Origin"]);
+        Assert.Equal($"batch{cutoff + 1}", row["First"]);
+        Assert.Equal($"batch{cutoff + 2}", row["Second"]);
 
         // Integrate the two binomial factors against Beta(a, b) using rising factorials.
         // The eleventh batch lies beyond the schedule and is absent from the reference.
@@ -59,11 +71,11 @@ public sealed class BatchForecastTests
         var exact = Math.Log(Choose(cutoff) * Choose(cutoff + 1) * Integrated(passes, total));
         for (var i = 0; i < 2; i++)
         {
-            Assert.Equal((double)n[cutoff + i] * a / (a + b), SampleEstimate.Number(row[5 + i]), 0.075);
+            Assert.Equal((double)n[cutoff + i] * a / (a + b), SampleEstimate.Number(row[i == 0 ? "First mean" : "Second mean"]), 0.075);
         }
 
-        var score = SampleEstimate.Number(row[7]);
-        Assert.True(Math.Abs(score - exact) < 0.08, $"Base seed 72220, {row[1]}, exact {exact}, sampled {score}.");
+        var score = SampleEstimate.Number(row["Joint log score"]);
+        Assert.True(Math.Abs(score - exact) < 0.08, $"Base seed 72220, {row["Origin"]}, exact {exact}, sampled {score}.");
         if (cutoff == 5 && seventh == 8)
         {
             var independent = Math.Log(Choose(5) * Integrated(y[5], n[5]) * Choose(6) * Integrated(y[6], n[6]));

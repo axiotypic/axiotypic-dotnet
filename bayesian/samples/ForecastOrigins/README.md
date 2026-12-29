@@ -7,7 +7,9 @@ dotnet run --file bayesian/samples/ForecastOrigins/ForecastOrigins.cs -c Release
 dotnet fsi --warnaserror+ --exec bayesian/samples/ForecastOrigins/ForecastOrigins.fsx
 ```
 
-Each line gives the run, origin, training cutoff, time center, method, two forecast means and joint log score.
+The three runs, `original`, `full` and `changed`, each print a table. A row gives the origin, training cutoff, time
+center, method, two forecast means and joint log score.
+
 At the first origin the model uses weeks 1 through 6 to predict weeks 7 and 8. The [Forecasting schedule][backtest]
 moves forward one week at a time, with four origins and a horizon of two periods.
 

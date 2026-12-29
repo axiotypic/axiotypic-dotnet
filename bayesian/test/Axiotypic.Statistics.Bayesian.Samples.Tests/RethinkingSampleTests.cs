@@ -16,8 +16,11 @@ public sealed class RethinkingSampleTests
     {
         var lines = await SampleProgram.OutputAsync("Rethinking.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("Rethinking.fsx"));
-        Assert.Equal(5, lines.Count(line => line.EndsWith(", 0 divergences", StringComparison.Ordinal)));
-        Assert.DoesNotContain(lines, line => line.StartsWith("Check:", StringComparison.Ordinal));
+        Assert.Equal(5, lines.Count(line => line == "Divergences: 0"));
+        Assert.Equal(5, lines.Count(line => line == "89% central interval"));
+        Assert.Equal(5, lines.Count(line =>
+            line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal)));
+        Assert.DoesNotContain(lines, line => line.StartsWith("Warning:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -180,13 +183,8 @@ public sealed class RethinkingSampleTests
         Assert.Contains($"Observed share of zeros: {((double)zeros / y.Length).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}", section);
     }
 
-    private static async Task<string[]> SectionAsync(string model)
-    {
-        var lines = await SampleProgram.OutputAsync("Rethinking.cs");
-        var start = Array.FindIndex(lines, line => line.StartsWith(model + ",", StringComparison.Ordinal));
-        Assert.True(start >= 0);
-        return [.. lines[start..].Take(1), .. lines[(start + 1)..].TakeWhile(line => !line.EndsWith(" divergences", StringComparison.Ordinal))];
-    }
+    private static async Task<string[]> SectionAsync(string model) =>
+        SampleTable.Section(await SampleProgram.OutputAsync("Rethinking.cs"), model);
 
     private static void Check(string[] section, string name, double mean, double square) =>
         CheckEstimate(section, name, mean, Sd(mean, square));
@@ -194,10 +192,9 @@ public sealed class RethinkingSampleTests
     // Five standard errors for 400 independent draws make a quarter of the standard deviation.
     private static void CheckEstimate(string[] section, string name, double mean, double sd)
     {
-        var line = section.Single(line => line.StartsWith(name + "  ", StringComparison.Ordinal));
-        var fields = line[name.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(mean, SampleEstimate.Number(fields[0]), sd / 4);
-        Assert.Equal(sd, SampleEstimate.Number(fields[1]), sd / 4);
+        var table = new SampleTable(section, "name");
+        Assert.Equal(mean, table.Number(name, "mean"), sd / 4);
+        Assert.Equal(sd, table.Number(name, "sd"), sd / 4);
     }
 
     private static double Sd(double mean, double square) => Math.Sqrt(square - (mean * mean));

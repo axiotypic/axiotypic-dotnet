@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.24.0",
+  "baseline": "v0.25.0",
 
   // Each package uses only those before it, so Numerics does not bring in the frames, and the frames do not bring in
   // Statistics. The libraries in development have no contract yet.
@@ -8,6 +8,8 @@
     "Axiotypic.Numerics",
     "Axiotypic.DataFrames",
     "Axiotypic.DataFrames.FSharp",
+    "Axiotypic.DataFrames.Import",
+    "Axiotypic.DataFrames.Csv",
     "Axiotypic.Statistics",
     "Axiotypic.Statistics.FSharp",
     "Axiotypic.Statistics.GaussianProcesses",
@@ -21,6 +23,8 @@
     "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.DataFrames.FSharp": ["Axiotypic.DataFrames", "FSharp.Core", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Import": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.Csv": ["Axiotypic.DataFrames.Import", "System.Numerics.Tensors"],
     "Axiotypic.Statistics": [
       "Axiotypic.Collections",
       "Axiotypic.Content",
@@ -58,7 +62,7 @@
 
   // Every consumer must resolve exactly the common graph plus its own additions. So GaussianProcesses.Tests shows that
   // the kernels bring in neither the frames nor Statistics, and Modeling.Tests shows that Modeling does not bring in
-  // Regression.
+  // Regression. Import.Tests shows that Import brings in no CSV parser, database driver or learning library.
   "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
     "GroupSummaries.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames"],
@@ -67,6 +71,22 @@
       "Axiotypic.DataFrames",
       "Axiotypic.DataFrames.FSharp",
       "Axiotypic.Statistics",
+      "FSharp.Core"
+    ],
+    "Import.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Import"],
+    "Import.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.FSharp",
+      "Axiotypic.DataFrames.Import",
+      "FSharp.Core"
+    ],
+    "Csv.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.DataFrames.Csv", "Axiotypic.DataFrames.Import"],
+    "Csv.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.Csv",
+      "Axiotypic.DataFrames.Import",
       "FSharp.Core"
     ],
     "GaussianProcesses.Tests": ["Axiotypic.Statistics.GaussianProcesses"],
@@ -98,10 +118,17 @@
     ]
   },
 
+  // The importers bind each column type at compile time. These must give the same results trimmed and with Native AOT.
+  "trimmedConsumers": ["Import.Tests", "Import.FSharp.Tests", "Csv.Tests", "Csv.FSharp.Tests"],
+
   // These must give the same results as ordinary programs and as programs for the browser.
   "browserConsumers": [
     "GroupSummaries.Tests",
     "GroupSummaries.FSharp.Tests",
+    "Import.Tests",
+    "Import.FSharp.Tests",
+    "Csv.Tests",
+    "Csv.FSharp.Tests",
     "GaussianProcesses.Tests",
     "GaussianProcesses.FSharp.Tests",
     "Modeling.Tests",

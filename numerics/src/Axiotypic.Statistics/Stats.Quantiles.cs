@@ -29,6 +29,9 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>. With the default method, a probability of 0.5 gives the median.
     /// </summary>
     /// <remarks>
+    /// A quantile describes a position in the sorted data. For example, 0.25 requests the 25th percentile. The default
+    /// <see cref="QuantileMethod.Linear"/> moves that fraction of the way from the first to the last position,
+    /// interpolating between neighboring values when needed. Probabilities 0 and 1 select the minimum and maximum.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a value
     /// is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or
     /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted. At a midpoint between
@@ -38,6 +41,15 @@ public static partial class Stats
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
     /// not a named method.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] values = [10, 20, 30, 40];
+    /// double lower = values.Quantile(0.25); // 17.5, three quarters of the way from 10 to 20
+    /// double observed = values.Quantile(0.25, QuantileMethod.InvertedCdf); // 10
+    /// </code>
+    /// </example>
     public static TResult Quantile<T, TResult>(
         this ReadOnlySpan<T> span,
         double probability,
@@ -54,9 +66,8 @@ public static partial class Stats
     }
 
     /// <summary>
-    /// Divides the data into <c>destination.Length + 1</c> continuous intervals with equal
-    /// probability and writes the cut points separating the intervals to
-    /// <paramref name="destination"/>. A destination of three elements receives the quartiles.
+    /// Writes quantiles at equally spaced probabilities to <paramref name="destination"/>. A buffer of length three
+    /// receives the quartiles at 0.25, 0.5 and 0.75.
     /// </summary>
     /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
     [OverloadResolutionPriority(1)] // The form with a result type fits the same arguments.
@@ -70,12 +81,12 @@ public static partial class Stats
     }
 
     /// <summary>
-    /// Divides the data into <c>destination.Length + 1</c> continuous intervals with equal
-    /// probability and writes the cut points separating the intervals to
-    /// <paramref name="destination"/>, computed in <typeparamref name="TResult"/>. A destination of three
-    /// elements receives the quartiles.
+    /// Writes quantiles of type <typeparamref name="TResult"/> at equally spaced probabilities to
+    /// <paramref name="destination"/>. A buffer of length three receives the quartiles at 0.25, 0.5 and 0.75.
     /// </summary>
     /// <remarks>
+    /// The probabilities divide the range from 0 to 1 into equal steps. Repeated values can give identical cut points,
+    /// so the resulting groups can have different counts.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
     /// The destination may overlap the input. If a value is missing, every cut point is NaN.
     /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed

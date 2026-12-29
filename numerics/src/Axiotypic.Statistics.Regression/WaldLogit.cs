@@ -10,7 +10,8 @@ namespace Axiotypic.Statistics.Regression;
 /// <remarks>
 /// It reports each log odds ratio with a two-sided Wald interval: the estimate plus and minus a quantile of the standard normal
 /// distribution times the standard error. The standard error comes from the model. The interval is an approximation that needs
-/// enough successes and failures.
+/// enough successes and failures. See section 3.2.3 of
+/// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see>.
 /// </remarks>
 public static class WaldLogit
 {

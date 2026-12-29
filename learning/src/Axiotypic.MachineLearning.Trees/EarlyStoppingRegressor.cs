@@ -99,21 +99,8 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
             RowWeights.Check(weights, rows);
         }
 
-        if (Holdout.RowCount is { } expected && expected != rows)
-        {
-            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}. If the rows have weights, " +
-                "a pipeline leaves out those of weight 0.", nameof(features));
-        }
-
-        // Labels belong to every row. Without them, a row of weight 0 must not take a place in the holdout.
-        var divided = weights is null || Holdout.RowCount is not null ? null : RowWeights.FindPositive(weights);
-        if ((divided?.Length ?? rows) < 2)
-        {
-            throw new ArgumentException("Early stopping needs a row to train on and one to hold out.",
-                divided is null ? nameof(features) : nameof(weights));
-        }
-
-        var (training, heldOut) = Divide(divided ?? [.. Enumerable.Range(0, rows)], weights, settings.Seed!.Value);
+        var divided = StoppingRows.Divide(Holdout, features, weights, settings.Seed!.Value);
+        var (training, heldOut) = divided;
         double[] heldOutWeights;
         if (weights is null)
         {
@@ -123,22 +110,11 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         else
         {
             heldOutWeights = RowWeights.Select(weights, heldOut);
-            if (!heldOutWeights.AsSpan().ContainsAnyExcept(0))
-            {
-                throw new ArgumentException("Every held-out row has weight 0.", nameof(weights));
-            }
         }
 
-        // As in Regressor, rows that all count once give the same bits as a fit without weights.
-        var trainingWeights = weights is null ? [] : RowWeights.Select(weights, training);
-        if (!trainingWeights.AsSpan().ContainsAnyExcept(1))
-        {
-            trainingWeights = [];
-        }
-
-        var run = new BoostingRun(Plan,
+        var run = new BoostingRun(Plan.Settings,
             DenseData.CopyRows(view, training, cancellationToken).AsReadOnlyTensorSpan([training.Length, width]),
-            RowWeights.Select(targets, training), trainingWeights, settings, cancellationToken);
+            RowWeights.Select(targets, training), divided.SelectTrainingWeights(weights), settings, cancellationToken);
         var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
         var heldOutTargets = RowWeights.Select(targets, heldOut);
         var predictions = new double[heldOut.Length];
@@ -162,7 +138,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var model = run.GetModel(best, new EarlyStoppingReport(heldOut, scores));
+        var model = new BoostedTreesRegressionModel(run.GetEnsemble(best), new EarlyStoppingReport(heldOut, scores));
         cancellationToken.ThrowIfCancellationRequested();
         return model;
 
@@ -182,29 +158,5 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
             cancellationToken.ThrowIfCancellationRequested();
         }
-    }
-
-    // Lists the training rows with a weight above 0, and the held-out rows. Both are in source order.
-    private (int[] Training, int[] HeldOut) Divide(int[] rows, double[]? weights, ulong seed)
-    {
-        var assignments = Holdout.Assign(rows.Length, seed);
-        var training = new List<int>();
-        var heldOut = new List<int>();
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var row = rows[i];
-            if (assignments[i] != FoldAssignment.NotHeldOut)
-            {
-                heldOut.Add(row);
-            }
-            else if (weights is null || weights[row] > 0)
-            {
-                training.Add(row);
-            }
-        }
-
-        return training.Count > 0
-            ? ([.. training], [.. heldOut])
-            : throw new ArgumentException("Every training row has weight 0.", nameof(weights));
     }
 }

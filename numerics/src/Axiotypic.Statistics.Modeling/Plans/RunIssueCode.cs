@@ -113,4 +113,7 @@ public enum RunIssueCode
 
     /// <summary>An estimate does not have what a comparison of two studies needs, or the numbers are too large.</summary>
     EstimateNotComparable,
+
+    /// <summary>A comparison needs the draws of both studies. It has none for one of them, or not the ones that its record describes.</summary>
+    DrawsUnavailable,
 }

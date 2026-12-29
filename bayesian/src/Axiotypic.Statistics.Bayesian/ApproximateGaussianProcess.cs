@@ -11,6 +11,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>A smooth curve on an interval, made from a fixed number of sine waves.</summary>
 /// <remarks>
 /// <para>
+/// Each wave captures variation at a different frequency. The first varies most slowly. Using more waves
+/// allows the approximation to represent changes over shorter distances.
 /// The curve is f(x) = Σⱼ cⱼ φⱼ(x), where φⱼ are the functions of <see cref="HilbertSpaceBasis"/> and cⱼ = wⱼ zⱼ. The
 /// weights w come from the length scale and the variance, and the values z are independent standard normals. This
 /// approximates a zero-mean Gaussian process with a squared exponential kernel.

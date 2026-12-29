@@ -4,6 +4,16 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>An estimate of the joint marginal likelihood under a proper prior.</summary>
+/// <remarks>
+/// The evidence averages the likelihood of all the observations over the prior, before fitting. The prior
+/// must assign total probability one. Its spread matters because even regions with little support from
+/// the observations contribute to the average.
+/// <para>
+/// <see cref="LogEvidence"/> takes the logarithm after averaging. A difference of ln(2) means the estimated
+/// evidence is twice as large for the model with the higher value. Check <see cref="Passed"/> for both models
+/// before interpreting this ratio.
+/// </para>
+/// </remarks>
 public sealed class ModelEvidence
 {
     internal ModelEvidence(string transformation, EvidenceBatch[] batches, double logEvidence)

@@ -67,9 +67,11 @@ public static partial class ContingencyTableStatistics
     /// <summary>Gets the polychoric correlation of a table of ordered categories, from -1 to 1.</summary>
     /// <remarks>
     /// <para>
-    /// The categories must be in order, from low to high, in both the rows and the columns. The method assumes that
-    /// each is a range of a number with a normal distribution, such as answers from "disagree" to "agree" for an
-    /// opinion. The result estimates the correlation of those two numbers. For two rows and two columns it is
+    /// The categories must be in order, from low to high, in both the rows and the columns.
+    /// The model assumes that two unobserved measurements have a joint normal distribution. Each answer, such as
+    /// “disagree” or “agree,” represents an interval of one measurement. The estimate describes the correlation
+    /// between the underlying measurements.
+    /// For two rows and two columns it is
     /// <see cref="TetrachoricCorrelation{T}(ReadOnlyNumericMatrix{T})"/>.
     /// </para>
     /// <para>

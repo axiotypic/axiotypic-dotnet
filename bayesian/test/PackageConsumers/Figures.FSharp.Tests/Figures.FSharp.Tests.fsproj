@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The figures need nothing from F#, so this program references FSharp.Core itself. -->
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <EmbeddedResource Include="../../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json"
+                      LogicalName="shifted.json" />
+    <PackageReference Include="Axiotypic.Statistics.Bayesian.Plot" />
+    <PackageReference Include="FSharp.Core" />
+  </ItemGroup>
+
+  <!-- Compiles the C# gallery and references it, as Schools.FSharp.Tests does with its C# methods. A reference to a C#
+       project would put that project into the graph, and the package checks accept only packages there. -->
+  <Target Name="CompileCSharpFigures" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <CSharpReference Include="@(Reference)" Condition=" '%(Filename)' != 'FSharp.Core' " />
+    </ItemGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Csc Sources="../../../samples/Gallery/GalleryFigures.cs;CSharpFigures.cs;Usings.cs"
+         References="@(CSharpReference)"
+         OutputAssembly="$(IntermediateOutputPath)CSharpFigures.dll"
+         TargetType="Library"
+         Deterministic="true"
+         NoConfig="true"
+         NoStandardLib="true"
+         Nullable="enable"
+         TreatWarningsAsErrors="true"
+         ToolExe="$(CscToolExe)"
+         ToolPath="$(CscToolPath)" />
+    <ItemGroup>
+      <Reference Include="$(IntermediateOutputPath)CSharpFigures.dll" />
+      <FileWrites Include="$(IntermediateOutputPath)CSharpFigures.dll" />
+    </ItemGroup>
+  </Target>
+</Project>
