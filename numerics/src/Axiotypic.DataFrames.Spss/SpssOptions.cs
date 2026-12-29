@@ -8,6 +8,14 @@ namespace Axiotypic.DataFrames.Spss;
 /// <summary>Settings for reading an SPSS file.</summary>
 public sealed record SpssOptions
 {
+    /// <summary>Gets what to do with a code that the file declares as missing. By default, it becomes a missing value, and a
+    /// second column holds the reason.</summary>
+    public SpssMissingCodes MissingCodes { get; init; } = SpssMissingCodes.AddReasons;
+
+    /// <summary>Gets the text to add to the name of a column to name its column of reasons. Change it if the file already has
+    /// a variable with such a name.</summary>
+    public string ReasonSuffix { get; init; } = "_reason";
+
     /// <summary>Gets the encoding to use in place of the one that the file names, or null to use the file's. Set this if
     /// letters come out wrong, or if the file has letters outside ASCII and names no encoding.</summary>
     public Encoding? Encoding { get; init; }
@@ -21,8 +29,9 @@ public sealed record SpssOptions
     /// column that SPSS shows as a date with a time.</summary>
     public bool DropTimeFromDates { get; init; }
 
-    /// <summary>Gets the limits on rows, columns and the length of a text, and the optional source label. The reader stops
-    /// at the first value that does not fit, so <see cref="FrameImportOptions.MaxIssues"/> has no effect.</summary>
+    /// <summary>Gets the limits on rows, columns and the length of a text, and the optional source label. Columns of reasons
+    /// do not count. The reader stops at the first value that does not fit, so <see cref="FrameImportOptions.MaxIssues"/> has no
+    /// effect.</summary>
     public FrameImportOptions Limits { get; init; } = new();
 
     /// <summary>Gets the maximum size of the file in bytes. Defaults to one GiB. The reader holds the file in one array,
@@ -34,6 +43,12 @@ public sealed record SpssOptions
     internal SpssOptions Validate()
     {
         ArgumentNullException.ThrowIfNull(Limits);
+        ArgumentNullException.ThrowIfNull(ReasonSuffix);
+        if (!Enum.IsDefined(MissingCodes))
+        {
+            throw new ArgumentOutOfRangeException(nameof(MissingCodes), MissingCodes, "Unknown way to treat missing codes.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegative(MaxBytes);
         Limits.Validate(1);
         if (Encoding is not null && !SavText.ExtendsAscii(Encoding))

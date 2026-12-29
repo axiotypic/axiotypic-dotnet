@@ -19,7 +19,8 @@ public sealed class SpssDataset
         _byName = variables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>Gets the values, with one column for each variable.</summary>
+    /// <summary>Gets the values, with one column for each variable. If a variable declares missing codes, the column of
+    /// reasons comes right after its own.</summary>
     public ReadOnlyDataFrame Frame { get; }
 
     /// <summary>Gets the title of the file, or null if it has none. SPSS calls this the file label.</summary>
@@ -29,7 +30,8 @@ public sealed class SpssDataset
     /// the weights.</summary>
     public string? WeightColumn { get; }
 
-    /// <summary>Gets the variables in file order.</summary>
+    /// <summary>Gets the variables in file order. A column of reasons is not a variable, so find a column by its name and
+    /// not by its position here.</summary>
     public IReadOnlyList<SpssVariable> Variables { get; }
 
     /// <summary>Gets the variable with this exact, case-sensitive name.</summary>

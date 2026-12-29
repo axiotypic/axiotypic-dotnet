@@ -4,17 +4,12 @@ Read SPSS data files (`.sav`) into typed data frames. The reader is our own code
 It does not write files.
 
 **No release has this package yet.** [Issue 1392](https://github.com/axiotypic/axiotypic-dotnet/issues/1392) lists what
-is left to do. Until then, two parts of a file do not reach the frame:
-
-- **Codes for missing answers.** A survey can declare that 98 means "refused". The reader leaves 98 as an ordinary
-  number. Replace such codes before you compute a mean. In a column of dates, a code such as 99 is 99 seconds after the
-  start of the calendar of SPSS, so the reader [refuses the file](#types-of-the-columns). With `DropTimeFromDates`, it
-  becomes 14 October 1582.
-- **Labels of values.** The file can say that 1 means "yes". The reader skips these labels.
+is left to do.
 
 ## Read a survey
 
-Both examples print the question for each column, and then the number of visits with a date. They use the
+Both examples print the question for each column, the mean satisfaction in each clinic, and how many people gave each
+reason for no answer. They use the
 [survey of the sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/SpssSurvey).
 
 ### C#
@@ -22,7 +17,6 @@ Both examples print the question for each column, and then the number of visits 
 ```csharp
 using System;
 using System.IO;
-using System.Linq;
 using Axiotypic;
 using Axiotypic.DataFrames;
 using Axiotypic.DataFrames.Spss;
@@ -34,8 +28,15 @@ foreach (var variable in data.Variables)
     Console.WriteLine($"{variable.Name} ({variable.Level}): {variable.Label}");
 }
 
-var visit = data.Frame.Column(Col.Named<NaValue<DateOnly>>("visit"));
-Console.WriteLine($"{visit.Count(day => !day.IsNa)} of {data.Frame.RowCount} visits have a date");
+var clinic = Col.Named<string>("clinic");
+var satisfaction = Col.Named<double>("satisfaction");
+Console.WriteLine(data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")));
+
+if (data.Variable(satisfaction).ReasonColumn is { } name)
+{
+    var reason = Col.Named<NaValue<string>>(name);
+    Console.WriteLine(data.Frame.FilterRows(reason.IsPresent()).GroupByColumns(reason).Summarize(Rows.Count().As("people")));
+}
 ```
 
 ### F#
@@ -53,9 +54,18 @@ let run () =
     for variable in data.Variables do
         printfn $"{variable.Name} ({variable.Level}): {variable.Label}"
 
-    let visit = data.Frame.Column(Col.Named<NaValue<DateOnly>> "visit")
-    let dated = visit |> Seq.filter (fun day -> not day.IsNa) |> Seq.length
-    printfn $"{dated} of {data.Frame.RowCount} visits have a date"
+    let clinic = Col.Named<string> "clinic"
+    let satisfaction = Col.Named<float> "satisfaction"
+    let means = data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As "mean")
+    printfn $"{means}"
+
+    match data.Variable(satisfaction).ReasonColumn with
+    | null -> ()
+    | name ->
+        let reason = Col.Named<NaValue<string>> name
+        let answers = data.Frame.FilterRows(reason.IsPresent())
+        let people = answers.GroupByColumns(reason).Summarize(Rows.Count().As "people")
+        printfn $"{people}"
 
 run ()
 ```
@@ -68,6 +78,7 @@ run ()
 | --- | --- | --- |
 | Number | `double` | NaN |
 | Text | `string`, without the spaces at its end | An empty string |
+| Text with codes for missing answers | `NaValue<string>` | NA for such a code, but an empty string for a gap |
 | Date, month, quarter or week | `NaValue<DateOnly>` | NA |
 | Date with a time | `NaValue<DateTime>` with no time zone | NA |
 | Time of day, or length of time | `double`, in seconds. `IsTime` is true. | NaN |
@@ -84,6 +95,32 @@ A column that SPSS shows as a date can hold a time of day as well. The reader re
 - **To drop the time,** set `DropTimeFromDates` in `SpssOptions`. This applies to every such column in the file.
 - **To keep the time,** give the column a format with a time in SPSS, such as DATETIME20, and save the file again.
 
+## Codes and labels
+
+A survey stores many answers as codes. The file can give a code a label, such as "Refused" for 99, and it can declare
+that a code means a missing answer. By default, such a code becomes a missing value, so it does not change a mean. A
+second column, right after the first, holds the reason. That is the label, or the code if it has no label. It is NA for
+an answer, and for a gap that has no reason.
+
+| `SpssOptions.MissingCodes` | A code for a missing answer | Column of reasons |
+| --- | --- | --- |
+| `AddReasons`, the default | A missing value | Yes, with the name of the column and `_reason` |
+| `OmitReasons` | A missing value | No |
+| `Keep` | An ordinary value | No |
+
+If a variable already has the name of a column of reasons, the reader throws an `ArgumentException`. Set `ReasonSuffix`
+to use another name.
+
+`SpssVariable.Codes` lists each code that has a label or is declared as missing. `MissingRange` holds a range of such
+codes, such as 900 to 999. An end that the file leaves open is infinity.
+
+The column in the frame has the labels too, in `ValueLabels`. There are two exceptions:
+
+- **Two codes with one label.** A frame allows a label only once, so the column has no labels. `HasDuplicateLabels` is
+  then true, and `Codes` has all the labels.
+- **A code that is not a date.** In a column of dates, a code such as 99 is a number and not a date. The column of
+  reasons and `Codes` have its label. With `Keep`, the reader refuses a file with such a value.
+
 ## Errors and limits
 
 - A file that is damaged or cut short throws `InvalidDataException`. If a file gives neither its number of rows nor an end
@@ -98,4 +135,5 @@ A column that SPSS shows as a date can hold a time of day as well. The reader re
   field, the reader leaves out the half letter at the end. Anywhere else it is an error. The question for a column has no
   fixed field, so there this applies only to 120 bytes, and to 255 or more, where programs cut it.
 - **Memory.** The reader holds the whole file in memory, and then the columns. `MaxBytes` defaults to 1 GiB. `Limits`
-  holds the limits on rows, columns and the length of a text.
+  holds the limits on rows, columns and the length of a text. Columns of reasons do not count towards the limit on
+  columns.
