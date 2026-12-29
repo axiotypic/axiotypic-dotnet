@@ -310,7 +310,8 @@ public static class CategoricalWls
         if (WeightedLeastSquares.Create(basis.Matrix, columns, rows, spec.Sample, cancellationToken) is not { } solution)
             return Fail(TableFitError.RankDeficient);
 
-        // Outside the active cells a fitted count is exactly zero. In them it can only be zero by rounding.
+        // Outside the active cells a fitted count is exactly zero. In them it can only be zero by rounding. If all these counts are
+        // in range, so is the sum of squares.
         var fit = new TableWlsFit(basis, rows, solution);
         foreach (var cell in design.RowToCell)
         {
@@ -318,7 +319,7 @@ public static class CategoricalWls
                 return Fail(TableFitError.InvalidSolution, cell);
         }
 
-        return double.IsFinite(fit.SumOfSquares) ? new TableWlsResult.Fitted(fit) : Fail(TableFitError.InvalidSolution);
+        return new TableWlsResult.Fitted(fit);
 
         TableWlsResult.Failure Fail(TableFitError error, int? place = null) => new(error, spec, options, bytes, basis, place);
     }

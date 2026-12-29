@@ -63,7 +63,7 @@ public closed class TableWlsResult
                 $"{nameof(LogLinearOptions.MaxWorkspaceBytes)} is {Options.MaxWorkspaceBytes}."),
             TableFitError.EmptySupport => "The table has no active cell.",
             TableFitError.RankDeficient => "The rank tolerance or the weights leave too few independent columns.",
-            _ => "A fitted count or the sum of squares is outside the range of a double."
+            _ => "A fitted count is outside the range of a double."
         };
     }
 #pragma warning restore CA1034

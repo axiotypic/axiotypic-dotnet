@@ -439,7 +439,7 @@ public sealed class CategoricalWlsTests
             var exposures = LogLinearSpec.Create(CountTable.Create([a, b], [first, second, 1, 1]),
                 GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson, Offset.Fixed(offsets));
             failure = Fail(TableFitError.InvalidSolution, CategoricalWls.Fit(exposures),
-                "A fitted count or the sum of squares is outside the range of a double.");
+                "A fitted count is outside the range of a double.");
             Assert.Equal(cell, failure.Cell);
         }
     }

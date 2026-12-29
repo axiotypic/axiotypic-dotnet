@@ -454,6 +454,8 @@ printfn $"%.3f{odds.Estimate} %.3f{odds.StandardError}" // 0.686 0.283
 - `Compare` needs two fits with one source. For the observed counts of a table, that is an equal table and sampling plan.
   For the other methods it is the same object: the functions, the response, the larger fit or the reference. Equal numbers
   in another object can come from other people. The offsets and any added count must be equal too.
+- `Compare` can refuse two models if one has a rounded copy of a large column, such as a time stamp in days and not in
+  seconds. Use the same column in both.
 - An offset counts once. The response includes it and the coefficients do not.
 - The chi-squared distribution needs large counts. In a simulation with 76 observations in 8 cells, a test at the 5% level
   rejected a true model in 2.6% of the tables with observed counts, and in 4.5% with the fitted counts of a larger model.
@@ -483,8 +485,8 @@ the counts of a larger model instead. Fit that model by maximum likelihood and c
 
 ```csharp
 var sparse = CountTable.Create([a, b, c], [9, 21, 4, 7, 5, 8, 12, 0]);
-var pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c));
-if (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) is TableFitResult.Regular larger)
+var wider = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c));
+if (LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)) is TableFitResult.Regular larger)
 {
     var one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c));
     var small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal);
@@ -495,9 +497,9 @@ if (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) 
 
 ```fsharp
 let sparse = CountTable.Create([| a; b; c |], [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 0L |])
-let pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c))
+let wider = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c))
 
-match LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)) with
+match LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)) with
 | :? TableFitResult.Regular as larger ->
     let one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c))
     let small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal)

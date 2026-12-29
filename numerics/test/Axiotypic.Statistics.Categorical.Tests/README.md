@@ -206,10 +206,9 @@ definitions here give .796, .719 and −65.234 from its deviances and degrees of
 ## Weighted least squares
 
 [CategoricalWlsTests](CategoricalWlsTests.cs), [GskTransformTests](GskTransformTests.cs),
-[EmpiricalLogitsTests](EmpiricalLogitsTests.cs), [OneStepTests](OneStepTests.cs) and
-[PrecisionTests](PrecisionTests.cs) use the same tolerances. Arithmetic with 60 or 80 digits gives the
-references, from closed forms or from the weighted normal equations. No reference comes from the library. The counts are
-synthetic.
+[EmpiricalLogitsTests](EmpiricalLogitsTests.cs), [OneStepTests](OneStepTests.cs) and [PrecisionTests](PrecisionTests.cs)
+use the same tolerances. Arithmetic with 60 or 80 digits gives the references, from closed forms or from the weighted
+normal equations. No reference comes from the library. The counts are synthetic.
 
 | Case | Independent reference |
 | --- | --- |
@@ -236,6 +235,7 @@ These cases check that rounding does not change a conclusion:
   1/N in exact fractions, also in a table model with treatment or sum coding. A number up to 10¹² added to every score
   must not change a variance, and a constant score has a variance of exactly zero. If two totals enter one function, a
   constant score in one of them must not hide the variance from the other.
+- [DoubleDoubleTests](DoubleDoubleTests.cs) compares the arithmetic with about 32 digits to exact integers.
 - Added counts of 10⁻³⁰⁸ and more than 10³⁰⁸ give finite log odds. Predictors in units of 10⁻³⁰⁸ to 1.8 × 10³⁰⁸ give
   one fit.
 
