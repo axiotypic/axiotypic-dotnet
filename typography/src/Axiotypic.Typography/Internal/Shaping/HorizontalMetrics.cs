@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Typography.Internal.Fonts;
+
 namespace Axiotypic.Typography.Internal.Shaping;
 
 /// <summary>
@@ -9,6 +11,16 @@ namespace Axiotypic.Typography.Internal.Shaping;
 internal sealed class HorizontalMetrics
 {
     private readonly ushort[] _advanceWidths;
+
+    /// <summary>Reads each width from a validated 'hmtx' table, skipping the side bearings.</summary>
+    public HorizontalMetrics(FontSpan table, int advanceCount)
+    {
+        _advanceWidths = new ushort[advanceCount];
+        for (var i = 0; i < advanceCount; i++)
+        {
+            _advanceWidths[i] = table.UInt16(4 * i);
+        }
+    }
 
     /// <summary>
     /// Copies the advance widths, which are in glyph order.

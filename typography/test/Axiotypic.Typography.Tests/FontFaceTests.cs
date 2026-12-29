@@ -139,6 +139,31 @@ public class FontFaceTests
         }
     }
 
+    [Theory]
+    [InlineData(256)]
+    [InlineData(257)]
+    public void RepeatedFlagsWorkWithShortAndLongContours(int count)
+    {
+        // Each repeated point moves one unit right and two down. The last returns to the origin with two signed words.
+        var repeated = count - 1;
+        byte[] glyph =
+        [
+            .. Words(1, 0, -2 * repeated, repeated, 0, count - 1, 0),
+            0x1F, (byte)(repeated - 1), 1,
+            .. Enumerable.Repeat((byte)1, repeated), .. Words(-repeated),
+            .. Enumerable.Repeat((byte)2, repeated), .. Words(2 * repeated),
+        ];
+        var segments = new TrueTypeFile(glyph).Load().GetOutline(0).Segments;
+
+        Assert.Equal(count + 1, segments.Length);
+        for (var i = 0; i < repeated; i++)
+        {
+            Assert.Equal((i + 1d, -2 * (i + 1d)), (segments[i].X, segments[i].Y));
+        }
+
+        Assert.Equal((0d, 0d), (segments[repeated].X, segments[repeated].Y));
+    }
+
     // The flags are 1 for arguments of 16 bits, 2 for an offset, 8 for one scale, 0x40 for two and 0x80 for four. A scale
     // of 1 is 0x4000, and 0x800 scales the offset too. HarfBuzz 15.0.0 gives the same points for every case.
     [Theory]
@@ -477,6 +502,19 @@ public class FontFaceTests
     }
 
     [Fact]
+    public void ATableDiagnosticDoesNotRepeatControlCharacters()
+    {
+        var bytes = new TrueTypeFile(s_triangle).ToBytes();
+        byte[] tag = [0x0D, 0x0A, 0x1B, 0x85];
+        tag.CopyTo(bytes, 12);
+        tag.CopyTo(bytes, 28);
+        AssertFails(TextDiagnosticCode.UnsupportedFont, "Table 0x0D0A1B85 is listed twice", () => LoadBytes(bytes));
+
+        bytes.AsSpan(12 + 8, 4).Fill(0xFF);
+        AssertFails(TextDiagnosticCode.UnsupportedFont, "Table 0x0D0A1B85 continues after", () => LoadBytes(bytes));
+    }
+
+    [Fact]
     public void OneDamagedGlyphDoesNotAffectTheOthers()
     {
         AssertDamaged("Glyph 1 has contours out of order", Words(2, 0, 0, 0, 0, 3, 3, 0));
@@ -533,6 +571,17 @@ public class FontFaceTests
         {
             AssertFails(TextDiagnosticCode.LimitExceeded, message, action);
         }
+    }
+
+    [Fact]
+    public void TheReaderChecksThePointLimitBeforeCollectingContourEnds()
+    {
+        // Each contour has at least one point. The header alone exceeds the remaining budget of two points.
+        var file = new TrueTypeFile(s_triangle, Words(3, 0, 0, 0, 0), Composite(0, [0x03, 0, 0, 0], [0x03, 1, 0, 0]));
+        using var stream = new MemoryStream(file.ToBytes());
+        var face = FontFace.Load(stream, FontLimits.Default with { Points = 5 });
+
+        AssertFails(TextDiagnosticCode.LimitExceeded, "Glyph 2 has more than 5 points", () => face.GetOutline(2));
     }
 
     [Theory]

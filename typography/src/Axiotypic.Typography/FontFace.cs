@@ -8,8 +8,7 @@ using Axiotypic.Typography.Internal.Shaping;
 namespace Axiotypic.Typography;
 
 /// <summary>
-/// An immutable font that the caller supplied. Any number of threads can use it at once. Two runs share glyph outlines
-/// only when they hold the same instance.
+/// An immutable font supplied by the caller. Any number of threads can use it at once.
 /// </summary>
 /// <remarks>
 /// The library reads static TrueType fonts. It refuses collections, web fonts, variable fonts, color fonts and fonts
@@ -87,8 +86,9 @@ public sealed class FontFace
 
     /// <summary>Reads a font from the current position of a stream to its end.</summary>
     /// <remarks>
-    /// The font copies what it needs, so the caller may close or change the stream afterwards. Loading checks the tables.
-    /// <see cref="GetOutline"/> checks each glyph, so a font with one damaged glyph still loads.
+    /// The font copies the bytes, so the caller may close or change the stream afterward. Loading checks the table
+    /// directory, metrics and character map. The first layout reads the layout tables. <see cref="GetOutline"/>
+    /// checks each glyph as it reads it.
     /// An error from the stream itself, such as an <see cref="IOException"/>, reaches the caller unchanged.
     /// </remarks>
     /// <param name="stream">The font file. The method does not close it.</param>
@@ -106,7 +106,7 @@ public sealed class FontFace
         return new FontFace(FontData.Read(stream, limits.Bytes), limits);
     }
 
-    /// <summary>Gets the shape of a glyph.</summary>
+    /// <summary>Reads the shape of a glyph in unscaled font units, with y pointing up.</summary>
     /// <param name="glyphId">The number of the glyph in this font.</param>
     /// <exception cref="ArgumentOutOfRangeException">The font has no glyph with this number.</exception>
     /// <exception cref="TypographyException">The glyph is damaged or too complex.</exception>
@@ -126,6 +126,9 @@ public sealed class FontFace
         CheckGlyph(glyphId);
         return _tables.Read("hmtx").UInt16(4 * Math.Min(glyphId, _advanceCount - 1));
     }
+
+    /// <summary>Reads the explicit widths once for the shaper. The last can serve several glyphs.</summary>
+    internal HorizontalMetrics ReadHorizontalMetrics() => new(_tables.Read("hmtx"), _advanceCount);
 
     /// <summary>Gets the edges of a glyph, or no value if it paints nothing. The face keeps the answer, but not an error.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The font has no glyph with this number.</exception>
