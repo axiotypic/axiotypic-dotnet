@@ -269,8 +269,8 @@ public sealed class SavedPosteriorTests
         Assert.True(moved.HasSeparateChains);
         var loaded = Reload(moved);
         Assert.True(loaded.HasSeparateChains);
-        Assert.Equal(moved["added"].Summary(), loaded["added"].Summary());
-        Assert.True(double.IsFinite(loaded["added"].Summary().RHat));
+        Assert.Equal(moved["added"].Summary(0, 0.9, Token), loaded["added"].Summary(0, 0.9, Token));
+        Assert.True(double.IsFinite(loaded["added"].Summary(0, 0.9, Token).RHat));
 
         // The next update moves the chains apart again, so it needs the same fact from the file.
         var (first, second) = (Again(moved), Again(loaded));
@@ -286,7 +286,7 @@ public sealed class SavedPosteriorTests
         var earlier = Assert.IsType<ResampledPosterior>(Change(Save(moved), (manifest, _) =>
             manifest["content"]!.AsObject().Remove("separateChains"))());
         Assert.False(earlier.HasSeparateChains);
-        Assert.True(double.IsNaN(earlier["added"].Summary().RHat));
+        Assert.True(double.IsNaN(earlier["added"].Summary(0, 0.9, Token).RHat));
 
         static ResampledPosterior Again(ParameterDraws draws)
         {

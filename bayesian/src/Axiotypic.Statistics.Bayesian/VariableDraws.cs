@@ -469,8 +469,30 @@ public sealed partial class VariableDraws
     /// <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists only if
     /// there are several chains and each one selected from its own draws.
     /// </remarks>
+#pragma warning disable RS0027 // Requiring all three arguments on the token overload preserves existing calls.
     public ElementSummary Summary(int element = 0, double level = 0.9) =>
-        Summary(element, level, CreateRankWorkspace(), SummaryInterval.Central);
+        Summary(element, level, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Summarizes one element with a central interval, checking for cancellation.</summary>
+    /// <remarks>
+    /// Uses the same chain diagnostics and interval as <see cref="Summary(int, double)"/>. Checks between steps of
+    /// the calculation. A sort in progress can finish. Cancellation leaves the draws unchanged.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid element or level outside (0, 1).</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public ElementSummary Summary(int element, double level, CancellationToken cancellationToken) =>
+        SummaryCore(element, level, new SummaryCancellation(cancellationToken));
+
+    internal ElementSummary SummaryCore(int element, double level, SummaryCancellation cancellation)
+    {
+        SummaryOptions.CheckLevel(level);
+        CheckElement(element);
+        cancellation.Start(SummaryPhase.Setup);
+        var row = Summary(element, level, CreateRankWorkspace(), SummaryInterval.Central, cancellation);
+        cancellation.Check();
+        return row;
+    }
 
     internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
         : Length == 1 && Dimension is null ? null
@@ -479,9 +501,8 @@ public sealed partial class VariableDraws
     internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
 
     internal ElementSummary Summary(int element, double level, RankWorkspace? workspace, SummaryInterval interval,
-        SummaryCancellation cancellation = default)
+        SummaryCancellation cancellation)
     {
-        SummaryOptions.CheckLevel(level);
         cancellation.Start(SummaryPhase.Quantity);
         var values = workspace?.Values ?? new double[checked(Chains * DrawsPerChain)];
         CopyDrawsTo(element, new TensorSpan<double>(values, [Chains, DrawsPerChain]));

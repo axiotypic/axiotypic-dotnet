@@ -23,7 +23,7 @@ public sealed class ReferencePopulationTests
 
         Assert.Equal([0.75, 0.25], draws.Weights(), (x, y) => Math.Abs(x - y) < 1e-12);
         Assert.Equal([first, second], draws["average"].Draws(), (x, y) => Math.Abs(x - y) < 1e-12);
-        Assert.Equal(mean, draws["average"].Summary().Mean, 1e-12);
+        Assert.Equal(mean, draws["average"].Summary(0, 0.9, TestContext.Current.CancellationToken).Mean, 1e-12);
     }
 
     [Fact]

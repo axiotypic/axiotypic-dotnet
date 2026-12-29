@@ -92,7 +92,7 @@ public sealed class RebuiltCurveTests
             Assert.Equal(draw == 3, double.IsNaN(curve.ChainValues(1)[draw, 2]));
         }
 
-        Assert.True(double.IsFinite(curve.Summary(2).Mean));
+        Assert.True(double.IsFinite(curve.Summary(2, 0.9, Token).Mean));
     }
 
     [Fact]
@@ -227,9 +227,9 @@ public sealed class RebuiltCurveTests
     public void SummariesNameTheCurveAndThePosition()
     {
         var posterior = Fit(draws: 5);
-        Assert.Equal("trend.z[0]", posterior["trend.z"].Summary(0).Name);
-        Assert.Equal("trend.coefficients[11]", posterior["trend.coefficients"].Summary(11).Name);
-        Assert.Equal("trend[1]", posterior.PredictCurve("trend", [0, 2], Token)["trend"].Summary(1).Name);
+        Assert.Equal("trend.z[0]", posterior["trend.z"].Summary(0, 0.9, Token).Name);
+        Assert.Equal("trend.coefficients[11]", posterior["trend.coefficients"].Summary(11, 0.9, Token).Name);
+        Assert.Equal("trend[1]", posterior.PredictCurve("trend", [0, 2], Token)["trend"].Summary(1, 0.9, Token).Name);
     }
 
     [Fact]
@@ -279,16 +279,17 @@ public sealed class RebuiltCurveTests
         var refit = Declare([.. s_x, .. x], [.. s_y, .. y])
             .Sample(new NutsOptions(82) { Chains = 4, Warmup = 1000, Draws = 4000, TargetAcceptance = 0.95 }, cancellationToken: Token);
 
-        Check(refit["length"].Summary(), updated["length"].Summary());
-        Check(refit["sd"].Summary(), updated["sd"].Summary());
+        Check(refit["length"].Summary(0, 0.9, Token), updated["length"].Summary(0, 0.9, Token));
+        Check(refit["sd"].Summary(0, 0.9, Token), updated["sd"].Summary(0, 0.9, Token));
         var before = first.PredictCurve("trend", query, Token)["trend"];
         var actual = updated.PredictCurve("trend", query, Token)["trend"];
         var expected = refit.PredictCurve("trend", query, Token)["trend"];
         var moved = 0.0;
         for (var i = 0; i < query.Length; i++)
         {
-            Check(expected.Summary(i), actual.Summary(i));
-            moved = Math.Max(moved, Math.Abs(before.Summary(i).Mean - expected.Summary(i).Mean) / expected.Summary(i).StandardDeviation);
+            Check(expected.Summary(i, 0.9, Token), actual.Summary(i, 0.9, Token));
+            moved = Math.Max(moved, Math.Abs(before.Summary(i, 0.9, Token).Mean - expected.Summary(i, 0.9, Token).Mean)
+                / expected.Summary(i, 0.9, Token).StandardDeviation);
         }
 
         Assert.True(moved > 2 * meanBound, $"{moved}");

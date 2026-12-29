@@ -49,7 +49,7 @@ public sealed class MarginalizationTests
         Assert.Equal(0, fit.Divergences);
         foreach (var rate in new[] { "before", "after" })
         {
-            var summary = fit[rate].Summary();
+            var summary = fit[rate].Summary(0, 0.9, TestContext.Current.CancellationToken);
             Assert.InRange(summary.RankNormalizedRHat, 0.95, 1.05);
             Assert.True(summary.BulkEffectiveSampleSize > 400);
         }
@@ -74,8 +74,10 @@ public sealed class MarginalizationTests
         var spread = Math.Sqrt(years.Sum(i => probability[i] * Math.Pow(start + i - estimate, 2)));
         Assert.Equal(mean, estimate, 0.18);
         Assert.Equal(sd, spread, 0.20);
-        Assert.Equal(years.Sum(i => exact[i] * left[i].Mean), fit["before"].Summary().Mean, 0.05);
-        Assert.Equal(years.Sum(i => exact[i] * right[i].Mean), fit["after"].Summary().Mean, 0.025);
+        Assert.Equal(years.Sum(i => exact[i] * left[i].Mean),
+            fit["before"].Summary(0, 0.9, TestContext.Current.CancellationToken).Mean, 0.05);
+        Assert.Equal(years.Sum(i => exact[i] * right[i].Mean),
+            fit["after"].Summary(0, 0.9, TestContext.Current.CancellationToken).Mean, 0.025);
     }
 
     // With n years and s events, the posterior is Gamma(s + 1, n + 1). Divide as we multiply to keep
@@ -129,7 +131,7 @@ public sealed class MarginalizationTests
             var square = readings[i] * readings[i];
             var ratio = Math.Exp(square / 2 - square / 50) / 5;
             var expected = p.Zip(weights, (q, w) => w * q / (q + (1 - q) * ratio)).Sum();
-            Assert.Equal(expected, weighted["precise"].Summary(i).Mean, 1e-12);
+            Assert.Equal(expected, weighted["precise"].Summary(i, 0.9, token).Mean, 1e-12);
         }
     }
 }

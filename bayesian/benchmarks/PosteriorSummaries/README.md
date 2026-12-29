@@ -53,14 +53,38 @@ For unweighted draws the two requests within a row spared ten phases after the i
 or eight after the rank sort. For weighted draws the corresponding counts were four after computing effective
 sample size and one after sorting values with their weights. The latter skipped only the interval scan.
 
-### Repeat the public comparison
+## Selected quantities and individual elements
+
+[Checks.cs](Checks.cs) also compares the original signatures and the token overloads for selections and individual
+elements. The selection contains all 128 quantities from `many` in their original order. The element is the single
+quantity from `deep`. The two weighted cases use `largeWeighted`. Each complete result matched the corresponding
+whole table at `5f03cec6a` byte for byte. The driver wraps an element for comparison only after measuring it.
+
+These are medians of nine calls after five warmups in Release JIT with `DOTNET_PROCESSOR_COUNT=4`. The driver
+alternates calls with and without a live token on the same build. Both calls had the same median allocation. Other
+jobs ran on the machine, so the differences in elapsed time do not isolate the cost of a check.
+
+| Case | Original signature (ms) | Live token (ms) | Bytes | Stop during chain diagnostics (ms) | Stop during sort (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| selected | 7.88 | 7.91 | 188,336 | 0.011 | 0.037 |
+| selectedWeighted | 10.23 | 10.41 | 3,146,192 | 1.616 | 7.44 |
+| element | 17.66 | 17.86 | 6,816,544 | 0.858 | 7.27 |
+| elementWeighted | 10.03 | 9.97 | 3,145,944 | 1.616 | 7.27 |
+
+Separate calls requested cancellation during setup, during the first chain diagnostics or during the sort.
+All 108 requests threw with the original token. No later phase began. A stop during the first chain diagnostics
+spared ten phases for an unweighted quantity and four for a weighted one. In `selected` it also spared 127 rows.
+The last two columns measure the wait from the request until the caller caught the exception.
+
+## Repeat the public comparison
 
 The Release JIT run used default settings on an Apple M3 Max with 48 GiB of memory, macOS 27.3.1 Arm64,
 .NET SDK 11.0.101 and runtime 11.0.1. Run from the repository root. Only the temporary copy lets the driver use
 the internal phase observer. Both drivers share [inputs and checks](SummaryCases.cs).
 
 `original.csv` and `checks.csv` record complete calls. `requests.csv` records delays and work skipped.
-All CSV times use microseconds.
+All CSV times use microseconds. To reproduce the selection and element comparison, use `5f03cec6a` in place of
+`953f2f42` and omit the command that copies the study from `f3963514`. The newer control already includes the driver.
 
 ```sh
 set -e

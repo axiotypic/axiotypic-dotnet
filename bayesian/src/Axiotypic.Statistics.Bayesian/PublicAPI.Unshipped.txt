@@ -1235,6 +1235,7 @@ Axiotypic.Statistics.Bayesian.VariableDraws.Summaries(double level) -> Axiotypic
 Axiotypic.Statistics.Bayesian.VariableDraws.Summaries(double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SummaryTable!
 Axiotypic.Statistics.Bayesian.VariableDraws.Summaries(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SummaryTable!
 Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element = 0, double level = 0.9) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element, double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.ElementSummary!
 Axiotypic.Statistics.Bayesian.WeightCheck
 Axiotypic.Statistics.Bayesian.WeightCheck.<Clone>$() -> Axiotypic.Statistics.Bayesian.WeightCheck!
 Axiotypic.Statistics.Bayesian.WeightCheck.Deconstruct(out double EffectiveSampleSize, out double MaximumWeight, out double ParetoK, out double Threshold, out bool Smoothed) -> void
@@ -1484,7 +1485,10 @@ static Axiotypic.Statistics.Bayesian.StudyPrecision.Plan(string! id, string! est
 static Axiotypic.Statistics.Bayesian.StudyPrecision.Run(Axiotypic.Statistics.Modeling.Plans.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.StudyPrecisionFit!
 static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities) -> Axiotypic.Statistics.Bayesian.SummaryTable!
 static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, Axiotypic.Statistics.Bayesian.SummaryOptions! options) -> Axiotypic.Statistics.Bayesian.SummaryTable!
+static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, Axiotypic.Statistics.Bayesian.SummaryOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SummaryTable!
+static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SummaryTable!
 static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, double level) -> Axiotypic.Statistics.Bayesian.SummaryTable!
+static Axiotypic.Statistics.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SummaryTable!
 static Axiotypic.Statistics.Bayesian.UpdateDiagnostics.operator !=(Axiotypic.Statistics.Bayesian.UpdateDiagnostics? left, Axiotypic.Statistics.Bayesian.UpdateDiagnostics? right) -> bool
 static Axiotypic.Statistics.Bayesian.UpdateDiagnostics.operator ==(Axiotypic.Statistics.Bayesian.UpdateDiagnostics? left, Axiotypic.Statistics.Bayesian.UpdateDiagnostics? right) -> bool
 static Axiotypic.Statistics.Bayesian.WeightCheck.operator !=(Axiotypic.Statistics.Bayesian.WeightCheck? left, Axiotypic.Statistics.Bayesian.WeightCheck? right) -> bool

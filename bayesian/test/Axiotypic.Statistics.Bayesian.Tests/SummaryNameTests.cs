@@ -36,7 +36,7 @@ public sealed class SummaryNameTests
             Assert.Equal(["school.intercept.scale"], Names(draws["school.intercept.scale"]));
 
             // The position still finds the element.
-            Assert.Equal(draws["double"].Draws(2).Average(), draws["double"].Summary(2).Mean, 12);
+            Assert.Equal(draws["double"].Draws(2).Average(), draws["double"].Summary(2, 0.9, Token).Mean, 12);
         }
     }
 
@@ -162,8 +162,8 @@ public sealed class SummaryNameTests
         model.Deterministic("total", Functions.Sum(rate) * plain, swapped);
         var draws = model.SamplePrior(5, 3, Token);
         Assert.Equal(["copy[York]", "copy[Leeds]"], Names(draws["copy"]));
-        Assert.Equal(draws["rate"].Summary(0).Mean, draws["copy"].Summary(1).Mean, 12);
-        Assert.NotEqual(draws["rate"].Summary(1).Mean, draws["copy"].Summary(1).Mean, 12);
+        Assert.Equal(draws["rate"].Summary(0, 0.9, Token).Mean, draws["copy"].Summary(1, 0.9, Token).Mean, 12);
+        Assert.NotEqual(draws["rate"].Summary(1, 0.9, Token).Mean, draws["copy"].Summary(1, 0.9, Token).Mean, 12);
 
         var batch = draws.BeginUpdate();
         Assert.Throws<ArgumentException>("dimension", () => batch.Deterministic("copy", 2 * batch.Fitted("rate"), swapped));
@@ -198,7 +198,7 @@ public sealed class SummaryNameTests
     {
         var model = new Model();
         model.Parameter("rate", new Normal(0, 1), new Dimension("site", ["Leeds", "York"]));
-        var summary = model.SamplePrior(2, 1, Token)["rate"].Summary(1);
+        var summary = model.SamplePrior(2, 1, Token)["rate"].Summary(1, 0.9, Token);
         var copy = new ElementSummary("rate[York]", summary.Mean, summary.StandardDeviation, summary.Lower, summary.Upper,
             summary.EffectiveSampleSize, summary.RHat)
         {

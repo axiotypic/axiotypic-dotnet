@@ -147,7 +147,7 @@ public sealed class BetaBinomialTests
 
         // Integrate over the log odds of the rate and the log of the size with products in place of gamma functions.
         var all = Integrate(-1);
-        Assert.InRange(Math.Abs(fit["rate"].Summary().Mean - all.Rate), 0, 0.01);
+        Assert.InRange(Math.Abs(fit["rate"].Summary(0, 0.9, token).Mean - all.Rate), 0, 0.01);
         Assert.InRange(Math.Abs(fit["size"].Draws().Average(Math.Log) - all.LogSize), 0, 0.05);
         var loo = likelihood.Loo(token);
         Assert.Equal(0, loo.WarningCount);
@@ -204,7 +204,7 @@ public sealed class BetaBinomialTests
             + LogProbability(10, 10, a, 2)).ToArray();
         var weights = Array.ConvertAll(logs, Math.Exp);
         var expected = source["shape"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
-        Assert.Equal(expected, updated["shape"].Summary().Mean, 11);
+        Assert.Equal(expected, updated["shape"].Summary(0, 0.9, token).Mean, 11);
         var a = source["shape"].Draws()[9];
         Assert.Equal(20 * a / (a + 2), batch.PredictExpectedResponse(updated, token)["future"].Draws()[9], 12);
         Assert.All(batch.Simulate(updated, 4, token)["future"].Draws(), k => Assert.InRange(k, 0, 20));

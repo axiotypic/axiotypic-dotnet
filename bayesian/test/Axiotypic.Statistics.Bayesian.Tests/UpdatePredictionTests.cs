@@ -32,9 +32,9 @@ public sealed class UpdatePredictionTests
         Assert.NotEqual(replicated["future"].Draws(), replicated["future"].Draws(1));
         Assert.NotEqual(replicated["future"].Draws(), group.Simulate(weighted, 54, token)["future"].Draws());
         // Var(E[y|e]) = 2/3, Var(y) = 2/3 + 1.
-        Assert.InRange(Math.Abs(expected["future"].Summary().Mean - 1), 0, 0.04);
-        Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary().StandardDeviation, 2) - 2.0 / 3), 0, 0.05);
-        Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary().StandardDeviation, 2) - 5.0 / 3), 0, 0.09);
+        Assert.InRange(Math.Abs(expected["future"].Summary(0, 0.9, token).Mean - 1), 0, 0.04);
+        Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary(0, 0.9, token).StandardDeviation, 2) - 2.0 / 3), 0, 0.05);
+        Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary(0, 0.9, token).StandardDeviation, 2) - 5.0 / 3), 0, 0.09);
         Assert.Throws<ArgumentException>(() => group.PredictExpectedResponse(prior, token));
         group.Outcome("requiresCenter", new Normal(group.Fitted("c"), 1), 1);
         Assert.Throws<ArgumentException>(() => group.Simulate(weighted, 53, token));
@@ -109,7 +109,7 @@ public sealed class UpdatePredictionTests
             Assert.Equal(weights[i] == 0, double.IsNaN(sample[i]));
         }
 
-        Assert.InRange(simulation["future"].Summary().Mean, 1.8, 2.2);
+        Assert.InRange(simulation["future"].Summary(0, 0.9, token).Mean, 1.8, 2.2);
         // The finite raw log ratios are recoverable. Overflow on a positive-mass row must still fail.
         var recovered = updated.Reweight(d => -updated.RawLogWeights()[d.Chain, d.Draw], cancellationToken: token);
         Assert.True(recovered.Weights()[large] > 0);

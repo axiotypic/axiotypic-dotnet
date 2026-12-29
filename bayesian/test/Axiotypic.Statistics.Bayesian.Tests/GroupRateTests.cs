@@ -20,16 +20,16 @@ public sealed class GroupRateTests
         model.Deterministic("rate", Functions.Logistic(1 + (spread * deviation)));
         var draws = model.SamplePrior(4096, 173, TestContext.Current.CancellationToken);
         var prediction = GroupPrediction.Predict(draws);
-        var zero = prediction["zeroRate"].Summary();
-        var fresh = prediction["newRate"].Summary();
-        var population = prediction["populationRate"].Summary();
+        var zero = prediction["zeroRate"].Summary(0, 0.9, TestContext.Current.CancellationToken);
+        var fresh = prediction["newRate"].Summary(0, 0.9, TestContext.Current.CancellationToken);
+        var population = prediction["populationRate"].Summary(0, 0.9, TestContext.Current.CancellationToken);
 
         // Use adaptive quadrature on the whole real line, independent of the sample's finite normal grid.
         var mean = IntegrateOverGroups(p => p);
         var extreme = IntegrateOverGroups(p => Math.Pow(p, 10) + Math.Pow(1 - p, 10));
         Assert.Equal(Logistic(1), zero.Mean, 12);
         Assert.Equal(mean, population.Mean, 11);
-        Assert.Equal(extreme, prediction["allOrNone"].Summary().Mean, 11);
+        Assert.Equal(extreme, prediction["allOrNone"].Summary(0, 0.9, TestContext.Current.CancellationToken).Mean, 11);
         Assert.Equal(population.Lower, population.Upper);
         if (spread == 0)
         {

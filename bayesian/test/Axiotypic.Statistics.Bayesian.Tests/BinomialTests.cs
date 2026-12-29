@@ -139,7 +139,7 @@ public sealed class BinomialTests
 
         // The standard deviation is below 0.2, so 1000 effective draws give five standard errors of 0.03.
         Assert.All(fit["p"].Draws(), x => Assert.InRange(x, 0, 1));
-        Assert.InRange(Math.Abs(fit["p"].Summary().Mean - (mean / mass)), 0, 0.03);
+        Assert.InRange(Math.Abs(fit["p"].Summary(0, 0.9, token).Mean - (mean / mass)), 0, 0.03);
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class BinomialTests
         // standard errors of 0.004.
         var alpha = 2.0 + s_hits.Sum();
         var beta = 3.0 + (Trials * s_hits.Length) - s_hits.Sum();
-        Assert.InRange(Math.Abs(fit["rate"].Summary().Mean - (alpha / (alpha + beta))), 0, 0.005);
+        Assert.InRange(Math.Abs(fit["rate"].Summary(0, 0.9, token).Mean - (alpha / (alpha + beta))), 0, 0.005);
         var likelihood = model.LogLikelihood(fit, "hits", token);
         Assert.Equal("Binomial", likelihood.Distribution);
         Assert.Equal(LikelihoodKind.Probability, likelihood.Kind);
@@ -393,7 +393,7 @@ public sealed class BinomialTests
         var weights = source["rate"].Draws().Select(p => Math.Exp(LogProbability(4, 10, 0.9 * p)
             + LogProbability(0, 5, 0.9 * p) + LogProbability(7, 10, Logistic(Math.Log(p / (1 - p)) + 0.5)))).ToArray();
         var expected = source["rate"].Draws().Zip(weights, (p, w) => p * w).Sum() / weights.Sum();
-        Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
+        Assert.Equal(expected, updated["rate"].Summary(0, 0.9, token).Mean, 11);
         var means = batch.PredictExpectedResponse(updated, token)["future"];
         Assert.Equal(18 * source["rate"].Draws()[9], means.Draws(0)[9], 12);
         Assert.Equal(6 * source["rate"].Draws()[9], means.Draws(1)[9], 12);

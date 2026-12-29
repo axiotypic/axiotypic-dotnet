@@ -13,7 +13,7 @@ public sealed class CredibleIntervalTests
         {
             var grid = Enumerable.Range(0, n).Select(i => Math.Pow((i + 0.5) / n, 0.25)).ToArray();
             var draws = Variable(grid);
-            var central = draws.Summary(level: 0.5);
+            var central = draws.Summary(0, level: 0.5, TestContext.Current.CancellationToken);
             var shortest = draws.ShortestInterval(0.5);
 
             // On this part of the grid the quantile function has slope below one.
@@ -30,12 +30,15 @@ public sealed class CredibleIntervalTests
     public void TheDefaultSummaryStillInterpolatesTheFifthAndNinetyFifthPercentiles()
     {
         var draws = Variable([20, 0, 60, 40]);
-        var central = draws.Summary();
+        var central = DefaultSummary(draws);
         Assert.Equal(3.0, central.Lower, 12);
         Assert.Equal(57.0, central.Upper, 12);
         Assert.Equal(new CredibleInterval(0, 60, 1), draws.ShortestInterval());
-        Assert.Equal(central, draws.Summary());
+        Assert.Equal(central, draws.Summary(0, 0.9, TestContext.Current.CancellationToken));
     }
+
+    // The original call must still pick the first element and the 90% interval.
+    private static ElementSummary DefaultSummary(VariableDraws draws) => draws.Summary();
 
     [Fact]
     public void AConstantSampleHasFullMassAtOnePoint()

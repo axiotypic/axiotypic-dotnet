@@ -34,7 +34,12 @@ Variable("scalar", deep["x"]);
 Measure("shortest", () => deep.Summary(options: shortest), token => deep.Summary(shortest, token),
     stop => deep.SummaryCore(shortest, stop));
 Set("weighted", Weighted(4096));
-Set("largeWeighted", Weighted(131072));
+var weighted = Weighted(131072);
+Set("largeWeighted", weighted);
+Selection("selected", many, "many");
+Selection("selectedWeighted", weighted, "largeWeighted");
+Element("element", deep["x"], "deep");
+Element("elementWeighted", weighted["x"], "largeWeighted");
 return 0;
 
 void Set(string name, DrawSet draws) =>
@@ -43,10 +48,18 @@ void Set(string name, DrawSet draws) =>
 void Variable(string name, VariableDraws variable) =>
     Measure(name, variable.Summaries, variable.Summaries, stop => variable.SummariesCore(standard, stop));
 
-void Measure(string name, Func<SummaryTable> original, Func<CancellationToken, SummaryTable> summarize,
-    Func<SummaryCancellation, SummaryTable> observe)
+void Selection(string name, DrawSet draws, string referenceCase) =>
+    Measure(name, draws.Quantities.Summary, draws.Quantities.Summary,
+        stop => draws.Quantities.SummaryCore(standard, stop), referenceCase);
+
+void Element(string name, VariableDraws variable, string referenceCase) =>
+    Measure(name, () => variable.Summary(), token => variable.Summary(0, 0.9, token),
+        stop => variable.SummaryCore(0, 0.9, stop), referenceCase);
+
+void Measure<T>(string name, Func<T> original, Func<CancellationToken, T> summarize,
+    Func<SummaryCancellation, T> observe, string? referenceCase = null)
 {
-    var reference = File.ReadAllBytes(Path.Combine(directory, name + ".bin"));
+    var reference = File.ReadAllBytes(Path.Combine(directory, (referenceCase ?? name) + ".bin"));
     var phases = new List<SummaryPhase>();
     Verify(observe(new SummaryCancellation(default, phases.Add)));
     var sort = phases.Contains(SummaryPhase.SortRanks) ? SummaryPhase.SortRanks : SummaryPhase.SortInterval;
@@ -110,8 +123,16 @@ void Measure(string name, Func<SummaryTable> original, Func<CancellationToken, S
 
     Console.WriteLine($"{name} verified");
 
-    void Verify(SummaryTable table)
+    void Verify(T result)
     {
+        // Wrap a single row after timing to compare it with the original draw set's table.
+        var table = result switch
+        {
+            SummaryTable rows => rows,
+            ElementSummary row => new SummaryTable([row], standard),
+            _ => throw new InvalidOperationException(),
+        };
+
         if (!Snapshot(table).AsSpan().SequenceEqual(reference))
         {
             throw new InvalidOperationException($"Summary changed for {name}.");

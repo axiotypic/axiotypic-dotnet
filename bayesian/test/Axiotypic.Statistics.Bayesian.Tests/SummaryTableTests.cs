@@ -10,6 +10,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class SummaryTableTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void WeightsDetermineMomentsAndBothIntervals()
     {
@@ -42,6 +44,31 @@ public sealed class SummaryTableTests
     }
 
     [Fact]
+    public void ASelectionCanReturnToTheOriginalChainsAfterAWeightedQuantity()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var first = model.SamplePrior(31, 17, Token);
+        var weighted = model.SamplePrior(9, 12, Token).Reweight(d => d["x"] / 2, cancellationToken: Token);
+        var weights = weighted.Weights();
+        var values = first["x"].Draws();
+        ElementDraws[] items = [first.Quantities[0], weighted.Quantities[0], first.Quantities[0]];
+        Func<SummaryOptions, SummaryTable> original = items.Summary;
+        foreach (var interval in new[] { SummaryInterval.Central, SummaryInterval.Shortest })
+        {
+            var options = new SummaryOptions(0.8, interval);
+            var table = items.Summary(options: options, cancellationToken: Token);
+            var row = Assert.Single(first.Summary(options, Token));
+            Assert.Equal([row, Assert.Single(weighted.Summary(options, Token)), row], table);
+            Assert.Equal<ElementSummary>(original(options), table);
+            Assert.Same(options, table.Options);
+        }
+
+        Assert.Equal(values, first["x"].Draws());
+        Assert.Equal(weights, weighted.Weights());
+    }
+
+    [Fact]
     public void SelectionKeepsOrderAndRepetitionsAcrossFits()
     {
         var model = new Model();
@@ -49,12 +76,12 @@ public sealed class SummaryTableTests
         var first = model.SamplePrior(24, 1, TestContext.Current.CancellationToken);
         var second = model.SamplePrior(9, 2, TestContext.Current.CancellationToken);
         var quantities = new[] { first.Quantities[1], second.Quantities[0], first.Quantities[1] };
-        var table = quantities.Summary(new SummaryOptions(0.8));
+        var table = quantities.Summary(new SummaryOptions(0.8), Token);
         Assert.Equal(quantities.Select(q => q.Variable.Summary(q.Element, 0.8)), table);
         Assert.Equal(0.8, table.Options.Level);
         Assert.Equal(SummaryInterval.Central, table.Options.Interval);
         Assert.Contains("80% central interval", table.ToString(), StringComparison.Ordinal);
-        var empty = Array.Empty<ElementDraws>().Summary();
+        var empty = Array.Empty<ElementDraws>().Summary(Token);
         Assert.Empty(empty);
         Assert.Equal(0, empty.ToDataFrame().RowCount);
         Assert.StartsWith("90% central interval", empty.ToString(), StringComparison.Ordinal);
@@ -215,7 +242,8 @@ public sealed class SummaryTableTests
         var table = variable.Summaries(options, token);
         for (var i = 0; i < rows; i++)
         {
-            var alone = variable.Summary(i, options.Level, variable.CreateRankWorkspace(), interval);
+            var alone = variable.Summary(i, options.Level, variable.CreateRankWorkspace(), interval,
+                new SummaryCancellation(token));
             Assert.Equal(alone, table[i]);
         }
 
@@ -244,12 +272,12 @@ public sealed class SummaryTableTests
     {
         foreach (var level in new[] { 0, 1, -0.1, double.NaN, double.PositiveInfinity })
         {
-            Assert.Throws<ArgumentOutOfRangeException>("level", () => Array.Empty<ElementDraws>().Summary(level));
+            Assert.Throws<ArgumentOutOfRangeException>("level", () => Array.Empty<ElementDraws>().Summary(level, Token));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>("interval", () => new SummaryOptions(interval: (SummaryInterval)42));
-        Assert.Throws<ArgumentNullException>("options", () => Array.Empty<ElementDraws>().Summary(null!));
-        Assert.Throws<ArgumentNullException>("quantities", () => SummaryExtensions.Summary(null!));
-        Assert.Throws<ArgumentException>("quantities", () => new ElementDraws[] { null! }.Summary());
+        Assert.Throws<ArgumentNullException>("options", () => Array.Empty<ElementDraws>().Summary(null!, Token));
+        Assert.Throws<ArgumentNullException>("quantities", () => SummaryExtensions.Summary(null!, Token));
+        Assert.Throws<ArgumentException>("quantities", () => new ElementDraws[] { null! }.Summary(Token));
     }
 }

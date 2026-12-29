@@ -23,7 +23,7 @@ public sealed class InfluenceTests
         Assert.True(parallel.IsComplete);
         Assert.Same(score, parallel.Original);
         Assert.Equal("mean measurement", parallel.Target.Scale);
-        Assert.Equal(full["mu"].Summary().Mean, parallel.Full.Mean);
+        Assert.Equal(full["mu"].Summary(0, 0.9, Token).Mean, parallel.Full.Mean);
         Assert.Equal(["c", "a"], parallel.Rows.Select(row => row.RowKey));
         Assert.Equal([7152UL, 7150], parallel.Rows.Select(row => row.Attempt.Options.Seed));
         foreach (var row in parallel.Rows)
@@ -41,7 +41,7 @@ public sealed class InfluenceTests
         var mu = manual.Parameter("mu", new Normal(0, 1));
         manual.Observe("y", new Normal(mu, 1), [1.0, 1, 3]);
         var replay = manual.Sample(first.Attempt.Options, cancellationToken: Token);
-        Assert.Equal(replay["mu"].Summary().Mean, first.Omitted!.Mean);
+        Assert.Equal(replay["mu"].Summary(0, 0.9, Token).Mean, first.Omitted!.Mean);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class InfluenceTests
         }, cancellationToken: stop.Token);
         Assert.Equal(3, calls);
         Assert.False(report.IsComplete);
-        Assert.Equal(full["mu"].Summary().Mean, report.Full.Mean);
+        Assert.Equal(full["mu"].Summary(0, 0.9, Token).Mean, report.Full.Mean);
         Assert.Equal(["b", "c", "a", "d"], report.Rows.Select(row => row.RowKey));
         Assert.Equal([RefitStatus.Succeeded, RefitStatus.Failed, RefitStatus.Canceled, RefitStatus.NotStarted],
             report.Rows.Select(row => row.Attempt.Status));

@@ -123,7 +123,7 @@ public sealed class ColumnPriorTests
         for (var i = 0; i < 2; i++)
         {
             Assert.Equal(fit["beta"].Draws(i), saved["beta"].Draws(i));
-            Assert.Equal($"beta[{schema.Columns[i].DisplayName}]", saved["beta"].Summary(i).Name);
+            Assert.Equal($"beta[{schema.Columns[i].DisplayName}]", saved["beta"].Summary(i, 0.9, Token).Name);
         }
 
         Assert.All(saved["beta"].Draws(1), value => Assert.True(value > 0));

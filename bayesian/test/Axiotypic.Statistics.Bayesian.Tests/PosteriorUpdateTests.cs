@@ -39,8 +39,8 @@ public sealed class PosteriorUpdateTests
         Assert.Equal(fit.Draws, second.Draws);
         Assert.Equal(2u, second.UpdateCount);
         Assert.Same(design.Schema, second["beta"].Schema);
-        Assert.InRange(Math.Abs(first["p"].Summary().Mean - 5.0 / 14), 0, 0.01);
-        var summary = second["p"].Summary();
+        Assert.InRange(Math.Abs(first["p"].Summary(0, 0.9, token).Mean - 5.0 / 14), 0, 0.01);
+        var summary = second["p"].Summary(0, 0.9, token);
         Assert.InRange(Math.Abs(summary.Mean - 0.5), 0, 0.01);
         Assert.InRange(Math.Abs(summary.StandardDeviation - 0.1), 0, 0.005);
         Assert.True(double.IsNaN(summary.RHat));
@@ -74,13 +74,13 @@ public sealed class PosteriorUpdateTests
         var replicated = model.Simulate(second, 33, token);
         Assert.Equal(second.Weights(), expected.Weights());
         Assert.Equal(second.Weights(), replicated.Weights());
-        Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary().StandardDeviation, 2) - 4), 0, 0.25);
-        Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary().StandardDeviation, 2) - 8.8), 0, 0.55);
+        Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary(0, 0.9, token).StandardDeviation, 2) - 4), 0, 0.25);
+        Assert.InRange(Math.Abs(Math.Pow(replicated["future"].Summary(0, 0.9, token).StandardDeviation, 2) - 8.8), 0, 0.55);
         model.Observe("first", Batch(3), beta);
         model.Observe("second", Batch(7), beta);
         var refit = model.Sample(settings, cancellationToken: token);
-        Assert.InRange(Math.Abs(summary.Mean - refit["p"].Summary().Mean), 0, 0.01);
-        Assert.InRange(Math.Abs(summary.StandardDeviation - refit["p"].Summary().StandardDeviation), 0, 0.005);
+        Assert.InRange(Math.Abs(summary.Mean - refit["p"].Summary(0, 0.9, token).Mean), 0, 0.01);
+        Assert.InRange(Math.Abs(summary.StandardDeviation - refit["p"].Summary(0, 0.9, token).StandardDeviation), 0, 0.005);
     }
 
     [Theory]
@@ -175,10 +175,10 @@ public sealed class PosteriorUpdateTests
             smooth: false, cancellationToken: token);
         var weights = draws.Weights();
         var variable = draws["x"];
-        var first = variable.Summary();
+        var first = variable.Summary(0, 0.9, token);
         var lower = variable.Quantile((1 - 0.9) / 2);
         Assert.Equal(first.Lower, lower);
-        Assert.Equal(first, variable.Summary());
+        Assert.Equal(first, variable.Summary(0, 0.9, token));
         Assert.Equal(weights, draws.Weights());
     }
 
@@ -211,7 +211,7 @@ public sealed class PosteriorUpdateTests
         Assert.Equal(second.Weights()[2], copy[0, 2]);
         Assert.Equal(0, copy[1, 0]);
         var retained = oldValues.Where((_, i) => i != 4).Append(oldValues[2]).Order().ToArray();
-        var stats = second["x"].Summary();
+        var stats = second["x"].Summary(0, 0.9, token);
         Assert.Equal(retained.Average(), stats.Mean, 12);
         Assert.Equal(Math.Sqrt(retained.Average(x => Math.Pow(x - stats.Mean, 2))), stats.StandardDeviation, 12);
         Assert.Equal(retained[0], second["x"].Quantile(0));
@@ -281,7 +281,7 @@ public sealed class PosteriorUpdateTests
         var effect = batch.Parameter("e", new Normal(batch.Fitted("c"), 1));
         batch.Observe("y", new Normal(effect, 1), [1.5]);
         var result = batch.Update(8, cancellationToken: token);
-        var summary = result["e"].Summary();
+        var summary = result["e"].Summary(0, 0.9, token);
         // Marginally e ~ N(0, 2) in variance notation. One observation adds unit precision.
         Assert.InRange(Math.Abs(summary.Mean - 1), 0, 0.025);
         Assert.InRange(Math.Abs(Math.Pow(summary.StandardDeviation, 2) - 2.0 / 3), 0, 0.025);
@@ -333,7 +333,7 @@ public sealed class PosteriorUpdateTests
             Assert.Equal(excluded, double.IsNaN(simulation.GetDraw(0, i)["future"]));
         }
 
-        Assert.True(double.IsFinite(expanded["z"].Summary().Mean));
+        Assert.True(double.IsFinite(expanded["z"].Summary(0, 0.9, token).Mean));
         Assert.True(double.IsFinite(expanded["lx"].Quantile(0)));
         Assert.Equal(1, expanded.Probability(d => CheckFinite(d["z"])), 12);
         Assert.Equal(1, expanded["z"].Probability(CheckFinite), 12);
@@ -415,7 +415,7 @@ public sealed class PosteriorUpdateTests
         var failed = prior.Reweight(d => d.Draw == 0 ? 0 : double.NegativeInfinity, cancellationToken: token);
         Assert.True(failed.UpdateDiagnostics.RefitRecommended);
         Assert.Equal(1, failed.UpdateDiagnostics.WeightCheck.MaximumWeight);
-        var collapsed = failed["x"].Summary();
+        var collapsed = failed["x"].Summary(0, 0.9, token);
         Assert.Equal(1, collapsed.EffectiveSampleSize);
         Assert.True(double.IsNaN(collapsed.StandardDeviation));
         Assert.True(double.IsNaN(collapsed.MonteCarloStandardError));
@@ -504,7 +504,7 @@ public sealed class PosteriorUpdateTests
         batch.Observe("visits", poisson, coefficients);
         batch.Observe("scores", gaussian, coefficients, 1);
         var result = batch.Update(cancellationToken: token);
-        Assert.Equal("beta[x]", result["beta"].Summary(1).Name);
+        Assert.Equal("beta[x]", result["beta"].Summary(1, 0.9, token).Name);
         var log = result.RawLogWeights();
         for (var i = 0; i < prior.Draws; i++)
         {

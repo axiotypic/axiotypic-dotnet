@@ -36,7 +36,7 @@ public sealed class SamplingCheckTests
         var finding = Only(result, RankNormalizedRHat);
         Assert.Same(fit.Quantities[1], finding.Quantity);
         Assert.Null(finding.Chain);
-        Assert.Equal(fit["theta"].Summary(1).RankNormalizedRHat, finding.Value);
+        Assert.Equal(fit["theta"].Summary(1, 0.9, TestContext.Current.CancellationToken).RankNormalizedRHat, finding.Value);
         Assert.True(finding.Value > 1.01);
         Assert.Equal(1.01, finding.Limit);
         Assert.Contains("Run longer", finding.Advice, StringComparison.Ordinal);
@@ -82,7 +82,7 @@ public sealed class SamplingCheckTests
 
         var finding = Only(fit.CheckSampling(), diagnostic);
         Assert.Same(fit.Quantities[1], finding.Quantity);
-        var summary = fit["theta"].Summary(1);
+        var summary = fit["theta"].Summary(1, 0.9, TestContext.Current.CancellationToken);
         Assert.Equal(diagnostic == BulkEffectiveSampleSize ? summary.BulkEffectiveSampleSize : summary.TailEffectiveSampleSize,
             finding.Value);
         Assert.Equal(200, finding.Limit);

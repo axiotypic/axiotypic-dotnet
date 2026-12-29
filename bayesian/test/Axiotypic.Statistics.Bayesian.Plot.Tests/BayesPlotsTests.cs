@@ -69,7 +69,7 @@ public sealed class BayesPlotsTests
         var (_, fit) = Fit();
         ElementDraws[] items = [fit.Quantities[1], fit.Quantities[0], fit.Quantities[1]];
         var options = new SummaryOptions(0.8, SummaryInterval.Shortest);
-        var table = items.Summary(options);
+        var table = items.Summary(options, Token);
         var figure = BayesPlots.Forest(items, options);
         string[] names = ["1. twice", "2. mu", "3. twice"];
         Check(figure, "estimates", Mark.Points(Column.Copy(table.Select(row => row.Mean).ToArray()), Column.Copy(names)));

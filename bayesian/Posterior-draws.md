@@ -133,24 +133,32 @@ an array, call `ToArray()` in C# or `Seq.toArray` in F#.
 
 ## Cancel a summary table
 
-Pass a `CancellationToken` to `Summary` on a draw set or `Summaries` on one variable. Use the token alone for a
-central 90% interval, or pass it after the level or options. Both calls run on the calling thread.
+Pass a `CancellationToken` to `Summary` on a draw set or a [selection](#choose-quantities), or to `Summaries`
+on one variable. Use the token alone for a central 90% interval, or pass it after the level or options.
+For one element, give its position and the level before the token. These calls run on the calling thread.
 
 ```csharp
 var options = new SummaryOptions(0.8, SummaryInterval.Shortest);
 var table = fit.Summary(options: options, cancellationToken: token);
 var rates = fit["rate"].Summaries(0.95, token);
+var chosen = fit.Quantities.Where(q => q.Variable.Name == "rate");
+var selected = chosen.Summary(options, token);
+var first = fit["rate"].Summary(element: 0, level: 0.95, cancellationToken: token);
 ```
 
 ```fsharp
 let options = SummaryOptions(0.8, SummaryInterval.Shortest)
 let table = fit.Summary(options = options, cancellationToken = token)
 let rates = fit["rate"].Summaries(0.95, token)
+let chosen = fit.Quantities |> Seq.filter (fun q -> q.Variable.Name = "rate")
+let selected = chosen.Summary(options, token)
+let first = fit["rate"].Summary(element = 0, level = 0.95, cancellationToken = token)
 ```
 
-The call checks the token before setup, between quantities and before returning the table. Within a large
-quantity it checks between diagnostic calculations and before finding the interval. A sort or a chain
-calculation already under way can finish. If the call observes cancellation, it throws
+The call checks the token before setup, between quantities and before returning the result. For a selection, it
+checks before requesting another item and disposes the iterator on cancellation. Within a large quantity it
+checks between diagnostic calculations and before finding the interval. A sort, a chain calculation or an
+iterator call already under way can finish. If the call observes cancellation, it throws
 `OperationCanceledException` with your token. You get no partial table and can reuse the same draws and weights.
 
 ## Write results with other options

@@ -140,8 +140,8 @@ public sealed class ResampleMoveTests
         Assert.Equal(0, next.RawLogWeights()[0, 0]);
         Assert.Equal(resampled.Weights(), next.Weights());
         Assert.Same(fit, next.OriginalFit);
-        Assert.True(double.IsNaN(next["s"].Summary().EffectiveSampleSize));
-        var summary = resampled["s"].Summary();
+        Assert.True(double.IsNaN(next["s"].Summary(0, 0.9, token).EffectiveSampleSize));
+        var summary = resampled["s"].Summary(0, 0.9, token);
         Assert.True(double.IsNaN(summary.RHat));
         Assert.True(double.IsNaN(summary.RankNormalizedRHat));
         Assert.True(double.IsNaN(summary.BulkEffectiveSampleSize));
@@ -180,13 +180,13 @@ public sealed class ResampleMoveTests
         Assert.InRange(diagnostics.ParentAcceptanceRate, 0.1, 0.8);
         Assert.True(diagnostics.DistinctParents > moved.ResamplingDiagnostics.DistinctAncestors);
         Assert.All(moved.Weights(), w => Assert.Equal(1.0 / prior.Draws, w));
-        Assert.True(double.IsNaN(moved["e"].Summary().EffectiveSampleSize));
+        Assert.True(double.IsNaN(moved["e"].Summary(0, 0.9, token).EffectiveSampleSize));
 
         // Var(e) = 2 before observing y. Conditioning the bivariate normal gives
         // E[e|y] = 2y/(2+s²), E[c|y] = y/(2+s²) and Var(c|y) = 1 - 1/(2+s²).
         var precision = 1 / (2 + sd * sd);
-        var eSummary = moved["e"].Summary();
-        var cSummary = moved["c"].Summary();
+        var eSummary = moved["e"].Summary(0, 0.9, token);
+        var cSummary = moved["c"].Summary(0, 0.9, token);
         Assert.InRange(Math.Abs(eSummary.Mean - 2 * y * precision), 0, 0.00012);
         Assert.InRange(Math.Abs(eSummary.StandardDeviation - sd * Math.Sqrt(2 * precision)), 0, 0.0001);
         Assert.InRange(Math.Abs(cSummary.Mean - y * precision), 0, 0.09);
@@ -202,8 +202,8 @@ public sealed class ResampleMoveTests
         var prediction = group.PredictExpectedResponse(moved, token);
         Assert.Equal(moved["e"].Draws(), prediction["next"].Draws());
         var simulated = group.Simulate(moved, 81, token);
-        Assert.InRange(simulated["next"].Summary().StandardDeviation, 0.93, 1.07);
-        Assert.True(double.IsNaN(simulated["next"].Summary().RHat));
+        Assert.InRange(simulated["next"].Summary(0, 0.9, token).StandardDeviation, 0.93, 1.07);
+        Assert.True(double.IsNaN(simulated["next"].Summary(0, 0.9, token).RHat));
         var next = moved.Keep("e", "c").BeginUpdate();
         next.RetainAll();
         next.AddLogLikelihood(-0.5 * next.Fitted("e"));
@@ -216,8 +216,8 @@ public sealed class ResampleMoveTests
         var fullEffect = model.Parameter("e", new Normal(center, 1));
         model.Observe("y", new Normal(fullEffect, sd), [y]);
         var full = model.Sample(new NutsOptions(711) { Chains = 2, Draws = 1200, Warmup = 600 }, cancellationToken: token);
-        Assert.InRange(Math.Abs(full["c"].Summary().Mean - cSummary.Mean), 0, 0.12);
-        Assert.InRange(Math.Abs(full["e"].Summary().Mean - eSummary.Mean), 0, 0.00015);
+        Assert.InRange(Math.Abs(full["c"].Summary(0, 0.9, token).Mean - cSummary.Mean), 0, 0.12);
+        Assert.InRange(Math.Abs(full["e"].Summary(0, 0.9, token).Mean - eSummary.Mean), 0, 0.00015);
     }
 
     [Fact]
@@ -312,8 +312,8 @@ public sealed class ResampleMoveTests
         Assert.Equal(moved["x"].Draws(), replay["x"].Draws());
         Assert.Equal(moved["s"].Draws(), replay["s"].Draws());
         Assert.Equal(moved.MoveDiagnostics, replay.MoveDiagnostics);
-        Assert.InRange(Math.Abs(moved["scale"].Summary().Mean - Math.Sqrt(2 / Math.PI)), 0, 0.05);
-        Assert.InRange(Math.Abs(moved["s"].Summary().Mean - cut["s"].Summary().Mean), 0, 0.025);
+        Assert.InRange(Math.Abs(moved["scale"].Summary(0, 0.9, token).Mean - Math.Sqrt(2 / Math.PI)), 0, 0.05);
+        Assert.InRange(Math.Abs(moved["s"].Summary(0, 0.9, token).Mean - cut["s"].Summary(0, 0.9, token).Mean), 0, 0.025);
         Assert.All(moved["s"].Draws(), value => Assert.InRange(value, 0, 1));
         Assert.Equal(moved["mean"].Draws(), batch.PredictExpectedResponse(moved, token)["future"].Draws());
         Assert.Equal(moved["mean"].Draws(), batch.PredictExpectedResponse(moved, token)["mean"].Draws());

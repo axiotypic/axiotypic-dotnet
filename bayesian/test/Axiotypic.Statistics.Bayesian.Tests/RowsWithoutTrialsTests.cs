@@ -177,7 +177,8 @@ public sealed class RowsWithoutTrialsTests
         var batch = draws.BeginUpdate();
         batch.Observe("more", new Binomial(Functions.Logistic(Functions.Gather(batch.Retain("beta"), [0]))),
             Response.Binomial([0], [0]));
-        Assert.Equal(draws["beta"].Summary().Mean, batch.Update(cancellationToken: token)["beta"].Summary().Mean, 1e-14);
+        Assert.Equal(draws["beta"].Summary(0, 0.9, token).Mean,
+            batch.Update(cancellationToken: token)["beta"].Summary(0, 0.9, token).Mean, 1e-14);
     }
 
     [Fact]

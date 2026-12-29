@@ -124,7 +124,7 @@ public sealed class WorkflowSimulationTests(ITestOutputHelper output)
         Add("elpd", score.Elpd, assignment.Value.GetProperty("elpd").GetProperty(name));
         if (name == "separate")
         {
-            Add("difference", fit["difference"].Summary().Mean, assignment.Value.GetProperty("expectedDifference"));
+            Add("difference", fit["difference"].Summary(0, 0.9, token).Mean, assignment.Value.GetProperty("expectedDifference"));
         }
 
         var shares = assignment.Value.GetProperty("shares").GetProperty(name);
