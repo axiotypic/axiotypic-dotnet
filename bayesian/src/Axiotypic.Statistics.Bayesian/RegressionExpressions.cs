@@ -6,8 +6,10 @@ using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Differentiable versions of the modeling operations for regression.</summary>
+/// <summary>Builds regression predictions and comparisons from model expressions.</summary>
 /// <remarks>
+/// A row of the design matrix X holds the predictors for one observation. Its product with the coefficient
+/// vector β is a weighted sum. For example, the row [1, x] and coefficients [a, b] give a + b x.
 /// <c>LinearPredictor</c> adds the offset, group effects and any additional predictor to Xβ. <c>PredictMean</c>
 /// applies <see cref="InverseLink"/> to the result. It gives a Gaussian mean, an expected Poisson count including
 /// exposure, or a binomial probability per trial. For a binomial response, <see cref="Model.PredictExpectedResponse"/>
@@ -85,7 +87,11 @@ public static class RegressionExpressions
         return Functions.Sum(weights * Functions.Concat(probabilities));
     }
 
-    /// <summary>Evaluates all rows of Lβ in the contrast's label order.</summary>
+    /// <summary>Returns one weighted sum of coefficients per contrast row, in label order.</summary>
+    /// <remarks>
+    /// Each row specifies the weights in the product Lβ. For example, weights [−1, 1] give the second
+    /// coefficient minus the first. For a logistic regression this difference is on the log odds scale.
+    /// </remarks>
     public static Expr Evaluate(this Contrast contrast, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(contrast);

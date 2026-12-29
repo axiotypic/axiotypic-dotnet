@@ -6,8 +6,7 @@ using System.Text;
 namespace Axiotypic.Content.Tests;
 
 /// <summary>
-/// The layout of a table in plain text, and the escaping. The tests came from CommandLine with the code, and expect the same
-/// text.
+/// The layout of a table in plain text and the escaping of its values.
 /// </summary>
 public sealed class TableTextTests
 {
@@ -189,6 +188,22 @@ public sealed class TableTextTests
         table.Rows[0][1] = value;
 
         Assert.DoesNotContain(value, Write(table, 20), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWidestColumnsShareTheSpaceLeftByShortColumnsAndNumbers()
+    {
+        var table = Table([(new string('a', 80), 0, new string('b', 60))]);
+        table.Rows[0][1] = "12345678901234567890";
+
+        for (var width = 1; width <= 170; width++)
+        {
+            var share = Math.Max(10, (width - 24) / 2);
+            var first = Math.Clamp(width - 84, share, 80);
+            var last = Math.Min(60, share);
+            var rule = Write(table, width).Split('\n')[1];
+            Assert.Equal($"{new string('-', first)}  --------------------  {new string('-', last)}", rule);
+        }
     }
 
     [Fact]

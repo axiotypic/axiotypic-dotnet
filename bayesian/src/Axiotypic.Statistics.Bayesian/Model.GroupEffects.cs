@@ -7,7 +7,13 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
 {
-    /// <summary>Declares non-centered Gaussian deviations for one block with one estimated scale per column.</summary>
+    /// <summary>Lets the coefficients of one regression block vary by group, with a shared scale per column.</summary>
+    /// <remarks>
+    /// The model samples independent standard normal values and transforms them using the group scales and
+    /// any correlations. This is a non-centered parameterization. For a single varying intercept with scale s,
+    /// the deviation for group j is s times a standard normal value zⱼ. Learning s from all groups lets groups
+    /// with little data borrow information from the others.
+    /// </remarks>
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

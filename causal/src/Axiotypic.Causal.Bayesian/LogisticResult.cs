@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian;
 
 namespace Axiotypic.Causal.Bayesian;
 
 /// <summary>The comparison, observation check and any posterior draws and estimates.</summary>
-public sealed class LogisticResult
+public sealed class LogisticResult : IContentSource
 {
     internal LogisticResult(OutcomeComparison comparison, ModelCheck report)
     {
@@ -41,4 +42,20 @@ public sealed class LogisticResult
     /// Only the difference carries a central 95% credible interval. The list is empty for an unverified observation.
     /// </summary>
     public IReadOnlyList<EffectRow> Summary { get; }
+
+    /// <summary>
+    /// Shows the posterior means and the credible interval for the difference, or the observation check if sampling
+    /// did not run. It does not run the sampling checks.
+    /// </summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return Posterior is null ? options.GetContent(Report) : RichContent.Create(
+            EffectTable.Create(options, Summary),
+            new CalloutBlock(CalloutKind.Note,
+                "The model check says nothing about sampler convergence. Run Posterior.CheckSampling() before using the estimates."));
+    }
+
+    /// <summary>Writes the estimates or the observation check as plain text in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

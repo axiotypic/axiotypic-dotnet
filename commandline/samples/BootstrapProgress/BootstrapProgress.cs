@@ -8,7 +8,11 @@ using System.CommandLine;
 using Axiotypic.CommandLine;
 using Axiotypic.Statistics;
 
-var iterations = new Argument<int>("iterations") { Description = "Number of bootstrap replicates, from 2 to 1000000." };
+var iterations = new Argument<int>("iterations")
+{
+    Description = "Number of bootstrap replicates, from 2 to 1000000.",
+    DefaultValueFactory = _ => 99,
+};
 var writer = new ResultWriter<BootstrapResult>
 {
     Content = (result, options) =>

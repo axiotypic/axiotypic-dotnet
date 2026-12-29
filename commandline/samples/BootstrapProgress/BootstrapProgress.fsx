@@ -21,7 +21,12 @@ open System.Threading.Tasks
 open Axiotypic.CommandLine
 open Axiotypic.Statistics
 
-let iterations = Argument<int>("iterations", Description = "Number of bootstrap replicates, from 2 to 1000000.")
+let iterations =
+    Argument<int>(
+        "iterations",
+        Description = "Number of bootstrap replicates, from 2 to 1000000.",
+        DefaultValueFactory = fun _ -> 99
+    )
 
 let writer =
     ResultWriter<BootstrapResult>(

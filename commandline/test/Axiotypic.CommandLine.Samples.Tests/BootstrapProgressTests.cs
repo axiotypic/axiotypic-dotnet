@@ -6,11 +6,14 @@ namespace Axiotypic.CommandLine.Samples;
 [Trait("Tier", "Functional")]
 public sealed class BootstrapProgressTests
 {
-    [Fact]
-    public async Task Both_samples_write_the_same_interval_without_progress_in_the_result()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Both_samples_write_the_same_interval_without_progress_in_the_result(bool useDefault)
     {
-        var app = await SampleProgram.RunSampleAsync("BootstrapProgress.cs", SampleProgram.DefaultLimit, "99");
-        var script = await SampleProgram.RunSampleAsync("BootstrapProgress.fsx", SampleProgram.DefaultLimit, "99");
+        string[] arguments = useDefault ? [] : ["99"];
+        var app = await SampleProgram.RunSampleAsync("BootstrapProgress.cs", SampleProgram.DefaultLimit, arguments);
+        var script = await SampleProgram.RunSampleAsync("BootstrapProgress.fsx", SampleProgram.DefaultLimit, arguments);
         app.EnsureSuccess();
         script.EnsureSuccess();
         Assert.Equal("Mean 500.5. 95% interval [482.45715, 513.85615].", app.StandardOutput);

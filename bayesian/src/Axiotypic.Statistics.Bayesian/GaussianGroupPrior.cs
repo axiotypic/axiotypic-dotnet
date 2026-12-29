@@ -5,6 +5,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Scale priors in local column order and an optional joint correlation prior.</summary>
 /// <remarks>
+/// For a varying intercept and slope, give the two priors in the order of the columns in the group design.
+/// A positive correlation means groups with higher intercepts tend to have larger slope coefficients.
 /// A scale is the standard deviation of the group effects. Its prior can be any continuous distribution that gives only
 /// positive values, such as <see cref="HalfNormal"/> or <see cref="LogNormal"/>.
 /// </remarks>

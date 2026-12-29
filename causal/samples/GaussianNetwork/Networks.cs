@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.Conditioning;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
@@ -146,6 +147,21 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
         return new Joint(rest, mean, covariance);
     }
 
+    /// <summary>The distribution of the other variables after observing several at once. The library does the work.</summary>
+    public Joint Observe(params (string Name, double Value)[] observations)
+    {
+        var observed = Array.ConvertAll(observations, observation => observation.Name);
+        string[] rest = [.. Names.Except(observed)];
+        var result = GaussianConditioning.Joint(
+            Array.ConvertAll(rest, MeanOf),
+            Block(rest, rest).AsReadOnlyTensorSpan(),
+            Block(rest, observed).AsReadOnlyTensorSpan(),
+            Array.ConvertAll(observed, MeanOf),
+            Block(observed, observed).AsReadOnlyTensorSpan(),
+            Array.ConvertAll(observations, observation => observation.Value));
+        return new Joint(rest, result.Mean.ToArray(), Matrix.Create(result.Covariance));
+    }
+
     /// <summary>Regresses each variable on all that precede it in the order, whether or not an arrow joins them.</summary>
     public Equation[] Regressions(params string[] order)
     {
@@ -155,7 +171,7 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
             var name = order[j];
             var predecessors = order[..j];
             var covariances = Array.ConvertAll(predecessors, other => CovarianceOf(other, name));
-            var slopes = j == 0 ? [] : CholeskyFactorization.Create(Block(predecessors).AsReadOnlyTensorSpan()).Solve(covariances);
+            var slopes = j == 0 ? [] : CholeskyFactorization.Create(Block(predecessors, predecessors).AsReadOnlyTensorSpan()).Solve(covariances);
             var intercept = MeanOf(name);
             var variance = VarianceOf(name);
             for (var k = 0; k < j; k++)
@@ -198,14 +214,14 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
         return (meanError, covarianceError);
     }
 
-    private NumericMatrix<double> Block(string[] names)
+    private NumericMatrix<double> Block(string[] rows, string[] columns)
     {
-        var block = new NumericMatrix<double>(names.Length, names.Length);
-        for (var i = 0; i < names.Length; i++)
+        var block = new NumericMatrix<double>(rows.Length, columns.Length);
+        for (var i = 0; i < rows.Length; i++)
         {
-            for (var j = 0; j < names.Length; j++)
+            for (var j = 0; j < columns.Length; j++)
             {
-                block[i, j] = CovarianceOf(names[i], names[j]);
+                block[i, j] = CovarianceOf(rows[i], columns[j]);
             }
         }
 

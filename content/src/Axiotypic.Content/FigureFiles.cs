@@ -8,7 +8,7 @@ namespace Axiotypic.Content;
 /// <summary>The pages that one writer saves for its figures, because its output cannot show them.</summary>
 /// <param name="options">The culture and the limits for the tables in a page.</param>
 /// <param name="directory">The full path of the directory that the caller chose, or <see langword="null"/> for a temporary one.</param>
-/// <param name="makeTemporary">Makes a temporary directory that only the user can read, and gives its full path.</param>
+/// <param name="makeTemporary">Makes a temporary directory and gives its full path.</param>
 internal sealed class FigureFiles(ContentOptions options, string? directory, Func<string> makeTemporary)
 {
     private readonly bool _isTemporary = directory is null;
@@ -39,7 +39,7 @@ internal sealed class FigureFiles(ContentOptions options, string? directory, Fun
         }
     }
 
-    private byte[] Page(ImageBlock figure)
+    private ReadOnlySpan<byte> Page(ImageBlock figure)
     {
         using var bytes = new MemoryStream();
         var title = string.IsNullOrWhiteSpace(figure.Title) ? null : figure.Title;
@@ -57,7 +57,8 @@ internal sealed class FigureFiles(ContentOptions options, string? directory, Fun
             page.Write(figure.Data);
         }
 
-        return bytes.ToArray();
+        _ = bytes.TryGetBuffer(out var pageBytes);
+        return pageBytes.AsSpan();
     }
 
     /// <summary>Leaves no empty temporary directory after a failure. The next figure then gets a new one.</summary>

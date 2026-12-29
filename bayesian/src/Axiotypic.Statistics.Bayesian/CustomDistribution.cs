@@ -6,6 +6,19 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent continuous values with a differentiable log density supplied by the caller.</summary>
+/// <example>
+/// Define a likelihood for positive waiting times. At rate b the density for a time t is b exp(−b t),
+/// so its natural logarithm is ln(b) − b t. The formula uses the rate supplied through the input list.
+/// This example supplies only what fitting requires. <see cref="Exponential"/> also supports simulation.
+/// <code>
+/// using Axiotypic.Statistics.Bayesian;
+/// var model = new Model();
+/// var rate = model.Parameter("rate", new Gamma(2, 1));
+/// var wait = new CustomDistribution("waitingTime", DistributionSupport.Positive, [rate],
+///     (t, inputs) =&gt; Functions.Log(inputs[0]) - inputs[0] * t);
+/// model.Observe("times", wait, [0.1, 0.4, 0.2]);
+/// </code>
+/// </example>
 /// <remarks>
 /// Use this distribution wherever a <see cref="RealDistribution"/> is accepted. The model applies the formula
 /// separately to each element. Each observed element is one unit for <see cref="Model.LogLikelihood"/>.

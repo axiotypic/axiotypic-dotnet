@@ -5,11 +5,15 @@ Axiotypic.Causal.Regression.GaussianResult.Comparison.get -> Axiotypic.Causal.Mo
 Axiotypic.Causal.Regression.GaussianResult.Fit.get -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.GaussianFit!>
 Axiotypic.Causal.Regression.GaussianResult.StandardError.get -> double?
 Axiotypic.Causal.Regression.GaussianResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+Axiotypic.Causal.Regression.GaussianResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Regression.GlmEstimation
 Axiotypic.Causal.Regression.GlmResult
 Axiotypic.Causal.Regression.GlmResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
 Axiotypic.Causal.Regression.GlmResult.Fit.get -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>
 Axiotypic.Causal.Regression.GlmResult.StandardError.get -> double?
 Axiotypic.Causal.Regression.GlmResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+Axiotypic.Causal.Regression.GlmResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Causal.Regression.GaussianResult.ToString() -> string!
+override Axiotypic.Causal.Regression.GlmResult.ToString() -> string!
 static Axiotypic.Causal.Regression.GaussianEstimation.FitGaussian(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison) -> Axiotypic.Causal.Regression.GaussianResult!
 static Axiotypic.Causal.Regression.GlmEstimation.FitGlm(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison) -> Axiotypic.Causal.Regression.GlmResult!

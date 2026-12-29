@@ -1,14 +1,14 @@
 # Show progress during a bootstrap calculation
 
 Estimate the mean of the numbers 1 to 1000 and a 95% percentile interval. Both programs draw the same bootstrap
-replicates with seed 811. The command takes the number of replicates, from 2 to 1,000,000.
+replicates with seed 811. The default is 99 replicates. Pass a number from 2 to 1,000,000 to change it.
 
 From the repository root, run [BootstrapProgress.cs](BootstrapProgress.cs) or
 [BootstrapProgress.fsx](BootstrapProgress.fsx) with the .NET SDK.
 
 ```shell
-dotnet run --file commandline/samples/BootstrapProgress/BootstrapProgress.cs -c Release -- 99
-dotnet fsi commandline/samples/BootstrapProgress/BootstrapProgress.fsx 99
+dotnet run --file commandline/samples/BootstrapProgress/BootstrapProgress.cs -c Release
+dotnet fsi commandline/samples/BootstrapProgress/BootstrapProgress.fsx
 ```
 
 Both write the same result to standard output.

@@ -73,6 +73,50 @@ case and record. An empty result is a contract error. A loose rank decision must
 The workspace checks include the unreduced design and the solver buffers, then admit the exact estimated
 byte count and reject a budget one byte smaller.
 
+## Covariance under the sampling plan
+
+[SamplingInferenceTests](SamplingInferenceTests.cs) use the same tolerances: absolute 10⁻¹⁰ plus relative 10⁻⁸ times the
+reference magnitude. The covariance of any cell with a fixed total must be within 10⁻⁹ of zero. The expected values do
+not use the design matrix or a Poisson covariance from the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | One direction lies outside the model, with alternating signs s. The Poisson covariance of cells i and j is then δμᵢ − sᵢ sⱼ/Σ(1/μ), where δ is one if i = j and zero otherwise. Subtract μᵢ μⱼ/N for two cells in one fixed profile with total N. Check all 64 pairs for three plans, two codings and both scales. |
+| C10 | With only the first margin fixed, each fitted pair total has the variance of a binomial count, and so the second margin still varies. |
+| C15 | The log odds have the covariance from grouped logistic regression, with and without fixed profiles. |
+| C25 | A constructed table of independence within two strata has the totals of the [worked example](../../../docs/categorical-models-checks.md#c25): 80, 281, 1548 and 2385. The leverage is 0.2238230208 and the standard error is 1.778180926. |
+| C35 | The C29 table has one aliased column and every mean is five. Two directions lie outside the model. Their contrasts give a closed form that must hold under both codings. |
+| C38 | A saturated fit has the covariance and likelihood of the observed multinomial counts. A second table has an offset and equals its fitted means. Its values come from the information matrix of the multinomial likelihood in exact fractions. A constant factor in the exposure changes nothing. |
+
+For the last reference take the covariance S of one table of counts, which has blocks diag(μ) − μμᵀ/N. Let Z hold the
+columns of the design that remain independent after the fixed totals. The covariance of the fitted counts is
+S Z (Zᵀ S Z)⁻¹ Zᵀ S. The same calculation gives the closed forms for C09 and for the C29 table exactly.
+
+One test has counts of 1 and 2 × 10⁹ under one fixed total. Both variances are 2 × 10⁹/(2 × 10⁹ + 1). Subtracting μ²/N
+from the Poisson variance in binary64 misses the tolerance for the larger count, so this test protects the method.
+
+## Estimates under the sampling plan
+
+[TableEstimateTests](TableEstimateTests.cs) use the same tolerances and the same exact calculation. For a function with
+derivatives g by the fitted counts, the variance is gᵀ S Z (Zᵀ S Z)⁻¹ Zᵀ S g.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | The log odds ratios of severity are log 2 and log 3, with variances 27331/347392 and 0.0821818963 and covariance 0.0047324060 for every plan. The log odds ratio of the two fixed factors has variance 0.0760146927, or 0.0069674001 if the profile totals are fixed. |
+| C10 | The four conditional probabilities have variances 5183/2714000, 23277/7447216, 1873/586224 and 8079/2714000 for every plan. Derivatives by the counts and by their logs must agree. The share of all counts in one cell depends on the plan. |
+| C35 | An interaction coefficient equals its log odds ratio with treatment coding, and a quarter of it with sum coding. In a saturated table a log odds ratio has the sum of the four reciprocal counts as its variance. |
+| C38 | In the C29 table, the difference between any two design rows is estimable and equals a difference of log means. Two coefficients are not estimable alone, but their sum is. An offset changes a log mean and not a coefficient. |
+
+A value that the plan or the model fixes must have a standard error of exactly zero. The result treats a standard error
+below 10⁻¹⁰ of the terms that cancel in it as rounding. In tables of up to 960 cells with counts from 1 to 10⁸, rounding
+reached 6 × 10⁻¹³ of those terms. One test checks both sides of the limit under a total of 2 × 10⁹, where a real
+standard error is 2 × 10⁻⁵ of them.
+
+These tests check the algebra. To check the theory, draw 40,000 tables from 25 times the C09 means under each of four
+plans and fit each one. In one run with seeds from 1000, the 144 distinct entries of the four covariance matrices were
+all within 2.9 Monte Carlo standard errors of the reported ones. The counts were large, so that run does not show how
+well the covariance describes small tables. It is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -84,11 +128,13 @@ two independent readings by key and have another reviewer check the measurements
 - C05 needs the original exercise, knee and college tables and their level orders.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
+- C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Conditional covariance, boundary estimates and inference remain separate from the regular fit.
+Joint tests, comparisons of models and boundary estimates remain separate from the regular fit.

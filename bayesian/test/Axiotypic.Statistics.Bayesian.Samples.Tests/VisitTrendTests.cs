@@ -11,7 +11,8 @@ public sealed class VisitTrendTests
     {
         var lines = await SampleProgram.OutputAsync("VisitTrends.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("VisitTrends.fsx"));
-        Assert.Equal(6, lines.Count(line => line.Length > 0));
+        var table = new SampleTable(lines, "Participant");
+        Assert.Equal(["0", "1", "2", "3", "4", "5"], table.Labels);
 
         // The analytic posterior in samples/VisitTrends/README.md uses the four training pairs in each fold.
         // Their midpoints and half differences give independent information about the level and slope.
@@ -24,10 +25,8 @@ public sealed class VisitTrendTests
         for (var i = 0; i < 6; i++)
         {
             var fold = i / 2;
-            var fields = lines[i].Split('|', StringSplitOptions.TrimEntries);
-            Assert.Equal($"Fold {10 * (fold + 1)}", fields[0]);
-            Assert.Equal($"participant {i}", fields[1]);
-            var sampled = SampleEstimate.Number(fields[2]);
+            Assert.Equal($"{10 * (fold + 1)}", table[$"{i}", "Fold"]);
+            var sampled = table.Number($"{i}", "Joint log score");
             var level = 0.0;
             var precision = 1.0;
             var slope = 0.0;

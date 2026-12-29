@@ -7,6 +7,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent waiting times with a constant rate.</summary>
 /// <remarks>
+/// For example, if events occur independently at a constant rate of four per hour, the waiting time until
+/// the next event has mean 1/4 hour, or 15 minutes.
 /// This is <see cref="Gamma"/> with shape one. For rate b the mean is 1 / b and the variance is 1 / b².
 /// A prior uses the logarithm as its coordinate. An observation can be zero, where the density is b.
 /// </remarks>

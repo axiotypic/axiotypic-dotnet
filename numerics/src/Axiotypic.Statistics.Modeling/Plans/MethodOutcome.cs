@@ -18,7 +18,7 @@ public sealed class MethodOutcome
         Status = status;
 
         // The text can come from someone else's file or program, and a reason is there to be shown.
-        Reason = reason is null ? null : PlanText.Escape(reason);
+        Reason = reason is null ? null : PlanText.ForRecord(reason);
         Details = details;
         Source = source;
         _effects = effects;
