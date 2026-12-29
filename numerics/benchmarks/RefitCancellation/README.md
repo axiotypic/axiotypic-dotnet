@@ -150,6 +150,58 @@ missed requests during refinement. The cost to other callers remains uncertain.
 The count score took about 0.33 ms to stop at the median with one worker. Try a check every 256 rows if larger scores make
 the delay material. Another check between fits would leave the active solve and the wait after the last body unchanged.
 
+## Shuffling within small blocks
+
+In the Gaussian case, divide the 65,536 rows into 256 consecutive blocks of 256. The shuffle takes 255 swaps per
+block. Checking at multiples of 256 within each block let the entire shuffle finish. When a test requested
+cancellation after the first swap, the worker made 65,279 more swaps. Counting across blocks within a permutation
+left 254 more swaps. Neither run started the statistic.
+
+[Run.cs](Run.cs) with `shuffle` measures complete public calls without a test observer. Each case uses the Gaussian
+model above, seed 17 and a budget of eight permutations. The first three cases use all 65,536 rows. The last takes
+only the first six rows and visits all eight possible orders within three pairs.
+
+Each cell gives two medians of nine calls with a live token, in milliseconds. I ran the original library
+(`5f03cec6`) first, then the revised library. I reversed the order on the second launch. Both used Release JIT,
+SDK 11.0.101 and runtime 11.0.1 on an Apple M3 Max with macOS 27.3.1. Other jobs shared the machine.
+
+| Rows per block | Workers | Original | Revised |
+| --- | ---: | ---: | ---: |
+| 65,536 | 1 | 62.01 / 62.72 | 62.58 / 59.36 |
+| 65,536 | 2 | 36.19 / 36.96 | 36.95 / 34.54 |
+| 256 | 1 | 61.33 / 59.97 | 60.56 / 59.02 |
+| 256 | 2 | 35.59 / 35.23 | 36.23 / 34.49 |
+| 2 | 1 | 66.30 / 64.90 | 63.80 / 63.35 |
+| 2 | 2 | 39.37 / 37.67 | 38.35 / 38.25 |
+| 2 (exact) | 1 | 0.0123 / 0.0124 | 0.0153 / 0.0123 |
+| 2 (exact) | 2 | 0.0112 / 0.0122 | 0.0127 / 0.0102 |
+
+Several differences changed sign between launches. A third build with only the counter change, without the test
+hook, took 60.77 / 59.85 ms with one worker and blocks of 256. These timings cannot isolate the cost of the check.
+In the exact case the revised call allocated eight more bytes than either other build. With one worker the median
+rose from 12,312 to 12,320 bytes.
+
+All three builds reproduced the same ordered statistics, seeds, failure counts and probability bounds, with and
+without a live token. No permutation failed. Both bounds were 1/9 for the sampled cases and 5/8 for the exact case.
+
+To compare the original and revised libraries, run from the repository root. Use separate output directories.
+
+```sh
+set -e
+study=numerics/benchmarks/RefitCancellation
+tmp=$(mktemp -d)
+mkdir "$tmp/original"
+git archive 5f03cec6 | tar -xf - -C "$tmp/original"
+cp "$study/Cases.cs" "$study/Run.cs" "$tmp/original/$study/"
+export DOTNET_PROCESSOR_COUNT=4
+dotnet run --file "$tmp/original/$study/Run.cs" -c Release -- "$tmp/before" shuffle
+dotnet run --file "$study/Run.cs" -c Release -- "$tmp/after" shuffle
+for name in single blocks pairs exact; do
+    cmp "$tmp/before/$name.json" "$tmp/after/$name.json"
+done
+echo "$tmp"
+```
+
 ## Checks
 
 The two programs compare serialized public results byte for byte against the first unmodified call for each case. These

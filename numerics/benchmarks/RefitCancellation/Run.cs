@@ -14,7 +14,7 @@ var output = Directory.CreateDirectory(args[0]).FullName;
 var rounds = args.Contains("smoke") ? 1 : 9;
 using var times = File.CreateText(Path.Combine(output, "runs.csv"));
 times.WriteLine("case,workers,live,round,ms,bytes");
-foreach (var batch in Batch.All())
+foreach (var batch in args.Contains("shuffle") ? Batch.Shuffles() : Batch.All())
 {
     Console.WriteLine(batch.Name);
     byte[]? expected = null;

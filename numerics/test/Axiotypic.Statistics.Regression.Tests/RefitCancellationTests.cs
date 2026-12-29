@@ -97,6 +97,62 @@ public sealed class RefitCancellationTests
     }
 
     [Theory]
+    [InlineData(65_536, 256, 1)]
+    [InlineData(1_024, 2, 2)]
+    [InlineData(1_024, 1_024, 1)]
+    public void AStopAfterTheFirstSwapSkipsThe256thSwapAcrossBlocks(int rows, int width, int workers)
+    {
+        var blocks = Enumerable.Range(0, rows).Select(i => i / width).ToArray();
+        AssertShuffleStops(blocks, workers, requestAt: 1, expectedSwaps: 255);
+    }
+
+    [Fact]
+    public void AStopAfterTheLastSwapPreventsEvaluationOfAnExactPermutation() =>
+        AssertShuffleStops([0, 0, 1, 1, 2, 2], 1, requestAt: 3, expectedSwaps: 3);
+
+    private static void AssertShuffleStops(int[] blocks, int workers, int requestAt, int expectedSwaps)
+    {
+        var token = TestContext.Current.CancellationToken;
+        // The Gaussian example in benchmarks/RefitCancellation/Cases.cs.
+        var x = new double[blocks.Length];
+        var y = new double[blocks.Length];
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = (i % 5 - 2) / 4d;
+            y[i] = Math.Round(4 * Math.Exp(0.4 * x[i] + 0.9 * Math.Sin(1.7 * (i / 5)) + 0.3 * Math.Cos(3.5 * i)));
+        }
+
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity);
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+        const int permutations = 8;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var ready = new Barrier(workers, _ => stop.Cancel());
+        var swaps = new int[permutations];
+        void Observe(int index, PermutationStep step)
+        {
+            Assert.Equal(PermutationStep.Swapped, step);
+            // Each permutation writes its own slot. Request a stop with all workers inside their first shuffle.
+            if (++swaps[index] == requestAt)
+            {
+                Assert.True(ready.SignalAndWait(TimeSpan.FromSeconds(30), token));
+            }
+        }
+
+        var canceled = new CancellationToken(canceled: true);
+        var before = Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.Compare(reduced, spec, permutations, 17, blocks,
+                maxDegreeOfParallelism: workers, cancellationToken: canceled));
+        Assert.Equal(canceled, before.CancellationToken);
+
+        var during = Assert.Throws<OperationCanceledException>(() =>
+            RegressionPermutationTest.CompareCore(reduced, spec, permutations, 17, blocks,
+                PermutationScheme.ExchangeableResponses, workers, stop.Token, observe: Observe));
+        Assert.Equal(stop.Token, during.CancellationToken);
+        Assert.Equal(Enumerable.Repeat(expectedSwaps, workers), swaps.Where(count => count > 0));
+    }
+
+    [Theory]
     [InlineData(PermutationScheme.ExchangeableResponses)]
     [InlineData(PermutationScheme.FreedmanLane)]
     public void AStopDuringTheReducedPermutationSolvePreventsTheFullSolve(PermutationScheme scheme)

@@ -79,6 +79,21 @@ internal sealed record Batch(string Name, Func<int, CancellationToken, object> R
         }
     }
 
+    internal static IEnumerable<Batch> Shuffles()
+    {
+        foreach (var (name, n, width) in new[] { ("single", 65_536, 65_536), ("blocks", 65_536, 256),
+            ("pairs", 65_536, 2), ("exact", 6, 2) })
+        {
+            var (column, counts, _) = Data(n);
+            var design = new DesignMatrixBuilder().Intercept().Continuous("x", column).Build();
+            var spec = new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(counts, i => (double)i)), Link.Identity);
+            var fit = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+            var blocks = Enumerable.Range(0, n).Select(i => i / width).ToArray();
+            yield return new(name, (w, t) => RegressionPermutationTest.Compare(fit, spec, 8, 17, blocks,
+                maxDegreeOfParallelism: w, cancellationToken: t));
+        }
+    }
+
     private static PoissonFit Fit(int n)
     {
         var (x, y, _) = Data(n);
