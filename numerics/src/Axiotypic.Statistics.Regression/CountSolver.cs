@@ -22,6 +22,13 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
             return new(count - mean, Math.Sqrt(mean), 2 * loss, -loss);
         }
 
+        if (response is GaussianResponse gaussian)
+        {
+            // The log likelihood depends on the variance, which the solver does not estimate.
+            var residual = gaussian.Values[index] - eta;
+            return new(residual, 1, residual * residual, 0);
+        }
+
         var binomial = (BinomialResponse)response;
         var (p, q, logP, logQ) = Probabilities(eta);
         var n = binomial.Trials[index];
@@ -30,6 +37,10 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         var deviance = UnitDeviance(y, n, p, logP) + UnitDeviance(failures, n, q, logQ);
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
+
+    /// <summary>Gets the row for observations with this total weight. The score and the information are both proportional to it.</summary>
+    internal CountRow Multiply(double weight) =>
+        new(weight * Score, Math.Sqrt(weight) * RootWeight, weight * Deviance, weight * LogKernel);
 
     /// <summary>Gets how much rounding in the linear predictors can change the deviance of the rows.</summary>
     /// <remarks>
@@ -75,8 +86,12 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
     }
 
     // The part of the row log likelihood that LogKernel leaves out, because it does not depend on the mean.
-    internal static double LogConstant(Response response, int index) => response is PoissonResponse poisson
-        ? poisson.SaturatedLogLikelihood(index) : ((BinomialResponse)response).LogCombinations(index);
+    internal static double LogConstant(Response response, int index) => response switch
+    {
+        PoissonResponse poisson => poisson.SaturatedLogLikelihood(index),
+        BinomialResponse binomial => binomial.LogCombinations(index),
+        GaussianResponse => 0,
+    };
 
     // Sum y log(y/mu) + mu - y for successes and failures. Use the series around
     // equality to resolve small deviances and log probabilities for underflowed tails.
@@ -136,6 +151,9 @@ internal sealed record CountSolution(int Iterations)
     internal required double[] Factor { get; init; }
     internal required double[] Leverage { get; init; }
     internal required CountRow[] Rows { get; init; }
+
+    // The linear predictor of each row without its offset.
+    internal required double[] Predictors { get; init; }
     internal required double Deviance { get; init; }
     internal required double LogLikelihood { get; init; }
 }
@@ -144,12 +162,15 @@ internal sealed record CountSolution(int Iterations)
 // Generalized Linear Models, https://doi.org/10.2307/2344614. For the least-squares problem of each step, see section 2.5
 // of Green (1984), Iteratively Reweighted Least Squares for Maximum Likelihood Estimation, and Some Robust and Resistant
 // Alternatives, https://doi.org/10.1111/j.2517-6161.1984.tb01288.x.
+// A weight multiplies the score, information and deviance of its row, so whole weights give the sums of repeated rows.
+// WeightedGlm also solves Gaussian models here. Without weights, those use LeastSquares.
 internal sealed class CountSolver
 {
     private const int MinVectorColumns = 8;
 
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
+    private readonly double[]? _weights;
     private readonly CountRow[] _rows;
     private readonly int _n;
     private readonly int _p;
@@ -164,10 +185,11 @@ internal sealed class CountSolver
     private readonly double[] _partial;
     private readonly double[] _rotation;
 
-    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default)
+    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default, double[]? weights = null)
     {
         _cancellation = cancellation;
         _spec = spec;
+        _weights = weights;
         _n = spec.Response.Count;
         _rows = new CountRow[_n];
         _p = spec.Design.ColumnCount;
@@ -201,8 +223,9 @@ internal sealed class CountSolver
         }
     }
 
+    // The weights are positive and finite, with one for each row. Null gives each row a weight of one.
     internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance,
-        FitRecord? record, FitCancellation cancellation)
+        FitRecord? record, FitCancellation cancellation, double[]? weights = null)
     {
         cancellation.Check();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
@@ -231,7 +254,7 @@ internal sealed class CountSolver
         }
 
         cancellation.Check();
-        var result = new CountSolver(spec, cancellation).Run(maxIterations, tolerance, record);
+        var result = new CountSolver(spec, cancellation, weights).Run(maxIterations, tolerance, record);
         cancellation.Check();
         return result;
     }
@@ -484,8 +507,15 @@ internal sealed class CountSolver
         return m;
     }
 
+    private double WeightAt(int row) => _weights is null ? 1 : _weights[row];
+
     private double[] Initial()
     {
+        if (_spec.Response is GaussianResponse gaussian)
+        {
+            return Project(gaussian.Values);
+        }
+
         if (_spec.Response is PoissonResponse events)
         {
             if (_spec.Design.Schema.Terms[0].Kind != TermKind.Intercept)
@@ -506,12 +536,12 @@ internal sealed class CountSolver
             var total = 0.0;
             for (var i = 0; i < _n; i++)
             {
-                exposure += Math.Exp(_spec.OffsetAt(i) - largest);
-                total += events.Counts[i];
+                exposure += WeightAt(i) * Math.Exp(_spec.OffsetAt(i) - largest);
+                total += WeightAt(i) * events.Counts[i];
             }
 
             var constant = new double[_n];
-            Array.Fill(constant, Math.Log(Math.Max(0.5, total) / exposure) - largest);
+            Array.Fill(constant, Math.Log((total > 0 ? total : 0.5) / exposure) - largest);
             return Project(constant);
         }
 
@@ -586,6 +616,11 @@ internal sealed class CountSolver
             }
 
             var row = CountRow.Evaluate(_spec.Response, i, eta);
+            if (_weights is not null)
+            {
+                row = row.Multiply(_weights[i]);
+            }
+
             deviance.Add(row.Deviance);
             if (update)
             {
@@ -664,6 +699,12 @@ internal sealed class CountSolver
     // for generalized linear models, https://doi.org/10.1080/07474938.2026.2673989.
     private bool Separates(ReadOnlySpan<double> direction)
     {
+        // Any change in a Gaussian mean raises the deviance in the end.
+        if (_spec.Response is GaussianResponse)
+        {
+            return false;
+        }
+
         var tolerance = 32 * _p * DoubleConstants.MachineEpsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
         for (var i = 0; i < _n; i++)
         {
@@ -746,7 +787,7 @@ internal sealed class CountSolver
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = PinnedPrimitives.Dot<double>(row, row);
             logLikelihood.Add(_rows[i].LogKernel);
-            logLikelihood.Add(CountRow.LogConstant(_spec.Response, i));
+            logLikelihood.Add(WeightAt(i) * CountRow.LogConstant(_spec.Response, i));
         }
 
         return new CountSolution(iterations)
@@ -755,6 +796,7 @@ internal sealed class CountSolver
             Factor = factor,
             Leverage = leverage,
             Rows = _rows,
+            Predictors = _eta,
             Deviance = deviance,
             LogLikelihood = logLikelihood.GetSum(),
         };
