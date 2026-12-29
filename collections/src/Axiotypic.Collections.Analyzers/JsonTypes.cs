@@ -13,8 +13,9 @@ internal sealed class JsonTypes
 {
     private const string Collections = "Axiotypic.Collections.Generic.";
 
-    // An item of one of these types needs no entry. CollectionJsonContext in Axiotypic.Collections describes them all
-    // except object, which System.Text.Json describes itself. A test compares this list with what the library does.
+    // An item of one of these types, or of its nullable form, needs no entry. CollectionJsonContext in
+    // Axiotypic.Collections describes them all except object, which System.Text.Json describes itself. A test compares
+    // this list with what the library does.
     private static readonly string[] s_describedNames =
     [
         "System.Object", "System.String", "System.Boolean", "System.Char", "System.Byte", "System.SByte", "System.Int16",
@@ -41,9 +42,12 @@ internal sealed class JsonTypes
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueSetConverter`1"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueDictionaryConverter`2"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlySortedValueDictionaryConverter`2"));
+        var described = s_describedNames.Select(compilation.GetTypeByMetadataName).OfType<ITypeSymbol>().ToArray();
+        var nullable = compilation.GetSpecialType(SpecialType.System_Nullable_T);
         Described =
         [
-            .. s_describedNames.Select(compilation.GetTypeByMetadataName).OfType<ITypeSymbol>(),
+            .. described,
+            .. described.Where(static type => type.IsValueType).Select(type => nullable.Construct(type)),
             compilation.CreateArrayTypeSymbol(compilation.GetSpecialType(SpecialType.System_Byte))
         ];
     }
