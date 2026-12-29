@@ -1,14 +1,20 @@
 # Estimate a probability difference with Bayesian logistic regression
 
 What would happen to the chance of passing if every student received tutoring compared with none?
-In this [synthetic study](../../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) of 200 students,
+In this [synthetic study][reference] of 200 students,
 prior attainment affects both tutoring and passing. The formula lets the effect of tutoring vary by prior attainment.
 
-`Axiotypic.Causal.Bayesian` fits the Bernoulli observation from a
-[checked comparison](../Axiotypic.Causal.Modeling/README.md). It is in development and has no package yet.
+`Axiotypic.Causal.Bayesian` fits the Bernoulli observation from a [checked comparison][modeling].
 
-[Run the BayesianTutoring sample](../../samples/BayesianTutoring/README.md) in C# or F# to see the estimates
-and sampling diagnostics.
+```shell
+dotnet add package Axiotypic.Causal.Bayesian
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
+
+[Run the BayesianTutoring sample][sample] in C# or F# to see the estimates and sampling diagnostics.
 
 ## C#
 
@@ -135,3 +141,8 @@ The observation uses the plan's exact specification. Supplying an `additionalPre
 that check. `Report.Result` is `Unverified` with diagnostic code `UnverifiedInput`, an empty summary and no posterior or
 sampler diagnostics. The original graph check remains available through `Comparison.Plan.Report`. Include the
 predictor's sources in the formula and bind it again to check them.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
+[reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/BayesianTutoring/README.md

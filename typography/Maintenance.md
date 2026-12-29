@@ -89,11 +89,11 @@ Reviewed December 27, 2026. Review again by June 27, 2027, before any earlier re
 - [SharpAstro 3.2.1951](https://github.com/SharpAstro/Fonts.Lib/compare/65775137a7d716babd806a7e3e2272225644741b...c92076b36eac9e275f97aa0edf76e6340724d872)
   was pinned at the December 19 revision, eight days old. The ten later commits cover color rendering, tint,
   distance field measurements, tests and documentation. None changes a copied file. Keep the MIT notice with the fork.
-- [Meziantou.Framework.Unicode 2.0.20](https://github.com/meziantou/Meziantou.Framework/tree/653a199b592532d75d99e669efd78a4973e69b31/src/Meziantou.Framework.Unicode)
-  came from December 24, three days earlier. It includes the
-  [changes since 2.0.19](https://github.com/meziantou/Meziantou.Framework/commit/bf064dfd6000b3a7f64e42f3af9584068d8d0309)
-  to names, normalization speed, dictionaries, line breaking, hyphenation and notices. No later change to the
-  Unicode project appeared through `f12d81a8`. This preview uses Unicode 18 properties and supplies no dictionary
+- [Meziantou.Framework.Unicode 2.0.21](https://github.com/meziantou/Meziantou.Framework/tree/10d1514a62e375d7ce0c259085506734648cf18c/src/Meziantou.Framework.Unicode)
+  was published on December 27 and reviewed on December 29. Its
+  [generator](https://github.com/meziantou/Meziantou.Framework/commit/2b4f02da73cae9a6faf5067a08fc719de654f323)
+  now writes text tables as UTF-8 literals. The bytes of the tables are unchanged.
+  This preview uses Unicode 18 properties and supplies no dictionary
   or hyphenation service. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
 - The unchanged DejaVu Sans 2.35 file comes from
   [Matplotlib 3.10.7](https://github.com/matplotlib/matplotlib/tree/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf),
