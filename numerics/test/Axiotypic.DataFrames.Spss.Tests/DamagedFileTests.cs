@@ -17,6 +17,7 @@ public class DamagedFileTests
     [InlineData("survey-uncompressed.sav")]
     [InlineData("wide.sav")]
     [InlineData("haven/multiple-response-sets.sav")]
+    [InlineData("codes.sav")]
     public void ACutFileIsRefusedUnlessItHasEveryRow(string name)
     {
         var bytes = Sav.Fixture(name);
@@ -47,9 +48,11 @@ public class DamagedFileTests
     [InlineData("haven/multiple-response-sets.sav")]
     public void AChangedByteGivesOnlyADocumentedError(string name) => ChangeEachByte(name);
 
-    [Fact]
+    [Theory]
+    [InlineData("texts.sav")]
+    [InlineData("codes.sav")]
     [Trait("Tier", "Slow")]
-    public void AChangedByteInALongTextGivesOnlyADocumentedError() => ChangeEachByte("texts.sav");
+    public void AChangedByteInALongTextGivesOnlyADocumentedError(string name) => ChangeEachByte(name);
 
     private static void ChangeEachByte(string name)
     {
@@ -86,12 +89,20 @@ public class DamagedFileTests
         AssertRefusedWithoutAllocating(Changed(bytes, 80, int.MaxValue));
         AssertRefusedWithoutAllocating(new SavBuilder().Int32(2, 0, 1, 0, 0, 0).Text("N", 8).Int32(1_000_000_000).ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(3, int.MaxValue).ToArray());
+        AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Labels([1], (1, "a")).Int32(3, 0, 4, int.MaxValue).ToArray());
+        AssertRefusedWithoutAllocating(LongCodes(21, record => record.Int32(1).Text("T", 1).Int32(9, 250_000_000)));
+        AssertRefusedWithoutAllocating(LongCodes(21, record => record.Int32(1).Text("T", 1).Int32(9, 1, 9).Text("a", 9).Int32(1_000_000_000)));
+        AssertRefusedWithoutAllocating(LongCodes(22, record => record.Int32(1).Text("T", 1).Bytes(3).Int32(1_000_000_000)));
+        AssertRefusedWithoutAllocating(LongCodes(22, record => record.Int32(1_000_000_000)));
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(6, int.MaxValue).ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(7, 99, int.MaxValue, int.MaxValue).ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder { Rows = int.MaxValue }.Variable("N").EndOfDictionary().ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder { Rows = int.MaxValue, Compression = 1 }.Variable("N").EndOfDictionary().ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(7, 16, 8, 2, 1, 0, -1, int.MaxValue).EndOfDictionary().ToArray());
     }
+
+    private static byte[] LongCodes(int subtype, Action<SavBuilder> write) =>
+        new SavBuilder { Rows = 0 }.Variable("T", 9).Extension(subtype, write).EndOfDictionary().ToArray();
 
     // Without a check while it reads the variables, the reader allocates about 8 MB for them.
     [Fact]
@@ -131,6 +142,27 @@ public class DamagedFileTests
         ["an unknown record"] = file => file.Variable("N").Int32(5).EndOfDictionary(),
         ["labels for no variable"] = file => file.Variable("N").Int32(3, 0).EndOfDictionary(),
         ["a variable list with no labels"] = file => file.Variable("N").Int32(4, 1, 1).EndOfDictionary(),
+        ["labels for a variable that is not there"] = file => file.Variable("N").Labels([2], (1, "a")).EndOfDictionary(),
+        ["labels for variable 0"] = file => file.Variable("N").Labels([0], (1, "a")).EndOfDictionary(),
+        ["labels for the second cell of a text"] = file => file.Variable("T", 9).TextLabels([2], ("a", "b")).EndOfDictionary(),
+        ["two sets of labels for one variable"] = file => file.Variable("N").Labels([1], (1, "a")).Labels([1], (2, "b")).EndOfDictionary(),
+        ["labels in both places"] = file => file.Variable("T", 9).TextLabels([1], ("a", "b"))
+            .Extension(21, record => record.LongLabels("T", 9, ("a", "b"))).EndOfDictionary(),
+        ["two sets of labels for one long text"] = file => file.Variable("T", 9)
+            .Extension(21, record => record.LongLabels("T", 9, ("a", "b")).LongLabels("T", 9, ("c", "d"))).EndOfDictionary(),
+        ["labels for a long text that is not there"] = file => file.Variable("T", 9)
+            .Extension(21, record => record.LongLabels("U", 9, ("a", "b"))).EndOfDictionary(),
+        ["text labels for a number"] = file => file.Variable("N").Extension(21, record => record.LongLabels("N", 9, ("a", "b"))).EndOfDictionary(),
+        ["text codes for a number"] = file => file.Variable("N").Extension(22, record => record.LongMissing("N", "a")).EndOfDictionary(),
+        ["codes for a long text that is not there"] = file => file.Variable("T", 9).Extension(22, record => record.LongMissing("U", "a")).EndOfDictionary(),
+        ["two sets of codes for one long text"] = file => file.Variable("T", 9)
+            .Extension(22, record => record.LongMissing("T", "a").LongMissing("T", "b")).EndOfDictionary(),
+        ["no codes for a long text"] = file => file.Variable("T", 9).Extension(22, record => record.LongMissing("T")).EndOfDictionary(),
+        ["four codes for a long text"] = file => file.Variable("T", 9)
+            .Extension(22, record => record.LongMissing("T", "a", "b", "c", "d")).EndOfDictionary(),
+        ["four codes for a number"] = file => file.WithMissing("N", 4).Double(1, 2, 3, 4).EndOfDictionary(),
+        ["a range for a text"] = file => file.WithMissing("T", -2, width: 3).Text("a", 8).Text("b", 8).EndOfDictionary(),
+        ["a range with an end that is not a number"] = file => file.WithMissing("N", -2).Double(1, double.NaN).EndOfDictionary(),
         ["a negative length"] = file => file.Variable("N").Int32(7, 13, 1, -1).EndOfDictionary(),
         ["two lists of names"] = file => file.Variable("N").Extension(13, "N=a").Extension(13, "N=b").EndOfDictionary(),
         ["a list of names that is not valid"] = file => file.Variable("N").Extension(13, "N").EndOfDictionary(),
