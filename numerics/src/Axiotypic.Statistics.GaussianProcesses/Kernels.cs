@@ -7,7 +7,8 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 /// <remarks>
 /// A kernel describes how the values of a random function vary together before you observe any data.
 /// Choose <see cref="Constant"/> for a shared offset, <see cref="Linear"/> for a trend, or
-/// <see cref="SquaredExponential"/> for smooth variation with distance. Add kernels with <c>+</c> to
+/// <see cref="SquaredExponential"/> for smooth variation with distance. Choose <see cref="Exponential"/> for
+/// variation that can change direction abruptly. Add kernels with <c>+</c> to
 /// combine independent contributions. Each variance parameter is fixed when you create the kernel.
 /// Zero removes that contribution.
 /// </remarks>
@@ -69,9 +70,30 @@ public static class Kernels
     /// scale is not finite and positive.</exception>
     public static Kernel SquaredExponential(double variance, double lengthScale)
     {
-        ValidateVariance(variance);
-        LengthScaling.Validate(lengthScale);
-        return variance == 0 ? new AffineKernel(0, 0) : new SquaredExponentialKernel(variance, lengthScale);
+        return OfDistance(variance, lengthScale, squared: true);
+    }
+
+    /// <summary>Creates an exponential kernel, also called Matérn 1/2, for a function with abrupt changes.</summary>
+    /// <param name="variance">The variance of the function at each row, finite and nonnegative.
+    /// Zero gives zero covariance for every pair.</param>
+    /// <param name="lengthScale">A finite, positive distance ℓ shared by all features. The covariance falls by a
+    /// factor of e over this distance.</param>
+    /// <returns>A kernel with covariance <c>variance × exp(−d/ℓ)</c>, where d is the Euclidean distance between the
+    /// rows.</returns>
+    /// <remarks>
+    /// The covariance has a cusp where two rows coincide: it falls in proportion to the distance itself, so it has no
+    /// derivative there with respect to a feature. Curves drawn from this kernel are continuous but have no slope at
+    /// any point. The derivatives with respect to both parameters exist everywhere.
+    /// <para>
+    /// Name both arguments, as in <c>Kernels.Exponential(variance: 2, lengthScale: 3)</c>.
+    /// The <see cref="StationaryCovariance"/> constructor takes the length scale first.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative, or the length
+    /// scale is not finite and positive.</exception>
+    public static Kernel Exponential(double variance, double lengthScale)
+    {
+        return OfDistance(variance, lengthScale, squared: false);
     }
 
     /// <summary>Adds two covariance functions on the same features.</summary>
@@ -91,6 +113,13 @@ public static class Kernels
         ArgumentNullException.ThrowIfNull(right);
         return left is AffineKernel first && right is AffineKernel second
             ? first.Combine(second) : new SumKernel(left, right);
+    }
+
+    private static Kernel OfDistance(double variance, double lengthScale, bool squared)
+    {
+        ValidateVariance(variance);
+        LengthScaling.Validate(lengthScale);
+        return variance == 0 ? new AffineKernel(0, 0) : new DistanceKernel(variance, lengthScale, squared);
     }
 
     private static void ValidateVariance(double variance)

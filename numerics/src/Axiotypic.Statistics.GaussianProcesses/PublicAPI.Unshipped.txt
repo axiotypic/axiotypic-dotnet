@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Exponential = 3 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
+static Axiotypic.Statistics.GaussianProcesses.Kernels.Exponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!

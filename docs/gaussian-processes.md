@@ -10,16 +10,17 @@ diagonal adjustment to the observation variance. Compare latent variances before
 
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
-curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
+curves and predictions over posterior draws. Its squared exponential, exponential and Matérn kernels live in
 [Statistics.GaussianProcesses](../numerics/src/Axiotypic.Statistics.GaussianProcesses/StationaryCovariance.cs). The MachineLearning
 and Bayesian projects share this assembly. MachineLearning uses the composable `Kernel` API for feature matrices. Bayesian
 models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## Name the variance and length scale
 
-`Kernels.SquaredExponential` takes the variance first. `StationaryCovariance` takes the length scale first and defaults
-to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to a
-positional call, check which value you intended as the variance. It is the covariance of a point with itself.
+`Kernels.SquaredExponential` and `Kernels.Exponential` take the variance first. `StationaryCovariance` takes the length
+scale first and defaults to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before
+adding names to a positional call, check which value you intended as the variance. It is the covariance of a point with
+itself.
 
 These calls use variance 2 and length scale 3. Each row has one feature, so the two rows represent the points 0 and 3.
 
@@ -55,17 +56,33 @@ let same = stationary.Evaluate(0., 0.)  // matrix[0] = 2
 let apart = stationary.Evaluate(0., 3.) // matrix[1] ≈ 1.21306
 ```
 
-At one length scale apart, both kernels give 2 × exp(−½). With zero variance, `Kernels.SquaredExponential` gives zero
-for every pair. `StationaryCovariance` requires a strictly positive variance.
+At one length scale apart, both kernels give 2 × exp(−½). With zero variance, the methods of `Kernels` give zero for
+every pair. `StationaryCovariance` requires a strictly positive variance.
+
+### The exponential kernel
+
+`Kernels.Exponential` and `GaussianProcessKernel.Exponential` give variance × exp(−d/ℓ) for Euclidean distance d. This is
+the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
+
+* **A cusp.** The covariance falls by about variance × d/ℓ over a small distance d. It has no derivative with respect to
+  an input where two inputs coincide, and a curve has no slope anywhere. The derivatives with respect to the variance
+  and the length scale exist at every distance. The second is zero at distance zero.
+* **An autoregression in time.** At times Δ apart the process is `x[t] = α x[t−1] + e[t]`, with `α = exp(−Δ/ℓ)` and
+  innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values are independent. For
+  one feature and no noise, two queries on opposite sides of a training point therefore have a posterior covariance of
+  zero. A joint prediction returns exactly that, but takes longer because it refines each such pair.
+* **A better condition number.** Two rows a small distance d apart have correlation 1 − d/ℓ rather than 1 − ½(d/ℓ)². The
+  training matrix is further from singular than for a squared exponential at the same spacing.
 
 ## One model, several questions
 
-Reference the [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
-package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It provides
-the constant, linear and squared exponential kernels and the sums that this estimator accepts. The estimator uses a zero
-prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for it remain proposals.
-The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and `query` as
-the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
+Reference the
+[Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
+package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
+provides the constant, linear, squared exponential and exponential kernels and the sums that this estimator accepts. The
+estimator uses a zero prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for
+it remain proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same
+`x`, `y` and `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
 using Axiotypic.MachineLearning.GaussianProcesses;
@@ -111,7 +128,7 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 | Component | First target | Extensions |
 | --- | --- | --- |
 | Mean | Zero, fixed constant or linear coefficients | Regression design, learned coefficients, offsets, Bayesian mean functions |
-| Covariance | Constant, linear, squared exponential and Matérn 3/2 and 5/2 | Matérn 1/2, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
 | Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
 | Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |
