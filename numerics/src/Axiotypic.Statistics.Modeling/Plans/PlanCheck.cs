@@ -4,11 +4,12 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Axiotypic.Content;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>The result of checking a study against a plan. No model has been fitted.</summary>
-public sealed class PlanCheck
+public sealed class PlanCheck : IContentSource
 {
     // Enough to show what is wrong. Issues has the others.
     private const int MostInMessage = 5;
@@ -29,6 +30,19 @@ public sealed class PlanCheck
     /// <see cref="RunIssue.Scope"/>.
     /// </remarks>
     public bool IsValid => !Issues.Any(issue => issue.StopsBinding);
+
+    /// <summary>States whether the study can be bound and shows up to <see cref="ContentOptions.MaxRows"/> issues.</summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var blockers = Issues.Count(issue => issue.StopsBinding);
+        Block result = blockers == 0 ? new ParagraphBlock("The study can be bound to the plan.")
+            : new CalloutBlock(CalloutKind.Warning, options.Text($"The study cannot be bound to the plan. Issues that stop binding: {blockers}."));
+        return RichContent.Create(result).WithIssues(options, Issues);
+    }
+
+    /// <summary>Writes the check in the invariant culture. Messages can quote numbers from the study.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Throws an exception that describes the first issues that stop the binding, if there are any.</summary>
     /// <exception cref="InvalidOperationException">The study cannot be bound to the plan. The message can quote the study.</exception>
