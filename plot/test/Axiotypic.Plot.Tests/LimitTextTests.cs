@@ -59,6 +59,25 @@ public partial class LimitTextTests
     }
 
     [Fact]
+    public void ShorteningOneLimitCannotReverseOrHideTheRange()
+    {
+        // The double nearest to one tenth is above this decimal, but its shortest text is below it.
+        var tenths = Mark.Points(Column.Copy([0.1]), Column.Copy([0]));
+        var lower = Mark.Points(Column.Copy([0.100000000000000001m]), Column.Copy([1]));
+        Assert.Equal("X from 0.100000000000000001 to 0.1000000000000000055511151231257827021181583404541015625.",
+            Limits(Panel.Create(lower, tenths)));
+
+        // The shortest text for 2^60 is 1.152921504606847E+18, which equals the upper limit.
+        var power = Mark.Points(Column.Copy([(double)LargeInteger]), Column.Copy([0]));
+        var upper = Mark.Points(Column.Copy([LargeInteger + 24]), Column.Copy([1]));
+        Assert.Equal("X from 1152921504606846976 to 1152921504606847000.", Limits(Panel.Create(power, upper)));
+
+        // These limits also round to the same double, but the shorter text keeps their order.
+        var higher = Mark.Points(Column.Copy([0.10000000000000001m]), Column.Copy([1]));
+        Assert.Equal("X from 0.1 to 0.10000000000000001.", Limits(Panel.Create(tenths, higher)));
+    }
+
+    [Fact]
     public void SharedAxesKeepTheSourceOfEachLimit()
     {
         var grid = Figure.Grid(
@@ -180,7 +199,7 @@ public partial class LimitTextTests
         var root = XDocument.Load(stream).Root!;
         // The SVG writer appends the labels, one to a line.
         var description = root.Element(root.Name.Namespace + "desc")!.Value.Split('\n')[0];
-        Assert.Equal("X from 1.08 to 1.3199999999999998. Y from 0.09000000000000001 to 0.11. layer-1 (Points), 1 rows.", description);
+        Assert.Equal("X from 1.08 to 1.3199999999999998. Y from 0.09000000000000001 to 0.11. layer-1 (Points), 1 row.", description);
         Assert.Equal(figure.Prepare().Summary, description);
     }
 
