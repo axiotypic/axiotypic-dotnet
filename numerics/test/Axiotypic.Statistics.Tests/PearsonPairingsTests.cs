@@ -15,6 +15,54 @@ public sealed class PearsonPairingsTests
     private const AlternativeHypothesis Less = AlternativeHypothesis.Less;
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void WholeTenthsAndDecimalTenthsTieWhereBinaryFractionsDiffer()
+    {
+        var rng = new Philox(42);
+        int[] x = [0, 1, 2];
+        int[] y = [1, 3, 2];
+        Assert.Equal(3.0 / 6, PermutationTest.PearsonPairings(x, y, 6, rng, Greater).PValue);
+        Assert.Equal(3.0 / 6, PermutationTest.PearsonPairings<long>([0, 1, 2], [1, 3, 2], 6, rng, Greater).PValue);
+        Assert.Equal(3.0 / 6, PermutationTest.PearsonPairings<decimal>([0, 1, 2], [1, 3, 2], 6, rng, Greater).PValue);
+
+        decimal[] positions = [0m, 1m, 2m];
+        decimal[] readings = [0.1m, 0.30m, 0.2m];
+        var result = PermutationTest.PearsonPairings(positions, readings, 6, rng, Greater);
+        Assert.Equal(3.0 / 6, result.PValue);
+        Assert.Equal(Stats.PearsonCorrelation<decimal, decimal, double>(positions, readings), result.Statistic);
+        Assert.Equal(2.0 / 6, PermutationTest.PearsonPairings<double>([0, 1, 2], [0.1, 0.3, 0.2], 6, rng, Greater).PValue);
+    }
+
+    [Fact]
+    public void AdjacentLongValuesStayDistinctForArraysAndInlineCollections()
+    {
+        long[] x = [9007199254740992L, 9007199254740993L, 9007199254740994L];
+        var rng = new Philox(42);
+        var result = PermutationTest.PearsonPairings(x, x, 6, rng, Greater);
+        Assert.Equal(1.0 / 6, result.PValue);
+        Assert.Equal(Stats.PearsonCorrelation<long, long, double>(x, x), result.Statistic);
+        Assert.Equal(result, PermutationTest.PearsonPairings(
+            [9007199254740992L, 9007199254740993L, 9007199254740994L],
+            [9007199254740992L, 9007199254740993L, 9007199254740994L], 6, rng, Greater));
+        var rounded = Array.ConvertAll(x, value => (double)value);
+        Assert.Equal(2.0 / 6, PermutationTest.PearsonPairings(rounded, rounded, 6, rng, Greater).PValue);
+        var series = Series.Create(x);
+        Assert.Equal(result, PermutationTest.PearsonPairings(series, series, 6, 42, 1, Greater, Token));
+    }
+
+    [Fact]
+    public void StridedDecimalSamplesKeepDifferencesInTheLastDigit()
+    {
+        const decimal last = decimal.MaxValue;
+        decimal[] storage = [last - 2, 0, last - 1, 0, last];
+        var x = new ReadOnlyTensorSpan<decimal>(storage, [3], [2]);
+        var progress = new ResamplingProgress();
+        var result = PermutationTest.PearsonPairings(x, x, progress, 6, 42, 3, Greater, Token);
+        Assert.Equal(1.0 / 6, result.PValue);
+        Assert.Equal(1, result.Statistic);
+        Assert.Equal(new ResamplingSnapshot(6, 6, false), progress.Read());
+    }
+
     [Theory]
     [InlineData(100_000)]
     [InlineData(1_000_000)]
@@ -88,45 +136,60 @@ public sealed class PearsonPairingsTests
     }
 
     [Theory]
-    [InlineData(719)]
-    [InlineData(720)]
-    public void BudgetDeterminesAssignmentsAndWhetherToAddTheObservedPairing(int budget)
+    [InlineData(719, Greater)]
+    [InlineData(719, Less)]
+    [InlineData(720, Greater)]
+    [InlineData(720, Less)]
+    public void BothTailsMatchTheOrdersDrawnOrEnumerated(int budget, AlternativeHypothesis alternative)
     {
-        double[] x = [0, 1, 2, 3, 4, 10];
-        double[] y = [4, 1, 0, 3, 5, 2];
+        CheckAssignments<double>([0, 1, 2, 3, 4, 10], [4, 1, 0, 3, 5, 2], budget, alternative);
+        CheckAssignments<int>([int.MinValue, -2, 0, 1, 1, int.MaxValue],
+            [0, int.MaxValue, 3, int.MinValue, 2, 1], budget, alternative);
+        CheckAssignments<long>([long.MinValue, -2, 0, 1, 1, long.MaxValue],
+            [0, long.MaxValue, 3, long.MinValue, 2, 1], budget, alternative);
+        CheckAssignments<decimal>([decimal.MinValue, -0.1m, 0.01m, 0.010m, 1e-28m, decimal.MaxValue],
+            [0m, decimal.MaxValue, 3.25m, decimal.MinValue, 2m, -1e-28m], budget, alternative);
+    }
+
+    private static void CheckAssignments<T>(T[] x, T[] y, int budget, AlternativeHypothesis alternative)
+        where T : struct, INumberBase<T>
+    {
         const ulong seed = 42;
         var rng = new Philox(seed);
         var reference = new Philox(seed);
-        var serial = PermutationTest.PearsonPairings(x, y, budget, rng, Greater);
+        var serial = PermutationTest.PearsonPairings(x, y, budget, rng, alternative);
+        Assert.Equal(Stats.PearsonCorrelation<T, T, double>(x, y), serial.Statistic);
         Assert.Equal(Expected(reference), serial.PValue);
         Assert.Equal(reference.NextUInt32(), rng.NextUInt32());
         Assert.Equal(budget == 720, serial.IsExact);
         Assert.Equal(budget, serial.Permutations);
 
-        var seeded = PermutationTest.PearsonPairings(x, y, budget, seed, 1, Greater, Token);
+        var seeded = PermutationTest.PearsonPairings(x, y, budget, seed, 1, alternative, Token);
         Assert.Equal(serial with { PValue = Expected(null) }, seeded);
         var progress = new ResamplingProgress();
-        Assert.Equal(seeded, PermutationTest.PearsonPairings(x, y, progress, budget, seed, 3, Greater, Token));
+        Assert.Equal(seeded, PermutationTest.PearsonPairings(x, y, progress, budget, seed, 3, alternative, Token));
         Assert.Equal(new ResamplingSnapshot(budget, budget, false), progress.Read());
 
         double Expected(IRandomSource? generator)
         {
             if (budget == 720)
             {
-                var (_, equal, greater) = Enumerate(x, y);
-                return (equal + greater) / 720.0;
+                var (less, equal, greater) = Enumerate(x, y);
+                return (equal + (alternative == Greater ? greater : less)) / 720.0;
             }
 
-            // Replay each shuffle. The products here are small whole numbers, so double arithmetic is exact.
-            var observed = Product(y);
-            var shuffled = new double[y.Length];
+            var first = Units(x);
+            var second = Units(y);
+            var observed = Product(first, second);
+            var shuffled = new BigInteger[y.Length];
             var count = 0;
             for (var i = 0; i < budget; i++)
             {
                 var stream = generator ?? PhiloxStreams.Create(seed, RandomStreamOperation.NumericsPermutation, job: i);
-                y.CopyTo(shuffled, 0);
+                second.CopyTo(shuffled, 0);
                 stream.Shuffle(shuffled.AsSpan());
-                if (Product(shuffled) >= observed)
+                var product = Product(first, shuffled);
+                if (alternative == Greater ? product >= observed : product <= observed)
                 {
                     count++;
                 }
@@ -134,8 +197,6 @@ public sealed class PearsonPairingsTests
 
             return (count + 1.0) / (budget + 1);
         }
-
-        double Product(double[] values) => x.Zip(values, (a, b) => a * b).Sum();
     }
 
     [Fact]
@@ -196,6 +257,9 @@ public sealed class PearsonPairingsTests
         var error = Assert.Throws<NotSupportedException>(() => PermutationTest.PearsonPairings(x, x, 6, rng));
         Assert.Contains(nameof(Complex), error.Message, StringComparison.Ordinal);
         Assert.Contains("double", error.Message, StringComparison.Ordinal);
+        Assert.Contains("int", error.Message, StringComparison.Ordinal);
+        Assert.Contains("long", error.Message, StringComparison.Ordinal);
+        Assert.Contains("decimal", error.Message, StringComparison.Ordinal);
         Assert.Throws<NotSupportedException>(() => PermutationTest.PearsonPairings(x, x, 5, rng));
         Assert.Throws<NotSupportedException>(() =>
             PermutationTest.PearsonPairings(x, x, progress, 6, 42, 1, cancellationToken: Token));
@@ -229,13 +293,28 @@ public sealed class PearsonPairingsTests
         Assert.Equal(default, progress.Read());
     }
 
-    // Enumerate by swapping positions recursively. Convert binary fractions to whole units independently of
-    // ExactDotProduct. The largest denominator is a multiple of all the others because each is a power of two.
-    private static (int Less, int Equal, int Greater) Enumerate(double[] x, double[] y)
+    // Read the bits independently of the library. Within each sample the denominators are all powers of
+    // two or all powers of ten. The largest one therefore provides a common unit. Every long fits in decimal.
+    private static BigInteger[] Units<T>(T[] values)
+        where T : struct, INumberBase<T>
+    {
+        var fractions = Array.ConvertAll(values, v => typeof(T) == typeof(double)
+            ? (ExactFraction)double.CreateChecked(v)
+            : (ExactFraction)decimal.CreateChecked(v));
+        var largest = fractions.Max(f => f.Denominator);
+        return Array.ConvertAll(fractions, f => f.Numerator * (largest / f.Denominator));
+    }
+
+    private static BigInteger Product(BigInteger[] x, BigInteger[] y) =>
+        x.Zip(y, (a, b) => a * b).Aggregate(BigInteger.Zero, (sum, value) => sum + value);
+
+    // Enumerate by swapping positions recursively.
+    private static (int Less, int Equal, int Greater) Enumerate<T>(T[] x, T[] y)
+        where T : struct, INumberBase<T>
     {
         var a = Units(x);
         var b = Units(y);
-        var observed = Product();
+        var observed = Product(a, b);
         var less = 0;
         var equal = 0;
         var greater = 0;
@@ -246,7 +325,7 @@ public sealed class PearsonPairingsTests
         {
             if (start == b.Length)
             {
-                var order = Product().CompareTo(observed);
+                var order = Product(a, b).CompareTo(observed);
                 if (order < 0)
                 {
                     less++;
@@ -269,24 +348,6 @@ public sealed class PearsonPairingsTests
                 Visit(start + 1);
                 (b[start], b[i]) = (b[i], b[start]);
             }
-        }
-
-        BigInteger Product()
-        {
-            var sum = BigInteger.Zero;
-            for (var i = 0; i < a.Length; i++)
-            {
-                sum += a[i] * b[i];
-            }
-
-            return sum;
-        }
-
-        static BigInteger[] Units(double[] values)
-        {
-            var fractions = Array.ConvertAll(values, v => (ExactFraction)v);
-            var largest = fractions.Max(f => f.Denominator);
-            return Array.ConvertAll(fractions, f => f.Numerator * (largest / f.Denominator));
         }
     }
 }

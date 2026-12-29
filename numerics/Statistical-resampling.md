@@ -114,8 +114,8 @@ Choose the test according to the study design.
   must have the same positive length. There are `2^n` assignments.
 - For an association, `PearsonPairings` and `Pairings` hold the first sample fixed and permute the second sample
   across its positions. Use [`PearsonPairings`](#test-pearson-correlation) for Pearson correlation with at least two
-  pairs of doubles. For other statistics, pass a callback to `Pairings`. The samples must have the same positive
-  length. All `n!` pairings count, even when different assignments give the same values. This matches passing
+  pairs. For other statistics, pass a callback to `Pairings`. The samples must have the same positive length.
+  All `n!` pairings count, even when different assignments give the same values. This matches passing
   just the second sample to SciPy with `permutation_type="pairings"` and closing over the first.
 
 The iteration count is a positive budget. If every assignment fits, the test enumerates all of them and uses no random
@@ -164,13 +164,58 @@ Rearranging one sample leaves both means and both sums of squared deviations unc
 samples, the larger sum of products therefore gives the larger correlation.
 
 `IsExact` tells you whether the test visited every order. With a budget of 719 the test samples orders and
-`IsExact` is false. Both methods of choosing orders compare the supplied numbers exactly. For example, the stored
-`double` values 0.1, 0.2 and 0.3 have slightly unequal gaps. Use [whole units](#compare-integer-scores) if you
-recorded the observations in tenths.
+`IsExact` is false. Both methods of choosing orders compare the supplied numbers exactly. A constant sample
+or a nonfinite value makes both `Statistic` and `PValue` NaN. The test still completes the scheduled draws.
 
-Both samples must use the same type. For any type other than `double` (F# `float`), `PearsonPairings` throws
-`NotSupportedException` before the test starts. A constant sample or a nonfinite value makes both `Statistic`
-and `PValue` NaN. The test still completes the scheduled draws.
+### Compare Pearson correlations without rounding the scores
+
+Both samples must have the same element type. Use `int`, `long` (F# `int64`), `decimal` or `double` (F# `float`).
+For other types, `PearsonPairings` throws `NotSupportedException` before starting progress or making any draws.
+The test expresses integer and decimal observations in whole units before it multiplies them. The samples can use
+different units because multiplying every sum of products by the same positive factor preserves the order and ties.
+
+Suppose the readings at positions 0, 1 and 2 were 0.1, 0.3 and 0.2. You can supply them as whole tenths or as
+decimals. Both give an upper p-value of 3/6. The extra zero in 0.30 leaves the value unchanged.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+
+var rng = new Philox(42);
+var upper = AlternativeHypothesis.Greater;
+int[] x = [0, 1, 2];
+int[] tenths = [1, 3, 2];
+var whole = PermutationTest.PearsonPairings(x, tenths, 6, rng, upper);
+decimal[] positions = [0m, 1m, 2m];
+decimal[] readings = [0.1m, 0.30m, 0.2m];
+var measured = PermutationTest.PearsonPairings(positions, readings, 6, rng, upper);
+long[] counts = [9007199254740992L, 9007199254740993L, 9007199254740994L];
+var large = PermutationTest.PearsonPairings(counts, counts, 6, rng, upper);
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+
+let rng = Philox 42
+let upper = AlternativeHypothesis.Greater
+let x = [| 0; 1; 2 |]
+let tenths = [| 1; 3; 2 |]
+let whole = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan tenths, 6, rng, upper)
+let positions = [| 0M; 1M; 2M |]
+let readings = [| 0.1M; 0.30M; 0.2M |]
+let measured = PermutationTest.PearsonPairings(ReadOnlySpan positions, ReadOnlySpan readings, 6, rng, upper)
+let counts = [| 9007199254740992L; 9007199254740993L; 9007199254740994L |]
+let large = PermutationTest.PearsonPairings(ReadOnlySpan counts, ReadOnlySpan counts, 6, rng, upper)
+```
+
+The nearest binary `double` values to 0.1, 0.2 and 0.3 have slightly unequal gaps. With those values the upper
+p-value is 2/6. The test cannot infer which decimal places the instrument recorded. Guessing them could turn
+distinct readings into ties.
+
+The three `long` counts are consecutive integers starting at 2⁵³. Only the original order gives a correlation of
+one, so `large.PValue` is 1/6. Converting the counts to `double` first merges the first two values and gives 2/6.
 
 ### Ties with a callback
 
@@ -202,36 +247,6 @@ var tenths = PermutationTest.TwoSample(first, second,
     iterations: 924, rng: rng, alternative: AlternativeHypothesis.Greater);
 // The p-value is 0.7132. The same decimals as doubles also give 0.7132 here, and 0.5866 in SciPy.
 ```
-
-### Compare integer scores
-
-For a Pearson test of two nonconstant samples of `int` observations, use `Pairings` with a callback.
-Multiply in `Int128` and compare the sums before converting to `double`. Each product has
-magnitude at most 2⁶² and a span has fewer than 2³¹ elements, so the sum fits. The comparison returns a negative
-number, zero or a positive number, and only equal sums tie.
-
-```csharp
-static Int128 Products(ReadOnlySpan<int> a, ReadOnlySpan<int> b)
-{
-    Int128 sum = 0;
-    for (var i = 0; i < a.Length; i++)
-    {
-        sum += (Int128)a[i] * b[i];
-    }
-
-    return sum;
-}
-
-int[] scores = [0, 1, 2, 3, 4, 10_000_000];
-var observed = Products(scores, scores);
-var test = PermutationTest.Pairings<int>(scores, scores, (a, b) => Products(a, b).CompareTo(observed),
-    iterations: 720, rng: new Philox(42), alternative: AlternativeHypothesis.Greater);
-// test.PValue is 1/720. The observed comparison, test.Statistic, is zero.
-```
-
-Use `Stats.PearsonCorrelation<int, int, double>` separately for the coefficient. For recorded decimals, choose a unit
-that preserves every digit, such as tenths. Rounding continuous measurements to integers can create new ties.
-`IsExact` says that the test visited every assignment. It cannot tell whether a callback lost a difference to rounding.
 
 ## Use several processor cores
 

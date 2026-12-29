@@ -153,3 +153,21 @@ let ``Pearson pairings infer the sample and generator types`` () =
     Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, Philox 42, upper))
     Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, 42UL, 1, upper, token))
     Assert.Equal(test, PermutationTest.PearsonPairings(u, v, ResamplingProgress(), 720, 42UL, 1, upper, token))
+
+[<Fact>]
+let ``Pearson pairings keep integer and decimal measurements in their original units`` () =
+    let rng = Philox 42
+    let upper = AlternativeHypothesis.Greater
+    let x = [| 0; 1; 2 |]
+    let tenths = [| 1; 3; 2 |]
+    let whole = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan tenths, 6, rng, upper)
+    Assert.Equal(3. / 6., whole.PValue)
+
+    let positions = [| 0M; 1M; 2M |]
+    let readings = [| 0.1M; 0.30M; 0.2M |]
+    let measured = PermutationTest.PearsonPairings(ReadOnlySpan positions, ReadOnlySpan readings, 6, rng, upper)
+    Assert.Equal(whole.PValue, measured.PValue)
+
+    let counts = [| 9007199254740992L; 9007199254740993L; 9007199254740994L |]
+    let large = PermutationTest.PearsonPairings<int64>(ReadOnlySpan counts, ReadOnlySpan counts, 6, rng, upper)
+    Assert.Equal(1. / 6., large.PValue)

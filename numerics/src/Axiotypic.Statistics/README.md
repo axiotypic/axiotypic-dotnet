@@ -476,11 +476,12 @@ sign, and with few numbers in each group it is well above zero even for unrelate
 of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
 group. A set that ignores case makes one group of "A" and "a".
 
-**P-values.** For Pearson correlation of two samples of doubles, use `PermutationTest.PearsonPairings`. It compares
-sums of products exactly, even when different correlations round to the same number. For other measures that take
-two sequences of numbers, pass a callback to `PermutationTest.Pairings`. The default counts results that are extreme
-in either direction, which suits Pearson, Spearman, Kendall and concordance correlations. For distance correlations
-and the correlation ratio, only a large result shows a connection, so pass `AlternativeHypothesis.Greater`.
+**P-values.** For Pearson correlation, use `PermutationTest.PearsonPairings`. Both samples must have the same type,
+either `double`, `int`, `long` or `decimal`. The test compares sums of products exactly, even when different
+correlations round to the same number. For other measures that take two sequences of numbers, pass a callback to
+`PermutationTest.Pairings`. The default counts results that are extreme in either direction, which suits Pearson,
+Spearman, Kendall and concordance correlations. For distance correlations and the correlation ratio, only a large
+result shows a connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
 distance correlation or a correlation ratio and round the square to 13 decimal places. For the concordance and

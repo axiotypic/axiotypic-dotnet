@@ -23,7 +23,8 @@ public static partial class PermutationTest
     /// supplied values, even when two correlations round to the same number. This applies to both sampled and
     /// exhaustive tests. <see cref="PermutationTestResult.IsExact"/> says whether the test visited every order.
     /// </remarks>
-    /// <typeparam name="T">The element type of both samples. Only <see cref="double"/> is supported.</typeparam>
+    /// <typeparam name="T">The element type of both samples. Use <see cref="double"/>, <see cref="int"/>,
+    /// <see cref="long"/> or <see cref="decimal"/>.</typeparam>
     /// <param name="x">The sample that keeps its order.</param>
     /// <param name="y">The sample to permute. The test shuffles a copy.</param>
     /// <param name="iterations">The most permutations to evaluate.</param>
@@ -31,7 +32,7 @@ public static partial class PermutationTest
     /// <param name="alternative">The tail or tails to count.</param>
     /// <returns>The observed Pearson coefficient and its p-value. Both are NaN if either sample is constant or
     /// contains a nonfinite value. The test still makes the scheduled draws.</returns>
-    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not <see cref="double"/>.</exception>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not a supported sample type.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="EmptySequenceException">Either sample is empty.</exception>
     /// <exception cref="NumericsArgumentException">The samples differ in length or have fewer than two pairs.</exception>
@@ -46,8 +47,7 @@ public static partial class PermutationTest
     {
         ArgumentNullException.ThrowIfNull(rng);
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
-        var compare = PearsonOrder(x, y, out var correlation);
-        return Pairings(x, y, compare, iterations, rng, alternative) with { Statistic = correlation };
+        return RunPearson(x, y, iterations, alternative, rng);
     }
 
     /// <inheritdoc cref="PearsonPairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, int, IRandomSource, AlternativeHypothesis)"/>
@@ -89,7 +89,8 @@ public static partial class PermutationTest
     /// Each sampled permutation has its own random stream, so the number of workers cannot change the result.
     /// The draws can differ from those of a single generator with the same seed. Full enumeration makes no draws.
     /// </remarks>
-    /// <typeparam name="T">The element type of both samples. Only <see cref="double"/> is supported.</typeparam>
+    /// <typeparam name="T">The element type of both samples. Use <see cref="double"/>, <see cref="int"/>,
+    /// <see cref="long"/> or <see cref="decimal"/>.</typeparam>
     /// <param name="x">The sample that keeps its order.</param>
     /// <param name="y">The sample to permute.</param>
     /// <param name="iterations">The most permutations to evaluate.</param>
@@ -99,7 +100,7 @@ public static partial class PermutationTest
     /// <param name="cancellationToken">Stops the test between permutations.</param>
     /// <returns>The observed Pearson coefficient and its p-value. Both are NaN if either sample is constant or
     /// contains a nonfinite value. The test still makes the scheduled draws.</returns>
-    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not <see cref="double"/>.</exception>
+    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not a supported sample type.</exception>
     /// <exception cref="EmptySequenceException">Either sample is empty.</exception>
     /// <exception cref="NumericsArgumentException">The samples differ in length or have fewer than two pairs.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The budget is not positive, the alternative is unknown or
@@ -134,10 +135,7 @@ public static partial class PermutationTest
         ValidatePearson<T>(x.Length, y.Length, iterations, alternative);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         cancellationToken.ThrowIfCancellationRequested();
-        var compare = PearsonOrder(x, y, out var correlation);
-        var result = Pairings(x, y, compare, progress, iterations, seed, maxDegreeOfParallelism, alternative,
-            cancellationToken);
-        return result with { Statistic = correlation };
+        return RunPearson(x, y, iterations, alternative, null, seed, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="PearsonPairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, int, ulong, int, AlternativeHypothesis,
@@ -218,39 +216,84 @@ public static partial class PermutationTest
 
     private static void ValidatePearson<T>(int xLength, int yLength, int iterations, AlternativeHypothesis alternative)
     {
-        if (typeof(T) != typeof(double))
+        if (typeof(T) != typeof(double) && typeof(T) != typeof(int) && typeof(T) != typeof(long)
+            && typeof(T) != typeof(decimal))
         {
-            throw new NotSupportedException($"PearsonPairings does not support {typeof(T).Name}. Use double.");
+            throw new NotSupportedException(
+                $"PearsonPairings does not support {typeof(T).Name}. Supported types are double, int, long and decimal.");
         }
 
         ValidateSamples(xLength, yLength, iterations, alternative, paired: true);
         Stats.ValidatePairs(xLength, yLength);
     }
 
-    private static Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> PearsonOrder<T>(
-        ReadOnlySpan<T> x, ReadOnlySpan<T> y, out double correlation)
+    private static PermutationTestResult RunPearson<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, int iterations,
+        AlternativeHypothesis alternative, IRandomSource? rng, ulong seed = 0, int maxDegreeOfParallelism = 1,
+        ResamplingProgress? progress = null, CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
-        correlation = Stats.PearsonCorrelation<T, T, double>(x, y);
+        var correlation = Stats.PearsonCorrelation<T, T, double>(x, y);
         if (!double.IsFinite(correlation))
         {
             // Every order is undefined. Let Pairings make the usual draws and count progress.
-            return static (_, _) => double.NaN;
+            return Run(x, y, static (_, _) => double.NaN);
         }
 
         // Permuting y fixes both means and both sums of squared deviations. Only the sum of products changes.
-        // Return its change as -1, 0 or 1. Pairings compares these with zero, so only equal sums tie.
-        var negativeObserved = Products(x, y);
-        negativeObserved.Multiply(-1);
-        return (a, b) =>
+        // Pairings compares the sign of that change with zero, so only equal sums tie.
+        if (typeof(T) == typeof(double))
         {
-            var difference = Products(a, b);
-            difference.Add(negativeObserved);
-            return difference.Sign;
-        };
+            var first = SpanViews.As<T, double>(x);
+            var second = SpanViews.As<T, double>(y);
+            var negativeObserved = ExactDotProduct.Compute(first, second);
+            negativeObserved.Multiply(-1);
+            return Run(first, second, (a, b) =>
+            {
+                var difference = ExactDotProduct.Compute(a, b);
+                difference.Add(negativeObserved);
+                return difference.Sign;
+            });
+        }
 
-        // ValidatePearson has checked that T is double. Neither span needs a copy.
-        static ExactProductSum Products(ReadOnlySpan<T> a, ReadOnlySpan<T> b) =>
-            ExactDotProduct.Compute(SpanViews.As<T, double>(a), SpanViews.As<T, double>(b));
+        // Convert once, before shuffling. Each sample can use its own unit because the product of the two
+        // scales is positive and the same for every order. Even a single product can exceed the input type.
+        var left = WholeUnits(x);
+        var right = WholeUnits(y);
+        var observed = SumProducts(left, right);
+        return Run<BigInteger>(left, right, (a, b) => SumProducts(a, b).CompareTo(observed));
+
+        PermutationTestResult Run<TValue>(ReadOnlySpan<TValue> a, ReadOnlySpan<TValue> b,
+            Func<ReadOnlySpan<TValue>, ReadOnlySpan<TValue>, double> compare)
+        {
+            var result = rng is not null
+                ? Pairings(a, b, compare, iterations, rng, alternative)
+                : Pairings(a, b, compare, progress, iterations, seed, maxDegreeOfParallelism, alternative,
+                    cancellationToken);
+            return result with { Statistic = correlation };
+        }
+    }
+
+    private static BigInteger[] WholeUnits<T>(ReadOnlySpan<T> sample)
+        where T : struct, INumberBase<T>
+    {
+        var units = new ExactUnits<T>(sample);
+        var counts = new BigInteger[sample.Length];
+        for (var i = 0; i < counts.Length; i++)
+        {
+            counts[i] = units.Count(sample[i]);
+        }
+
+        return counts;
+    }
+
+    private static BigInteger SumProducts(ReadOnlySpan<BigInteger> x, ReadOnlySpan<BigInteger> y)
+    {
+        var sum = BigInteger.Zero;
+        for (var i = 0; i < x.Length; i++)
+        {
+            sum += x[i] * y[i];
+        }
+
+        return sum;
     }
 }
