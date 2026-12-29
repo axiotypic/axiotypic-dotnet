@@ -198,7 +198,8 @@ generator writes `TryFormat`.
 
 Some callers use your four-argument method directly, whatever this setting is. An interpolated string in C# does. So
 does the JSON converter for `ValueJson.String` if the type has no UTF-8 support, so it writes the text for the default
-to JSON. Implement `IUtf8SpanSerializable<TSelf>` as well, and the converter uses the guarded UTF-8 formatting instead.
+to JSON. To avoid that, implement `IUtf8SpanSerializable<TSelf>` and let the generator write the UTF-8 `TryFormat`. The
+converter then uses that guarded method instead.
 
 ### Compatibility of generated operators
 
