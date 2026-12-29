@@ -1,12 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A predictive score with contributions and diagnostics in held-out unit order.</summary>
-public sealed partial class PredictiveScore
+public sealed partial class PredictiveScore : IContentSource
 {
     // Recovering the full-data log mean from ELPD plus its penalty can lose all its digits after a refit.
     private readonly double[]? _logMeanLikelihood;
@@ -43,6 +44,46 @@ public sealed partial class PredictiveScore
     public int ExactRefitCount { get; }
     /// <summary>Gets scores and diagnostics for individual observations or groups.</summary>
     public IReadOnlyList<PointwiseScore> Pointwise { get; }
+
+    /// <summary>Describes the score, its uncertainty and the units with unreliable estimates.</summary>
+    /// <param name="options">The culture for numbers and the maximum number of warned units to list.</param>
+    /// <returns>The totals, followed by a warning and a table of affected units if any.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var waic = Criterion == PredictiveCriterion.Waic;
+        var summary = new TableBlock(
+            [new("Criterion"), new("ELPD", CellAlignment.End), new("SE", CellAlignment.End),
+                new("Effective parameters", CellAlignment.End), new("Units", CellAlignment.End),
+                new("Exact refits", CellAlignment.End), new("Warnings", CellAlignment.End)],
+            [[waic ? "WAIC" : "PSIS-LOO", ContentNumbers.Score(Elpd, options), ContentNumbers.Score(StandardError, options),
+                ContentNumbers.Score(EffectiveParameters, options), options.Text($"{Pointwise.Count:D}"),
+                options.Text($"{ExactRefitCount:D}"), options.Text($"{WarningCount:D}")]])
+        {
+            Title = options.Text($"Expected log predictive density for {Target.Name}"),
+            Notes = double.IsNaN(StandardError) ? ["A single unit gives no standard error."] : [],
+        };
+        if (WarningCount == 0)
+        {
+            return RichContent.Create(summary);
+        }
+
+        var warning = options.Text($"Unreliable estimates for {WarningCount} of {Pointwise.Count} units. ") +
+            (waic ? "The log likelihood varies too much between draws." : "Pareto k reached the limit or could not be estimated.");
+        var shown = Math.Min(WarningCount, options.MaxRows ?? int.MaxValue);
+        var units = Pointwise.Where(unit => unit.HasWarning).Take(shown);
+        var table = new TableBlock(TableBlock.Create(options, units,
+            new("Unit", unit => unit.Unit),
+            new("ELPD", unit => ContentNumbers.Score(unit.Elpd, options)) { Alignment = CellAlignment.End }))
+        {
+            Omitted = shown < WarningCount ? new(shown, WarningCount - shown) : null,
+        };
+        return RichContent.Create(summary, new CalloutBlock(CalloutKind.Warning, warning), table);
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Returns a LOO score with selected estimates replaced by held-out log predictive densities.</summary>
     /// <param name="elpdByUnit">One finite log predictive density per refitted row number or group key.</param>

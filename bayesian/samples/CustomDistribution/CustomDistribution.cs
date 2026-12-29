@@ -53,5 +53,4 @@ page.WriteTable(loo.Pointwise,
     new("Reading", row => row.Unit + 1),
     new("Error", row => errors[row.Unit]) { Format = "F2" },
     new("LOO log score", row => row.Elpd) { Format = "F4" });
-page.WriteLine($"Total LOO log score: {loo.Elpd:F4}");
-page.WriteLine($"Warnings: {loo.WarningCount}");
+page.Write(loo);

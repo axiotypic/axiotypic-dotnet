@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.ModelComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.PredictiveScore.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.SensitivityResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Bayesian.ModelComparison.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.PredictiveScore.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.SensitivityResult.ToString() -> string!

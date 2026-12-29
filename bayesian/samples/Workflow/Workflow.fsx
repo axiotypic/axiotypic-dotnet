@@ -39,9 +39,7 @@ let compareScores
     match reference, candidate with
     | Some first, Some second ->
         let comparison = ModelComparison.Compare(first, second)
-        page.WriteLineFormat $"ELPD change: {comparison.ElpdDifference:F5}"
-        page.WriteLineFormat $"Standard error: {comparison.StandardError:F5}"
-        if comparison.HasWarnings then page.WriteLine "Inspect the flagged units before interpreting this comparison."
+        page.Write comparison
         page.WriteTable(
             comparison.ByUnit<string * int>(predictors),
             ContentColumn("Batch", fun struct (row, _) -> row.RowKeys[0]),
@@ -179,8 +177,7 @@ let run (page: ContentWriter) assignment label =
             else
                 page.WriteLine "Expected B-A: 0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
-            page.WriteLineFormat $"LOO ELPD: {score.Elpd:F5}"
-            page.WriteLineFormat $"Warnings: {score.WarningCount}"
+            page.Write score
             if name = "common" then
                 // A precise mean for p can coexist with poor predictions of both spread and gap.
                 let rate = fit["p"].Summary()
