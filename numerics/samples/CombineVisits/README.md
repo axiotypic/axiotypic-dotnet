@@ -9,6 +9,10 @@ The left join keeps all three. `JoinRelationship.ManyToOne` requires one fee at 
 second entry for A would cause an error. The last line lists positions in the fee table before the scores
 are stacked again. Both visits to A use row 0. The unmatched visit to B has position -1.
 
+The programs also check a table of reports from site A for visits 101 and 102. They join on both site and visit.
+Visit 101 gets the region North. Visit 102 took place at B, and A sent no report for visit 103. Both get NA.
+The programs call `AllowMissing()` on the region column before the join so that it can hold these gaps.
+
 ## Run the examples
 
 From the repository root, run [CombineVisits.cs](CombineVisits.cs) or [CombineVisits.fsx](CombineVisits.fsx).

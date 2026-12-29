@@ -130,6 +130,26 @@ module Frame =
             FrameJoin
             when 'T :> IEquatable<'T>
 
+    /// Match every pair. A key with any missing part never matches or counts as a duplicate.
+    val joinOn:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            ReadOnlyDataFrame
+
+    /// Join on one or more pairs and return both positions. An unmatched right row has position -1.
+    val joinOnWithPositions:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            FrameJoin
+
     /// Stack the selected columns in row order, then selection order, and repeat all other columns.
     val pivotLonger:
         namesTo: string ->
