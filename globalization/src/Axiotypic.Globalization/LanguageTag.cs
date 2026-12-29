@@ -15,8 +15,13 @@ namespace Axiotypic.Globalization;
 /// A language tag as defined by <see href="https://www.rfc-editor.org/rfc/rfc5646.html">RFC 5646</see>.
 /// </summary>
 /// <remarks>
-/// The default value is empty. Unlike the default value of the other code types, it can be formatted and serialized, as
-/// empty text. No method parses or reads that text, because it is not a valid tag.
+/// <para>
+/// The parser checks syntax and rejects tags longer than <see cref="MaxLength"/> characters, repeated variants and
+/// repeated extension singletons. It does not check subtags against the IANA registry.
+/// </para>
+/// <para>
+/// The default value formats and serializes as empty text. Parsing or deserializing that text fails.
+/// </para>
 /// </remarks>
 [ComparableValue]
 [JsonConverter(typeof(JsonUtf8SpanSerializableValueConverter<LanguageTag, AsciiString>))]
@@ -42,7 +47,7 @@ public readonly partial struct LanguageTag
     public static int MaxSerializedByteLength => MaxLength;
 
     /// <summary>
-    /// Returns a value indicating whether the specified value is a valid language tag.
+    /// Checks whether the value meets the length and syntax rules of <see cref="LanguageTag"/>.
     /// </summary>
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(AsciiString value)
@@ -62,13 +67,16 @@ public readonly partial struct LanguageTag
     /// <param name="cultureInfo">The culture from which to take the language tag.</param>
     /// <exception cref="ArgumentNullException"><paramref name="cultureInfo"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The culture's name is not a valid language tag. For example, .NET on Linux gives <c>de-u-co-phonebk</c> the name
-    /// <c>de_phoneboo</c>.
+    /// The culture's name exceeds <see cref="MaxLength"/> or fails the syntax check, for example if it contains
+    /// an underscore.
     /// </exception>
     public static LanguageTag FromCultureInfo(CultureInfo cultureInfo)
     {
         ArgumentNullException.ThrowIfNull(cultureInfo);
-        return FromString(cultureInfo.Name.Length == 0 ? "und" : cultureInfo.Name);
+        var name = cultureInfo.Name;
+        return TryParseInvariant(name.Length == 0 ? "und" : name, out var tag)
+            ? tag
+            : throw new ArgumentOutOfRangeException(nameof(cultureInfo), "The culture name is not a language tag.");
     }
 
     /// <summary>
@@ -76,38 +84,50 @@ public readonly partial struct LanguageTag
     /// </summary>
     /// <param name="languageTag">The language tag string.</param>
     /// <exception cref="ArgumentNullException"><paramref name="languageTag"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII input is malformed or exceeds <see cref="MaxLength"/>.</exception>
     /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromString(string languageTag)
     {
         ArgumentNullException.ThrowIfNull(languageTag);
-        return new(AsciiString.Parse(languageTag, CultureInfo.InvariantCulture));
+        return FromCharSpan(languageTag);
     }
 
     /// <summary>
     /// Creates a <see cref="LanguageTag"/> from the specified UTF-8 byte span.
     /// </summary>
     /// <param name="languageTag">The language tag bytes.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII input is malformed or exceeds <see cref="MaxLength"/>.</exception>
     /// <exception cref="FormatException"><paramref name="languageTag"/> contains a byte that is not ASCII.</exception>
     public static LanguageTag FromByteSpan(ReadOnlySpan<byte> languageTag)
     {
-        return new(AsciiString.Parse(languageTag, null));
+        return TryParse(languageTag, null, out var tag)
+            ? tag
+            : throw InvalidTag(nameof(languageTag), Ascii.IsValid(languageTag));
     }
 
     /// <summary>
     /// Creates a <see cref="LanguageTag"/> from the specified character span.
     /// </summary>
     /// <param name="languageTag">The language tag characters.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="languageTag"/> is ASCII but not a valid language tag.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The ASCII input is malformed or exceeds <see cref="MaxLength"/>.</exception>
     /// <exception cref="FormatException"><paramref name="languageTag"/> contains a character that is not ASCII.</exception>
     public static LanguageTag FromCharSpan(ReadOnlySpan<char> languageTag)
     {
-        return new(AsciiString.Parse(languageTag, CultureInfo.InvariantCulture));
+        return TryParseInvariant(languageTag, out var tag)
+            ? tag
+            : throw InvalidTag(nameof(languageTag), Ascii.IsValid(languageTag));
+    }
+
+    // TryParse checks the length before copying. Only failures need a separate check for non-ASCII input.
+    private static Exception InvalidTag(string parameterName, bool isAscii)
+    {
+        return isAscii
+            ? new ArgumentOutOfRangeException(parameterName, "Invalid language tag.")
+            : new FormatException("A language tag must contain only ASCII characters.");
     }
 
     /// <summary>
-    /// Returns a value indicating whether the specified value is a valid language tag.
+    /// Checks whether the value meets the length and syntax rules of <see cref="LanguageTag"/>.
     /// </summary>
     /// <param name="value">The value to check.</param>
     public static bool IsValidValue(ReadOnlySpan<AsciiChar> value)
@@ -127,7 +147,7 @@ public readonly partial struct LanguageTag
     }
 
     /// <summary>
-    /// Returns a value indicating whether the specified value is a valid language tag.
+    /// Checks whether the value meets the length and syntax rules of <see cref="LanguageTag"/>.
     /// </summary>
     /// <param name="value">The value to check, as UTF-8 bytes.</param>
     public static bool IsValidValue(ReadOnlySpan<byte> value)
@@ -136,7 +156,7 @@ public readonly partial struct LanguageTag
         {
             case < 2 or > MaxLength:
                 return false;
-            case 5 when value[2] == '-': // Most common case
+            case 5 when value[2] == '-': // Two-letter language and region, as in en-GB.
                 return AsciiChar.IsLetter(value[0])
                     && AsciiChar.IsLetter(value[1])
                     && AsciiChar.IsLetter(value[3])
@@ -242,9 +262,8 @@ public readonly partial struct LanguageTag
     }
 
     /// <summary>
-    /// Returns the language tag as a string, formatted as recommended in RFC5646.
+    /// Returns the tag with the casing recommended in RFC 5646.
     /// </summary>
-    /// <returns>The language tag as a string, formatted as recommended in RFC5646.</returns>
     public string ToStringFormatted()
     {
         return ToString("N", CultureInfo.InvariantCulture);
@@ -398,7 +417,7 @@ public readonly partial struct LanguageTag
     /// Gets the <see cref="LanguageTag"/> for <see cref="CultureInfo.CurrentCulture"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The culture's name is not a valid language tag. See <see cref="FromCultureInfo"/>.
+    /// The culture's name exceeds <see cref="MaxLength"/> or fails the syntax check. See <see cref="FromCultureInfo"/>.
     /// </exception>
     public static LanguageTag CurrentCulture => FromCultureInfo(CultureInfo.CurrentCulture);
 
@@ -406,7 +425,7 @@ public readonly partial struct LanguageTag
     /// Gets the <see cref="LanguageTag"/> for <see cref="CultureInfo.CurrentUICulture"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The culture's name is not a valid language tag. See <see cref="FromCultureInfo"/>.
+    /// The culture's name exceeds <see cref="MaxLength"/> or fails the syntax check. See <see cref="FromCultureInfo"/>.
     /// </exception>
     public static LanguageTag CurrentUICulture => FromCultureInfo(CultureInfo.CurrentUICulture);
 

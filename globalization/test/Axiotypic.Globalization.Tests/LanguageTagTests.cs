@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Hashing;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -833,6 +834,55 @@ public class LanguageTagTests
     }
 
     [Fact]
+    public void FactoriesPreserveCaseAtTheLengthLimit()
+    {
+        const string Text = "EN-x-abcdefgh-abcdefgh-abcdefgh-AbC";
+        Assert.Equal(LanguageTag.MaxLength, Text.Length);
+        Assert.Equal(Text, LanguageTag.FromString(Text).ToString());
+        Assert.Equal(Text, LanguageTag.FromCharSpan(Text).ToString());
+        Assert.Equal(Text, LanguageTag.FromByteSpan(Encoding.ASCII.GetBytes(Text)).ToString());
+    }
+
+    [Theory]
+    [InlineData("en_US")]
+    [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abcd")]
+    public void FactoriesNameTheInvalidArgument(string languageTag)
+    {
+        ArgumentNullException.ThrowIfNull(languageTag);
+        var bytes = Encoding.ASCII.GetBytes(languageTag);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(languageTag), () => LanguageTag.FromString(languageTag));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(languageTag), () => LanguageTag.FromCharSpan(languageTag));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(languageTag), () => LanguageTag.FromByteSpan(bytes));
+    }
+
+    [Theory]
+    [InlineData("fr-\u00e9")]
+    [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abc\u00e9")]
+    public void FactoriesReportNonAsciiEvenBeyondTheLengthLimit(string languageTag)
+    {
+        ArgumentNullException.ThrowIfNull(languageTag);
+        var bytes = Encoding.UTF8.GetBytes(languageTag);
+        _ = Assert.Throws<FormatException>(() => LanguageTag.FromString(languageTag));
+        _ = Assert.Throws<FormatException>(() => LanguageTag.FromCharSpan(languageTag));
+        _ = Assert.Throws<FormatException>(() => LanguageTag.FromByteSpan(bytes));
+    }
+
+    [Fact]
+    public void FactoriesRejectOversizedInputWithoutCopyingIt()
+    {
+        var text = new string('a', 256 * 1024);
+        var bytes = Encoding.ASCII.GetBytes(text);
+        var before = AllocationCounter.Start();
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromString(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromCharSpan(text));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromByteSpan(bytes));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Allow room for the exceptions, but less than one copy of the input.
+        Assert.True(allocated < bytes.Length, $"Allocated {allocated} bytes.");
+    }
+
+    [Fact]
     public void LanguagePartIgnoresCaseAndRegion()
     {
         var tag = LanguageTag.FromString("EN-gb");
@@ -854,10 +904,11 @@ public class LanguageTagTests
     [Theory]
     [InlineData("de_phoneboo")] // the name that .NET on Linux gives de-u-co-phonebk
     [InlineData("en_US")]
+    [InlineData("fr-\u00e9")]
     [InlineData("en-x-abcdefgh-abcdefgh-abcdefgh-abcd")] // 36 characters
     public void FromCultureInfo_WhenTheNameIsNotATag_Throws(string name)
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => LanguageTag.FromCultureInfo(new NamedCulture(name)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("cultureInfo", () => LanguageTag.FromCultureInfo(new NamedCulture(name)));
     }
 
     // The names of real cultures depend on the host.
