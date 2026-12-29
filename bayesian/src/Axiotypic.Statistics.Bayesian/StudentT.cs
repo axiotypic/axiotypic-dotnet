@@ -9,6 +9,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent real values with heavier tails than a normal distribution.</summary>
 /// <remarks>
+/// Extreme observations are more likely than under a normal distribution with the same center and scale.
+/// This can reduce the influence of an unusual observation on a fitted location. The scale sets the unit of distance.
 /// With ν degrees of freedom and scale s, the mean is the location for ν &gt; 1 and the variance is s² ν / (ν − 2)
 /// for ν &gt; 2. One degree of freedom gives a Cauchy distribution. PredictExpectedResponse throws
 /// <see cref="ArithmeticException"/> if any row has no mean. Simulate needs no mean.

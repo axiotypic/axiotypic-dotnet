@@ -11,7 +11,7 @@ using Axiotypic.Statistics.Bayesian;
 // Give each coefficient an independent normal prior with mean 0 and standard deviation 2.
 var comparison = TutoringStudy.Compare();
 var result = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
-var posterior = result.Posterior ?? throw new InvalidOperationException(result.Report.ToString());
+var posterior = result.Posterior ?? throw new InvalidOperationException(result.ToString());
 
 // Each draw compares tutoring with no tutoring for the same students.
 var estimates = posterior.Quantities.Where(quantity => quantity.Name is "control" or "treated" or "difference");

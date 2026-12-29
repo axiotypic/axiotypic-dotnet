@@ -9,5 +9,6 @@
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Statistics.Bayesian" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Statistics.Bayesian.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Statistics.Bayesian.Plot" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

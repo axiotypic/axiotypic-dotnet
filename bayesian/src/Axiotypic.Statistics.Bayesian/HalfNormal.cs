@@ -6,8 +6,9 @@ using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent positive values that are the sizes of Gaussian values with a mean of zero.</summary>
+/// <summary>The distribution of the absolute value of a normal draw with mean zero.</summary>
 /// <remarks>
+/// This is useful as a prior for an unknown standard deviation when small values are plausible.
 /// The scale s is the standard deviation of the normal distribution before the sign is dropped. The mean is
 /// s √(2 / π) and the variance is s² (1 − 2 / π). As a prior, the unconstrained coordinate is the logarithm. An observed
 /// value can be exactly 0, where the density is highest.

@@ -5,7 +5,12 @@ using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
+/// <summary>Draws from a fitted model, including parameters and named calculations on their declared scales.</summary>
+/// <remarks>
+/// Each draw represents one possible set of values given the observations. Values at the same chain and
+/// draw index belong together. Use <see cref="DrawSet.Probability"/> for a comparison between variables
+/// and <see cref="VariableDraws.Probability"/> for an event involving one element.
+/// </remarks>
 public sealed partial class Posterior : ParameterDraws
 {
     private Posterior(SamplerDiagnostics sampler, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
@@ -72,6 +77,11 @@ public sealed partial class Posterior : ParameterDraws
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
+    /// <remarks>
+    /// A divergence signals trouble following the path through parameter space. It can mean that draws miss
+    /// an important region, even when different chains agree. Inspect <see cref="ParameterDraws.CheckSampling"/>
+    /// before relying on estimates.
+    /// </remarks>
     public int Divergences => Sampler!.Divergences;
     /// <summary>Gets the number of retained transitions stopped by the depth limit.</summary>
     public int MaximumDepthHits => Sampler!.MaximumDepthHits;

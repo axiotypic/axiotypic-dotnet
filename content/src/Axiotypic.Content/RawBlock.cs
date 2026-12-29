@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.Content;
 
 /// <summary>Markup for one format, with other content for the rest.</summary>
@@ -36,5 +38,26 @@ public sealed class RawBlock : Block
         MediaType.AsSpan(0, MediaType.IndexOf(';', StringComparison.Ordinal) is >= 0 and var end ? end : MediaType.Length)
             .Trim().Equals(mediaType, StringComparison.OrdinalIgnoreCase);
 
-    internal override Block Nest(int level) => level is 0 ? this : new RawBlock(MediaType, Markup, Otherwise.Nest(level));
+    /// <summary>Reads the alternative in order, stopping at markup the writer understands.</summary>
+    internal IEnumerable<Block> Alternatives(string? mediaType = null)
+    {
+        var pending = new Stack<ImmutableArray<Block>.Enumerator>();
+        var blocks = Otherwise.Blocks.GetEnumerator();
+        do
+        {
+            while (blocks.MoveNext())
+            {
+                if (blocks.Current is RawBlock raw && (mediaType is null || !raw.IsOfType(mediaType)))
+                {
+                    pending.Push(blocks);
+                    blocks = raw.Otherwise.Blocks.GetEnumerator();
+                }
+                else
+                {
+                    yield return blocks.Current;
+                }
+            }
+        }
+        while (pending.TryPop(out blocks));
+    }
 }

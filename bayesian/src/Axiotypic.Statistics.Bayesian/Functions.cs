@@ -6,7 +6,12 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Differentiable operations over symbolic values.</summary>
+/// <summary>Builds calculations from model expressions and supplies their derivatives to the sampler.</summary>
+/// <remarks>
+/// Most functions act on each element separately. A reduction such as <see cref="Sum"/> combines the whole
+/// vector into one number. When a calculation in the log density is invalid, the sampler generally rejects that
+/// choice of parameter values. The individual functions describe exceptions and how they handle boundary values.
+/// </remarks>
 public static class Functions
 {
     /// <summary>Returns the larger of each pair of values. A single value pairs with every element.</summary>
@@ -42,15 +47,19 @@ public static class Functions
     /// </remarks>
     public static Expr Sqrt(Expr value) => Expr.Unary(Operation.Sqrt, value);
 
-    /// <summary>Applies the natural exponential.</summary>
+    /// <summary>Computes e raised to each input, for example to turn a log rate into a rate.</summary>
+    /// <remarks>Adding ln(2) to a log rate doubles the rate. For exp(x) − 1 near zero use <see cref="Expm1"/>.</remarks>
     public static Expr Exp(Expr value) => Expr.Unary(Operation.Exp, value);
 
-    /// <summary>Computes exp(x) − 1 for each element, keeping small differences from one.</summary>
+    /// <summary>Computes exp(x) − 1 for each element, preserving small changes near x = 0.</summary>
     /// <remarks>The derivative is exp(x), even where the value rounds to −1. An overflow rejects the position.</remarks>
     public static Expr Expm1(Expr value) => Expr.Unary(Operation.Expm1, value);
 
     /// <summary>Computes ln(1 + exp(x)) for each element without overflow for large positive x.</summary>
-    /// <remarks>The derivative is the inverse logit of x.</remarks>
+    /// <remarks>
+    /// For large negative x the result is close to zero. For large positive x it is close to x. This gives a smooth
+    /// alternative to taking the larger of zero and x. The derivative is <see cref="Logistic"/> of x.
+    /// </remarks>
     public static Expr Softplus(Expr value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -59,13 +68,15 @@ public static class Functions
 
     /// <summary>Computes ln(1 − exp(x)) for each element, including x close to zero.</summary>
     /// <remarks>
+    /// If x is the log probability of an event, the result is the log probability that it does not occur.
     /// A positive input rejects the position. Zero gives minus infinity, the logarithm of zero. See
     /// <see cref="LogAddExp"/> for where a fit allows this value.
     /// </remarks>
     public static Expr Log1mExp(Expr value) => Expr.Unary(Operation.Log1mExp, value);
 
-    /// <summary>Applies the natural logarithm on the positive real line.</summary>
+    /// <summary>Computes the natural logarithm of each positive value, undoing <see cref="Exp"/>.</summary>
     /// <remarks>
+    /// Multiplication becomes addition on this scale. For example, add log likelihoods for independent observations.
     /// For an exponential, an inverse logit or the complement of an inverse logit, the logarithm uses the original
     /// argument, even through <see cref="Gather"/>. This keeps a finite logarithm where a probability rounds to zero.
     /// </remarks>
@@ -113,17 +124,39 @@ public static class Functions
         return value.Operation == Operation.Logistic ? (input, null) : (null, input);
     }
 
-    /// <summary>Computes the log probability of success from a logit, including in both tails.</summary>
+    /// <summary>Returns ln(p) given the log odds ln(p / (1 − p)) of success.</summary>
+    /// <remarks>Works even when <see cref="Logistic"/> would round the probability to zero.</remarks>
     public static Expr LogLogistic(Expr value) => Expr.Unary(Operation.LogLogistic, value);
 
-    /// <summary>Computes the log probability of failure from a logit without subtracting from one.</summary>
+    /// <summary>Returns ln(1 − p) given the log odds ln(p / (1 − p)) of success.</summary>
+    /// <remarks>Works even when <see cref="Logistic"/> would round the probability to one.</remarks>
     public static Expr Log1mLogistic(Expr value) => LogLogistic(-value);
 
-    /// <summary>Applies the inverse logit.</summary>
+    /// <summary>Converts log odds x to a probability p = 1 / (1 + exp(−x)).</summary>
+    /// <remarks>
+    /// The odds p / (1 − p) compare the probability of success with the probability of failure. Even odds give
+    /// x = 0 and p = 0.5. At x = ln(3) the odds are three to one, so p = 0.75.
+    /// </remarks>
+    /// <example>
+    /// Define a line on the log odds scale. Each increase of one in x multiplies the odds by exp(slope).
+    /// <code>
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// var model = new Model();
+    /// var intercept = model.Parameter("intercept", new Normal(0, 1));
+    /// var slope = model.Parameter("slope", new Normal(0, 1));
+    /// var x = Expr.Constant([-1.0, 0.0, 1.0]);
+    /// var p = Functions.Logistic(intercept + slope * x);
+    /// model.Observe("hits", new Binomial(p), Response.Binomial([2, 4, 8], 10));
+    /// model.Deterministic("oddsRatio", Functions.Exp(slope));
+    /// </code>
+    /// </example>
     public static Expr Logistic(Expr value) => Expr.Unary(Operation.Logistic, value);
 
     /// <summary>Computes the natural logarithm of the gamma function on the positive real line.</summary>
     /// <remarks>
+    /// The gamma function extends factorials. For a positive integer n, Γ(n) = (n − 1)!, so the result at 4
+    /// is ln(6). Taking the logarithm directly avoids forming a factorial that could overflow.
     /// The derivative is the digamma function. A value that is not positive has no result, so the density rejects
     /// the position. Differences of large values lose digits.
     /// </remarks>
@@ -133,7 +166,7 @@ public static class Functions
     public static Expr Sum(Expr value) => Expr.Unary(Operation.Sum, value);
 
     /// <summary>Returns the running totals, each from the first element through the current one.</summary>
-    /// <remarks>Each input contributes to its own total and every later one.</remarks>
+    /// <remarks>For example, [2, −1, 4] gives [2, 1, 5]. Each value contributes to its own total and all later ones.</remarks>
     public static Expr CumulativeSum(Expr value) => Expr.Unary(Operation.CumulativeSum, value);
 
     /// <summary>Joins scalars and vectors in the given order, without repeating single values.</summary>
@@ -171,9 +204,13 @@ public static class Functions
 
     /// <summary>Adds up numbers that are stored as natural logarithms, and returns the logarithm of the total.</summary>
     /// <remarks>
+    /// Use this to sum over mutually exclusive possibilities. For example, log probabilities ln(0.2) and ln(0.3)
+    /// give ln(0.5). To multiply probabilities instead, use <see cref="Sum"/> on their logarithms.
+    /// <para>
     /// This is ln(exp(x₁) + exp(x₂) + …), without the exponentials that round to zero below about −745 or overflow above
     /// about 709. It suits probabilities, whose logarithms are often that far from zero. The derivative for each element
     /// is its share of the total. The shares add up to one, and equal elements have equal shares.
+    /// </para>
     /// <para>
     /// An element can be minus infinity, the logarithm of zero, for something that is impossible. It then has a share of
     /// zero. See <see cref="LogAddExp"/> for the operations that can pass it on. If every element is minus infinity, so is
@@ -188,8 +225,9 @@ public static class Functions
     /// Adds pairs of numbers that are stored as natural logarithms, and returns the logarithm of each total.
     /// </summary>
     /// <remarks>
-    /// This is ln(exp(x) + exp(y)) for each pair of elements, without the rounding that <see cref="LogSumExp"/>
-    /// describes. A single value pairs with every element of the other operand. For more than two operands, combine two
+    /// This is ln(exp(x) + exp(y)) for each pair of elements. As with <see cref="LogSumExp"/>, the calculation
+    /// avoids exponentiating large positive inputs directly.
+    /// A single value pairs with every element of the other operand. For more than two operands, combine two
     /// and then add the next one to the result.
     /// <para>
     /// A fit normally rejects a position where any value is infinite. It allows minus infinity in the operands of this
@@ -220,7 +258,7 @@ public static class Functions
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(effect);
-        if (effect.GroupDimension?.Groups is not { } dimension || !dimension.SharesLevels(groups))
+        if (!effect.HasGroupsOf(groups))
         {
             throw new ArgumentException("Use an effect on the fitted group dimension.", nameof(effect));
         }
@@ -234,7 +272,10 @@ public static class Functions
         return Gather(effect, groups.Codes);
     }
 
-    /// <summary>Gathers zero-based elements in row order. Indices may repeat.</summary>
+    /// <summary>Looks up one value for each zero-based index, in the order supplied.</summary>
+    /// <remarks>The expression copies the indices. For values [10, 20, 30], indices [2, 0, 2] give [30, 10, 30].</remarks>
+    /// <exception cref="ArgumentNullException">The expression is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The list is empty or an index lies outside the vector.</exception>
     public static Expr Gather(Expr values, ReadOnlySpan<int> indices)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -273,7 +314,12 @@ public static class Functions
         return new Expr(Operation.Gather, copy.Length, values, indices: copy);
     }
 
-    /// <summary>Multiplies a fixed design by coefficients bound to its schema.</summary>
+    /// <summary>Returns one weighted sum per design row, using the coefficients as weights.</summary>
+    /// <remarks>
+    /// For a row [1, x] and coefficients [a, b], the result is a + b x. This copies the design values and
+    /// computes only the matrix product. A regression can also have an offset, group effects and a link function.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The schemas differ or the design has missing or nonfinite values.</exception>
     public static Expr Dot(DesignMatrix design, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(design);
@@ -287,7 +333,13 @@ public static class Functions
         return Dot(design.AsTensorSpan(), coefficients.Values);
     }
 
-    /// <summary>Copies the logical entries of a rank-two matrix for multiplication by a symbolic vector.</summary>
+    /// <summary>Multiplies a fixed matrix by a vector expression, returning one value per row.</summary>
+    /// <remarks>
+    /// Copies the matrix entries. The result for row i is the sum over columns j of matrix[i, j] times vector[j].
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The matrix is empty, has rank other than two, has a nonfinite entry or lacks one column per vector element.
+    /// </exception>
     public static Expr Dot(ReadOnlyTensorSpan<double> matrix, Expr vector)
     {
         ArgumentNullException.ThrowIfNull(vector);

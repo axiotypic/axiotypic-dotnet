@@ -407,3 +407,38 @@ let ``fold scores and nested choices print as tables`` () =
     let table = Assert.IsType<TableBlock>(Assert.Single(nested.ToContent(ContentOptions.Default).Blocks))
     Assert.Equal(5, table.Rows.Length)
     Assert.Equal(string (nested.Selections[0].BestIndex), (table.Rows[0][1]).ToString())
+
+[<Fact>]
+let ``plan choices and repetitions print as tables`` () =
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let y = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+    let split = Splits.KFold(3, shuffle = false)
+    let runs = Splits.Repeat(split, 2)
+    let options = FitOptions(Seed = 42UL)
+    let plans: IRegressor<_> list = [ Regressors.Ridge 1.; Regressors.Ridge 10. ]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let choice = Validation.SelectBest(scores, plans, x, y, split, options)
+    let repeated = Validation.SelectBestRepeated(plans, x, y, runs, scores, options)
+    let nested =
+        Validation.EvaluateSelectionRepeated(
+            plans,
+            x,
+            y,
+            runs,
+            (fun _ -> Splits.Repeat(Splits.KFold 2, 1)),
+            scores,
+            options
+        )
+    let classifiers: IBinaryClassifier<_> list = [ Classifiers.PositiveShare() ]
+    let search = ThresholdSearch(ValidationScore.Accuracy(LabelRule()))
+    let threshold = Validation.SelectThreshold(classifiers, x, [| 0.; 1.; 1.; 0.; 0.; 1. |], split, search, options)
+
+    let check (result: IContentSource) (heading: string) =
+        Assert.Contains(heading, result.ToString(), StringComparison.Ordinal)
+        Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks)) |> ignore
+
+    check choice "(best)"
+    check threshold "Threshold"
+    check repeated "mean pooled scores"
+    check repeated.Best "Mean"
+    check nested "Plans"
