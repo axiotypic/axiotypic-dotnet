@@ -1,0 +1,132 @@
+---
+title: Event location
+description: Find the times at which a function of the solution of a differential equation is zero.
+apis:
+  - Axiotypic.Numerics.DifferentialEquations.OdeEvent
+  - Axiotypic.Numerics.DifferentialEquations.OdeEventDirection
+  - Axiotypic.Numerics.DifferentialEquations.OdeEventFunction
+  - Axiotypic.Numerics.DifferentialEquations.OdeEventOccurrence
+---
+
+## Definition
+
+`Ode.Solve` follows the solution $y(t)$ of a differential equation from one time to another in steps. An *event* is a
+time at which a given function $g$ of the time and the solution is zero:
+
+$$ g(t, y(t)) = 0 . $$ {#eq-event}
+
+For example, if $y$ holds the height of a ball, the ball lands when the height is zero. A solve can have several event
+functions. Each one can ask for zeros of three kinds:
+
+- **Rising.** $g$ goes from below zero to zero or above.
+- **Falling.** $g$ goes from above zero to zero or below.
+- **Any.** Both count.
+
+The direction is the one in which the solver goes, also if it goes backward in time. A *terminal* event stops the solve.
+
+Each $g$ must be continuous.
+
+## Algorithm
+
+The source code names no source for this method. The general scheme is the one that the guide to CVODE, another solver,
+describes [@hindmarsh2024, chapter "Mathematics", section "Rootfinding"]. It checks each $g$ for a change of sign over
+each step, and then searches inside the step. For the search, that guide cites a report by Hiebert and Shampine from
+1980. We did not read the report. This page does not say who introduced the scheme.
+
+### At the start
+
+The solver calculates each $g$ at the first time. If $g$ is zero and the direction is `Any`, it records an event, and a
+terminal event ends the solve there. If the direction is `Rising` or `Falling`, it waits for the first step. It then
+records an event at the first time if $g$ is above zero for `Rising`, or below zero for `Falling`, at the end of that
+step.
+
+### After each step
+
+The solver looks for events only after it has accepted a step. A step goes from $t_0$ to $t_1$, with a new state at
+$t_1$.
+
+1. **Look for a crossing.** Calculate each $g$ at $t_1$ and compare its sign with the sign at $t_0$. If $g$ was already
+   zero at $t_0$, it does not count again. The only exception is the first step, as above.
+2. **Take an exact zero.** If $g$ is zero at $t_1$, the event is at $t_1$, and there is no search.
+3. **Search.** Otherwise find the root of $g(t, p(t))$ between $t_0$ and $t_1$ with
+   [Brent–Dekker](../optimization/root-finding.qmd#brentdekker). Here $p$ is the polynomial that the solver uses for
+   [values between the
+   steps](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Differential-equations.md#choose-a-method).
+   The search calls $g$ but not the differential equation. Its relative tolerance is $2^{-52}$, which is the distance
+   from 1 to the next `double`, and its absolute tolerance is zero.
+4. **Check one more time.** The last bracket can still hold a `double` between its ends. This can happen close to a
+   power of two or close to zero. If so, calculate $g$ at the first one. Use that time if $g$ has the same sign there as
+   at the result of the search, or a smaller absolute value.
+5. **Sort.** Put the events of the step in the order in which the solver meets them. Events at the same time follow the
+   order of the event functions in the options.
+6. **Record.** Record each event with its time and state, up to the first terminal event. Other events at exactly that
+   time count too. The state comes from $p$, or from the step itself if the time is $t_0$ or $t_1$.
+
+If there is a terminal event, the solve ends at its time and state, with the status `TerminalEvent`.
+
+### When the search fails
+
+If a value of $g$ is not finite, or a state that the search needs is not finite, the solve stops with the status
+`NonFiniteEvent`. If the search reaches its limit of 5,000 iterations, the status is `EventLocationFailed`. In both
+cases, the solver drops the whole step, including any crossings that it had already found in it.
+
+## Departures
+
+The first table compares the code with the guide to CVODE.
+
+| Difference | Reason |
+| --- | --- |
+| CVODE searches with a modified secant method. The code uses Brent–Dekker. | Not recorded in the source code. The library already has this method. |
+| CVODE stops when the bracket is shorter than 100 times the unit roundoff times $\lvert t_1 \rvert + \lvert t_1 - t_0 \rvert$. The code goes on until its ends are next to each other, or almost. | Not recorded in the source code. |
+| CVODE reports the later end of the bracket. The code reports the end where $\lvert g \rvert$ is smaller, or the point from step 4. The time can therefore be just before or just after the crossing. | Not recorded in the source code. |
+| After a root, CVODE can search the rest of the step. The code finds at most one crossing of each $g$ in a step. | Not recorded in the source code. |
+| If $g$ is zero at a time and also just after it, CVODE stops with an error. The code records the first arrival at zero and goes on. | A zero at the end of a step belongs to the step that arrives there. |
+
+: Differences from CVODE {tbl-colwidths="[60,40]"}
+
+SciPy's [`solve_ivp`](https://github.com/scipy/scipy/blob/v1.18.1/scipy/integrate/_ivp/ivp.py) is closer to the code. It
+also compares signs at the ends of each step and uses Brent's method on the polynomial. We read its source code in
+version 1.18.1 and found these differences:
+
+| Difference | Reason |
+| --- | --- |
+| If $g$ is zero exactly at the end of a step, SciPy counts the event in that step and again in the next one. The code counts it once. | One zero would otherwise give two events. |
+| SciPy stops the search with an absolute and a relative tolerance of $4 \times 2^{-52}$. The code has no absolute tolerance. | An absolute tolerance would limit the accuracy close to time zero. |
+| In SciPy, an event can stop the solve after a given number of occurrences. In the code, a terminal event stops it the first time. | Not recorded in the source code. |
+
+: Differences from SciPy {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Missed events.** The solver sees only the signs at the ends of a step. If $g$ crosses zero twice in one step, or
+  only touches zero inside it, there is no event. If $g$ crosses zero three times, there is one. Set `MaxStep` to less
+  than the shortest time between two crossings.
+- **Error in the time.** The search is almost exact for the polynomial, but the polynomial is not the exact solution. If
+  it puts an error of size $\eta$ into $g$, the error in the time is about $\eta / \lvert g' \rvert$, where $g'$ is the
+  rate at which $g$ changes with time along the solution. A $g$ that crosses zero slowly gives an inaccurate time.
+- **Zero at the start.** For `Rising` or `Falling`, the solver takes the direction from the sign at the end of the first
+  step. If $g$ crosses zero again inside that step, the direction can be wrong. Use a small `InitialStep`.
+- **Jumps in $g$.** If $g$ jumps past zero, the solver reports the time of the jump, although $g$ is never zero.
+- **Values after a terminal event.** The solver calculates $g$ at the end of a step before it knows that an event stops
+  the solve. So $g$ must also give finite values a little after a terminal event.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| The highest point and the landing of a ball, with four values of air drag, for `RK23` and `RK45` with a relative tolerance of $10^{-10}$ | SciPy 1.18.1, with `DOP853` and a relative tolerance of $5 \times 10^{-14}$ | $2 \times 10^{-9}$ in the time and $2 \times 10^{-9} \max(1, \lvert y \rvert)$ in the state |
+| The same without drag and with other numbers, for `Midpoint`, `RK4`, `RK23` and `RK45` | The exact solution, which is a parabola | $10^{-14}$ in the time and $10^{-13}$ in the state |
+| The 13 zeros of an oscillation, for `RK4`, `RK23` and `RK45` | The value of $g$ at the event, which should be zero | One spacing of `double` at that time, plus $10^{-16}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
+
+The third test checks the search but not the error of the polynomial.
+
+See the [reference
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/OdeReferenceTests.cs),
+the [tests of
+events](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/EventTests.cs)
+and the [script that writes the reference
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/ode.py).
+
+## References {.unnumbered}

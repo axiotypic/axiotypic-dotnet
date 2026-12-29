@@ -69,8 +69,10 @@ words:
   - André
   - anova
   - anticorrelation
+  - arandiga
   - arctan
   - arev
+  - Aràndiga
   - ascontiguousarray
   - asymptotics
   - autocorrelations
@@ -113,9 +115,12 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker's
   - brentq
   - brms
+  - Brodlie
   - broyden
+  - Butland
   - Bürkner
   - Businger
   - bvls
@@ -151,6 +156,7 @@ words:
   - csljson
   - cutoff
   - cval
+  - CVODE
   - DACFX
   - DACPAC
   - DACPACs
@@ -233,6 +239,7 @@ words:
   - Forney
   - Fournier
   - frequentist
+  - Fritsch
   - Frobenius
   - frombuffer
   - Fstat
@@ -262,6 +269,7 @@ words:
   - goldfarb
   - Golub
   - Gosset
+  - gough
   - gpos
   - größe
   - gsub
@@ -284,8 +292,10 @@ words:
   - Hernán
   - Hestenes
   - Hesterberg
+  - Hiebert
   - Higham
   - Hillstrom
+  - hindmarsh
   - hinkley
   - hmean
   - Hotelling
@@ -323,6 +333,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Jarratt
   - Joffrain
   - jsonlite
   - Jørgensen
@@ -333,6 +344,7 @@ words:
   - KaTeX
   - keepdims
   - kendalltau
+  - Kenney
   - kenward
   - KFAS
   - kidiq
@@ -427,6 +439,7 @@ words:
   - missingness
   - mnorm
   - Modrák
+  - Moler
   - momiq
   - monic
   - Moré
@@ -446,6 +459,7 @@ words:
   - ndraws
   - nedev
   - Nelder
+  - Nesterov
   - netcore
   - netmc
   - netstandard
@@ -496,6 +510,7 @@ words:
   - Nychka
   - Ogita
   - Oijen
+  - oleary
   - Olsson
   - opset
   - opsets
@@ -601,6 +616,7 @@ words:
   - Riutort
   - Rizzo
   - Rodríguez
+  - rootfinding
   - rootogram
   - rootograms
   - rosen
@@ -619,6 +635,7 @@ words:
   - Schipf
   - Silvapulle
   - Skaug
+  - SLATEC
   - spss
   - Starmer
   - Stigler
@@ -745,6 +762,7 @@ words:
   - webassembly
   - Wedderburn
   - weibull
+  - Welford
   - Wermuth
   - wilk
   - winkler

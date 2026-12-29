@@ -23,10 +23,12 @@ Axiotypic.Statistics.Categorical.SamplingInference.Delta(System.ReadOnlySpan<int
 Axiotypic.Statistics.Categorical.SamplingInference.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Categorical.TableEstimate!
 Axiotypic.Statistics.Categorical.SamplingInference.ExpectedCovariance(System.ReadOnlySpan<int> cells, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<double>
 Axiotypic.Statistics.Categorical.SamplingInference.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
+Axiotypic.Statistics.Categorical.SamplingInference.WaldTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.WaldTestResult
 Axiotypic.Statistics.Categorical.TableBasis
 Axiotypic.Statistics.Categorical.TableBasis.BasisToCandidate.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
+Axiotypic.Statistics.Categorical.TableBasis.Contrast(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Modeling.Contrast!
 Axiotypic.Statistics.Categorical.TableBasis.Design.get -> Axiotypic.Statistics.Modeling.Tables.TableDesign!
 Axiotypic.Statistics.Categorical.TableBasis.Matrix.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
 Axiotypic.Statistics.Categorical.TableComparison
@@ -53,6 +55,7 @@ Axiotypic.Statistics.Categorical.TableFit.PearsonResiduals.get -> System.ReadOnl
 Axiotypic.Statistics.Categorical.TableFit.Poisson.get -> Axiotypic.Statistics.Regression.PoissonFit!
 Axiotypic.Statistics.Categorical.TableFit.Rank.get -> int
 Axiotypic.Statistics.Categorical.TableFit.Record.get -> Axiotypic.Statistics.Regression.FitRecord!
+Axiotypic.Statistics.Categorical.TableFit.Restriction.get -> Axiotypic.Statistics.Modeling.LinearHypothesis?
 Axiotypic.Statistics.Categorical.TableFit.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.TableFitError
 Axiotypic.Statistics.Categorical.TableFitError.CountOverflow = 2 -> Axiotypic.Statistics.Categorical.TableFitError
@@ -83,6 +86,7 @@ override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
+static Axiotypic.Statistics.Categorical.LogLinear.FitRestricted(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!

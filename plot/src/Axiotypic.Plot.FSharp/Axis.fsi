@@ -44,6 +44,11 @@ module Axis =
     /// The axis with a title.
     val withTitle: title: string -> axis: Axis -> Axis
 
+    /// The axis with this margin at each end of limits that come from the data. It is a share of the distance between the outermost
+    /// values, from 0 to 1, measured along the drawn scale. The default is 0.05, and 0 puts the limits on the outermost values.
+    /// It has no effect on fixed limits or categories. Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
+    val withMargin: margin: float -> axis: Axis -> Axis
+
     /// Makes an axis with one position per category.
     val category: Axis
 

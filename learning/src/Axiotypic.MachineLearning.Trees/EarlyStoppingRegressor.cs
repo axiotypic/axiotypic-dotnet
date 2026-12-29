@@ -94,6 +94,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         var settings = FitOptions.Resolve(options);
         var view = features.AsReadOnlyTensorSpan();
         var (rows, width) = DenseData.ValidateTraining(view, targets, acceptsMissingFeatures: true);
+        Plan.Tree.Categories?.Check(view);
         if (weights is not null)
         {
             RowWeights.Check(weights, rows);
@@ -116,6 +117,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
             DenseData.CopyRows(view, training, cancellationToken).AsReadOnlyTensorSpan([training.Length, width]),
             RowWeights.Select(targets, training), divided.SelectTrainingWeights(weights), settings, cancellationToken);
         var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
+        var newCategories = run.Encode(heldOutFeatures);
         var heldOutTargets = RowWeights.Select(targets, heldOut);
         var predictions = new double[heldOut.Length];
         Array.Fill(predictions, run.Start);
@@ -138,7 +140,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var model = new BoostedTreesRegressionModel(run.GetEnsemble(best), new EarlyStoppingReport(heldOut, scores));
+        var model = new BoostedTreesRegressionModel(run.GetEnsemble(best), new EarlyStoppingReport(heldOut, scores, newCategories));
         cancellationToken.ThrowIfCancellationRequested();
         return model;
 

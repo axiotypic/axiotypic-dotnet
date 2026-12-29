@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Plot;
 
-/// <summary>A number held exactly as the sum of two doubles: the nearest double, and what is left over.</summary>
+/// <summary>A number held as the sum of two doubles: the nearest double, and what is left over. Most are exact.</summary>
 internal readonly struct DoublePair
 {
     // Between these, no product below overflows or loses bits to underflow.
@@ -12,6 +12,9 @@ internal readonly struct DoublePair
 
     // The most that the quotient can be off, as a share of it. The remarks on TryDivide give the reason.
     private const double ErrorBound = 1.0 / (1L << 50) / (1L << 50);
+
+    // Four times the square of 2^-53. The remarks on SubtractNearest give the reason.
+    private const double PairSpacing = 1.0 / (1L << 52) / (1L << 52);
 
     private readonly double _high;
     private readonly double _low;
@@ -29,6 +32,35 @@ internal readonly struct DoublePair
         var subtracted = left - difference;
         var kept = difference + subtracted;
         return new(difference, left - kept + (subtracted - right));
+    }
+
+    /// <summary>Rounds to a pair. What it leaves out is at most 2^-106 of a number that is not near the limits of a double.</summary>
+    public static DoublePair FromExact(ExactNumber value)
+    {
+        var nearest = value.ToDouble();
+        return new(nearest, double.IsFinite(nearest) ? (value - ExactNumber.FromDouble(nearest)).ToDouble() : 0);
+    }
+
+    /// <summary>Subtracts a number that <see cref="FromExact"/> rounded.</summary>
+    /// <remarks>
+    /// Let u = 2^-53. The high parts subtract without an error. The low part of the difference is at most u times it, and that of
+    /// the right number u times that number, so subtracting them rounds away at most u² of the two together. The right number
+    /// itself was off by u² of its size. That makes at most u² × (|difference| + 2 |right|). A divisor from <see cref="FromExact"/>
+    /// adds u² of the quotient. The bound below is at least twice the sum. It grows when the difference is small, and is infinite
+    /// or NaN when the difference is zero.
+    /// </remarks>
+    /// <param name="left">The number to subtract from.</param>
+    /// <param name="right">The rounded number.</param>
+    /// <param name="uncertainty">
+    /// The most that a quotient of the result and a number from <see cref="FromExact"/> can be off because of the rounding, as a
+    /// share of it.
+    /// </param>
+    public static DoublePair SubtractNearest(double left, DoublePair right, out double uncertainty)
+    {
+        var difference = Subtract(left, right._high);
+        var result = Subtract(difference._high, right._low - difference._low);
+        uncertainty = PairSpacing * (1 + ((Math.Abs(difference._high) + Math.Abs(right._high)) / Math.Abs(result._high)));
+        return result;
     }
 
     /// <summary>Takes an integer below 2^106 in size, so that the part left over has at most 53 bits.</summary>
@@ -59,12 +91,18 @@ internal readonly struct DoublePair
     /// </remarks>
     /// <param name="divisor">A number that is not zero.</param>
     /// <param name="quotient">The nearest double, with no meaning when the result is false.</param>
-    public bool TryDivide(DoublePair divisor, out double quotient)
+    public bool TryDivide(DoublePair divisor, out double quotient) => TryDivide(divisor, 0, out quotient);
+
+    /// <summary>Divides as <see cref="TryDivide(DoublePair, out double)"/> does, when the two numbers were rounded before.</summary>
+    /// <param name="divisor">A number that is not zero.</param>
+    /// <param name="uncertainty">The most that the quotient can be off because of that, as a share of it.</param>
+    /// <param name="quotient">The double nearest to the quotient of the original numbers.</param>
+    public bool TryDivide(DoublePair divisor, double uncertainty, out double quotient)
     {
         quotient = 0;
         if (_high == 0)
         {
-            return true;
+            return uncertainty == 0;
         }
 
         if (!(Math.Abs(_high) is >= Smallest and <= Largest && Math.Abs(divisor._high) is >= Smallest and <= Largest))
@@ -81,9 +119,9 @@ internal readonly struct DoublePair
         quotient = first + correction;
         var rest = correction - (quotient - first);
         var left = Subtract(remainder, -_low);
-        var isExact = divisor._low == 0 && left._low == 0
+        var isExact = uncertainty == 0 && divisor._low == 0 && left._low == 0
             && Math.FusedMultiplyAdd(-correction, divisor._high, left._high) == 0;
-        var error = isExact ? 0 : Math.Abs(quotient) * ErrorBound;
+        var error = isExact ? 0 : Math.Abs(quotient) * (ErrorBound + uncertainty);
         return quotient + (rest + error) == quotient && quotient + (rest - error) == quotient;
     }
 }

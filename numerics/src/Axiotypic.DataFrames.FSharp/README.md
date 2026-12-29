@@ -2,7 +2,7 @@
 
 Use `Frame` to find typed columns, and to select, clean and group rows in a pipeline. The examples also use
 [Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md)
-for the means.
+for statistics such as the median.
 
 ## Bind columns
 
@@ -194,6 +194,32 @@ for tied ranks, missing scores and decimal results.
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
+
+## Summarize a column by group
+
+Reuse the groups from the attendance example. Both sites have two recorded durations, zero and two hours.
+The custom sum calls `Stats.SumChecked` on each site's recorded values in input order.
+
+```fsharp
+let durations =
+    groups
+    |> Frame.summarize [
+        hours.Sum(Missing.Omit)
+        hours.Min(Missing.Omit)
+        hours.Max(Missing.Omit)
+        hours.CountDistinct(Missing.Omit)
+        hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), Missing.Omit)
+        hours.Median(Missing.Omit)
+    ]
+let totals = durations.Column<float>("hours_sum") // 2, 2
+let same = durations.Column<float>("total") // 2, 2
+```
+
+Without `Missing.Omit` each calculation gives a missing result at A. A site with no recorded durations keeps its
+row and has missing results even with `Missing.Omit`. The function only runs when it has values to use.
+See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+for result types and category order. [Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+adds variance, standard deviation, median and quantiles.
 
 ## Combine and reshape frames
 

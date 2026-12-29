@@ -44,6 +44,6 @@ internal static class Diagnostics
 
     internal static readonly DiagnosticDescriptor UnsupportedNegation = new(
         "AXVG0008", "Unsigned value cannot be negated",
-        "The generated unary minus for '{0}' always throws because its underlying type is unsigned. Remove INegatableValue<{0}>.",
+        "The underlying type of '{0}' is unsigned, so its generated unary minus throws for every value except zero. Remove INegatableValue<{0}>.",
         "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

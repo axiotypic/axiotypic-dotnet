@@ -84,7 +84,7 @@ public class LabelTests
         Assert.NotEmpty(root.Element(root.Name.Namespace + "desc")!.Value);
         Assert.Empty(root.Descendants(root.Name.Namespace + "text"));
         var digest = Convert.ToHexString(SHA256.HashData(bytes));
-        Assert.Equal("CAD2CEDF468EF86C2874073DA36E7A132E4A1A297104EF5980DAA9C7383DAFF7", digest);
+        Assert.Equal("979E8A6052E817F2CFAB596FE990B6C4606DCF6EF1448280CEAE0DD01F6253B0", digest);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class LabelTests
 
         using var stream = new MemoryStream();
         figure.WriteSvg(stream);
-        Assert.Equal("BC0F4AB9FB2BE620A78A7855B93CC2755CD65836E50E8291765681356BAAC2B2", Convert.ToHexString(SHA256.HashData(stream.ToArray())));
+        Assert.Equal("979160006F690F260A9E57B3F369BA1B140FEA8F9A399DE449EC28BB43EC2DF9", Convert.ToHexString(SHA256.HashData(stream.ToArray())));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class LabelTests
         culture.NumberFormat.NumberDecimalSeparator = ",";
         var size = new SizeD(640.5, 480);
         var layout = figure.Prepare().Layout(size, style, culture, Token);
-        Assert.Contains(layout.Labels, label => label.Text == "0,5");
+        Assert.Contains(layout.Labels, label => label.Text == "0,2");
         using var output = new MemoryStream();
         figure.Layout(size, style, culture).WriteSvg(output);
         output.Position = 0;

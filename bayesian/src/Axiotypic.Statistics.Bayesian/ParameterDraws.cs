@@ -22,6 +22,7 @@ public closed partial class ParameterDraws : DrawSet
         Import = source?.Import;
         IsReloaded = source?.IsReloaded == true;
         KnownParameterCount = source?.KnownParameterCount ?? 0;
+        Responses = source?.Responses ?? [];
         // A new conditional parameter makes a new joint proposal. An ordinary reweight
         // or a variable selection keeps the identity of each existing row.
         RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
@@ -37,6 +38,10 @@ public closed partial class ParameterDraws : DrawSet
     // How many parameters the original model has at least, if the draws came from a file. An update can add parameters,
     // and a file with updated draws does not say which ones, so the number is 0 for such a file.
     internal int KnownParameterCount { get; private protected init; }
+
+    // The likelihood of the original fit. Prior draws and imported draws have none, and an update does not add its own.
+    internal ResponseRecord[] Responses { get; private protected init; } = [];
+
     internal ParticleLineage? Lineage { get; private protected init; }
     internal int[]? RowIds { get; private protected init; }
     internal int RowId(int index) => RowIds?[index] ?? index;

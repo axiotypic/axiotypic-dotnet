@@ -17,6 +17,10 @@ internal sealed class TreeBuilder
     // LightGBM has the same default, for min_sum_hessian_in_leaf.
     internal const double MinCurvature = 0.001;
 
+    // Two categories can have the same mean in exact arithmetic, but means that differ by rounding. Compared with the largest
+    // mean in the node, a smaller difference than this counts as none.
+    private const double MeanTolerance = 1.0 / (1L << 36);
+
     // The small allowance is for rounding: ten weights of 0.1 must count as one row.
     private const double RoundingAllowance = 1 - 1e-12;
 
@@ -38,6 +42,7 @@ internal sealed class TreeBuilder
     private readonly double[] _leafSizes = [];
     private readonly List<TreeNode> _nodes = [];
     private readonly List<int> _starts = [];
+    private readonly List<CategoryBins> _sets = [];
     private readonly PriorityQueue<Leaf, (double Gain, int Column, int Cut, int Node)> _queue = new();
     private int[] _candidates = [];
     private Split[] _splits = [];
@@ -48,6 +53,8 @@ internal sealed class TreeBuilder
     private double _minGain;
     private double _minSize;
     private double _minWeight;
+    private double _minCategorySize;
+    private double _shrinkage;
 
     // Without weights every row counts once. The caller must not change the weights, which are all above 0. It writes the
     // curvatures, if any, before each fit. They are not negative.
@@ -63,6 +70,8 @@ internal sealed class TreeBuilder
         _centered = new double[rows];
         _l2 = plan.L2Penalty;
         _minSize = plan.MinRowsPerLeaf;
+        _minCategorySize = plan.Categories?.MinRows ?? 0;
+        _shrinkage = plan.Categories?.Shrinkage ?? 0;
         _weights = weights;
         _curvatures = curvatures;
         _isWeighted = weights is not null || curvatures is not null;
@@ -86,6 +95,9 @@ internal sealed class TreeBuilder
     // The nodes of the last tree, and where the rows of each one start. The slice of a parent holds those of its children.
     internal ReadOnlySpan<TreeNode> Nodes => CollectionsMarshal.AsSpan(_nodes);
     internal ReadOnlySpan<int> Starts => CollectionsMarshal.AsSpan(_starts);
+
+    // A node that splits on categories has the position of its set here, plus 1.
+    internal ReadOnlySpan<CategoryBins> CategorySets => CollectionsMarshal.AsSpan(_sets);
 
     // The columns that the tree can split on must be in increasing order, which decides ties.
     internal void Fit(ReadOnlySpan<double> targets, int count, int[] candidates)
@@ -115,6 +127,7 @@ internal sealed class TreeBuilder
 
         _nodes.Clear();
         _starts.Clear();
+        _sets.Clear();
         _queue.Clear();
         _candidates = candidates;
         if (_splits.Length != candidates.Length)
@@ -122,7 +135,7 @@ internal sealed class TreeBuilder
             _splits = new Split[candidates.Length];
         }
 
-        AddLeaf(0, count, 0, _plan.MaxLeaves > 1 && candidates.Length > 0);
+        AddLeaf(0, count, 0, _plan.MaxLeaves > 1 && candidates.Length > 0, 0, 0);
         while (_queue.TryDequeue(out var leaf, out _))
         {
             _workers.CancellationToken.ThrowIfCancellationRequested();
@@ -131,29 +144,47 @@ internal sealed class TreeBuilder
             var node = _nodes[leaf.Node];
             var left = leaf.Start;
             var right = left + split.LeftCount;
-            for (var i = leaf.Start; i < leaf.Start + node.Rows; i++)
+            var splitsCategories = column.Categories is not null;
+            if (splitsCategories)
             {
-                var row = _rows[i];
-                var code = column.Codes[row];
-                var goesLeft = code == BinnedColumn.Missing ? split.MissingLeft : code <= split.Cut;
-                _scratch[goesLeft ? left++ : right++] = row;
+                for (var i = leaf.Start; i < leaf.Start + node.Rows; i++)
+                {
+                    var row = _rows[i];
+                    var code = column.Codes[row];
+                    var goesLeft = code == BinnedColumn.Missing ? split.MissingLeft : split.LeftBins.Contains(code);
+                    _scratch[goesLeft ? left++ : right++] = row;
+                }
+
+                _sets.Add(split.LeftBins);
+            }
+            else
+            {
+                for (var i = leaf.Start; i < leaf.Start + node.Rows; i++)
+                {
+                    var row = _rows[i];
+                    var code = column.Codes[row];
+                    var goesLeft = code == BinnedColumn.Missing ? split.MissingLeft : code <= split.Cut;
+                    _scratch[goesLeft ? left++ : right++] = row;
+                }
             }
 
             Array.Copy(_scratch, leaf.Start, _rows, leaf.Start, node.Rows);
-            var threshold = split.Cut == column.Cuts.Length ? double.MaxValue : column.Cuts[split.Cut];
+            var threshold = splitsCategories ? 0 : split.Cut == column.Cuts.Length ? double.MaxValue : column.Cuts[split.Cut];
             _nodes[leaf.Node] = node with
             {
                 Left = _nodes.Count,
                 Column = split.Column,
                 Threshold = threshold,
                 MissingLeft = split.MissingLeft,
-                Cut = (byte)split.Cut,
+                Cut = splitsCategories ? (byte)0 : (byte)split.Cut,
                 Gain = Math.ScaleB(split.Gain, (2 * _power) + _weightPower),
+                Set = splitsCategories ? _sets.Count : 0,
             };
 
             var more = (_nodes.Count / 2) + 2 < _plan.MaxLeaves;
-            AddLeaf(leaf.Start, split.LeftCount, leaf.Depth + 1, more);
-            AddLeaf(left, node.Rows - split.LeftCount, leaf.Depth + 1, more);
+            var shrinkage = splitsCategories ? _shrinkage : 0;
+            AddLeaf(leaf.Start, split.LeftCount, leaf.Depth + 1, more, leaf.Center, shrinkage);
+            AddLeaf(left, node.Rows - split.LeftCount, leaf.Depth + 1, more, leaf.Center, shrinkage);
             if (!more)
             {
                 break;
@@ -169,6 +200,7 @@ internal sealed class TreeBuilder
         {
             _weightPower = Scale(_weights!, rows, _scaledWeights);
             _minSize = Math.ScaleB(_plan.MinRowsPerLeaf * RoundingAllowance, -_weightPower);
+            _minCategorySize = Math.ScaleB((_plan.Categories?.MinRows ?? 0) * RoundingAllowance, -_weightPower);
         }
         else
         {
@@ -176,6 +208,7 @@ internal sealed class TreeBuilder
             {
                 var power = Scale(_weights!, rows, _scaledSizes);
                 _minSize = Math.ScaleB(_plan.MinRowsPerLeaf * RoundingAllowance, -power);
+                _minCategorySize = Math.ScaleB((_plan.Categories?.MinRows ?? 0) * RoundingAllowance, -power);
             }
 
             foreach (var row in rows)
@@ -188,6 +221,7 @@ internal sealed class TreeBuilder
         }
 
         _l2 = Math.ScaleB(_plan.L2Penalty, -_weightPower);
+        _shrinkage = Math.ScaleB(_plan.Categories?.Shrinkage ?? 0, -_weightPower);
     }
 
     // Multiplies the values of some rows by a power of two, so that the largest is at least 1/2 and below 1. Returns the power
@@ -210,7 +244,9 @@ internal sealed class TreeBuilder
         return power;
     }
 
-    private void AddLeaf(int start, int count, int depth, bool search)
+    // After a split on categories, the shrinkage pulls the value of the leaf toward the center of its parent. It does not affect
+    // the splits of the leaf itself.
+    private void AddLeaf(int start, int count, int depth, bool search, double center, double shrinkage)
     {
         _workers.CancellationToken.ThrowIfCancellationRequested();
         var index = _nodes.Count;
@@ -254,7 +290,8 @@ internal sealed class TreeBuilder
         var total = sum + correction;
         var prediction = constant && _l1 == 0 && _l2 == 0 && weight >= _minWeight ? first : LeafValue(total, weight);
         var residual = Math.FusedMultiplyAdd(-weight, prediction, sum) + correction;
-        _nodes.Add(new TreeNode(count, Math.ScaleB(prediction, _power)));
+        var final = shrinkage == 0 ? prediction : LeafValue(total + (shrinkage * center), weight, shrinkage);
+        _nodes.Add(new TreeNode(count, Math.ScaleB(final, _power)));
         _starts.Add(start);
         if (constant || !search || size < 2 * _minSize || weight < 2 * _minWeight || depth >= _plan.MaxDepth)
         {
@@ -309,13 +346,16 @@ internal sealed class TreeBuilder
 
         if (best.Gain > _minGain)
         {
-            _queue.Enqueue(new Leaf(index, start, depth, best), (-Rank(best.Gain), best.Column, best.Cut, index));
+            _queue.Enqueue(new Leaf(index, start, depth, prediction, best), (-Rank(best.Gain), best.Column, best.Cut, index));
         }
 
         void Evaluate(int candidate)
         {
             _workers.CancellationToken.ThrowIfCancellationRequested();
-            _splits[candidate] = BestSplit(_candidates[candidate], start, count, weight, total, prediction, residual);
+            var column = _candidates[candidate];
+            _splits[candidate] = _columns[column].Categories is null
+                ? BestSplit(column, start, count, weight, total, prediction, residual)
+                : BestCategorySplit(column, start, count, weight, total, prediction, residual);
         }
     }
 
@@ -326,8 +366,8 @@ internal sealed class TreeBuilder
         : BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
 
     // Only a tree without splits can have less weight than the limit.
-    private double LeafValue(double sum, double weight) =>
-        Math.CopySign(Math.Max(0, Math.Abs(sum) - _l1) / (Math.Max(weight, _minWeight) + _l2), sum);
+    private double LeafValue(double sum, double weight, double shrinkage = 0) =>
+        Math.CopySign(Math.Max(0, Math.Abs(sum) - _l1) / (Math.Max(weight, _minWeight) + _l2 + shrinkage), sum);
 
     // The weight is the number of rows if every row counts once.
     private Split BestSplit(int column, int start, int count, double weight, double total, double prediction, double residual)
@@ -468,10 +508,195 @@ internal sealed class TreeBuilder
         return best;
     }
 
+    // Orders the categories by the mean of their targets and tries each cut in that order. Apart from the limits on rows, no other
+    // set of categories has a larger gain (W. D. Fisher, https://doi.org/10.1080/01621459.1958.10501479). This also holds with
+    // penalties and shrinkage, because the score of a side is a convex function of its sum and its weight. Categories with too few
+    // rows go with the missing rows, which try both sides of each cut.
+    //
+    // The numbers of the categories must not affect the result. Every sum therefore follows an order that depends only on the
+    // rows, and no cut separates categories with equal means.
+    private Split BestCategorySplit(int column, int start, int count, double weight, double total, double prediction,
+        double residual)
+    {
+        var data = _columns[column];
+        var codes = data.Codes;
+        Span<Category> bins = stackalloc Category[BinnedColumn.Missing + 1];
+        bins.Clear();
+        for (var i = start; i < start + count; i++)
+        {
+            ref var bin = ref bins[codes[_rows[i]]];
+            bin.Count++;
+            bin.Sum += _centered[i];
+        }
+
+        if (_isWeighted)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                bins[codes[_rows[i]]].Weight += _leafWeights[i];
+            }
+        }
+
+        if (_scaledSizes is not null)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                bins[codes[_rows[i]]].Size += _leafSizes[i];
+            }
+        }
+
+        var present = 0;
+        var used = 0;
+        for (var i = 0; i < bins.Length; i++)
+        {
+            var bin = bins[i];
+            if (bin.Count == 0)
+            {
+                continue;
+            }
+
+            bin.Bin = i;
+            bin.Weight = _isWeighted ? bin.Weight : bin.Count;
+            bin.Size = _scaledSizes is not null ? bin.Size : _curvatures is null ? bin.Weight : bin.Count;
+            bin.IsRest = i == BinnedColumn.Missing || bin.Size < _minCategorySize;
+            bin.Mean = bin.Weight > 0 ? bin.Sum / bin.Weight : 0;
+            bins[present++] = bin;
+            used += bin.IsRest ? 0 : 1;
+        }
+
+        var best = default(Split);
+        if (used == 0)
+        {
+            return best;
+        }
+
+        bins = bins[..present];
+        bins.Sort(static (a, b) => a.CompareTo(b));
+        var rest = default(Category);
+        foreach (ref readonly var bin in bins[used..])
+        {
+            rest.Add(bin);
+        }
+
+        // Subtracting one side from the whole can lose a much lighter side, so sum the categories after each cut from the end.
+        bins = bins[..used];
+        Span<Category> after = stackalloc Category[used];
+        after[^1] = default;
+        for (var i = used - 1; i > 0; i--)
+        {
+            after[i - 1] = after[i];
+            after[i - 1].Add(bins[i]);
+        }
+
+        var tolerance = MeanTolerance * Math.Max(Math.Abs(bins[0].Mean), Math.Abs(bins[^1].Mean));
+        var minSize = Math.Max(_minSize, _minCategorySize);
+        var before = default(Category);
+        for (var cut = 0; cut < used; cut++)
+        {
+            before.Add(bins[cut]);
+            if (cut + 1 < used && bins[cut + 1].Mean - bins[cut].Mean <= tolerance)
+            {
+                continue;
+            }
+
+            if (rest.Count == 0)
+            {
+                Consider(before, after[cut], before.Size >= after[cut].Size);
+                continue;
+            }
+
+            var other = after[cut];
+            other.Add(rest);
+            Consider(before, other, false);
+            other = before;
+            other.Add(rest);
+            Consider(other, after[cut], true);
+
+            void Consider(in Category left, in Category right, bool missingLeft)
+            {
+                if (left.Count == 0 || right.Count == 0 || left.Size < minSize || right.Size < minSize
+                    || left.Weight < _minWeight || right.Weight < _minWeight)
+                {
+                    return;
+                }
+
+                double gain;
+                if (_l1 == 0 && _l2 == 0)
+                {
+                    // As in a split on numbers, with the shrinkage added to the weight of each side. The two sides are equally far
+                    // from the center of the node, so take the distance from the lighter one.
+                    var deviation = right.Weight < left.Weight
+                        ? right.Sum - (right.Weight * (residual / weight))
+                        : left.Sum - (left.Weight * (residual / weight));
+                    gain = deviation * ((deviation / (left.Weight + _shrinkage)) + (deviation / (right.Weight + _shrinkage)));
+                }
+                else
+                {
+                    // Shrinkage acts as extra rows at the prediction of the node. Without a split those rows would cost nothing.
+                    var pull = _shrinkage * prediction;
+                    gain = Score(left.Sum + (left.Weight * prediction) + pull, left.Weight + _shrinkage)
+                        + Score(right.Sum + (right.Weight * prediction) + pull, right.Weight + _shrinkage)
+                        - (2 * pull * prediction) - Score(total, weight);
+                }
+
+                if (Rank(gain) > Rank(best.Gain))
+                {
+                    best = new Split(column, cut, left.Count, missingLeft, gain);
+                }
+            }
+        }
+
+        // A category without rows here, or with too few, goes the same way as a missing value.
+        var leftBins = default(CategoryBins);
+        for (var bin = 0; best.LeftCount > 0 && bin < data.Categories!.BinCount; bin++)
+        {
+            leftBins.Set(bin, best.MissingLeft);
+        }
+
+        for (var i = 0; best.LeftCount > 0 && i < used; i++)
+        {
+            leftBins.Set(bins[i].Bin, i <= best.Cut);
+        }
+
+        return best with { LeftBins = leftBins };
+    }
+
     private double Score(double sum, double weight)
     {
         var size = Math.Max(0, Math.Abs(sum) - _l1);
         return size * (size / (weight + _l2));
+    }
+
+    // The rows of one category in a node, or of several.
+    private struct Category
+    {
+        internal int Bin;
+        internal int Count;
+        internal double Sum;
+        internal double Weight;
+        internal double Size;
+        internal double Mean;
+        internal bool IsRest;
+
+        internal void Add(in Category other)
+        {
+            Count += other.Count;
+            Sum += other.Sum;
+            Weight += other.Weight;
+            Size += other.Size;
+        }
+
+        // Only categories with the same totals get as far as the bin, and then their order makes no difference.
+        internal readonly int CompareTo(in Category other)
+        {
+            var order = IsRest.CompareTo(other.IsRest);
+            order = order != 0 ? order : Mean.CompareTo(other.Mean);
+            order = order != 0 ? order : Sum.CompareTo(other.Sum);
+            order = order != 0 ? order : Weight.CompareTo(other.Weight);
+            order = order != 0 ? order : Size.CompareTo(other.Size);
+            order = order != 0 ? order : Count.CompareTo(other.Count);
+            return order != 0 ? order : Bin.CompareTo(other.Bin);
+        }
     }
 
     private struct Bin
@@ -480,6 +705,9 @@ internal sealed class TreeBuilder
         internal double Sum;
     }
 
-    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain);
-    private readonly record struct Leaf(int Node, int Start, int Depth, Split Split);
+    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain,
+        CategoryBins LeftBins = default);
+
+    // The center is the prediction of the leaf before any shrinkage, in the units of the scaled targets.
+    private readonly record struct Leaf(int Node, int Start, int Depth, double Center, Split Split);
 }

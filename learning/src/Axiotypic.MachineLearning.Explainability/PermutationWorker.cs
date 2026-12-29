@@ -29,6 +29,8 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
             _order[i] = i;
         }
 
+        // Only the pair index selects a stream within this seed. All queries use the same orders,
+        // even if different workers handle the pair.
         PhiloxStreams.Create(seed, RandomStreamOperation.LearningShapPermutation, job: pair).Shuffle(_order.AsSpan());
         var count = (int)reference.Lengths[0];
         Walk(reference, rows, query, pair, reverse: false, token);
@@ -62,6 +64,7 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
 
     internal void Accumulate(PairMoments[] moments, int count)
     {
+        // The walk stores changes by position. Map each position back to its input before averaging pairs.
         for (var i = 0; i < _order.Length; i++)
         {
             moments[_order[i]].Add(_changes[i], count);

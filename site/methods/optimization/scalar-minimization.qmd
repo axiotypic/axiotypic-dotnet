@@ -1,0 +1,125 @@
+---
+title: Minimizing a function of one variable
+description: Find the minimum of a function on an interval by Brent's method, without derivatives.
+apis:
+  - Axiotypic.Numerics.Optimization.ScalarMinimization
+  - Axiotypic.Numerics.Optimization.ScalarSolverOptions
+  - Axiotypic.Numerics.Optimization.ScalarSolverResult
+---
+
+## Definition
+
+Let $f$ be a function of one real variable on an interval $[a, b]$. The method looks for a point $x$ where $f(x)$ is
+smallest. It uses only values of $f$, and no derivatives.
+
+The function should be *unimodal*. This means that it falls until the minimum and rises after it, and is nowhere level
+[@brent1973, section 5.3]. If $f$ has several local minima, the method can return any of them.
+
+The result has a tolerance on its position:
+
+$$ \tau = t_a + t_r \lvert x \rvert . $$ {#eq-minimum-tolerance}
+
+The options `AbsoluteTolerance` and `RelativeTolerance` give $t_a$ and $t_r$. Both are $10^{-12}$ by default.
+
+## Algorithm
+
+`ScalarMinimization.Brent` follows the procedure `localmin` in @brent1973 [section 5.8]. One inequality on page 80 of
+the book points the wrong way, and the [author's page](https://maths-people.anu.edu.au/~brent/pub/pub011.html) corrects
+it. The method combines two others:
+
+- **Golden-section steps** always make progress, but slowly. Two of them in a row divide the length of the interval by
+  at least 1.618 [@brent1973, section 5.5].
+- **Parabolic steps** go to the lowest point of a parabola through three points. They are fast near a smooth minimum,
+  but can fail elsewhere. @brent1973 [section 5.1] refers to Jarratt for this method. We did not read Jarratt's paper.
+
+The code keeps an interval $[a, b]$ that holds the minimum, and three points. The best point so far is $x$. The second
+best is $w$, and $v$ is usually an earlier $w$. At the start, $x$ and $w$ are the two ends and there is no third point,
+so the first step is a golden-section step. Each iteration does the following.
+
+1. **Stop** if $x$ is within $\tau$ of both $a$ and $b$ [@brent1973, section 5.4]. A side also counts as done if there
+   is no `double` between $x$ and its end.
+2. **Fit a parabola** through $x$, $w$ and $v$. Write $p = w - x$ and $q = v - x$. The lowest or highest point of the
+   parabola is at the distance
+
+   $$ s = \frac{p^2 (f_v - f_x) - q^2 (f_w - f_x)}{2 \{ p (f_v - f_x) - q (f_w - f_x) \}} $$ {#eq-minimum-parabola}
+
+   from $x$ [@brent1973, equations 4.3 and 4.5 of chapter 5].
+3. **Check the step.** Accept $s$ if $x + s$ is inside the interval and $\lvert s \rvert$ is less than half of an
+   earlier step. The earlier step is normally the one before the last. Right after a golden-section step, it is the
+   whole distance from $x$ to the end that this step went toward.
+4. **Do not step too little.** If $\lvert s \rvert < \tau / 2$, or if $x + s$ is within $\tau / 2$ of $a$ or $b$, move
+   by $\tau / 2$ from $x$ into the longer side instead.
+5. **Otherwise take a golden-section step.** Go from $x$ into the longer side, by the fraction
+   $(3 - \sqrt 5) / 2 \approx 0.382$ of its length [@brent1973, equation 4.7 of chapter 5]. The step is at least
+   $\tau / 2$.
+6. **Calculate $f$** at the new point. Remove the part of the interval beyond the worse of this point and $x$, and
+   update $x$, $w$ and $v$.
+
+## Departures
+
+The book calls $\tau / 2$ *tol*.
+
+| Difference | Reason |
+| --- | --- |
+| The code calculates $f$ at both ends first. The book starts with one point inside and does not normally use the ends. | If the minimum is at an end, the code returns that end exactly. But $f$ must be finite there. |
+| The book takes a golden-section step if the step before the last was $\tau / 2$ or less. The code has no such rule. It measures the step that it took, which is never shorter than about $\tau / 2$, and compares only $\lvert s \rvert$ with it. | Not recorded in the source code. See [slow cases](#slow-cases). |
+| The book keeps parabolic points at least $\tau$ from $a$ and $b$. The code keeps them $\tau / 2$ away. | Not recorded in the source code. |
+| If a parabolic step is too short, the book moves in the direction of $s$. The code moves into the longer side. | Not recorded in the source code. |
+| If the new value equals the best one, the book moves $x$ to the new point. The code keeps $x$. | Not recorded in the source code. |
+| The code divides the distances by the larger of $\lvert p \rvert$ and $\lvert q \rvert$ before it squares them. If $s$ is not finite, it takes a golden-section step. | Squares of very large or small distances can overflow or underflow. |
+| The book asks for a relative tolerance not much below the square root of the machine precision, which is about $10^{-8}$. The default here is far smaller. | Not recorded in the source code. A minimum with a sharp corner can be found this closely, but see below for smooth ones. |
+| The code stops at a value that is not finite, and at limits on iterations and calls. | The rest of the search would have no meaning, or could take too long. |
+
+: Differences from Brent's procedure {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **A smooth minimum is hard to locate.** Near it, $f$ changes so little that rounding hides the change. If $f$ is
+  calculated with relative error $\epsilon$, the position can be wrong by about
+
+  $$ \delta = \sqrt{ \frac{2 \lvert f_{\min} \rvert \epsilon}{f''_{\min}} } $$ {#eq-minimum-rounding}
+
+  [@brent1973, equation 2.5 of chapter 5]. Here $f_{\min}$ and $f''_{\min}$ are the value and the second derivative at
+  the minimum. For $1 + (x - 1)^2$ this is about $10^{-8}$. A smaller tolerance costs more calls and does not help.
+- **Local minimum only.** If $f$ is not unimodal, compare several intervals.
+- **Level stretches.** If $f$ has equal values away from the minimum, the search can remove the part that holds the
+  minimum.
+- **Speed.** Suppose that $f$ has a continuous and positive second derivative at a minimum inside the interval. Then
+  Brent's procedure converges faster than golden-section steps alone, and usually ends with only parabolic steps
+  [@brent1973, section 5.5].
+
+The default limits are 200 iterations and 500 calls. Always check `Converged` or `Status` before using the result.
+
+### Slow cases
+
+The book gives a limit on the number of calls [@brent1973, section 5.5, equation 5.1]. Its proof needs the rule that the
+code leaves out, so the limit does not hold for the code. If $f$ falls by more than half over each distance of
+$\tau / 2$, the parabola can suggest a very short step again and again. The code then moves by only $\tau / 2$ each
+time.
+
+One example is $e^{-700 x} + 1000 \max(0, x - 0.9)$ on $[0, 1]$ with $\tau = 0.002$. The code needs 529 calls, and the
+book's limit is about 286. With the default limit of 200 iterations, the code stops with the status `IterationLimit`. The
+book's procedure, which we wrote in C# to compare, needs 38 calls. A tolerance that is small for the scale on which $f$
+changes avoids the problem. With the default tolerances, for example, the code needs 103 calls.
+
+## Validation
+
+The tests use 11 functions and the default tolerance. The references come from SciPy 1.18.1 and NumPy 2.6.0.
+
+| Reference | Largest difference in $x$ | Largest difference in $f$ |
+| --- | --- | --- |
+| A formula for the minimum, or a NumPy function such as `roots` or `lstsq` | $10^{-12} + 5 \times 10^{-8} \lvert x \rvert$ | $5 \times 10^{-12} \max(1, \lvert f \rvert)$ |
+| SciPy's `minimize_scalar` with the method `bounded`, or an end of the interval if $f$ is lower there | The same | The same. For the function with a corner, the limit is that for $x$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+SciPy's method is also a version of `localmin`. NumPy and the formulas are therefore the independent check.
+
+See the [reference
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Optimization/ScalarMinimizationReferenceTests.cs),
+the [tests of limits and extreme
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Optimization/ScalarMinimizationTests.cs)
+and the [script that writes the reference
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/scalar_minimization.py).
+
+## References {.unnumbered}

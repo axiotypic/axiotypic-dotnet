@@ -18,6 +18,9 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
+An axis that takes its limits from the data has a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data)
+of 5% of the data's range at each end. Set it to zero to start and end the axis at the outermost values.
+
 ## Test the gallery
 
 Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
@@ -42,7 +45,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | Forecast ranges spaced by elapsed UTC time, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
-| `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
+| `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
@@ -59,6 +62,9 @@ They check the SVG page size, title and description and compare the file byte fo
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
 For text on a linear axis, an infinite value and a page too small for both axes, the tests compare the diagnostic
 codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` errors.
+
+[Margin tests](test/Axiotypic.Plot.Tests/MarginTests.cs) check the limits on each kind of axis. They also check that a
+margin of zero and fixed limits give the same SVG bytes as before margins were added.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)
