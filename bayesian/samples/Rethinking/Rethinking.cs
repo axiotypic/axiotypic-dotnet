@@ -33,7 +33,7 @@ void Legs()
     var bl = model.Parameter("bl", new Normal(2, 10));
     var br = model.Parameter("br", new Normal(2, 10));
     var sigma = model.Parameter("sigma", new Exponential(1));
-    var mu = a + (bl * Expr.Constant(left)) + (br * Expr.Constant(right));
+    var mu = a + (bl * left) + (br * right);
     model.Observe("height", new Normal(mu, sigma), height);
     model.Deterministic("bl + br", bl + br);
 
@@ -53,16 +53,16 @@ void Admissions()
     foreach (var within in new[] { false, true })
     {
         var model = new Model();
-        var a = model.Parameter("a", new Normal(0, 1.5), Dimension.ForGroups(gender));
-        var logOdds = ByRow(gender, a);
+        var a = model.ParameterBy("a", new Normal(0, 1.5), gender);
+        var logOdds = a[gender];
         if (within)
         {
-            var delta = model.Parameter("delta", new Normal(0, 1.5), Dimension.ForGroups(department));
-            logOdds += ByRow(department, delta);
+            var delta = model.ParameterBy("delta", new Normal(0, 1.5), department);
+            logOdds += delta[department];
         }
 
         model.Observe("admitted", new Binomial(Logistic(logOdds)), admitted);
-        model.Deterministic("male - female", Gather(a, [0]) - Gather(a, [1]));
+        model.Deterministic("male - female", a[0] - a[1]);
         Precis(within ? "m11.8" : "m11.7", model.Sample(new NutsOptions(118) { Draws = 4000 }));
     }
 }

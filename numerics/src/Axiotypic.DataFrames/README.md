@@ -421,8 +421,7 @@ the exception. The frame operations leave the input alone. Keep callbacks free o
 
 Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows`
 and `SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN.
-It keeps both infinities. If a function passed to `MatchesNullable` returns null, the operation fails unless
-you choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard`.
+It keeps both infinities. Use `MatchesNullable` when the answer can be unknown.
 
 `TakeRows([2, 0, 2])` copies rows in that order, including the repeat. To reuse the positions, call
 `var first = RowSelection.Create(3, [2, 0, 2])`. If `next` selects rows from that result, `first.Then(next)` gives
@@ -441,6 +440,57 @@ Keep the source stable during the call.
 Views share existing category membership. A view of a mutable series copies its value labels.
 For a custom series that only exposes a span, even a view copies the values and metadata. The span length
 must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
+
+### Calculate and filter with several columns
+
+Subtract each participant's first score from their second. Then find participants at site A whose second
+score exceeded 6.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var before = Col.Named<int>("before");
+var after = Col.Named<int>("after");
+var site = Col.Named<string>("site");
+ReadOnlyDataFrame scores = [
+    ReadOnlySeries.Create([5, 6, 4], "before"),
+    ReadOnlySeries.Create([6, 8, 7], "after"),
+    ReadOnlySeries.Create(["A", "B", "A"], "site")
+];
+var change = Col.Map(before, after, "change", (b, a) => a - b);
+var report = scores.WithColumn(change); // change = [1, 2, 3]
+var atA = site.Matches(s => s == "A");
+var high = after.Matches(a => a > 6);
+var selected = report.FilterRows(atA.And(high)); // row 2, change 3
+var either = scores.SelectRows(atA.Or(high));    // rows 0, 1 and 2
+var elsewhere = scores.SelectRows(atA.Not());    // row 1
+
+var gain = Col.Matches(site, before, after, (s, b, a) => s == "A" && a - b > 1);
+var improved = scores.FilterRows(gain); // row 2
+```
+
+`Col.Map`, `Col.Matches` and `Col.MatchesNullable` take two or three references. The columns can have
+different types. Each call to `WithColumn`, `SelectRows` or `FilterRows` checks all the names and types before
+it calls your function, even for a condition it will skip. Each name must identify one column. The function
+receives values in row order, including missing values. A calculated column owns its values and has no
+categories or labels. If a function throws, the operation stops and passes the exception to the caller.
+
+`MatchesNullable` lets the function return null for an unknown answer. With hours `[0, 2, 0, 2, NaN]`, the following
+condition selects rows 1 and 3. Its negation selects rows 0 and 2.
+
+```csharp
+var hours = Col.Named<double>("hours");
+var aboveOne = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowPolicy.Discard);
+```
+
+`And` skips the right test when the left is false. `Or` skips it when the left is true. An unknown left
+result needs the right test. False settles `And`, true settles `Or`, and otherwise the result remains
+unknown. `Not` leaves unknown unchanged.
+
+Only the final result uses the policy. The default, `Reject`, throws `InvalidOperationException` at the first
+unknown result and reports its zero-based row number. `Keep` includes unknown rows and `Discard` excludes them.
+Use the same policy for both nullable conditions. `And` and `Or` throw `ArgumentException` when you combine
+different policies. `Matches` and `IsPresent` work with any policy.
 
 ### Clean and group rows
 
@@ -571,11 +621,52 @@ Keys must have the same type and comparison rules. Their sets of observed or all
 Missing keys never match and do not count as duplicates. `JoinKind.Inner` keeps matching pairs.
 `JoinKind.Left` also keeps each unmatched left row once. The result follows left order, then right order
 within each match. The join counts rows against `maxRows` before allocating the result. It keeps all left
-columns and omits the right key. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
+columns and omits the right keys. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
 
 `Join` returns the frame alone. `JoinWithPositions` also gives zero-based `LeftRows` and `RightRows`.
 In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
 position with a missing fee means that the site supplied a row but left the fee blank.
+
+**Match a visit within a site.** Suppose each site numbers its own visits. Site A reports a region for
+visit 101. Site B can also have a visit 101. Use both columns so that only the visit at A gets its region.
+
+```csharp
+using Axiotypic;
+
+var site = Col.Named<string>("site");
+var code = Col.Named<string>("code");
+var visit = Col.Named<int>("visit");
+var regions = reports.WithColumn(Col.Named<string>("region").AllowMissing());
+var result = visits.JoinWithPositions(regions, [(site, code), (visit, visit)],
+    JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
+var region = result.Frame.Column<NaValue<string>>("region");
+```
+
+```fsharp
+open Axiotypic
+
+let site = Col.Named<string>("site")
+let code = Col.Named<string>("code")
+let visit = Col.Named<int>("visit")
+let regions = reports.WithColumn(Col.Named<string>("region").AllowMissing())
+let keys: struct (ColumnRef * ColumnRef) array = [| struct (site, code); struct (visit, visit) |]
+let result = visits.JoinWithPositions(regions, keys, JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
+let region = result.Frame.Column<NaValue<string>>("region")
+```
+
+Pass one or more pairs to `Join` or `JoinWithPositions`. Each column can appear once on its side. The two
+columns in a pair must agree on type and comparison rules. Different pairs can use different types. The join
+checks every pair before reading values. It tests uniqueness on the whole key. A missing part prevents a match
+and excludes the row from the uniqueness check. The result keeps the left keys and omits all right keys.
+
+**Prepare for a missing match.** A left join keeps the original column types. Plain text, whole numbers and Booleans
+work when every left row matches. If a gap is possible, use `WithColumn` with `AllowMissing()` on each right column
+that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
+
+`AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
+become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
+Text, characters, Booleans, decimals, `DateTime` and `DateTimeOffset` become `NaValue<T>`. Null text becomes NA.
+Columns that already allow NA or NaN keep their type.
 
 **Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
 It gives one row per identifier combination and one value column per observed name, both in first appearance

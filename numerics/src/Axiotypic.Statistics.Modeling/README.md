@@ -463,20 +463,21 @@ It reads the settings from the plan, and it also records a study that has no fit
 Add that method with `BayesianLogit.Plan`, because `BayesianLogit.Run` refuses a plan that leaves out a setting. The one
 above leaves out several to keep the example short.
 
-Another program can read the answers without the data.
+Another program can read the answers without the data. Printing a record leaves out both fingerprints. Keep the
+report private because a reason or a note can quote numbers from the study.
+
+```csharp
+using var file = File.OpenRead("original.run");
+var original = RunRecord.Load(file);
+Console.WriteLine(original);
+```
 
 ```fsharp
 let original =
     use file = File.OpenRead "original.run"
     RunRecord.Load file
 
-for outcome in original.Outcomes do
-    let name = System.Text.Json.JsonEncodedText.Encode(outcome.MethodId)
-    match outcome.Status with
-    | MethodStatus.Succeeded ->
-        let effect = original.Effect(outcome.MethodId, "B-A-at-12")
-        printfn $"{name}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
-    | status -> printfn $"{name}: {status}. {outcome.Reason}"
+printfn "%O" original
 ```
 
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the
@@ -625,11 +626,13 @@ let run = bound.StartRun()
 // Run the methods and record them here.
 let comparison = ReplayComparison.Compare(original, run.Finish(), 1e-9)
 
-for m in comparison.Methods do
-    printfn $"{m}"
+printfn "%O" comparison
 ```
 
-`Bind` throws if the study is not the one in the record.
+The table shows the result for each method and keeps every digit of the largest difference. When the overall result
+is a mismatch or inconclusive, it also shows both environments. To see the issues before binding, print
+`original.Plan.Check(data, RunRequest.Replay(original))` in C# or `original.Plan.Check(data, RunRequest.Replay original)`
+in F#. `Bind` throws if the study is not the one in the record.
 
 | Code | What it means |
 | --- | --- |

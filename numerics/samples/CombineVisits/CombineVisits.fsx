@@ -4,9 +4,11 @@
 
 #load "../Build.fsx"
 #load "../References.fsx"
+#r "../bin/Axiotypic.Core.dll"
 
 open System
 open System.Globalization
+open Axiotypic
 open Axiotypic.DataFrames
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
@@ -49,3 +51,18 @@ for i in 0 .. rows.RowCount - 1 do
 
 let positions = String.Join(", ", joined.RightRows)
 printfn $"Fee source rows {positions}"
+
+// Each site numbers its own visits. The report for visit 102 at A does not belong to visit 102 at B.
+let reports =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "A" |], "code"),
+        ReadOnlySeries.Create([| 101; 102 |], "visit"),
+        ReadOnlySeries.Create([| "North"; "North" |], "region")
+    )
+let visit = Col.Named<int>("visit")
+let regions = reports.WithColumn(Col.Named<string>("region").AllowMissing())
+let keys: struct (ColumnRef * ColumnRef) array = [| struct (site, code); struct (visit, visit) |]
+let result = visits.JoinWithPositions(regions, keys, JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
+let region = result.Frame.Column<NaValue<string>>("region")
+if region[0].Value <> "North" || not region[1].IsNa || not region[2].IsNa then
+    failwith "Only visit 101 at A has a matching report."
