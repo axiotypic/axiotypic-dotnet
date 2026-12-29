@@ -1,4 +1,9 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.ObservationWeights
+Axiotypic.Statistics.Modeling.ObservationWeights.Count.get -> int
+Axiotypic.Statistics.Modeling.ObservationWeights.Frequencies.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Modeling.ObservationWeights.Missing.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.MissingObservation>!
+Axiotypic.Statistics.Modeling.ObservationWeights.Precisions.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.ReplayComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
@@ -12,3 +17,10 @@ Axiotypic.Statistics.Modeling.PredictionScale.Probability = 1 -> Axiotypic.Stati
 Axiotypic.Statistics.Modeling.PredictionScale.Rate = 3 -> Axiotypic.Statistics.Modeling.PredictionScale
 override Axiotypic.Statistics.Modeling.Plans.PlanCheck.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.RunRecord.ToString() -> string!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Combine(Axiotypic.Statistics.Modeling.ObservationWeights! frequency, Axiotypic.Statistics.Modeling.ObservationWeights! precision) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Frequency(System.ReadOnlySpan<int> counts) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Frequency<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! counts) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Frequency<T>(System.ReadOnlySpan<T> counts) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Precision(System.ReadOnlySpan<double> precisions) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Precision<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! precisions) -> Axiotypic.Statistics.Modeling.ObservationWeights!
+static Axiotypic.Statistics.Modeling.ObservationWeights.Precision<T>(System.ReadOnlySpan<T> precisions) -> Axiotypic.Statistics.Modeling.ObservationWeights!
