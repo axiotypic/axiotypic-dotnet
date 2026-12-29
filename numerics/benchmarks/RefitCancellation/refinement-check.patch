@@ -1,0 +1,87 @@
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs b/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
+--- a/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
+@@ -97,4 +97,5 @@
+ internal readonly struct FitCancellation(CancellationToken token, Action<FitTrial>? started = null)
+ {
++    internal CancellationToken Token => token;
+     internal void Check() => token.ThrowIfCancellationRequested();
+
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+--- a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+@@ -391,5 +391,5 @@
+                 _cancellation.Check();
+                 _solveStarted?.Invoke();
+-                return design.Solve(design.Shifts ? shifted : values);
++                return design.Solve(design.Shifts ? shifted : values, _cancellation.Token);
+             }
+         }
+@@ -472,5 +472,6 @@
+         internal bool Shifts { get; }
+
+-        internal LeastSquaresResult Solve(ReadOnlySpan<double> response) => _solver.Solve(response);
++        internal LeastSquaresResult Solve(ReadOnlySpan<double> response, CancellationToken token) =>
++            _solver.SolveWithCancellation(response, token);
+     }
+ }
+diff --git a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+--- a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
++++ b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+@@ -331,4 +331,7 @@
+     }
+
++    internal LeastSquaresResult SolveWithCancellation(ReadOnlySpan<double> response, CancellationToken token) =>
++        new(SolveCore(response, regression: false, token: token));
++
+     /// <summary>Solves for another finite response using the stored factors.</summary>
+     /// <remarks>A fitted value or residual outside the range of a double is infinite.</remarks>
+@@ -635,5 +638,6 @@
+
+     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
+-        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
++        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default, CancellationToken token = default)
++        where T : struct, INumberBase<T>
+     {
+         CheckResponseLength(response.Length, _observations, nameof(response));
+@@ -676,6 +680,6 @@
+
+         var step = new double[ColumnCount];
+-        var weights = SolveAndRefine(fitted, step);
+-        var rest = small is null ? null : SolveAndRefine(small, step);
++        var weights = SolveAndRefine(fitted, step, token);
++        var rest = small is null ? null : SolveAndRefine(small, step, token);
+         if (scale.Origin == 0 && small is null && !removed.IsEmpty && Math.Abs(exponent) <= Scaled.SplitExponent / 2)
+         {
+@@ -684,5 +688,5 @@
+             small = new double[RowCount];
+             PinnedPrimitives.ScaleB(removed, -exponent, small);
+-            PinnedPrimitives.Add(weights, SolveAndRefine(small, step), weights);
++            PinnedPrimitives.Add(weights, SolveAndRefine(small, step, token), weights);
+             PinnedPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
+         }
+@@ -720,8 +724,9 @@
+     }
+
+-    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression, ReadOnlySpan<double> removed = default)
++    private Solution SolveCore<T>(ReadOnlySpan<T> response, bool regression, ReadOnlySpan<double> removed = default,
++        CancellationToken token = default)
+         where T : struct, INumberBase<T>
+     {
+-        var (estimates, scaled, small, mean) = SolveCoefficients(response, removed);
++        var (estimates, scaled, small, mean) = SolveCoefficients(response, removed, token);
+         var solution = EvaluateRows(estimates, scaled, small, mean, regression);
+         var isComplete = !removed.IsEmpty && (estimates.ResponseOrigin != 0 || (small is not null && estimates.SmallWeights is null));
+@@ -796,5 +801,5 @@
+     }
+
+-    private double[] SolveAndRefine(ReadOnlySpan<double> response, Span<double> correction)
++    private double[] SolveAndRefine(ReadOnlySpan<double> response, Span<double> correction, CancellationToken token)
+     {
+         var weights = _qr.Solve(response);
+@@ -803,4 +808,5 @@
+         // both parts of each compensated residual and the original scaled columns.
+         // Each column's compensated sum is padded to whole vectors, beside one row.
++        token.ThrowIfCancellationRequested();
+         var permutation = _qr.ColumnPermutation;
+         var count = LeastSquaresLanes.Count;
