@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Collections.Generic;
@@ -24,8 +25,13 @@ public static class JsonTypeInfoResolverExtensions
     /// <para>
     /// The collections have a converter, and System.Text.Json treats a type with a converter as a single value. JSON
     /// schemas then leave out the items, and <see cref="JsonException.Path"/> starts at the collection. This resolver
-    /// corrects both, and the collections still reject changes. The JSON stays the same, unless the options preserve
-    /// references. An item that also appears elsewhere is then written as a reference.
+    /// corrects both, and the collections still reject changes.
+    /// </para>
+    /// <para>
+    /// The JSON changes in two cases. A <see cref="JsonNumberHandlingAttribute"/> on a property or on its declaring type
+    /// then applies to the numbers in a collection, as it does to those in an array. If the options preserve references,
+    /// an item that also appears elsewhere is written as a reference. In that case, JSON written with this resolver can
+    /// fail to read without it, and JSON written without it can fail to read with it.
     /// </para>
     /// <para>
     /// It covers <see cref="ReadOnlyValueCollection{T}"/>, <see cref="ReadOnlyValueSet{T}"/>,
@@ -62,6 +68,12 @@ public static class JsonTypeInfoResolverExtensions
             // resolver that is compatible with the options.
             contents.OriginatingResolver = info.OriginatingResolver;
             return contents;
+        }
+
+        // System.Text.Json names the resolver when a type has no metadata. Name the one that the caller can change.
+        public override string? ToString()
+        {
+            return inner.ToString();
         }
     }
 }

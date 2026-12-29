@@ -208,9 +208,13 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 - **What it covers.** The read-only value lists, sets and dictionaries, and each keyed collection that uses
   `JsonKeyedValueCollectionConverter`.
-- **What else changes.** `[JsonNumberHandling]` works on a property that holds one of these collections. With
-  `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. `SerializeAsync` can write
-  a long collection in parts. Otherwise the JSON stays the same.
+- **Numbers.** `[JsonNumberHandling]` on a property, or on the type that declares it, applies to the numbers in the
+  collection, as it does for an array. Without this resolver, the attribute on a property throws and the attribute on a
+  type has no effect on the collection. If a type has the attribute, its JSON can change.
+- **References.** With `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. JSON
+  written without this resolver can fail to read with it, and the reverse. Change every program that exchanges such JSON
+  at the same time. To keep stored JSON, read it with your old options and write it again with the new ones.
+- **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.
 

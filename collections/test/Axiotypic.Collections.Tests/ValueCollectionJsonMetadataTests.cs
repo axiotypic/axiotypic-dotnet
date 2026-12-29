@@ -23,6 +23,10 @@ public sealed class ValueCollectionJsonMetadataTests
 
     private static readonly JsonSerializerOptions s_preserve = new(s_reflection) { ReferenceHandler = ReferenceHandler.Preserve };
 
+    private static readonly JsonSerializerOptions s_unique = new(s_reflection) { AllowDuplicateProperties = false };
+
+    private static readonly JsonSerializerOptions s_uniqueConverted = new() { AllowDuplicateProperties = false };
+
     private static readonly JsonSerializerOptions s_counts = new(s_reflection) { Converters = { new CountConverter() } };
 
     // Each value collection beside the framework type that has the same JSON.
@@ -101,6 +105,35 @@ public sealed class ValueCollectionJsonMetadataTests
     }
 
     [Fact]
+    public void ASortedDictionaryRejectsNamesThatItsComparerTreatsAsEqualIfDuplicatesAreNotAllowed()
+    {
+        Assert.SkipUnless(Comparer<string>.Default.Compare("ab", "a\u00ADb") == 0, "This culture data orders the two names.");
+        const string Json = """{"Sorted":{"ab":{"Id":1},"a\u00ADb":{"Id":2}}}""";
+
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Order>(Json, s_unique));
+
+        // The converter gives the same message.
+        var converted = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Order>(Json, s_uniqueConverted));
+        Assert.StartsWith("Duplicate properties not allowed", converted.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Duplicate properties not allowed", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("$.Sorted", error.Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATypeSetsTheNumberHandlingOfItsCollectionsAndArraysAlike()
+    {
+        foreach (var options in new[] { s_reflection, s_generated })
+        {
+            Assert.Equal("""{"Items":["1"],"Map":{"a":"2"},"Array":["3"]}""", JsonSerializer.Serialize(
+                new TextTotals([1], new(new Dictionary<string, int> { ["a"] = 2 }), [3]), options));
+        }
+
+        // The web defaults read numbers from strings, but this type does not.
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StrictTotals>("""{"array":["1"]}""", s_web));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StrictTotals>("""{"items":["1"]}""", s_web));
+    }
+
+    [Fact]
     public void APropertyCanSetTheNumberHandlingOfItsItems()
     {
         var json = JsonSerializer.Serialize(new Readings([1, 2]), s_reflection);
@@ -171,6 +204,14 @@ public sealed class ValueCollectionJsonMetadataTests
     }
 
     [Fact]
+    public void AnErrorAboutAnUnlistedItemTypeNamesTheCallersContext()
+    {
+        var error = Assert.Throws<NotSupportedException>(() => s_generated.GetTypeInfo<Readings>());
+
+        Assert.Contains(typeof(OrderJsonContext).FullName!, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnUnknownTypeIsLeftToTheNextResolver()
     {
         var generated = ((IJsonTypeInfoResolver)OrderJsonContext.Default).WithValueCollections();
@@ -198,6 +239,12 @@ internal sealed record Line(int Id);
 
 internal sealed record Branch(ReadOnlyValueCollection<Branch> Children);
 
+[JsonNumberHandling(JsonNumberHandling.WriteAsString)]
+internal sealed record TextTotals(ReadOnlyValueCollection<int> Items, ReadOnlyValueDictionary<string, int> Map, int[] Array);
+
+[JsonNumberHandling(JsonNumberHandling.Strict)]
+internal sealed record StrictTotals(ReadOnlyValueCollection<int>? Items, int[]? Array);
+
 internal sealed record Order(
     ReadOnlyValueCollection<Line>? List,
     ReadOnlyValueSet<Line>? Set,
@@ -213,6 +260,8 @@ internal sealed class Lines : ReadOnlyKeyedValueCollection<int, Line>
 
 [JsonSerializable(typeof(Order))]
 [JsonSerializable(typeof(Branch))]
+[JsonSerializable(typeof(TextTotals))]
+[JsonSerializable(typeof(StrictTotals))]
 [JsonSerializable(typeof(Line[]))]
 [JsonSerializable(typeof(HashSet<Line>))]
 [JsonSerializable(typeof(List<Line>))]

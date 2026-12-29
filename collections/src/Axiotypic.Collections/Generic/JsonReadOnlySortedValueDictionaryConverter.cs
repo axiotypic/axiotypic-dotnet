@@ -43,13 +43,18 @@ public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : J
     {
         return JsonMetadataServices.CreateImmutableDictionaryInfo<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
             options, CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(options),
-            static items =>
+            items =>
             {
-                // As in Read, distinct JSON names that compare equal keep the last value.
+                // As in Read, distinct JSON names that compare equal keep the last value or count as duplicates.
                 var entries = new SortedDictionary<TKey, TValue>();
                 foreach (var (key, value) in items)
                 {
-                    entries[key] = value;
+                    if (!entries.TryAdd(key, value))
+                    {
+                        entries[key] = options.AllowDuplicateProperties
+                            ? value
+                            : throw new JsonException("Duplicate properties not allowed during deserialization.");
+                    }
                 }
 
                 return new(entries);
