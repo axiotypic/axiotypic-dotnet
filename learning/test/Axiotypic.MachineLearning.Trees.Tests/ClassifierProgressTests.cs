@@ -134,32 +134,30 @@ public sealed class ClassifierProgressTests
     }
 
     [Fact]
-    public async Task AReaderCanSkipAllTheTrees()
+    public void AReaderCanSkipAllTheTrees()
     {
-        var token = Token;
         var progress = new BoostingProgress();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var resume = new ManualResetEventSlim();
+        BoostingSnapshot? initial = null;
         var calls = 0;
         var score = new ValidationScore("increasing", (_, _) =>
         {
             if (++calls == 2)
             {
-                entered.SetResult();
-                Assert.True(resume.Wait(TimeSpan.FromSeconds(30), token));
+                // Hold the first tree's score while another thread reads. Do not take that thread from the pool,
+                // because other tests can keep the pool busy.
+                var reader = new Thread(() => initial = progress.Read()) { IsBackground = true };
+                reader.Start();
+                Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
             }
 
             return calls;
         }, BestScore.Largest);
         var (x, y) = MakeLabels(64, 4);
         var plan = Plan.StopEarly(Splits.Holdout(0.25), scores: [score]);
-        var fit = Task.Run(() => plan.FitWithProgress(x, y, progress, options: Options(1), cancellationToken: token), token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-        var initial = progress.Read();
-        resume.Set();
+        var model = plan.FitWithProgress(x, y, progress, options: Options(1), cancellationToken: Token);
 
-        // Keep the snapshot and leave the monitor unread until the fit returns.
-        var model = await fit.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
+        // That was the only read before the fit returned.
+        Assert.NotNull(initial);
         Assert.Equal(BoostingPhase.InitialPrediction, initial.Phase);
         Assert.Equal(0, initial.CompletedTrees);
         Assert.Equal(1, initial.Score);

@@ -49,13 +49,11 @@ public sealed class ShapProgressTests
     }
 
     [Fact]
-    public async Task ASlowReaderCanSkipFromTheFirstPairToTheFinalCounts()
+    public void ASlowReaderCanSkipFromTheFirstPairToTheFinalCounts()
     {
-        var token = Token;
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var resume = new ManualResetEventSlim();
         var x = Tensor.Create<double>([1, 2, 3], [1, 3]);
         var progress = new ShapProgress();
+        ShapSnapshot? early = null;
         var limits = new ShapLimits { Progress = progress };
         var calls = 0;
         var model = new TestRegressor(3, row =>
@@ -63,26 +61,17 @@ public sealed class ShapProgressTests
             // The reference and query take two calls. Each pair takes four more.
             if (++calls == 7)
             {
-                entered.SetResult();
-                Assert.True(resume.Wait(TimeSpan.FromSeconds(30), token));
+                // Hold the second pair while another thread reads. Do not take that thread from the pool, because other
+                // tests can keep the pool busy.
+                var reader = new Thread(() => early = progress.Read()) { IsBackground = true };
+                reader.Start();
+                Assert.True(reader.Join(TimeSpan.FromSeconds(30)));
             }
 
             return row[0];
         });
 
-        var work = Task.Run(() => Shap.Permutation(model, x, x, 1000, 42, limits: limits, cancellationToken: token), token);
-        ShapSnapshot early;
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
-            early = progress.Read();
-        }
-        finally
-        {
-            resume.Set();
-        }
-
-        var result = await work.ConfigureAwait(true);
+        var result = Shap.Permutation(model, x, x, 1000, 42, limits: limits, cancellationToken: Token);
         Assert.Equal(new ShapSnapshot(6, 4002, 1, 1000), early);
         Assert.Equal(new ShapSnapshot(4002, 4002, 1000, 1000), progress.Read());
         Assert.Equal(result.BatchCount, progress.Read().CompletedBatches);
