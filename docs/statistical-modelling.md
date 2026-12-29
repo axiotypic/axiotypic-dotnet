@@ -156,8 +156,7 @@ model.Observe("successes", spec, beta);
 
 var probabilities = spec.PredictMean(at12, beta);
 model.Deterministic("log odds ratio", bMinusA.Evaluate(beta));
-model.Deterministic("probability difference",
-    Functions.Gather(probabilities, [1]) - Functions.Gather(probabilities, [0]));
+model.Deterministic("probability difference", probabilities[1] - probabilities[0]);
 model.Deterministic("slope differences", equalSlopes.Evaluate(beta));
 
 var posterior = model.Sample(new NutsOptions(Seed: 1));
@@ -912,7 +911,7 @@ var model = new Model();
 var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
 var eta = model.Deterministic("eta", spec.LinearPredictor(beta));
 var p = model.Deterministic("p", spec.InverseLink(eta));
-model.Deterministic("change", Functions.Gather(p, [2]) - Functions.Gather(p, [0]));
+model.Deterministic("change", p[2] - p[0]);
 model.Observe("y", spec, beta);
 
 var draws = model.SamplePrior(16, 42);
@@ -936,8 +935,7 @@ let program =
         let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
         let! eta = deterministic "eta" (spec.LinearPredictor(beta))
         let! p = deterministic "p" (spec.InverseLink(eta))
-        let at row = Functions.Gather(p, ReadOnlySpan<int>([| row |]))
-        let! _ = deterministic "change" (at 2 - at 0)
+        let! _ = deterministic "change" (p[2] - p[0])
         do! observe "y" spec beta
     }
 let model = build program
