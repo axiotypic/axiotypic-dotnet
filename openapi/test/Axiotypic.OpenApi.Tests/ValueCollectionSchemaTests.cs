@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Values;
+using Microsoft.OpenApi;
 
 namespace Axiotypic.OpenApi.Tests;
 
@@ -37,6 +38,25 @@ public sealed class ValueCollectionSchemaTests
             Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
         }
     }
+
+    [Fact]
+    public async Task CollectionValuesHaveOneDescriptionAndPreserveNullability()
+    {
+        var document = await OpenApiDocuments.CreateAsync<Collections>(options => options.AddValueTypeSchemas(schemas =>
+            schemas.MapType<Tag>(() => new() { Type = JsonSchemaType.String, Description = "A label." }))).ConfigureAwait(true);
+
+        foreach (var schema in new[]
+        {
+            document.GetProperty<Collections>("items")["items"],
+            document.GetProperty<Collections>("map")["additionalProperties"],
+        })
+        {
+            Assert.Equal("A label.", schema?["description"]?.GetValue<string>());
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""["null","string"]"""), schema?["type"]));
+        }
+    }
+
+    private sealed record Collections(Tag?[] Items, Dictionary<string, Tag?> Map);
 
     internal sealed record Line(Tag Tag, int Quantity);
 

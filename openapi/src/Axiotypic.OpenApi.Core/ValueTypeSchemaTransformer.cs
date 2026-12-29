@@ -77,7 +77,7 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         }
         else if (!TryApplyConvertedCollection(schema, context))
         {
-            AddMissingItems(schema, context);
+            AddMissingElement(schema, context.JsonTypeInfo);
         }
 
         return Task.CompletedTask;
@@ -245,22 +245,30 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         return schema;
     }
 
-    // The framework writes an array of converted values without saying what the items are.
-    private void AddMissingItems(OpenApiSchema schema, OpenApiSchemaTransformerContext context)
+    // ASP.NET Core omits an unconstrained child, then visits each child after its parent. Give it a place
+    // to apply the mapping once. A converted collection with no element metadata needs its items up front.
+    private void AddMissingElement(OpenApiSchema schema, JsonTypeInfo typeInfo)
     {
-        if (schema.Items is not null
-            || schema.Type is not { } type
-            || !type.HasFlag(JsonSchemaType.Array)
-            || context.JsonTypeInfo.ElementType is not { } elementType)
+        if (typeInfo.ElementType is not { } elementType || schema.Type is not { } type)
         {
             return;
         }
 
-        var valueType = Nullable.GetUnderlyingType(elementType) ?? elementType;
-
-        if (CreateSchema(context.JsonTypeInfo.Options, valueType) is { } known)
+        var array = type.HasFlag(JsonSchemaType.Array) && schema.Items is null;
+        var dictionary = typeInfo.Kind == JsonTypeInfoKind.Dictionary && type.HasFlag(JsonSchemaType.Object)
+            && schema.AdditionalPropertiesAllowed && schema.AdditionalProperties is null;
+        if (!(array || dictionary) || CreateSchema(typeInfo.Options, Nullable.GetUnderlyingType(elementType) ?? elementType) is null)
         {
-            schema.Items = CreateItems(known, isNullable: valueType != elementType);
+            return;
+        }
+
+        if (array)
+        {
+            schema.Items = new OpenApiSchema();
+        }
+        else
+        {
+            schema.AdditionalProperties = new OpenApiSchema();
         }
     }
 
@@ -275,7 +283,9 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         schema.Type = IsNullableReference(context.JsonPropertyInfo)
             ? JsonSchemaType.Array | JsonSchemaType.Null
             : JsonSchemaType.Array;
-        schema.Items = CreateItems(known, isNullable: false);
+        var items = new OpenApiSchema();
+        Apply(items, known, isNullable: false);
+        schema.Items = items;
 
         return true;
     }
@@ -329,13 +339,6 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         }
 
         return null;
-    }
-
-    private static OpenApiSchema CreateItems(OpenApiSchema known, bool isNullable)
-    {
-        var items = new OpenApiSchema();
-        Apply(items, known, isNullable);
-        return items;
     }
 
     // Keywords from data annotations and documentation comments still apply if the value has the type they were written
