@@ -48,8 +48,10 @@ let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
 do
     use page = new ConsoleContentWriter(Console.Out)
 
-    let save name (title: string) (picture: DagDiagram) =
-        let view = picture.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
+    let style = TextStyle(DejaVuSans.Regular, 14.)
+    let size = SizeD(320., 180.)
+
+    let save name (title: string) (view: DiagramLayout) =
         use file = File.Create(Path.Combine(directory.FullName, name))
         SvgWriter.Write(view.Picture, file, SvgOptions(Title = title, Description = view.Summary))
         page.WriteHeading(1, title)
@@ -57,8 +59,17 @@ do
         page.WriteLine()
         page.WriteLine view.Summary
 
-    save "interest.svg" "A common cause of study time and exam results" highlighted
-    save "unadjusted.svg" "Tutoring without adjustment" (original.Highlight openCheck)
+    save "interest.svg" "A common cause of study time and exam results" (highlighted.Layout(size, style))
+    save "unadjusted.svg" "Tutoring without adjustment" (original.Highlight(openCheck).Layout(size, style))
     page.Write openCheck.Report
-    save "adjustment.svg" "Adjust for prior attainment" (adjusted.AdjustmentView())
-    save "intervention.svg" "Give everyone tutoring" (adjusted.Intervene(tutoring, value = 1.))
+    save "adjustment.svg" "Adjust for prior attainment" (adjusted.AdjustmentView().Layout(size, style))
+    save "intervention.svg" "Give everyone tutoring" (adjusted.Intervene(tutoring, value = 1.).Layout(size, style))
+
+    // Longer labels need more room. Break them over several lines, draw the graph across the page and let it choose its size.
+    original
+        .WithLayout(DagLayout.Layered(dag).WithDirection DiagramDirection.LeftToRight)
+        .WithLabel(tutoring, "Weekly\ntutoring")
+        .WithLabel(prior, "Prior attainment in mathematics")
+        .WithMaximumLabelWidth(110.)
+        .Layout(style)
+    |> save "across.svg" "Tutoring from left to right"

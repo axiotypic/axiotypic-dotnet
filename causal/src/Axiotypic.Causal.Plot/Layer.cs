@@ -7,14 +7,15 @@ namespace Axiotypic.Causal.Plot;
 
 /// <summary>A variable, or the place where an arrow passes through a layer that it skips.</summary>
 /// <param name="declaration">The place of the variable, or of the cause of the arrow, in declaration order.</param>
-/// <param name="variable">The variable, or null for an arrow, which has no width.</param>
-/// <param name="width">The width of the outline.</param>
+/// <param name="variable">The variable, or null for an arrow.</param>
+/// <param name="size">The size of the outline. An arrow has none.</param>
 /// <param name="pin">The center that the caller chose, if any.</param>
-internal sealed class LayerItem(int declaration, DagVariable? variable, double width, PointD? pin)
+internal sealed class LayerItem(int declaration, DagVariable? variable, SizeD size, PointD? pin)
 {
     internal int Declaration { get; } = declaration;
     internal DagVariable? Variable { get; } = variable;
-    internal double Width { get; } = width;
+    internal double Width { get; } = size.Width;
+    internal double Height { get; } = size.Height;
     internal PointD? Pin { get; } = pin;
 
     /// <summary>Gets or sets where a straight arrow would pass, if the caller chose the position of an end.</summary>
@@ -41,11 +42,28 @@ internal readonly record struct Gap(double Left, double Right);
 internal sealed class Layer
 {
     internal List<LayerItem> Items { get; } = [];
-    internal double Top { get; set; }
-    internal double Bottom { get; set; }
+    internal double Top { get; private set; }
+    internal double Bottom { get; private set; }
+
+    /// <summary>Gets the height at which free variables have their centers.</summary>
+    internal double Middle { get; private set; }
 
     /// <summary>Gets the items that the caller placed, from left to right.</summary>
     internal IEnumerable<LayerItem> Pinned => Items.Where(item => item.Pin is not null).OrderBy(item => item.X);
+    internal IEnumerable<LayerItem> Free => Items.Where(item => item.Pin is null);
+    internal bool HasPins => Items.Exists(item => item.Pin is not null);
+
+    /// <summary>Gets the height of the tallest item that the caller did not place.</summary>
+    internal double FreeHeight => Free.Select(item => item.Height).DefaultIfEmpty().Max();
+
+    /// <summary>Puts the free items at this height. The layer covers them and the pinned items.</summary>
+    internal void MoveTo(double middle)
+    {
+        Middle = middle;
+        double half = FreeHeight / 2;
+        Top = Pinned.Select(item => item.Pin!.Value.Y - item.Height / 2).Append(middle - half).Min();
+        Bottom = Pinned.Select(item => item.Pin!.Value.Y + item.Height / 2).Append(middle + half).Max();
+    }
 
     /// <summary>Gives the spaces for free items between the pinned items and the page edges.</summary>
     /// <remarks>Each space starts and ends one em from a pinned item.</remarks>
@@ -59,6 +77,18 @@ internal sealed class Layer
         }
 
         yield return new(left, pageWidth - em / 4);
+    }
+
+    /// <summary>Gives the least width of a page that holds the items. The pinned items must not overlap.</summary>
+    internal double LeastWidth(double em)
+    {
+        // Only the last space grows with the page.
+        Gap[] gaps = [.. Gaps(0, em)];
+        var last = GapPacking.Pack(Free, gaps, em)[^1];
+        double left = gaps[^1].Left;
+        // An empty space after a pinned item does not need the gap of one em.
+        double right = last.Count > 0 ? left + last.Sum(item => item.Width + em) - em : HasPins ? left - em : left;
+        return right + em / 4;
     }
 
     /// <summary>Swaps the items at a place and the one to its right.</summary>
