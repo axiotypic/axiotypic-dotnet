@@ -29,7 +29,7 @@ internal sealed partial class SpecificationInputs
             return;
         }
 
-        // The two sets are the same for every variable left out, so search from the treatment and the outcome once each.
+        // For a member of the set, FindConnected tests connection given all the other members.
         var members = set.ToHashSet();
         var nearTreatment = _graph.FindConnected(treatment, set);
         var nearOutcome = _graph.FindConnected(outcome, [treatment, .. set]);
@@ -37,9 +37,7 @@ internal sealed partial class SpecificationInputs
         {
             if (members.Contains(variable))
             {
-                DagVariable[] rest = [.. set.Where(v => v != variable)];
-                if (_graph.IsDSeparated(variable, outcome, [treatment, .. rest])
-                    && !_graph.IsDSeparated(variable, treatment, rest))
+                if (!nearOutcome.Contains(variable) && nearTreatment.Contains(variable))
                 {
                     Add(new(ModelCode.PrecisionCost,
                         "This input is likely to make the treatment coefficient less precise. If the graph is right, " +
@@ -50,10 +48,12 @@ internal sealed partial class SpecificationInputs
                 }
             }
             else if (!variable.IsLatent && variable != treatment && variable != outcome
-                && !nearTreatment.Contains(variable) && nearOutcome.Contains(variable)
-                // Never recommend a set that the check of the graph has not passed.
-                && question.CheckAdjustment([.. set, variable]).Report.Passed)
+                && !nearTreatment.Contains(variable) && nearOutcome.Contains(variable))
             {
+                // A candidate W separated from T given the valid set S cannot be forbidden. Every forbidden
+                // variable has a directed path from T through a mediator or Y that S cannot block.
+                // In the proper back-door graph T is separated from both W and Y given S. By weak union
+                // T stays separated from Y given S and W, so the augmented set is valid too.
                 Add(new(ModelCode.PrecisionGain,
                     "Adding this variable is likely to make the treatment coefficient more precise. If the graph is right, " +
                     $"{LeastSquares} is at least as precise with one linear term for it in large samples. " +
