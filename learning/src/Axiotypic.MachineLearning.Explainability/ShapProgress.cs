@@ -22,6 +22,28 @@ public sealed class ShapProgress
     /// A reader can skip updates. Wait for the explanation to return before treating it as successful.
     /// Even after the last prediction, the call can still fail or be canceled while computing contributions.
     /// </remarks>
+    /// <example>
+    /// Read a monitor before and after explaining two query rows. Here each prediction call can take
+    /// up to two rows. The four reference rows take two calls. For each query, the two single-input
+    /// subsets take four more calls and the complete query takes one. That makes 12 calls for 22 scores.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    ///
+    /// var reference = Tensor.Create&lt;double&gt;([8, 1, 8, 7, 12, 1, 12, 7], [4, 2]);
+    /// var rows = Tensor.Create&lt;double&gt;([8, 1, 12, 7], [2, 2]);
+    /// var model = Regressors.Ridge(1).Fit(reference, [2, 4, 5, 15]);
+    /// var progress = new ShapProgress();
+    /// var limits = new ShapLimits { MaxBatchRows = 2, Progress = progress };
+    /// var before = progress.Read(); // TotalBatches and TotalPairs are both null.
+    /// var result = Shap.Exact(model, reference, rows, limits: limits);
+    /// var after = progress.Read();
+    /// Console.WriteLine($"{after.CompletedBatches}/{after.TotalBatches} batches"); // 12/12
+    /// Console.WriteLine(result.EvaluationCount); // 22
+    /// </code>
+    /// </example>
     public ShapSnapshot Read()
     {
         lock (_gate)
