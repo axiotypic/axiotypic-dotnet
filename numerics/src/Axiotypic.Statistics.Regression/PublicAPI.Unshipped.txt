@@ -1,2 +1,4 @@
 #nullable enable
+Axiotypic.Statistics.Regression.FitResult<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.FitResult<TFit>.ToString() -> string!
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!

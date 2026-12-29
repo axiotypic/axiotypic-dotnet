@@ -10,6 +10,7 @@ public class AsciiStringTests
     [Theory]
     [InlineData("Upper")]
     [InlineData("ll")]
+    [InlineData("GG")]
     public void RejectsMultiCharacterFormats(string format)
     {
         var value = AsciiString.Parse("Ab", CultureInfo.InvariantCulture);
@@ -31,7 +32,30 @@ public class AsciiStringTests
     }
 
     [Theory]
+    [InlineData("G")]
+    [InlineData("g")]
+    public void GeneralFormatKeepsTheOriginalCase(string format)
+    {
+        const string Text = "MixedCase";
+        var value = (AsciiString)Text;
+        Span<char> chars = stackalloc char[Text.Length];
+        Span<byte> bytes = stackalloc byte[Text.Length];
+
+        Assert.Equal(Text, value.ToString(format, CultureInfo.InvariantCulture));
+
+        Assert.True(value.TryFormat(chars, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(Text.Length, written);
+        Assert.Equal(Text, chars.ToString());
+
+        Assert.True(value.TryFormat(bytes, out written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(Text.Length, written);
+        Assert.True(bytes.SequenceEqual("MixedCase"u8));
+    }
+
+    [Theory]
     [InlineData("")]
+    [InlineData("G")]
+    [InlineData("g")]
     [InlineData("L")]
     [InlineData("l")]
     [InlineData("U")]

@@ -2,11 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.LinearAlgebra;
-using Status = Axiotypic.Numerics.Conditioning.ConditioningStatus;
+using Status = Axiotypic.Numerics.Conditioning.GaussianConditioningStatus;
 
 namespace Axiotypic.Numerics.Conditioning;
 
-internal static partial class GaussianConditioning
+public static partial class GaussianConditioning
 {
     // The lower triangle holds S on entry, then the factors shared by all state rows and the residual.
     // As in ExactPositiveDefiniteSolve, Bareiss elimination keeps each pivot as a leading minor.

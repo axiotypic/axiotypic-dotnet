@@ -5,8 +5,9 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// linearVariance × dot(x, y) + constantVariance. A sum of constant and linear kernels is one
-// of these, so it evaluates one compensated dot product however many terms it has.
+// For independent random slopes and an independent intercept, the covariance is
+// linearVariance × dot(x, y) + constantVariance. Here linearVariance is the variance of each
+// slope and constantVariance is the variance of the intercept.
 internal sealed class AffineKernel : Kernel
 {
     // The error of a rounded product is a double if the product is at least this large: 2^-969.

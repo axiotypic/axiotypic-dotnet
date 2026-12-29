@@ -9,10 +9,15 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A model that is ready to sample. It evaluates the log density of a position and its gradient.</summary>
 /// <remarks>
+/// A position lists parameter values on the scales the sampler uses, such as ln(x) for a positive parameter x.
+/// The log density includes the adjustment for this change of scale. The gradient gives the slope of that log
+/// density along each coordinate while the other coordinates stay fixed.
+/// <para>
 /// The forward pass retains each intermediate value. The backward pass adds all downstream contributions
 /// before visiting a shared operand. See Baydin et al., Automatic Differentiation in Machine Learning
 /// (2018), section 3.2, https://jmlr.org/papers/v18/17-468.html.
 /// A sum over many rows runs a block of rows at a time. The blocks depend only on the model.
+/// </para>
 /// </remarks>
 public sealed partial class CompiledModel : IDiagnosedLogDensity
 {
@@ -84,7 +89,8 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         }
     }
 
-    /// <summary>Samples the compiled graph and materializes declared parameters and named outputs.</summary>
+    /// <summary>Draws parameters and named calculations from this snapshot of the model.</summary>
+    /// <remarks>Uses the settings, starting coordinates and cancellation behavior of <see cref="Model.Sample"/>.</remarks>
     /// <exception cref="InvalidOperationException">Direct gathers in the density omit an element of a free vector
     /// with no other use in the density.</exception>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
@@ -103,7 +109,26 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     // Whether more than one worker can make an evaluation faster.
     internal bool RepaysWorkers { get; }
 
-    /// <summary>Evaluates on the calling thread with a private pooled workspace, safe for simultaneous calls.</summary>
+    /// <summary>Returns the log density and writes its gradient using a private pooled workspace.</summary>
+    /// <remarks>
+    /// Supply one value per coordinate in <see cref="Parameters"/> order. Concurrent calls can share the model.
+    /// A rejected position gives negative infinity and fills the gradient with NaN.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The spans overlap or either length differs from <see cref="CoordinateCount"/>.
+    /// </exception>
+    /// <example>
+    /// For a standard normal prior the log density is a constant minus x² / 2. Its slope at x = 2 is −2.
+    /// <code>
+    /// using Axiotypic.Statistics.Bayesian;
+    /// var model = new Model();
+    /// model.Parameter("x", new Normal(0, 1));
+    /// var target = model.Compile();
+    /// var gradient = new double[target.CoordinateCount];
+    /// double logDensity = target.Evaluate([2.0], gradient);
+    /// System.Console.WriteLine(gradient[0]); // -2
+    /// </code>
+    /// </example>
     public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
         => Evaluate(position, gradient, workers: 1, out _);
 
@@ -125,7 +150,14 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         }
     }
 
-    /// <summary>Evaluates on the calling thread in caller-provided scratch space, overwriting the gradient.</summary>
+    /// <summary>Returns the log density and writes its gradient using scratch space supplied by the caller.</summary>
+    /// <param name="position">Unconstrained coordinates in <see cref="Parameters"/> order.</param>
+    /// <param name="gradient">Receives one partial derivative per coordinate, in the same order.</param>
+    /// <param name="workspace">Scratch space of at least <see cref="WorkspaceLength"/> doubles.</param>
+    /// <exception cref="ArgumentException">
+    /// Spans overlap, the workspace is too short, or the position or gradient length differs from
+    /// <see cref="CoordinateCount"/>.
+    /// </exception>
     /// <remarks>
     /// The three regions must be disjoint. A non-finite graph value or final gradient rejects the
     /// position, returning negative infinity and filling the gradient with NaN. The value and the gradient of

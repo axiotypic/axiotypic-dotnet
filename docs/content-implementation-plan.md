@@ -1,7 +1,8 @@
 # Implementing rich output in Axiotypic
 
 The [design](content-plan.md) explains what `Axiotypic.Content` does and why. This plan puts the work in order, lists
-the public API of the package and gives each stage an exit test.
+the proposed API and gives each stage an exit test. For the current API, see the [guide](../content/Guide.md) and
+[API baseline](../content/src/Axiotypic.Content/PublicAPI.Unshipped.txt).
 
 | Stage | Deliverable | Depends on | Size |
 | --- | --- | --- | --- |

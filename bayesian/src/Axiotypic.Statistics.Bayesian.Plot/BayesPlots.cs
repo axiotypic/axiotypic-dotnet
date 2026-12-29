@@ -26,7 +26,8 @@ public static partial class BayesPlots
     /// convergence. Check R-hat and the effective sample size as well.
     /// </remarks>
     /// <exception cref="ArgumentException">The selection is empty, contains a null, has a single chain or incompatible
-    /// chain sizes, or includes weighted or importance-selected draws.</exception>
+    /// chain sizes, or includes weighted or importance-selected draws. Or the band is for another number or length of
+    /// chains.</exception>
     public static Figure Rank(IEnumerable<ElementDraws> quantities, RankBand? band = null, ulong seed = 0)
     {
         ArgumentNullException.ThrowIfNull(quantities);
@@ -124,6 +125,7 @@ public static partial class BayesPlots
     }
 
     /// <summary>Plots each model's expected log predictive density relative to the best model, in rank order.</summary>
+    /// <param name="ranking">The models ranked by <see cref="ModelRanking.Create"/>.</param>
     /// <remarks>Lines extend one paired standard error on either side. A missing error leaves just the point.</remarks>
     public static Figure Compare(ModelRanking ranking)
     {
