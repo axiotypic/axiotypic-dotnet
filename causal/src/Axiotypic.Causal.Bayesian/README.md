@@ -135,6 +135,13 @@ for divergences and trajectories reaching the depth limit. Check the rank-normal
 size of `Posterior["difference"].Summary()` before interpreting the result. The seed fixes the streams, though
 rounding can change draws across processors.
 
+## Cancel a comparison
+
+Pass a `CancellationToken` to `SampleLogistic` to stop sampling or the calculation of the estimates. After sampling,
+the call checks the token before and during the summary of the paired difference, before each probability mean
+and before returning the result. A sort or a mean already in progress can finish. If the call observes cancellation,
+it throws `OperationCanceledException` with your token. You get no partial estimates or posterior draws.
+
 ## Check the observation
 
 The observation uses the plan's exact specification. Supplying an `additionalPredictor` puts its sources outside
