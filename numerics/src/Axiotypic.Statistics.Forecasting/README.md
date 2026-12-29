@@ -10,8 +10,9 @@ This library is in development and has no package yet. It offers two baselines, 
 | --- | --- |
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
+| `Forecasters.LocalLevel()` | The current level, after smoothing out the errors in single months |
 
-Every backtest reports both baselines so you can compare them with your chosen method.
+Every backtest reports the first two so you can compare them with your chosen method.
 
 ## Forecast a year
 
@@ -64,13 +65,68 @@ is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper`
 `GetInterval` gives the same ends, or NaN for both if there is no range. Both calls require a level greater than 0 and
 less than 1.
 
-## Track a changing level
+## Simulate whole years
+
+Use `LocalLevel` when a series wanders without a trend or a season, and single months are noisy. You do not have to say
+how fast the level moves. The method tries hundreds of settings, gives each more weight the better it explains the
+history, and simulates whole futures from all of them.
+
+```csharp
+var visits = Series.Create([52.0, 48, 55, 61, 57, double.NaN, 63, 60, 66, 58, 64, 69]);
+var model = Forecasters.LocalLevel().Fit(visits);
+var year = model.Forecast(horizon: 12, paths: 10_000, seed: 42);
+var (low, high) = year.Total.GetInterval(level: 0.90); // 636 to 960
+var fewer = year.PathTotals.Count(total => total < 700);
+var chance = (double)fewer / year.PathCount;           // 15% of the paths total less than 700
+var gain = model.Average.Gain;                         // 0.60
+var bestGain = model.GetBestSetting().Gain;            // 0.59
+```
+
+```fsharp
+let visits = Series.Create([| 52.0; 48.0; 55.0; 61.0; 57.0; nan; 63.0; 60.0; 66.0; 58.0; 64.0; 69.0 |])
+let model = Forecasters.LocalLevel().Fit visits
+let year = model.Forecast(horizon = 12, paths = 10_000, seed = 42UL)
+let struct (low, high) = year.Total.GetInterval(level = 0.90)
+let chance = year.PathTotals |> Seq.averageBy (fun total -> if total < 700.0 then 1.0 else 0.0)
+let gain = model.Average.Gain
+let bestGain = model.GetBestSetting().Gain
+```
+
+- **Each path is one possible year.** `year.GetPath(0)` holds its 12 months. To ask about a running balance or the worst
+  month, work out the answer for each path, then count or average the answers. Do not add up the ranges of the months.
+- **The gain** is the share of each surprise that the level keeps. At 0 the level never moves. At 1 the last month is the
+  best guess for the next.
+- **The best single setting is for comparison.** Other software often reports it. Its range is too narrow because it
+  treats the setting as known, as the table below shows. `GetBestSetting().Model` gives its forecast.
+- **An average can fail to settle.** The method doubles the number of settings up to 4,096. If the average still moves,
+  `IsStable` is false and each forecast throws an exception. A backtest then ends too. `Rounds` holds the diagnostics.
+  The method never uses the best single setting instead.
+- **A seed repeats the paths.** The number of workers does not change them. Path i draws from
+  `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsForecast, run, i)`. Give each forecast in a study its own
+  `run`. A backtest uses 10,000 paths and a seed of 0, as `Forecast(12)` does.
+- **It needs four known values** that are not all the same.
+
+This table shows how often the 90% range held the total of the next 12 months. Each row counts 5,000 simulated series
+with a gain of 0.3. A good 90% range holds about 90% of the totals.
+
+| Months of history | Average, whole paths | Best single setting | Last value | Last season |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | 91.7% | 75.8% | 100.0% | 58.4% |
+| 36 | 90.4% | 79.9% | 99.9% | 59.1% |
+| 60 | 89.7% | 84.1% | 99.9% | 58.7% |
+| 120 | 89.7% | 87.3% | 100.0% | 57.7% |
+
+Every average settled. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+`AnnualCoverageTests` repeats the trial with a seed of 235. It runs only on request and takes about 100 minutes
+on four cores.
+
+## Supply the variances of a changing level
 
 Run the [LocalLevel sample](../../samples/LocalLevel/README.md) in C# or F# to see how the range widens each month.
 
-Use `LocalLevel` when the underlying level can change and each observation has measurement error. Supply the
-variance of a change per period and the variance of a measurement error. Both are fixed. The method assumes
-independent normal changes and errors and accounts for the changes shared by the periods in a total.
+If you know how much the level moves, give `LocalLevel` the variance of a change per period and the variance of a
+measurement error. Both are fixed. The method assumes independent normal changes and errors and accounts for the
+changes shared by the periods in a total. It has a formula for each range, so it simulates no paths.
 
 ```csharp
 var readings = Series.Create([10.0, 12, 11, 13]);

@@ -51,7 +51,7 @@ public sealed class Poisson : CountDistribution
     internal override Expr Mean => Inputs[0];
     internal override string InputName => "rate";
 
-    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null)
+    internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null)
     {
         var rows = counts.Count;
         var data = new double[checked((upper is null ? 2 : 3) * rows)];

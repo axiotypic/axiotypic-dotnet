@@ -45,7 +45,8 @@ public abstract class ValueAttribute : Attribute
     /// <c>IsValidValue</c>. The generated <c>TryGetValue</c> method returns <see langword="false"/> and
     /// sets its output to <see langword="default"/> in these cases. A valid default such as a count of zero
     /// returns <see langword="true"/>. Equality, hashing and comparison still work. Members you write yourself
-    /// are not guarded. Set <see cref="TryFormatDefault"/> to write your own text for an uninitialized instance.
+    /// are not guarded, but the converter that <see cref="Json"/> attaches checks the instance before it calls your
+    /// formatter. Set <see cref="TryFormatDefault"/> to write your own text for an uninitialized instance.
     /// </remarks>
     public bool RejectDefault { get; set; }
 
@@ -58,9 +59,9 @@ public abstract class ValueAttribute : Attribute
     /// Set it with <see cref="RejectDefault"/> on a type whose own
     /// <see cref="ISpanFormattable.TryFormat(Span{char}, out int, ReadOnlySpan{char}, IFormatProvider?)"/> writes text
     /// such as <c>&lt;uninitialized&gt;</c> for <see langword="default"/>. That method can call <c>TryGetValue</c> to
-    /// test the instance. Generated <c>ToString</c> methods, UTF-8 formatting and conversions to the underlying value
-    /// still throw. The setting has no effect without <see cref="RejectDefault"/>, or if the generator writes
-    /// <c>TryFormat</c>.
+    /// test the instance. Generated <c>ToString</c> methods, UTF-8 formatting, conversions to the underlying value and
+    /// the converter that <see cref="Json"/> attaches still throw. The setting has no effect without
+    /// <see cref="RejectDefault"/>, or if the generator writes <c>TryFormat</c>.
     /// </remarks>
     public bool TryFormatDefault { get; set; }
 

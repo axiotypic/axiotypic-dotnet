@@ -145,9 +145,13 @@ public class GridTests
             var area = panel.PlotArea;
             Assert.True(Contains(panel.Bounds, area));
             var lower = 10 + (20 * i);
-            Assert.Equal(area.X, panel.X!.ToPosition(1));
-            Assert.Equal(area.Right, panel.X.ToPosition(2));
-            Assert.Equal(i == 1 ? area.Y : area.Bottom, panel.Y!.ToPosition(lower));
+
+            // The margin is 0.05 of the data, so it takes 0.05 / 1.1 of the axis.
+            const double margin = 1.0 / 22;
+            Assert.Equal(area.X + (margin * area.Width), panel.X!.ToPosition(1), 10);
+            Assert.Equal(area.Right - (margin * area.Width), panel.X.ToPosition(2), 10);
+            var end = i == 1 ? area.Y + (margin * area.Height) : area.Bottom - (margin * area.Height);
+            Assert.Equal(end, panel.Y!.ToPosition(lower), 10);
             Assert.Equal(1.5, panel.X.FromPosition<double>(panel.X.ToPosition(1.5)), 10);
             Assert.Equal(lower + 6, panel.Y.FromPosition<int>(panel.Y.ToPosition(lower + 6)));
         }
@@ -179,9 +183,9 @@ public class GridTests
         var grid = Measurements();
         var summary = grid.Prepare().Summary;
         Assert.Equal("Grid of 2 by 2. " +
-            "panel-1 (row 1, column 1). X from 1 to 2. Height (cm) from 10 to 25. limits (vertical ranges), 2 intervals. " +
-            "panel-2 (row 1, column 2). X from 1 to 2. Mass (g) from 30 to 45. limits (vertical ranges), 2 intervals. " +
-            "panel-4 (row 2, column 2). X from 1 to 2. Time (s) from 50 to 65. time (vertical ranges), 2 intervals.", summary);
+            "panel-1 (row 1, column 1). X from 0.95 to 2.05. Height (cm) from 9.25 to 25.75. limits (vertical ranges), 2 intervals. " +
+            "panel-2 (row 1, column 2). X from 0.95 to 2.05. Mass (g) from 29.25 to 45.75. limits (vertical ranges), 2 intervals. " +
+            "panel-4 (row 2, column 2). X from 0.95 to 2.05. Time (s) from 49.25 to 65.75. time (vertical ranges), 2 intervals.", summary);
 
         using var stream = new MemoryStream(Write(grid));
         var svg = XDocument.Load(stream);

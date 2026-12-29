@@ -13,6 +13,24 @@ namespace Axiotypic.Statistics.Regression;
 /// See section 2.2 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see> for the estimates, their
 /// covariance and the residual variance.
 /// </remarks>
+/// <example>
+/// In F#, name the intercept explicitly. The line through these three points has intercept 2 and
+/// slope 1. Leaving the intercept out forces the fitted line through the origin, changing its slope.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let x = Series.Create([| 1.; 2.; 3. |], name = "x")
+/// let y = Series.Create([| 3.; 4.; 5. |], name = "score")
+/// let fit spec = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+/// let line = Gaussian(y).On(Intercept + Effect x) |&gt; fit
+/// let throughZero = Gaussian(y).On(x) |&gt; fit
+/// let slope = line.Coefficients[1]              // 1
+/// let constrained = throughZero.Coefficients[0] // 13/7
+/// </code>
+/// </example>
 public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;

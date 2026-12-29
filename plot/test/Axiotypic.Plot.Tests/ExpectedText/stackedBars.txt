@@ -1,7 +1,7 @@
 figure "Change in stock"
 panel panel-1
   x: category [Mon, Tue, Wed]
-  y: linear from -6 to 5
+  y: linear from -6.55 to 5.55
   layer layer-1: stacked bars, "North"
     source: the caller's rows
     rows 0 to 2

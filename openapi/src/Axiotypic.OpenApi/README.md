@@ -66,6 +66,10 @@ the last explicit mapping wins.
 
 - **Collections.** An array of value types says what its items are, including a collection whose own converter takes the
   item's converter as a type argument.
+- **Value collections.** To describe what `ReadOnlyValueCollection<T>` and the other read-only collections in
+  `Axiotypic.Collections` hold, add
+  [`WithValueCollections()`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/collections/src/Axiotypic.Collections/README.md#describe-the-contents-to-systemtextjson)
+  to the application's JSON options.
 - **Converters on properties.** A property can name another converter, such as `JsonStringMoneyConverter`. Its schema
   describes what that converter writes, and is written in place instead of referring to the type's component.
 - **Limits on properties.** A property can be stricter than its type, for example with `[MaxLength(20)]`. Its schema has

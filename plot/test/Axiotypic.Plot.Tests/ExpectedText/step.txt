@@ -1,7 +1,7 @@
 figure "Units in stock"
 panel panel-1
-  x: linear from 0 to 6
-  y: linear from 3 to 12
+  x: linear from -0.3 to 6.3
+  y: linear from 2.55 to 12.45
   layer layer-1: step line
     source: steps at interval End
     rows 0 to 3

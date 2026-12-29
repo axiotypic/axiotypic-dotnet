@@ -236,12 +236,12 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - A fixed offset adds a known amount to the linear predictor. Supply one finite value per query for a model
   with a fixed offset. A model with log exposure instead needs a positive, finite exposure per query, even
   for rates. Leave both arguments out for a model without an offset.
-- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other outputs.
+- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other scales.
   Each comparison uses the query's measurements. Rates always use one unit of exposure.
-- Choose the [output scale][scales] before averaging predictions. For example, the average of several
+- Choose the [scale][scales] before averaging predictions. For example, the average of several
   probabilities can differ from the probability calculated from the average log odds.
 
-| Response | Output | Meaning |
+| Response | Scale | Meaning |
 | --- | --- | --- |
 | Gaussian | `Mean` | Expected response |
 | Binomial | `Probability` | Probability of success in one trial |

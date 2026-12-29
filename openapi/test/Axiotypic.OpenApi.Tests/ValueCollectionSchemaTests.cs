@@ -1,0 +1,54 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Axiotypic.Collections.Generic;
+using Axiotypic.Values;
+
+namespace Axiotypic.OpenApi.Tests;
+
+public sealed class ValueCollectionSchemaTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValueCollectionsAreDescribedAsTheFrameworkCollectionsAre(bool generated)
+    {
+        var document = await OpenApiDocuments.CreateAsync<Model>(
+            options => options.AddValueTypeSchemas(),
+            generated ? ModelJsonContext.Default : null,
+            options => options.TypeInfoResolver = options.TypeInfoResolver!.WithValueCollections()).ConfigureAwait(true);
+
+        AssertSame("array", "list");
+        AssertSame("array", "set");
+        AssertSame("map", "dictionary");
+        AssertSame("map", "sorted");
+
+        void AssertSame(string framework, string collection)
+        {
+            var expected = document.GetProperty<Model>(framework);
+            var actual = document.GetProperty<Model>(collection).DeepClone().AsObject();
+
+            // ASP.NET Core takes a description from the collection's documentation.
+            _ = actual.Remove("description");
+            Assert.Contains("#/components/schemas/Line", expected.ToJsonString(), StringComparison.Ordinal);
+            Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+        }
+    }
+
+    internal sealed record Line(Tag Tag, int Quantity);
+
+    internal sealed record Model(
+        Line[] Array,
+        ReadOnlyValueCollection<Line> List,
+        ReadOnlyValueSet<Line> Set,
+        Dictionary<string, Line> Map,
+        ReadOnlyValueDictionary<string, Line> Dictionary,
+        ReadOnlySortedValueDictionary<string, Line> Sorted);
+}
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(ValueCollectionSchemaTests.Model))]
+internal sealed partial class ModelJsonContext : JsonSerializerContext;

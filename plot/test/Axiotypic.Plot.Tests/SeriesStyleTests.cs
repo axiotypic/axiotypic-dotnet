@@ -20,6 +20,9 @@ public partial class SeriesStyleTests
 
     private static readonly SizeD _size = new(640, 480);
 
+    // An empty layer before a mark gives it a later place, and draws nothing.
+    private static readonly Layer _empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
+
     [Theory]
     [InlineData("points")]
     [InlineData("line")]
@@ -30,11 +33,9 @@ public partial class SeriesStyleTests
     [InlineData("histogram")]
     public void SixSeriesDifferWithoutColorAndThirtySixDifferWithIt(string kind)
     {
-        // The empty layers before the mark give it a later place, and draw nothing.
-        var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
         var drawings = Enumerable.Range(0, 36).Select(series =>
         {
-            var before = kind is "bars" or "box plot" ? Mark.Bars(Array.Empty<string>(), Array.Empty<int>()) : empty;
+            var before = kind is "bars" or "box plot" ? Mark.Bars(Array.Empty<string>(), Array.Empty<int>()) : _empty;
             return SvgFile.Write(Layout(Panel.Create([.. Enumerable.Repeat(before, series), Make(kind)])).Picture);
         }).ToArray();
 
@@ -48,7 +49,7 @@ public partial class SeriesStyleTests
         var bins = Bins.Edges<int>([0, 1, 2, 4]);
         var histogram = Mark.Histogram<int>([0, 1, 1, 3], bins, HistogramScale.Count);
         var first = Read(Panel.Create(histogram));
-        var second = Read(Panel.Create(Mark.RuleY(0), histogram));
+        var second = Read(Panel.Create(_empty, histogram));
 
         Assert.Empty(Clips(first));
         Assert.Equal(3, Clips(second).Count());
@@ -90,7 +91,7 @@ public partial class SeriesStyleTests
 
         RasterBitmap Draw(Layer boxes)
         {
-            var panel = Panel.Create([.. Enumerable.Range(0, style).Select(i => Mark.RuleX(-1 - i)), boxes])
+            var panel = Panel.Create([.. Enumerable.Repeat(_empty, style), boxes])
                 .WithX(Axis.Linear(new Range<int>(0, 40)))
                 .WithY(Axis.Linear(new Range<int>(0, 1)));
             var prepared = Figure.Single(panel).Prepare();
@@ -115,7 +116,7 @@ public partial class SeriesStyleTests
         var edges = Bins.Edges<int>([.. Enumerable.Range(0, 301)]);
         var values = Enumerable.Range(0, 300).SelectMany(bin => Enumerable.Repeat(bin, 1 + (bin % 40))).ToArray();
         var histogram = Mark.Histogram(Column.Copy(values), edges, HistogramScale.Count);
-        var layout = Layout(Panel.Create([.. Enumerable.Range(0, style).Select(_ => Mark.RuleY(0)), histogram]));
+        var layout = Layout(Panel.Create([.. Enumerable.Repeat(_empty, style), histogram]));
 
         using var bitmap = layout.ToBitmap(2, Token);
         Assert.Equal(2 * _size.Width, bitmap.Width);
@@ -155,15 +156,15 @@ public partial class SeriesStyleTests
     [Fact]
     public void EveryStyleHasTheSameBytesOnEveryRunner()
     {
-        var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled()).Picture));
+        var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled().WithoutMargins()).Picture));
 
-        Assert.Equal("C1A9F13A00A3CB9B4D6A2423C475BD66565958F75AC2440445F6A8974666EA8B", Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("D10D4DFDA539ACEB18101920019D435BF8176BF95F87A133637E2AA643538FE0", Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     [Fact]
     public void APatternOnAnEnormousPageEnds()
     {
-        var panel = Panel.Create(Mark.RuleY(0), Make("rectangles"));
+        var panel = Panel.Create(_empty, Make("rectangles"));
         var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1e300, 1e300), new FixedTextMeasurer(), out _, Token);
 
         Assert.NotNull(layout);

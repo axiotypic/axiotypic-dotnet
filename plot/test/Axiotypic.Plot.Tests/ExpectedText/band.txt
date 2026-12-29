@@ -1,7 +1,7 @@
 figure "Range over time"
 panel panel-1
-  x: linear from 0 to 4
-  y: linear from 1 to 6
+  x: linear from -0.2 to 4.2
+  y: linear from 0.75 to 6.25
   layer limits: band
     source: the caller's rows
     rows 0 to 1

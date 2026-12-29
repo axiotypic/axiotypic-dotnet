@@ -31,7 +31,7 @@ internal static partial class PanelPainter
         PictureBuilder builder, PreparedLayer layer, RectD area, ReadOnlySpan<RectD> boxes, PlotTheme theme, Rgba32 color,
         CancellationToken cancellationToken)
     {
-        var style = Style(layer.Series);
+        var style = Style(layer);
         if (style == 0)
         {
             return;
