@@ -100,6 +100,26 @@ public class TokenTests
     }
 
     [Fact]
+    public void EmptyNodesBetweenWordsDoNotChangeTheToken()
+    {
+        const string start = "1-2\tab\t_\t_\t_\t_\t_\t_\t_\t_\n1\ta\ta\tX\t_\t_\t0\troot\t_\t_\n";
+        const string nodes = "1.1\t_\t_\t_\t_\t_\t_\t_\t1:dep\t_\n1.2\t_\t_\t_\t_\t_\t_\t_\t1:dep\t_\n";
+        const string end = "2\tb\tb\tX\t_\t_\t1\tdep\t_\t_";
+
+        var token = Token.ParseInvariant(start + nodes + end);
+
+        Assert.Equal(start + end, token.ToString());
+        Assert.Equal(token, Assert.Single(Sentence.FromConllu(start + nodes + end).Tokens));
+        Assert.False(Token.TryParse(start + "1.1\t_\n" + end, null, out _));
+        Assert.False(Token.TryParse(start + "2.1\t_\t_\t_\t_\t_\t_\t_\t1:dep\t_\n" + end, null, out _));
+        Assert.False(Token.TryParse(start + nodes, null, out _));
+        Assert.False(Token.TryParse(nodes + start + end, null, out _));
+        Assert.False(Token.TryParse(start + end + "\n" + nodes, null, out _));
+        var error = Assert.Throws<FormatException>(() => Token.ParseInvariant(start + nodes + "2\tb"));
+        Assert.Contains("Line 5: Expected 10 columns", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SingleRowExposesItsMiscOnBothTokenAndWord()
     {
         const string row = "1\tgo\tgo\tVERB\t_\t_\t0\troot\t_\tSpaceAfter=No";

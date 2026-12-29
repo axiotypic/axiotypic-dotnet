@@ -47,6 +47,13 @@ internal sealed class ConlluTokenBuilder
             return TryAddRange(row, out error);
         }
 
+        // An empty node can occur between two words of the same token. It does not fill a position in the range.
+        if (_words is { Count: > 0 } && ConlluText.IsEmptyNode(row, afterWord: _words[^1].Index))
+        {
+            error = default;
+            return true;
+        }
+
         if (!Word.TryParse(row, out var word, out var field))
         {
             error = new(field);
