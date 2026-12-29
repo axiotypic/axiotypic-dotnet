@@ -9,6 +9,7 @@ open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Numerics.Serialization
 open Xunit
 
@@ -53,6 +54,25 @@ let ReorderedRawColumnsGiveTheSameBitsAfterLoading () =
     let categories = Assert.IsType<FittedTreatmentFeature>(loaded.Encoder.Features[1])
     Assert.Equal("other", categories.UnknownLevel)
     Assert.Equal(1., loaded.Encoder.Transform(query)[2, 2])
+
+[<Fact>]
+let ACallerNeedsOnlyTheSharedInterface () =
+    let model = fit ()
+    let predictor: IFramePredictor = model
+    let inputs = [ for input in predictor.Inputs -> input.Name, input.ItemType, input.Roles ]
+
+    Assert.Equal<(string * Type * PredictorInputRoles) list>(
+        [ "hours", typeof<float>, PredictorInputRoles.Predictor; "site", typeof<string>, PredictorInputRoles.Predictor ],
+        inputs
+    )
+
+    let query =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| " A "; "B" |], "site"),
+            ReadOnlySeries.Create([| nan; 2. |], "hours")
+        )
+
+    Assert.Equal<float>(model.Predict query, predictor.Predict query)
 
 [<Fact>]
 let BothDirectionsApplyColumnLimitsAndLeaveTheStreamOpen () =

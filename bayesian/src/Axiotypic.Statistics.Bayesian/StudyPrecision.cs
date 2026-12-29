@@ -8,6 +8,13 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Monte Carlo precision for a study log odds ratio or its change in an independent replication.</summary>
 /// <remarks>
+/// <para>
+/// Suppose a run estimates a probability as 0.8 with a Monte Carlo standard error of
+/// 0.01. Across independent runs of the same length, the estimates should have a
+/// standard deviation of about one percentage point. Interval endpoints have their own
+/// errors on the log odds ratio scale. More effective draws can reduce these errors
+/// without narrowing the posterior interval.
+/// </para>
 /// Check the sampler separately. An error here measures simulation noise in the probability or endpoint,
 /// whereas the interval in <see cref="Effect"/> describes posterior uncertainty in the effect.
 /// </remarks>

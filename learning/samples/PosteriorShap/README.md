@@ -16,22 +16,46 @@ dotnet fsi learning/samples/PosteriorShap/PosteriorShap.fsx
 
 ## Read the estimates
 
-With seed 42, each of four chains takes 500 warmup steps and keeps 1,000 draws. One run gave a mean starting
-probability of 46.87% and a mean prediction of 69.24%. Rounding can change the draws across processors.
+With seed 42, each of four chains takes 500 warmup steps and keeps 1,000 draws. One run printed this text. Rounding can
+change the draws across processors.
 
-| Input | Mean change (percentage points) | Central 95% credible interval | Share of positive draws |
-| --- | ---: | ---: | ---: |
-| Age | +18.25 | 3.28 to 31.03 | 99.2% |
-| Group | +4.13 | -11.50 to 18.13 | 71.8% |
+```text
+There were 0 divergences and 0 hits on the depth limit.
+
+Every sampling check ran and found no problem. This does not prove that the sampler reached every region.
+
+The reference mean is 46.87%.
+The prediction is 69.24%.
+
+Input   Mean   Lower  Upper  Positive (%)    MCSE  Rank R-hat  Bulk ESS  Tail ESS
+-----  -----  ------  -----  ------------  ------  ----------  --------  --------
+age    18.25    3.28  31.03          99.2  0.0912     0.99999    5903.5    3528.4
+group   4.13  -11.50  18.13          71.8  0.1277     1.00045    3461.4    3286.9
+
+Mean, Lower, Upper and MCSE are in percentage points.
+Lower and Upper are the limits of the central 95% credible interval. Positive is the share of draws above zero.
+MCSE is the Monte Carlo standard error of the mean. ESS is the effective sample size.
+
+Mean absolute SHAP across queries
+
+Input  Posterior mean       Lower     Upper
+-----  --------------  ----------  --------
+age          0.182864   0.0348584  0.310256
+group       0.0697819  0.00295774  0.183196
+
+Exact SHAP on the Probability scale for 1 query row and 9 reference rows.
+The mean and central 95% credible interval use the posterior weights of the draws.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
 
 Each interval runs from the 2.5th to the 97.5th percentile of the draws. The group contribution can have
 either sign. The mean contributions add to the difference between the mean prediction and the starting
 probability, up to rounding. The interval endpoints need not come from the same draw, so do not add them.
 
-The last table ranks the inputs by size of contribution on the probability scale. Print it with `Console.Write(result);`
-in C# or `Console.Write(result)` in F#. For each draw it takes the mean absolute contribution across queries, here just
-one. The posterior mean and central 95% interval describe that magnitude. Use the signed contributions above to see
-which way an input moved the prediction.
+The last table ranks the inputs by size of contribution on the probability scale. The programs print it with one call,
+`page.Write(result)`. For each draw it takes the mean absolute contribution across queries, here just one. The posterior
+mean and central 95% interval describe that magnitude. Use the signed contributions in the first table to see which way
+an input moved the prediction.
 
 ## Compare two contributions in F#
 

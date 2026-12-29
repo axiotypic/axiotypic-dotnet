@@ -15,6 +15,7 @@ Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.Transform(Axiotypic.DataFra
 Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.TransformInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
+Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Inputs.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.PredictorInput!>!
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Model.get -> Axiotypic.MachineLearning.RidgeRegressionModel!
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.Predict(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
 Axiotypic.MachineLearning.Modeling.FittedFrameRidge.PredictInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void

@@ -233,9 +233,6 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.
-- **Schemas of nullable items.** With a generated context, the schema names the type of a nullable built-in item, such as
-  `int?`, only if the context has an entry for it: `[JsonSerializable(typeof(int?))]`. The same applies to dictionary
-  values. Reading and writing need no entry, so the analyzer does not warn about it.
 
 ## Sorted dictionaries
 
