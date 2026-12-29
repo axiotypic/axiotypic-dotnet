@@ -10,6 +10,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// less it leans to one side.
 /// </summary>
 /// <remarks>
+/// For shape a and rate b, the mean is a/b and the variance is a/b². If a formula uses a scale θ, pass 1/θ as the
+/// rate.
 /// With a whole number as the shape, it is the time until that many events, if events come at a constant average rate and
 /// independently. A chi-squared distribution with ν degrees of freedom is the gamma distribution with a shape of ν / 2
 /// and a rate of 1/2. The density at 0 is infinite for a shape below 1, the rate for a shape of 1, and otherwise 0.

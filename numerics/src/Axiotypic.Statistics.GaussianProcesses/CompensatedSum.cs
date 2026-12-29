@@ -3,7 +3,9 @@
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// Neumaier's compensated sum, with a test for the results that need exact arithmetic.
+// Neumaier's compensated sum keeps a running correction for digits lost when adding
+// terms of different sizes. Compare the result with the sum of absolute values to detect
+// cancellation, where a small rounding error can dominate the remaining difference.
 // The caller holds what falls below the normal range in a separate local. With a fourth field,
 // copies use 256-bit registers. The calls to Math.Exp that follow then made sums of kernels
 // 4 to 10 times slower on an Intel Xeon.
