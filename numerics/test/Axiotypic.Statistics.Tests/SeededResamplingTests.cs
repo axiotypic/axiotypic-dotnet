@@ -307,13 +307,13 @@ public sealed class SeededResamplingTests
     }
 
     [Fact]
-    public void SeveralWorkersEvaluateTheStatisticAtTheSameTimeWithinTheLimit()
+    public async Task SeveralWorkersEvaluateTheStatisticAtTheSameTimeWithinTheLimit()
     {
         using var both = new Barrier(2);
         var met = 0;
         var running = 0;
         var most = 0;
-        _ = Bootstrap.Replicates(s_x, sample =>
+        double Statistic(ReadOnlySpan<double> sample)
         {
             var now = Interlocked.Increment(ref running);
             lock (both)
@@ -325,11 +325,19 @@ public sealed class SeededResamplingTests
             if (Volatile.Read(ref met) == 0)
             {
                 Volatile.Write(ref met, both.SignalAndWait(TimeSpan.FromSeconds(30), Token) ? 1 : -1);
+
+                // Stay a little longer. A third worker, which the limit rules out, would then overlap with these two.
+                Thread.Sleep(50);
             }
 
             Interlocked.Decrement(ref running);
             return sample[0];
-        }, 200, 1, 2, Token);
+        }
+
+        // The second worker needs a thread from the pool. Give it the one that runs this test: run the first worker on
+        // a thread outside the pool, and await the result.
+        _ = await Task.Factory.StartNew(() => Bootstrap.Replicates(s_x, Statistic, 200, 1, 2, Token), Token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(true);
         Assert.Equal(1, met);
         Assert.Equal(2, most);
     }

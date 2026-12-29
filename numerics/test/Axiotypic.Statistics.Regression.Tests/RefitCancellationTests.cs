@@ -15,7 +15,7 @@ public sealed class RefitCancellationTests
     [InlineData(1, false)]
     [InlineData(1, true)]
     [InlineData(2, true)]
-    public void AStopDuringReducedFitsJoinsTheWorkersWithoutStartingFullFits(int workers, bool record)
+    public async Task AStopDuringReducedFitsJoinsTheWorkersWithoutStartingFullFits(int workers, bool record)
     {
         var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 0, 0, 1, 1, 1]).Build();
@@ -40,8 +40,9 @@ public sealed class RefitCancellationTests
             }
         }
 
-        var error = Assert.Throws<OperationCanceledException>(() => ParametricBootstrapTest.CompareCore(
-            reduced, full, replicates, 14, workers, small, large, stop.Token, Start));
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => StartOutsideThePool(() =>
+            ParametricBootstrapTest.CompareCore(
+                reduced, full, replicates, 14, workers, small, large, stop.Token, Start))).ConfigureAwait(true);
         Assert.Equal(stop.Token, error.CancellationToken);
         Assert.Equal(workers, exited);
         Assert.Equal(workers, started);
@@ -174,15 +175,15 @@ public sealed class RefitCancellationTests
     [InlineData(65_536, 256, 1)]
     [InlineData(1_024, 2, 2)]
     [InlineData(1_024, 1_024, 1)]
-    public void AStopAfterTheFirstSwapSkipsThe256thSwapAcrossBlocks(int rows, int width, int workers)
+    public Task AStopAfterTheFirstSwapSkipsThe256thSwapAcrossBlocks(int rows, int width, int workers)
     {
         var blocks = Enumerable.Range(0, rows).Select(i => i / width).ToArray();
-        AssertShuffleStops(blocks, workers, requestAt: 1, expectedSwaps: 255);
+        return AssertShuffleStopsAsync(blocks, workers, requestAt: 1, expectedSwaps: 255);
     }
 
     [Fact]
-    public void AStopAfterTheLastSwapPreventsEvaluationOfAnExactPermutation() =>
-        AssertShuffleStops([0, 0, 1, 1, 2, 2], 1, requestAt: 3, expectedSwaps: 3);
+    public Task AStopAfterTheLastSwapPreventsEvaluationOfAnExactPermutation() =>
+        AssertShuffleStopsAsync([0, 0, 1, 1, 2, 2], 1, requestAt: 3, expectedSwaps: 3);
 
     private static (RegressionFit Reduced, RegressionSpec Full) PermutationExample(int rows, bool poisson = false)
     {
@@ -203,7 +204,12 @@ public sealed class RefitCancellationTests
         return (reduced, spec);
     }
 
-    private static void AssertShuffleStops(int[] blocks, int workers, int requestAt, int expectedSwaps)
+    // The first worker runs on a thread outside the pool. A test that awaits the result gives its own thread back to
+    // the pool, which can then run the second worker.
+    private static Task StartOutsideThePool(Action run) =>
+        Task.Factory.StartNew(run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static async Task AssertShuffleStopsAsync(int[] blocks, int workers, int requestAt, int expectedSwaps)
     {
         var token = TestContext.Current.CancellationToken;
         var (reduced, spec) = PermutationExample(blocks.Length);
@@ -227,9 +233,9 @@ public sealed class RefitCancellationTests
                 maxDegreeOfParallelism: workers, cancellationToken: canceled));
         Assert.Equal(canceled, before.CancellationToken);
 
-        var during = Assert.Throws<OperationCanceledException>(() =>
+        var during = await Assert.ThrowsAsync<OperationCanceledException>(() => StartOutsideThePool(() =>
             RegressionPermutationTest.CompareCore(reduced, spec, permutations, 17, blocks,
-                PermutationScheme.ExchangeableResponses, workers, stop.Token, observe: Observe));
+                PermutationScheme.ExchangeableResponses, workers, stop.Token, observe: Observe))).ConfigureAwait(true);
         Assert.Equal(stop.Token, during.CancellationToken);
         Assert.Equal(Enumerable.Repeat(expectedSwaps, workers), swaps.Where(count => count > 0));
     }
