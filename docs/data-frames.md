@@ -6,6 +6,7 @@
 **Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
+The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
@@ -354,7 +355,7 @@ five inputs. A second selection indexes the result of the first. Use `kept.Then(
 A selection checks length. It cannot detect two unrelated frames of equal length. Match by a stable key across
 sources. A join needs two positions per output row, including an absent side. A group needs its member positions.
 
-[Measured columns](../measurements/src/Axiotypic.Measurements.Numerics/README.md#select-observations) already retain
+[Measured columns](../site/guides/measurements/select-observations.qmd) already retain
 source indices, presence and exclusions. Preserve that information with the same selection. A frame's NA alone
 cannot distinguish "declined" from "not recorded". Keep the observation batch when that distinction matters.
 

@@ -50,7 +50,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <exception cref="InvalidOperationException">A score gave NaN, so it cannot choose a number of trees. Average precision
     /// does so if no held-out row is positive.</exception>
     public BoostedTreesClassificationModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
-        CancellationToken cancellationToken = default) => FitCore(features, targets, null, options, cancellationToken);
+        CancellationToken cancellationToken = default) => FitCore(features, targets, null, null, options, cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>Both the trees and the scores use the weights. A split without labels, such as <see cref="Splits.Holdout"/>,
@@ -66,14 +66,35 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(weights);
-        return Array.Find(_scores, score => !score.AcceptsWeights) is { } score
-            ? throw new NotSupportedException($"The score '{score.Name}' does not support row weights.")
-            : FitCore(features, targets, weights, options, cancellationToken);
+        return FitCore(features, targets, weights, null, options, cancellationToken);
+    }
+
+    /// <summary>Fits with early stopping and reports completed rounds and the first metric's best round so far.</summary>
+    /// <remarks>
+    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
+    /// A round completes after all held-out scores return. If another metric ends the fit, its best round determines
+    /// <see cref="BoostedTreesClassificationModel.TreeCount"/>. See <see cref="EarlyStoppingClassificationReport.EndedBy"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit or a score gave NaN.</exception>
+    /// <exception cref="NotSupportedException">A score cannot use the supplied weights.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    public BoostedTreesClassificationModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
+        double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress.Begin(Plan.Trees);
+        return FitCore(features, targets, weights, progress, options, cancellationToken);
     }
 
     private BoostedTreesClassificationModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
-        FitOptions? options, CancellationToken cancellationToken)
+        BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
     {
+        if (weights is not null && Array.Find(_scores, item => !item.AcceptsWeights) is { } unsupported)
+        {
+            throw new NotSupportedException($"The score '{unsupported.Name}' does not support row weights.");
+        }
+
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
@@ -81,6 +102,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         var view = features.AsReadOnlyTensorSpan();
         var (rows, width) = DenseData.TrainingShape(view.Lengths, targets.Length);
         DenseData.CheckFeatures(view, acceptsMissingFeatures: true);
+        Plan.Tree.Categories?.Check(view);
         if (weights is not null)
         {
             RowWeights.Check(weights, rows);
@@ -101,6 +123,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
             trainingTargets, Plan.WeighPositives(trainingTargets, divided.SelectTrainingWeights(weights)), settings,
             cancellationToken);
         var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
+        var newCategories = run.Encode(heldOutFeatures);
         var heldOutTargets = RowWeights.Select(encoded, heldOut);
         var heldOutWeights = weights is null ? null : RowWeights.Select(weights, heldOut);
         var logOdds = new double[heldOut.Length];
@@ -109,6 +132,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         var values = Array.ConvertAll(_scores, _ => new List<double>());
         var best = new int[_scores.Length];
         Score();
+        progress?.Publish(0, values[0][0], 0, values[0][0]);
         var ended = -1;
         for (var trees = 1; trees <= Plan.Trees && ended < 0; trees++)
         {
@@ -127,9 +151,12 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
                     ended = i;
                 }
             }
+
+            progress?.Publish(trees, values[0][trees], best[0], values[0][best[0]]);
         }
 
-        var report = new EarlyStoppingClassificationReport(heldOut, [.. _scores], values, best, ended < 0 ? null : _scores[ended]);
+        var report = new EarlyStoppingClassificationReport(heldOut, [.. _scores], values, best,
+            ended < 0 ? null : _scores[ended], newCategories);
         var model = new BoostedTreesClassificationModel(run.GetEnsemble(best[Math.Max(ended, 0)]), LabelRule, report);
         cancellationToken.ThrowIfCancellationRequested();
         return model;

@@ -452,6 +452,189 @@ public class RedeclaredModelTests
             () => Items().PredictExpectedResponse(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
     }
 
+    // The parameters are the same, so without this check the draws of a logistic regression give a Poisson model wrong means.
+    [Fact]
+    public void AModelWithAnotherDistributionFails()
+    {
+        var fit = Fit(Doses(Binary));
+        var step = Expand(Weighted(fit));
+        foreach (var draws in (ParameterDraws[])[fit, fit.Keep("beta"), Weighted(fit), step.Updated, step.Updated.Resample(5, Token),
+            Move(step)])
+        {
+            var loaded = Reload(draws);
+            _ = Doses(Binary).PredictExpectedResponse(loaded, Token);
+            var model = Doses(Counts());
+            foreach (var predict in (Action[])[() => model.PredictExpectedResponse(loaded, Token),
+                () => model.Simulate(loaded, 12, Token), () => model.CheckPredictions(loaded, "y", 12, cancellationToken: Token),
+                () => model.PredictExpectedResponse(loaded.Reweight(_ => 0, cancellationToken: Token), Token)])
+            {
+                AssertMismatch("The response 'y' has the distribution 'Poisson' in the model and the distribution 'Binomial' in the file.",
+                    predict);
+            }
+        }
+
+        // The draws of the prior do not depend on the likelihood.
+        _ = Doses(Counts()).PredictExpectedResponse(Reload(Doses(Binary).SamplePrior(5, 3, Token)), Token);
+    }
+
+    [Fact]
+    public void AModelWithAnotherOffsetFails()
+    {
+        var offsets = new (string Text, Offset? Value)[]
+        {
+            ("no offset", null),
+            ("a fixed offset", Offset.Fixed([0.0, 0.7, 0.7, 1.1])),
+            ("a log exposure", Offset.LogExposure([1.0, 2, 2, 3])),
+        };
+        foreach (var (file, fitted) in offsets)
+        {
+            var loaded = Reload(Fit(Doses(Counts(fitted))));
+            foreach (var (model, declared) in offsets)
+            {
+                if (model == file)
+                {
+                    _ = Doses(Counts(declared)).PredictExpectedResponse(loaded, Token);
+                    continue;
+                }
+
+                AssertMismatch($"The response 'y' has {model} in the model and {file} in the file.",
+                    () => Doses(Counts(declared)).PredictExpectedResponse(loaded, Token));
+            }
+        }
+    }
+
+    // Each distribution has one link today. A later version could add another.
+    [Fact]
+    public void AModelWithAnotherLinkFails()
+    {
+        var load = Change(Save(Fit(Doses(Counts()))), (manifest, _) =>
+            manifest["content"]!["responses"]![0]!["link"] = "identity");
+        AssertMismatch("The response 'y' has the link Log in the model and the link Identity in the file.",
+            () => Doses(Counts()).PredictExpectedResponse(load(), Token));
+    }
+
+    [Fact]
+    public void LogLikelihoodsAreNotADistribution()
+    {
+        var byRow = Reload(Fit(Share(ByRow)));
+        var byDistribution = Reload(Fit(Share(Distribution)));
+
+        // Such a response has no predictions, so the model fails later, with another error.
+        Assert.Throws<InvalidOperationException>(() => Share(ByRow).PredictExpectedResponse(byRow, Token));
+        AssertMismatch("The response 'y' has the distribution 'Binomial' in the model and log likelihoods and no distribution in the file.",
+            () => Share(Distribution).PredictExpectedResponse(byRow, Token));
+        AssertMismatch("The response 'y' has log likelihoods and no distribution in the model and the distribution 'Binomial' in the file.",
+            () => Share(ByRow).PredictExpectedResponse(byDistribution, Token));
+
+        // A distribution of the caller can have any name.
+        AssertMismatch("log likelihoods and no distribution in the model and the distribution 'Custom'", () =>
+            Share(ByRow).PredictExpectedResponse(Change(Save(Fit(Share(ByRow))), (manifest, _) =>
+                manifest["content"]!["responses"]![0]!["distribution"] = "Custom")(), Token));
+
+        static Model Share(Action<Model, Expr> observe)
+        {
+            var model = new Model();
+            observe(model, model.Parameter("share", new Beta(2, 2)));
+            return model;
+        }
+
+        static void Distribution(Model model, Expr share) =>
+            model.Observe("y", new Binomial(share), Response.Binomial([1], 1));
+
+        static void ByRow(Model model, Expr share) =>
+            model.ObserveLogLikelihoods("y", Functions.Log(share), LikelihoodKind.Probability, [1], [1]);
+    }
+
+    // The caller chooses the name, and the file holds nothing else about the distribution.
+    [Fact]
+    public void ARenamedCustomDistributionFails()
+    {
+        foreach (var declare in (Func<string, Model>[])[Waits, Visits])
+        {
+            var fit = Fit(declare("first"));
+            var loaded = Reload(fit);
+            var expected = declare("first").PredictExpectedResponse(loaded, Token)["y"].Draws();
+            Assert.Equal(fit["rate"].Draws(), expected);
+            AssertMismatch("The response 'y' has the distribution 'second' in the model and the distribution 'first' in the file.",
+                () => declare("second").PredictExpectedResponse(loaded, Token));
+        }
+
+        static Model Waits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomDistribution(name, DistributionSupport.Positive, [rate],
+                (wait, p) => -Functions.Log(p[0]) - wait / p[0], mean: rate), [0.4]);
+            return model;
+        }
+
+        static Model Visits(string name)
+        {
+            var model = new Model();
+            var rate = model.Parameter("rate", new Gamma(2, 1));
+            model.Observe("y", new CustomCountDistribution(name, [rate],
+                (counts, p) => new Poisson(p[0]).LogProbabilities(counts), mean: rate), Response.Poisson([3]));
+            return model;
+        }
+    }
+
+    // The fitted model gives the expected values from the draws in memory, where no check applies.
+    [Fact]
+    public void OtherDeclarationsOfTheSameLikelihoodKeepTheirBits()
+    {
+        var exposure = Offset.LogExposure([1.0, 2, 2, 3]);
+        AssertSame(Binary, (model, eta) => model.Observe("y", new Binomial(Functions.Logistic(eta)), (BinomialResponse)Binary.Response),
+            (model, eta) => model.Outcome("y", new Binomial(Functions.Logistic(eta)), ((BinomialResponse)Binary.Response).Trials));
+        AssertSame(Counts(exposure),
+            (model, eta) => model.Observe("y", new Poisson(Functions.Exp(eta)), (PoissonResponse)Counts().Response),
+            (model, eta) => model.Outcome("y", new Poisson(Functions.Exp(eta)), 4));
+
+        static void AssertSame(RegressionSpec spec, Action<Model, Expr> observe, Action<Model, Expr> outcome)
+        {
+            var original = Doses(spec);
+            var fit = Fit(original);
+            var byHand = Declare(spec, observe);
+            var fitByHand = Fit(byHand);
+            var expected = original.PredictExpectedResponse(fit, Token);
+            var simulated = original.Simulate(fit, 71, Token);
+            var loaded = Reload(fit);
+            foreach (var model in (Model[])[Doses(spec), Declare(spec, observe), Declare(spec, outcome)])
+            {
+                AssertSameValues(expected, model.PredictExpectedResponse(loaded, Token));
+                AssertSameValues(simulated, model.Simulate(loaded, 71, Token));
+            }
+
+            // The other way round, the file has no link.
+            AssertSameValues(byHand.PredictExpectedResponse(fitByHand, Token),
+                Doses(spec).PredictExpectedResponse(Reload(fitByHand), Token));
+
+            // Without the response, new rows can have a name of their own, or another distribution.
+            var rows = new Model();
+            var beta = rows.Coefficients("beta", loaded["beta"].Schema!, new Normal(0, 1));
+            rows.Outcome("next", new Normal(Functions.Gather(beta.Values, [1]), 1), 1);
+            Assert.Equal(fit["beta"].Draws(1), rows.PredictExpectedResponse(loaded, Token)["next"].Draws());
+        }
+
+        static Model Declare(RegressionSpec spec, Action<Model, Expr> declare)
+        {
+            var model = new Model();
+            var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+            declare(model, spec.LinearPredictor(beta));
+            return model;
+        }
+    }
+
+    [Fact]
+    public void AFileOfAnOlderVersionHasNoCheckOfTheLikelihood()
+    {
+        var bytes = Save(Fit(Doses(Binary)));
+        foreach (var version in (int[])[1, 2])
+        {
+            // The means are wrong, as before. Nothing in the file shows that.
+            _ = Doses(Counts()).PredictExpectedResponse(AsVersion(version, bytes)(), Token);
+        }
+    }
+
     // A name in a file can hold a control sequence that clears a terminal, or a line break that adds a line to a log.
     [Fact]
     public void AMessageEscapesANameFromTheFile()
@@ -465,6 +648,12 @@ public class RedeclaredModelTests
             Assert.Contains("[2J", error.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(error.Message, char.IsControl);
         }
+
+        var renamed = Change(bytes, (manifest, _) =>
+            manifest["content"]!["responses"]![0]!["distribution"] = "x\u001b[2J\r\nadded line");
+        var message = Assert.Throws<ArgumentException>(() => Items().PredictExpectedResponse(renamed(), Token)).Message;
+        Assert.Contains("[2J", message, StringComparison.Ordinal);
+        Assert.DoesNotContain(message, char.IsControl);
 
         static Model OneParameter()
         {
@@ -551,6 +740,21 @@ public class RedeclaredModelTests
         var beta = model.Coefficients("beta", design.Schema, new Normal(0, 2));
         model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
             model.Parameter("sigma", new HalfNormal(1)));
+        return model;
+    }
+
+    private static RegressionSpec Binary { get; } = new(DoseDesign(), Response.Binomial([1, 2, 4, 7], 8), Link.Logit);
+
+    private static RegressionSpec Counts(Offset? offset = null) =>
+        new(DoseDesign(), Response.Poisson([1, 2, 4, 7]), Link.Log, offset);
+
+    private static DesignMatrix DoseDesign() =>
+        new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2, 3]).Build();
+
+    private static Model Doses(RegressionSpec spec)
+    {
+        var model = new Model();
+        model.Observe("y", spec, model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1)));
         return model;
     }
 

@@ -3,7 +3,8 @@
 
 namespace Axiotypic.MachineLearning.Explainability;
 
-// One observation is the average of a forward and a reverse change, never either change on its own.
+// The reverse order is determined by the forward order. Treat their average change as one observation
+// so the sample size counts independent pairs. Keep running totals for one input in one query.
 internal struct PairMoments
 {
     private CompensatedTotal _total;
@@ -38,5 +39,7 @@ internal struct PairMoments
 
     internal readonly double Mean(int count) => _total.DivideBy(count);
 
+    // Divide the sum of squared deviations by count - 1 for the sample variance and by count again
+    // for the estimated variance of the mean. Restore the original units after taking the square root.
     internal readonly double StandardError(int count) => _scale * Math.Sqrt(_squares / (count - 1) / count);
 }

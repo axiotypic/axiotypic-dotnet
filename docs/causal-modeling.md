@@ -561,9 +561,10 @@ var picture = problem.Layout(size, textStyle).Picture;
 SvgWriter.Write(picture, stream);
 ```
 
-- Put causes before their effects in a deterministic layout. Order each layer to reduce crossings, and let a long arrow
-  pass between nodes. Measure labels before placing nodes. Route arrows to the node boundary. Allow saved positions and
-  keep them fixed across views. Report overlaps or a page that is too small.
+- Put causes before their effects in a deterministic layout, from top to bottom or from left to right. Order each layer
+  to reduce crossings, and let a long arrow pass between nodes. Measure labels before placing nodes, and break them over
+  several lines if the caller asks. Route arrows to the node boundary. Allow saved positions and keep them fixed across
+  views. Choose the smallest page if the caller gives none. Report overlaps, and the size needed if a page is too small.
 - Show observed and latent nodes with different outlines. Label the treatment and outcome. Mark adjusted nodes with
   a second outline. Emphasize the exact path from the report. Keep arrowheads even when the traversal runs backward.
 - Show removed arrows in the adjustment check and intervention views with distinct captions. Supply a text summary

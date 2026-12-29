@@ -9,6 +9,7 @@ open System
 open System.Diagnostics
 open System.IO
 open System.Numerics.Tensors
+open Axiotypic.DataFrames
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Explainability
 open Axiotypic.MachineLearning.Trees
@@ -40,6 +41,36 @@ let TreeShapUsesTheSameReferenceForBothModels () =
     let single = TreeShap.Exact(tree.Fit(x, y), x, rows)
     Assert.Equal(5., single.BaseValue)
     Assert.Equal(-5., single.GetValues(0)[0])
+
+[<Fact>]
+let OneSplitSeparatesAnySetOfCategories () =
+    let order = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
+
+    let encode (values: string[]) = matrix 1 (CategoryCodes.Encode(ReadOnlySpan values, order))
+
+    let x = encode [| "a"; "b"; "c" |]
+    let categories = CategoryColumns([| 0 |], minRows = 1, shrinkage = 0.)
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2, categories = categories)
+    let y = [| 10.; 0.; 10. |]
+    Assert.Equal<float>(y, tree.Fit(x, y).Predict x)
+
+    let boosted = TreeRegressors.BoostedTrees(1, 1., tree = tree).Fit(x, y)
+    Assert.Equal<float>(y, boosted.Predict x)
+
+    // A category that is not in the set is new to the model, so it counts as missing.
+    let later = encode [| "b"; "d" |]
+    let predictions = boosted.Predict later
+    Assert.Equal(0., predictions[0])
+    Assert.Equal(boosted.Predict(matrix 1 [| nan |])[0], predictions[1])
+    let news = boosted.CountNewCategories later
+    Assert.Equal(1, news.RowCount)
+    Assert.Equal<int>([ 1 ], news.ByColumn)
+    Assert.Equal<int>([ 0; 1; 2 ], (Seq.exactlyOne boosted.Categories).Codes)
+
+    let labels = TreeClassifiers.BoostedTrees(1, 1., tree = tree).Fit(x, [| 1.; 0.; 1. |])
+    let odds = labels.PredictLogOdds x
+    Assert.Equal(odds[0], odds[2])
+    Assert.True(odds[0] > 0. && odds[1] < 0.)
 
 /// The C# half makes the same 1,000 rows. Every seventh value is missing.
 let private newRows () =
@@ -239,6 +270,51 @@ let ``one tree of two leaves gives a raw score, a probability and a label`` () =
     Assert.Equal(1, model.TreeCount)
     Assert.Equal(4., model.TotalGains[0])
     Assert.Equal(1, model.SplitCounts[0])
+
+[<Theory>]
+[<InlineData(false)>]
+[<InlineData(true)>]
+let ``a classifier reports all trees and follows the first score even when the second stops the fit`` weighted =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let weights = [| 1.; 2.; 2.; 3. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let plan = TreeClassifiers.BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
+    let options = FitOptions(Seed = 1369UL)
+    let token = TestContext.Current.CancellationToken
+    let progress = BoostingProgress()
+
+    let model =
+        if weighted then
+            plan.FitWithProgress(x, labels, progress, weights, options, token)
+        else
+            plan.FitWithProgress(x, labels, progress, options = options, cancellationToken = token)
+
+    Assert.Equal(plan.Trees, model.TreeCount)
+    Assert.Equal(model.TreeCount, progress.Read().CompletedTrees)
+    Assert.False(progress.Read().Score.HasValue)
+    Assert.False(progress.Read().BestScore.HasValue)
+    Assert.False(progress.Read().BestTreeCount.HasValue)
+
+    let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
+    let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+    let monitor = BoostingProgress()
+
+    let stopped =
+        if weighted then
+            stopping.FitWithProgress(x, labels, monitor, weights, options, token)
+        else
+            stopping.FitWithProgress(x, labels, monitor, options = options, cancellationToken = token)
+
+    let last = monitor.Read()
+    let report = nonNull stopped.EarlyStopping
+    Assert.Equal(3, last.CompletedTrees)
+    Assert.Equal(Nullable 3, last.BestTreeCount)
+    Assert.Equal(Nullable(report.Scores[0][3]), last.Score)
+    Assert.Equal(last.Score, last.BestScore)
+    Assert.Equal((if weighted then 0.75 else 0.5), report.Scores[1][0])
+    Assert.Same(ValidationScore.AveragePrecision, report.EndedBy)
+    Assert.Equal(1, stopped.TreeCount)
 
 [<Fact>]
 let ``early stopping of a classifier from F# names the score that ended the fit`` () =

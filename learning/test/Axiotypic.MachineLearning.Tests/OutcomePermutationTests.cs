@@ -638,9 +638,15 @@ public sealed class OutcomePermutationTests
                 try
                 {
                     seen.Add(token);
-                    if (Interlocked.Increment(ref calls) == 5)
+                    var call = Interlocked.Increment(ref calls);
+                    if (call == 5)
                     {
                         source.Cancel();
+                    }
+                    else if (call > 5)
+                    {
+                        // The fifth call can pause before it cancels. Without this wait, the other workers would go on.
+                        token.WaitHandle.WaitOne();
                     }
 
                     token.ThrowIfCancellationRequested();

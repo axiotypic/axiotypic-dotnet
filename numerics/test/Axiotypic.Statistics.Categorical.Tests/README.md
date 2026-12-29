@@ -36,6 +36,32 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Graphs and margins
+
+[ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
+integer tables. Compare sets, multiplicities, counts and cross products exactly. No floating-point tolerance applies.
+
+- C08 uses success fractions 3/4 and 10/15 in one stratum, 2/6 and 1/4 in the other. Each odds ratio is 3/2.
+  Pooling gives 5/10 and 11/19, with odds ratio 8/11. All three pair terms allow this reversal. With just AC
+  and BC, C separates A and B. Fixing AB adds an edge and removes that separation.
+- C20 checks all 1,024 labeled graphs on five vertices. Enumerate the 31 nonempty subsets. In a clique of size k,
+  each vertex has k − 1 neighbors in the subset. Four or five vertices with two neighbors each form a cycle without
+  a chord. Check each clique's intersection with the union of earlier ones. In `[ABC][ABD][ABE][FG][H]` both AB
+  and the empty set occur twice.
+- For C20 under `[RSO][OA]`, multiply the four RS weights (1, 3, 2, 4) by A weights (1, 2) for the first O level
+  and (2, 1, 3, 2) by (3, 1) for the second. The OA odds ratio is 1/6 at each RS setting and in the margin.
+  The odds of O at the first A level change from 1/6 in the first RS setting to 10/24 in the margin.
+
+The [model criterion](https://doi.org/10.1093/biomet/70.3.567) concerns the whole restricted hierarchy. The
+odds-ratio checks use direct cross products to test preservation of specific effects separately.
+
+For a second check, take all 167 hierarchies on four binary axes that include the intercept. Give each nonempty
+term a distinct prime weight. For each cell multiply the weights of the terms whose axes all have level one.
+The log of this product is a sum of terms in the model. Sum the integer means over every choice of axes to drop.
+For each effect compare products over the corners with an even and an odd number of ones. Their ratio must be
+one at the reference levels for a missing term. For a preserved effect the ratio must agree before and after
+pooling in every stratum. These tables give an example of a change for every failed guarantee in this check.
+
 ## Regular fits
 
 Run [LogLinearTests](LogLinearTests.cs), [TableBasisTests](TableBasisTests.cs),
@@ -162,6 +188,21 @@ after leaving out 1,203 tables without two regular fits. That run is not part of
 The tests for C06, C22 and C35 use synthetic tables. The marginal homogeneity test of C06 is not a linear equation for log
 means, so it is not in this package.
 
+## Model criteria
+
+[ModelCriteriaTests](ModelCriteriaTests.cs) use the same tolerances. The table for C23 has the shape of the opinion table,
+2 × 2 × 3 × 6, with synthetic counts. The four models have closed-form fitted counts. Arithmetic with 60 digits gives the
+deviance, the log likelihood for each sampling plan and every criterion from them. It does not use the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C23 | `[R][S][O][A]`, `[RO][SO][OA]`, `[RSO][OA]` and `[RSO][ROA]` have 62, 48, 45 and 30 degrees of freedom. The first three have the degrees of freedom that the worked check reports. |
+| C37 | With fixed totals and two outcomes, the AIC equals that of the same logistic regression with binomial counts. |
+| Saturated model | The difference between two AICs equals the difference between the two values of deviance less twice the degrees of freedom, for every plan. |
+
+The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
+definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -179,10 +220,12 @@ two independent readings by key and have another reviewer check the measurements
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
+- C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Criteria for choosing a model and boundary estimates remain separate from the regular fit.
+Boundary estimates remain separate from the regular fit.

@@ -59,6 +59,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["tuned"] = batch.ResampleAndMove(weighted, 2),
     ["bounded"] = Bounded().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["curve"] = Curve().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
+    ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
 };
 
 var names = args.Skip(1).ToHashSet();
@@ -150,6 +151,20 @@ static Model Curve()
     model.Observe("y", new Normal(trend.Values, 0.3), [-0.4, 0.3, 1.1, 0.9, -0.2, -0.8]);
     model.Deterministic("named", trend.Coefficients, new Dimension("wave", [.. "abcdefghij".Select(letter => letter.ToString())]));
     model.Deterministic("grid", trend.At([0.5, 4, 8]));
+    return model;
+}
+
+// Each way to declare a response: a regression with an offset, a distribution, and log likelihoods with neither.
+static Model Counts()
+{
+    var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2, 3]).Build();
+    var model = new Model();
+    var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1));
+    var share = model.Parameter("share", new Beta(2, 2));
+    model.Observe("visits",
+        new RegressionSpec(design, Response.Poisson([1, 3, 4, 9]), Link.Log, Offset.LogExposure([1.0, 2, 2, 3])), beta);
+    model.Observe("returns", new Binomial(share), Response.Binomial([3, 5], 8));
+    model.ObserveLogLikelihoods("first", Functions.Log(share), LikelihoodKind.Probability, [1], [1]);
     return model;
 }
 

@@ -9,6 +9,9 @@
     <Content Include="../../samples/BuildForecasting.fsx;../../samples/ForecastingReferences.fsx"
              Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Content Include="../../samples/SpssSurvey/survey.sav;../../samples/SpssSurvey/survey-uncompressed.sav"
+             Link="programs/samples/SpssSurvey/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/SpssSurvey/fixture/survey.json" Link="survey.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
              Link="linear_models.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

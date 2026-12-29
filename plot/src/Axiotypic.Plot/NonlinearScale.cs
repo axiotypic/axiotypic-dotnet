@@ -108,6 +108,55 @@ internal sealed class NonlinearScale
             : RelativeRootChange(value) / _rootChange;
     }
 
+    /// <summary>Moves the limits apart by shares of the axis, and never below zero on a square-root axis.</summary>
+    /// <remarks>
+    /// The power or square of a rounded number is not exact, and can differ in its last digit between platforms. So each limit is
+    /// rounded to a decimal that keeps at least six significant digits, both of the limit and of its distance from the old one.
+    /// It then becomes the nearest double, if a double keeps those digits.
+    /// </remarks>
+    /// <param name="below">The share to add before the start. With zero, the start stays as it is.</param>
+    /// <param name="above">The share to add after the end.</param>
+    public PreparedDomain Extend(ExactNumber below, ExactNumber above)
+    {
+        var domain = _domain;
+        if (!below.IsZero && !_domain.Start.IsZero)
+        {
+            // The root of the start is one unit here, and the root change is the length of the axis in that unit.
+            var reachesZero = IsSquareRoot && (below * _rootChange).CompareTo(ExactNumber.FromInteger(1)) >= 0;
+            var (start, fromDouble) = reachesZero
+                ? (ExactNumber.FromInteger(0), false)
+                : Round(_decades is { } decades
+                    ? Shift(_domain.Start, ExactNumber.FromInteger(0) - (below * decades))
+                    : Invert(ExactNumber.FromInteger(0) - below), _domain.Start);
+            domain = domain with { Start = start, StartFromDouble = fromDouble };
+        }
+
+        if (!above.IsZero)
+        {
+            var (end, fromDouble) = Round(_decades is { } decades
+                ? Shift(_domain.End, above * decades)
+                : Invert(ExactNumber.FromInteger(1) + above), _domain.End);
+            domain = domain with { End = end, EndFromDouble = fromDouble };
+        }
+
+        return domain;
+
+        static (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, ExactNumber from)
+        {
+            // The digits must be finer than the distance too. Otherwise the limits of a narrow axis could round onto the data.
+            var distance = limit.CompareTo(from) < 0 ? from - limit : limit - from;
+            var smaller = distance.CompareTo(limit) < 0 ? distance : limit;
+            var unit = ExactNumber.PowerOfTen(smaller.FloorLog10() - 5);
+            var rounded = Nearest(limit);
+            var number = rounded.ToDouble();
+            return double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded
+                ? (ExactNumber.FromDouble(number), true)
+                : (rounded, false);
+
+            ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
+        }
+    }
+
     public ExactNumber Invert(ExactNumber share)
     {
         var one = ExactNumber.FromInteger(1);
@@ -123,25 +172,12 @@ internal sealed class NonlinearScale
         var origin = fromEnd ? _domain.End : _domain.Start;
         if (_decades is { } decades)
         {
+            // Bound the work for arbitrary off-page positions.
             var power = distance * decades;
             var exponent = power.ToDouble();
-            if (Math.Abs(exponent) < 0.1)
-            {
-                // Recover the change even when raising ten to this power would round to one.
-                var change = Math.Abs(exponent) < 1e-9
-                    ? power / ExactNumber.FromDouble(2 / Math.Log(10))
-                    : ExactNumber.FromDouble(Math.Tanh(exponent * Math.Log(10) / 2));
-                return origin * (one + change) / (one - change);
-            }
-
-            // Keep powers of ten exact across the full domain. Bound the work for arbitrary off-page positions.
-            if (fromEnd ? exponent > 1024 : exponent < -1024)
-            {
-                throw new OverflowException("The position extrapolates too far beyond the logarithmic axis.");
-            }
-
-            var whole = checked((int)Math.Floor(exponent));
-            return origin * ExactNumber.PowerOfTen(whole) * ExactNumber.FromDouble(Math.Pow(10, exponent - whole));
+            return (fromEnd ? exponent > 1024 : exponent < -1024)
+                ? throw new OverflowException("The position extrapolates too far beyond the logarithmic axis.")
+                : Shift(origin, power);
         }
 
         if (_domain.Start.IsZero)
@@ -153,6 +189,25 @@ internal sealed class NonlinearScale
         var step = fromEnd ? _rootChange / (one + _rootChange) : _rootChange;
         var ratio = one + (distance * step);
         return origin * ratio * ratio;
+    }
+
+    /// <summary>Moves a positive number by some decades, which can be negative.</summary>
+    private static ExactNumber Shift(ExactNumber origin, ExactNumber decades)
+    {
+        var exponent = decades.ToDouble();
+        if (Math.Abs(exponent) < 0.1)
+        {
+            // Recover the change even when raising ten to this power would round to one.
+            var one = ExactNumber.FromInteger(1);
+            var change = Math.Abs(exponent) < 1e-9
+                ? decades / ExactNumber.FromDouble(2 / Math.Log(10))
+                : ExactNumber.FromDouble(Math.Tanh(exponent * Math.Log(10) / 2));
+            return origin * (one + change) / (one - change);
+        }
+
+        // Keep powers of ten exact across the full domain.
+        var whole = checked((int)Math.Floor(exponent));
+        return origin * ExactNumber.PowerOfTen(whole) * ExactNumber.FromDouble(Math.Pow(10, exponent - whole));
     }
 
     // Rationalize sqrt(value / start) - 1 before rounding. This keeps adjacent large integers apart

@@ -1,0 +1,112 @@
+---
+title: PCHIP and Hermite curves
+description: Join samples by cubics that keep the shape of the samples, or that have slopes you choose.
+apis:
+  - Axiotypic.Numerics.Interpolation.Pchip(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+  - Axiotypic.Numerics.Interpolation.CubicHermite(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double})
+---
+
+## Definition
+
+The samples are pairs $(x_0, y_0), \dots, (x_n, y_n)$ with $x_0 < x_1 < \dots < x_n$. A *cubic Hermite* curve passes
+through every sample and has a given slope $s_i$ at $x_i$. These values and slopes fix one cubic on each interval. Let
+$h_i = x_{i+1} - x_i$ and $t = (x - x_i) / h_i$. With $\Delta = y_{i+1} - y_i$, $p = h_i s_i$ and $q = h_i s_{i+1}$, the
+cubic is
+
+$$ P(x) = y_i + t \left[ p + t \left( 3 \Delta - 2 p - q + t\, (p + q - 2 \Delta) \right) \right] . $$ {#eq-pchip-hermite}
+
+This is the interpolant of @arandiga2022 [equations 2 and 3], written in powers of $t$. The curve and its slope have no
+jumps, but the second derivative can jump at a knot.
+
+`CubicHermite` takes the slopes from the caller. `Pchip` chooses them so that the curve keeps the shape of the samples.
+If $y_i \le y_{i+1}$, the curve does not fall between $x_i$ and $x_{i+1}$. If $y_i \ge y_{i+1}$, it does not rise there.
+The name stands for *piecewise cubic Hermite interpolating polynomial*.
+
+## Algorithm
+
+The rest of this section is about `Pchip`. Let $d_i = \Delta / h_i$ be the slope of the line across interval $i$. The
+code uses the formulas of the SLATEC routine [`DPCHIM`](https://netlib.sandia.gov/slatec/pchip/dpchim.f) by F. N.
+Fritsch. We read the copy of that routine in the source of GNU Octave 9.4.0.
+
+### Slopes at the inner knots
+
+If $d_{i-1}$ and $d_i$ have opposite signs, or if either is zero, the slope $s_i$ is zero. The curve then turns, or
+meets a flat part, exactly at the knot. Otherwise the slope is a weighted harmonic mean:
+
+$$ \frac{w_1 + w_2}{s_i} = \frac{w_1}{d_{i-1}} + \frac{w_2}{d_i} . $$ {#eq-pchip-slope}
+
+The weights are $w_1 = h_{i-1} + 2 h_i$ and $w_2 = 2 h_{i-1} + h_i$. The comments in `DPCHIM` call this Brodlie's
+modification of Butland's formula. @arandiga2022 [equation 40] call it Brodlie's formula. Both name @fritsch1984 as the
+source, and so does the SciPy reference [@scipy2026, `PchipInterpolator`].
+
+The method keeps the shape because each weight is at least a third of $w_1 + w_2$. So $\lvert s_i \rvert$ is at most
+three times the smaller of $\lvert d_{i-1} \rvert$ and $\lvert d_i \rvert$. A cubic whose two end slopes have the sign
+of $d_i$ and are at most $3 \lvert d_i \rvert$ in size cannot turn inside its interval. @arandiga2022 [theorem 1.2] give
+this condition and credit it to @fritsch1980.
+
+### Slopes at the two ends
+
+The first slope comes from the parabola through the first three samples:
+
+$$ s_0 = d_0 + \frac{h_0}{h_0 + h_1} (d_0 - d_1) . $$ {#eq-pchip-end}
+
+Two rules follow, as in `DPCHIM`. If $s_0$ does not have the sign of $d_0$, it becomes zero. If $d_0$ and $d_1$ have
+different signs and $\lvert s_0 \rvert > 3 \lvert d_0 \rvert$, it becomes $3 d_0$. The last slope is the mirror image.
+SciPy has the same rules. A comment in its source names @moler2004 [section 3.6] for them.
+
+Two samples give a straight line.
+
+::: {.callout-note}
+
+## Citation not checked
+
+A comment in the source code names Fritsch and Butland for the harmonic mean. We could not get @fritsch1984, so nobody
+has yet compared the code with that paper for this page. We could not get @fritsch1980 or @moler2004 either. The
+comparison here is with `DPCHIM`, SciPy and @arandiga2022.
+:::
+
+## Departures
+
+There is no difference from the formulas of `DPCHIM`. The code adds protection against rounding and overflow.
+
+| Difference | Reason |
+| --- | --- |
+| Between two samples, the code limits the value of a PCHIP curve to the range of those samples. It replaces a slope of the wrong sign by zero. | Rounding must not break the promise about shape. |
+| `Pchip` and `CubicHermite` scale an axis with very large or very small numbers by a power of two, like the [splines](cubic-splines.qmd#departures). If this would change a sample or a chosen slope, they throw `ArithmeticException`. | Differences and slopes could overflow or lose digits. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Error for a smooth function.** Where the samples rise or fall strictly, the largest error falls with the third power
+  of the width for equal intervals, and with the second power otherwise [@arandiga2022, theorem 3.2]. A
+  [cubic spline](cubic-splines.qmd) with the right slopes at its ends reaches the fourth power.
+- **Peaks are flat at the samples.** The curve cannot rise above the highest sample. If the true peak lies between two
+  samples, PCHIP misses it.
+- **The shape is kept only between the first and last samples.** With `Extend`, the cubic beyond an end can turn.
+- **`CubicHermite` promises nothing about shape.** Steep slopes from the caller can take the curve far outside the
+  samples.
+- **Changes stay local.** The slope at a knot depends on three samples, so a change to one sample affects at most two
+  intervals on each side of it.
+
+## Validation
+
+The reference values come from SciPy 1.18.1 with NumPy 2.6.0. In the table, $v$ is a reference value.
+
+| Curves | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Values of 13 curves with 2 to 31 knots, for `Pchip` and for `CubicHermite` with arbitrary slopes, inside and beyond the samples | `PchipInterpolator` and `CubicHermiteSpline` | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Points where these curves reach four levels | The `solve` methods | The same |
+| Three derivatives and the integrals of the `Pchip` curves | `PchipInterpolator` | $10^{-12}$ of the largest value for the curve and any lower derivative |
+| 300 random sets of eight samples, half of them with a flat part | The direction of the samples | No slope of the wrong sign |
+
+: Comparisons with other calculations {tbl-colwidths="[45,25,30]"}
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/interpolation.py)
+and the
+[tests of the slopes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationCalculusTests.cs).
+
+## References {.unnumbered}

@@ -21,6 +21,7 @@
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
     <InternalsVisibleTo Include="Axiotypic.DataFrames.Tests" />
     <!-- These libraries share the lookup and the order of categories. -->
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Arrow" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />

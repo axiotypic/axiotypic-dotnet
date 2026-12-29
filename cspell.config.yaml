@@ -69,8 +69,10 @@ words:
   - André
   - anova
   - anticorrelation
+  - arandiga
   - arctan
   - arev
+  - Aràndiga
   - ascontiguousarray
   - asymptotics
   - autocorrelations
@@ -116,7 +118,9 @@ words:
   - Bowker's
   - brentq
   - brms
+  - Brodlie
   - broyden
+  - Butland
   - Bürkner
   - Businger
   - bvls
@@ -152,6 +156,7 @@ words:
   - csljson
   - cutoff
   - cval
+  - CVODE
   - DACFX
   - DACPAC
   - DACPACs
@@ -234,6 +239,7 @@ words:
   - Forney
   - Fournier
   - frequentist
+  - Fritsch
   - Frobenius
   - frombuffer
   - Fstat
@@ -263,7 +269,9 @@ words:
   - goldfarb
   - Golub
   - Gosset
+  - gough
   - gpos
+  - größe
   - gsub
   - gtol
   - haemacytometer
@@ -284,8 +292,10 @@ words:
   - Hernán
   - Hestenes
   - Hesterberg
+  - Hiebert
   - Higham
   - Hillstrom
+  - hindmarsh
   - hinkley
   - hmean
   - Hotelling
@@ -321,8 +331,10 @@ words:
   - isneginf
   - isokinetic
   - isposinf
+  - isready
   - itemsize
   - jacobians
+  - Jarratt
   - Joffrain
   - jsonlite
   - Jørgensen
@@ -428,6 +440,7 @@ words:
   - missingness
   - mnorm
   - Modrák
+  - Moler
   - momiq
   - monic
   - Moré
@@ -479,8 +492,10 @@ words:
   - nonmonotone
   - nonnegative
   - nonnested
+  - nonnullable
   - nonpositive
   - nonregular
+  - nonseekable
   - nonsingular
   - nonstationary
   - nonstiff
@@ -490,6 +505,7 @@ words:
   - noto
   - novakovic
   - npdf
+  - Npgsql
   - nrank
   - nstr
   - nullability
@@ -498,6 +514,7 @@ words:
   - Nychka
   - Ogita
   - Oijen
+  - oleary
   - Olsson
   - opset
   - opsets
@@ -553,9 +570,11 @@ words:
   - pshome
   - psislw
   - psmdcp
+  - pspp
   - ptgp
   - pvalue
   - pwrss
+  - pyreadstat
   - pytensor
   - pytestmark
   - pᵀaᵀr
@@ -601,6 +620,7 @@ words:
   - Riutort
   - Rizzo
   - Rodríguez
+  - rootfinding
   - rootogram
   - rootograms
   - rosen
@@ -619,6 +639,8 @@ words:
   - Schipf
   - Silvapulle
   - Skaug
+  - SLATEC
+  - spss
   - Starmer
   - Stigler
   - subnamespace
@@ -699,6 +721,7 @@ words:
   - tril
   - trimmable
   - triu
+  - trixie
   - Tsang
   - tstutils
   - ttest

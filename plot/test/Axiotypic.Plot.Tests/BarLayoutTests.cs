@@ -50,10 +50,11 @@ public class BarLayoutTests
     {
         var empty = Mark.Bars(Column.Copy(["unused"]), Column.FromNullable<int>([null]));
         var bars = Mark.Bars(["A"], [5]).WithColor(Colors.Blue);
-        var single = Panel.Create(bars).WithBarLayout(BarLayout.Grouped);
+        var single = Panel.Create(bars).WithBarLayout(BarLayout.Grouped).WithY(Axis.Linear().WithMargin(0));
         BarGeometry.Check(FixedTextLayout.Create(Figure.Single(single).Prepare()), "#0000ff", 0.1, 0, 0.9, 1);
 
-        var pair = Figure.Single(Panel.Create(empty, bars).WithBarLayout(BarLayout.Grouped)).Prepare();
+        var pair = Figure.Single(
+            Panel.Create(empty, bars).WithBarLayout(BarLayout.Grouped).WithY(Axis.Linear().WithMargin(0))).Prepare();
         Assert.Equal([0], pair.GetTable("layer-1").OmittedRows);
         Assert.Contains("series 2 of 2", pair.Summary, StringComparison.Ordinal);
         var layout = FixedTextLayout.Create(pair);

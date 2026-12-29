@@ -11,8 +11,9 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <summary>Computes the mean prediction for each subset of inputs, separately for each draw.</summary>
 /// <remarks>
 /// A set bit selects the query's value for that input. Each other input comes from the same reference
-/// row. The formula therefore builds the same design rows for every draw in a batch. Only the
-/// coefficients change, so the draws can share the cost of rebuilding the design.
+/// row. For example, with age first and group second, mask 1 uses the query age and the reference
+/// groups. The draws in a batch share the work of building the design rows. Each draw scores
+/// those rows with its own coefficients.
 /// </remarks>
 internal sealed class PosteriorBatch
 {
@@ -40,6 +41,9 @@ internal sealed class PosteriorBatch
 
     internal int DrawCount => _totals.Length;
     internal long Evaluations { get; private set; }
+    // Here draw is the position within the current batch. Each slice runs from mask zero (the
+    // reference mean) to the full mask (the query prediction). A remainder stores the low-order
+    // part of the corresponding mean so subtracting nearly equal means can recover a small change.
     internal ReadOnlySpan<double> Means(int draw) => _means.AsSpan(draw * _subsets, _subsets);
     internal ReadOnlySpan<double> Remainders(int draw) =>
         _remainders.Length == 0 ? default : _remainders.AsSpan(draw * _subsets, _subsets);

@@ -158,7 +158,8 @@ it to `ObserveLogLikelihoods`. `LogAddExp` adds the two ways to get a zero.
   names and write `a[gender]`. It works out the codes for you, and refuses a grouping that does not match the parameter.
 - **Your own likelihood cannot simulate.** After `ObserveLogLikelihoods` you can fit the model and compare it with
   others. `Simulate` and `PredictExpectedResponse` throw, because the library knows only the log probabilities. Record
-  what you need with `Deterministic`, as `zeros` does here.
+  what you need with `Deterministic`, as `zeros` does here. To simulate counts, [define a distribution of
+  counts](../../Custom-models.md#define-a-distribution-of-counts) and give it a function that draws one.
 - **In F#, name a sum before you pass it to a distribution.** `Normal(a + b, 1.)` does not compile. First write
   `let mean = a + b`, and then `Normal(mean, 1.)`.
 - **The draws differ from R.** The two programs here agree with each other at the same seed. Stan and `quap` use other

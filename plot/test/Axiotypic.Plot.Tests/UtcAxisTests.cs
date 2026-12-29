@@ -33,7 +33,7 @@ public class UtcAxisTests
         var b = a.AddMonths(1);
         var c = a.AddMonths(2);
         var same = a.ToOffset(TimeSpan.FromHours(-7));
-        var axis = Axis.Utc();
+        var axis = Axis.Utc().WithMargin(0);
         var layout = Draw(Plots.Points([a, same, b, c], [1, 2, 3, 4]).WithX(reverse ? axis.Reverse() : axis));
         var panel = layout.Panels[0];
         var x = panel.X!;
@@ -139,7 +139,7 @@ public class UtcAxisTests
         Assert.False(Figure.Single(panel).TryPrepare(out _, out var diagnostics));
         Assert.Equal(PlotDiagnosticCode.AxisTypeMismatch, Assert.Single(diagnostics).Code);
 
-        var place = Draw(Plots.Line([DateTime64.UnixEpoch, new DateTime64(1L)], [1, 2]).WithX(Axis.Utc())).Panels[0];
+        var place = Draw(Plots.Line([DateTime64.UnixEpoch, new DateTime64(1L)], [1, 2]).WithX(Axis.Utc().WithMargin(0))).Panels[0];
         Assert.Equal(DateTimeOffset.UnixEpoch.AddMilliseconds(1), place.X!.FromPositionUtc(place.PlotArea.Right));
         Assert.Throws<ArgumentException>(() => place.X.ToPosition(42));
         Assert.Throws<NotSupportedException>(() => place.X.FromPosition<double>(0));
@@ -191,7 +191,7 @@ public class UtcAxisTests
         var second = _february.AddHours(1).ToOffset(TimeSpan.FromHours(-3));
         var band = Mark.Band([first, second], [1, 2], [3, 4]);
         var range = Mark.RangeX([2], [first], [second], caps: true);
-        var layout = Draw(Panel.Create(band, range, Mark.RuleX(_february)).WithX(Axis.Utc()));
+        var layout = Draw(Panel.Create(band, range, Mark.RuleX(_february)).WithX(Axis.Utc().WithMargin(0)));
         Assert.Empty(layout.Diagnostics);
         Assert.Equal("00:00", Labels(layout).First());
         Assert.Equal("01:00", Labels(layout).Last());
@@ -213,8 +213,8 @@ public class UtcAxisTests
     [Fact]
     public void SharedVerticalAxesCombineInstantsBeforeSingletonPadding()
     {
-        var start = Plots.Points([1], [_february]).WithY(Axis.Utc());
-        var end = Plots.Points([2], [new DateTime64(_february.AddMonths(2))]).WithY(Axis.Utc());
+        var start = Plots.Points([1], [_february]).WithY(Axis.Utc().WithMargin(0));
+        var end = Plots.Points([2], [new DateTime64(_february.AddMonths(2))]).WithY(Axis.Utc().WithMargin(0));
         var layout = Figure.Grid(1, 2, start, end).WithSharedY(AxisSharing.Row)
             .Layout(new(900, 360), _style, CultureInfo.InvariantCulture);
         foreach (var panel in layout.Panels)

@@ -483,14 +483,14 @@ let panel =
     |> MeasuredPlot.toPanel
 ```
 
-`MeasuredPanel<'X,'Y>` carries two measure parameters. It holds the limits and titles until `toPanel` builds
-the axes, so either can come first. Passing seconds as a distance limit must
+`MeasuredPanel<'X,'Y>` carries two measure parameters. It holds the limits, margins and titles until `toPanel` builds
+the axes, so any can come first. Passing seconds as a distance limit must
 fail compilation. Provide a decimal path too. Include negative compilation tests in API review.
 [F# measures are erased](https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/units-of-measure).
 Ordinary numeric arrays and display titles alone cannot restore them. Require a runtime binding
 to retain checked units after `toPanel` or when mixing independently authored layers.
 
-The proposed adapter for [measured projections](../measurements/src/Axiotypic.Measurements.Numerics/README.md)
+The proposed adapter for [measured projections](../site/guides/measurements/select-observations.qmd)
 will carry units and original source indices at runtime. A projected quantity from C# should need only
 `Column.FromMeasured(projection)`. In F# offer `Column.ofMeasured projection` and checked decimal bindings using
 [Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md). Preserve precision, validity and category keys.
@@ -585,5 +585,5 @@ Keep the following behaviors in the paired example suite from the first release.
 | Render from C# and F# using the same font bytes and dimensions | Identical layout, SVG bytes and diagnostics on the same runtime |
 | Render with no style on a machine with no installed fonts | The default face draws every label, with identical SVG bytes on every platform |
 | Put a label in a declined script on one axis | Typed layout diagnostic and no output, or on request a layout that lists each replaced label with its text and range |
-| Set measured limits and titles in either order | The finished axis has both |
+| Set measured limits, margins and titles in any order | The finished axis has them all |
 | Add a new layer or alter a theme | The earlier figure and any other view remain unchanged |

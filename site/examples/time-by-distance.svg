@@ -44,19 +44,19 @@ Time (minutes)
     <path id="symbol24" d="M651 -1360Q495 -1360 416.5 -1206.5Q338 -1053 338 -745Q338 -438 416.5 -284.5Q495 -131 651 -131Q808 -131 886.5 -284.5Q965 -438 965 -745Q965 -1053 886.5 -1206.5Q808 -1360 651 -1360ZM651 -1520Q902 -1520 1034.5 -1321.5Q1167 -1123 1167 -745Q1167 -368 1034.5 -169.5Q902 29 651 29Q400 29 267.5 -169.5Q135 -368 135 -745Q135 -1123 267.5 -1321.5Q400 -1520 651 -1520Z" />
   </defs>
   <path d="M0 0L640 0L640 480L0 480Z" fill="#ffffff" />
-  <path d="M50.238 14.984L50.238 431.062L628.183 431.062M50.238 431.062L50.238 436.062M132.802 431.062L132.802 436.062M215.365 431.062L215.365 436.062M297.929 431.062L297.929 436.062M380.492 431.062L380.492 436.062M463.056 431.062L463.056 436.062M545.619 431.062L545.619 436.062M628.183 431.062L628.183 436.062M50.238 393.237L45.238 393.237M50.238 298.674L45.238 298.674M50.238 204.111L45.238 204.111M50.238 109.548L45.238 109.548M50.238 14.984L45.238 14.984" fill="none" stroke="#000000" stroke-width="1" />
+  <path d="M50.238 8L50.238 431.062L632 431.062M76.682 431.062L76.682 436.062M152.235 431.062L152.235 436.062M227.789 431.062L227.789 436.062M303.342 431.062L303.342 436.062M378.896 431.062L378.896 436.062M454.449 431.062L454.449 436.062M530.003 431.062L530.003 436.062M605.556 431.062L605.556 436.062M50.238 376.869L45.238 376.869M50.238 289.459L45.238 289.459M50.238 202.049L45.238 202.049M50.238 114.64L45.238 114.64M50.238 27.23L45.238 27.23" fill="none" stroke="#000000" stroke-width="1" />
   <g fill="#0072b2">
-    <use xlink:href="#symbol1" x="50.238" y="412.15" />
-    <use xlink:href="#symbol1" x="132.802" y="393.237" />
-    <use xlink:href="#symbol1" x="215.365" y="355.412" />
-    <use xlink:href="#symbol1" x="297.929" y="223.023" />
-    <use xlink:href="#symbol1" x="380.492" y="166.286" />
-    <use xlink:href="#symbol1" x="463.056" y="185.198" />
-    <use xlink:href="#symbol1" x="545.619" y="109.548" />
-    <use xlink:href="#symbol1" x="628.183" y="14.984" />
+    <use xlink:href="#symbol1" x="76.682" y="394.35" />
+    <use xlink:href="#symbol1" x="152.235" y="376.869" />
+    <use xlink:href="#symbol1" x="227.789" y="341.905" />
+    <use xlink:href="#symbol1" x="303.342" y="219.531" />
+    <use xlink:href="#symbol1" x="378.896" y="167.085" />
+    <use xlink:href="#symbol1" x="454.449" y="184.567" />
+    <use xlink:href="#symbol1" x="530.003" y="114.64" />
+    <use xlink:href="#symbol1" x="605.556" y="27.23" />
   </g>
-  <path d="M50.238 431.062L132.802 374.325L215.365 317.587L297.929 260.849L380.492 204.111L463.056 147.373L545.619 90.635L628.183 33.897" fill="none" stroke="#b43c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
-  <g transform="translate(297.066894531 469.169921875)">
+  <path d="M76.682 411.832L152.235 359.387L227.789 306.941L303.342 254.495L378.896 202.049L454.449 149.604L530.003 97.158L605.556 44.712" fill="none" stroke="#b43c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
+  <g transform="translate(298.975585938 469.169921875)">
     <title>Distance (km)</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -97,7 +97,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="matrix(0 -1 1 0 19.138671875 268.600585938)">
+  <g transform="matrix(0 -1 1 0 19.138671875 265.108398438)">
     <g transform="translate(0.03515625 0)">
       <title>Time (minutes)</title>
       <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
@@ -137,7 +137,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(46.420898438 451.201171875)">
+  <g transform="translate(72.864612926 451.201171875)">
     <title>1</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -145,7 +145,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(128.984375 451.201171875)">
+  <g transform="translate(148.418082894 451.201171875)">
     <title>2</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -153,7 +153,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(211.547851562 451.201171875)">
+  <g transform="translate(223.971552861 451.201171875)">
     <title>3</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -161,7 +161,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(294.111328125 451.201171875)">
+  <g transform="translate(299.525022829 451.201171875)">
     <title>4</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -169,7 +169,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(376.674804688 451.201171875)">
+  <g transform="translate(375.078492796 451.201171875)">
     <title>5</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -177,7 +177,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(459.23828125 451.201171875)">
+  <g transform="translate(450.631962764 451.201171875)">
     <title>6</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -185,7 +185,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(541.801757812 451.201171875)">
+  <g transform="translate(526.185432731 451.201171875)">
     <title>7</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -193,7 +193,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(624.365234375 451.201171875)">
+  <g transform="translate(601.738902699 451.201171875)">
     <title>8</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -201,7 +201,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 397.391512784)">
+  <g transform="translate(25.96875 381.022840263)">
     <title>10</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -212,7 +212,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 302.828302557)">
+  <g transform="translate(25.96875 293.613232825)">
     <title>15</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -223,7 +223,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 208.26509233)">
+  <g transform="translate(25.96875 206.203625387)">
     <title>20</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -234,7 +234,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 113.701882102)">
+  <g transform="translate(25.96875 118.794017949)">
     <title>25</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">
@@ -245,7 +245,7 @@ Time (minutes)
       </g>
     </g>
   </g>
-  <g transform="translate(25.96875 19.138671875)">
+  <g transform="translate(25.96875 31.384410511)">
     <title>30</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">
       <g fill="#000000">

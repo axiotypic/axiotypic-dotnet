@@ -20,14 +20,13 @@ public sealed class BoundEstimand
     /// </summary>
     public Contrast Contrast { get; }
 
-    /// <summary>
-    /// Gets the variance that the log odds ratio has before any data, if each coefficient has an independent prior with
-    /// variance 1.
-    /// </summary>
+    /// <summary>Gets the prior variance of the log odds ratio for independent coefficient priors of variance one.</summary>
     /// <remarks>
-    /// This is the sum of the squared weights in <see cref="Contrast"/>. If every prior has another variance, multiply by it.
-    /// A center or a divisor that the plan learns from each study changes the weights. The same prior on the coefficients is
-    /// then another prior on the estimand, and this value shows by how much. An estimate that uses no prior does not change.
+    /// Square each contrast weight and add the squares. For example, a comparison that uses the
+    /// group coefficient plus twice the interaction coefficient has variance 1² + 2² = 5. If all
+    /// the independent priors have common variance v, multiply the result by v. This calculation
+    /// describes the prior, before fitting. Learning a center or scale can change the weights and
+    /// hence the prior on the same comparison across studies.
     /// </remarks>
     public double UnitPriorVariance => PinnedPrimitives.SumOfSquares(Contrast.RowSpan(0));
 

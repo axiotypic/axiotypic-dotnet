@@ -1,7 +1,7 @@
 figure "Observed and model densities"
 panel panel-1
-  x: linear from 0 to 4
-  y: linear from 0 to 0.5, "Density"
+  x: linear from -0.2 to 4.2
+  y: linear from 0 to 0.525, "Density"
   layer layer-1: rectangles, "Sample"
     source: groups
     rows 0 to 3

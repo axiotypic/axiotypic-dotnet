@@ -1,8 +1,8 @@
 figure "Measurements"
   grid 2 by 2
 panel panel-1
-  x: linear from 1 to 2
-  y: linear from 10 to 25, "Height (cm)"
+  x: linear from 0.95 to 2.05
+  y: linear from 9.25 to 25.75, "Height (cm)"
   layer limits: vertical ranges
     source: the caller's rows
     rows 0 to 1
@@ -14,8 +14,8 @@ panel panel-1
       lower (Int32): 10, 20
       upper (Int32): 15, 25
 panel panel-2
-  x: linear from 1 to 2
-  y: linear from 3 to 6, "Mass (g)"
+  x: linear from 0.95 to 2.05
+  y: linear from 2.85 to 6.15, "Mass (g)"
   layer limits: vertical ranges
     source: the caller's rows
     rows 0 to 1
@@ -27,8 +27,8 @@ panel panel-2
       lower (Int32): 3, 4
       upper (Int32): 5, 6
 panel panel-4
-  x: linear from 1 to 2
-  y: linear from 7 to 9, "Time (s)"
+  x: linear from 0.95 to 2.05
+  y: linear from 6.9 to 9.1, "Time (s)"
   layer layer-1: line
     source: the caller's rows
     rows 0 to 1
