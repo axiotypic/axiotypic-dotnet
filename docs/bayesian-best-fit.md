@@ -1,46 +1,47 @@
 # Best-fit estimates from Bayesian models
 
-**Recommendation for [#1434](https://github.com/axiotypic/axiotypic-dotnet/issues/1434): document a recipe, and add no
-method yet.** [The guide](../bayesian/Custom-models.md#find-the-best-fit-estimates) shows how to find the estimates with
-the existing API, in C# and F#.
+**Decision for [#1434](https://github.com/axiotypic/axiotypic-dotnet/issues/1434): add a method, and document a recipe
+until then.** [Task N66](https://github.com/axiotypic/axiotypic-dotnet/issues/1536) proposes the API.
+[The guide](../bayesian/Custom-models.md#find-the-best-fit-estimates) shows how to find the estimates today, in C# and
+F#.
 
 The best-fit estimates are the parameter values that make the observed data most probable. People use them to repeat a
 published analysis, to compare two models with a likelihood ratio test and to get a quick first fit.
 
 | Choice | Benefit | Cost or risk | Decision |
 | --- | --- | --- | --- |
-| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | Yes |
-| Add a method to the library | It names each estimate, gives standard errors and checks the fit. | It can report the wrong estimates without a warning. A public method is hard to remove. | Not yet |
+| Add a method to the library | It names each estimate, gives standard errors and checks the fit. | It can report the wrong estimates without a warning. A public method is hard to remove. | Yes |
+| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | Yes, until the method exists |
 | Do neither | There is one way to fit a model. | Users do not learn that the parts already work together, or that `Converged` is not enough. | No |
 
-## Why there is no method yet
+## Why add a method
 
-A trial method in the test project passed the checks that the issue set. The issue allows a method on that condition, so
-the maintainer could also decide to add one. These are the reasons to wait:
+- **The checks are easy to leave out.** In both failures below, each search reports `Converged`. A user of the recipe
+  must know to vary the starting points and the tolerance. A method does this every time.
+- **The trial passed.** The issue allows a method only if it reports both failures. A [trial](#the-trial) in the test
+  project reports them, and matches independent estimates and standard errors.
 
-1. **Nobody has asked for it.** The only known use is an example in a textbook. The regression library already covers
-   linear, logistic, Poisson and mixed models, with standard errors and tests. The
-   [CatchRates sample](../bayesian/samples/CatchRates/README.md#a-fit-without-priors) needs a best fit with an effect for
-   each person, and that library gives it.
-2. **It can be wrong without a warning.** [No check rules out a higher peak](#a-peak-that-no-search-found) that every
-   search missed. The recipe has the same limit. But a method that returns named estimates with standard errors looks more
-   certain than it is.
-3. **Its standard errors can mislead.** They are poor [near an edge](#standard-errors-near-an-edge), where a method would
-   still report them.
-4. **Waiting costs little.** A method can come later without breaking anyone's code.
+There are also reasons against it. The design answers them as follows:
+
+| Reason against | Answer |
+| --- | --- |
+| Every search can miss the highest peak. | Search from 32 points and report how many agree. This [does not rule it out](#a-peak-that-no-search-found), so the documentation must say so. |
+| Standard errors near an edge can mislead. | [Mark each estimate near an edge](#standard-errors-near-an-edge). |
+| Nobody has asked for it. The regression library covers linear, logistic, Poisson and mixed models. | None. The method serves models that the regression library cannot fit, such as the recall model in the guide. |
+| A public method is hard to remove. | Start with few members. Leave out AIC, BIC, tests and intervals. |
 
 [The decision against a Laplace approximation](bayesian-laplace.md) does not settle this question. It rejected
-approximate draws from the posterior. The trial here gives no draws.
+approximate draws from the posterior. This method gives no draws.
 
 ## What would change the decision
 
-Add a method if a user needs best-fit estimates for a model that the regression library cannot fit, and the recipe is not
-enough. Start from the [design below](#a-design-for-a-method), and propose the API in a separate task.
+Stop the task if the method cannot pass the checks in N66. After a release, a report of wrong estimates without a warning
+in a common kind of model would be a reason to restrict the method to models where the checks work.
 
 ## The trial
 
 [`BestFitTrial`](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BestFitTrial.cs) takes a model with ordinary
-priors. It uses each prior only for the range of its parameter and for the starting points. It searches from eight draws
+priors. It uses each prior only for the range of its parameter and for the starting points. It searches from 32 draws
 from the priors, then checks the curvature at the best result.
 
 **Accuracy.** The tolerances were set before the first comparison: 1e-5 of a standard error for an estimate, a relative
@@ -78,7 +79,7 @@ To repeat the trial, run:
 dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests --filter-class "*BestFit*" --output Detailed
 ```
 
-## What the trial cannot do
+## Known limits
 
 ### A peak that no search found
 
@@ -94,19 +95,25 @@ search ends at the lower peak, the results agree and each check passes. This tab
 | 16 | 10 |
 | 32 | 0 |
 
-More starts help here because about one start in four leads to the higher peak. In a model with a narrower peak or more
-parameters the share can be much smaller, and nobody knows it in advance.
+The trial first used eight starting points. This table is the reason for 32. They are enough here because about one start
+in four leads to the higher peak. In a model with a narrower peak or more parameters the share can be much smaller, and
+nobody knows it in advance.
 
 ### Standard errors near an edge
 
 A standard error from the curvature assumes that the log likelihood is close to a parabola. Take five results with a
 known error of 1 each, and an unknown extra spread between them. If the best spread is 0.1, the curvature gives a
-standard error of 3.19. But the log likelihood itself rules out a spread above 1.95 at the usual 95% level. The estimate
-is not at the edge, so the trial reports this standard error without a warning.
+standard error of 3.19. But the log likelihood itself rules out a spread above 1.95 at the usual 95% level.
 
-## A design for a method
+The trial marks an estimate as near an edge if the usual 95% interval, the estimate plus or minus 1.96 standard errors,
+leaves the range of the parameter. In the example the interval goes far below zero, so the estimate is marked.
 
-If a method is worth adding, keep these parts of the trial:
+One study tests this rule on the spread between results. It calls a standard error misleading if the usual interval is
+more than twice as long, or less than half as long, on either side as the interval from the log likelihood. Of 575
+estimates inside the range, 183 had a misleading standard error. The rule marked all but four of these. It also marked
+216 others. The mark therefore means "check this one", not "this one is wrong".
+
+## What the design keeps from the trial
 
 - **Maximize the log likelihood of the observations alone.** Refuse a model that uses `AddLogDensity`, because the
   library cannot tell whether such a term describes the data.
@@ -116,17 +123,15 @@ If a method is worth adding, keep these parts of the trial:
 - **Do not trust `Converged`.** The tolerance of `Lbfgs` is absolute, so its status depends on the units of the data. Take
   Newton steps from the best result instead. At a true peak the steps shrink to zero. At an edge they keep a length of
   about one on the unconstrained scale.
-- **Start from draws from the priors, and from more than eight.** Report how many searches reached the best result.
 - **Return a separate type.** No summary of a posterior should accept it.
-
-It should also warn if a standard error is large compared with the distance to an edge. The trial does not.
 
 ## Questions from the issue
 
-- **Who needs this?** A search of the issues found no request from a user.
-- **Should the result give AIC and BIC?** AIC needs only the log likelihood and the number of parameters, so a method
-  could give it. BIC also needs the number of observations. The recall example has five rows but 300 answers. The penalty
-  for each parameter is ln(5) = 1.61 or ln(300) = 5.70. A method should not choose for the user.
+- **Who needs this?** A search of the issues found no request from a user. The known use is an example in a textbook.
+- **Should the result give AIC and BIC?** Not at first. The result gives the log likelihood and the number of parameters,
+  so AIC is one line of code. The argument behind AIC also assumes that no parameter is at an edge. BIC needs the number
+  of observations. The recall example has five rows but 300 answers. The penalty for each parameter is ln(5) = 1.61 or
+  ln(300) = 5.70. A method should not choose for the user.
 - **Should a likelihood ratio test accept these fits?** No. The library cannot check that one model is a special case of
   the other. The usual reference distribution also fails if the simpler model puts a parameter at the edge of its range.
   The guide explains both conditions.

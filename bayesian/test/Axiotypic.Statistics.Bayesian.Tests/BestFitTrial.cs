@@ -22,7 +22,11 @@ internal enum BestFitFailure
 }
 
 /// <summary>One element of a parameter on its declared scale. An estimate at an edge has no standard error.</summary>
-internal sealed record BestFitEstimate(string Name, double Value, double? StandardError)
+/// <param name="Name">The name of the parameter.</param>
+/// <param name="Value">The estimate.</param>
+/// <param name="StandardError">The standard error, or null at an edge.</param>
+/// <param name="NearEdge">Whether the usual 95% interval leaves the range, so that the standard error can mislead.</param>
+internal sealed record BestFitEstimate(string Name, double Value, double? StandardError, bool NearEdge = false)
 {
     internal bool AtEdge => StandardError is null;
 }
@@ -45,7 +49,7 @@ internal sealed record BestFitAttempt(BestFitFailure? Failure, BestFitEstimate[]
 /// </remarks>
 internal static class BestFitTrial
 {
-    internal const int Starts = 8;
+    internal const int Starts = 32;
 
     // Log likelihoods this close count as equal.
     private const double SameFit = 1e-6;
@@ -264,22 +268,24 @@ internal static class BestFitTrial
         var transform = parameter.TransformAt(element);
         var bounds = parameter.SupportAt(element).Bounds;
         double At(double u) => VariableDraws.FromCoordinate(u, transform, bounds);
+        var (lower, upper) = transform switch
+        {
+            ParameterTransform.Log => (0, double.PositiveInfinity),
+            ParameterTransform.Logit => (0, 1),
+            ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
+            _ => (double.NegativeInfinity, double.PositiveInfinity),
+        };
         if (error is null)
         {
-            var (lower, upper) = transform switch
-            {
-                ParameterTransform.Log => (0, double.PositiveInfinity),
-                ParameterTransform.Logit => (0, 1),
-                ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
-                _ => (double.NegativeInfinity, double.PositiveInfinity),
-            };
             return new BestFitEstimate(parameter.Name, rises ? upper : lower, null);
         }
 
         // The slope of the declared scale along the coordinate.
         const double H = 1e-5;
         var slope = transform == ParameterTransform.Identity ? 1 : (At(coordinate + H) - At(coordinate - H)) / (2 * H);
-        return new BestFitEstimate(parameter.Name, At(coordinate), error * slope);
+        var value = At(coordinate);
+        var half = 1.96 * error.Value * slope;
+        return new BestFitEstimate(parameter.Name, value, error * slope, value - half < lower || value + half > upper);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_observations")]

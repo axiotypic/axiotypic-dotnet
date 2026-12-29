@@ -36,7 +36,8 @@ public sealed class BestFitTrialTests
 
     [Fact]
     public void ACustomModelMatchesTheReference() =>
-        CheckReference("orders", ZeroInflated([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]));
+        // Ten days say little. Both estimates are less than 1.96 standard errors above zero.
+        CheckReference("orders", ZeroInflated([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]), nearEdge: true);
 
     [Theory]
     [InlineData(1)]
@@ -129,10 +130,10 @@ public sealed class BestFitTrialTests
     {
         // This records a known gap. Three readings are near 0 and four near 20, so the higher peak is near 20. A search from
         // beyond 21 jumps over it to the lower one.
-        var wrong = BestFitTrial.TryFit(TwoClusters());
+        var wrong = BestFitTrial.TryFit(TwoClusters(), count: 8);
         Assert.Null(wrong.Failure);
         Assert.Equal(0, wrong.Estimates[0].Value, 0.1);
-        Assert.Equal(BestFitTrial.Starts, wrong.Reached);
+        Assert.Equal(8, wrong.Reached);
 
         var right = BestFitTrial.TryFit(TwoClusters(), [[0], [5], [10], [15], [20]]);
         Assert.Null(right.Failure);
@@ -165,7 +166,7 @@ public sealed class BestFitTrialTests
     }
 
     [Fact]
-    public void AStandardErrorNearAnEdgeSaysLittle()
+    public void AStandardErrorNearAnEdgeHasAWarning()
     {
         // Five results with a known variance of 1 and a mean square of 1.01, so the best spread between them is 0.1. By hand,
         // with V = 1 + s², the curvature in s is 2 n s² / V².
@@ -174,10 +175,51 @@ public sealed class BestFitTrialTests
         Assert.Null(fit.Failure);
         Assert.Equal(0.1, fit.Estimates[1].Value, 1e-5);
         Assert.Equal(1.01 / Math.Sqrt(0.1), fit.Estimates[1].StandardError!.Value, 1e-3);
+        Assert.False(fit.Estimates[0].NearEdge);
+        Assert.True(fit.Estimates[1].NearEdge);
 
         // The likelihood itself rules out a spread above 1.95, where twice the fall in the log likelihood is 3.84.
         double LogLikelihood(double s) => -2.5 * (Math.Log(1 + (s * s)) + (1.01 / (1 + (s * s))));
         Assert.Equal(1.95, RootFinding.Brent(s => (2 * (LogLikelihood(0.1) - LogLikelihood(s))) - 3.84, 1, 3).X, 0.01);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void TheWarningFindsMostMisleadingStandardErrors()
+    {
+        // A standard error misleads here if the usual 95% interval is more than twice as long, or less than half as long, on
+        // either side as the interval where twice the fall in the log likelihood is at most 3.84.
+        int inside = 0, misleading = 0, missed = 0, warned = 0;
+        Parallel.For(0, Datasets, new ParallelOptions { CancellationToken = TestContext.Current.CancellationToken }, i =>
+        {
+            var (y, excess) = SpreadData(new Philox(1434, (uint)i));
+            if (excess <= 0)
+            {
+                return;
+            }
+
+            var estimate = BestFitTrial.TryFit(Spread(y)).Estimates[1];
+            var best = Math.Sqrt(excess);
+            double Fall(double s)
+            {
+                double before = 1 + excess, after = 1 + (s * s);
+                return y.Length * (Math.Log(after / before) + (before / after) - 1);
+            }
+
+            var lower = Fall(0) <= 3.84 ? 0 : RootFinding.Brent(s => Fall(s) - 3.84, 0, best).X;
+            var upper = RootFinding.Brent(s => Fall(s) - 3.84, best, 1e4).X;
+            var half = 1.96 * estimate.StandardError!.Value;
+            var misleads = (best - lower) / half is < 0.5 or > 2 || (upper - best) / half is < 0.5 or > 2;
+            Interlocked.Increment(ref inside);
+            Interlocked.Add(ref misleading, misleads ? 1 : 0);
+            Interlocked.Add(ref warned, estimate.NearEdge ? 1 : 0);
+            Interlocked.Add(ref missed, misleads && !estimate.NearEdge ? 1 : 0);
+        });
+        TestContext.Current.TestOutputHelper!.WriteLine(
+            $"{inside} spreads inside the range: {misleading} misleading standard errors, {missed} without a warning, {warned} warnings.");
+        Assert.InRange(misleading, Datasets / 20, inside);
+        Assert.InRange(missed, 0, misleading / 20);
+        Assert.InRange(warned, misleading - missed, inside - 1);
     }
 
     [Theory]
@@ -267,14 +309,20 @@ public sealed class BestFitTrialTests
         return model;
     }
 
-    // The best spread is zero exactly when the mean squared deviation is at most the known variance, 1.
-    private static (Model, BestFitEstimate[]?) SpreadStudy(Philox random)
+    // The results, and how far their mean squared deviation exceeds the known variance, 1.
+    private static (double[] Y, double Excess) SpreadData(Philox random)
     {
         var sd = Math.Sqrt(1 + Math.Pow(1.5 * random.NextDouble(), 2));
         double[] y = [.. Enumerable.Range(0, Between(random, 3, 10)).Select(_ => 2 + (sd * Normal(random)))];
         var mean = y.Average();
-        var excess = y.Average(value => (value - mean) * (value - mean)) - 1;
-        return (Spread(y), [Inside(mean), excess <= 0 ? Edge(0) : Inside(Math.Sqrt(excess))]);
+        return (y, y.Average(value => (value - mean) * (value - mean)) - 1);
+    }
+
+    // The best spread is zero exactly when there is no excess.
+    private static (Model, BestFitEstimate[]?) SpreadStudy(Philox random)
+    {
+        var (y, excess) = SpreadData(random);
+        return (Spread(y), [Inside(y.Average()), excess <= 0 ? Edge(0) : Inside(Math.Sqrt(excess))]);
     }
 
     // With one predictor, no slope is best exactly when a threshold separates the outcomes or there is only one outcome.
@@ -407,14 +455,15 @@ public sealed class BestFitTrialTests
         return (model, null);
     }
 
-    private static void CheckReference(string name, Model model)
+    private static void CheckReference(string name, Model model, bool nearEdge = false)
     {
         var expected = ReferenceFile.Load("best_fit.json").GetProperty(name);
         Check(BestFitTrial.TryFit(model), ReferenceFile.Doubles(expected.GetProperty("estimates")),
-            ReferenceFile.Doubles(expected.GetProperty("standardErrors")), expected.GetProperty("logLikelihood").GetDouble());
+            ReferenceFile.Doubles(expected.GetProperty("standardErrors")), expected.GetProperty("logLikelihood").GetDouble(), nearEdge);
     }
 
-    private static void Check(BestFitAttempt fit, double[] estimates, double[] errors, double logLikelihood)
+    private static void Check(BestFitAttempt fit, double[] estimates, double[] errors, double logLikelihood,
+        bool nearEdge = false)
     {
         Assert.Null(fit.Failure);
         Assert.Equal(BestFitTrial.Starts, fit.Reached);
@@ -423,6 +472,7 @@ public sealed class BestFitTrialTests
         {
             Assert.Equal(estimates[i], fit.Estimates[i].Value, PointTolerance * errors[i]);
             Assert.Equal(errors[i], fit.Estimates[i].StandardError!.Value, ErrorTolerance * errors[i]);
+            Assert.Equal(nearEdge, fit.Estimates[i].NearEdge);
         }
 
         Assert.Equal(logLikelihood, fit.LogLikelihood, FitTolerance);

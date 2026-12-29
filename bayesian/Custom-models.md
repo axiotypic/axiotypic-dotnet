@@ -336,7 +336,7 @@ leaves it out without a warning. Never leave the logarithms on the way to a term
 
 The **best-fit estimates** are the parameter values that make the observed data most probable. Their other name is
 maximum likelihood estimates. Priors have no effect on them. You need them, for example, to repeat a published analysis.
-The library has [no method that finds them](../docs/bayesian-best-fit.md), but you can search for them yourself. For a
+The library has [no method for this yet](../docs/bayesian-best-fit.md), but you can search for them yourself. For a
 linear, logistic or Poisson regression, use the [regression library][regression] instead. It also gives standard errors
 and tests.
 
