@@ -136,6 +136,36 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
     )
 
 [<Fact>]
+let ``A front-door formula can exist when no adjustment set works`` () =
+    let builder = DagBuilder()
+    let t = builder.Observed "T"
+    let m = builder.Observed "M"
+    let y = builder.Observed "Y"
+    let u = builder.Latent "U"
+    let dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build()
+    let question = dag.TotalEffect(t, y)
+    let check = question.CheckFrontDoor [| m |]
+    let found = question.FindFrontDoorSet()
+
+    Assert.False(question.HasAdjustmentSet())
+    Assert.True check.Report.Passed
+    Assert.Equal("Front-door criterion", found.Rule)
+    Assert.Equal<DagVariable>([| m |], (nonNull found.Formula).Variables)
+    Assert.Equal((nonNull check.Formula).Expression, (nonNull found.Formula).Expression)
+    Assert.NotEmpty((nonNull found.Formula).SupportRequirement)
+
+    let v = builder.Latent "V"
+    let confounded = builder.Arrow(v, t).Arrow(v, m).Build().TotalEffect(t, y)
+    let rejected = confounded.CheckFrontDoor [| m |]
+    Assert.Null rejected.Formula
+    Assert.Equal<FrontDoorCode>(
+        [| FrontDoorCode.TreatmentBackDoor; FrontDoorCode.OutcomeBackDoor |],
+        rejected.Report.Diagnostics |> Seq.map _.Code
+    )
+    Assert.Equal<DagVariable>([| m; v; t; u; y |], rejected.Report.Diagnostics[1].Path)
+    Assert.Equal(FrontDoorCode.NoFrontDoorSet, (Assert.Single(confounded.FindFrontDoorSet().Report.Diagnostics)).Code)
+
+[<Fact>]
 let ``The tutoring graph implies three independencies`` () =
     let builder = DagBuilder()
     let prior = builder.Observed "prior"

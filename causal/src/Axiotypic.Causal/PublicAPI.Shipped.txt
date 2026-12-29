@@ -112,6 +112,35 @@ Axiotypic.Causal.EffectRow.Target.get -> string!
 Axiotypic.Causal.EffectRow.Treated.get -> string!
 Axiotypic.Causal.EffectRow.Upper.get -> double?
 Axiotypic.Causal.EffectRow.Value.get -> double
+Axiotypic.Causal.FrontDoorCheck
+Axiotypic.Causal.FrontDoorCheck.Formula.get -> Axiotypic.Causal.FrontDoorFormula?
+Axiotypic.Causal.FrontDoorCheck.Question.get -> Axiotypic.Causal.TotalEffectQuestion!
+Axiotypic.Causal.FrontDoorCheck.Report.get -> Axiotypic.Causal.FrontDoorReport!
+Axiotypic.Causal.FrontDoorCheck.Rule.get -> string!
+Axiotypic.Causal.FrontDoorCheck.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.LatentEndpoint = 0 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.LatentInput = 2 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.NoCausalPath = 1 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.NoFrontDoorSet = 6 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.OutcomeBackDoor = 5 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.TreatmentBackDoor = 4 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorCode.UninterceptedCausalPath = 3 -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorDiagnostic
+Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
+Axiotypic.Causal.FrontDoorDiagnostic.Code.get -> Axiotypic.Causal.FrontDoorCode
+Axiotypic.Causal.FrontDoorDiagnostic.Message.get -> string!
+Axiotypic.Causal.FrontDoorDiagnostic.Path.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.FrontDoorDiagnostic.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.FrontDoorFormula
+Axiotypic.Causal.FrontDoorFormula.Expression.get -> string!
+Axiotypic.Causal.FrontDoorFormula.Question.get -> Axiotypic.Causal.TotalEffectQuestion!
+Axiotypic.Causal.FrontDoorFormula.SupportRequirement.get -> string!
+Axiotypic.Causal.FrontDoorFormula.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.FrontDoorReport
+Axiotypic.Causal.FrontDoorReport.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.FrontDoorDiagnostic!>!
+Axiotypic.Causal.FrontDoorReport.Passed.get -> bool
+Axiotypic.Causal.FrontDoorReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.IndependenceReport
 Axiotypic.Causal.IndependenceReport.IsComplete.get -> bool
 Axiotypic.Causal.IndependenceReport.Statements.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.IndependenceStatement!>!
@@ -126,7 +155,9 @@ Axiotypic.Causal.OpenTrail.OpeningRoute(Axiotypic.Causal.DagVariable! collider) 
 Axiotypic.Causal.OpenTrail.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.TotalEffectQuestion
 Axiotypic.Causal.TotalEffectQuestion.CheckAdjustment(params System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! adjustment) -> Axiotypic.Causal.AdjustmentCheck!
+Axiotypic.Causal.TotalEffectQuestion.CheckFrontDoor(params System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! mediators) -> Axiotypic.Causal.FrontDoorCheck!
 Axiotypic.Causal.TotalEffectQuestion.FindAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!
+Axiotypic.Causal.TotalEffectQuestion.FindFrontDoorSet() -> Axiotypic.Causal.FrontDoorCheck!
 Axiotypic.Causal.TotalEffectQuestion.Graph.get -> Axiotypic.Causal.Dag!
 Axiotypic.Causal.TotalEffectQuestion.HasAdjustmentSet() -> bool
 Axiotypic.Causal.TotalEffectQuestion.IsSupported.get -> bool
@@ -139,6 +170,7 @@ Axiotypic.Causal.TotalEffectQuestion.Treatment.get -> Axiotypic.Causal.DagVariab
 override Axiotypic.Causal.AdjustmentReport.ToString() -> string!
 override Axiotypic.Causal.Dag.ToString() -> string!
 override Axiotypic.Causal.DagVariable.ToString() -> string!
+override Axiotypic.Causal.FrontDoorReport.ToString() -> string!
 override Axiotypic.Causal.IndependenceReport.ToString() -> string!
 static Axiotypic.Causal.Dagitty.Read(string! text) -> Axiotypic.Causal.Dagitty!
 static Axiotypic.Causal.Dagitty.Write(Axiotypic.Causal.Dag! graph, bool omitTimes = false) -> string!

@@ -3,7 +3,8 @@
 `graphs.json` holds small causal graphs and what [DAGitty](https://github.com/jtextor/dagitty) says about each one.
 `graphs.R` writes it. The .NET build and tests only read the file, so they do not need R.
 
-DAGitty uses the GPL. The script runs it, and this directory holds none of its code.
+`identification.json` holds the answers of the R package [`causaleffect`](https://cran.r-project.org/package=causaleffect).
+`identification.R` writes it. Both R packages use the GPL. This directory holds none of their code.
 
 ## Check the text format
 
@@ -53,6 +54,25 @@ any Axiotypic library:
 
 [`OracleTests`](../OracleTests.cs) also compares the two with each other on every graph of five ordered variables.
 
+### Front-door sets
+
+[`FrontDoorReferenceTests`](../FrontDoorReferenceTests.cs) checks each nonempty observed set for every observed pair
+with a directed path. It compares each failed condition and the path that explains it with `PathOracle`. For each
+passing set, it multiplies the coefficient of treatment for each member by that member's coefficient in a regression
+of the outcome on treatment and the whole set. The products must sum to the total effect, with no rounding.
+
+`identification.json` lists the pairs that the general identification algorithm in `causaleffect` accepts. A pair is
+the treatment name, a space and the outcome name. Every pair with a front-door set must appear. The general algorithm
+can also identify other effects.
+
+- `graphs` uses the names in `graphs.json`. No two latent variables are adjacent. The script replaces each hidden
+  variable with arrows from each parent to each child and a bidirected edge between each pair of children.
+- `ordered` has one list for each graph number from 0 to 1,023 in [`GraphRecord`](../GraphRecord.cs). For each pair
+  with a directed path, the script adds a hidden common cause of just that pair as a bidirected edge.
+
+[`FrontDoorDistributionTests`](../FrontDoorDistributionTests.cs) checks the formula on seeded binary distributions with
+two dependent mediators. It compares exact fractions with the probabilities obtained by setting the treatment directly.
+
 ## Where the graphs come from
 
 Each graph was typed as arrows from a description. No figure was copied.
@@ -93,26 +113,27 @@ Run everything else from this directory. This installs the locked packages in `r
 Rscript -e 'renv::load()' -e 'renv::restore(prompt = FALSE)'
 ```
 
-Then compare the file with new results, which takes about half a minute:
+Then compare the files with new results:
 
 ```shell
 Rscript graphs.R --check
+Rscript identification.R --check
 ```
 
-This leaves the file unchanged. If any line differs, it shows the first one and fails. The file holds only names and
-flags, so rounding cannot change it. The script stops if R or a package does not have the locked version.
+Both checks leave the files unchanged and fail if any line differs. The answers contain only names and flags, so
+rounding cannot change them. Each script stops if R or a package does not have the locked version.
 
 ## Update the values
 
-To add a graph, add it to `graphs` in the script and run `Rscript graphs.R`. The tests read every graph in the file, and
-their oracles list every path, so use at most eight variables.
+To add a graph, add it to `graphs` in `graphs.R`, run `Rscript graphs.R`, then run `Rscript identification.R`. The
+oracles list every path, so use at most eight variables.
 
 To move to newer packages, change the date in the repository URL in `renv.lock`, and then run:
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::update(prompt = FALSE)' -e 'options(renv.lockfile.version = 1)' \
-  -e 'renv::snapshot(packages = c("dagitty", "jsonlite", "renv"), prompt = FALSE)'
+  -e 'renv::snapshot(packages = c("causaleffect", "dagitty", "jsonlite", "renv"), prompt = FALSE)'
 ```
 
-Run the check next, and explain any answer that changed before you write the file. Commit `renv.lock` and `graphs.json`
-together.
+Run both checks next. Explain any answer that changed before you write the files. Commit the updated reference files
+with `renv.lock`.
