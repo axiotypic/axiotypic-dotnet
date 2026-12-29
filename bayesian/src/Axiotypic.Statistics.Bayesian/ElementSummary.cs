@@ -47,7 +47,9 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
     /// <remarks>
     /// Divides the standard deviation by the square root of the effective sample size for the mean.
-    /// The result is NaN when that sample size is unavailable.
+    /// The result is NaN when that sample size is unavailable. See
+    /// <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2 of the
+    /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.
     /// </remarks>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
 

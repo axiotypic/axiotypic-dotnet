@@ -32,6 +32,20 @@ let ``guarded reads return the same code as either conversion`` () =
     Assert.False(fst (invalid.TryGetValue()))
     Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize(invalid) |> ignore) |> ignore
 
+[<Fact>]
+let ``a custom formatter writes the default from F#`` () =
+    let text = "<uninitialized>"
+    let id = Unchecked.defaultof<DiagnosticId>
+    let buffer = Array.zeroCreate<char> text.Length
+
+    let ok, written = id.TryFormat(buffer.AsSpan())
+    Assert.True(ok)
+    Assert.Equal(text, String(buffer, 0, written))
+
+    let short, none = id.TryFormatInvariant(buffer.AsSpan(1))
+    Assert.False(short)
+    Assert.Equal(0, none)
+
 let inline private add<'T when 'T :> IAdditionOperators<'T, 'T, 'T>> (left: 'T) (right: 'T) = left + right
 
 let inline private negate<'T when 'T :> INegatableValue<'T>> (value: 'T) = -value

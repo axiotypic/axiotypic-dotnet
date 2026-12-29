@@ -344,8 +344,9 @@ let example =
 ```
 
 See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means,
-and `observeLogLikelihoods` for an expression with one score per row. A call to `addLogDensity` prevents prior
-sampling for the whole model and supplies no scores.
+and `observeLogLikelihoods` for an expression with one score per row. For counts without a known limit, pass a
+[`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to `addLogDensity` prevents
+prior sampling for the whole model and supplies no scores.
 
 ## Log-normal and beta priors
 
@@ -743,6 +744,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#name-the-elements-in-a-summary
 [core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#pair-the-inputs-of-a-distribution
 [core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
+[core-custom-counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution-of-counts
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories

@@ -18,9 +18,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// example, with standard deviation 2 and an ESS of 400 for the mean, the estimated standard error of the
 /// mean is 2 / √400 = 0.1. Consecutive draws that move together tend to reduce ESS.
 /// </para>
-/// See Gelman et al. (2013), Bayesian Data Analysis, section 11.4, and Geyer (1992),
-/// Practical Markov Chain Monte Carlo. SplitRHat and EffectiveSampleSize use the original scale.
-/// https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html
+/// Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>. Locators are for the
+/// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>. SplitRHat and EffectiveSampleSize use the
+/// original scale. <see href="https://doi.org/10.1214/ss/1177011136">Gelman and Rubin (1992)</see> introduced R-hat, and
+/// <see href="https://doi.org/10.1201/b16018">Gelman et al. (2013)</see>, section 11.4, split the chains.
 /// </remarks>
 public static partial class ChainDiagnostics
 {
@@ -30,12 +31,14 @@ public static partial class ChainDiagnostics
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
     /// <remarks>
     /// Returns the square root of the ratio of the estimated overall variance to the within-half variance.
+    /// See <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.1.
     /// For sensitivity to differences in spread as well as location, see
     /// <see cref="RankNormalizedRHat(ReadOnlyTensorSpan{double})"/>.
     /// </remarks>
     public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
 
     /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
+    /// <remarks>See <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2.</remarks>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
 
     // Between-chain differences alone cannot establish precision when no split chain varies.
@@ -264,8 +267,8 @@ public static partial class ChainDiagnostics
         => EffectiveSampleSize(Pack(chains), Pack(weights));
 
     /// <summary>Estimates ESS for the weighted mean of one quantity. Both tensors have axes [chain, draw].</summary>
-    /// <remarks>Uses the ratio-estimator variance in Owen (2013), Monte Carlo theory, methods and examples,
-    /// section 9.2, with the serial correlation of the linearized weighted residuals.</remarks>
+    /// <remarks>Uses the ratio-estimator variance in <see href="https://artowen.su.domains/mc/">Owen (2013)</see>, equation
+    /// 9.9, with the serial correlation of the linearized weighted residuals.</remarks>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
         => WeightedSize(chains, weights, null);
 

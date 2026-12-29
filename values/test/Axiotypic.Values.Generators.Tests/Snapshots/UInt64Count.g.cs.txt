@@ -379,9 +379,13 @@ public readonly partial struct UInt64Count
     }
 
     /// <summary>
-    /// Not supported for this <see cref="UInt64Count"/>; always throws <see cref="global::System.NotImplementedException"/>.
+    /// Negates the specified <see cref="UInt64Count"/> value.
     /// </summary>
-    public static UInt64Count operator -(UInt64Count value) => throw new global::System.NotImplementedException();
+    public static UInt64Count operator -(UInt64Count value)
+    {
+        return (UInt64Count)__Negate(value._value);
+        static __T __Negate<__T>(__T operand) where __T : global::System.Numerics.IUnaryNegationOperators<__T, __T> => checked(-operand);
+    }
 
     /// <summary>
     /// Multiplies two <see cref="UInt64Count"/> values.

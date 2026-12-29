@@ -274,13 +274,13 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - A fixed offset adds a known amount to the linear predictor. Supply one finite value per query for a model
   with a fixed offset. A model with log exposure instead needs a positive, finite exposure per query, even
   for rates. Leave both arguments out for a model without an offset.
-- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other outputs.
+- For expected successes, supply one nonnegative trial count per query. Omit `trials` for all other scales.
   Each comparison uses the query's measurements. For example, at 20 trials a contribution of 0.04 on
   the probability scale becomes 0.8 expected successes. Rates always use one unit of exposure.
-- Choose the [output scale][scales] before averaging predictions. For example, the average of several
+- Choose the [scale][scales] before averaging predictions. For example, the average of several
   probabilities can differ from the probability calculated from the average log odds.
 
-| Response | Output | Meaning |
+| Response | Scale | Meaning |
 | --- | --- | --- |
 | Gaussian | `Mean` | Expected response |
 | Binomial | `Probability` | Probability of success in one trial |
@@ -299,7 +299,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 - For the age and group example, each draw needs nine predictions for the starting value, nine for age
   alone, nine for group alone and one for the query. That gives `4 × 1,000 × 28 = 112,000` row predictions.
   Read `result.EvaluationCount` for the actual count. Several queries can share the starting value when
-  there are no query measurements or the output is a rate.
+  there are no query measurements or the scale is `Rate`.
 - The token lets you request cancellation between batches, draws and subsets. The call throws
   `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
 

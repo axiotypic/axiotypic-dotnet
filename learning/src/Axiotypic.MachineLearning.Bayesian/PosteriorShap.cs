@@ -33,7 +33,7 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// group changes nothing. The comparison depends on the reference rows and cannot establish causation.
 /// </para>
 /// <para>
-/// Choose the output scale before averaging. For example, on the probability scale the method averages
+/// Choose the scale before averaging. For example, on the probability scale the method averages
 /// predicted probabilities. Converting the average log odds to a probability can give a different result.
 /// The query's offset, exposure or trial count stays fixed throughout a comparison. Rates use unit exposure.
 /// </para>
@@ -118,7 +118,7 @@ public static class PosteriorShap
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="KeyNotFoundException">The source has no variable with the given name.</exception>
     /// <exception cref="ArgumentException">The name is blank, the block uses a different schema,
-    /// or the coefficients, frames, output scale or query measurements are invalid.</exception>
+    /// or the coefficients, frames, scale or query measurements are invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A batch, score or storage limit is not positive.</exception>
     /// <exception cref="NotSupportedException">The model has varying effects, an input type is unsupported,
     /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>
@@ -209,7 +209,7 @@ public static class PosteriorShap
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">A tensor has the wrong shape, a weight or coefficient is
-    /// invalid, or the frames, output scale or query measurements are invalid.</exception>
+    /// invalid, or the frames, scale or query measurements are invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A batch, score or storage limit is not positive.</exception>
     /// <exception cref="NotSupportedException">The model has varying effects, an input type is unsupported,
     /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>

@@ -534,15 +534,19 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
-            if (spec.ScoresOnly || spec.Distribution is { } distribution && (draws ? !distribution.CanDraw : spec.Mean is null))
+            // Only a distribution from the caller can lack one of these. Category counts get their means from the shapes.
+            var canDraw = spec.Distribution?.CanDraw ?? spec.Counts?.CanDraw ?? true;
+            var hasMean = spec.Mean is not null || spec is { Distribution: null, Counts: null };
+            if (spec.ScoresOnly || !(draws ? canDraw : hasMean))
             {
                 var missing = draws ? "a draw function" : "a mean";
-                throw new InvalidOperationException($"'{spec.Distribution?.Name ?? "Custom"}' for '{spec.Name}' needs {missing}.");
+                var name = spec.Distribution?.Name ?? spec.Counts?.Name ?? "Custom";
+                throw new InvalidOperationException($"'{name}' for '{spec.Name}' needs {missing}.");
             }
 
             _spec = spec;
             _inputs = new double[spec.Inputs.Length];
-            // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.
+            // A random value needs no mean, which can overflow on its own. The mean of a built-in count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
             var inputs = spec.Inputs;
             if (spec.Multivariate is { } normal)
@@ -553,7 +557,7 @@ public sealed partial class CompiledModel
             {
                 inputs = [spec.Mean!, parameters];
             }
-            else if (spec.Mean is { } mean && (!draws || spec.Counts is not null))
+            else if (spec.Mean is { } mean && (!draws || spec.Counts is { ChecksMean: true }))
             {
                 inputs = [.. inputs, mean];
             }
@@ -739,14 +743,19 @@ public sealed partial class CompiledModel
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
                 }
 
-                var mean = Mean(workspace, i);
-                if (rng is not null && mean > int.MaxValue)
+                if (rng is null)
+                {
+                    values[i] = Mean(workspace, i);
+                    continue;
+                }
+
+                if (distribution.ChecksMean && Mean(workspace, i) > int.MaxValue)
                 {
                     throw new OverflowException(
                         $"{distribution.Name} mean too large for '{_spec.Name}' at chain {chain}, draw {draw}, row {i}.");
                 }
 
-                values[i] = rng is null ? mean : distribution.Draw(_inputs, rng);
+                values[i] = distribution.Draw(_inputs, rng);
             }
         }
 

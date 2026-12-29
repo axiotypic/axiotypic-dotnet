@@ -16,7 +16,7 @@ public class SharedGridTests
     [Fact]
     public void SharedXUsesTheUnionAndReservesTheWidestVerticalLabels()
     {
-        var left = Plots.Line([0, 2], [2, 3]);
+        var left = Plots.Line([0, 2], [2, 3]).WithoutMargins();
         var right = Plots.Points([1m, 4m], ["Previous reporting period", "Current reporting period"])
             .WithY(Axis.Category().WithTitle("Period"));
         var grid = Figure.Grid(1, 2, left, right).WithSharedX();
@@ -75,9 +75,9 @@ public class SharedGridTests
     [Fact]
     public void GroupsFollowCellCoordinatesAndCombineSingletonsBeforePadding()
     {
-        var first = Plots.Points([1], [4]);
-        var second = Plots.Points([2], [5]);
-        var third = Plots.Points([8], [6]);
+        var first = Plots.Points([1], [4]).WithoutMargins();
+        var second = Plots.Points([2], [5]).WithoutMargins();
+        var third = Plots.Points([8], [6]).WithoutMargins();
         var grid = Figure.Grid(2, 3, first, null, second, null, null, third);
         var shared = grid.WithSharedX(AxisSharing.Row).WithSharedY(AxisSharing.Column);
         var panels = shared.Prepare().Panels;
@@ -99,8 +99,8 @@ public class SharedGridTests
     public void ReversedAxesAlignWithEmptyPanelsAndLocalLegends()
     {
         var line = Mark.Line(Column.Copy([1, 2]), Column.Copy([2, 4])).WithTitle("Measurements");
-        var first = Panel.Create(line).WithY(Axis.Linear().Reverse()).WithX(Axis.Linear().WithTitle("Time"));
-        var second = Plots.Points([1, 2], [3, 6]).WithY(Axis.Linear().Reverse());
+        var first = Panel.Create(line).WithY(Axis.Linear().Reverse().WithMargin(0)).WithX(Axis.Linear().WithTitle("Time"));
+        var second = Plots.Points([1, 2], [3, 6]).WithY(Axis.Linear().Reverse().WithMargin(0));
         var grid = Figure.Grid(1, 3, Panel.Create(), first, second).WithSharedY();
         var layout = Layout(grid);
         Assert.Null(layout.Panels[0].X);
