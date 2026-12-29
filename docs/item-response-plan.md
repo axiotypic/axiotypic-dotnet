@@ -53,7 +53,7 @@ No guide or API in the repository names these models. Several can be fitted all 
 | Source | What it shows | What follows here |
 | --- | --- | --- |
 | [Fischer and Molenaar (1995)][fischer] | In the Rasch model, the number of yes answers holds all the information about ability. That stops being true once discrimination is estimated (p. 217). Chapters 5 and 6 test the fit of items and people. Items never asked are easy to allow for, but items that a person chose to skip are not (p. 39) | Offer Rasch beside the 2PL. Treat a missing row as "not asked", and say so |
-| [Fox (2010)][fox] | A second analysis that takes estimated abilities as data gives standard errors that are too small (p. 150). If the items that people get depend on something like their grade, a fit that ignores it gives wrong item values (p. 150). Mixed models cover only the Rasch family (p. 145). Checks can compare item pairs, total scores and people with simulated answers (pp. 122-128) | Always return a standard error with a score. Recommend one model where there are predictors. Let a fit take a group for each person. Give Bayesian checks the rows and columns they need |
+| [Fox (2010)][fox] | A second analysis that takes estimated abilities as data gives standard errors that are too small (p. 150). If the items that people get depend on something like their grade, a fit that ignores it gives wrong item values (p. 150). Mixed models cover only the Rasch family (p. 145). Checks can compare item pairs, total scores and people with simulated answers (pp. 122-128) | Always return a standard error with a score. Recommend one model where there are predictors. Let a fit take a group for each person. Show how a Bayesian check can look up the person and item of each row |
 | [Makransky and others (2016)][makransky] | A 2PL for 680 words, from 1,461 children. A test of 50 chosen words correlated .952 with all 680. It never used 386 of the words | A fit must handle hundreds of items. Report which items an adaptive test ignores |
 | [Kachergis and others (2022)][kachergis] | A 2PL for the same checklist from 7,633 children, some of whom had a shorter form. In simulation, an adaptive test correlated .99 with the full form. When 204 families answered both, it was .92 | Accept different items for different people. Do not present a replay of old answers as proof |
 
@@ -80,8 +80,10 @@ test suite. The first task in each step is to reproduce its results from committ
 | 400 children in 20 schools and 24 words, with age, word length and three varying intercepts | Age is 0.78 (true value 0.8) and length −0.55 (true value −0.5). It takes 1.4 seconds |
 | Bayesian 2PL with 2,000 draws, no divergences | 10 seconds for 500 people and 20 items. 50 seconds for 1,000 people and 60 items |
 | The same model, where discrimination may be negative | The chains disagree, with an R-hat of 2.42. Turning the whole scale around gives the same answers, so each chain can choose a direction |
+| Rasch as a mixed model, with 1,000 people and only four items | With 25 nodes it gives the [reference values](#reference-values). The Laplace approximation puts the standard deviation of ability at 1.25 instead of 1.34 |
 | Leave one person out with `ByGroup(person).Loo()`, 500 people and 20 items | 353 people have a warning. The score is too high by 162 on the log scale |
 | The same, after averaging over the ability of each person | No warnings. The [guide to held-out data](../bayesian/Held-out-data.md#score-an-entire-new-group) gives the method, but the caller writes the integral |
+| Every pair of 15 items, for 400 people who each got about 70% of them. One item often repeats the answer to another | In four of four sets, no simulated value for that pair was as large as the real one. The check looks up the person and item of each row, and 105 pairs take 3 seconds |
 | Graded answers as a custom count, 400 people and 10 items | It finds the true values and can simulate. It takes 20 seconds. The answers are then called counts |
 
 ### What a dedicated fit can do
@@ -298,10 +300,11 @@ Plot. Keep it unpublished until step 4 is done.
 
 ## Work in priority order
 
-**S** is one pull request. **M** is two to four. Steps 1 and 2 help people who never use the new package. Step 3 does
-not depend on them. Steps 4 and 5 need step 3.
+The [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/1444) divides each step into tasks, with their
+sizes, blockers and checks. Steps 1 and 2 help people who never use the new package. Step 3 does not depend on them.
+Steps 4 and 5 need step 3.
 
-### 1. Guides for what works today (S)
+### 1. Guides for what works today
 
 Write one sample for the Rasch model as a mixed model, and one for the Bayesian 2PL. Show both in C# and F#. Use
 invented words and simulated answers.
@@ -314,9 +317,9 @@ model with age, school and word length, because scores followed by a regression 
 fixed seed is within four standard errors of the true value. Do not require every 95% interval to hold it, because one
 in 20 misses even when the code is right.
 
-### 2. Shared pieces (M)
+### 2. Shared pieces
 
-Each of these is a separate pull request.
+Each of these is a separate task.
 
 - **Average over a group effect when scoring.** The caller names the effect, and the library integrates it at each draw.
   Accept one normal effect for each group at first. `ByGroup` stays, and its documentation points here.
@@ -325,20 +328,24 @@ Each of these is a separate pull request.
   single-choice outcome can follow, with the names of the [nominal
   likelihood](https://github.com/axiotypic/axiotypic-dotnet/issues/1064).
 - **A normal distribution function in model expressions,** with a logarithm that stays accurate in the tails. Many
-  published items use this curve instead of the logistic one. The [probit
-  link](https://github.com/axiotypic/axiotypic-dotnet/issues/1054) needs the same accuracy.
-- **Rows and columns for predictive checks.** A statistic now receives one list of numbers. A check of item pairs also
-  needs to know which person and item each number belongs to.
-- **Errors for group deviations.** `Modes` in a mixed model gives a value for each person with no error.
+  published items use this curve instead of the logistic one. [Task
+  N62](https://github.com/axiotypic/axiotypic-dotnet/issues/1431) already plans it.
+- **Errors for group deviations.** `Modes` in a mixed model gives a value for each person with no error. The curvature at
+  the most likely value gives one for every kind of fit, but it can be too small. For the answers 1100 in the reference
+  table it is 0.848, and the standard deviation of the posterior is 0.874.
+
+Checks of item pairs need no new library code. A statistic receives its values in row order, so it can look up the person
+and item of each one. The Bayesian guide in step 1 should show this.
 
 **Tests.** The average over an effect must match the 500-person example of the trial, with no warnings. Compare it with
 adaptive integration for one person. The ordered outcome must match a binary one when there are two answers, and the
 custom count of the trial when there are four. Check the logarithm of the normal distribution function against 40-digit
 values from −40 to 10.
 
-### 3. Items and scores (M)
+### 3. Items and scores
 
-Add the data type, the fit for Rasch and 2PL with groups of people, the bank and the scores.
+Add the data type, the bank and the scores first. They are useful alone, because someone with a published list of item
+values needs no fit. Then add the fit for Rasch and 2PL, and then groups of people.
 
 **Method.** For each person, weigh a grid of abilities by the answers. From those weights, count the expected yes
 answers for each item at each node, then update each item alone. Repeat. This is called marginal maximum likelihood, and
@@ -351,7 +358,8 @@ stopped on the likelihood and missed one value below by 0.0015.
 
 Take standard errors from the second derivatives of the likelihood, without the unresolved items. The trial did not test
 this method. It also gave no errors for an estimated shape or for groups of people. Give none for those until a
-simulation shows that their intervals hold. Save a bank and a fit under the [rules for saved files](saved-files.md).
+simulation shows that their intervals hold. A group that shares no items with the others cannot be placed on their scale,
+so the fit must refuse it. Save a bank and a fit under the [rules for saved files](saved-files.md).
 
 **Tests.** Match the [reference values](#reference-values). Match a Rasch fit with the mixed model, for the likelihood
 and the items. Give a short form to half the people, first at random and then to the younger half, and compare each with
@@ -362,7 +370,7 @@ must reduce the error. Add an item with one yes, and then one that only the high
 without it. Fit 680 items with too few nodes and require the fit to add more. Run on one thread and on four with the
 same result.
 
-### 4. Checks of the items (M)
+### 4. Checks of the items
 
 Poor items give misleading scores, so finish this before a release.
 
@@ -382,7 +390,7 @@ Kachergis and others removed a word only if it failed two checks.
 as a copied item or one with a group difference, and require the right check to find it. Compare with an independent
 program where one exists.
 
-### 5. Adaptive tests (M)
+### 5. Adaptive tests
 
 Add `AdaptiveTest` and `Replay`. Start with the choice of the most informative item, a start value, the three stopping
 rules and excluded items. Content limits, such as a number of verbs, can follow.

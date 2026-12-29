@@ -100,7 +100,7 @@ Keep changes to them small and merge them quickly.
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
 | Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |
-| Item response models | [Plan](item-response-plan.md) |
+| Item response models | [Plan](item-response-plan.md) and [S34](https://github.com/axiotypic/axiotypic-dotnet/issues/1444) |
 | Power and sample size | [Plan](power-analysis-plan.md) |
 | MachineLearning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
