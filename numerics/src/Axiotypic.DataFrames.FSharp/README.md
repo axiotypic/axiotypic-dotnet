@@ -59,6 +59,45 @@ copy the matching rows in input order.
 A projection or `Frame.sliceRows` can share values with the original series. Use `Frame.snapshot` to copy
 the values, categories and labels before changing the source.
 
+## Calculate and filter with several columns
+
+Use `Col.Map` to calculate each participant's change in score. The typed references let F# infer the
+arguments and result of the function.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let before = Col.Named<int>("before")
+let after = Col.Named<int>("after")
+let site = Col.Named<string>("site")
+let scores =
+    DataFrame.Create(
+        Series.Create([| 5; 6; 4 |], "before"),
+        Series.Create([| 6; 8; 7 |], "after"),
+        Series.Create([| "A"; "B"; "A" |], "site")
+    )
+let change = Col.Map(before, after, "change", fun b a -> a - b)
+let report = scores |> Frame.withColumn change // change = [| 1; 2; 3 |]
+let atA = site.Matches(fun s -> s = "A")
+let high = after.Matches(fun a -> a > 6)
+let selected = report |> Frame.filterRows (atA.And(high)) // row 2, change 3
+let either = scores |> Frame.selectRows (atA.Or(high)) // rows 0, 1 and 2
+let elsewhere = scores |> Frame.selectRows (atA.Not()) // row 1
+let gain = Col.Matches(site, before, after, fun s b a -> s = "A" && a - b > 1)
+let improved = scores |> Frame.filterRows gain // row 2
+```
+
+`Col.Map`, `Col.Matches` and `Col.MatchesNullable` take two or three columns. The frame checks all references first.
+Your function receives values in row order, including missing values. An exception stops the operation and reaches
+the caller. A calculated column has its own storage and no categories or labels.
+
+Return `System.Nullable()` from a `MatchesNullable` test for an unknown answer. `And` skips the right test when the
+left is false. `Or` skips it when the left is true. Both test the right side when the left is unknown. `Not` preserves
+unknown. The default policy rejects the first unknown final result and reports the zero-based row number.
+Choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard` to include or exclude those rows. Mixing policies raises
+`ArgumentException` when you combine the conditions. Boolean tests work with any policy.
+
 ## Clean and group rows
 
 Each participant has one row. Trim the site names before counting participants. Keep the row with a missing

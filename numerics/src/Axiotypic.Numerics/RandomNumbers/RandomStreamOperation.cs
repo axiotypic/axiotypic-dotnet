@@ -40,6 +40,8 @@ public enum RandomStreamOperation
     LearningShapPermutation = 259,
     /// <summary>Choosing model settings. The job is the zero-based trial.</summary>
     LearningCandidate = 260,
+    /// <summary>Shuffling outcomes to test a model search. The job is the zero-based permutation.</summary>
+    LearningOutcomePermutation = 261,
     /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>

@@ -31,7 +31,7 @@ var fitted = features.Then(Regressors.Ridge(penalty: 1)).Fit(training, Col.Named
 var schema = FrameSchema.Create(id, site, hours.NullAs(double.NaN));
 var options = CsvOptions.Invariant.WithMissingTokens(hours, "");
 using var input = new MemoryStream("case,site,hours\n006, A ,\n007,B,2\n008,A,"u8.ToArray());
-await foreach (var batch in Csv.ReadBatchesAsync(input, schema, batchSize, options).ConfigureAwait(false))
+await foreach (var batch in CsvFrames.ReadBatchesAsync(input, schema, batchSize, options).ConfigureAwait(false))
 {
     var cases = batch.Column(id);
     var scores = fitted.Predict(batch);

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
@@ -67,6 +68,50 @@ public sealed class MappingTests
             Assert.Equal(10d, odds.References.Single(r => r.Variable == age).Value);
             Assert.Equal("B", odds.References.Single(r => r.Variable == group).Value);
         }
+    }
+
+    [Fact]
+    public void DiagnosticMessagesEscapeDataAndKeepTheOriginalValuesInTheReport()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var group = builder.Observed("group\nname");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Arrow(group, y).Build().TotalEffect(t, y);
+        const string Level = "first\u001b[2J";
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", [0, 1])
+            .Categorical<string>("s", [Level, "second"], [Level, "second"], Coding.Treatment(Level))
+            .Interaction("t", "s").Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1], name: "y")), Link.Logit);
+        var check = question.CheckOutcome(spec, VariableMap.Create().Map(group, "s")).WithUnverifiedInput("extra\rinput");
+
+        var reference = Assert.Single(check.Diagnostics.First(d => d.Code == ModelCode.TreatmentInteraction).References);
+        Assert.Equal(Level, reference.Value);
+        Assert.Equal("extra\rinput", check.Diagnostics[^1].SourceName);
+        Assert.DoesNotContain(reference.Description, char.IsControl);
+        Assert.All(check.Diagnostics, diagnostic => Assert.DoesNotContain(diagnostic.Message, char.IsControl));
+    }
+
+    [Fact]
+    public void LogitReadsReferencesForWideIntegerAndCharacterColumnsWithMissingValueSupport()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
+        NaValue<char> a = 'A';
+        NaValue<char> b = 'B';
+        var design = new DesignMatrixBuilder().Intercept()
+            .Continuous<NaInt<Int128>>("t", [Int128.Zero, Int128.One], Center.Mean)
+            .Categorical<NaValue<char>>("s", [a, b], [a, b], Coding.Treatment(b)).Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1], name: "y")), Link.Logit);
+        var check = question.CheckOutcome(spec);
+
+        Assert.True(check.Passed);
+        var odds = Assert.Single(check.Diagnostics);
+        Assert.Equal(0.5, Assert.Single(odds.References, r => r.Variable == t).Value);
+        Assert.Equal(b, Assert.Single(odds.References, r => r.Variable == s).Value);
     }
 
     [Fact]

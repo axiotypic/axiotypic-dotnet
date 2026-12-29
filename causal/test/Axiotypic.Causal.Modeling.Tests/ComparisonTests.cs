@@ -261,6 +261,42 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void AProbabilityDifferenceSurvivesWhenBothMeansRoundToOne()
+    {
+        var plan = LogitPlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([40, 1, 0]);
+        var rows = plan.Compare(1, 0).Predict(beta);
+        Assert.Equal(1, rows[0].Value);
+        Assert.Equal(1, rows[1].Value);
+        // At these logits 1 - p differs from exp(-logit) by less than one part in 10^16.
+        double expected = Math.Exp(-40) - Math.Exp(-41);
+        Assert.InRange(Math.Abs(rows[2].Value / expected - 1), 0, 1e-13);
+        Assert.Equal(-rows[2].Value, plan.Compare(0, 1).Predict(beta)[2].Value);
+    }
+
+    [Fact]
+    public void NearlyEqualLogitsKeepTheirDifferenceNearZero()
+    {
+        var plan = LogitPlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 1e-17, 0]);
+        var rows = plan.Compare(1, 0).Predict(beta);
+        // The slope of the inverse logit at zero is 1/4. The first omitted term is cubic.
+        Assert.InRange(Math.Abs(rows[2].Value / 2.5e-18 - 1), 0, 1e-13);
+    }
+
+    private static OutcomePlan LogitPlan()
+    {
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1], name: "t"),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([0, 1, 0, 1], name: "y")
+        ];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") +
+            Formula.Continuous<int>("s"));
+        return Question().BindOutcome(recipe, frame).RequirePlan();
+    }
+
+    [Fact]
     public void BothSignsOfZeroSelectTheSameObservedLevel()
     {
         DataFrame frame = [

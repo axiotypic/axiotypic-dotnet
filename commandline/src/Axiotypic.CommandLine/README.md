@@ -441,11 +441,12 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
-| The command returned | Only what the command wrote | The command's own |
+| The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
 | The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
+| An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
 | The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
@@ -472,6 +473,13 @@ ignores what a command writes to the console after that.
 Ctrl+C and a termination signal cancel the token that the command got. The command then has `CancellationTimeout` to stop.
 The default is 15 seconds, and `Timeout.InfiniteTimeSpan` sets no limit. The command can still return a code of its own,
 for example because its work was already done. Another Ctrl+C does not end it sooner.
+
+If the action takes more than a second to stop, the runner writes the notice in the table once. It gives the full
+limit from cancellation. With no limit it says `Canceling. Waiting for the command to stop.` The notice also applies
+when the caller cancels the token, including while an option's asynchronous action runs before the command.
+
+The runner uses `TextWriter.Synchronized` so that the notice and an action's writes to
+`parsed.InvocationConfiguration.Error` take turns, even with a `StringWriter`. Write each line in one call.
 
 Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
 then sees the signal's exit code. Give a command that can take a while an asynchronous action.
@@ -527,6 +535,56 @@ The runner can return a result if the program already succeeded.
 - **Catch it in the command** if you need that result, for example to report what was done.
 - **Let it go** if you do not. It is an `OperationCanceledException`, so the run ends as in
   [the table above](#how-a-run-ends), with `CancellationExitCode`.
+
+## Enable tab completion
+
+Bash, Zsh and PowerShell can complete a command, an option or a value when you press Tab. The Windows Command Prompt
+has no hook for this. Follow [Microsoft's shell setup](https://learn.microsoft.com/dotnet/standard/commandline/how-to-enable-tab-completion)
+for each shell you use.
+
+1. Install the helper with `dotnet tool install --global dotnet-suggest`.
+2. Add Microsoft's script for your shell to your profile.
+3. Run `dotnet-suggest list`. With dotnet-suggest 3.0.1, tools installed with `dotnet tool install --global` are
+   already listed. For a missing command, register its executable once with
+   `dotnet-suggest register --command-path <full-path-to-the-executable>`.
+4. Restart the shell so that the script picks up the list of commands.
+
+System.CommandLine supplies the names and fixed choices. For example, `--output` offers the formats your result
+writer supports. To offer values that change, add a function to the option's `CompletionSources`. This example
+offers the next seven dates starting today.
+
+```csharp
+using System.CommandLine;
+using System.CommandLine.Completions;
+using System.Globalization;
+
+var date = new Option<string>("--date");
+date.CompletionSources.Add(_ =>
+{
+    var today = DateTime.Today;
+    return Enumerable.Range(0, 7).Select(day =>
+        new CompletionItem(today.AddDays(day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+});
+```
+
+```fsharp
+open System
+open System.CommandLine
+open System.CommandLine.Completions
+open System.Globalization
+
+let date = Option<string>("--date")
+date.CompletionSources.Add(fun _ ->
+    let today = DateTime.Today
+    seq {
+        for day in 0..6 do
+            yield CompletionItem(today.AddDays(float day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+    })
+```
+
+Add `date` to the command with its other options. The shell can start the tool on every press of Tab. Keep the
+function quick. It must neither write output nor change anything. The runner handles the completion request
+without running the command.
 
 ## Arguments that start with @
 

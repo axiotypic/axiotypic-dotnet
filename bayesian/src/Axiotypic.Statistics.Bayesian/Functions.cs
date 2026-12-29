@@ -145,7 +145,7 @@ public static class Functions
     /// var model = new Model();
     /// var intercept = model.Parameter("intercept", new Normal(0, 1));
     /// var slope = model.Parameter("slope", new Normal(0, 1));
-    /// var x = Expr.Constant([-1.0, 0.0, 1.0]);
+    /// double[] x = [-1, 0, 1];
     /// var p = Functions.Logistic(intercept + slope * x);
     /// model.Observe("hits", new Binomial(p), Response.Binomial([2, 4, 8], 10));
     /// model.Deterministic("oddsRatio", Functions.Exp(slope));

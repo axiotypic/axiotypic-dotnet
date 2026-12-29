@@ -330,9 +330,9 @@ module SchoolLines =
     let keys = GroupIndex.Create(school)
     let deviation (scope: ModelScope) (scale: float) =
         let sd = scope.Parameter("scale", HalfNormal(scale))
-        let z = scope.Parameter("z", Normal(0., 1.), Dimension.ForGroups(keys))
+        let z = scope.ParameterBy("z", Normal(0., 1.), keys)
         let effect = scope.Deterministic("effect", sd * z)
-        Functions.ByRow(keys, effect)
+        effect[keys]
 
     let schoolScope = explicitModel.Scope("school")
     let intercept = deviation (schoolScope.Scope("intercept")) 1.
