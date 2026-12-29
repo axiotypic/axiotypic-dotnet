@@ -1,0 +1,99 @@
+---
+title: Monte Carlo standard error
+description: Find how much an estimate from Markov chains would change if you ran them again.
+apis:
+  - Axiotypic.Statistics.Bayesian.MonteCarloPrecision
+  - Axiotypic.Statistics.Bayesian.ElementSummary.MonteCarloStandardError
+  - Axiotypic.Statistics.Bayesian.VariableDraws.ProbabilityPrecision(System.Func{System.Double,System.Boolean},System.Int32)
+  - Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(System.Double,System.Int32)
+  - Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision(System.Int32)
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+A summary of the posterior, such as its mean, comes from a finite number of draws. Another run with other random numbers
+would give a slightly different value. The *Monte Carlo standard error* (MCSE) estimates the standard deviation of that
+value over repeated runs.
+
+It is not the uncertainty about the parameter. More draws make the MCSE smaller, but the standard deviation of the
+posterior stays the same.
+
+The code gives an MCSE for a mean, a probability, a quantile and a standard deviation. It follows @vehtari2021 for the
+first three. For the standard deviation, it uses the same formula as the
+[posterior](https://mc-stan.org/posterior/reference/mcse_sd.html) package 1.8.1 for R and ArviZ Stats 1.4.0. The
+posterior package cites Kenney and Keeping (1951, p. 141) for it, which we did not read. Section and equation numbers for
+@vehtari2021 are those of the arXiv version, [1903.08008v5](https://arxiv.org/abs/1903.08008v5).
+
+## Algorithm
+
+Each statistic has its own [effective sample size](effective-sample-size.qmd) $S_\text{eff}$ (ESS), because the same
+chain can be precise for one and poor for another. $S$ is the number of draws.
+
+**Mean.** With the sample standard deviation $s$ of the draws and their mean ESS in place of the number
+of independent draws [@vehtari2021, equation 5],
+
+$$ \mathrm{MCSE}(\bar x) = \frac{s}{\sqrt{S_\text{eff}}} . $$ {#eq-mcse-mean}
+
+**Probability.** Replace each draw by 1 if the event happens and by 0 if not. The probability is the mean of these
+values, so the code applies @eq-mcse-mean to them.
+
+**Quantile.** Let $\hat x_\alpha$ be the $\alpha$ quantile of the draws [@vehtari2021, section 4.4].
+
+1. Find the ESS of the values that are 1 when a draw is at or below $\hat x_\alpha$, and 0 otherwise.
+2. Take the quantiles $a$ and $b$ of the distribution
+
+   $$ \mathrm{Beta}\bigl( S_\text{eff}\, \alpha + 1,\ S_\text{eff}\, (1 - \alpha) + 1 \bigr) $$ {#eq-mcse-beta}
+
+   at 0.1586553 and 0.8413447. Those are the probabilities of a normal distribution one standard deviation below and
+   above its mean.
+3. Sort the draws. Take the ones at the positions $\lfloor a S \rfloor$ and $\lceil b S \rceil$, counted from 1. The MCSE
+   is half the distance between them.
+
+This turns the uncertainty of a probability into one on the scale of the draws, without an estimate of the density.
+
+**Standard deviation.** Let $u_i = (x_i - \bar x)^2$. Let $\bar u$ be their mean, $S_\text{eff}$ their ESS and $v$ the
+mean of $(u_i - \bar u)^2$. The MCSE of the variance is $\sqrt{v / S_\text{eff}}$. The slope of the square root then gives
+
+$$ \mathrm{MCSE}(s) \approx \frac{1}{2 \sqrt{\bar u}} \sqrt{ \frac{v}{S_\text{eff}} } . $$ {#eq-mcse-sd}
+
+## Departures
+
+For the error of the mean, there is none.
+
+| Difference for the other statistics | Reason |
+| --- | --- |
+| The code gives no error when there is too little information. It needs two chains of 12 draws. For a probability or a quantile, it also needs at least five draws on each side, and five effective draws. | An event that never happens in the draws would seem to have no error. |
+| For a quantile, the two draws must lie on opposite sides of the estimate, with another value between them. | Repeated values can make the error look like zero. |
+| When every pair of correlations is positive, the ESS stops at another lag than the [mean, bulk and tail ESS](effective-sample-size.qmd#departures). | It follows ArviZ Stats 1.4.0, which gives the test values. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+In the first two cases, `Failure` gives the reason and the error is not a number.
+
+## Accuracy and limits
+
+- **Convergence comes first.** A small MCSE does not show that the chains reached the whole posterior. Check
+  [R-hat](r-hat.qmd) before you use it.
+- **Finite moments.** The error of a mean needs a finite variance. The error of a standard deviation needs a finite fourth
+  moment. The errors of quantiles and probabilities need neither.
+- **Quantiles** assume a continuous distribution near the quantile. For discrete values, use a probability.
+- **The error is an estimate too.** It is less reliable when the ESS is small.
+- **Weighted draws.** Only the error of the mean is available, from the weighted ESS.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| Four sets of chains, with the errors of a probability, three quantiles and a standard deviation | ArviZ Stats 1.4.0 | $10^{-12}$ for the errors, and $10^{-10}$ of its value for the ESS |
+| 32 pairs of separate fits | The spread of the estimates over the fits | A ratio from 0.5 to 2 |
+
+: Comparisons with other software and repeated fits {tbl-colwidths="[45,30,25]"}
+
+No test compares the error of a mean with other software. It is a ratio of two numbers that have their own tests. The
+second row runs only on request. See the
+[ArviZ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/MonteCarloPrecisionTests.cs)
+and the [repeated fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PrecisionCalibrationTests.cs).
+
+## References {.unnumbered}

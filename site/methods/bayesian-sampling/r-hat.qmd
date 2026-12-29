@@ -1,0 +1,91 @@
+---
+title: R-hat
+description: Compare several Markov chains to see whether they agree.
+apis:
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.SplitRHat(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.RankNormalizedRHat(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.Evaluate(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EvaluateRanks(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.RankDiagnostics
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+A sampler such as the [no-U-turn sampler](nuts.qmd) gives several chains of draws of one quantity. If each chain has
+reached the posterior, all of them have the same distribution. *R-hat* compares the variation between the chains with the
+variation within them. It is near 1 when they agree, and larger when they do not.
+
+Let there be $m$ chains of $n$ draws each, and let $x_{ij}$ be draw $i$ of chain $j$. Let $\bar x_j$ and $s_j^2$ be the
+mean and sample variance of chain $j$, and $\bar x$ the mean of the $\bar x_j$. Then [@vehtari2021, equations 1 to 4]
+
+$$ B = \frac{n}{m - 1} \sum_{j=1}^m (\bar x_j - \bar x)^2 , \qquad W = \frac{1}{m} \sum_{j=1}^m s_j^2 , $$ {#eq-rhat-parts}
+
+$$ \hat{R} = \sqrt{\frac{V}{W}} , \qquad V = \frac{n - 1}{n} W + \frac{1}{n} B . $$ {#eq-rhat}
+
+$W$ is the variance within the chains. $V$ estimates the variance of the posterior, and is too large while the chains
+disagree.
+
+@gelman1992 [section 3.7, equation 20] introduced R-hat, with two more factors that later versions leave out.
+@gelman2013 [section 11.4] split each chain in half before the comparison. The code follows @vehtari2021, who also added
+ranks and folding. Section and equation numbers for @vehtari2021 are those of the arXiv version,
+[1903.08008v5](https://arxiv.org/abs/1903.08008v5).
+
+## Algorithm
+
+**Split.** The code cuts each chain into its first and second half. A chain that drifts then disagrees with itself. If a
+chain has an odd number of draws, its middle draw is left out. The $m$ and $n$ above count the halves and their draws.
+
+`SplitRHat` stops here and uses @eq-rhat on the draws. It needs the posterior to have a finite mean and variance.
+`RankNormalizedRHat` takes three more steps.
+
+**Ranks.** Pool the $S = mn$ draws and give each its rank $r$, from 1 for the smallest. Equal draws share their average
+rank. Replace each draw by [@vehtari2021, equation 14]
+
+$$ z = \Phi^{-1} \left( \frac{r - 3/8}{S + 1/4} \right) , $$ {#eq-rhat-score}
+
+where $\Phi^{-1}$ is the quantile function of the standard normal distribution. The scores $z$ look like normal draws
+whatever the posterior is. Find $\hat{R}$ of the scores.
+
+**Folding.** Chains can have the same center and different spreads. To detect that, replace each draw $x$ by its distance
+from the median of all the draws, $|x - \mathrm{median}(x)|$ [@vehtari2021, equation 15]. Rank the distances, and find
+$\hat{R}$ of their scores.
+
+**Result.** Return the larger of the two values [@vehtari2021, section 4.2].
+
+## Departures
+
+| Difference from Vehtari and others (2021) | Reason |
+| --- | --- |
+| If one of the two values is not defined, the code returns the other. The [posterior](https://mc-stan.org/posterior/) package 1.8.1 for R returns a missing value. | When every distance from the median is equal, as for a balanced outcome of 0 or 1, the ranks alone can still show that chains disagree. |
+| In a chain of odd length, the middle draw counts in the median but gets no rank. | The paper does not cover this case. |
+
+: Differences from the source {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Limit.** @vehtari2021 [section 2] recommend using the draws only if $\hat{R} < 1.01$, with at least four chains. Older
+  advice was 1.1 [@gelman2013, section 11.5].
+- **Agreement is not proof.** All the chains can miss the same part of the posterior.
+- **Few draws.** $\hat{R}$ is noisy when the draws are few or change slowly. Check the
+  [effective sample size](effective-sample-size.qmd) too. @vehtari2021 [section 3.2] rely on $\hat{R}$ only when it is at
+  least 50 for each half chain.
+- **Undefined values.** The result is not a number with fewer than four draws per chain, with a draw that is not finite,
+  or if all the draws are equal. Chains that are stuck at different values give infinity.
+- **One chain.** The code accepts a single chain. It then compares only the two halves.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| Two small sets of chains, one with ties and an odd length and one with unequal spreads | `rhat` in posterior 1.8.1 for R 4.6.2 | $5 \times 10^{-13}$ |
+| Two small sets of chains on the original scale | Variances from R 4.6.2 | $5 \times 10^{-13}$ |
+| Nineteen kinds of draws in six sizes, with ties and extreme values | A direct calculation in the test | Exact |
+
+: Comparisons with other software and direct calculation {tbl-colwidths="[45,35,20]"}
+
+See the [rank tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/RankDiagnosticsTests.cs)
+and the [split tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ChainDiagnosticsTests.cs).
+
+## References {.unnumbered}

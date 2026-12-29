@@ -8,10 +8,10 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Builds one multinomial No-U-Turn trajectory with a fixed step size and diagonal mass.</summary>
 /// <remarks>
-/// Doubling and recursive stopping follow Hoffman and Gelman (2014), Algorithm 3,
-/// https://jmlr.org/papers/v15/hoffman14a.html. As in Stan, every join is also checked from each end
-/// to the nearest state across the join. Progressive multinomial selection follows
-/// Betancourt (2017), Appendix A.3–A.4, https://arxiv.org/abs/1701.02434.
+/// Doubling and recursive stopping follow
+/// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithm 3. As in Stan,
+/// every join is also checked from each end to the nearest state across the join. Progressive multinomial selection
+/// follows <see href="https://doi.org/10.48550/arXiv.1701.02434">Betancourt (2017)</see>, Appendix A.3.
 /// </remarks>
 public sealed class NutsTrajectory
 {

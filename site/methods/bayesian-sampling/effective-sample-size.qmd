@@ -1,0 +1,131 @@
+---
+title: Effective sample size
+description: Find how many independent draws would be as precise as the dependent draws of a Markov chain.
+apis:
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double},System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.TailEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.Evaluate(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EvaluateRanks(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.RankDiagnostics
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+Draws from a Markov chain depend on each other, so $S$ of them usually say less than $S$ independent draws. Let
+$\rho_t$ be the correlation between draws that are $t$ steps apart. The *effective sample size* (ESS) of the mean is
+[@vehtari2021, equation 7]
+
+$$ S_\text{eff} = \frac{S}{1 + 2 \sum_{t=1}^\infty \rho_t} . $$ {#eq-ess}
+
+The mean of the draws is about as precise as the mean of $S_\text{eff}$ independent draws. The value can be larger than
+$S$ if draws one step apart tend to lie on opposite sides of the mean.
+
+A single number is not enough, because a chain can be precise in the center and poor in the tails. The code gives three:
+
+- **Mean ESS**, for the mean on the original scale
+- **Bulk ESS**, for the center of the distribution
+- **Tail ESS**, for the ends of a 90% interval
+
+The code follows section 3.2 of @vehtari2021 for the mean, section 4.1 for the bulk and section 4.3 for the tails. That
+method extends the one of @gelman2013 [section 11.5], which also uses several chains but estimates $\rho_t$ in another
+way. The rule for ending the sum is due to Geyer (1992), whom @vehtari2021 cite and we did not read. Section and equation
+numbers for @vehtari2021 are those of the arXiv version, [1903.08008v5](https://arxiv.org/abs/1903.08008v5).
+
+## Algorithm
+
+The code first cuts each chain in half, as for [R-hat](r-hat.qmd). There are then $m$ chains of $n$ draws, and $S = mn$.
+That page defines the variance within chains $W$ and the overall variance $V$.
+
+**Correlations.** Let $C_t$ be the mean over the chains of the autocovariance at lag $t$,
+
+$$ C_t = \frac{1}{m} \sum_{j=1}^m \frac{1}{n} \sum_{i=1}^{n - t} (x_{ij} - \bar x_j)(x_{i+t,j} - \bar x_j) . $$ {#eq-ess-autocovariance}
+
+The divisor is $n$ and not $n - t$, as @vehtari2021 recommend. The correlation is then [@vehtari2021, equation 10]
+
+$$ \hat\rho_t = 1 - \frac{W - C_t}{V} , \qquad \hat\rho_0 = 1 . $$ {#eq-ess-correlation}
+
+If the chains disagree, $V$ is much larger than $W$. Every $\hat\rho_t$ is then close to 1 and the ESS is small.
+
+**Where to stop.** At large lags, $\hat\rho_t$ is mostly noise, so the sum must end early. Add the correlations in pairs,
+$P_k = \hat\rho_{2k} + \hat\rho_{2k+1}$. For a chain of the usual kind, the true pairs are positive and never increase.
+So the code
+
+1. keeps the pairs before the first one, $P_K$, that is zero or negative
+2. replaces each pair by the smallest pair so far, $\tilde P_k = \min(P_0, \dots, P_k)$
+3. adds $\hat\rho_{2K}$ once if it is positive.
+
+The sum of the correlations is then [@vehtari2021, equation 13 and the text after it]
+
+$$ \hat\tau = -1 + 2 \sum_{k=0}^{K-1} \tilde P_k + \max(0, \hat\rho_{2K}) , $$ {#eq-ess-tau}
+
+and the ESS is [@vehtari2021, equation 12 and the text after equation 13]
+
+$$ S_\text{eff} = \frac{S}{\max(\hat\tau,\ 1 / \log_{10} S)} . $$ {#eq-ess-estimate}
+
+The maximum limits the ESS to $S \log_{10} S$.
+
+**Bulk ESS.** Apply this to the normal scores of the ranks of the draws, which the page for [R-hat](r-hat.qmd#algorithm)
+defines.
+
+**Tail ESS.** Make a chain of ones and zeros that shows which draws are at or below the 5% quantile, and find its ESS. Do
+the same for the draws at or above the 95% quantile. The tail ESS is the smaller of the two.
+
+**Weighted draws.** With normalized weights $w_s$, let $\bar x_w = \sum_s w_s x_s$ and $r_s = x_s - \bar x_w$. For
+independent draws, the variance of $\bar x_w$ is about $\sum_s w_s^2 r_s^2$ [@owen2013, equation 9.9]. The code compares
+it with the weighted variance of the draws:
+
+$$ S_w = \min \left( \frac{\sum_s w_s r_s^2}{\sum_s w_s^2 r_s^2} ,\ \frac{1}{\max_s w_s^2} \right) . $$ {#eq-ess-weights}
+
+It then allows for the dependence between draws:
+
+$$ S_\text{eff} = S_w \times \frac{S_\text{eff}(w_s r_s)}{S} . $$ {#eq-ess-weighted}
+
+Here $S_\text{eff}(w_s r_s)$ is the mean ESS of the products $w_s r_s$, in the order of the draws.
+
+**Speed.** The code adds the products directly for lags below 64. Beyond that, it finds all lags at once with a fast
+Fourier transform.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The upper part of the tail ESS counts draws at or above the 95% quantile. @vehtari2021 [equation 16] count the draws at or below it. | Not recorded in the source code. The two agree unless a draw equals the quantile. The posterior package for R does the same as the code. |
+| If one tail indicator never varies, the tail ESS uses the other alone. | A constant says nothing, and must not hide the ESS of the other tail. |
+| When all the pairs are positive, the bulk and tail ESS stop near lag $n - 5$. The mean ESS uses every pair. | The bulk and tail ESS follow the [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package for R. The paper does not give a last lag. |
+| The weighted ESS has a limit and a factor for dependence. @owen2013 has neither. | Owen's formula is for independent draws. The limit covers a draw with a large weight that is close to the mean, because it barely changes the ratio. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **How much is enough.** @vehtari2021 [section 3.2] recommend a total of at least 400 for four chains. An estimate of a
+  far quantile can need many more.
+- **Tail ESS.** It covers the 5% and 95% quantiles only. For another quantile, use its own
+  [Monte Carlo error](monte-carlo-error.qmd).
+- **Mean ESS** needs a posterior with a finite variance. The bulk and tail ESS do not.
+- **Bulk ESS** is not the right number for the error of a mean, because it uses ranks [@vehtari2021, section 4.1].
+- **Stuck chains.** If each chain stays in its own mode, the ESS is close to the number of modes
+  [@vehtari2021, section 3.2]. If all the chains miss the same mode, the ESS cannot show it.
+- **Undefined values.** The mean ESS needs four draws per chain. The bulk and tail ESS need six. The result is not a
+  number with a draw that is not finite, or if all the draws are equal.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| Bulk and tail ESS of two small sets of chains | posterior 1.8.1 for R 4.6.2 | $5 \times 10^{-11}$ |
+| Mean ESS of two small sets of chains | Variances and autocovariances from R 4.6.2 | $5 \times 10^{-12}$ and $5 \times 10^{-11}$ |
+| Chains that disagree, with positive correlations at every lag | A calculation with 40 digits | 10 decimal places |
+| Nineteen kinds of draws in six sizes, with ties and extreme values | A direct calculation in the test | Exact |
+| Weighted ESS of one small example | A calculation with 40 digits | 11 decimal places |
+
+: Comparisons with other software and direct calculation {tbl-colwidths="[45,35,20]"}
+
+See the [rank tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/RankDiagnosticsTests.cs)
+and the [mean and weighted tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ChainDiagnosticsTests.cs).
+
+## References {.unnumbered}

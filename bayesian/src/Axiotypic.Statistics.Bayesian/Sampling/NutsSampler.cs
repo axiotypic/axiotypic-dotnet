@@ -7,6 +7,10 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Runs NUTS with an independent random stream, warm-up and sampling state per chain.</summary>
+/// <remarks>
+/// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see> introduced the No-U-Turn
+/// Sampler. <see cref="NutsTrajectory"/> and <see cref="NutsWarmup"/> name the parts of the sources that they follow.
+/// </remarks>
 public static class NutsSampler
 {
     internal const int StartTries = 100;

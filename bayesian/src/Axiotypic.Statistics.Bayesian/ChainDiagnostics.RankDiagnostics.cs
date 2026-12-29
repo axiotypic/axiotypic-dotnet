@@ -6,12 +6,11 @@ using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-// Vehtari et al. (2021), Rank-normalization, folding, and localization:
-// An improved R-hat for assessing convergence of MCMC. doi:10.1214/20-BA1221.
 public static partial class ChainDiagnostics
 {
     /// <summary>Computes rank-normalized split R-hat and bulk and tail ESS for [chain, draw] values.</summary>
-    /// <remarks>Uses average ranks for ties. Odd chains lose the middle draw after computing the
+    /// <remarks>Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 4.
+    /// Uses average ranks for ties. Odd chains lose the middle draw after computing the
     /// pooled median and quantiles. R-hat needs four draws per chain and ESS needs six.
     /// Non-finite draws or constant retained draws give undefined diagnostics. If folding
     /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone. If most
@@ -26,8 +25,9 @@ public static partial class ChainDiagnostics
     public static RankDiagnostics EvaluateRanks(IReadOnlyList<double[]> chains) => EvaluateRanks(Pack(chains));
 
     /// <summary>Returns the larger available split R-hat of the normal scores and folded normal scores.</summary>
-    /// <remarks>Chains stuck at different constants give positive infinity. An undefined R-hat
-    /// does not establish convergence.</remarks>
+    /// <remarks>Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, sections 4.1 and 4.2.
+    /// Chains stuck at different constants give positive infinity. An undefined R-hat does not establish
+    /// convergence.</remarks>
     public static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains) =>
         RankNormalizedRHat(chains, default);
 
@@ -38,6 +38,7 @@ public static partial class ChainDiagnostics
     public static double RankNormalizedRHat(IReadOnlyList<double[]> chains) => RankNormalizedRHat(Pack(chains));
 
     /// <summary>Estimates ESS from the pooled normal scores of split chains.</summary>
+    /// <remarks>See <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 4.1.</remarks>
     public static double BulkEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: true, tail: false).BulkEffectiveSampleSize;
 
@@ -45,7 +46,8 @@ public static partial class ChainDiagnostics
     public static double BulkEffectiveSampleSize(IReadOnlyList<double[]> chains) => BulkEffectiveSampleSize(Pack(chains));
 
     /// <summary>Returns the smaller ESS of the lower 5% and upper 5% indicators, including ties.</summary>
-    /// <remarks>If every draw has the same value of one indicator, returns the ESS of the other.</remarks>
+    /// <remarks>Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 4.3.
+    /// If every draw has the same value of one indicator, returns the ESS of the other.</remarks>
     public static double TailEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: false, tail: true).TailEffectiveSampleSize;
 

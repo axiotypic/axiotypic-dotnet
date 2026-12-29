@@ -34,6 +34,13 @@ book:
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd
         - methods/regression/pairs-bootstrap.qmd
+    - part: Bayesian sampling
+      chapters:
+        - methods/bayesian-sampling/nuts.qmd
+        - methods/bayesian-sampling/warmup.qmd
+        - methods/bayesian-sampling/r-hat.qmd
+        - methods/bayesian-sampling/effective-sample-size.qmd
+        - methods/bayesian-sampling/monte-carlo-error.qmd
     - part: Bayesian model comparison
       chapters:
         - methods/bayesian-model-comparison/psis-loo.qmd

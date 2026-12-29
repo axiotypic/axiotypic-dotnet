@@ -21,7 +21,8 @@ public sealed record NutsOptions(ulong Seed)
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>
     /// Choose a value strictly between zero and one. A higher target usually gives smaller steps,
-    /// which can reduce divergences and increase the work per draw.
+    /// which can reduce divergences and increase the work per draw. It is the target δ in
+    /// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, section 3.2.
     /// </remarks>
     public double TargetAcceptance { get; init; } = DefaultTargetAcceptance;
     /// <summary>Gets the first step size. Null requests a one-step search.</summary>

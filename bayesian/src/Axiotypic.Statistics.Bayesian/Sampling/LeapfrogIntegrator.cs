@@ -5,9 +5,9 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Reversible leapfrog steps for a separable Hamiltonian with constant diagonal inverse mass.</summary>
 /// <remarks>
-/// See Radford M. Neal, MCMC Using Hamiltonian Dynamics, equations (2.28)–(2.30),
-/// https://arxiv.org/abs/1206.1901. The target returns the gradient of log density, so a momentum
-/// update adds the gradient. A state belongs to one integrator and one trajectory at a time.
+/// Follows <see href="https://doi.org/10.1201/b10905-6">Neal (2011)</see>, equations 2.28 to 2.30 in the
+/// <see href="https://arxiv.org/abs/1206.1901">arXiv version</see>. The target returns the gradient of log density, so
+/// a momentum update adds the gradient. A state belongs to one integrator and one trajectory at a time.
 /// </remarks>
 public sealed class LeapfrogIntegrator
 {

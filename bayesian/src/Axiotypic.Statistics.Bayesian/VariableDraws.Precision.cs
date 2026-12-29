@@ -14,7 +14,9 @@ public sealed partial class VariableDraws
     /// <summary>Estimates an event probability and its Monte Carlo error from chains of zeros and ones.</summary>
     /// <remarks>
     /// Needs two or more unweighted chains of at least twelve ordered draws. Both outcomes need at least five
-    /// observations and five effective observations. A missing outcome does not imply zero uncertainty.
+    /// observations and five effective observations. A missing outcome does not imply zero uncertainty. The error is
+    /// that of a mean in <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2 of the
+    /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
@@ -60,6 +62,8 @@ public sealed partial class VariableDraws
 
     /// <summary>Estimates a quantile and its Monte Carlo error. Use 0.5 for the median.</summary>
     /// <remarks>
+    /// Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 4.4 of the
+    /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.
     /// Needs two or more unweighted chains of at least twelve ordered draws. Effective sample size uses the
     /// indicator at or below the quantile. Both tails need at least five observations on the raw and effective
     /// scales. The error uses nearby order statistics and assumes a locally continuous distribution.
@@ -115,7 +119,8 @@ public sealed partial class VariableDraws
     /// <summary>Estimates the sample standard deviation and its Monte Carlo error.</summary>
     /// <remarks>
     /// Needs two or more unweighted chains of at least twelve ordered draws. Uses the effective sample size of
-    /// squared deviations from the pooled mean and a first-order approximation for the square root.
+    /// squared deviations from the pooled mean and a first-order approximation for the square root, like
+    /// <see href="https://mc-stan.org/posterior/reference/mcse_sd.html">mcse_sd</see> in the posterior package for R.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
     public MonteCarloPrecision StandardDeviationPrecision(int element = 0)

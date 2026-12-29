@@ -1,0 +1,119 @@
+---
+title: Step size and mass adaptation
+description: Tune the no-U-turn sampler during warm-up, before it keeps any draws.
+apis:
+  - Axiotypic.Statistics.Bayesian.Sampling.NutsWarmup
+  - Axiotypic.Statistics.Bayesian.Sampling.NutsWarmupResult
+  - Axiotypic.Statistics.Bayesian.NutsOptions.TargetAcceptance
+  - Axiotypic.Statistics.Bayesian.NutsOptions.AdaptMass
+---
+
+{{< include ../bayesian-model-comparison/_package.qmd >}}
+
+## Definition
+
+The [no-U-turn sampler](nuts.qmd) needs two settings: a step size $\varepsilon$ and a diagonal mass matrix $M$. That
+page explains both, and the symbols used here. The sampler learns them during *warm-up*. It discards the draws from
+warm-up and then keeps the settings fixed.
+
+**Step size.** Large steps are cheap but inaccurate. For a point of a path with energy $H$, that starts at energy $H_0$,
+the *acceptance* is $\min(1, e^{H_0 - H})$. It is 1 for an exact step and falls toward 0 as the error grows. The goal is
+the $\varepsilon$ at which the mean acceptance equals a target $\delta$.
+
+**Mass.** Parameters can have very different scales. A good choice for $M^{-1}$ is the covariance matrix of the posterior
+[@betancourt2017, section 4.2.1]. With a diagonal matrix, the code uses only the variance of each parameter.
+
+The code follows Algorithms 4 and 6 of @hoffman2014 for the step size. They adapted a method for convex optimization by
+Nesterov (2009), which we did not read. For the mass, the code follows Stan. The schedule is in the
+[reference manual](https://mc-stan.org/docs/reference-manual/mcmc.html), under "Automatic parameter tuning". The rest is
+in the source code of Stan 2.37.0, in
+[windowed_adaptation.hpp](https://github.com/stan-dev/stan/blob/v2.37.0/src/stan/mcmc/windowed_adaptation.hpp) and
+[var_adaptation.hpp](https://github.com/stan-dev/stan/blob/v2.37.0/src/stan/mcmc/var_adaptation.hpp).
+
+## Algorithm
+
+**First step size.** The search starts at $\varepsilon = 1$ [@hoffman2014, Algorithm 4]. It takes one step from the
+start and finds the acceptance. If that is above 0.5, it doubles $\varepsilon$ until the acceptance is no longer above
+0.5. Otherwise it halves $\varepsilon$ until the acceptance is above 0.5. Every try uses the same position and momentum.
+
+**Updates.** After draw $t$, let $a_t$ be its mean acceptance. The code sums the errors and sets the next step size with
+[@hoffman2014, equation 6 and Algorithm 6]
+
+$$ \log \varepsilon_{t+1} = \mu - \frac{\sqrt{t}}{\gamma\,(t + t_0)} \sum_{i=1}^t (\delta - a_i) . $$ {#eq-warmup-step}
+
+Here $\mu = \log(10\,\varepsilon_1)$, $\gamma = 0.05$ and $t_0 = 10$, as in the paper. If the acceptance is too low, the
+sum grows and the steps get smaller. The code also keeps a running average that gives recent values more weight.
+Draw $t$ has the weight $w = t^{-0.75}$, as in the paper:
+
+$$ \log \bar\varepsilon_{t+1} = w \log \varepsilon_{t+1} + (1 - w) \log \bar\varepsilon_t . $$ {#eq-warmup-average}
+
+When warm-up ends, the sampler keeps $\bar\varepsilon$.
+
+**Schedule.** The default is 500 warm-up draws, in three phases.
+
+| Phase | Draws | What changes |
+| --- | --- | --- |
+| Start | 1 to 75 | The step size only |
+| Windows | 76 to 100, 101 to 150, 151 to 250 and 251 to 450 | The step size, and the mass at the end of each window |
+| End | 451 to 500 | The step size only |
+
+: Warm-up phases with the default settings {tbl-colwidths="[15,45,40]"}
+
+Each window is twice as long as the one before. If the window after the next one would not fit, the next one takes all
+the draws that are left. With fewer than 150 warm-up draws, the start takes 15%, the end takes 10%, and one window takes
+the rest. With fewer than 20, the mass does not change.
+
+**Mass.** At the end of a window of $n$ draws, let $s_j^2$ be the sample variance of parameter $j$ in that window alone.
+The new inverse mass is
+
+$$ (M^{-1})_{jj} = \frac{n}{n + 5}\, s_j^2 + \frac{5}{n + 5} \times 0.001 . $$ {#eq-warmup-mass}
+
+This pulls the estimate toward a small constant, and matters most in short windows. A new mass changes which step size is
+best. So the code searches for a first step size again and restarts the updates.
+
+::: {.callout-note}
+
+## Citation not checked
+
+Nobody has yet checked the running update of the variance against @welford1962 for this page. The comment in the source
+code names that paper.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| $a_t$ is the mean over every step that the draw tried, even in a half that the sampler discarded. @hoffman2014 [section 3.2.4] average over the last doubling. | Not recorded in the source code. Stan does the same as this code. |
+| The default target $\delta$ is 0.9. @hoffman2014 [section 4.4] suggest 0.6, and Stan uses 0.8. | In a [comparison](https://github.com/axiotypic/axiotypic-dotnet/blob/main/notes/performance/nuts-target-acceptance/README.md) on five applied models, 0.9 gave fewer fits with divergences than 0.8 on the two that had many. It took 8.5% to 20.8% more work across the five. |
+| If the last step of the first search does not give a finite energy, the code returns half of it. | A step that fails cannot start a path. |
+| The search uses 0.5, as in the paper. Stan uses 0.8, draws a new momentum for each try and starts from the current step size. | The code follows the paper here. |
+| With 151 to 199 warm-up draws, there is one window. Stan ends a window after 25 draws and leaves the rest to a second. | The second window can be as short as one draw. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The target is a goal.** The mean acceptance of the draws that you keep can differ from it.
+- **Higher targets** give smaller steps, fewer divergences and more work per draw.
+- **Scale only.** A diagonal mass corrects for different scales. It does not correct for correlation between parameters.
+- **Short warm-up.** The windows need draws from the main part of the posterior. If the start takes longer than 75 draws
+  to get there, the first windows see the wrong scale. Use more warm-up.
+- **Failure.** The code throws an exception if it finds no first step size, or if a variance is not finite. A density
+  that cannot be normalized can cause this.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| The first two updates of the step size | @eq-warmup-step and @eq-warmup-average, worked out in the test | 13 decimal places |
+| Searches that go up and down, and one that meets an edge | The step size, by algebra | Exact |
+| Window ends and variances for 500 and 1,000 draws | The schedule and @eq-warmup-mass | Exact ends, and variances to 8 decimal places |
+| A normal and a beta posterior, 32 chains each | Exact moments | Six standard errors |
+
+: Comparisons with formulas and exact results {tbl-colwidths="[40,35,25]"}
+
+No test compares the settings with those from Stan. See the
+[step size tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Sampling/NutsWarmupTests.cs)
+and the [window tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Sampling/NutsSamplerTests.cs).
+
+## References {.unnumbered}

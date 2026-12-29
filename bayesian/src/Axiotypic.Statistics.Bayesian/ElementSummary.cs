@@ -40,6 +40,8 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     public double TailEffectiveSampleSize { get; init; } = double.NaN;
 
     /// <summary>Gets the estimated Monte Carlo standard error of the mean.</summary>
+    /// <remarks>See <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2
+    /// of the <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.</remarks>
     public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
 
     /// <summary>Tests whether the estimated Monte Carlo error of the mean is at most the tolerance in this quantity's units.</summary>

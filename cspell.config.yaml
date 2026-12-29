@@ -326,6 +326,7 @@ words:
   - KaTeX
   - keepdims
   - kendalltau
+  - Kenney
   - kenward
   - KFAS
   - kidiq
@@ -437,6 +438,7 @@ words:
   - ndraws
   - nedev
   - Nelder
+  - Nesterov
   - netcore
   - netmc
   - netstandard
@@ -725,6 +727,7 @@ words:
   - webassembly
   - Wedderburn
   - weibull
+  - Welford
   - Wermuth
   - wilk
   - winkler
