@@ -98,6 +98,12 @@ internal sealed class FakeGateway : HttpMessageHandler
                 _ = ranges.Headers.TryAddWithoutValidation("etag", "\"1\"");
                 return ranges;
 
+            case "/dbs/shop/colls/orders/docs/missing":
+                // A live account sends a token here, but not the container's ID or path.
+                var missing = Respond("""{ "code": "NotFound" }""", HttpStatusCode.NotFound);
+                _ = missing.Headers.TryAddWithoutValidation("x-ms-session-token", $"0:-1#{Lsn}");
+                return missing;
+
             case var path when path.StartsWith("/dbs/shop/colls/orders/docs/", StringComparison.Ordinal):
                 SentToken = request.Headers.TryGetValues("x-ms-session-token", out var tokens)
                     ? tokens.Single()
