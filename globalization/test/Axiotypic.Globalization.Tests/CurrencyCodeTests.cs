@@ -4,18 +4,20 @@
 using System.Text;
 using System.Text.Json;
 
-
 namespace Axiotypic.Globalization.Tests;
 
 public class CurrencyCodeTests
 {
     [Fact]
-    public void Default_empty_equals_no_currency()
+    public void NoCurrencyRoundTripsAsXXX()
     {
         var noCurrency = CurrencyCode.Parse("XXX", CultureInfo.InvariantCulture);
 
         Assert.Equal(CurrencyCode.NoCurrency, noCurrency);
-        Assert.Equal(CurrencyCode.NoCurrency, CurrencyCode.NoCurrency);
+        Assert.NotEqual(default, noCurrency);
+        Assert.Equal("XXX", noCurrency.ToString());
+        Assert.True(CurrencyCode.TryParse("XXX", null, out var result));
+        Assert.Equal(noCurrency, result);
     }
 
     [Fact]
@@ -29,53 +31,29 @@ public class CurrencyCodeTests
         Assert.NotEqual(CurrencyCode.NoCurrency, code);
     }
 
-    [Fact]
-    public void ToString_WithNoCurrency_ShouldReturnXXX()
-    {
-        Assert.Equal("XXX", CurrencyCode.NoCurrency.ToString());
-    }
-
     [Theory]
     [InlineData("GBP")]
     [InlineData("gbp")]
     [InlineData("Gbp")]
     public void TryParseMethods_WithSameValidValue_ShouldReturnSameResult(string input)
     {
-        // Act
-        var result = CurrencyCode.TryParse(input, CultureInfo.InvariantCulture, out var stringResult);
-        var result2 = CurrencyCode.TryParse(input.AsSpan(), CultureInfo.InvariantCulture, out var spanResult);
-        var result3 = CurrencyCode.TryParse(Encoding.UTF8.GetBytes(input), CultureInfo.InvariantCulture, out var bytesResult);
-
-        // Assert
-        Assert.True(result);
-        Assert.True(result2);
-        Assert.True(result3);
+        Assert.True(CurrencyCode.TryParse(input, CultureInfo.InvariantCulture, out var stringResult));
+        Assert.True(CurrencyCode.TryParse(input.AsSpan(), CultureInfo.InvariantCulture, out var spanResult));
+        Assert.True(CurrencyCode.TryParse(Encoding.UTF8.GetBytes(input), CultureInfo.InvariantCulture, out var bytesResult));
+        Assert.Equal(CurrencyCode.BritishPound, stringResult);
         Assert.Equal(stringResult, spanResult);
         Assert.Equal(stringResult, bytesResult);
     }
 
     [Fact]
-    public void Parse_ParsesAllValidCodes()
+    public void TryParseNormalizesEveryAcceptedCode()
     {
-        foreach (var code in ValidCodes)
+        foreach (var code in CurrencyInfoTests.AcceptedCodes)
         {
-            if (!CurrencyCode.TryParse(code, out _))
-            {
-                Assert.Fail($"Failed to parse {code}");
-            }
-        }
-    }
-
-    [Fact]
-    public void Parse_ParsesValidCodes_FromLowerCase()
-    {
-        foreach (var code in ValidCodes)
-        {
-            var lower = code.ToLowerInvariant();
-            if (!CurrencyCode.TryParse(lower, out _))
-            {
-                Assert.Fail($"Failed to parse {lower}");
-            }
+            Assert.True(CurrencyCode.TryParse(code, out var upper), code);
+            Assert.True(CurrencyCode.TryParse(code.ToLowerInvariant(), out var lower), code);
+            Assert.Equal(code, upper.ToString());
+            Assert.Equal(upper, lower);
         }
     }
 
@@ -94,18 +72,16 @@ public class CurrencyCodeTests
     }
 
     [Fact]
-    public void GetHashCode_ShouldReturnUniqueCode()
+    public void ACodeParsedInEitherCaseComparesEqualAndHasTheSameHash()
     {
-        // Arrange
-        var code = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-        var code2 = CurrencyCode.Parse("USD", CultureInfo.InvariantCulture);
+        var lower = CurrencyCode.ParseInvariant("gbp");
+        var upper = CurrencyCode.ParseInvariant("GBP");
 
-        // Act
-        var hash = code.GetHashCode();
-        var hash2 = code2.GetHashCode();
-
-        // Assert
-        Assert.NotEqual(hash, hash2);
+        Assert.Equal(upper, lower);
+        Assert.Equal(0, upper.CompareTo(lower));
+        Assert.Equal(upper.GetHashCode(), lower.GetHashCode());
+        Assert.NotEqual(upper, CurrencyCode.UsDollar);
+        Assert.False(upper.Equals("GBP"));
     }
 
     [Fact]
@@ -114,20 +90,13 @@ public class CurrencyCodeTests
         _ = Assert.Throws<ArgumentNullException>(() => CurrencyCode.Parse((string)null!, null));
     }
 
-    [Fact]
-    public void Parse_WithInvalidCode_ShouldThrowFormatException()
+    [Theory]
+    [InlineData("1234")]
+    [InlineData("ZZZ")]
+    [InlineData("U$D")]
+    public void Parse_WithInvalidCode_ShouldThrowFormatException(string code)
     {
-        // Arrange
-        const string code = "1234";
-
-        // Act
-        static void Parse()
-        {
-            _ = CurrencyCode.Parse(code, null);
-        }
-
-        // Assert
-        _ = Assert.Throws<FormatException>(Parse);
+        Assert.Throws<FormatException>(() => CurrencyCode.Parse(code, null));
     }
 
     [Fact]
@@ -138,105 +107,17 @@ public class CurrencyCodeTests
         Assert.Equal(default, result);
     }
 
-    [Fact]
-    public void TryParse_WithNullString_ShouldReturnFalseAndDefaultResult()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("1234")]
+    [InlineData("ZZZ")]
+    [InlineData("U$D")]
+    public void TryParse_WithInvalidCode_ShouldReturnFalseAndDefault(string? code)
     {
-        var success = CurrencyCode.TryParse((string)null!, null, out var result);
-        Assert.False(success);
+        Assert.False(CurrencyCode.TryParse(code, null, out var result));
         Assert.Equal(default, result);
     }
-
-    [Fact]
-    public void TryParse_WithEmptyString_ShouldReturnFalseAndDefaultResult()
-    {
-        var success = CurrencyCode.TryParse(string.Empty, null, out var result);
-        Assert.False(success);
-        Assert.Equal(default, result);
-    }
-
-    [Fact]
-    public void TryParse_WithInvalidCode_ShouldReturnFalseAndDefault()
-    {
-        // Arrange
-        const string code = "1234";
-
-        // Act
-        var success = CurrencyCode.TryParse(code, null, out var result);
-
-        // Assert
-        Assert.False(success);
-        Assert.Equal(default, result);
-    }
-
-    [Fact]
-    public void TryParse_WithNoCurrency_ShouldReturnTrue()
-    {
-        // Arrange
-        const string code = "XXX";
-
-        // Act
-        var success = CurrencyCode.TryParse(code, null, out var result);
-
-        // Assert
-        Assert.True(success);
-        Assert.Equal(CurrencyCode.NoCurrency, result);
-    }
-
-    [Fact]
-    public void ToString_WithValidCode_ShouldReturnCorrectString()
-    {
-        // Arrange
-        var code = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-
-        // Act
-        var result = code.ToString();
-
-        // Assert
-        Assert.Equal("GBP", result);
-    }
-
-    [Fact]
-    public void Compare_WithIdentical_ShouldReturn0()
-    {
-        // Arrange
-        var code = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-        var code2 = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-
-        // Act
-        var result = code.CompareTo(code2);
-
-        // Assert
-        Assert.Equal(0, result);
-    }
-
-    [Fact]
-    public void Equals_WithNonCurrencyCode_ShouldReturnFalse()
-    {
-        // Arrange
-        var code = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-
-        // Act
-        var result = code.Equals("GBP");
-
-        // Assert
-        Assert.False(result);
-    }
-
-    [Fact]
-    public void Equals_WithEqual_ShouldReturnTrue()
-    {
-        // Arrange
-        var code = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-        var code2 = CurrencyCode.Parse("GBP", CultureInfo.InvariantCulture);
-
-        // Act
-        var result = code.Equals(code2);
-
-        // Assert
-        Assert.True(result);
-    }
-
-    private static IEnumerable<string> ValidCodes => CurrencyInfoTests.AcceptedCodes;
 
     [Fact]
     public void Lowercase_values_are_valid_and_stored_in_uppercase()
