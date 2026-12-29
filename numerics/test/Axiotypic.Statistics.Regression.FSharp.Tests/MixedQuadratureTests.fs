@@ -41,3 +41,28 @@ let ``yes or no answers of small groups accept a quadrature order`` () =
 
     let expected = Seq.init 8 (fun i -> log (pair answers[2 * i] answers[2 * i + 1])) |> Seq.sum
     Assert.Equal(expected, fit.LogLikelihood, 1e-6)
+
+[<Fact>]
+let ``a caller can choose the formula of the standard errors`` () =
+    let answers = [| 1; 1; 1; 0; 0; 0; 1; 1; 0; 0; 1; 1; 0; 1; 0; 0 |]
+    let people = Array.init 16 (fun row -> row / 2)
+    let ones = DesignMatrixBuilder(16).Intercept().Build()
+    let person = GroupIndex.Create(Series.Create(people, name = "person"), Array.init 8 id)
+    let spec = RegressionSpec(ones, Response.Binomial(ReadOnlySpan answers, 1), Link.Logit).WithVarying(person, ones)
+
+    let fit (options: MixedFitOptions) = GeneralizedLinearMixedModel.Fit(spec, options).GetFitOrThrow()
+    let variance (fit: MixedModelFit) = fit.Covariance[ReadOnlySpan<nativeint> [| 0n; 0n |]]
+
+    let usual = MixedFitOptions(Method = MixedModelMethod.AdaptiveQuadrature) |> fit
+
+    let known =
+        MixedFitOptions(
+            Method = MixedModelMethod.AdaptiveQuadrature,
+            CovarianceMethod = MixedCovarianceMethod.KnownVariances
+        )
+        |> fit
+
+    Assert.Equal(MixedCovarianceMethod.Curvature, usual.CovarianceMethod)
+    Assert.Equal(MixedCovarianceMethod.KnownVariances, known.CovarianceMethod)
+    Assert.Equal(known.Coefficients[0], usual.Coefficients[0])
+    Assert.NotEqual(variance known, variance usual)

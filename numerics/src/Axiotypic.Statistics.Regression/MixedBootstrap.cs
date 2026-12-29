@@ -123,10 +123,15 @@ public sealed partial class ParametricBootstrapTest
         BootstrapRefits? capture, int? index, CancellationToken cancellationToken)
     {
         var spec = fit.Specification.WithResponse(response, offset);
-        return capture is null
-            ? GeneralizedLinearMixedModel.Fit(spec, cancellationToken, fit.Method, factorization: fit.Factorization,
-                quadratureOrder: Math.Max(1, fit.QuadratureOrder))
-            : capture.FitMixed(spec, index, cancellationToken);
+        if (capture is not null)
+        {
+            return capture.FitMixed(spec, index, cancellationToken);
+        }
+
+        // The bootstrap compares likelihoods, so leave out the second derivatives.
+        var defaults = new MixedFitOptions();
+        return GeneralizedLinearMixedModel.FitCore(spec, fit.Method, defaults.MaxIterations, defaults.Tolerance, fit.Factorization,
+            Math.Max(1, fit.QuadratureOrder), record: null, new(cancellationToken), MixedCovarianceMethod.KnownVariances);
     }
 
     private static double MixedStatistic(MixedModelFit reduced, MixedModelFit full)

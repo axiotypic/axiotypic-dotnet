@@ -12,7 +12,7 @@ namespace Axiotypic.Statistics.Regression;
 // The factor is a matrix B for which B Bᵀ is the covariance.
 internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<double> Covariance,
     ReadOnlyMemory<double> CovarianceFactor, double Dispersion, double LogLikelihood,
-    IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
+    IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization, MixedCovarianceMethod CovarianceMethod);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
 /// <remarks>
@@ -126,8 +126,15 @@ public sealed partial class MixedModelFit : IContentSource
     public CoefficientVector Coefficients => Estimates.Beta;
     /// <summary>Gets the population design rank.</summary>
     public int Rank => Coefficients.Length;
-    /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
+    /// <summary>Gets the covariance of the population coefficients, from the formula that <see cref="CovarianceMethod"/> gives.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
+    /// <summary>Gets the formula of <see cref="Covariance"/>.</summary>
+    /// <remarks>
+    /// This is <see cref="MixedCovarianceMethod.Curvature"/> for counts, with three exceptions. The caller can ask for
+    /// <see cref="MixedCovarianceMethod.KnownVariances"/>. The second derivatives can fail to give a covariance matrix.
+    /// A fit from a file of version 3 or earlier of the format keeps the covariance that it was saved with.
+    /// </remarks>
+    public MixedCovarianceMethod CovarianceMethod => Estimates.CovarianceMethod;
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     /// <remarks>
     /// For a Gaussian model this measures variation left within groups after accounting for the fitted effects.

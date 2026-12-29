@@ -84,7 +84,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 3,
+    "version": 4,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
@@ -399,8 +399,8 @@ This schema has a population line in `x`. The intercept and slope vary by school
 
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
 Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. Version 3 lets a
-singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. The library writes version 3 and reads all
-three.
+singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. Version 4 adds `covarianceMethod` to mixed
+fits, and changes nothing else. The library writes version 4 and reads all four.
 
 Only a successful fit has a file, so there is no field for its outcome. The fields of a fixed-effect fit are:
 
@@ -485,6 +485,7 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 | `factorization` | `dense` or `sparse` |
 | `dispersion` | The residual variance, or 1 for counts |
 | `logLikelihood` | As the fit reports it |
+| `covarianceMethod` | The formula of `covariance`: `knownVariances` or `curvature`, which only counts can have. A file from before version 4 does not have this field, and its formula is `knownVariances`. |
 | `coefficients` and `covariance` | The p population coefficients and their covariance |
 | `covarianceFactor` | A matrix F with F Fᵀ equal to the covariance. The small-sample tests use it. |
 | `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. |
@@ -511,7 +512,7 @@ A fit can have no such tests. The field then has only `unavailable`, with the re
 `indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
 
 A singular fit always has the reason `singular` for `satterthwaite`. In version 2 it has the same reason for
-`kenwardRoger`. In version 3 it has the adjustment there, or one of the last two reasons. It keeps the reason `singular`
+`kenwardRoger`. From version 3 it has the adjustment there, or one of the last two reasons. It keeps the reason `singular`
 only if it came from a file of version 2, because the adjustment needs the training rows. No other fit can have that
 reason.
 

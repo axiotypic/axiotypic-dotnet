@@ -63,6 +63,50 @@ public sealed class FitRecordTests
     }
 
     [Fact]
+    public void ARecordOfVersionOneHasTheOnlyFormulaOfItsTime()
+    {
+        // Version 0.25.0 wrote this record. Its options had no choice of formula, and the default has changed since.
+        var bytes = File.ReadAllBytes(Path.Combine("SavedFits", "mixed-record.v1.fit"));
+        var record = Load(bytes);
+        var expected = new MixedFitOptions
+        {
+            Method = MixedModelMethod.AdaptiveQuadrature,
+            CovarianceMethod = MixedCovarianceMethod.KnownVariances,
+        };
+        Assert.Equal(expected, record.Mixed);
+        Assert.Equal(expected, RoundTrip(record).Mixed);
+
+        // The version and the field must agree.
+        using var stream = new MemoryStream();
+        record.Save(stream);
+        var (first, second) = (SavedFitFile.ContentText(bytes), SavedFitFile.ContentText(stream.ToArray()));
+        Assert.Equal(record.Mixed, Load(SavedFitFile.Wrap(second, [], "none")).Mixed);
+        Assert.Throws<FormatException>(() => Load(SavedFitFile.Wrap(SavedFitFile.Replace(first, "\"version\":1", "\"version\":2"), [], "none")));
+        Assert.Throws<FormatException>(() => Load(SavedFitFile.Wrap(SavedFitFile.Replace(second, "\"version\":2", "\"version\":1"), [], "none")));
+
+        static FitRecord Load(byte[] file)
+        {
+            using var source = new MemoryStream(file);
+            return FitRecord.Load(source);
+        }
+    }
+
+    [Theory]
+    [InlineData("binomial", MixedCovarianceMethod.Automatic)]
+    [InlineData("binomial", MixedCovarianceMethod.KnownVariances)]
+    [InlineData("binomial", MixedCovarianceMethod.Curvature)]
+    [InlineData("reml", MixedCovarianceMethod.Automatic)]
+    [InlineData("reml", MixedCovarianceMethod.KnownVariances)]
+    public void ARecordKeepsTheRequestedFormula(string example, MixedCovarianceMethod method)
+    {
+        var options = new MixedFitOptions { CovarianceMethod = method };
+        var run = GeneralizedLinearMixedModel.Fit(MixedFitExamples.All[example]().Specification, options, Token);
+        Assert.Equal(options, RoundTrip(run.Record).Mixed);
+        var usual = example == "reml" || method == MixedCovarianceMethod.KnownVariances;
+        Assert.Equal(usual ? MixedCovarianceMethod.KnownVariances : MixedCovarianceMethod.Curvature, run.GetFitOrThrow().CovarianceMethod);
+    }
+
+    [Fact]
     public void CaptureLeavesTheFitFileUnchangedAndItsControlsUnknownAfterReload()
     {
         var original = FitExamples.All["binomial"]();
