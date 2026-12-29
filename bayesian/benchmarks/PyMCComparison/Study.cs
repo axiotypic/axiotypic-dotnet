@@ -177,8 +177,7 @@ internal sealed class Study(string directory, string dataFile, string part, Acti
                     FormattableString.Invariant($"{settings.Target}")];
                 var info = engine == "axiotypic"
                     ? new ProcessStartInfo(Environment.ProcessPath!, ["once", model, .. rest])
-                    : new ProcessStartInfo(PythonEngine.Python(directory),
-                        [Path.Combine(directory, "fit.py"), "once", model, engine, .. rest]);
+                    : PythonEngine.Script(directory, ["once", model, engine, .. rest]);
                 info.RedirectStandardOutput = true;
                 info.UseShellExecute = false;
                 var clock = Stopwatch.GetTimestamp();

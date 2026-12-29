@@ -47,8 +47,11 @@ at ten points for each model, and stops if they differ.
   Axiotypic does so in the conversion. That took 1 to 10 ms on the three models where it was measured.
 - **PyMC's own NUTS.** It compiles again in every call, so the table uses the sampling time that PyMC reports. That leaves
   out compilation, but it includes about 1 to 2 seconds to start four worker processes, which dominates the small models.
-- **Threads.** Each chain gets one thread for matrix routines. PyMC does the same for its own chains, but by default it
-  allows each chain of nutpie four.
+- **Threads.** Each chain gets one thread for matrix routines, because four chains share four processors. PyMC intends
+  this for its own chains, but on Linux with Python 3.14 its limit came too early to take effect. For the Gaussian
+  process, that made PyMC's own NUTS about 60 times slower: 176 seconds instead of 3 for the same short run. So the
+  harness sets `OPENBLAS_NUM_THREADS=1`, and you may want to do the same. By default PyMC allows each chain of nutpie
+  four threads.
 
 The main measure is the effective sample size per second (ESS/s). Draws from NUTS are correlated, so 4,000 draws carry
 the information of fewer independent ones. The effective sample size estimates that smaller number. The tables give it

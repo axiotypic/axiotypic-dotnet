@@ -20,7 +20,6 @@ import numpy as np
 import pymc as pm
 import scipy
 from models import build
-from threadpoolctl import threadpool_limits
 
 CHAINS = 4
 
@@ -49,8 +48,7 @@ def once(model, engine, seed, tune, draws, target):
         random_seed=seed,
         target_accept=target,
         nuts_sampler=engine,
-        # Four chains share four processors. By default PyMC gives each of its own chains one thread for matrix
-        # routines, but gives each chain of nutpie four.
+        # Compare.cs allows one thread for matrix routines in each process. PyMC would raise that to four for nutpie.
         blas_cores=1 if engine == "nutpie" else "auto",
         progressbar=False,
         compute_convergence_checks=False,
@@ -82,18 +80,17 @@ class Server:
             import nutpie
 
             start = time.perf_counter()
-            with threadpool_limits(1):
-                sampler = nutpie.sample(
-                    self.compiled,
-                    seed=command["seed"],
-                    target_accept=command["target"],
-                    save_warmup=True,
-                    progress_bar=False,
-                    blocking=False,
-                    return_raw_trace=True,
-                    **options,
-                )
-                trace = sampler.wait()
+            sampler = nutpie.sample(
+                self.compiled,
+                seed=command["seed"],
+                target_accept=command["target"],
+                save_warmup=True,
+                progress_bar=False,
+                blocking=False,
+                return_raw_trace=True,
+                **options,
+            )
+            trace = sampler.wait()
             sampling = time.perf_counter() - start
             # The conversion that nutpie.sample does before it returns, unless it is asked for the raw trace.
             start = time.perf_counter()
@@ -160,34 +157,33 @@ class Server:
     def gradient(self, command):
         """Time one gradient on one thread, as nutpie calls it or as PyMC's own sampler calls it."""
         points = [np.concatenate([np.atleast_1d(p[rv.name]) for rv in self.model.free_RVs]) for p in command["points"]]
-        with threadpool_limits(1):
-            if self.engine == "nutpie":
-                double = ctypes.POINTER(ctypes.c_double)
-                call = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint64, double, double, double, ctypes.c_void_p)(
-                    self.compiled.compiled_logp_func.address
-                )
-                out = np.zeros(self.compiled.n_dim)
-                value = np.zeros(1)
-                data = self.compiled.user_data.ctypes.data
-                arguments = [
-                    (self.compiled.n_dim, p.ctypes.data_as(double), out.ctypes.data_as(double),
-                     value.ctypes.data_as(double), data)
-                    for p in points
-                ]
+        if self.engine == "nutpie":
+            double = ctypes.POINTER(ctypes.c_double)
+            call = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint64, double, double, double, ctypes.c_void_p)(
+                self.compiled.compiled_logp_func.address
+            )
+            out = np.zeros(self.compiled.n_dim)
+            value = np.zeros(1)
+            data = self.compiled.user_data.ctypes.data
+            arguments = [
+                (self.compiled.n_dim, p.ctypes.data_as(double), out.ctypes.data_as(double),
+                 value.ctypes.data_as(double), data)
+                for p in points
+            ]
 
-                def evaluate(i):
-                    if call(*arguments[i]) != 0:
-                        raise ArithmeticError("The gradient is not finite.")
-            else:
-                function = self.model.logp_dlogp_function(ravel_inputs=True)
-                function.set_extra_values({})
-                layout = pm.blocking.DictToArrayBijection.map(self.model.initial_point()).point_map_info
-                raveled = [pm.blocking.RaveledVars(p, layout) for p in points]
+            def evaluate(i):
+                if call(*arguments[i]) != 0:
+                    raise ArithmeticError("The gradient is not finite.")
+        else:
+            function = self.model.logp_dlogp_function(ravel_inputs=True)
+            function.set_extra_values({})
+            layout = pm.blocking.DictToArrayBijection.map(self.model.initial_point()).point_map_info
+            raveled = [pm.blocking.RaveledVars(p, layout) for p in points]
 
-                def evaluate(i):
-                    function(raveled[i])
+            def evaluate(i):
+                function(raveled[i])
 
-            return measure(evaluate, len(points), command["seconds"])
+        return measure(evaluate, len(points), command["seconds"])
 
 
 def measure(evaluate, points, seconds):

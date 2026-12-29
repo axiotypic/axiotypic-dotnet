@@ -10,7 +10,6 @@ dependencies = [
     "numpy==2.5.5",
     "nutpie==0.16.11",
     "pymc==6.5.1",
-    "threadpoolctl==3.8.0",
 ]
 
 [tool.uv]

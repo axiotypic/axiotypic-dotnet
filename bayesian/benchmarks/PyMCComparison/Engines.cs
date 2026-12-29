@@ -182,12 +182,9 @@ internal sealed class PythonEngine : IEngine, IDisposable
     {
         Name = engine;
         _names = names;
-        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), "serve", model, engine, data])
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
+        var info = Script(directory, "serve", model, engine, data);
+        info.RedirectStandardInput = true;
+        info.RedirectStandardOutput = true;
         _process = Process.Start(info)!;
         CompileSeconds = Read().GetProperty("compile").GetDouble();
     }
@@ -197,6 +194,20 @@ internal sealed class PythonEngine : IEngine, IDisposable
 
     internal static string Python(string directory) => Path.Combine(directory, ".venv",
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Scripts/python.exe" : "bin/python");
+
+    /// <summary>Starts fit.py with one thread for matrix routines in each process.</summary>
+    internal static ProcessStartInfo Script(string directory, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), .. arguments])
+        {
+            UseShellExecute = false,
+        };
+        // PyMC also sets this limit in its workers, but before they load the matrix library of SciPy, so that library
+        // starts a thread for each processor. Four chains of `curve` then took 60 times as long.
+        info.Environment["OPENBLAS_NUM_THREADS"] = "1";
+        info.Environment["VECLIB_MAXIMUM_THREADS"] = "1";
+        return info;
+    }
 
     public Run Fit(int seed, Settings settings)
     {
