@@ -154,6 +154,9 @@ they are far from 0. The two libraries differ in other ways:
 | Four bins or fewer | One category against the others, without `cat_l2` | The same as for more |
 | Missing, rare and new categories | Always on the right | On the side with the larger gain |
 
+On made-up data with 40 categories and 20,000 training rows, the two libraries had the same mean held-out log loss to
+within 0.01%. With 2,000 rows ours was 0.08% higher, but that test
+[can show little](../../test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/README.md#splits-on-categories).
 Compare a few settings by cross-validation, as for the other limits.
 
 ## Boost many trees

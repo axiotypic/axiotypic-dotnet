@@ -146,11 +146,13 @@ compares this with LightGBM on made-up data with 1 positive row in 1,000. Over 3
 be at most 5% below that of LightGBM, and our mean log loss at most 1% above.
 
 A split can send [any set of categories](../learning/src/Axiotypic.MachineLearning.Trees/README.md#split-on-categories)
-to one side. Learn the categories from the training rows alone, and treat a new one as missing. On made-up data with 40
-categories, our mean held-out log loss over at least 20 seeds can be at most 1% above that of LightGBM.
+to one side. Learn the categories from the training rows alone, and treat a new one as missing. A [third
+test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/README.md#splits-on-categories) compares this
+with LightGBM on made-up data with 40 categories. Over 30 seeds, our mean held-out log loss can be at most 1% above that
+of LightGBM.
 
-Next, compare splits on categories with LightGBM, and save and explain models that have them. Save classifiers, explain
-them with TreeSHAP and follow their fits. Then train on tens of millions of rows.
+Next, save and explain models with splits on categories. Save classifiers, explain them with TreeSHAP and follow their
+fits. Then train on tens of millions of rows.
 
 ## Model selection and evaluation
 
