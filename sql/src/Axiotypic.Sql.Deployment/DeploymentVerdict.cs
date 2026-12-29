@@ -8,8 +8,8 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
-/// What a run found. Each run also writes it to <c>verdict.json</c> in its output directory, with camel-case names,
-/// where a publish reads the verdict of the report that was reviewed.
+/// What a run found. A publish reads the reviewed report's <c>verdict.json</c>. It returns its own verdict even
+/// if it cannot save that file in the publish directory.
 /// </summary>
 public sealed record DeploymentVerdict
 {

@@ -33,7 +33,13 @@ DeploymentVerdict report = await deployer.ReportAsync(new ReportRequest
     OutputDirectory = "review",
 });
 
-// Someone reads review/publish-script.sql and review/verdict.json. Then:
+if (report.Outcome != DeploymentOutcome.Permitted)
+{
+    Console.Error.WriteLine(report.ToJson());
+    return;
+}
+
+// Continue only after someone has approved review/publish-script.sql and review/verdict.json.
 DeploymentVerdict verdict = await deployer.PublishAsync(new PublishRequest
 {
     Database = "shop",
@@ -92,11 +98,11 @@ failed, not that it was canceled.
 | Gate | Refuses |
 | --- | --- |
 | `bundle` | A bundle made for another repository, tag or commit, or a DACPAC whose SHA-256 is not the manifest's. |
-| `release` | A release older than the last one that the journal names, one that cannot be ordered against it, the same release from another file, or a database that another repository has published since. |
+| `release` | An older or unordered release, a retry with a different recorded DACPAC hash, or a return from another repository that the request does not name. |
 | `collation` | A character column written without `COLLATE` when the database's collation differs from the model's. A column of an alias type over a character type cannot have one, so give it the underlying type. |
 | `destructive` | A dropped object or a table rebuild, unless the request allows destructive changes. |
 | `dataLoss` | A column made `NOT NULL`, a type that cannot hold every old value or a declared column retirement, unless the request allows data loss. Even then it refuses a dropped table, an undeclared column drop, a lossy code page change or an unclassified warning. |
-| `refactorLog` | A rename in the refactor log that a publish would silently ignore. That includes one whose new name the model does not have, and any rename of a role, a schema, a user, a statistic, a table type's column, an XML schema collection, a full-text catalog or a database trigger. |
+| `refactorLog` | A malformed refactor log or a pending rename that the publish would ignore, such as a role that still has its old name and lacks its new one. |
 | `stepJournal` | A pre-deployment step on a database that has rows and no step journal, because the step could not be recorded. |
 | `reviewedScript` | A publish whose script is not the reviewed one. |
 
@@ -125,9 +131,10 @@ foreach (var (name, sql) in new JournalSettings().CreateModelScripts())
 }
 ```
 
-`deploy.applied_schema` has a row for each publish: the repository, release tag, commit, the DACPAC's SHA-256, the
-time and the run's URL. `deploy.applied_step` has a row for each once-only step. You can add columns of your own to
-the first table when they are nullable or have a default. `GetStatusAsync` reads both tables.
+`deploy.applied_schema` records the repository, release tag, commit, DACPAC's SHA-256, time and run URL for each
+confirmed publish. `deploy.applied_step` records each once-only step. Columns written by the publisher or a step
+must accept explicit values. Extra columns can be nullable, have a default, or be identity or computed columns.
+`GetStatusAsync` reads both tables.
 
 If a publish lands and its row cannot be written, the verdict says so and `journal-row.sql` has the statement to run. A
 later publish to the same directory renames that file and keeps it.
@@ -175,17 +182,19 @@ that has rows, publish a release that adds the journal first, and the step in a 
 nothing for a pre-deployment step to change, so the step is skipped. `PublishAsync` records it as soon as the journal is
 there. If you publish with sqlpackage yourself, nothing records it, and the next publish runs it.
 
-`SqlProjectFiles.CheckAsync` finds a step that was edited outside its body, is not included or runs too early, and a
-refactor log that the build would ignore. Run it in a test or before a build.
+`SqlProjectFiles.CheckAsync` checks the generated wrappers, script includes, step fixtures and refactor log. It reads
+explicit project items in order, including wildcards, `Exclude` and `Remove`. It does not evaluate MSBuild properties,
+conditions or imports. Pass the built DACPAC to check its model and refactor log too.
 
 ## Check an upgrade
 
-`CheckUpgradeAsync` publishes the previous release's DACPAC to a throwaway database, tries to seed each changed
-table and publishes the new DACPAC over it. Check the verdict for tables it could not seed. It checks the step
-journal and compares the result with the model. For a new database, omit the previous DACPAC to test a fresh install.
+`CheckUpgradeAsync` installs the previous DACPAC in a throwaway database, tries to seed each changed local table
+and publishes the new DACPAC. It checks the step journal and compares the result with the model. The verdict reports
+seeding before step fixtures run. Omit the previous DACPAC to test a fresh install.
 
-The check publishes again and compares row counts and checksums. It skips temporal history tables, generated and
-graph columns, row versions, `text`, `ntext`, computed columns that are not stored and the names in `ignoredColumns`.
+The check publishes again and compares row counts and checksums. It skips external tables and temporal history
+tables. Checksums omit generated and graph columns, row versions, `text`, `ntext`, computed columns that are not
+stored and the names in `ignoredColumns`.
 
 > **Warning:** it drops and recreates the database named for the id and `-upgrade-check`, such as
 > `shop-upgrade-check`. Run it on a development server.
@@ -193,9 +202,9 @@ graph columns, row versions, `text`, `ntext`, computed columns that are not stor
 It leaves that database in place for you to look at. Put `<step>.seed.sql` and `<step>.assert.sql` beside a step to
 test what it does. A generated row cannot stand for every row that a real database holds.
 
-An application lock serializes checks of the same database. `upgradeCheck.serverLock` names a local mutex for
-installs on one server. Setting `upgradeCheck.enableContainedAuthentication` to `true` can enable contained database
-authentication for the whole server. The check leaves it enabled.
+An application lock serializes checks of the same database. `upgradeCheck.serverLock` names a mutex that coordinates
+installs from the same machine. Setting `upgradeCheck.enableContainedAuthentication` to `true` can enable contained
+database authentication for the whole server. The check leaves it enabled.
 
 ## Settings
 
