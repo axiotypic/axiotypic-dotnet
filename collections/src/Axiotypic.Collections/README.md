@@ -155,6 +155,20 @@ The converters build the collection before returning it. For a keyed collection,
 above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
 each custom key or item type. A converter on a collection hides those types from the source generator.
 
+If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
+when you build a C# project:
+
+| Diagnostic | Meaning |
+| --- | --- |
+| `AXCA0001` | A JSON context includes a value collection but not a type that it holds. Add the entry that the message names. |
+
+- **Projects it checks.** Every C# project that uses this package, directly or through another package.
+- **Converters it sees.** It reads the `[JsonConverter]` attribute on a collection type. It cannot see a converter on a
+  property or in the options, so it can miss a missing entry or warn about a collection that your own converter handles.
+- **Warnings you can suppress.** Another context in the same options can supply the type for reading, but the context's
+  own generated writer still throws. A record parameter with `[property: JsonIgnore]` works without an entry, but also
+  gives the warning. An entry is safe in both cases.
+
 With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
 `ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
 for a repeated key.
