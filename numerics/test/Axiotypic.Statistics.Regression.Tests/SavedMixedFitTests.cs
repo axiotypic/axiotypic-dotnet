@@ -208,6 +208,7 @@ public sealed class SavedMixedFitTests
         foreach (var fit in new[] { old, Load(Save(old)), Load(File.ReadAllBytes(Path.Combine("SavedFits", "counts.v3.fit"))) })
         {
             Assert.Equal(-1.0655268346096285, fit.Varying[0].Modes[0, 0]);
+            Assert.False(fit.Varying[0].HasModeErrors);
             var error = Assert.Throws<InvalidOperationException>(() => fit.Varying[0].ModeErrors[0, 0]);
             Assert.Contains("Fit the model again", error.Message, StringComparison.Ordinal);
         }
@@ -284,6 +285,8 @@ public sealed class SavedMixedFitTests
         var fit = MixedFitExamples.All[example]();
         var loaded = Load(Save(fit));
         Assert.False(loaded.HasTrainingRows);
+        Assert.True(fit.Varying[0].HasModeErrors);
+        Assert.True(loaded.Varying[0].HasModeErrors);
         Fails(() => loaded.Specification);
         Fails(() => loaded.FittedValues.Length);
         Fails(() => loaded.Residuals.Length);

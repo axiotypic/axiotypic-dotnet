@@ -509,7 +509,7 @@ internal sealed partial class MixedDesign
             }
 
             // The standard deviation of a deviation, given the responses. For a level without rows, that is the one between
-            // the groups, which the covariance below gives.
+            // the groups, which the scaled factor below gives.
             var errors = new double[modes.Length];
             for (var j = 0; j < q; j++)
             {
@@ -544,12 +544,19 @@ internal sealed partial class MixedDesign
                 }
             }
 
+            // A variance can round to zero where its root does not, so take the length of each row of the factor.
+            var between = new double[q];
+            for (var j = 0; j < q; j++)
+            {
+                foreach (var value in factor.AsSpan(j * q, q))
+                {
+                    between[j] = double.Hypot(between[j], value);
+                }
+            }
+
             foreach (var level in Enumerable.Range(0, block.Groups.Count).Except(levels))
             {
-                for (var j = 0; j < q; j++)
-                {
-                    errors[level * q + j] = Math.Sqrt(covariance[j * q + j]);
-                }
+                between.CopyTo(errors, level * q);
             }
 
             effects.Add(new(block, covariance, modes, errors, singular));

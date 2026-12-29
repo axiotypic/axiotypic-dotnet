@@ -1,2 +1,3 @@
 #nullable enable
+Axiotypic.Statistics.Regression.FittedGroupEffects.HasModeErrors.get -> bool
 Axiotypic.Statistics.Regression.FittedGroupEffects.ModeErrors.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>

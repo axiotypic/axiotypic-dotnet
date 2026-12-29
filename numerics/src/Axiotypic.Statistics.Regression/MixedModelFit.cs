@@ -232,9 +232,11 @@ public sealed partial class MixedModelFit : IContentSource
     /// <remarks>
     /// This is <see cref="SavedTrainingData.Derived"/> for a Gaussian fit, whose file has matrices for small-sample tests,
     /// and <see cref="SavedTrainingData.None"/> for counts. Neither means that the rows are private. A group mode describes
-    /// one group, and a group key can name a person. If each group of a count fit has only one row, the file and the
-    /// other inputs (predictors, offsets and trial counts) can reveal every response. The value is the same before a save
-    /// and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.
+    /// one group, and a group key can name a person. For a Poisson model with one varying intercept, the file alone gives
+    /// the total of the responses in each group, which is the response itself if the group has one row. It also does for a
+    /// binomial or Gaussian model with one varying intercept and no predictors. If each group of another count fit has only
+    /// one row, the file and the other inputs (predictors, offsets and trial counts) can reveal every response. The value is
+    /// the same before a save and after a reload. Use <see cref="HasTrainingRows"/> to check whether this fit has its rows.
     /// </remarks>
     public SavedTrainingData TrainingData => QuadratureOrder == 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 

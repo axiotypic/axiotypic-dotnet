@@ -51,6 +51,31 @@ public sealed class ModeErrorTests
     }
 
     [Fact]
+    public void AGroupWithoutRowsKeepsItsErrorWhereTheVarianceRoundsToZero()
+    {
+        // The school means are 1, 3, 5 and 7, so the variances are 1 within schools and 20/3 - 1/3 between them. The units of
+        // the scores and of the one varying column put the standard deviation near 1e-164, whose square is below every double.
+        double[] y = [.. Enumerable.Range(0, 12).Select(i => 1e-64 * ((2 * (i / 3)) + (i % 3)))];
+        var groups = GroupIndex.Create(Series.Create([.. Enumerable.Range(0, 12).Select(i => i / 3)], name: "school"), [0, 1, 2, 3, 4]);
+        var column = new DesignMatrixBuilder().Continuous("x", [.. y.Select(_ => 1e100)]).Build();
+        var spec = new RegressionSpec(new DesignMatrixBuilder(y.Length).Intercept().Build(), Response.Gaussian(y), Link.Identity)
+            .WithVarying(groups, column);
+        foreach (var factorization in new[] { MixedModelFactorization.Dense, MixedModelFactorization.Sparse })
+        {
+            var fit = GeneralizedLinearMixedModel.Fit(spec, factorization: factorization).GetFitOrThrow();
+            Assert.False(fit.IsSingular);
+            var block = fit.Varying[0];
+            Assert.Equal(0, block.Covariance[0, 0]);
+            for (var g = 0; g < 4; g++)
+            {
+                Assert.Equal(1, block.ModeErrors[g, 0] / (Math.Sqrt(19.0 / 60) * 1e-164), 1e-6);
+            }
+
+            Assert.Equal(1, block.ModeErrors[4, 0] / (Math.Sqrt(19.0 / 3) * 1e-164), 1e-6);
+        }
+    }
+
+    [Fact]
     public void ThePersonsOfAFourItemTestHaveTheReferenceErrors()
     {
         // The table of answer patterns under "Reference values" in docs/item-response-plan.md. Each row counts the people with

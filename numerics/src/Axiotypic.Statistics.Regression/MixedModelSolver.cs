@@ -203,7 +203,7 @@ internal sealed partial class MixedModelSolver
             try
             {
                 _cancellation.Check();
-                var root = PopulationRoot();
+                var root = PopulationRoot(system);
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
@@ -737,13 +737,12 @@ internal sealed partial class MixedModelSolver
     }
 
     // A matrix B with B B' = s² (X'V^-1 X)^-1, for the residual variance s² and V at a residual variance of one.
-    private double[] PopulationRoot()
+    // The system is that of the last evaluation, whose weights are those of the final mode.
+    private double[] PopulationRoot(MixedSystem system)
     {
         // A Gaussian evaluation has already projected the columns.
         if (_counts)
         {
-            var system = _design.Factor(_weights);
-            _cancellation.Check();
             _population.Project(_design, system, _weights);
         }
 

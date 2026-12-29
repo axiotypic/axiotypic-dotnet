@@ -52,25 +52,31 @@ public sealed class FittedGroupEffects
     /// <summary>Gets the standard error of each value in <see cref="Modes"/>, with the same indexes.</summary>
     /// <remarks>
     /// <para>
-    /// This is the standard deviation of a group's deviation given the responses. A group with more rows has a smaller one.
-    /// For a group without rows, it is the standard deviation between the groups, because the data say nothing about it.
+    /// This is the standard deviation of a group's deviation given the responses. For a group without rows, it is the
+    /// standard deviation between the groups, because the data say nothing about it. Rows that say something about the
+    /// deviation lower it. In a Gaussian fit with only a varying intercept, each row does.
     /// </para>
     /// <para>
     /// It takes the estimated coefficients, group covariance and residual variance as known, so it leaves out the doubt
     /// about them. With few groups, that can make it too small. If an estimated group variance is zero, so is the error.
     /// </para>
     /// <para>
-    /// For a Gaussian fit it is exact under those conditions. For counts it comes from the curvature of the log likelihood at
-    /// the mode, whatever the number of quadrature nodes. With few observations in a group, it can differ from the standard
-    /// deviation of all plausible values.
+    /// For a Gaussian fit it is exact under those conditions. For counts it comes from the curvature, at the mode, of the
+    /// log density of the deviations given the responses, whatever the number of quadrature nodes. That density is the
+    /// likelihood times the normal density of the deviations, so the group covariance counts too. With few observations in a
+    /// group, it can differ from the standard deviation of all plausible values.
     /// </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">
-    /// The fit came from a file that an earlier version of the library wrote, without these errors.
-    /// </exception>
+    /// <exception cref="InvalidOperationException"><see cref="HasModeErrors"/> is false.</exception>
     public ReadOnlyTensorSpan<double> ModeErrors => new((ErrorMemory ?? throw new InvalidOperationException(
         "This fit was loaded from a file of an earlier version, which holds no errors for the group modes. Fit the model again to get them."))
         .Span, [Groups.Count, Schema.ColumnCount]);
+    /// <summary>Gets whether this fit has <see cref="ModeErrors"/>.</summary>
+    /// <remarks>
+    /// It is false only if the fit came from a file of version 0.26.0 or earlier. Saving it again does not add the errors. Fit
+    /// the model again to get them.
+    /// </remarks>
+    public bool HasModeErrors => ErrorMemory.HasValue;
     /// <summary>Whether a fitted factor diagonal is near zero after scaling by the local column magnitude.</summary>
     /// <remarks>For an unstructured covariance, the factor and the magnitude are those of orthonormal local columns.</remarks>
     public bool IsSingular { get; }

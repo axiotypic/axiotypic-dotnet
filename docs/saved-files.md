@@ -580,10 +580,17 @@ over all rows, and none has a value for each row or each group. They add 8 ((s +
 Satterthwaite's method, and 8 ((s + 2) p² + (s + 1)²) for the adjustment. For a random intercept and slope with two
 coefficients each adds 288 bytes. They depend on the predictors and on the sizes of the groups, and can tell more about
 both than the covariance does. With very few rows or groups, they can narrow down single values. The modes describe
-single groups in every mixed fit. If a group has only one row, its mode describes that row. The errors of the modes
-depend on the number of rows in each group, so they can show it. In a count model with one group for each row, the file
-and the other inputs (predictors, offsets and trial counts) give the responses back, although the file says `none`. Do
-not share such a file if no single response may be known.
+single groups in every mixed fit. If a group has only one row, its mode describes that row.
+
+The errors of the modes tell more, because they depend on the rows of each group. Take a Poisson model with one varying
+intercept. Let v be the variance between groups, above zero. Let b be the mode of a group and s its error. The total of
+the responses in the group is then 1/s² + (b − 1)/v, whatever the predictors and exposures. The file has all three
+numbers. If a group has one row, the total is its response. If a binomial or Gaussian model has one varying intercept
+and no predictors, the file gives the number of trials or rows in each group, and the total of its responses.
+
+In other count models with one group for each row, the file and the other inputs (predictors, offsets and trial counts)
+give the responses back. The file of a count model says `none` in all these cases. Do not share such a file if no single
+response, or no total of a group, may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric. The two covariances of the coefficients must
 match their factors, as in a fixed-effect fit, and have no negative variance. The covariance of a group has no factor in
