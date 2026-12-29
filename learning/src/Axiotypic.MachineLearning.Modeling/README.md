@@ -1,7 +1,7 @@
 # Axiotypic.MachineLearning.Modeling
 
-Use this package from C# or F# to prepare named columns and fit a ridge regression or a binary logistic classifier.
-You can also validate and save a ridge predictor or explain a fitted regression formula.
+Use this package from C# or F# to prepare named columns, then fit and validate a ridge regression or a binary
+logistic classifier. You can also save a ridge predictor or explain a fitted regression formula.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Modeling
@@ -209,6 +209,76 @@ change the labels, threshold or decision at a tie. Both labels must occur in tra
 Inspect `fit.Encoder` for the learned rules and `fit.Model` for the coefficients. Each prediction call returns
 one value per input row. The corresponding `Into` methods write to a buffer of that length. Frame preparation
 does not support row weights. A fit that requests them throws `NotSupportedException` before learning any rules.
+
+## Predict visits for a person left out of training
+
+Suppose the first two visits in `labeled` belong to one person and the last two to another. To test how well
+the classifier predicts for a new person, keep both visits from each person together. Pass the plan to
+`FrameValidation`. Each fold learns the fill value, scale, site levels and coefficients from the other person.
+Both outcomes must occur in every training set.
+
+```csharp
+int[] people = [10, 10, 20, 20];
+var grouped = Splits.GroupKFold(2, people, shuffle: false);
+var outcome = Col.Named<double>("returned");
+var measures = new ValidationScores(ValidationScore.BrierScore, ValidationScore.Accuracy(classifier.LabelRule))
+{
+    KeepModels = true
+};
+var heldOut = FrameValidation.CrossValidate(measures, classifier, labeled, outcome, grouped);
+var firstProbability = heldOut.Predictions[0];
+var firstModel = heldOut.FoldModels[heldOut.FoldAssignments[0]];
+var firstLabel = firstModel.PredictLabels(labeled.SliceRows(0, 1))[0];
+```
+
+```fsharp
+let people = [| 10; 10; 20; 20 |]
+let grouped = Splits.GroupKFold(2, people, shuffle = false)
+let outcome = Col.Named<float>("returned")
+
+let measures =
+    ValidationScores(ValidationScore.BrierScore, ValidationScore.Accuracy(classifier.LabelRule), KeepModels = true)
+
+let heldOut = FrameValidation.CrossValidate(measures, classifier, labeled, outcome, grouped)
+let firstProbability = heldOut.Predictions[0]
+let firstModel = heldOut.FoldModels[heldOut.FoldAssignments[0]]
+let firstLabel = firstModel.PredictLabels(labeled.SliceRows(0, 1))[0]
+```
+
+`Predictions` gives the probability of the positive label in the original row order. The first measure sets
+`PooledScore`. Here it is the Brier score, the mean squared difference between each probability and the
+observed outcome (1 for the positive label and 0 otherwise). The second measure, `Metrics[1].PooledScore.Value`,
+is the fraction of correct decisions under the classifier's label rule.
+
+For the first visit the model gives a probability of about 0.555 and predicts 1. The observed outcome was 0.
+In fact, the model gets all four decisions wrong. The Brier score is about 0.345. Two people illustrate how
+to keep visits together, but they give little evidence about how well the classifier will predict for others.
+
+Use `measures.WithWeights(weights, WeightUse.ScoreOnly)` to change how much each visit counts in the scores.
+Supply one weight per source row. The probabilities stay the same. The encoder cannot fit with weights, so
+validation rejects `FitOnly` and `FitAndScore` requests. Validation checks every training set before the first fit.
+
+For repeated validation, pass the measures first and a sequence of splits in place of `grouped`. With only
+two people and two folds, the training sets stay the same. With more people, each draw can group them
+differently. The seed lets you reproduce the draws.
+
+```csharp
+var draws = Splits.Repeat(Splits.GroupKFold(2, people), 5);
+var repeated = FrameValidation.CrossValidateRepeated(
+    measures, classifier, labeled, outcome, draws, new FitOptions { Seed = 1729 });
+```
+
+```fsharp
+let draws = Splits.Repeat(Splits.GroupKFold(2, people), 5)
+
+let repeated =
+    FrameValidation.CrossValidateRepeated(measures, classifier, labeled, outcome, draws, FitOptions(Seed = 1729UL))
+```
+
+Each entry in `repeated.Predictions` records its `Repetition`, `Split`, source `Row` and probability (`Value`).
+Look up the training rows in `repeated.Repetitions[repetition].Splits[split].TrainingRows`. If explicit splits
+test a row several times in a repetition, the pooled score uses its mean probability. Rows with no test
+prediction have a zero entry in `repeated.TestCounts`.
 
 ## Fit ridge regression on all five visits
 

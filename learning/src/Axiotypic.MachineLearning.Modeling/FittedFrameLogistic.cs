@@ -97,9 +97,13 @@ public sealed class FittedFrameLogistic
         Predict(frame, output, destination).CopyTo(destination);
     }
 
-    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination)
+    internal double[] PredictProbabilities(IReadOnlyDataFrame data, int[] sourceRows) =>
+        Predict(new FrameColumnIndex(data), Output.Probabilities, default, sourceRows);
+
+    private double[] Predict(FrameColumnIndex frame, Output output, ReadOnlySpan<double> destination,
+        int[]? sourceRows = null)
     {
-        var (matrix, predictions) = Encoder.Encode(frame, null, destination);
+        var (matrix, predictions) = Encoder.Encode(frame, sourceRows, destination);
         var features = matrix.AsTensorSpan();
         switch (output)
         {

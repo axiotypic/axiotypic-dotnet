@@ -1,0 +1,120 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.MachineLearning;
+
+public static partial class Validation
+{
+    // The frame package supplies the fit for a set of source rows. Only scoring uses the encoded targets.
+    internal static CrossValidationResult<TModel> RunFrameClassifier<TModel>(ValidationScores scores, LabelRule rule,
+        double[] targets, ValidationSplit split, FitOptions? options, FoldFit<TModel> fit,
+        CancellationToken cancellationToken)
+    {
+        var scoring = new Scoring(scores, classifier: true);
+        scoring.CheckRows(targets.Length);
+        var run = FitOptions.Resolve(options);
+        var encoded = scoring.EncodeTraining(rule, targets);
+        var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
+        CheckFrameFolds(rule, encoded, assignments, split, scoring.FitWeights);
+        RejectFrameFitWeights(scoring);
+        scores.Progress?.Begin(split.Folds);
+        return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, encoded, scoring, run, fit,
+            scoring.KeepModels, planIndex: null, cancellationToken);
+    }
+
+    internal static RepeatedValidationResult<TModel> RunRepeatedFrameClassifier<TModel>(ValidationScores scores,
+        LabelRule rule, double[] targets, SplitSequence split, FitOptions? options, FoldFit<TModel> fit,
+        CancellationToken cancellationToken)
+    {
+        var scoring = new Scoring(scores, classifier: true);
+        scoring.CheckRows(targets.Length);
+        var encoded = scoring.EncodeTraining(rule, targets);
+        var run = FitOptions.Resolve(options);
+        var validation = new RepeatedRun(scoring, encoded, split, run, rule, nameof(split), cancellationToken);
+
+        // A later draw can lose a class even when the first draw is valid. Draw caches the checked splits
+        // so the workers fit exactly those rows and the progress monitor starts only after all checks pass.
+        for (var repetition = 0; repetition < split.Repetitions; repetition++)
+        {
+            try
+            {
+                validation.Draw(repetition);
+            }
+            catch (ArgumentException error) when (split.Rule is not null)
+            {
+                // Reconstruct only a failed draw. Explicit and forward splits already name the missing class.
+                var seed = split.SeedFor(run.Seed!.Value, repetition);
+                var assignments = AssignFolds(split.Rule, targets.Length, seed, nameof(split));
+                throw FrameFoldError(error, rule, encoded, assignments, scoring.FitWeights, repetition);
+            }
+        }
+
+        RejectFrameFitWeights(scoring);
+        validation.Begin();
+        return validation.Run(fit);
+    }
+
+    private static void CheckFrameFolds(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split,
+        double[]? weights)
+    {
+        try
+        {
+            CheckFoldLabels(rule, encoded, assignments, split, weights);
+        }
+        catch (ArgumentException error)
+        {
+            throw FrameFoldError(error, rule, encoded, assignments, weights, null);
+        }
+    }
+
+    // The shared check can report the label that remains. On failure identify the missing label too.
+    // A fold loses a class only if it holds out every effective example of that class.
+    private static ArgumentException FrameFoldError(ArgumentException error, LabelRule rule, double[] encoded,
+        int[] assignments, double[]? weights, int? repetition)
+    {
+        var positive = MissingFrom(1);
+        var negative = MissingFrom(0);
+        var fold = Math.Min(positive, negative);
+        if (fold == int.MaxValue)
+        {
+            return error;
+        }
+
+        var where = repetition is null ? $"fold {fold}" : $"repetition {repetition}, fold {fold}";
+        var missing = positive == negative ? "either class"
+            : FormattableString.Invariant($"class {(positive < negative ? rule.PositiveLabel : rule.NegativeLabel)}");
+        var qualification = weights is null ? "" : " with positive weight";
+        return new ArgumentException($"The training rows of {where} have no examples of {missing}{qualification}.",
+            error.ParamName, error);
+
+        int MissingFrom(double label)
+        {
+            int? heldOut = null;
+            for (var row = 0; row < encoded.Length; row++)
+            {
+                if (encoded[row] != label || weights?[row] == 0)
+                {
+                    continue;
+                }
+
+                heldOut ??= assignments[row];
+                if (heldOut == FoldAssignment.NotHeldOut || heldOut != assignments[row])
+                {
+                    return int.MaxValue;
+                }
+            }
+
+            return heldOut ?? 0;
+        }
+    }
+
+    // Check class coverage first so an invalid training fold identifies the problem even with fitting weights.
+    private static void RejectFrameFitWeights(Scoring scoring)
+    {
+        if (scoring.FitWeights is not null)
+        {
+            throw new NotSupportedException("Frame feature preparation does not support fitting weights. "
+                + "Use WeightUse.ScoreOnly to weight just the scores.");
+        }
+    }
+}
