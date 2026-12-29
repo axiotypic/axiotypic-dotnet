@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.MachineLearning.Modeling;
 
@@ -13,7 +14,7 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// Weighted means preserve this identity. Interval endpoints need not add up. An unavailable draw with
 /// zero weight retains its position with NaN values and makes no contribution to summaries.
 /// </remarks>
-public sealed class PosteriorShapResult
+public sealed class PosteriorShapResult : IContentSource
 {
     private readonly string[] _names;
     private readonly double[] _weights;
@@ -100,6 +101,55 @@ public sealed class PosteriorShapResult
         return PosteriorShapSummary.Calculate(_values, row * _names.Length + input, QueryCount * _names.Length,
             _weights, level);
     }
+
+    /// <summary>Ranks inputs by the posterior mean of their mean absolute contribution across queries.</summary>
+    /// <remarks>
+    /// Each draw averages the magnitudes over all queries before the table takes the weighted mean and central
+    /// 95% credible interval across draws. Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits the
+    /// inputs shown. Rendering sorts the positive-weight draws once per input, without scoring the model again.
+    /// </remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var shown = Math.Min(_names.Length, options.MaxRows ?? _names.Length);
+        var means = new double[_weights.Length];
+        var ranked = Enumerable.Range(0, _names.Length)
+            .Select(i => (Name: _names[i], Summary: Summarize(i)))
+            .OrderByDescending(item => item.Summary.Mean)
+            .Take(shown);
+        var table = TableBlock.Create(options, ranked,
+            new("Input", item => item.Name),
+            new("Posterior mean", item => item.Summary.Mean),
+            new("Lower", item => item.Summary.Lower),
+            new("Upper", item => item.Summary.Upper));
+        return RichContent.Create(new TableBlock(table)
+        {
+            Title = "Mean absolute SHAP across queries",
+            Notes =
+            [
+                FormulaShapResult.Description(options, Method, Output, QueryCount, ReferenceCount),
+                "The mean and central 95% credible interval use the posterior weights of the draws.",
+            ],
+            Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
+        });
+
+        PosteriorShapSummary Summarize(int input)
+        {
+            var stride = QueryCount * _names.Length;
+            for (var draw = 0; draw < _weights.Length; draw++)
+            {
+                if (_weights[draw] > 0)
+                {
+                    means[draw] = FormulaShapResult.MeanAbsolute(_values.AsSpan(draw * stride, stride), input, _names.Length);
+                }
+            }
+
+            return PosteriorShapSummary.Calculate(means, 0, 1, _weights, 0.95);
+        }
+    }
+
+    /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     private void CheckRow(int row)
     {

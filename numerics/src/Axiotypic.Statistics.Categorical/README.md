@@ -121,6 +121,45 @@ variance of the first count is 40.977. Fixing the profile total subtracts 44²/5
 - `SamplingPlan.FixedBy(a, b)` fixes the joint totals of `a` and `b`. No plan fixes only the row totals and the column
   totals, because those margins overlap. The counts then have another distribution, which this type does not supply.
 
+### Estimates with standard errors
+
+`Contrast` multiplies the log of each fitted count by a weight and adds the results. `Delta` takes any smooth function
+of the fitted counts, given its value and its derivatives. Continue from the inference above. The first estimate is the
+log odds ratio of a severe outcome for rollover. The second is the probability of a severe outcome in the first profile.
+
+```csharp
+var ratio = inference.Contrast([0, 1, 4, 5], [1, -1, -1, 1])[0];
+var (lower, upper) = ratio.GetConfidenceInterval();
+Console.WriteLine($"{ratio.Estimate:F3} {ratio.StandardError:F3} {lower:F3} {upper:F3}"); // 0.693 0.280 0.143 1.243
+
+double mild = ok.Fit.FittedCounts[0], serious = ok.Fit.FittedCounts[1], total = mild + serious;
+double[] derivatives = [-serious / (total * total), mild / (total * total)];
+var probability = inference.Delta([0, 1], [serious / total], derivatives)[0];
+Console.WriteLine($"{probability.Estimate:F3} {probability.StandardError:F3}"); // 0.200 0.044
+```
+
+```fsharp
+let ratio = inference.Contrast(ReadOnlySpan [| 0; 1; 4; 5 |], ReadOnlySpan [| 1.0; -1.0; -1.0; 1.0 |])[0]
+let struct (lower, upper) = ratio.GetConfidenceInterval()
+printfn $"%.3f{ratio.Estimate} %.3f{ratio.StandardError} %.3f{lower} %.3f{upper}" // 0.693 0.280 0.143 1.243
+
+let mild, serious = ok.Fit.FittedCounts[0], ok.Fit.FittedCounts[1]
+let total = mild + serious
+let derivatives = ReadOnlySpan [| -serious / (total * total); mild / (total * total) |]
+let probability = inference.Delta(ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| serious / total |], derivatives)[0]
+printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0.044
+```
+
+- Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
+- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
+  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
+  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- The logs in `Contrast` include any offset. The values from `Estimate` do not.
+- `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
+  zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
+- A standard error of exactly zero means that the plan or the model fixes the value. The test is then undefined (`NaN`).
+- Each test compares one estimate with zero. This type has no joint test and no adjustment for several tests.
+
 ## Workspace
 
 `MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
@@ -133,5 +172,5 @@ At 65,536 rows and 128 retained columns the design, three solver matrices and ro
 bytes. That request exceeds the default before the other buffers are counted. Raising the limit does not remove
 array bounds or the solver's per-cell Int32 constraint. Fixed totals and observed table counts use Int64.
 
-For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2rq doubles at once.
-That is below the estimate for the fit, so it has no limit of its own. It keeps m(r − q) + m of them.
+For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
+once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.

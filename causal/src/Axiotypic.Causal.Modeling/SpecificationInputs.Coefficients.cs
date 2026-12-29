@@ -59,7 +59,7 @@ internal sealed partial class SpecificationInputs
             var values = references.Count == 0 ? "" : " Reference values are " +
                 string.Join(", ", references.Select(r => r.Description)) + ".";
             Add(new(ModelCode.ConditionalOddsRatio,
-                $"The treatment coefficient is a conditional log odds ratio in the fitted coding.{values} " +
+                $"The treatment terms describe conditional log odds in the fitted coding.{values} " +
                 "Average predictions to compare probabilities.",
                 [treatment], ModelSeverity.Advisory, source.Name, term: source.Terms.First(t => t.Inputs.Count == 1),
                 scale: Link.Logit, references: [.. references]));
@@ -87,6 +87,7 @@ internal sealed partial class SpecificationInputs
         ContinuousInput<nint> value => Numeric(variable, value.Center),
         ContinuousInput<nuint> value => Numeric(variable, value.Center),
         ContinuousInput<BigInteger> value => Numeric(variable, value.Center),
+        ContinuousInput<DateTime64> value => Numeric(variable, value.Center),
         ContinuousInput<NaFloat<Half>> value => Numeric(variable, value.Center),
         ContinuousInput<NaFloat<float>> value => Numeric(variable, value.Center),
         ContinuousInput<NaFloat<double>> value => Numeric(variable, value.Center),
@@ -98,6 +99,9 @@ internal sealed partial class SpecificationInputs
         ContinuousInput<NaInt<ushort>> value => Numeric(variable, value.Center),
         ContinuousInput<NaInt<uint>> value => Numeric(variable, value.Center),
         ContinuousInput<NaInt<ulong>> value => Numeric(variable, value.Center),
+        ContinuousInput<NaInt<Int128>> value => Numeric(variable, value.Center),
+        ContinuousInput<NaInt<UInt128>> value => Numeric(variable, value.Center),
+        ContinuousInput<NaInt<DateTime64>> value => Numeric(variable, value.Center),
         CategoricalInput<Half> value => Category(variable, value),
         CategoricalInput<float> value => Category(variable, value),
         CategoricalInput<double> value => Category(variable, value),
@@ -126,6 +130,8 @@ internal sealed partial class SpecificationInputs
         CategoricalInput<NaInt<ushort>> value => Category(variable, value),
         CategoricalInput<NaInt<uint>> value => Category(variable, value),
         CategoricalInput<NaInt<ulong>> value => Category(variable, value),
+        CategoricalInput<NaInt<Int128>> value => Category(variable, value),
+        CategoricalInput<NaInt<UInt128>> value => Category(variable, value),
         CategoricalInput<string> value => Category(variable, value),
         CategoricalInput<bool> value => Category(variable, value),
         CategoricalInput<char> value => Category(variable, value),
@@ -136,6 +142,7 @@ internal sealed partial class SpecificationInputs
         CategoricalInput<Guid> value => Category(variable, value),
         CategoricalInput<NaValue<string>> value => Category(variable, value),
         CategoricalInput<NaValue<bool>> value => Category(variable, value),
+        CategoricalInput<NaValue<char>> value => Category(variable, value),
         CategoricalInput<NaValue<decimal>> value => Category(variable, value),
         CategoricalInput<NaValue<DateTime>> value => Category(variable, value),
         CategoricalInput<NaValue<DateTimeOffset>> value => Category(variable, value),
@@ -144,11 +151,12 @@ internal sealed partial class SpecificationInputs
     };
 
     private static CoefficientReference Numeric(DagVariable variable, double center) =>
-        new(variable, center, string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {center}"));
+        new(variable, center, string.Create(CultureInfo.InvariantCulture, $"{MessageText.Describe(variable.Id)} = {center}"));
 
     private static CoefficientReference Category<T>(DagVariable variable, CategoricalInput<T> input)
         where T : notnull, IEquatable<T>
     {
+        var id = MessageText.Describe(variable.Id);
         if (input.ReferenceIndex is { } index)
         {
             var key = input.Levels.Keys[index];
@@ -159,15 +167,15 @@ internal sealed partial class SpecificationInputs
                 NaValue<DateTimeOffset> instant => instant.Value,
                 _ => key
             };
-            var description = label is DateTime or DateTimeOffset
-                ? string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {label:O}")
-                : string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {label}");
-            return new(variable, key, description);
+            var text = label is DateTime or DateTimeOffset
+                ? string.Create(CultureInfo.InvariantCulture, $"{label:O}")
+                : string.Create(CultureInfo.InvariantCulture, $"{label}");
+            return new(variable, key, $"{id} = {MessageText.Describe(text)}");
         }
 
         var reference = input.Kind == CodingKind.Sum
-            ? $"the average across levels of {variable.Id}"
-            : $"all indicators for {variable.Id} equal to zero (no observed level)";
+            ? $"the average across levels of {id}"
+            : $"all indicators for {id} equal to zero (no observed level)";
         return new(variable, null, reference);
     }
 }

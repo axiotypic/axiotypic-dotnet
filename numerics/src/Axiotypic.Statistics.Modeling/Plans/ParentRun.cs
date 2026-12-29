@@ -33,7 +33,7 @@ public sealed class ParentRun
         Seed = seed;
         RowFingerprint = rowFingerprint;
         ObservedCellFingerprint = observedCellFingerprint;
-        Evidence = PlanText.Escape(evidence);
+        Evidence = PlanText.ForRecord(evidence);
         PlanChange = planChange;
         Streams = ImmutableCollectionsMarshal.AsImmutableArray(started.Select(method => method.FindStreams(seed)).OfType<PhiloxStreamRange>().ToArray());
         _started = started;

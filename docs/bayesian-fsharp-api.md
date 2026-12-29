@@ -131,7 +131,7 @@ let varyingAtScale groups (scale: Expr) =
     bayes {
         let! z = parameterBy "z" groups (Normal(0., 1.))
         let! effect = deterministic "effect" (scale * z)
-        return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
+        return { Scale = scale; ByGroup = effect; ByRow = effect[groups] }
     }
 
 let varying groups (priorScale: float) =
@@ -148,7 +148,7 @@ let varying groups (priorScale: float) =
 | `ByGroup` | School | Deviation `scale * z` for each school, recorded as `effect` |
 | `ByRow` | Observation | The deviation for the school of each row, including repeated schools |
 
-`byRow` gathers from a symbolic vector. Rows 0 and 3 both use element 1. During differentiation their
+`effect[groups]` gathers from a symbolic vector. Rows 0 and 3 both use element 1. During differentiation their
 contributions accumulate at the same element. A vectorized gather avoids a parameter per observation
 and a dense indicator matrix. `deterministic` records the three effects once. Returning the record alone
 would make its fields available during construction without requesting additional posterior storage.
@@ -248,7 +248,7 @@ let centered groups (priorScale: float) =
     bayes {
         let! scale = parameter "scale" (HalfNormal priorScale)
         let! effect = parameterBy "effect" groups (Normal(0., scale))
-        return { Scale = scale; ByGroup = effect; ByRow = byRow groups effect }
+        return { Scale = scale; ByGroup = effect; ByRow = effect[groups] }
     }
 ```
 
@@ -450,8 +450,8 @@ Scalar multiplication and `Deterministic` keep it. Both languages use the follow
 | `designColumn design column` | `Functions.DesignColumn(design, column)` |
 | `observeWithEffects name spec beta delta` | `model.Observe(name, spec, beta, additionalPredictor: delta)` |
 
-`byRow` checks the identity of the group dimension, including key order. Two factors of the same length can
-encode different groups. A length-one group dimension still carries its key. Gathering produces the row
+`byRow` and `effect[groups]` check the identity of the group dimension, including key order. Two factors of the same
+length can encode different groups. A length-one group dimension still carries its key. Gathering produces the row
 dimension even for a single group. The core checks row counts when you register a likelihood. Like the
 [series formula](statistical-modelling.md#use-series-directly), these inputs align by position.
 Callers must join independently collected series first. Equal lengths cannot detect a row permutation.

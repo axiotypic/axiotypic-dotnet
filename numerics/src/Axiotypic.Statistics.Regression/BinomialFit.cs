@@ -14,7 +14,14 @@ public sealed class BinomialFit : CountFit
     internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
 
     /// <summary>Predicts the population quantity and gives its delta-method standard error.</summary>
-    /// <remarks>Uses the full covariance of the fitted coefficients. The population counts are fixed.</remarks>
+    /// <remarks>
+    /// <para>Uses the full covariance of the fitted coefficients. The population counts are fixed.</para>
+    /// <para>
+    /// The prediction is equation 3 of <see href="https://doi.org/10.1093/ije/dyu029">Muller and MacLehose (2014)</see>. For the
+    /// standard error, see equations 16 to 18 of
+    /// <see href="https://doi.org/10.1111/1475-6773.12122">Dowd, Greene and Norton (2014)</see>.
+    /// </para>
+    /// </remarks>
     /// <param name="population">The target bound to the specification used for this fit.</param>
     /// <exception cref="ArgumentException">The population belongs to another study or specification.</exception>
     /// <exception cref="NotSupportedException">A cell needs a distribution of new group effects.</exception>

@@ -120,7 +120,7 @@ sets of prediction rows from the same students. A check of a previously bound sp
 inputs, but the specification alone cannot supply the original frame.
 
 ```csharp
-// Also import Axiotypic.Statistics.Bayesian, Causal.Regression, Causal.Bayesian and Causal.Plot.
+// Also import Axiotypic.Statistics.Bayesian, Axiotypic.Causal.Regression, Axiotypic.Causal.Bayesian and Axiotypic.Causal.Plot.
 var binding = question.BindOutcome(recipe, students);
 var comparison = binding.RequirePlan().Compare(treated: 1, control: 0);
 
@@ -131,18 +131,18 @@ var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
 var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
 ```
 
-The default target is the fixed set of training students, with equal weight per student. Print that choice on the
-result. `RequirePlan()` throws with the report on failure. Applications can branch on the report or use `TryGetPlan`
-instead. A pass of the graph check is not yet permission to fit. The binding adds its own report for the data and for
-the scope of the release, and it gives a plan only when both pass. `Compare` accepts the two treatment values that the
-data hold, in either order, and no other value. The fit calls return results with the original fit or posterior,
-diagnostics and the named comparison. An estimation failure leaves the graph check intact.
+The target is the fixed set of training students, with equal weight per student. The binding supplies a plan only
+when both the graph check (`Report`) and the data and scope check (`DataReport`) pass. Use `TryGetPlan` to branch on
+that decision or `RequirePlan()` to throw an exception that retains both reports. `Compare` accepts the two observed
+treatment levels in either order, including observed spellings of a category. The results retain the original fit
+or posterior, diagnostics and the named comparison. An estimation failure leaves the graph check intact.
 
 Use the same objects from F#. A function that inspects a model only needs a graph, two variables and a specification.
 
 ```fsharp
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Modeling
 
 let inspect (dag: Dag) tutoring passed (spec: RegressionSpec) =
@@ -154,7 +154,7 @@ let compare (dag: Dag) tutoring passed students =
     let s = Formula.Continuous<int>("prior")
     let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s))
     let binding = dag.TotalEffect(tutoring, passed).BindOutcome(recipe, students)
-    binding.RequirePlan().Compare(treated = 1, control = 0)
+    binding.RequirePlan().Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
 ```
 
 Keep the ordinary methods callable without operators. Add F# pipeline functions only where they save repeated code.
@@ -172,7 +172,7 @@ Keep the ordinary methods callable without operators. Add F# pipeline functions 
 In Pearl's notation, `P(Y | do(T = 1))` describes exam results in a population where we give everyone tutoring.
 `P(Y | T = 1)` describes students who actually received tutoring. Their prior attainment can differ from the
 population's. [Pearl, sections 3.2 and 3.3](https://doi.org/10.1214/09-SS057) explains the intervention and adjustment
-rules. [Hernán and Robins, chapter 3](https://www.hsph.harvard.edu/miguel-hernan/wp-content/uploads/sites/1268/2024/04/hernanrobins_WhatIf_26apr24.pdf#page=42)
+rules. [Hernán and Robins, chapter 3](https://miguelhernan.org/s/hernanrobins_WhatIf_19aug26.pdf#page=36)
 describes the assumptions the investigator must defend. In particular, a student's observed result under tutoring
 must represent the program we propose to assign. The graph cannot check that two schools use the same program.
 
@@ -212,9 +212,9 @@ arrival direction once. Require disjoint endpoints and conditioning variables.
 | From a child | If outside Z | If outside Z |
 | From a parent | If marked | If outside Z |
 
-This takes linear time and space in the number of nodes and arrows. Keep predecessors for one open trail. For a
-collider opened by a descendant, also retain the directed route to that descendant. Limit any separate request for
-all simple paths. Their number can grow exponentially.
+Time is linear in the graph size and the length of the conditioning sequence. Space is linear in the graph size.
+Keep predecessors for one open trail and the directed routes from colliders to the descendants that open them.
+Limit separate requests for simple paths. Their number can grow exponentially.
 
 For one treatment T and one outcome Y, use the [adjustment criterion](https://arxiv.org/abs/1203.3515). A **causal
 path** follows arrows forward from T to Y. A passing set gives a valid adjustment formula under the graph's assumptions
@@ -314,7 +314,11 @@ var m = Formula.Continuous<int>("practice");
 var mechanism = Formula.Bernoulli("passed")
     .On(Formula.Intercept + t * s + m).Bind(detailedRecords);
 var report = dag.CheckMechanism(passed, mechanism);
+```
 
+The proposed whole-system API would combine several such checks.
+
+```csharp
 var system = dag.Mechanisms()
     .EmpiricalRoot(prior, detailedRecords)
     .Equation(tutoring, assignmentSpec)
@@ -446,15 +450,15 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `OmittedParent` | `CheckMechanism` | `Fail`, or an advisory in review mode | A parent of the response is not an input, which restricts the factor. |
 | `MissingValues` | `CheckOutcome`, `BindOutcome` | `Fail` | A row lacks a value that the comparison needs. No row is dropped. |
 | `EmptyStratum` | `BindOutcome` | `Fail` | A target stratum holds one treatment level only, so the comparison has no support there. |
-| `NonBinaryTreatment` | `BindOutcome` | `Fail` | The treatment column does not hold exactly two distinct values. The plan keeps the two values, and `Compare` accepts no other. |
+| `NonBinaryTreatment` | `BindOutcome` | `Fail` | The treatment column does not hold exactly two observed levels under the training encoding. |
 | `PostTreatmentInput` | `BindOutcome` | `Fail` | An adjustment variable is a descendant of the treatment. The first release estimates with baseline variables only. The graph report keeps its result, and the binding gives no plan. |
 | `UnnamedResponse` | `CheckOutcome`, `CheckMechanism` | `Unverified` | The response carries a default name, `response` or `successes`. The specification does not record whether the author chose it, so its identity is ambiguous. Map it to a variable. |
-| `UnsupportedTerm` | `CheckOutcome` | `Unverified` | The specification has an offset, a varying term or a denominator other than one trial per row. The check reads the denominators themselves. The first release declines to judge it. |
+| `UnsupportedTerm` | `CheckOutcome`, `CheckMechanism`, `BindOutcome` | `Unverified` | The check cannot interpret a dependency or encoding, such as an offset, a varying term or grouped counts. Binding also requires a supported outcome, discrete baseline inputs and distinguishable treatment levels. |
 | `UnverifiedInput` | The Bayesian adapter | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
 | `NoCausalPath` | `TotalEffect` and reports on the question | Advisory | No causal path leads from the treatment to the outcome, so the graph implies a total effect of zero. Adjustment checks stay available, and no optimal set is offered. |
 | `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | A treatment descendant is outside the forbidden set and opens no path in this check. Review whether the set needs it. `BindOutcome` declines it with `PostTreatmentInput`. |
-| `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment interacts with another input. Its coefficient is then the effect on the scale of the link at the reference value of that input, which the diagnostic names. At another value, add the interaction coefficient. Average the predictions instead. |
-| `ConditionalOddsRatio` | `CheckOutcome` | Advisory | With a logit link the treatment coefficient is a conditional log odds ratio, at the reference values that the diagnostic names. It is not a change in probability. |
+| `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment main effect depends on the coding and reference of another input. Include the interaction when predicting at other values. |
+| `ConditionalOddsRatio` | `CheckOutcome` | Advisory | The logit coefficients describe conditional log odds in the fitted coding. For a binary treatment coded −1 and +1, the contrast at the reference values is twice the main coefficient. Average paired predictions to compare probabilities. |
 
 Give each input one code for what it is, in this order: `BlockedCausalPath`, `OutcomeDescendant`, `MediatorDescendant`.
 Add `OpenedCollider` where the input also opens a path. Report at most one path for each of the two path codes, the
@@ -508,13 +512,14 @@ population with normalized weights w, calculate the following quantity.
 Average difference = sum over students i of w[i] × (m(1, z[i]) − m(0, z[i]))
 ```
 
-1. Snapshot the raw inputs when binding. Check that both treatment levels occur in every target stratum for discrete
-   inputs. If a cell is empty, report the unsupported comparison. With continuous inputs, show overlap diagnostics
-   and flag extrapolation. Neither check proves that every student could receive either treatment.
+1. Snapshot the raw inputs when binding. Require discrete baseline inputs and both treatment levels in every target
+   stratum. An empty cell rules out this comparison. Observed overlap alone cannot establish that every student
+   could receive either treatment.
 2. Set treatment to 1 and 0 in separate copies. Apply the same training `DesignSchema.Transform` to both. This
    recomputes interactions and respects centering and coding. Do not refit the formula or edit an encoded column.
-3. Use `PredictMean` on both designs. In logistic regression this returns probabilities. Subtract after applying the
-   inverse link, then average. The treatment coefficient here is a conditional log odds ratio at prior attainment 0.
+3. Average the paired differences on the outcome scale. The reference uses `PredictMean` on both designs. The
+   logistic adapters also use the linear predictors to preserve small differences when both probabilities round
+   to the same value. The treatment coefficient here is a conditional log odds ratio at prior attainment 0.
 
 ### Uncertainty in the two fits
 
@@ -566,8 +571,8 @@ SvgWriter.Write(picture, stream);
   [Drawing.Text](../drawing/src/Axiotypic.Drawing.Text/README.md) for labels and `SvgWriter` for export. Let the
   caller supply the font. Compose the diagram and the laid-out plot with `PictureBuilder.DrawPicture`.
 - Return a [Plot figure](../plot/src/Axiotypic.Plot/README.md) and the underlying numeric rows for estimates. Start
-  with the two standardized probabilities as points. Layer them over `Mark.RangeY` with `caps: true` to show error
-  bars. Use separate labels for confidence and credible intervals. Show the target, units, direction of subtraction
+  with the two standardized probabilities or means as points. In a second panel, layer the differences over
+  `Mark.RangeY` with `caps: true`. Label confidence and credible intervals. Show the target, units, direction of subtraction
   and zero reference for differences.
 
 Later plots can show treatment overlap, differences by subgroup, response curves and sensitivity to a changed arrow.
@@ -598,17 +603,14 @@ adapters to the existing libraries.
 
 | Project | References and responsibility |
 | --- | --- |
-| `Axiotypic.Causal` | Content, which describes a graph or a report as text, Markdown or HTML. Variables, immutable graphs, queries, adjustment, mechanism declarations and typed reports. |
+| `Axiotypic.Causal` | Content for text, Markdown and HTML. Variables, immutable graphs, queries, adjustment, typed reports and common effect rows. |
 | `Axiotypic.Causal.Modeling` | Causal and Modeling. Bind formulas, check specifications, track sources, prepare paired designs and weights. |
 | `Axiotypic.Causal.Regression` | Causal.Modeling and Statistics.Regression. Fit, propagate covariance and report failures. |
 | `Axiotypic.Causal.Bayesian` | Causal.Modeling and Bayesian. Register observations, paired deterministic quantities and draw summaries. |
-| `Axiotypic.Causal.Plot` | Causal, Causal.Modeling, Plot, Drawing and Drawing.Text. Draw graphs and the reports of both checks, and consume a small common table of estimates, with no fitter dependency. |
+| `Axiotypic.Causal.Plot` | Causal, Causal.Modeling, Plot, Drawing and Drawing.Text. Draw reports and consume effect rows without depending on a fitter. |
 
-Start with the graph and Modeling projects. The reference example can use their outputs directly until repeated
-code justifies the other adapters. Define the common estimate rows in the graph-independent portion of Causal,
-with numeric values, scale, intervention labels, target and interval kind. Each fitter keeps its own richer result.
-Let F# call the same assemblies. Keep unshipped projects out of packages and record public signatures in the
-unshipped baselines when the API is drafted.
+Each fitter keeps its own result and supplies common effect rows with numeric values, scale, intervention labels,
+target and interval kind. C# and F# use the same assemblies.
 
 ## Implementation sequence
 
