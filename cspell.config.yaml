@@ -490,8 +490,10 @@ words:
   - nonmonotone
   - nonnegative
   - nonnested
+  - nonnullable
   - nonpositive
   - nonregular
+  - nonseekable
   - nonsingular
   - nonstationary
   - nonstiff

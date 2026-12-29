@@ -188,6 +188,21 @@ after leaving out 1,203 tables without two regular fits. That run is not part of
 The tests for C06, C22 and C35 use synthetic tables. The marginal homogeneity test of C06 is not a linear equation for log
 means, so it is not in this package.
 
+## Model criteria
+
+[ModelCriteriaTests](ModelCriteriaTests.cs) use the same tolerances. The table for C23 has the shape of the opinion table,
+2 × 2 × 3 × 6, with synthetic counts. The four models have closed-form fitted counts. Arithmetic with 60 digits gives the
+deviance, the log likelihood for each sampling plan and every criterion from them. It does not use the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C23 | `[R][S][O][A]`, `[RO][SO][OA]`, `[RSO][OA]` and `[RSO][ROA]` have 62, 48, 45 and 30 degrees of freedom. The first three have the degrees of freedom that the worked check reports. |
+| C37 | With fixed totals and two outcomes, the AIC equals that of the same logistic regression with binomial counts. |
+| Saturated model | The difference between two AICs equals the difference between the two values of deviance less twice the degrees of freedom, for every plan. |
+
+The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
+definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -207,9 +222,10 @@ two independent readings by key and have another reviewer check the measurements
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
+- C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Criteria for choosing a model and boundary estimates remain separate from the regular fit.
+Boundary estimates remain separate from the regular fit.

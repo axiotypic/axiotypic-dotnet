@@ -9,6 +9,26 @@ namespace Axiotypic.Statistics.Regression;
 /// Inspect <see cref="Record"/> to diagnose a rejected fit. Use <see cref="Result"/> to handle each
 /// failure separately or <see cref="GetFitOrThrow"/> when a failure is unexpected.
 /// </remarks>
+/// <example>
+/// In F#, passing an options object gives a record even if fitting fails. Match the inner result
+/// to use the estimate on success. Here the model fits one probability to 9 successes in 15 trials.
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.Statistics.Modeling
+/// open Axiotypic.Statistics.Regression
+/// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+///
+/// let hits = Series.Create([| 2; 3; 4 |], name = "hits")
+/// let spec = Binomial(hits, 5).On(Intercept)
+/// let options = CountFitOptions(MaxIterations = 80, Tolerance = 1e-10)
+/// let run = GeneralizedLinearModel.FitBinomial(spec, options)
+/// let status = run.Record.Status
+/// let probability =
+///     match run.Result.Value with
+///     | :? BinomialFit as fit -&gt; Some fit.FittedValues[0]
+///     | _ -&gt; None
+/// </code>
+/// </example>
 public sealed class RecordedFit<TFit> where TFit : class
 {
     internal RecordedFit(FitResult<TFit> result, FitRecord record)

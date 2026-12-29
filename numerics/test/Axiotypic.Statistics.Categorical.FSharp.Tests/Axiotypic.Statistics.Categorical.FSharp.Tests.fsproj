@@ -8,6 +8,7 @@
     <Compile Include="LogLinearSpecTests.fs" />
     <Compile Include="ModelGraphTests.fs" />
     <Compile Include="LogLinearTests.fs" />
+    <Compile Include="ModelCriteriaTests.fs" />
     <Compile Include="SamplingInferenceTests.fs" />
     <Compile Include="TableComparisonTests.fs" />
     <Compile Include="TableRestrictionTests.fs" />
