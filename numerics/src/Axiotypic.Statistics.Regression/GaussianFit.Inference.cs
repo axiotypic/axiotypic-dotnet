@@ -790,6 +790,26 @@ public sealed partial class GaussianFit
     /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// intervals.</exception>
+    /// <example>
+    /// Compare the pointwise intervals in F#. Both are centered at 3. The interval for one new score
+    /// is wider because it also accounts for the variation of scores around their mean.
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.Statistics.Regression
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let x = Series.Create([| 0.; 1.; 2. |], name = "x")
+    /// let y = Series.Create([| 1.; 4.; 4. |], name = "score")
+    /// let spec = Gaussian(y).On(Intercept + Effect x)
+    /// let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+    /// let next = DataFrame()
+    /// next.Add(Series.Create([| 1. |], name = "x"))
+    /// let rows = fit.Schema.Transform next
+    /// let average = fit.GetConfidenceIntervals(rows, level = 0.95)[0]
+    /// let single = fit.GetPredictionIntervals(rows, level = 0.95)[0]
+    /// </code>
+    /// </example>
     public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
         => Intervals(rows, offset, level, observation: false);
 

@@ -155,6 +155,9 @@ The converters build the collection before returning it. For a keyed collection,
 above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
 each custom key or item type. A converter on a collection hides those types from the source generator.
 
+By default, a JSON schema or an OpenAPI document does not say what these collections hold.
+[Describe the contents](#describe-the-contents-to-systemtextjson) to correct that.
+
 With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
 `ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
 for a repeated key.
@@ -165,6 +168,55 @@ System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappe
 Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
 field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both create a new instance.
 An empty read-only collection rejects writes regardless of how you created it.
+
+### Describe the contents to System.Text.Json
+
+System.Text.Json treats a type with a converter as a single value. A schema then leaves out the items, and
+`JsonException.Path` starts at the collection, as in `$[1].Id`. To correct both, call `WithValueCollections()` on the
+resolver in your options. The path is then `$.Lines[1].Id`.
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Axiotypic.Collections.Generic;
+
+var options = new JsonSerializerOptions
+{
+    TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithValueCollections(),
+};
+```
+
+```fsharp
+open System.Text.Json
+open System.Text.Json.Serialization.Metadata
+open Axiotypic.Collections.Generic
+
+let options =
+    JsonSerializerOptions(TypeInfoResolver = DefaultJsonTypeInfoResolver().WithValueCollections())
+```
+
+For a generated context, use `AppJsonContext.Default.WithValueCollections()` and pass the options to the serializer. The
+context's own properties, such as `AppJsonContext.Default.Order`, do not use the resolver.
+
+ASP.NET Core uses the same options for its JSON and its OpenAPI documents. Add your own contexts first, because a context
+that you insert later comes before this resolver.
+
+```csharp
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver?.WithValueCollections());
+```
+
+- **What it covers.** The read-only value lists, sets and dictionaries, and each keyed collection that uses
+  `JsonKeyedValueCollectionConverter`.
+- **Numbers.** `[JsonNumberHandling]` on a property, or on the type that declares it, applies to the numbers in the
+  collection, as it does for an array. Without this resolver, the attribute on a property throws and the attribute on a
+  type has no effect on the collection. If a type has the attribute, its JSON can change.
+- **References.** With `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. JSON
+  written without this resolver can fail to read with it, and the reverse. Change every program that exchanges such JSON
+  at the same time. To keep stored JSON, read it with your old options and write it again with the new ones.
+- **Long collections.** `SerializeAsync` can write a collection in parts.
+- **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
+  key or item type.
 
 ## Sorted dictionaries
 

@@ -9,7 +9,7 @@ namespace Axiotypic.CommandLine.Tests;
 public sealed class ProgressDisplayTests
 {
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(15);
-    private const string Clear = "\r\u001B[2K";
+    private const string Clear = ProgressLinesTests.Erase;
 
     [Theory]
     [InlineData("success", 3, "")]
