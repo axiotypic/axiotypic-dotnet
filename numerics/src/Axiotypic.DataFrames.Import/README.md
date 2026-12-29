@@ -108,6 +108,11 @@ let readVisits (command: DbCommand) (ct: CancellationToken) =
     }
 ```
 
+For a driver that returns `DateOnly`, use `Col.Named<DateOnly>("visit")`. If the column can contain database nulls,
+use `Col.Named<NaValue<DateOnly>>("visit")`. A `DateTime` source fails the type check before the first row.
+To discard the time deliberately, use `visit.Import().ConvertFrom<DateTime>(DateOnly.FromDateTime)` with the
+plain column. The conversion keeps the calendar day of the supplied value without changing time zones.
+
 Start before the first row. The importer leaves the reader open and never calls `NextResult`. After success,
 the caller can advance to the next result. After failure, the reader's position depends on the provider.
 

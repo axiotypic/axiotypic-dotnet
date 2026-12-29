@@ -370,6 +370,9 @@ public class CoverageJsonSeriesValuesReaderTests
     [InlineData("string", "[true]", "Expected non-null string value")]
     [InlineData("na_string", "[1]", "Expected string or null value")]
     [InlineData("na_string", "[false]", "Expected string or null value")]
+    [InlineData("date", "[null]", "Expected a date")]
+    [InlineData("date", "[1]", "Expected a date")]
+    [InlineData("na_date", "[true]", "Expected a date")]
     [InlineData("datetime", "[\"not-a-date\"]", "Expected valid DateTime string")]
     [InlineData("datetime", "[\"\"]", "Expected valid DateTime string")]
     [InlineData("datetime", "[1763000000000]", "Expected valid DateTime string")]
@@ -434,6 +437,12 @@ public class CoverageJsonSeriesValuesReaderTests
         Assert.Equal(
             [1L, -2L],
             CoverageJson.Read("[1,-2]", (ref reader) => SeriesValuesJsonReader.ReadNumberValues<long>(ref reader, 2)).ToArray());
+        Assert.Equal(
+            [new DateOnly(2024, 2, 29)],
+            CoverageJson.Read("""["2024-02-2\u0039"]""", (ref reader) => SeriesValuesJsonReader.ReadDateOnlyValues(ref reader, 1)).ToArray());
+        Assert.Equal<NaValue<DateOnly>>(
+            [DateOnly.MinValue, default],
+            CoverageJson.Read("""["0001-01-01",null]""", (ref reader) => SeriesValuesJsonReader.ReadNaDateOnlyValues(ref reader, -1)).ToArray());
         Assert.Equal<NaValue<decimal>>(
             [0m, NaValue<decimal>.Na, 1e-28m],
             CoverageJson.Read("[0,null,10e-29]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, -1)).ToArray());

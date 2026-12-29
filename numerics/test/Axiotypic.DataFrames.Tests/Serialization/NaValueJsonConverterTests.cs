@@ -33,6 +33,8 @@ public class NaValueJsonConverterTests
         AssertRoundTrip<NaValue<string>>("NA", "\"NA\"", options);
         AssertRoundTrip<NaValue<string>>("", "\"\"", options);
         AssertRoundTrip(NaValue<string>.Na, "null", options);
+        AssertRoundTrip<NaValue<DateOnly>>(new DateOnly(2024, 2, 29), "\"2024-02-29\"", options);
+        AssertRoundTrip(NaValue<DateOnly>.Na, "null", options);
         AssertRoundTrip<NaValue<DateTime>>(s_day, "\"2026-11-13T01:02:03Z\"", options);
         AssertRoundTrip(NaValue<DateTime>.Na, "null", options);
         AssertRoundTrip<NaValue<DateTimeOffset>>(

@@ -206,6 +206,12 @@ public readonly struct SeriesValue
         return new((ulong)value.TotalMilliseconds, null, SeriesDataType.DateTime64);
     }
 
+    /// <summary>Stores a calendar date without a time or time zone.</summary>
+    public static SeriesValue FromDateOnly(DateOnly value)
+    {
+        return new((ulong)value.DayNumber, null, SeriesDataType.DateOnly);
+    }
+
     /// <summary>Creates a <see cref="SeriesValue"/> wrapping a <see cref="DateTime"/>.</summary>
     /// <remarks>
     /// Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToDateTime"/> returns them as UTC, so
@@ -366,6 +372,14 @@ public readonly struct SeriesValue
             : new((ulong)((DateTime64)value).TotalMilliseconds, null, SeriesDataType.NaDateTime64);
     }
 
+    /// <summary>Stores a calendar date or NA. Day zero is a present date.</summary>
+    public static SeriesValue FromNaDateOnly(NaValue<DateOnly> value)
+    {
+        return value.IsNa
+            ? new(0, s_naSentinel, SeriesDataType.NaDateOnly)
+            : new((ulong)value.Value.DayNumber, null, SeriesDataType.NaDateOnly);
+    }
+
     /// <summary>Creates a <see cref="SeriesValue"/> wrapping an <see cref="NaValue{T}"/> over <see cref="DateTime"/>.</summary>
     /// <remarks>
     /// Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToNaDateTime"/> returns them as UTC, so
@@ -463,6 +477,11 @@ public readonly struct SeriesValue
             return FromBoolean((bool)(object)value!);
         }
 
+        if (typeof(T) == typeof(DateOnly))
+        {
+            return FromDateOnly((DateOnly)(object)value!);
+        }
+
         if (typeof(T) == typeof(DateTime))
         {
             return FromDateTime((DateTime)(object)value!);
@@ -546,6 +565,11 @@ public readonly struct SeriesValue
         if (typeof(T) == typeof(NaValue<bool>))
         {
             return FromNaBoolean((NaValue<bool>)(object)value!);
+        }
+
+        if (typeof(T) == typeof(NaValue<DateOnly>))
+        {
+            return FromNaDateOnly((NaValue<DateOnly>)(object)value!);
         }
 
         if (typeof(T) == typeof(NaValue<DateTime>))
@@ -743,6 +767,14 @@ public readonly struct SeriesValue
         return _bits != 0;
     }
 
+    /// <summary>Returns the stored calendar date.</summary>
+    /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateOnly"/>.</exception>
+    public DateOnly ToDateOnly()
+    {
+        ThrowIfNot(SeriesDataType.DateOnly);
+        return DateOnly.FromDayNumber((int)_bits);
+    }
+
     /// <summary>Returns the ticks of the underlying <see cref="DateTime"/> as UTC, whatever kind it had.</summary>
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.DateTime"/>.</exception>
     public DateTime ToDateTime()
@@ -898,6 +930,14 @@ public readonly struct SeriesValue
         return IsNaSentinel ? default(NaValue<bool>) : _bits != 0;
     }
 
+    /// <summary>Returns the stored calendar date or NA.</summary>
+    /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDateOnly"/>.</exception>
+    public NaValue<DateOnly> ToNaDateOnly()
+    {
+        ThrowIfNot(SeriesDataType.NaDateOnly);
+        return IsNaSentinel ? NaValue<DateOnly>.Na : DateOnly.FromDayNumber((int)_bits);
+    }
+
     /// <summary>Returns the underlying NA-aware <see cref="NaValue{T}"/> over <see cref="DateTime"/>; preserves NA-ness across the round-trip.</summary>
     /// <exception cref="InvalidOperationException">The data type is not <see cref="SeriesDataType.NaDateTime"/>.</exception>
     public NaValue<DateTime> ToNaDateTime()
@@ -933,6 +973,7 @@ public readonly struct SeriesValue
         {
             SeriesDataType.Bool => ToBoolean().ToString(),
             SeriesDataType.Char => ToChar().ToString(),
+            SeriesDataType.DateOnly => ToDateOnly().ToString("O", CultureInfo.InvariantCulture),
             SeriesDataType.DateTime => ToDateTime().ToString(CultureInfo.InvariantCulture),
             SeriesDataType.DateTime64 => ToDateTime64().ToString(null, CultureInfo.InvariantCulture),
             SeriesDataType.DateTimeOffset => ToDateTimeOffset().ToString(CultureInfo.InvariantCulture),
@@ -957,6 +998,9 @@ public readonly struct SeriesValue
             // NaInt<T> and NaFloat<T> write NaValue.NaValueLabel for NA themselves.
             SeriesDataType.NaBool => ToNaBoolean().ToString(),
             SeriesDataType.NaChar => ToNaChar().ToString(),
+            SeriesDataType.NaDateOnly => IsNaSentinel
+                ? NaValue.NaValueLabel
+                : ToNaDateOnly().Value.ToString("O", CultureInfo.InvariantCulture),
             SeriesDataType.NaDateTime => ToNaDateTime().IsNa
                 ? NaValue.NaValueLabel
                 : ToNaDateTime().Value.ToString(CultureInfo.InvariantCulture),
@@ -1012,6 +1056,7 @@ public readonly struct SeriesValue
             SeriesDataType.UInt64 or SeriesDataType.NaUInt64 => _bits,
             SeriesDataType.Bool or SeriesDataType.NaBool => _bits != 0,
             SeriesDataType.Char or SeriesDataType.NaChar => (char)_bits,
+            SeriesDataType.DateOnly or SeriesDataType.NaDateOnly => DateOnly.FromDayNumber((int)_bits),
             SeriesDataType.DateTime or SeriesDataType.NaDateTime => new DateTime((long)_bits, DateTimeKind.Utc),
             SeriesDataType.DateTimeOffset or SeriesDataType.NaDateTimeOffset => new DateTimeOffset((long)_bits, TimeSpan.Zero),
             // A table writes a DateTime by the rules for dates, and knows nothing about a DateTime64.
@@ -1187,6 +1232,12 @@ public readonly struct SeriesValue
         return FromBoolean(value);
     }
 
+    /// <summary>Stores a calendar date through <see cref="FromDateOnly"/>.</summary>
+    public static implicit operator SeriesValue(DateOnly value)
+    {
+        return FromDateOnly(value);
+    }
+
     /// <summary>Implicitly wraps a <see cref="DateTime"/> via <see cref="FromDateTime(DateTime)"/>.</summary>
     public static implicit operator SeriesValue(DateTime value)
     {
@@ -1299,6 +1350,12 @@ public readonly struct SeriesValue
     public static implicit operator SeriesValue(NaValue<bool> value)
     {
         return FromNaBoolean(value);
+    }
+
+    /// <summary>Stores a calendar date or NA through <see cref="FromNaDateOnly"/>.</summary>
+    public static implicit operator SeriesValue(NaValue<DateOnly> value)
+    {
+        return FromNaDateOnly(value);
     }
 
     /// <summary>Implicitly wraps an <see cref="NaValue{T}"/> over <see cref="DateTime"/>.</summary>

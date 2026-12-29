@@ -65,6 +65,9 @@ public class CoverageDataSeriesValueTests
         [SeriesDataType.DateTime] = Create(
             s_dateTime, DateTime.MaxValue,
             SeriesValue.FromDateTime, static v => v.ToDateTime(), static v => v, "02/29/2024 13:45:30"),
+        [SeriesDataType.DateOnly] = Create(
+            new DateOnly(2024, 2, 29), DateOnly.MinValue,
+            SeriesValue.FromDateOnly, static v => v.ToDateOnly(), static v => v, "2024-02-29"),
         [SeriesDataType.DateTimeOffset] = Create(
             s_dateTimeOffset, DateTimeOffset.MinValue,
             SeriesValue.FromDateTimeOffset, static v => v.ToDateTimeOffset(), static v => v, "02/29/2024 13:45:30 +00:00"),
@@ -112,6 +115,9 @@ public class CoverageDataSeriesValueTests
         [SeriesDataType.NaDateTime] = Create<NaValue<DateTime>>(
             s_dateTime, new DateTime(0, DateTimeKind.Utc),
             SeriesValue.FromNaDateTime, static v => v.ToNaDateTime(), static v => v, "02/29/2024 13:45:30"),
+        [SeriesDataType.NaDateOnly] = Create<NaValue<DateOnly>>(
+            new DateOnly(2024, 2, 29), DateOnly.MinValue,
+            SeriesValue.FromNaDateOnly, static v => v.ToNaDateOnly(), static v => v, "2024-02-29"),
         [SeriesDataType.NaDateTimeOffset] = Create<NaValue<DateTimeOffset>>(
             s_dateTimeOffset, new DateTimeOffset(0, TimeSpan.Zero),
             SeriesValue.FromNaDateTimeOffset, static v => v.ToNaDateTimeOffset(), static v => v, "02/29/2024 13:45:30 +00:00"),
@@ -159,6 +165,8 @@ public class CoverageDataSeriesValueTests
             NaInt<DateTime64>.Na, SeriesValue.FromNaDateTime64, static v => v, static v => v.ToNaDateTime64().IsNa),
         [SeriesDataType.NaDateTime] = CreateNa(
             NaValue<DateTime>.Na, SeriesValue.FromNaDateTime, static v => v, static v => v.ToNaDateTime().IsNa),
+        [SeriesDataType.NaDateOnly] = CreateNa(
+            NaValue<DateOnly>.Na, SeriesValue.FromNaDateOnly, static v => v, static v => v.ToNaDateOnly().IsNa),
         [SeriesDataType.NaDateTimeOffset] = CreateNa(
             NaValue<DateTimeOffset>.Na,
             SeriesValue.FromNaDateTimeOffset, static v => v, static v => v.ToNaDateTimeOffset().IsNa),
