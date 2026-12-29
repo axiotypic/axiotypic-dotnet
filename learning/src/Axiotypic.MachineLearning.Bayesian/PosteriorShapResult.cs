@@ -109,6 +109,33 @@ public sealed class PosteriorShapResult : IContentSource
     /// <summary>Signed changes indexed by [chain, draw, query, input]. For example,
     /// <c>Values[0, 1, 0, 2]</c> is the contribution of <c>InputNames[2]</c> to the first query in
     /// the second draw of the first chain.</summary>
+    /// <example>
+    /// How likely is an increase of more than five percentage points? On the probability scale,
+    /// call <c>probabilityAbove result 0 0 0.05</c> for the first query and first input. Sum the weights
+    /// of draws above the threshold. With equal weights this is the fraction of draws above it.
+    /// For a threshold of zero, <see cref="SummarizeContribution"/> already returns this probability
+    /// as <see cref="PosteriorShapSummary.ProbabilityPositive"/>.
+    /// <para>
+    /// In F#, supply the indices together as one span. The first two select a weight, and all four
+    /// select the contribution for the same draw. Skip zero weights before reading the contribution.
+    /// </para>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.MachineLearning.Bayesian
+    ///
+    /// let probabilityAbove (result: PosteriorShapResult) (row: int) (input: int) threshold =
+    ///     let index = [| 0n; 0n; nativeint row; nativeint input |]
+    ///     let mutable probability = 0.
+    ///     for chain in 0 .. result.Chains - 1 do
+    ///         index[0] &lt;- nativeint chain
+    ///         for draw in 0 .. result.Draws - 1 do
+    ///             index[1] &lt;- nativeint draw
+    ///             let weight = result.Weights[ReadOnlySpan&lt;nativeint&gt;(index, 0, 2)]
+    ///             if weight &gt; 0. &amp;&amp; result.Values[ReadOnlySpan&lt;nativeint&gt;(index)] &gt; threshold then
+    ///                 probability &lt;- probability + weight
+    ///     probability
+    /// </code>
+    /// </example>
     public ReadOnlyTensorSpan<double> Values => _values.AsReadOnlyTensorSpan([Chains, Draws, QueryCount, _names.Length]);
 
     /// <summary>Summarizes the mean reference prediction for one query.</summary>
@@ -157,6 +184,20 @@ public sealed class PosteriorShapResult : IContentSource
     /// on changes above zero, regardless of their size. For example, 0.75 means that draws in which this
     /// input raised the prediction carry 75% of the weight. The remaining draws may lower the prediction
     /// or leave it unchanged.</remarks>
+    /// <example>
+    /// Pair each input name with its mean contribution and central 90% interval in F#. Copy the
+    /// names to an array so <c>Array.mapi</c> supplies each input's index in the correct order, even
+    /// when the query columns are in a different order. The endpoints are the 5th and 95th percentiles.
+    /// <code language="fsharp">
+    /// open Axiotypic.MachineLearning.Bayesian
+    ///
+    /// let summaries (result: PosteriorShapResult) (row: int) =
+    ///     result.InputNames.ToArray()
+    ///     |&gt; Array.mapi (fun input name -&gt;
+    ///         let change = result.SummarizeContribution(row, input, level = 0.90)
+    ///         name, change.Mean, change.Lower, change.Upper)
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentOutOfRangeException">Either index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizeContribution(int row, int input, double level = 0.95)
