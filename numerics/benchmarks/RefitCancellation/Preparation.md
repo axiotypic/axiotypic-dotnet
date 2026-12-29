@@ -1,13 +1,13 @@
 # Cancellation while preparing regression permutation blocks
 
-I recommend checking the token every 256 rows while grouping and validating, before each group and at the end
-of [block preparation][design]. In a Gaussian test with 262,144 rows in pairs, a stop as grouping began left
-the caller waiting a median 40.53 ms. The temporary checks cut that to 0.015 ms. Even residual permutations,
-which skip row comparisons, took 38.75 ms to stop with the original code.
+In a Gaussian test with 262,144 rows in pairs, a stop as grouping began left the caller waiting a median
+40.53 ms. The trial checks cut that to 0.015 ms. Even residual permutations, which skip row comparisons,
+took 38.75 ms to stop with the original code.
 
-Keep the order of first appearance of the groups and the row order within each group. These determine which
-rows each random draw swaps and the order of exact enumeration. The trial adds checks to the existing sequence
-of operations. It leaves the library unchanged.
+The [library][design] now checks the token every 256 rows while grouping and validating, before each group
+and at the end of preparation. It keeps groups in order of first appearance and rows in their original order
+within each group. These determine which rows each random draw swaps and the order of exact enumeration.
+The original trial below used temporary copies of the library.
 
 ## What the study measures
 
@@ -133,6 +133,47 @@ These measurements cannot isolate the cost of a check.
 The driver alternates the order of one and two workers and of default and live tokens. Across both runs, all
 1,584 measured calls matched the original's serialized results, including the ordered statistics, seed, failures
 and probability bounds. No permutation failed. Both bounds were 1/9 for sampled cases and 5/8 for exact ones.
+
+## Cost of the library checks
+
+The library checks at the same points as the trial. The `CopyGroups` iterator avoids the extra `Where` delegate.
+With one worker and three pairs, the median allocation fell from 12,320 to 12,280 bytes in both runs for responses
+and residuals. The trial had added 72 bytes in these cases.
+
+The table shows complete calls with one worker and a live token. Each time is the median of nine calls
+after three warmups. The first run timed the original before the library and the second reversed the order.
+The last two columns give median process allocations in the first run.
+
+| Case | Original ms | Library ms | Original bytes | Library bytes |
+| --- | ---: | ---: | ---: | ---: |
+| One block | 329.4 / 193.3 | 241.2 / 213.3 | 34,617,904 | 34,617,536 |
+| One block, residuals | 304.9 / 214.0 | 118.1 / 266.3 | 34,623,688 | 34,625,280 |
+| Blocks of 256 | 247.1 / 347.3 | 139.9 / 231.7 | 34,709,640 | 34,707,232 |
+| Blocks of 256, residuals | 268.6 / 291.2 | 133.6 / 299.1 | 34,709,120 | 34,710,392 |
+| Pairs | 346.9 / 286.1 | 219.9 / 241.1 | 39,641,736 | 39,648,552 |
+| Pairs, residuals | 242.1 / 209.3 | 206.7 / 219.0 | 39,648,184 | 39,645,520 |
+| Large pairs | 608.1 / 861.3 | 1337.2 / 1030.4 | 158,683,152 | 158,675,616 |
+| Large pairs, residuals | 1221.4 / 662.8 | 993.6 / 1091.9 | 158,673,496 | 158,677,496 |
+| Three pairs | 0.0357 / 0.0332 | 0.0231 / 0.0189 | 12,320 | 12,280 |
+| Three pairs, residuals | 0.0294 / 0.0286 | 0.0428 / 0.0160 | 12,320 | 12,280 |
+| Poisson pairs | 28.5 / 24.0 | 42.0 / 10.6 | 9,738,584 | 9,738,544 |
+
+Across both runs, all 1,584 measured calls matched the original serialized results with one and two workers
+and with default and live tokens. That includes the order of the statistics, failures and both probability bounds.
+
+With 262,144 rows in pairs, the response test took longer with the checks in both runs. To investigate, I
+repeated just that case with one worker and a live token. I timed the original, library, library and original
+in that order twice. Each process ran three warmups and nine measured calls. I read `Process.TotalProcessorTime`
+before and after each call, outside the elapsed time and allocation measurements.
+
+Across 36 calls per build, the median elapsed time was 935.8 ms for the original and 868.5 ms for the library.
+The median CPU times were 348.0 and 352.7 ms respectively. Elapsed time includes waits for the shared machine.
+The difference in elapsed time changed direction, and these runs cannot isolate the cost of the checks.
+
+To repeat this comparison, make two copies of `78879cd81`. In the second, replace just
+[`RegressionPermutationTest.cs`][source] with the library version. Use the [driver](Preparation.cs) in
+`control` and `check` modes as below, without applying the trial patch or enabling probes. Both builds used
+Release JIT and `-p:RunAnalyzers=false` because the original revision had a build error in DataFrames.
 
 ## Repeat the comparison
 
