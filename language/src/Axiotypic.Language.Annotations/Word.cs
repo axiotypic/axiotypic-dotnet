@@ -157,11 +157,11 @@ public record Word : ISpanFormattable, ISpanParsable<Word>, IRepeatableHash64
             && reader.TryReadOptional<TokenText>(out var lemma)
             && reader.TryRead<UniversalPosTag>(out var pos)
             && reader.TryReadOptional<PosTag>(out var altPos)
-            && reader.TryReadItems<ReadOnlyWordFeatureValueCollection>(out var features)
+            && reader.TryReadItems(ReadOnlyWordFeatureValueCollection.Empty, out var features)
             && reader.TryReadOptionalNumber(out var head)
             && TryReadRelation(ref reader, out var relation)
             && reader.Skip(1) // DEPS
-            && reader.TryReadItems<ReadOnlyAttributeValueCollection>(out var attributes))
+            && reader.TryReadItems(ReadOnlyAttributeValueCollection.Empty, out var attributes))
         {
             result = new()
             {

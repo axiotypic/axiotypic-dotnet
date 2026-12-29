@@ -56,13 +56,13 @@ public sealed class ReadOnlyWordFeatureValueCollection
     }
 
     /// <summary>
-    /// Creates a new <see cref="ReadOnlyWordFeatureValueCollection"/> containing the specified items.
+    /// Copies the items into a collection, returning <see cref="Empty"/> when there are none.
     /// </summary>
     public static ReadOnlyWordFeatureValueCollection Create(ReadOnlySpan<WordFeature> items)
     {
         if (items.IsEmpty)
         {
-            return new();
+            return Empty;
         }
 
         var list = new List<WordFeature>(items.Length);
@@ -72,7 +72,7 @@ public sealed class ReadOnlyWordFeatureValueCollection
     }
 
     /// <summary>
-    /// Creates a new <see cref="ReadOnlyWordFeatureValueCollection"/> containing the specified items.
+    /// Copies the items into a collection, returning <see cref="Empty"/> when there are none.
     /// </summary>
     public static ReadOnlyWordFeatureValueCollection Create(Span<WordFeature> items)
     {

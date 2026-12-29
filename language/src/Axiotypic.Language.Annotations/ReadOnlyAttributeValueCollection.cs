@@ -49,13 +49,13 @@ public sealed class ReadOnlyAttributeValueCollection
     }
 
     /// <summary>
-    /// Creates a new <see cref="ReadOnlyAttributeValueCollection"/> containing the specified items.
+    /// Copies the items into a collection, returning <see cref="Empty"/> when there are none.
     /// </summary>
     public static ReadOnlyAttributeValueCollection Create(ReadOnlySpan<AttributeValue> items)
     {
         if (items.IsEmpty)
         {
-            return new();
+            return Empty;
         }
 
         var list = new List<AttributeValue>(items.Length);
@@ -65,7 +65,7 @@ public sealed class ReadOnlyAttributeValueCollection
     }
 
     /// <summary>
-    /// Creates a new <see cref="ReadOnlyAttributeValueCollection"/> containing the specified items.
+    /// Copies the items into a collection, returning <see cref="Empty"/> when there are none.
     /// </summary>
     public static ReadOnlyAttributeValueCollection Create(Span<AttributeValue> items)
     {

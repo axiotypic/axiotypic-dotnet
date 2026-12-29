@@ -95,7 +95,7 @@ internal sealed class ConlluTokenBuilder
             && range.IsMultiwordIndex
             && reader.TryRead<TokenText>(out var text)
             && reader.Skip(7) // LEMMA to DEPS
-            && reader.TryReadItems<ReadOnlyAttributeValueCollection>(out var attributes))
+            && reader.TryReadItems(ReadOnlyAttributeValueCollection.Empty, out var attributes))
         {
             _range = range;
             _text = text;
