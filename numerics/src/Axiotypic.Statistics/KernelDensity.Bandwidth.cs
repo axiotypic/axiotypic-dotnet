@@ -63,7 +63,7 @@ public static partial class KernelDensity
         return Math.Sqrt(squares / (total - 1));
     }
 
-    /// <summary>Gets a quantile, as a fraction of the range above the smallest value.</summary>
+    /// <summary>Gets the interquartile range as a fraction of the full range.</summary>
     /// <remarks>
     /// This is the weighted form of <see cref="QuantileMethod.Linear"/> in Akinshin (2023), Weighted quantile estimators,
     /// https://arxiv.org/abs/2304.07265. Lay the values end to end, each as long as its weight. The quantile is their
