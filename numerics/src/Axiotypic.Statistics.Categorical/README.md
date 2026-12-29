@@ -123,9 +123,9 @@ variance of the first count is 40.977. Fixing the profile total subtracts 44²/5
 
 ### Estimates with standard errors
 
-`Contrast` multiplies the log of each fitted count by a weight and adds the results. `Delta` takes any smooth function of
-the fitted counts, given its value and its derivatives. Continue from the inference above. The first estimate is the log odds ratio of a severe outcome for rollover. The second
-is the probability of a severe outcome in the first profile.
+`Contrast` multiplies the log of each fitted count by a weight and adds the results. `Delta` takes any smooth function
+of the fitted counts, given its value and its derivatives. Continue from the inference above. The first estimate is the
+log odds ratio of a severe outcome for rollover. The second is the probability of a severe outcome in the first profile.
 
 ```csharp
 var ratio = inference.Contrast([0, 1, 4, 5], [1, -1, -1, 1])[0];
