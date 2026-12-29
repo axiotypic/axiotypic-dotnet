@@ -23,14 +23,21 @@ internal static class LogSumKernels
     /// <summary>Returns ln Σ exp(x). No terms give minus infinity, the logarithm of zero.</summary>
     public static double LogSumExp(ReadOnlySpan<double> x)
     {
+        var (maximum, logRatioSum) = LogSumExpParts(x);
+        return maximum + logRatioSum;
+    }
+
+    // Normalizing log weights needs both parts. Adding them first can round away the entire log ratio sum.
+    internal static (double Maximum, double LogRatioSum) LogSumExpParts(ReadOnlySpan<double> x)
+    {
         if (x.IsEmpty)
         {
-            return double.NegativeInfinity;
+            return (double.NegativeInfinity, 0);
         }
 
         // This finds a NaN if there is one.
         var largest = TensorPrimitives.IndexOfMax(x);
-        return double.IsFinite(x[largest]) ? x[largest] + VectorFunctions.LogOnePlus(SumOfOthers(x, largest)) : x[largest];
+        return (x[largest], double.IsFinite(x[largest]) ? VectorFunctions.LogOnePlus(SumOfOthers(x, largest)) : 0);
     }
 
     /// <summary>Adds upstream × exp(x) / Σ exp(x) to the target. These weights add up to one, also between ties.</summary>

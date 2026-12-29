@@ -316,10 +316,11 @@ nothing, because equal weights on replicated rows cannot restore lost support. M
 than a quarter of the draws of a chain in place. With your own `stepSize` that share is an estimate from the mean
 acceptance over all chains, so check `Divergences` and `MeanAcceptance` too.
 
-Constant ratios need no smoothing. When a nonconstant sample has the same maximum through the nominal tail and its
-cutoff (at least five tail observations), `HasTiedMaximum` is true. There are no excesses to fit. The check passes with
-`ParetoK` set to NaN. An unresolved or undersized tail uses the original ratios and recommends a refit. Poor overlap
-calls for a joint refit with all observations. No automatic resampling or MCMC moves are performed.
+Constant ratios need no smoothing. With just one source left, the tail check still fails. When a nonconstant sample
+has the same maximum through the nominal tail and its cutoff (at least five tail observations), `HasTiedMaximum` is
+true. There are no excesses to fit. The check passes with `ParetoK` set to NaN. An unresolved or undersized tail uses
+the original ratios and recommends a refit. Poor overlap calls for a joint refit with all observations. No automatic
+resampling or MCMC moves are performed.
 
 Weighted summaries use the normalized mean, population standard deviation and inverse empirical CDF. With just one
 positive weight the standard deviation and Monte Carlo standard error are NaN. The ESS of each mean also accounts for

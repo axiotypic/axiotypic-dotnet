@@ -72,16 +72,49 @@ public sealed class ModelEvidenceTests
         Assert.Equal(Math.Log(3.0 / 35), first + second, Tolerance);
     }
 
-    [Fact]
-    public void LaterLikelihoodsCanRestoreWeightThatUnderflowedInAnEarlierBatch()
+    [Theory]
+    [InlineData(-1000.0)]
+    [InlineData(-1e20)]
+    public void LaterLikelihoodsCanRestoreWeightThatUnderflowedInAnEarlierBatch(double logLikelihood)
     {
         double[] logWeights = [-Math.Log(2), -Math.Log(2)];
-        var first = CompiledModel.UpdateEvidence(logWeights, [0, -1000]);
+        var first = CompiledModel.UpdateEvidence(logWeights, [0, logLikelihood]);
         Assert.Equal(0, Math.Exp(logWeights[1]));
-        var second = CompiledModel.UpdateEvidence(logWeights, [-1000, 0]);
-        Assert.Equal(-1000, first + second, Tolerance);
+        var second = CompiledModel.UpdateEvidence(logWeights, [logLikelihood, 0]);
+        Assert.Equal(logLikelihood, first + second, Tolerance);
         Assert.Equal(-Math.Log(2), logWeights[0], Tolerance);
         Assert.Equal(logWeights[0], logWeights[1], Tolerance);
+        Assert.Equal(0, CompiledModel.UpdateEvidence(logWeights, [0, 0]), Tolerance);
+    }
+
+    [Fact]
+    public void AnUnlikelyBatchPreservesTheOddsOfEquallyLikelyDraws()
+    {
+        // The third draw has the highest likelihood but negligible prior mass.
+        double[] logWeights = [Math.Log(0.8), Math.Log(0.2), -2e20];
+        Assert.Equal(-1e20, CompiledModel.UpdateEvidence(logWeights, [-1e20, -1e20, 0]));
+        Assert.Equal(Math.Log(0.8), logWeights[0], Tolerance);
+        Assert.Equal(Math.Log(0.2), logWeights[1], Tolerance);
+        Assert.Equal(0, Math.Exp(logWeights[2]));
+    }
+
+    [Fact]
+    public void ACommonLogLikelihoodSmallerThanOneUlpStillCounts()
+    {
+        double[] logWeights = [-Math.Log(2), -Math.Log(2)];
+        Assert.Equal(-1e-20, CompiledModel.UpdateEvidence(logWeights, [-1e-20, -1e-20]));
+    }
+
+    [Fact]
+    public void EqualWeightsPassAnEffectiveSampleSizeMinimumOfAllDraws()
+    {
+        var model = new Model();
+        model.Parameter("ancillary", new Normal(0, 1));
+        model.Observe("y", new Normal(0, 1), [0.0]);
+        model.IdentifyObservations(new("y", ["reading"], "cm", "baseline"));
+        var evidence = model.Compile().EstimateEvidence(10, 82207, "identity", 10, Token);
+        Assert.Equal(10, Assert.Single(evidence.Batches).Weights.EffectiveSampleSize);
+        Assert.True(evidence.Passed);
     }
 
     [Fact]

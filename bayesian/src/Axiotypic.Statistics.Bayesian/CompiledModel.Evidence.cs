@@ -106,28 +106,36 @@ public sealed partial class CompiledModel
     internal static double UpdateEvidence(Span<double> logWeights, ReadOnlySpan<double> joint)
     {
         var peak = double.NegativeInfinity;
-        foreach (var value in joint)
-        {
-            peak = Math.Max(peak, value);
-        }
-
         for (var i = 0; i < joint.Length; i++)
         {
-            logWeights[i] += joint[i] - peak;
+            peak = Math.Max(peak, logWeights[i] + joint[i]);
         }
 
-        var normalizer = LogSumKernels.LogSumExp(logWeights);
-        if (!double.IsFinite(normalizer))
+        if (!double.IsFinite(peak))
         {
             throw new ArithmeticException("The evidence cannot be resolved on the supplied draws.");
         }
 
+        // Two large likelihoods can round away different prior weights. Restore that difference
+        // after subtracting the peak. A log weight of minus infinity stays excluded.
         for (var i = 0; i < joint.Length; i++)
         {
-            logWeights[i] -= normalizer;
+            var sum = logWeights[i] + joint[i];
+            logWeights[i] = double.IsFinite(sum)
+                ? sum - peak + Numerics.FloatingPointSummation<double>.RoundingError(logWeights[i], joint[i], sum)
+                : sum;
         }
 
-        return peak + normalizer;
+        var (maximum, logRatioSum) = LogSumKernels.LogSumExpParts(logWeights);
+        for (var i = 0; i < joint.Length; i++)
+        {
+            logWeights[i] = logWeights[i] - maximum - logRatioSum;
+        }
+
+        var increment = new CompensatedSum(peak);
+        increment.Add(maximum);
+        increment.Add(logRatioSum);
+        return increment.Value;
     }
 
     private ScoringTarget[] EvidenceTargets()
