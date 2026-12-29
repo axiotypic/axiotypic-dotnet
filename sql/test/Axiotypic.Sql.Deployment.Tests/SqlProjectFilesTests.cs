@@ -424,6 +424,34 @@ public sealed class SqlProjectFilesTests
     }
 
     [Fact]
+    public async Task A_column_and_an_index_can_share_a_name_while_they_are_renamed()
+    {
+        using var project = await ProjectAsync();
+        var log = Rename.Replace("</Operations>", """
+              <Operation Name="Rename Refactor" Key="591dd4a4-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget].[remark]" />
+                <Property Name="ElementType" Value="SqlIndex" />
+                <Property Name="NewName" Value="[by_remark]" />
+              </Operation>
+              <Operation Name="Rename Refactor" Key="c38a1b95-0b7d-4c2d-8e3f-9a0b1c2d3e4f">
+                <Property Name="ElementName" Value="[dbo].[widget]" />
+                <Property Name="ElementType" Value="SqlTable" />
+                <Property Name="NewName" Value="[gizmo]" />
+              </Operation>
+            </Operations>
+            """, StringComparison.Ordinal);
+        const string Model = """
+            <Element Type="SqlTable" Name="[dbo].[gizmo]" />
+            <Element Type="SqlSimpleColumn" Name="[dbo].[gizmo].[remark]" />
+            <Element Type="SqlIndex" Name="[dbo].[gizmo].[by_remark]" />
+            """;
+        await project.WriteAsync("shop.refactorlog", log);
+        var built = await DacpacFile.WriteAsync(project.FullName, Model, ("refactor.xml", log));
+
+        Assert.Empty(await CheckAsync(project, built));
+    }
+
+    [Fact]
     public async Task A_DACPAC_with_a_step_needs_the_journal_that_records_it()
     {
         using var directory = new TestDirectory();
