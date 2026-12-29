@@ -28,11 +28,10 @@ HERE = Path(__file__).resolve().parent
 FONTS = HERE.parent / "Fonts"
 CASES = [HERE / "shaping-cases.json", HERE / "feature-cases.json"]
 GROUPS = ("cases", "additionalCases")
-GLYPHS = re.compile(r'"glyphs":\[\[.*\]\]')
+GLYPHS = re.compile(r'"glyphs":\[(?:\[[0-9, -]+\](?:, *)?)*\]')
 
 # The outlines to record in full. They include a space, a letter with a hole, an accented letter, a letter whose first
-# point is not on the curve (506) one glyph from each of the other scripts and a
-# script N from the mathematical font.
+# point is off the curve (506), other scripts and a script N from the mathematical font.
 FULL = {
     "DejaVuSans.ttf": [3, 36, 506],
     "Inter-Regular.ttf": [2],
@@ -99,8 +98,11 @@ def process_cases(path, fonts, write):
             sys.exit(f"{path.name} records another SHA-256 for {entry['file']}.")
         if "unitsPerEm" in entry and font.face.upem != entry["unitsPerEm"]:
             sys.exit(f"{entry['file']} has {font.face.upem} units per em, expected {entry['unitsPerEm']}.")
-        for group in GROUPS:
-            for case in entry.get(group, []):
+        # Keep file order so each computed row goes back to the case that supplied it.
+        for group, cases in entry.items():
+            if group not in GROUPS:
+                continue
+            for case in cases:
                 rows = shape(font, case, default_language)
                 computed.append(rows)
                 if rows != case["glyphs"]:
@@ -109,6 +111,7 @@ def process_cases(path, fonts, write):
                           f"{case.get('language', default_language)} {case.get('features', [])}")
                     print(f"  recorded {case['glyphs']}")
                     print(f"  HarfBuzz {rows}")
+                    case["glyphs"] = rows
 
     if write and differences:
         # Every case sits on one line. Replace only its glyph array, so the authored
@@ -121,9 +124,10 @@ def process_cases(path, fonts, write):
             # The replacement holds only digits, signs and punctuation, so it needs no escaping.
             compact = json.dumps(rows, separators=(",", ":"))
             lines[index] = GLYPHS.sub(f'"glyphs":{compact}', lines[index])
-        path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-        if json.loads(path.read_text(encoding="utf-8")) == document:
-            sys.exit(f"{path} did not change after rewriting.")
+        updated = "\n".join(lines)
+        if json.loads(updated) != document:
+            sys.exit(f"Cannot update {path} without changing the authored inputs or misplacing a glyph array.")
+        path.write_text(updated, encoding="utf-8", newline="\n")
 
     print(f"{path.name}: {len(computed)} runs, {differences} differing")
     return differences
@@ -166,7 +170,7 @@ def outline(font, glyph):
         steps.append(start)
         ends = [start] + [step[-2:] for step in steps]
         steps = [step for step, before in zip(steps, ends, strict=False) if step != before]
-        turned = [steps[index:] + steps[:index] for index in range(len(steps))]
+        turned = (steps[index:] + steps[:index] for index in range(len(steps)))
         first = min(turned, default=[])
         written.append(" ".join(f"{'L' if len(step) == 2 else 'Q'}{','.join(map(str, step))}" for step in first))
     return "\n".join(written)

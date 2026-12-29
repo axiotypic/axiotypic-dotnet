@@ -24,8 +24,10 @@ uv run --locked shape.py --write
 ```
 
 The first form compares and changes nothing. It exits with an error if a value differs. The second form writes the
-values that differ. It never changes the text, language or features of a case. Run the first form before the second,
-and explain every difference in the pull request.
+values that differ. Before rewriting a case file, it checks that only the expected glyph arrays change. Run the first
+form before and after the second, and explain every difference in the pull request.
+
+After changing the writer, run `uv run --locked python -m unittest` here. It uses a temporary case file.
 
 To add a case, write its line with any glyph row, such as `"glyphs":[[0,0,0,0,0]]`, and use `--write`. Then change the
 number of cases in the table above and in `TestFontTests.cs`. To add or replace a font, follow the
