@@ -1,0 +1,256 @@
+{
+  // Compare each package's API with this release. Advance it once a release is on the feed.
+  "baseline": "v0.24.0",
+
+  // Each package comes after those that it depends on. The graph and the checks never depend on an adapter.
+  "releaseOrder": [
+    "Axiotypic.Causal",
+    "Axiotypic.Causal.Modeling",
+    "Axiotypic.Causal.Regression",
+    "Axiotypic.Causal.Bayesian",
+    "Axiotypic.Causal.Plot"
+  ],
+
+  // The graph depends only on Content, so nothing is common to all five. The SDK promotes the packages at the end of the
+  // other four lists, because their versions are pinned centrally.
+  "packages": {
+    "Axiotypic.Causal": ["Axiotypic.Content"],
+    "Axiotypic.Causal.Modeling": [
+      "Axiotypic.Causal",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.Causal.Regression": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.Causal.Bayesian": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Statistics.Bayesian",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.Causal.Plot": [
+      "Axiotypic.Causal",
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Plot",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "Meziantou.Framework.Unicode",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ]
+  },
+
+  // The packages from other families that the consumers restore, by family directory. Validation builds them from the
+  // checkout at the shared version.
+  "families": {
+    "collections": ["Axiotypic.Collections"],
+    "content": ["Axiotypic.Content"],
+    "core": ["Axiotypic.Core"],
+    "numerics": [
+      "Axiotypic.Numerics",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression"
+    ],
+    "bayesian": ["Axiotypic.Statistics.Bayesian"],
+    "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"],
+    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
+    "plot": ["Axiotypic.Plot"]
+  },
+
+  // Every consumer must resolve exactly the common graph plus its own additions. Graph.Tests adds nothing, so it shows that
+  // a program can check a graph without a fitter, a data frame or a drawing library. Diagram.FSharp.Tests shows that the
+  // diagrams bring in neither fitter.
+  "commonGraph": ["Axiotypic.Causal", "Axiotypic.Content"],
+  "consumers": {
+    "Graph.Tests": [],
+    "Graph.FSharp.Tests": ["FSharp.Core"],
+    "Modeling.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Modeling.FSharp.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Regression.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Causal.Regression",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Regression.FSharp.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Causal.Regression",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Bayesian.Tests": [
+      "Axiotypic.Causal.Bayesian",
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Bayesian.FSharp.Tests": [
+      "Axiotypic.Causal.Bayesian",
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Diagram.FSharp.Tests": [
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Causal.Plot",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Numerics",
+      "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "FSharp.Core",
+      "Meziantou.Framework.Unicode",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ],
+    "Effects.Tests": [
+      "Axiotypic.Causal.Bayesian",
+      "Axiotypic.Causal.Modeling",
+      "Axiotypic.Causal.Plot",
+      "Axiotypic.Causal.Regression",
+      "Axiotypic.Collections",
+      "Axiotypic.Core",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Numerics",
+      "Axiotypic.Plot",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath",
+      "CommunityToolkit.Diagnostics",
+      "CommunityToolkit.HighPerformance",
+      "Meziantou.Framework.Unicode",
+      "System.IO.Hashing",
+      "System.Numerics.Tensors"
+    ]
+  },
+
+  // These must give the same results as ordinary, trimmed and Native AOT programs.
+  "trimmedConsumers": [
+    "Graph.Tests",
+    "Graph.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests",
+    "Regression.Tests",
+    "Regression.FSharp.Tests",
+    "Bayesian.Tests",
+    "Bayesian.FSharp.Tests",
+    "Diagram.FSharp.Tests",
+    "Effects.Tests"
+  ],
+  // And as programs for the browser. The other three draw samples, which takes minutes there. See the guide.
+  "browserConsumers": [
+    "Graph.Tests",
+    "Graph.FSharp.Tests",
+    "Modeling.Tests",
+    "Modeling.FSharp.Tests",
+    "Regression.Tests",
+    "Regression.FSharp.Tests",
+    "Diagram.FSharp.Tests"
+  ],
+
+  // The check in Numerics must also reach a program that gets Numerics through these packages.
+  "failingBuilds": [
+    {
+      "consumer": "Modeling.Tests",
+      "property": "IsBrowserConsumer",
+      "error": "error AXNU0001:.*UseMonoRuntime to false"
+    }
+  ]
+}

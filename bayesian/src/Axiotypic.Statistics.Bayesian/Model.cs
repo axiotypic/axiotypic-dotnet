@@ -63,6 +63,20 @@ public sealed partial class Model
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
         DeclarePrior(name, prior, dimension, null);
 
+    /// <summary>Declares one independent value per group, with any continuous prior.</summary>
+    /// <param name="name">The name of the parameter.</param>
+    /// <param name="prior">The distribution. Each input is one value for all groups or one for each.</param>
+    /// <param name="groups">The grouping. Its keys give the order of the values and their names in a summary.</param>
+    /// <returns>The values, on the scale of the prior. Index them with the grouping to get one value per row.</returns>
+    /// <remarks>
+    /// This is <see cref="Parameter(string, RealDistribution, Dimension?)"/> with <see cref="Dimension.ForGroups"/>.
+    /// A declared group without rows has a value too.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The prior or the grouping is null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use, or an input of the prior does not fit.</exception>
+    public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
+        Parameter(name, prior, Dimension.ForGroups(groups));
+
     private Expr DeclarePrior(string name, RealDistribution prior, Dimension? dimension, DesignSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(prior);

@@ -8,12 +8,14 @@ The central choice is **what the model claims to describe**. A model for how a s
 practice as an input. A regression for the total effect of tutoring should leave practice out if tutoring changes how
 much the student practices. A single `IsConsistent(model)` cannot give a useful answer to both questions.
 
-For runnable examples, see [graph queries and adjustment](../causal/src/Axiotypic.Causal/README.md),
+The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
 [model checks](../causal/src/Axiotypic.Causal.Modeling/README.md),
-[logistic and Gaussian regression](../causal/src/Axiotypic.Causal.Regression/README.md),
-[Bayesian logistic regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
-[diagrams and effect plots](../causal/src/Axiotypic.Causal.Plot/README.md). The
-[implementation plan](causal-modeling-plan.md) also covers proposed extensions such as whole-system checks and simulation.
+[regression](../causal/src/Axiotypic.Causal.Regression/README.md),
+[Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
+[diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
+[worked calculation](#check-the-calculation-with-existing-libraries). The libraries cover the first three stages of the
+[implementation sequence](#implementation-sequence) and Gaussian outcomes. The rest is a proposal. The
+[implementation plan](causal-modeling-plan.md) gives the tests for each stage.
 
 ## One graph, two checks
 

@@ -29,8 +29,9 @@ follow separately.
 
 ## Condition a Gaussian vector
 
-The internal `GaussianConditioning` in `Axiotypic.Numerics` does this calculation. Forecasting already references it.
-Both MachineLearning and Bayesian can check the calculation without adding a dependency on Forecasting.
+The public [`GaussianConditioning`](../numerics/Gaussian-conditioning.md) in `Axiotypic.Numerics` does this calculation.
+Forecasting calls it too. Both MachineLearning and Bayesian can check the calculation without adding a dependency on
+Forecasting.
 
 Given state mean `m`, covariance `P` and a measurement `y = Hx + b + e` with independent zero-mean Gaussian error of
 covariance `R`, form the following quantities. For joint Gaussian inputs take the observation mean, cross-covariance and
@@ -60,7 +61,8 @@ covariance as the full calculation without computing a density.
 - Require a positive definite innovation. Report an exactly singular `S` separately from a positive pivot too small to
   resolve reliably. Use the same scaled bound on the smallest eigenvalue for the precision check. Allow noiseless
   measurements when `S` remains usable. Keep exact diffuse initialization separate.
-- Distinguish malformed inputs, invalid covariances, singular innovations and loss of numerical precision. Check finite
+- Distinguish malformed inputs, invalid covariances, singular innovations and loss of numerical precision. A malformed
+  input is an exception that names the argument. The other three depend on the values, so they are a status. Check finite
   results, symmetry and the full posterior covariance. Average only roundoff-sized discrepancies between computed
   triangles. On failure return no partial result and leave inputs untouched. Never silently add jitter, take a
   pseudoinverse, floor variances or project onto the positive semidefinite cone.
@@ -141,10 +143,10 @@ windows need their own uncertainty calculation.
 
 ## General state-space models
 
-Review the public boundary after the level and trend cases work. Numerics owns a single conditional. Forecasting owns
-the time loop. Start with fixed parameters and a proper finite initial distribution. Allow time-varying transitions,
-offsets, process covariance, observation matrices and observation error covariance. Offer a final-state result and
-optional histories of predictions, updates, residuals and their log densities.
+Numerics owns a single conditional. Forecasting owns the time loop and calls the same public methods. Review their shape
+again when the trend case works. Start with fixed parameters and a proper finite initial distribution. Allow
+time-varying transitions, offsets, process covariance, observation matrices and observation error covariance. Offer a
+final-state result and optional histories of predictions, updates, residuals and their log densities.
 
 - **Static regression, Chapter 14.** Use an identity transition and zero process variance. Compare the precision
   equations, the affine Gaussian process and sequential observations. Use the

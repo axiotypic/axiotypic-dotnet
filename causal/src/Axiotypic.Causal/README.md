@@ -1,8 +1,15 @@
 # Causal graphs
 
 `Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It depends only on [`Axiotypic.Content`](../../../content/src/Axiotypic.Content/README.md), which writes a
-graph or a report as text, Markdown or HTML. The library is in development and has no package yet.
+total effect. It depends only on [`Axiotypic.Content`][content], which writes a
+graph or a report as text, Markdown or HTML.
+
+```shell
+dotnet add package Axiotypic.Causal
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** The package is not tested without it. The
+[installation guide][browser] shows how.
 
 ## Ask what the graph implies
 
@@ -61,7 +68,7 @@ if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
     printfn "%A" (witness.OpeningRoute reply)
 ```
 
-[Run both examples](../../samples/Graph/README.md) from a checkout.
+[Run both examples][sample] from a checkout.
 
 ## Check adjustment for a total effect
 
@@ -143,7 +150,7 @@ whether each group has data. A failed check has a null `Formula`. Inspect each d
   identifying the effect may still work.
 - `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
   because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
-- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide](../../../docs/causal-modeling.md#paths-and-adjustment).
+- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide][adjustment].
   Its variance guarantee applies to least squares in a fully observed linear model. Look for a non-null `Formula`.
   A latent member or the absence of a causal path leaves this choice unavailable.
 
@@ -220,7 +227,7 @@ flowchart LR
   characters of diagram.
 - **The list has every arrow.** `MaxRows` in the options does not shorten it.
 
-[`Axiotypic.Causal.Plot`](../Axiotypic.Causal.Plot/README.md) draws an image, where you choose the layout.
+[`Axiotypic.Causal.Plot`][plot] draws an image, where you choose the layout.
 
 ## Build and edit
 
@@ -255,3 +262,9 @@ To benchmark separation on chains of 10, 100 and 1,000 variables, run this comma
 ```shell
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*'
 ```
+
+[adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+[plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Plot/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Graph/README.md

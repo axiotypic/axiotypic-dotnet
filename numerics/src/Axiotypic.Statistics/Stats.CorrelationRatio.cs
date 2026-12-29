@@ -10,8 +10,8 @@ namespace Axiotypic.Statistics;
 public static partial class Stats
 {
     /// <summary>
-    /// Gets the correlation ratio, η, which measures how much a number depends on the group it belongs to, of at least
-    /// two observations.
+    /// Returns the correlation ratio η for at least two observations. It measures how much the group means differ
+    /// relative to the overall spread.
     /// </summary>
     /// <inheritdoc cref="CorrelationRatio{TGroup, T, TResult}(ReadOnlySpan{TGroup}, ReadOnlySpan{T})"/>
     public static T CorrelationRatio<TGroup, T>(this ReadOnlySpan<TGroup> groups, ReadOnlySpan<T> values)
@@ -22,8 +22,9 @@ public static partial class Stats
     }
 
     /// <summary>
-    /// Gets the correlation ratio, η, which measures how much a number depends on the group it belongs to, of at least
-    /// two observations. It is computed in <see cref="double"/> and converted to <typeparamref name="TResult"/>.
+    /// Returns the correlation ratio η for at least two observations. It measures how much the group means differ
+    /// relative to the overall spread. The calculation uses <see cref="double"/> and converts the result to
+    /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <param name="groups">The group of each observation. Equal labels are one group, and their order does not
     /// matter.</param>
@@ -32,10 +33,10 @@ public static partial class Stats
     /// <para>
     /// The square of the result is the share of the variation in the numbers that lies between the means of the
     /// groups. The result is from 0, if every group has the same mean, to 1, if the numbers in each group are all the
-    /// same. It has no sign. Exchanging the two variables asks a different question and gives a different answer.
+    /// same. It has no sign. Exchanging the two variables asks a different question and can change the result.
     /// </para>
     /// <para>
-    /// With few observations in each group the result is well above zero even when nothing connects the group and the
+    /// With few observations per group the result can be well above zero even when nothing connects the group and the
     /// number. If every observation has a group of its own, it is 1.
     /// </para>
     /// <para>

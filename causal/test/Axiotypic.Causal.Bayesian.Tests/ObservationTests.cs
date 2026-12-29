@@ -10,19 +10,22 @@ namespace Axiotypic.Causal.Bayesian;
 
 public sealed class ObservationTests
 {
-    [Fact]
-    public void AnExtraPredictorLeavesTheObservationUnverifiedAndTheGraphCheckIntact()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnExtraPredictorLeavesTheObservationUnverifiedAndTheGraphCheckIntact(bool canceled)
     {
         var comparison = Compare();
         var report = comparison.Plan.Report;
         var prior = new Normal(0, 2);
         var extra = new Model().Parameter("extra", prior);
+        var token = canceled ? new CancellationToken(canceled: true) : TestContext.Current.CancellationToken;
 
-        // A foreign parameter and even a fixed deviation both lie outside the checked formula.
+        // Neither predictor can be verified, so the call returns a report even with a canceled token.
         foreach (var predictor in new[] { extra, Expr.Constant([1d, 0, 0, 1, 0, 1]) })
         {
             var result = comparison.SampleLogistic(prior, new NutsOptions(8128), additionalPredictor: predictor,
-                cancellationToken: TestContext.Current.CancellationToken);
+                cancellationToken: token);
 
             Assert.Equal(ModelResult.Unverified, result.Report.Result);
             Assert.False(result.Report.Passed);
@@ -50,6 +53,61 @@ public sealed class ObservationTests
         var error = Assert.Throws<OperationCanceledException>(() =>
             comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128), cancellationToken: token));
         Assert.Equal(token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void CancellationAfterSamplingSkipsLaterEstimatesAndAllowsARetry()
+    {
+        var comparison = Compare();
+        var prior = new Normal(0, 2);
+        var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 8 };
+        TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
+        var token = TestContext.Current.CancellationToken;
+        var original = comparison.SampleLogistic(prior, options, cancellationToken: CancellationToken.None);
+        LogisticStep[] steps = [
+            LogisticStep.Sampled,
+            LogisticStep.SummarizingDifference,
+            LogisticStep.SummarizedDifference,
+            LogisticStep.ControlMean,
+            LogisticStep.TreatedMean
+        ];
+
+        for (int i = 0; i < steps.Length; i++)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+            List<LogisticStep> visited = [];
+            void Observe(LogisticStep step)
+            {
+                visited.Add(step);
+                if (step == steps[i])
+                {
+                    stop.Cancel();
+                }
+            }
+
+            var error = Assert.Throws<OperationCanceledException>(() =>
+                LogisticEstimation.SampleLogisticCore(comparison, prior, options, null, Observe, stop.Token));
+            Assert.Equal(stop.Token, error.CancellationToken);
+            // Cancellation at the start of the summary must prevent its completion.
+            Assert.Equal(steps.Take(i + 1), visited);
+        }
+
+        var retry = comparison.SampleLogistic(prior, options, cancellationToken: token);
+        var expected = Assert.IsType<Posterior>(original.Posterior);
+        var actual = Assert.IsType<Posterior>(retry.Posterior);
+        Assert.Equal(expected.Statistics(0).ToArray(), actual.Statistics(0).ToArray());
+        Assert.Equal(expected.Quantities.Select(q => q.Name), actual.Quantities.Select(q => q.Name));
+        for (int i = 0; i < expected.Quantities.Count; i++)
+        {
+            Assert.Equal(expected.Quantities[i].Draws(), actual.Quantities[i].Draws());
+        }
+
+        Assert.Equal([EffectMeasure.ControlProbability, EffectMeasure.TreatedProbability, EffectMeasure.ProbabilityDifference],
+            retry.Summary.Select(row => row.Measure));
+        for (int i = 0; i < retry.Summary.Count; i++)
+        {
+            Assert.Equivalent(original.Summary[i], retry.Summary[i], strict: true);
+        }
     }
 
     [Fact]
@@ -109,12 +167,15 @@ public sealed class ObservationTests
         Assert.Equal(expected, result.Summary[2].Upper!.Value, 1e-31);
     }
 
-    [Fact]
-    public void AScoreCannotBeSampledAsABinaryObservation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScoreCannotBeSampledAsABinaryObservation(bool canceled)
     {
         var comparison = Compare(gaussian: true);
+        var token = canceled ? new CancellationToken(canceled: true) : TestContext.Current.CancellationToken;
         Assert.Throws<ArgumentException>("comparison", () => comparison.SampleLogistic(new Normal(0, 2),
-            new NutsOptions(8128), cancellationToken: TestContext.Current.CancellationToken));
+            new NutsOptions(8128), cancellationToken: token));
     }
 
     private static OutcomeComparison Compare(bool gaussian = false)

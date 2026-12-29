@@ -7,12 +7,16 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics;
 
 /// <summary>
-/// LINQ-friendly numeric reductions over <see cref="IEnumerable{T}"/> sequences.
-/// <see cref="Stats"/> has the corresponding methods for arrays and spans.
+/// Computes statistics from an <see cref="IEnumerable{T}"/>, such as a list or the result of a LINQ query. Use
+/// <see cref="Stats"/> for arrays and spans.
 /// </summary>
+/// <remarks>
+/// Variance and standard deviation can require several passes over the values. If the source cannot supply a span,
+/// these methods copy it into an array so they only enumerate the source once.
+/// </remarks>
 public static partial class Sequence
 {
-    /// <summary>Returns the geometric mean of a non-empty sequence using logarithmic accumulation.</summary>
+    /// <summary>Returns the geometric mean. For n positive values, this is the nth root of their product.</summary>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T GeometricMean<T>(IEnumerable<T> sequence)
         where T : struct, ILogarithmicFunctions<T>, IExponentialFunctions<T>

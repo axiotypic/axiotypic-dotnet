@@ -99,6 +99,8 @@ public class AsciiCharTests
     [InlineData('A', "l", 'a')]
     [InlineData('a', "", 'a')]
     [InlineData('A', "", 'A')]
+    [InlineData('a', "G", 'a')]
+    [InlineData('A', "G", 'A')]
     public void TryFormatUtf8_CorrectBuffers(char value, string format, char expected)
     {
         // Arrange
@@ -167,6 +169,8 @@ public class AsciiCharTests
     [InlineData('A', "l", 'a')]
     [InlineData('a', "", 'a')]
     [InlineData('A', "", 'A')]
+    [InlineData('a', "G", 'a')]
+    [InlineData('A', "G", 'A')]
     public void TryFormat_CorrectBuffers(char value, string format, char expected)
     {
         // Arrange
@@ -209,6 +213,8 @@ public class AsciiCharTests
     [InlineData('A', "L", "a")]
     [InlineData('a', "", "a")]
     [InlineData('A', "", "A")]
+    [InlineData('a', "G", "a")]
+    [InlineData('A', "G", "A")]
     public void ToString_WithFormat(char value, string format, string expected)
     {
         // Arrange

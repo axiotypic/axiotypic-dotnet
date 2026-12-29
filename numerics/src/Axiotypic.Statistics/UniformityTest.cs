@@ -9,8 +9,8 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics;
 
 /// <summary>
-/// A test of whether values are spread evenly between 0 and 1. It is made for leave-one-out values, which depend on each
-/// other, but not every kind of dependence is safe.
+/// Tests whether values between 0 and 1 follow a uniform distribution. The p-value is approximate and can be
+/// misleading when the values depend on one another.
 /// </summary>
 public static class UniformityTest
 {
@@ -20,8 +20,10 @@ public static class UniformityTest
     /// <summary>Tests whether probability integral transform (PIT) values are spread evenly between 0 and 1.</summary>
     /// <remarks>
     /// <para>
-    /// The PIT value of an observation is the probability that the model gave to a value at or below it. If the model
-    /// predicts well, these values spread evenly. A small p-value is evidence against an even spread.
+    /// The PIT value is the probability the model assigned to an outcome at or below the one observed. For example, a
+    /// PIT of 0.9 places the observation at the model's 90th percentile. With correct continuous predictive
+    /// distributions, about 10% of the values should fall in each tenth of the unit interval. A small p-value suggests
+    /// an uneven spread.
     /// </para>
     /// <para>
     /// This is the pointwise order test of Tesso and Vehtari (2026), with the truncated Cauchy combination, which they call
@@ -40,9 +42,10 @@ public static class UniformityTest
     /// So it can miss a model whose predictions are too wide.
     /// </para>
     /// <para>
-    /// The values must come from a continuous distribution. For counts, choose a random point inside each step. A value of
-    /// exactly 0 or 1 cannot come from an even spread, so it makes the p-value almost 0. A missing value makes every result
-    /// NaN.
+    /// For discrete outcomes such as counts, draw uniformly within the jump in cumulative probability at the observed
+    /// count. For example, if the probabilities of fewer than three and at most three are 0.4 and 0.6, use a uniform
+    /// draw between 0.4 and 0.6 for an observed count of three. An input of exactly 0 or 1 makes the p-value almost
+    /// zero. A missing value makes every result NaN.
     /// </para>
     /// <para>
     /// Calculate the values from the distribution of the model where you can. If a value is the share of S simulated draws
