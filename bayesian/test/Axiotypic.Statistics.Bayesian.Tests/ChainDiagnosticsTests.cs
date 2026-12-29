@@ -104,6 +104,18 @@ public sealed class ChainDiagnosticsTests
     }
 
     [Fact]
+    public void EqualWeightsLeaveTheMiddleOfAnOddChainOutOfTheSplitEstimate()
+    {
+        // The retained halves are the same as in the R reference. Centering on the full chain first would
+        // round all retained residuals to the same number.
+        var chains = Example().Select(row => row[..8].Append(double.MaxValue).Concat(row[8..]).ToArray()).ToArray();
+        var weights = chains.Select(row => Enumerable.Repeat(0.25, row.Length).ToArray()).ToArray();
+        var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), "split");
+        Assert.Equal(reference.GetProperty("effectiveSampleSize").GetDouble(),
+            ChainDiagnostics.EffectiveSampleSize(chains, weights), 5e-12);
+    }
+
+    [Fact]
     public void WeightedEstimatesRespectScaleAndIgnoreZeroMass()
     {
         var x = Example();

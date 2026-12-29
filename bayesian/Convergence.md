@@ -224,8 +224,9 @@ bounds (90% by default) and Monte Carlo standard error of the mean.
 lengths. Split R-hat compares pooled and within-chain variation. The
 [ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html) uses paired
 autocorrelations with Geyer's initial monotone sequence. Anticorrelation can give ESS above the draw count. The cap is N
-log₁₀ N for N draws after splitting. The weighted overload estimates precision for a self-normalized weighted mean using
-[Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2.
+log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize` estimates precision for a self-normalized
+weighted mean using [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive
+weights give the ordinary split estimate when each chain has at least four draws.
 
 Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
 at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
@@ -243,8 +244,8 @@ if the chains stayed separate. The Monte Carlo standard error of the mean uses m
   [unequal-spread test][unequal-spread], every half-chain has mean zero. The classic split R-hat is 0.99, and the
   rank-normalized one is 1.87.
 - `BulkEffectiveSampleSize` uses the normal scores of the split draws.
-- `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled
-  5th percentile and at or above the 95th percentile.
+- `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled 5th percentile and at or above the
+  95th percentile. If one tail indicator is constant, only the other contributes.
 
 The median and quantiles use every draw. Ranks use the retained halves, with ties assigned their average rank.
 Both ESS estimates require at least six draws per chain and use the finite-sample autocorrelation truncation of

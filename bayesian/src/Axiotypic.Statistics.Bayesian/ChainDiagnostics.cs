@@ -281,6 +281,7 @@ public static partial class ChainDiagnostics
             throw new ArgumentException("Supply one weight per draw.", nameof(weights));
         }
 
+        var minimum = double.PositiveInfinity;
         var maximum = 0.0;
         var magnitude = 0.0;
         var anchor = 0.0;
@@ -294,6 +295,7 @@ public static partial class ChainDiagnostics
                     throw new ArgumentOutOfRangeException(nameof(weights), "Weights must be non-negative.");
                 }
 
+                minimum = Math.Min(minimum, w);
                 if (w > 0)
                 {
                     magnitude = Math.Max(magnitude, Math.Abs(chains[c, d]));
@@ -309,6 +311,13 @@ public static partial class ChainDiagnostics
         if (maximum == 0 || !double.IsFinite(maximum) || !double.IsFinite(magnitude))
         {
             return double.NaN;
+        }
+
+        // With equal positive weights the usual split estimate applies. Centering before the split can
+        // hide all variation if the middle draw of an odd chain is extreme.
+        if (draws >= 4 && minimum == maximum)
+        {
+            return EffectiveSampleSize(chains);
         }
 
         // Precompute the power of two unless the multiplier itself would overflow.
