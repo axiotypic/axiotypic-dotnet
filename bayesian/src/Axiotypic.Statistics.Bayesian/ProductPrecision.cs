@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -39,12 +40,12 @@ internal static class ProductPrecision
         var enough = original.Chains >= 2 && replication.Chains >= 2 && original.DrawsPerChain >= 12 && replication.DrawsPerChain >= 12;
         Summary[] left = enough ? [.. OmittingEach(first).Select(sample => Summarize(sample, b, tail))] : [];
         Summary[] right = enough ? [.. OmittingEach(second).Select(sample => Summarize(a, sample, tail))] : [];
-        return new(b.Average() - a.Average(),
+        return new(Stats.Mean<double>(b) - Stats.Mean<double>(a),
             Error(x => x.Positive, 0, Math.Min(full.Positive, 1 - full.Positive), true),
             Error(x => x.Lower, full.Lower, tail, false),
             Error(x => x.Upper, full.Upper, tail, false));
 
-        Estimate Error(Func<Summary, double> select, double threshold, double share, bool probability)
+        Estimate Error(Converter<Summary, double> select, double threshold, double share, bool probability)
         {
             var value = select(full);
             if (!enough)
@@ -61,24 +62,17 @@ internal static class ProductPrecision
                 return new(value, double.NaN, probability ? PrecisionFailure.InsufficientEvents : PrecisionFailure.UnresolvedQuantile);
             }
 
-            var error = Math.Sqrt(Variance(left, select) + Variance(right, select));
+            var error = double.Hypot(JackknifeError(left, select), JackknifeError(right, select));
             return new(value, error, error == 0 ? PrecisionFailure.NoVariation : null);
         }
     }
 
-    // Sum the two delete-one variance estimates. A paired deletion would introduce a covariance that depends
-    // on an arbitrary ordering of the two sets of chains.
-    private static double Variance(Summary[] samples, Func<Summary, double> select)
+    // For n deletions the jackknife variance is (n - 1) times their population variance. Combine the two
+    // independent errors with Hypot so that neither variance needs to fit in a double.
+    private static double JackknifeError(Summary[] samples, Converter<Summary, double> select)
     {
-        var mean = samples.Average(select);
-        var squares = 0.0;
-        foreach (var sample in samples)
-        {
-            var residual = select(sample) - mean;
-            squares += residual * residual;
-        }
-
-        return squares * (samples.Length - 1) / samples.Length;
+        var estimates = Array.ConvertAll(samples, select);
+        return Math.Sqrt(samples.Length - 1) * Stats.PopulationStandardDeviation<double>(estimates);
     }
 
     private static IEnumerable<double[]> OmittingEach(IReadOnlyList<double[]> chains)
@@ -138,7 +132,7 @@ internal static class ProductPrecision
             var rank = (total - 1) * p;
             var index = (long)rank;
             var lower = Select(a, b, index);
-            return rank == index ? lower : lower + (rank - index) * (Select(a, b, index + 1) - lower);
+            return rank == index ? lower : Reduction.WeightedMean(lower, Select(a, b, index + 1), rank - index);
         }
     }
 

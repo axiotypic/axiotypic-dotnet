@@ -33,7 +33,28 @@ public sealed class StudyPrecisionTests
     }
 
     [Fact]
-    public void IndependentDeletionsMatchAnEnumeratedProductWithUnequalChainCounts()
+    public void TheMeanOfTheChangeCanFitEvenWhenTheSumOfDrawsOverflows()
+    {
+        var large = Math.ScaleB(1, 1023);
+        var change = ProductPrecision.Measure(Variable([[0]]), Variable([[large, large]]), 0, 0.25);
+        Assert.Equal(large, change.Mean);
+    }
+
+    [Fact]
+    public void InterpolationUsesTheFiniteEndpointsOfAnOverflowingRange()
+    {
+        // The two differences are ±2^1023, so their quartiles are ±2^1022.
+        var large = Math.ScaleB(1, 1023);
+        var change = ProductPrecision.Measure(Variable([[0]]), Variable([[-large, large]]), 0, 0.25);
+        Assert.Equal(-large / 2, change.Lower.Value);
+        Assert.Equal(large / 2, change.Upper.Value);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-700)]
+    [InlineData(700)]
+    public void IndependentDeletionsMatchAnEnumeratedProductWithUnequalChainCounts(int exponent)
     {
         var rng = new Philox(724);
         double[][] Chains(int count, int draws) => [.. Enumerable.Range(0, count).Select(_ =>
@@ -41,13 +62,17 @@ public sealed class StudyPrecisionTests
 
         var a = Chains(4, 64);
         var b = Chains(3, 80);
-        var result = ProductPrecision.Calculate(Variable(a), Variable(b), Settings(0.1));
-        var reordered = ProductPrecision.Calculate(Variable(a), Variable([b[2], b[0], b[1]]), Settings(0.1));
-        Check(result.Positive, reordered.Positive, values => values.Count(x => x > 0) / (double)values.Length);
-        Check(result.Lower, reordered.Lower, values => Stats.Quantile<double>(values, 0.1));
-        Check(result.Upper, reordered.Upper, values => Stats.Quantile<double>(values, 0.9));
+        var result = ProductPrecision.Calculate(Scaled(a), Scaled(b), Settings(0.1));
+        var reordered = ProductPrecision.Calculate(Scaled(a), Scaled([b[2], b[0], b[1]]), Settings(0.1));
+        Check(result.Positive, reordered.Positive, values => values.Count(x => x > 0) / (double)values.Length, 0);
+        Check(result.Lower, reordered.Lower, values => Stats.Quantile<double>(values, 0.1), exponent);
+        Check(result.Upper, reordered.Upper, values => Stats.Quantile<double>(values, 0.9), exponent);
 
-        void Check(StudyError error, StudyError other, Func<double[], double> statistic)
+        // Keep the reference in ordinary units even when the variance in the test overflows or rounds to zero.
+        VariableDraws Scaled(double[][] chains) =>
+            Variable(Array.ConvertAll(chains, row => Array.ConvertAll(row, x => Math.ScaleB(x, exponent))));
+
+        void Check(StudyError error, StudyError other, Func<double[], double> statistic, int scale)
         {
             double Evaluate(IEnumerable<double[]> first, IEnumerable<double[]> second) =>
                 statistic([.. from x in first.SelectMany(c => c) from y in second.SelectMany(c => c) select y - x]);
@@ -56,10 +81,10 @@ public sealed class StudyPrecisionTests
             var removeB = b.Select(chain => Evaluate(a, b.Where(c => c != chain))).ToArray();
             var variance = Contribution(removeA) + Contribution(removeB);
             Assert.Null(error.Failure);
-            Assert.Equal(Evaluate(a, b), error.Estimate, 1e-12);
-            Assert.Equal(Math.Sqrt(variance), error.MonteCarloStandardError, 1e-12);
+            Assert.Equal(Evaluate(a, b), Math.ScaleB(error.Estimate, -scale), 1e-12);
+            Assert.Equal(Math.Sqrt(variance), Math.ScaleB(error.MonteCarloStandardError, -scale), 1e-12);
             Assert.Equal(error.Estimate, other.Estimate);
-            Assert.Equal(error.MonteCarloStandardError, other.MonteCarloStandardError, 1e-12);
+            Assert.Equal(Math.Sqrt(variance), Math.ScaleB(other.MonteCarloStandardError, -scale), 1e-12);
         }
 
         static double Contribution(double[] values)
@@ -168,6 +193,28 @@ public sealed class StudyPrecisionTests
         Assert.False(saved.TryGetNumber("lowerMcse", out _));
         Assert.True(saved.TryGetBoolean("lowerMeetsTolerance", out var passed));
         Assert.False(passed);
+    }
+
+    [Fact]
+    public void APlanThatAsksForTooManyDrawsFailsBeforeItMakesRoomForThem()
+    {
+        var bound = BindStudy(Plan(draws: int.MaxValue), false, OriginalSeed, null);
+        var fit = StudyPrecision.Run(bound, Method, TestContext.Current.CancellationToken);
+        Assert.Equal((MethodStatus.Failed, "The plan asks for more draws than an array can hold."), (fit.Outcome.Status, fit.Outcome.Reason));
+        Assert.Null(fit.Draws);
+    }
+
+    [Fact]
+    public void TheDrawLimitCountsAllChainsTogether()
+    {
+        // Check the boundary without running the sampler or allocating the requested draws.
+        var bound = BindStudy(Plan(), false, OriginalSeed, null);
+        var method = bound.Plan.Methods.Single(item => item.Id == Method);
+        var perChain = Array.MaxLength / bound.Specification.Design.ColumnCount;
+        var options = new NutsOptions(OriginalSeed) { Chains = 1, Draws = perChain };
+        Assert.Null(BayesianLogit.CheckDrawCount(bound, method, options));
+        var failure = BayesianLogit.CheckDrawCount(bound, method, options with { Chains = 2 });
+        Assert.Equal(MethodStatus.Failed, failure?.Status);
     }
 
     [Fact]

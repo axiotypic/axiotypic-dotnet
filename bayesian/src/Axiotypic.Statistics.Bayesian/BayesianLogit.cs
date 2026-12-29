@@ -140,18 +140,16 @@ public static class BayesianLogit
             return new(MethodOutcome.Blocked(bound, methodId, block));
         }
 
-        // A plan can come from someone else and ask for any number of draws.
-        var width = Math.Max(bound.Specification.Design.ColumnCount, method.EstimandIds.Count);
-        if ((Int128)recipe.Chains * recipe.Draws * width > Array.MaxLength)
+        var options = recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism);
+        if (CheckDrawCount(bound, method, options) is { } failure)
         {
-            return new(MethodOutcome.Failed(bound, methodId, "The plan asks for more draws than an array can hold."));
+            return new(failure);
         }
 
         var estimands = method.EstimandIds.Select(bound.Resolve).ToArray();
         try
         {
-            var run = NutsSampler.SampleRecorded(Build(bound.Specification, estimands, prior).Compile(),
-                recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism), null, cancellationToken);
+            var run = NutsSampler.SampleRecorded(Build(bound.Specification, estimands, prior).Compile(), options, null, cancellationToken);
             return run.Succeeded ? Report(bound, methodId, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
                 : new(MethodOutcome.Failed(bound, methodId, Explain(run)), run.Record);
         }
@@ -159,6 +157,14 @@ public static class BayesianLogit
         {
             return new(MethodOutcome.Canceled(bound, methodId));
         }
+    }
+
+    // The sampler checks each chain separately. A plan from someone else can ask for more draws than fit together.
+    internal static MethodOutcome? CheckDrawCount(BoundAnalysis bound, MethodSpec method, NutsOptions options)
+    {
+        var width = Math.Max(bound.Specification.Design.ColumnCount, method.EstimandIds.Count);
+        return (Int128)options.Chains * options.Draws * width > Array.MaxLength
+            ? MethodOutcome.Failed(bound, method.Id, "The plan asks for more draws than an array can hold.") : null;
     }
 
     private static Model Build(RegressionSpec specification, BoundEstimand[] estimands, CoefficientPrior prior)
