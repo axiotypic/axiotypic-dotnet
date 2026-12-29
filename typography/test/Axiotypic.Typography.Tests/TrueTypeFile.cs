@@ -33,8 +33,7 @@ internal sealed class TrueTypeFile
 
     public void SetGlyphs(params byte[][] glyphs)
     {
-        var ends = glyphs.Aggregate(new List<int> { 0 }, (offsets, glyph) => [.. offsets, offsets[^1] + glyph.Length]);
-        Tables["loca"] = Words([.. ends.SelectMany<int, int>(end => [end >> 16, end & 0xFFFF])]);
+        Tables["loca"] = Words([0, 0, .. Ends(glyphs, 0).SelectMany<int, int>(end => [end >> 16, end & 0xFFFF])]);
         Tables["glyf"] = [.. glyphs.SelectMany(glyph => glyph)];
     }
 
@@ -75,13 +74,12 @@ internal sealed class TrueTypeFile
     public static byte[] Simple(params (int X, int Y, bool IsOnCurve)[][] contours)
     {
         var points = contours.SelectMany(contour => contour).ToArray();
-        var ends = contours.Aggregate(new List<int>(), (all, contour) => [.. all, all.LastOrDefault(-1) + contour.Length]);
 
         // The flags have a byte each, and every distance from one point to the next has two.
         return
         [
             .. Words(contours.Length, points.Min(point => point.X), 0, 0, points.Max(point => point.Y)),
-            .. Words([.. ends]),
+            .. Words([.. Ends(contours, -1)]),
             .. Words(0),
             .. points.Select(point => point.IsOnCurve ? (byte)1 : (byte)0),
             .. Words([.. points.Select((point, i) => point.X - (i == 0 ? 0 : points[i - 1].X))]),
@@ -143,6 +141,16 @@ internal sealed class TrueTypeFile
             .. groups.SelectMany<(int First, int Last, int Glyph), int>(group =>
                 [group.First >> 16, group.First, group.Last >> 16, group.Last, group.Glyph >> 16, group.Glyph]),
         ]);
+    }
+
+    // Glyph offsets are exclusive. Contour ends name the last point, so they start one lower.
+    private static IEnumerable<int> Ends<T>(T[][] parts, int end)
+    {
+        foreach (var part in parts)
+        {
+            end += part.Length;
+            yield return end;
+        }
     }
 
     private static int XMin(byte[] glyph)
