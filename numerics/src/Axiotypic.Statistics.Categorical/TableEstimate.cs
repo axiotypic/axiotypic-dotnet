@@ -7,7 +7,8 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Estimates from a table fit, with their large-sample covariance under its sampling plan.</summary>
+/// <summary>Estimates with their joint large-sample covariance. If a sampling plan fixes totals, the covariance allows for
+/// them.</summary>
 public sealed class TableEstimate
 {
     // The largest standard error that counts as rounding, as a share of the size of the terms that cancel in it. Rounding

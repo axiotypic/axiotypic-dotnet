@@ -1,7 +1,21 @@
 #nullable enable
+Axiotypic.Statistics.Categorical.CategoricalWls
+Axiotypic.Statistics.Categorical.CategoricalWlsFit
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Estimate(Axiotypic.Statistics.Modeling.Contrast! contrast) -> Axiotypic.Statistics.Categorical.TableEstimate!
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.FittedValues.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.PValue.get -> double
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Rank.get -> int
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Reference.get -> Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Residuals.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Response.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.SumOfSquares.get -> double
+Axiotypic.Statistics.Categorical.CategoricalWlsFit.Weights.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Deviance = 1 -> Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Pearson = 0 -> Axiotypic.Statistics.Categorical.DispersionEstimator
+Axiotypic.Statistics.Categorical.GskTransform
 Axiotypic.Statistics.Categorical.LogLinear
 Axiotypic.Statistics.Categorical.LogLinearOptions
 Axiotypic.Statistics.Categorical.LogLinearOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.LogLinearOptions!
@@ -94,10 +108,30 @@ Axiotypic.Statistics.Categorical.TableFitResult.Failure.Rejection.get -> Axiotyp
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.TableFitResult.Regular
 Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
+Axiotypic.Statistics.Categorical.TableWlsFit
+Axiotypic.Statistics.Categorical.TableWlsFit.Basis.get -> Axiotypic.Statistics.Categorical.TableBasis!
+Axiotypic.Statistics.Categorical.TableWlsFit.FittedCounts.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Categorical.TableWlsFit.Larger.get -> Axiotypic.Statistics.Categorical.TableFit?
+Axiotypic.Statistics.Categorical.TableWlsFit.ParameterCount.get -> int
+Axiotypic.Statistics.Categorical.TableWlsFit.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
+Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.WlsReference.AdjustedCounts = 2 -> Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.WlsReference.Functions = 0 -> Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.WlsReference.LargerModel = 3 -> Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.WlsReference.ObservedCounts = 1 -> Axiotypic.Statistics.Categorical.WlsReference
+Axiotypic.Statistics.Categorical.WlsReference.OneStep = 4 -> Axiotypic.Statistics.Categorical.WlsReference
 const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
+static Axiotypic.Statistics.Categorical.CategoricalWls.Compare(Axiotypic.Statistics.Categorical.CategoricalWlsFit! reduced, Axiotypic.Statistics.Categorical.CategoricalWlsFit! full) -> Axiotypic.Statistics.Regression.WaldTestResult
+static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Categorical.TableEstimate! functions, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Categorical.CategoricalWlsFit!
+static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableWlsFit!
+static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsFit!
+static Axiotypic.Statistics.Categorical.CategoricalWls.FitWithin(Axiotypic.Statistics.Categorical.TableFit! larger, Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsFit!
+static Axiotypic.Statistics.Categorical.GskTransform.Delta(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> values, System.ReadOnlySpan<double> derivatives, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Statistics.Categorical.TableEstimate!
+static Axiotypic.Statistics.Categorical.GskTransform.LogCounts(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Categorical.TableEstimate!
+static Axiotypic.Statistics.Categorical.GskTransform.Proportions(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Categorical.TableEstimate!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinear.FitRestricted(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!

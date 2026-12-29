@@ -1,0 +1,75 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Statistics.Categorical.FSharp.Tests.CategoricalWlsTests
+
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+open Axiotypic.Statistics.Regression
+open Xunit
+
+let private near (expected: float) (actual: float) = Assert.Equal(expected, actual, 1e-10 + 1e-8 * abs expected)
+
+let private regular (result: TableFitResult) =
+    match result with
+    | :? TableFitResult.Regular as ok -> ok.Fit
+    | _ -> failwith "Expected a regular fit"
+
+[<Fact>]
+let ``log counts are fitted from observed counts or from a larger model`` () =
+    let token = TestContext.Current.CancellationToken
+    let a = TableAxis.Create("a", [| 0; 1 |])
+    let b = TableAxis.Create("b", [| 0; 1 |])
+    let c = TableAxis.Create("c", [| 0; 1 |])
+
+    let spec counts terms =
+        let table = CountTable.Create([| a; b; c |], counts)
+        LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), SamplingPlan.FixedTotal)
+
+    let complete = [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 10L |]
+    let table = spec complete [| Generator.Of(a, b); Generator.Of(c) |]
+    let options = LogLinearOptions(Coding = CodingOptions.Sum)
+    let full = CategoricalWls.Fit(table, options, token)
+    near 3.1860403753103447 full.SumOfSquares
+    Assert.Equal(WlsReference.ObservedCounts, full.Reference)
+
+    let reduced = CategoricalWls.Fit(spec complete [| Generator.Of(a); Generator.Of(b) |])
+    let test = CategoricalWls.Compare(reduced, full)
+    near 12.752819323312513 test.Statistic
+    Assert.Equal(2, test.NumeratorDegreesOfFreedom)
+
+    // The last cell has no log until a larger model gives it a positive mean.
+    let sparse = [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 0L |]
+    let small = spec sparse [| Generator.Of(a, b); Generator.Of(c) |]
+
+    let error = Assert.Throws<ArgumentException>("spec", (fun () -> CategoricalWls.Fit(small) |> ignore))
+
+    Assert.StartsWith("Cell 7 has a count of zero", error.Message, StringComparison.Ordinal)
+
+    let larger = LogLinear.Fit(spec sparse [| Generator.Of(a, b); Generator.Of(b, c) |], options, token) |> regular
+
+    let within = CategoricalWls.FitWithin(larger, small, token)
+    near 7.7674654392704093 within.SumOfSquares
+    Assert.Equal(1, within.DegreesOfFreedom)
+
+[<Fact>]
+let ``proportions are fitted by weighted least squares`` () =
+    let profile = TableAxis.Create("profile", [| 0..3 |])
+    let severity = TableAxis.Create("severity", [| "other"; "severe" |])
+    let table = CountTable.Create([| profile; severity |], [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |])
+    let sample = SamplingPlan.FixedBy(profile).Apply(table)
+    let weights = Array.init 16 (fun i -> if i % 5 = 0 then 1.0 else 0.0)
+
+    let shares = GskTransform.Proportions(sample, ReadOnlySpan [| 1; 3; 5; 7 |], ReadOnlySpan weights)
+
+    let design =
+        DesignMatrixBuilder(4)
+            .Intercept()
+            .Continuous<float>("rollover", ReadOnlySpan [| 0.0; 0.0; 1.0; 1.0 |])
+            .Continuous<float>("ejection", ReadOnlySpan [| 0.0; 1.0; 0.0; 1.0 |])
+            .Build()
+
+    let linear = CategoricalWls.Fit(shares, design)
+    near 0.67623863681863587 linear.SumOfSquares

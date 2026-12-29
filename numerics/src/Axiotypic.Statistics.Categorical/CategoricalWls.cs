@@ -1,0 +1,217 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
+
+namespace Axiotypic.Statistics.Categorical;
+
+/// <summary>Fits linear models to functions of counts by weighted least squares, without iteration.</summary>
+/// <remarks>
+/// Each method treats the functions as independent, apart from the effect of fixed totals on the logs of the counts in a
+/// table. No method accepts functions with another covariance.
+/// </remarks>
+public static class CategoricalWls
+{
+    // The largest correlation that counts as rounding. Rounding leaves about 1e-16 for each count.
+    private const double LargestCorrelation = 1e-10;
+
+    /// <summary>Fits a log-linear model to the logs of the observed counts, with treatment coding and the default controls.
+    /// </summary>
+    /// <inheritdoc cref="Fit(LogLinearSpec, LogLinearOptions, CancellationToken)"/>
+    public static TableWlsFit Fit(LogLinearSpec spec) => Fit(spec, new LogLinearOptions());
+
+    /// <summary>Fits a log-linear model to the logs of the observed counts.</summary>
+    /// <param name="spec">The table, the model and the sampling plan.</param>
+    /// <param name="options">The coding, the workspace limit and the rank tolerance. There is no iteration for the other
+    /// controls to govern.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <remarks>
+    /// The variance of the log of a count is close to the reciprocal of its mean, so the observed count is the weight. The sum
+    /// of squares equals the Wald statistic of <see cref="SamplingInference.WaldTest"/> for this model on a fit that has a
+    /// parameter for every cell.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// An active cell has a count of zero, there is no active cell, or the fit needs more than
+    /// <see cref="LogLinearOptions.MaxWorkspaceBytes"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">A control is out of range.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static TableWlsFit Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
+        options.Validate();
+        var weights = new double[spec.Sample.ActiveCells.Length];
+        for (var row = 0; row < weights.Length; row++)
+        {
+            var cell = spec.Sample.ActiveCells[row];
+            weights[row] = spec.Table.Counts[cell];
+            if (weights[row] == 0)
+            {
+                throw new ArgumentException($"Cell {cell} has a count of zero, so it has no log. Fit a larger model by maximum " +
+                    $"likelihood and use {nameof(FitWithin)}.", nameof(spec));
+            }
+        }
+
+        return FitLogs(spec, options, weights, null, cancellationToken);
+    }
+
+    /// <summary>Fits a log-linear model to the logs of the fitted counts of a larger model.</summary>
+    /// <param name="larger">A fit by maximum likelihood of a model that contains the new one. Its controls also apply to the
+    /// new fit.</param>
+    /// <param name="spec">The new model, for the same table and sampling plan.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <remarks>
+    /// <para>
+    /// This is Koch's variant for tables with zero counts. The larger model can have a positive fitted count in a cell whose
+    /// observed count is zero, so each log and each weight exists. See section 10.6 of
+    /// <see href="https://doi.org/10.1007/978-3-031-69038-9">Christensen (2025)</see>.
+    /// </para>
+    /// <para>
+    /// The fitted counts already satisfy the larger model. So the sum of squares tests the new model within the larger one, and
+    /// its degrees of freedom are the difference between the two ranks. It equals
+    /// <see cref="SamplingInference.WaldTest"/> on the larger fit. The larger model needs a check of its own.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The two models do not describe the same experiment, or the larger one does not contain
+    /// the new one and at least one more parameter. Or the fit needs more than
+    /// <see cref="LogLinearOptions.MaxWorkspaceBytes"/>.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static TableWlsFit FitWithin(TableFit larger, LogLinearSpec spec, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(larger);
+        ArgumentNullException.ThrowIfNull(spec);
+        cancellationToken.ThrowIfCancellationRequested();
+        TableComparison.CheckExperiment(spec, larger.Spec, nameof(spec));
+        return FitLogs(spec, larger.Options, larger.Poisson.FittedValues.ToArray(), larger, cancellationToken);
+    }
+
+    /// <summary>Fits a linear model to functions of counts, such as proportions or mean scores.</summary>
+    /// <param name="functions">The functions with their covariance. <see cref="GskTransform"/> makes them from observed counts.
+    /// </param>
+    /// <param name="design">One row of predictors for each function, in the same order.</param>
+    /// <remarks>
+    /// The functions must be independent, as they are if each one uses the counts of another fixed total. Each weight is the
+    /// reciprocal of an estimated variance.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Two functions are correlated, a function has no variance and so no weight, or the
+    /// design has missing values or another number of rows.</exception>
+    public static CategoricalWlsFit Fit(TableEstimate functions, DesignMatrix design)
+    {
+        ArgumentNullException.ThrowIfNull(functions);
+        ArgumentNullException.ThrowIfNull(design);
+        var count = functions.Values.Length;
+        if (design.RowCount != count)
+            throw new ArgumentException($"Expected {count} rows, one for each function.", nameof(design));
+
+        var weights = new double[count];
+        var errors = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            errors[i] = Math.Sqrt(functions.Covariance[i, i]);
+            weights[i] = 1 / functions.Covariance[i, i];
+            if (!(weights[i] > 0) || !double.IsFinite(weights[i]))
+            {
+                throw new ArgumentException($"Function {i} has a variance of {functions.Covariance[i, i]}, which gives no weight. " +
+                    "A proportion of zero or one has an estimated variance of zero.", nameof(functions));
+            }
+
+            for (var j = 0; j < i; j++)
+            {
+                if (Math.Abs(functions.Covariance[i, j]) > LargestCorrelation * errors[i] * errors[j])
+                {
+                    throw new ArgumentException($"Functions {j} and {i} are correlated. This fit needs independent functions.",
+                        nameof(functions));
+                }
+            }
+        }
+
+        return FitRows(design, new WlsRows(functions.Values.ToArray(), new double[count], weights, WlsReference.Functions, count),
+            nameof(design));
+    }
+
+    /// <summary>Tests a model against a larger one that contains it, from two fits with the same response and weights.</summary>
+    /// <param name="reduced">The fit of the smaller model, which is the null hypothesis.</param>
+    /// <param name="full">The fit of the larger model.</param>
+    /// <returns>The difference between the two sums of squares, with its chi-squared probability. The degrees of freedom are the
+    /// difference between the ranks.</returns>
+    /// <remarks>The scale is one in both fits, so the difference is not divided by a residual variance.</remarks>
+    /// <exception cref="ArgumentException">The fits differ in their response, weights, offsets or experiment. Or the larger model
+    /// does not contain the smaller one and at least one more parameter.</exception>
+    public static WaldTestResult Compare(CategoricalWlsFit reduced, CategoricalWlsFit full)
+    {
+        ArgumentNullException.ThrowIfNull(reduced);
+        ArgumentNullException.ThrowIfNull(full);
+        if (reduced is TableWlsFit first && full is TableWlsFit second)
+            TableComparison.CheckExperiment(first.Spec, second.Spec, nameof(reduced));
+        if (!reduced.Response.SequenceEqual(full.Response) || !reduced.Weights.SequenceEqual(full.Weights)
+            || !reduced.Offset.SequenceEqual(full.Offset))
+        {
+            throw new ArgumentException("The two fits do not have the same response, weights and offsets.", nameof(reduced));
+        }
+
+        if (reduced.Rank >= full.Rank)
+            throw new ArgumentException("The first fit does not have fewer parameters than the second.", nameof(reduced));
+        if (!full.Contains(reduced))
+            throw new ArgumentException("The second model does not contain the first.", nameof(reduced));
+
+        // The difference between two large sums would lose digits. The residuals of the larger fit are orthogonal to this one.
+        var statistic = 0.0;
+        for (var row = 0; row < full.Weights.Length; row++)
+        {
+            var difference = full.FittedValues[row] - reduced.FittedValues[row];
+            statistic += full.Weights[row] * difference * difference;
+        }
+
+        var df = full.Rank - reduced.Rank;
+        return new WaldTestResult(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
+    }
+
+    private static CategoricalWlsFit FitRows(DesignMatrix design, WlsRows rows, string parameter)
+    {
+        var rank = DesignRank.Find(design);
+        return new CategoricalWlsFit(rank, design, [.. rank.IndependentColumns.Select(column => column.Index)], rows, null,
+            parameter, CancellationToken.None);
+    }
+
+    private static TableWlsFit FitLogs(LogLinearSpec spec, LogLinearOptions options, double[] weights, TableFit? larger,
+        CancellationToken cancellationToken)
+    {
+        if (weights.Length == 0)
+            throw new ArgumentException("The table has no active cell.", nameof(spec));
+        var bytes = TableWorkspace.Estimate(spec);
+        if (bytes is null || bytes > options.MaxWorkspaceBytes)
+        {
+            throw new ArgumentException($"The fit needs {(bytes is null ? "more than an array can hold" : $"about {bytes} bytes")}. " +
+                $"{nameof(LogLinearOptions.MaxWorkspaceBytes)} is {options.MaxWorkspaceBytes}.", nameof(spec));
+        }
+
+        var design = spec.Compile(options.Coding);
+        cancellationToken.ThrowIfCancellationRequested();
+        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken);
+        if (larger is not null)
+        {
+            if (basis.ColumnRank.Rank >= larger.Rank)
+                throw new ArgumentException("The new model does not have fewer parameters than the larger one.", nameof(spec));
+
+            // A restriction with a target other than zero moves the larger model away from every model of a specification.
+            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger.Columns), [], basis.Matrix,
+                [.. Enumerable.Range(0, basis.ColumnRank.Rank)]))
+            {
+                throw new ArgumentException("The larger model does not contain the new one.", nameof(spec));
+            }
+        }
+
+        // The offsets are already logs. A table without them has none at all.
+        var offset = new double[weights.Length];
+        design.Offsets.CopyTo(offset);
+        var rows = new WlsRows(Array.ConvertAll(weights, Math.Log), offset, weights,
+            larger is null ? WlsReference.ObservedCounts : WlsReference.LargerModel, larger?.Rank ?? weights.Length);
+        return new TableWlsFit(basis, rows, larger, nameof(spec), cancellationToken);
+    }
+}
