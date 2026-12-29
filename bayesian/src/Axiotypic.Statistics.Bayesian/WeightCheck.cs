@@ -25,5 +25,11 @@ public sealed record WeightCheck(double EffectiveSampleSize, double MaximumWeigh
     public bool HasTiedMaximum { get; internal init; }
 
     /// <summary>Whether the source weights pass the tail check.</summary>
+    /// <remarks>
+    /// A fitted tail passes when its shape is below <see cref="Threshold"/>. Equal ratios
+    /// give negative infinity and pass. A tied maximum covering the whole tail and cutoff
+    /// also passes, even though the shape is undefined. Inspect <see cref="EffectiveSampleSize"/>
+    /// and <see cref="MaximumWeight"/> separately. This flag imposes no minimum effective count.
+    /// </remarks>
     public bool Passed => HasTiedMaximum || ParetoK < Threshold;
 }

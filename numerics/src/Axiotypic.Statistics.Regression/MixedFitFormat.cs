@@ -134,7 +134,7 @@ internal static class MixedFitFormat
         }
 
         content.CheckObject(s_fields);
-        var method = FitFormat.ReadWord(methodField, s_methods, item => item.Name).Method;
+        var method = SavedRegression.ReadWord(methodField, s_methods, item => item.Name).Method;
         var (summary, schema) = FitFormat.ReadSummary(content, limits);
         var gaussian = summary.Link == Link.Identity;
         if (gaussian == (method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature))
@@ -211,7 +211,7 @@ internal static class MixedFitFormat
         if (version >= 4)
         {
             var formulaField = content.Required("covarianceMethod");
-            formula = FitFormat.ReadWord(formulaField, s_covarianceMethods, item => item.Name).Method;
+            formula = SavedRegression.ReadWord(formulaField, s_covarianceMethods, item => item.Name).Method;
             if (gaussian && formula != MixedCovarianceMethod.KnownVariances)
             {
                 throw formulaField.Invalid("the word 'knownVariances' for a Gaussian fit");
@@ -222,7 +222,7 @@ internal static class MixedFitFormat
             throw unexpectedFormula.Invalid("no such field before version 4");
         }
 
-        var coefficients = FitFormat.Finite(file, content.Required("coefficients"), p);
+        var coefficients = SavedRegression.Finite(file, content.Required("coefficients"), p);
         var (covariance, factor) = ReadFactoredCovariance(file, content, p);
         var varying = ReadVarying(file, content.Required("varying"), schema);
         var components = CountComponents(content, schema);
@@ -264,7 +264,7 @@ internal static class MixedFitFormat
 
         var estimates = new MixedEstimates(summary.Schema.BindCoefficients(coefficients.Span), covariance, factor, dispersion,
             content.Required("logLikelihood").FiniteNumber(), varying,
-            FitFormat.ReadWord(content.Required("factorization"), s_factorizations, item => item.Name).Factorization, formula);
+            SavedRegression.ReadWord(content.Required("factorization"), s_factorizations, item => item.Name).Factorization, formula);
         return new MixedModelFit(summary, schema, method, order, gradient, estimates, satterthwaite, kenwardRoger);
     }
 
@@ -292,7 +292,7 @@ internal static class MixedFitFormat
         }
 
         field.CheckObject("unavailable");
-        return new SmallSampleOutcome<T>(FitFormat.ReadWord(word, s_problems, item => item.Name).Problem);
+        return new SmallSampleOutcome<T>(SavedRegression.ReadWord(word, s_problems, item => item.Name).Problem);
     }
 
     private static ImmutableArray<FittedGroupEffects> ReadVarying(SavedFile file, SavedField field, ModelSchema schema)
@@ -317,7 +317,7 @@ internal static class MixedFitFormat
             }
 
             return new FittedGroupEffects(block, covariance,
-                FitFormat.Finite(file, item.Required("modes"), block.Groups.Count, q), item.Required("singular").Boolean());
+                SavedRegression.Finite(file, item.Required("modes"), block.Groups.Count, q), item.Required("singular").Boolean());
         }));
     }
 
@@ -355,7 +355,7 @@ internal static class MixedFitFormat
     {
         field.CheckObject("root", "products", "scales", "information");
         var rootField = field.Required("root");
-        var root = FitFormat.Finite(file, rootField, p, p);
+        var root = SavedRegression.Finite(file, rootField, p, p);
         for (var i = 0; i < p; i++)
         {
             if (!(root.Span[i * p + i] > 0) || root.Span.Slice(i * p, i).ContainsAnyExcept(0d))
@@ -365,7 +365,7 @@ internal static class MixedFitFormat
         }
 
         var scalesField = field.Required("scales");
-        var scales = FitFormat.Finite(file, scalesField, s + 1);
+        var scales = SavedRegression.Finite(file, scalesField, s + 1);
         foreach (var scale in scales.Span)
         {
             if (!(scale > 0))
@@ -374,9 +374,9 @@ internal static class MixedFitFormat
             }
         }
 
-        var products = FitFormat.Finite(file, field.Required("products"), s, p, p);
+        var products = SavedRegression.Finite(file, field.Required("products"), s, p, p);
         var informationField = field.Required("information");
-        var information = FitFormat.Finite(file, informationField, s + 1, s + 1);
+        var information = SavedRegression.Finite(file, informationField, s + 1, s + 1);
         FitFormat.CheckSymmetric(informationField, information.Span, s + 1);
         try
         {
@@ -392,7 +392,7 @@ internal static class MixedFitFormat
     {
         field.CheckObject("covariance", "covarianceFactor", "derivatives", "weights");
         var weightsField = field.Required("weights");
-        var weights = FitFormat.Finite(file, weightsField, s + 1, s + 1);
+        var weights = SavedRegression.Finite(file, weightsField, s + 1, s + 1);
         FitFormat.CheckSymmetric(weightsField, weights.Span, s + 1);
         if (!HasPositiveCorrelations(weights.Span, s + 1, smallest: 0, allowance: 0))
         {
@@ -400,7 +400,7 @@ internal static class MixedFitFormat
         }
 
         var (adjusted, factor) = ReadFactoredCovariance(file, field, p);
-        return new KenwardRogerSummary(p, s, adjusted, factor, FitFormat.Finite(file, field.Required("derivatives"), s, p, p),
+        return new KenwardRogerSummary(p, s, adjusted, factor, SavedRegression.Finite(file, field.Required("derivatives"), s, p, p),
             weights);
     }
 
@@ -409,9 +409,9 @@ internal static class MixedFitFormat
         SavedField parent, int p)
     {
         var field = parent.Required("covariance");
-        var covariance = FitFormat.Finite(file, field, p, p);
+        var covariance = SavedRegression.Finite(file, field, p, p);
         FitFormat.CheckSymmetric(field, covariance.Span, p);
-        var factor = FitFormat.Finite(file, parent.Required("covarianceFactor"), p, p);
+        var factor = SavedRegression.Finite(file, parent.Required("covarianceFactor"), p, p);
         return RegressionFit.CovarianceMatchesFactor(covariance.Span, factor.ToArray(), new int[p]) ? (covariance, factor)
             : throw field.Invalid("the covariance that the saved factor gives");
     }
@@ -423,7 +423,7 @@ internal static class MixedFitFormat
     /// </remarks>
     private static ReadOnlyMemory<double> ReadCovariance(SavedFile file, SavedField field, int n)
     {
-        var matrix = FitFormat.Finite(file, field, n, n);
+        var matrix = SavedRegression.Finite(file, field, n, n);
         var values = matrix.Span;
         FitFormat.CheckSymmetric(field, values, n);
         const double Smallest = 1e-290;

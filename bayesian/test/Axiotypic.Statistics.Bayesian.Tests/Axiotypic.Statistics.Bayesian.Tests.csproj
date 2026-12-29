@@ -17,6 +17,7 @@
     <Compile Include="../../../notes/performance/random-walk-metropolis/*.cs"
              Exclude="../../../notes/performance/random-walk-metropolis/Compare.cs"
              LinkBase="MetropolisTrial" />
+    <Compile Include="../../samples/CatchRates/CatchModel.cs" Link="CatchModel.cs" />
     <Compile Include="../../samples/ChangeYear/ChangeYearModel.cs" Link="ChangeYearModel.cs" />
     <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
@@ -34,6 +35,7 @@
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <Content Include="../../samples/CatchRates/Catches.csv" Link="ReferenceValues/Catches.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />

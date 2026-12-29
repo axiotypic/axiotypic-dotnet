@@ -296,6 +296,7 @@ Axiotypic.Statistics.Regression.MixedModelFit.Save(System.IO.Stream! destination
 Axiotypic.Statistics.Regression.MixedModelFit.Schema.get -> Axiotypic.Statistics.Modeling.DesignSchema!
 Axiotypic.Statistics.Regression.MixedModelFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.MixedModelFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.MixedModelFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.MixedModelFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Statistics.Regression.MixedModelFit.TTest(Axiotypic.Statistics.Modeling.LinearHypothesis! hypothesis) -> Axiotypic.Statistics.Regression.SatterthwaiteTTest
 Axiotypic.Statistics.Regression.MixedModelFit.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Regression.FittedGroupEffects!>!
@@ -394,6 +395,7 @@ Axiotypic.Statistics.Regression.RegressionFit.Save(System.IO.Stream! destination
 Axiotypic.Statistics.Regression.RegressionFit.Schema.get -> Axiotypic.Statistics.Modeling.DesignSchema!
 Axiotypic.Statistics.Regression.RegressionFit.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
 Axiotypic.Statistics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RegressionFit.ToPredictor(Axiotypic.Statistics.Modeling.PredictorOptions? options = null) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Regression.RegressionFit.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Statistics.Regression.RegressionFit.WithErrors(Axiotypic.Statistics.Regression.ErrorMethod! method) -> Axiotypic.Statistics.Regression.RobustInference!
 Axiotypic.Statistics.Regression.RegressionPermutationTest

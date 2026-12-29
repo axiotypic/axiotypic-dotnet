@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Mapping from a parameter to its unconstrained coordinate.</summary>
+/// <remarks>
+/// The sampler works with coordinates that can range over the real line. For instance,
+/// a probability p of 0.75 has coordinate ln(0.75 / 0.25) = ln(3). Supply that coordinate
+/// in a starting position. The resulting draws report the probability itself.
+/// </remarks>
 public enum ParameterTransform
 {
     /// <summary>The coordinate is the parameter itself.</summary>

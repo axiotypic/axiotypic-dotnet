@@ -9,6 +9,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
 | `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
+| `count_mixtures.py` | `count_mixtures.json` | [Fish per trip](#fish-per-trip): exact results for three laws of counts, by numerical integration, and the maximum of one likelihood. [`CatchModelTests`](../CatchModelTests.cs) and the test of the sample programs read them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
@@ -118,6 +119,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 uv run --locked distributions.py
 uv run --locked multivariate_normal.py
 uv run --locked negative_binomial_posterior.py
+uv run --locked count_mixtures.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
@@ -150,6 +152,42 @@ both parameters. The products are almost zero at the edges of the grid, so the s
 Halving the space between points, or widening the grid, must change no result by more than 1e-14 of its value. SciPy's
 negative binomial distribution and two-dimensional integration must agree to 1e-7. The file holds the posterior mean of
 each parameter, then the mean of its square.
+
+## Fish per trip
+
+The [CatchRates sample](../../../samples/CatchRates/README.md) fits [24 fictional anglers](../../../samples/CatchRates/Catches.csv).
+The ages, trips and counts are original work under the repository's MIT license. They are not the data of the
+[hunter counts](#hunter-counts), which cover case C45. This section checks three laws for the counts against each other,
+and a fit without priors.
+
+The script reads the sample's data file and measures age in years from its mean. Each coefficient has a normal prior with
+mean 0 and variance 1000. The precision of the effects, and the precision of the gamma multipliers, have a gamma prior
+with shape and rate 0.001. For each law the script integrates over the coefficients around their most likely values, and
+over the logarithm of the precision or standard deviation on an even grid. It averages each Poisson probability over the
+normal effect on a second grid. It writes the file only if these checks pass:
+
+- A finer and wider grid must change each result by at most 1e-6 of its size. For the held-out score the limit is 1e-3.
+- SciPy's adaptive integral of its own densities must agree with mpmath to 1e-8 for each probability with a normal effect.
+- The search for the maximum likelihood must reach the same point from two starts.
+
+The file gives the mean and standard deviation of each quantity in `betaInYears`, `sd`, `precision` and `knownRate`.
+`known` stands for angler 19, and `new` for a new angler of the same age. `None` is the probability of no fish in ten
+trips and `Many` of 20 or more. `elpd` is the exact leave-one-out score. The posterior mean of a new angler's rate is
+[infinite](#integrate-the-posterior), so the file gives the probability that the rate is at most 0.5.
+
+We chose the limits below before the first comparison, except for the 15%. We set that after we had seen the output of
+the sample. It is about 4.5 standard errors at the same effective size.
+
+| Comparison | Limit |
+| --- | --- |
+| Log density, against the formula in years | 1e-10 |
+| Averaged log probabilities, against mpmath | 1e-9 |
+| 14 posterior averages, seed 20261229, four chains of 10,000 draws | Total chance of a false alarm 0.001, in Monte Carlo standard errors |
+| Means and probabilities that the sample prints | 4.5 standard errors at an effective size of 1,000, plus rounding |
+| Standard deviations that the sample prints | 15% |
+| Leave-one-out scores of the two mixtures | 0.3 |
+
+The slow test also puts an angler with effect zero in place of a new angler. Both of those comparisons must fail.
 
 ## Distributions
 

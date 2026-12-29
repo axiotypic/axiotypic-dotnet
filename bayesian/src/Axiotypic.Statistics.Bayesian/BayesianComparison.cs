@@ -7,6 +7,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Compares the posterior of a study with that of an independent replication. It never changes.</summary>
 /// <remarks>
+/// <para>
+/// The change is the replication's log odds ratio minus the original study's log odds
+/// ratio. For example, if the two odds ratios are 3 and 2 respectively, the change is
+/// ln(3/2). Positive values mean the ratio is larger in the replication. Both studies
+/// must use the same direction for the comparison.
+/// </para>
 /// An interval that contains zero does not show that the two studies have the same effect. It can also mean that the studies
 /// are too small to tell.
 /// </remarks>
