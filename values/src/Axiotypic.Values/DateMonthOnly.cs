@@ -14,7 +14,8 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without a format, a value is written as <c>yyyy-MM</c> in the Gregorian calendar, whatever the culture.
+/// Without a format, or with <c>G</c>, a value is written as <c>yyyy-MM</c> in the Gregorian calendar, whatever the
+/// culture.
 /// </para>
 /// <para>
 /// Parsing reads <c>yyyy-MM</c> as a Gregorian month. For other text it uses <see cref="DateOnly"/> with the supplied
@@ -235,9 +236,15 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format or <c>G</c> for <c>yyyy-MM</c> in the Gregorian calendar, whatever the provider. Any other
+    /// format is passed with the provider to <see cref="DateOnly"/>, which formats the first day of the month. A
+    /// lowercase <c>g</c> is unsupported.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        if (string.IsNullOrEmpty(format))
+        if (format is null or "" or "G")
         {
             format = Format;
             formatProvider = CultureInfo.InvariantCulture;
@@ -255,13 +262,20 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Use an empty format or <c>G</c> for <c>yyyy-MM</c> in the Gregorian calendar, whatever the provider. Any other
+    /// format is passed with the provider to <see cref="DateOnly"/>, which formats the first day of the month. A
+    /// lowercase <c>g</c> is unsupported.
+    /// </remarks>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (format.IsEmpty)
+        // The case of a letter can change the meaning of a date format, so g is not accepted as another way to write G.
+        if (format is "" or "G")
         {
             format = Format;
             provider = CultureInfo.InvariantCulture;

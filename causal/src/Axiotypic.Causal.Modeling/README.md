@@ -181,8 +181,9 @@ printfn "%s  %g" difference.Target difference.Value
 ```
 
 The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
-`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
-both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
+`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its message explains each
+failure and unverified finding, up to five for each code. Its `Binding` retains both reports. An invalid variable map or
+a formula that cannot bind the frame throws at binding.
 
 - Use one Bernoulli or Gaussian observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
@@ -207,6 +208,55 @@ identity link, `MeanDifferenceContrast` averages the treated design rows minus t
 weights include any treatment interactions. For a Bernoulli response this property is null because the probability
 difference depends on the coefficients.
 
+## Show a report
+
+`ModelCheck` and `BindingReport` describe themselves, so one call lists every finding. Use the text in a log or an error
+message. The writers in [`Axiotypic.Content`][content] also give Markdown and HTML.
+
+These examples use the graph, students and formula above. Here no student with high prior attainment has tutoring, so the
+data cannot support the comparison.
+
+```csharp
+students["tutoring"] = Series.Create([0, 1, 0, 0]);
+var sparse = question.AdjustFor(prior).BindOutcome(recipe, students);
+if (!sparse.TryGetPlan(out _))
+{
+    Console.WriteLine(sparse.Report);
+    Console.WriteLine(sparse.DataReport);
+}
+
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(direct);
+```
+
+```fsharp
+students["tutoring"] <- Series.Create([| 0; 1; 0; 0 |])
+let sparse = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
+
+match sparse.TryGetPlan() with
+| true, _ -> ()
+| _ ->
+    System.Console.WriteLine sparse.Report
+    System.Console.WriteLine sparse.DataReport
+
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render direct
+```
+
+`sparse.Report` passes with the two advisories above. `sparse.DataReport` gives this text:
+
+```text
+The data failed the checks.
+
+Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
+```
+
+- **The first line** gives the verdict. A model check can pass, fail or be unverified. A data check can pass or fail.
+- **Each finding** has its severity, code, message and variables, and its path through the graph if it has one. An
+  advisory is a note. A failure or an unverified finding is a warning.
+- **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the
+  only name.
+- **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.
+
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md
 [scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores

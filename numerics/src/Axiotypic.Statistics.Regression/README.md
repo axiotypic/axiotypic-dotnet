@@ -664,10 +664,12 @@ Gaussian fits or two binomial fits. Construct the smaller specification with `Wi
 
 ```csharp
 var test = ParametricBootstrapTest.Compare(reduced, fit, replicates: 999, seed: 17);
-if (test.Failed == 0)
-    Console.WriteLine($"Bootstrap p = {test.PValue:F4}");
-else
-    Console.WriteLine($"{test.Failed} failed. Possible p from {test.LowerBound:F4} to {test.UpperBound:F4}.");
+Console.WriteLine(test);
+```
+
+```fsharp
+let test = ParametricBootstrapTest.Compare(reduced, fit, replicates = 999, seed = 17UL)
+printfn "%O" test
 ```
 
 Under the null, draw one response vector from the reduced fit and refit both models to it with
@@ -706,11 +708,12 @@ var treated = Series.Create([0d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 var rates = GeneralizedLinearModel.FitPoisson(Poisson(groupCounts).On(Intercept + treated)).GetFitOrThrow();
 var pairs = PairsBootstrap.ConfidenceIntervals(rates, replicates: 1999, seed: 173,
     contrast: Contrast.ForTerm(rates.Schema.Term("treated")));
-var interval = pairs.Intervals[0];
-if (pairs.Failed == 0)
-    Console.WriteLine($"{pairs.Labels[0]} = {interval.Estimate:F3}, 95% CI [{interval.Lower:F3}, {interval.Upper:F3}]");
-else
-    Console.WriteLine($"{pairs.Failed} of {pairs.Replicates.Count} refits failed.");
+Console.WriteLine(pairs);
+```
+
+```fsharp
+let pairs = PairsBootstrap.ConfidenceIntervals(rates, 1999, 173UL, contrast = Contrast.ForTerm(rates.Schema.Term "treated"))
+printfn "%O" pairs
 ```
 
 The estimated log rate ratio is 0.550 with a 95% pairs interval of [0.217, 0.916].
@@ -752,7 +755,12 @@ var assignment = new DesignMatrixBuilder().Intercept()
 var binary = new RegressionSpec(assignment, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
 var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated"))).GetFitOrThrow();
 var test = RegressionPermutationTest.Compare(control, binary, permutations: 999, seed: 17);
-Console.WriteLine($"{test.Extreme} of {test.Permutations}, p = {test.PValue:F3}");
+Console.WriteLine(test);
+```
+
+```fsharp
+let test = RegressionPermutationTest.Compare(control, binary, permutations = 999, seed = 17UL)
+printfn "%O" test
 ```
 
 The full logistic fit separates. The score statistic still exists because only the reduced
