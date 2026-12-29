@@ -3,70 +3,139 @@
 
 using Axiotypic.Numerics.LinearAlgebra;
 using MatrixView = System.Numerics.Tensors.ReadOnlyTensorSpan<double>;
-using Status = Axiotypic.Numerics.Conditioning.ConditioningStatus;
+using Status = Axiotypic.Numerics.Conditioning.GaussianConditioningStatus;
 
 namespace Axiotypic.Numerics.Conditioning;
 
-internal enum ConditioningStatus
-{
-    InvalidInput,
-    InvalidCovariance,
-    SingularInnovation,
-    LossOfPrecision,
-    Success,
-}
-
-// All arrays and the covariance storage belong to the caller. No result aliases an input.
-internal sealed record GaussianUpdate(double[] Residual, double[] Mean, NumericMatrix<double> Covariance,
-    double LogDensity);
-
-/// <summary>One finite Gaussian conditional.</summary>
+/// <summary>Updates the mean and covariance of a Gaussian vector after an observation that depends on it.</summary>
 /// <remarks>
-/// The design has one row per observation. The cross block has one row per state coordinate.
-/// See docs/bayesian-compendium-plan.md for the two covariance identities and input checks.
+/// <para>
+/// There are two ways to say how the vector x and the observation y are related. For y = Hx + b + e, with an
+/// independent Gaussian error e, use <see cref="Linear"/>. If the vector and the observation already have a joint
+/// covariance, use <see cref="Joint"/>. When both describe the same relation, they agree. If the error variance is tiny
+/// beside the variance that x gives to y, prefer <see cref="Linear"/>. Adding the two can round the error away, and
+/// <see cref="Joint"/> cannot recover it.
+/// </para>
+/// <para>
+/// The covariance afterward does not depend on the values observed. <see cref="LinearCovariance"/> and
+/// <see cref="JointCovariance"/> calculate it from the covariances alone, for example to choose what to measure.
+/// </para>
+/// <para>
+/// Each method reads its inputs during the call and keeps no reference to them. No method adjusts an input to make the
+/// calculation succeed. The intermediate sums are exact, so the cost rises steeply with the length of the observation.
+/// If the errors of many entries are independent, condition on a few at a time and add the log densities.
+/// </para>
 /// </remarks>
-internal static partial class GaussianConditioning
+public static partial class GaussianConditioning
 {
-    internal static (Status Status, GaussianUpdate? Update) Linear(ReadOnlySpan<double> mean, in MatrixView prior,
-        in MatrixView design, ReadOnlySpan<double> offset, in MatrixView noise, ReadOnlySpan<double> observation) =>
-        Observe(mean, prior, design, offset, noise, observation, linear: true);
+    /// <summary>Conditions a Gaussian vector x on an observation y = Hx + b + e.</summary>
+    /// <param name="mean">The mean of x before the observation, of length n.</param>
+    /// <param name="covariance">The n by n covariance of x before the observation. It can be singular.</param>
+    /// <param name="design">The matrix H, with a row for each of the d entries of y and a column for each entry of x.</param>
+    /// <param name="offset">The known vector b, of length d. Use zeros if there is none.</param>
+    /// <param name="errorCovariance">
+    /// The d by d covariance of e, which has mean zero and is independent of x. It can be singular, and zero for an exact
+    /// observation.
+    /// </param>
+    /// <param name="observation">The observed y, of length d.</param>
+    /// <returns>The mean and covariance of x given y, or the reason why there are none.</returns>
+    /// <remarks>
+    /// Both triangles of a covariance are read and must agree exactly. If they can differ by rounding, copy one over the
+    /// other first.
+    /// </remarks>
+    /// <exception cref="NumericsArgumentException">
+    /// An input is empty, has the wrong shape or has an entry that is not finite, or a covariance is not symmetric.
+    /// </exception>
+    public static GaussianConditioningResult Linear(ReadOnlySpan<double> mean, in MatrixView covariance,
+        in MatrixView design, ReadOnlySpan<double> offset, in MatrixView errorCovariance, ReadOnlySpan<double> observation)
+    {
+        var (n, d) = CheckLinear(covariance, design, errorCovariance);
+        CheckVector(mean, n);
+        CheckVector(offset, d);
+        CheckVector(observation, d);
+        return Observe(mean, covariance, design, offset, errorCovariance, observation, linear: true);
+    }
 
-    internal static (Status Status, GaussianUpdate? Update) Joint(ReadOnlySpan<double> mean, in MatrixView prior,
-        in MatrixView cross, ReadOnlySpan<double> observationMean, in MatrixView innovation, ReadOnlySpan<double> observation) =>
-        Observe(mean, prior, cross, observationMean, innovation, observation, linear: false);
+    /// <summary>Conditions a Gaussian vector x on an observation y that has a joint Gaussian distribution with it.</summary>
+    /// <param name="mean">The mean of x before the observation, of length n.</param>
+    /// <param name="covariance">The n by n covariance of x before the observation. It can be singular.</param>
+    /// <param name="crossCovariance">
+    /// The covariance of x with y, with a row for each entry of x and a column for each of the d entries of y.
+    /// </param>
+    /// <param name="observationMean">The mean of y before it is seen, of length d.</param>
+    /// <param name="observationCovariance">
+    /// The d by d covariance of y before it is seen, including any measurement error. It must be positive definite.
+    /// </param>
+    /// <param name="observation">The observed y, of length d.</param>
+    /// <returns>The mean and covariance of x given y, or the reason why there are none.</returns>
+    /// <remarks>
+    /// The covariance of x and y together must be possible. It is not enough that each block is, or that each variance
+    /// of the result is positive. Both triangles of a covariance are read and must agree exactly.
+    /// </remarks>
+    /// <inheritdoc cref="Linear" path="/exception"/>
+    public static GaussianConditioningResult Joint(ReadOnlySpan<double> mean, in MatrixView covariance,
+        in MatrixView crossCovariance, ReadOnlySpan<double> observationMean, in MatrixView observationCovariance,
+        ReadOnlySpan<double> observation)
+    {
+        var (n, d) = CheckJoint(covariance, crossCovariance, observationCovariance);
+        CheckVector(mean, n);
+        CheckVector(observationMean, d);
+        CheckVector(observation, d);
+        return Observe(mean, covariance, crossCovariance, observationMean, observationCovariance, observation,
+            linear: false);
+    }
 
-    // The two covariance-only paths stop before computing a residual or a log determinant.
-    internal static (Status Status, NumericMatrix<double> Covariance) LinearCovariance(in MatrixView prior,
-        in MatrixView design, in MatrixView noise) => Covariance(prior, design, noise, linear: true);
+    /// <summary>
+    /// Calculates the covariance that a Gaussian vector x will have after an observation y = Hx + b + e, before y is seen.
+    /// </summary>
+    /// <inheritdoc cref="Linear" path="/param[@name='covariance']"/>
+    /// <inheritdoc cref="Linear" path="/param[@name='design']"/>
+    /// <inheritdoc cref="Linear" path="/param[@name='errorCovariance']"/>
+    /// <returns>The covariance that <see cref="Linear"/> gives for any y, or the reason why there is none.</returns>
+    /// <inheritdoc cref="Linear" path="/remarks"/>
+    /// <inheritdoc cref="Linear" path="/exception"/>
+    public static GaussianCovarianceResult LinearCovariance(in MatrixView covariance, in MatrixView design,
+        in MatrixView errorCovariance)
+    {
+        _ = CheckLinear(covariance, design, errorCovariance);
+        return Covariance(covariance, design, errorCovariance, linear: true);
+    }
 
-    internal static (Status Status, NumericMatrix<double> Covariance) JointCovariance(in MatrixView prior,
-        in MatrixView cross, in MatrixView innovation) => Covariance(prior, cross, innovation, linear: false);
+    /// <summary>
+    /// Calculates the covariance that a Gaussian vector x will have after an observation y that has a joint Gaussian
+    /// distribution with it, before y is seen.
+    /// </summary>
+    /// <inheritdoc cref="Joint" path="/param[@name='covariance']"/>
+    /// <inheritdoc cref="Joint" path="/param[@name='crossCovariance']"/>
+    /// <inheritdoc cref="Joint" path="/param[@name='observationCovariance']"/>
+    /// <returns>The covariance that <see cref="Joint"/> gives for any y, or the reason why there is none.</returns>
+    /// <inheritdoc cref="Joint" path="/remarks"/>
+    /// <inheritdoc cref="Linear" path="/exception"/>
+    public static GaussianCovarianceResult JointCovariance(in MatrixView covariance, in MatrixView crossCovariance,
+        in MatrixView observationCovariance)
+    {
+        _ = CheckJoint(covariance, crossCovariance, observationCovariance);
+        return Covariance(covariance, crossCovariance, observationCovariance, linear: false);
+    }
 
     private sealed record Conditional(InnovationFactor Factor, ExactProductSum[][] Weights,
         NumericMatrix<double> Covariance);
 
-    private static (Status, NumericMatrix<double>) Covariance(in MatrixView prior, in MatrixView relation,
+    // Stops before it calculates a residual or a log determinant.
+    private static GaussianCovarianceResult Covariance(in MatrixView prior, in MatrixView relation,
         in MatrixView variance, bool linear)
     {
         var (status, conditional) = Prepare(prior, relation, variance, linear);
-        return (status, conditional?.Covariance ?? default);
+        return new GaussianCovarianceResult(status, conditional?.Covariance ?? default);
     }
 
-    private static (Status, GaussianUpdate?) Observe(ReadOnlySpan<double> mean, in MatrixView prior, in MatrixView relation,
+    private static GaussianConditioningResult Observe(ReadOnlySpan<double> mean, in MatrixView prior, in MatrixView relation,
         ReadOnlySpan<double> location, in MatrixView variance, ReadOnlySpan<double> observation, bool linear)
     {
-        if (prior.Rank != 2 || variance.Rank != 2 || mean.Length != prior.Lengths[0]
-            || observation.Length != variance.Lengths[0] || location.Length != observation.Length
-            || !VectorKernels.AllFinite(mean) || !VectorKernels.AllFinite(location)
-            || !VectorKernels.AllFinite(observation))
-        {
-            return (Status.InvalidInput, null);
-        }
-
         var (status, conditional) = Prepare(prior, relation, variance, linear);
         if (conditional is null)
         {
-            return (status, null);
+            return new GaussianConditioningResult(status);
         }
 
         // The published residual can round away a small reading that survives in m + Kv.
@@ -91,7 +160,7 @@ internal static partial class GaussianConditioning
 
         if (!VectorKernels.AllFinite(residual))
         {
-            return (Status.LossOfPrecision, null);
+            return new GaussianConditioningResult(Status.LossOfPrecision);
         }
 
         var posteriorMean = new double[mean.Length];
@@ -112,22 +181,16 @@ internal static partial class GaussianConditioning
         var density = conditional.Factor.LogDensity(differences);
         if (!double.IsFinite(density) || !VectorKernels.AllFinite(posteriorMean))
         {
-            return (Status.LossOfPrecision, null);
+            return new GaussianConditioningResult(Status.LossOfPrecision);
         }
 
-        return (Status.Success, new GaussianUpdate(residual, posteriorMean, conditional.Covariance, density));
+        return new GaussianConditioningResult(residual, posteriorMean, conditional.Covariance, density);
     }
 
     private static (Status, Conditional?) Prepare(in MatrixView prior, in MatrixView relation, in MatrixView variance,
         bool linear)
     {
-        if (!ValidShapes(prior, relation, variance, linear) || !ValidEntries(prior, symmetric: true)
-            || !ValidEntries(variance, symmetric: true) || !ValidEntries(relation, symmetric: false))
-        {
-            return (Status.InvalidInput, null);
-        }
-
-        var status = linear ? CheckCovariance(prior) : CheckJoint(prior, relation, variance);
+        var status = linear ? CheckCovariance(prior) : CheckJointCovariance(prior, relation, variance);
         if (linear && status == Status.Success)
         {
             status = CheckCovariance(variance);
