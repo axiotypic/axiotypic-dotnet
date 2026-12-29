@@ -271,6 +271,92 @@ flowchart LR
 
 [`Axiotypic.Causal.Plot`][plot] draws an image, where you choose the layout.
 
+## Exchange a graph with DAGitty
+
+Paste a single `dag { ... }` block from [DAGitty](https://www.dagitty.net/). Here, prior attainment affects both
+tutoring and passing. The graph marks it for adjustment. Check that choice before using it.
+
+### Read and write in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var document = Dagitty.Read("""
+    dag {
+      tutoring [exposure, pos="1,2"]
+      passed [outcome]
+      "prior attainment" [adjusted]
+      "prior attainment" -> {tutoring passed}
+      tutoring -> passed
+    }
+    """);
+var question = document.Graph.TotalEffect(document.Treatments[0], document.Outcomes[0]);
+var check = question.CheckAdjustment(document.Adjusted);
+var text = document.Write();
+```
+
+### Read and write in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let document =
+    Dagitty.Read """
+        dag {
+          tutoring [exposure, pos="1,2"]
+          passed [outcome]
+          "prior attainment" [adjusted]
+          "prior attainment" -> {tutoring passed}
+          tutoring -> passed
+        }
+        """
+
+let question = document.Graph.TotalEffect(document.Treatments[0], document.Outcomes[0])
+let check = question.CheckAdjustment document.Adjusted
+let text = document.Write()
+```
+
+### What survives a round trip
+
+`document.Write()` keeps the roles and variable positions. `Dagitty.Write(document.Graph)` writes just the variables,
+latent marks and arrows. Both .NET writers preserve variable declaration order and group arrows by source.
+
+Grouping arrows can change the order of a variable's parents. In `dag { A B C D B -> C A -> C B -> D A -> D }`,
+a search from `C` to `D` with `SimplePaths` finds `C <- B -> D` first. After a round trip in .NET, it finds
+`C <- A -> D` first because the writer lists the arrows from `A` before those from `B`.
+
+The DAGitty R package (0.3-4) sorts variable names when it writes a graph. That can change the layout and how a search
+breaks ties.
+
+- Rename a variable called `NA` before exchange. The graph text keeps the name, but `dagitty::exposures()` returns a
+  missing value for that exposure and `dagitty::adjustmentSets()` fails. Quoting `"NA"` has the same effect.
+- `document.Write()` keeps the original decimal spelling of variable positions. The R package rounds coordinates to
+  three decimal places. For example, it reads the x coordinate in `pos="0.00000001,-1.2"` as zero.
+
+### What the reader accepts
+
+- A chain can use either direction, as in `X <- U -> Y`. A group can contain other groups. An arrow between groups
+  connects every member of one to every member of the other. Spaces, tabs and line breaks separate tokens. You can
+  also use semicolons inside the braces, as in `dag { X -> Y; }`.
+- Put `latent`, `exposure` (or `e`), `outcome` (or `o`), `adjusted` and `pos` on variable declarations. You can add
+  properties after the first use of a name. A bracket after an arrow belongs to the arrow, so `X -> Y [outcome]`
+  fails. Write `X -> Y; Y [outcome]`.
+- `Positions` maps a variable to its last pair of coordinates. Use decimal points and no exponent. The reader leaves
+  the graph's bounding box (`bb`) and arrow positions out of the result and records each omission in `Notes`.
+  A chain needs at least one arrow to have a position. The reader accepts `X -> {}` and rejects `X -> {} [pos="1,2"]`.
+  For exchange with R, omit arrow positions on chains with empty groups. The R package rejects
+  `{} -> X -> Y [pos="1,2"]` even though the chain creates `X -> Y`.
+- The writer quotes names such as `"prior attainment"`. Inside quotes, `\"` means a double quote. Other backslashes
+  stay as written. The writer refuses line breaks, ASCII control characters, a final backslash, invalid UTF-16 and
+  names DAGitty reserves, such as `node`, `graph` and `constructor`.
+- DAGitty has no measurement times. To discard them explicitly, use `Dagitty.Write(dag, omitTimes: true)` in C# or
+  `Dagitty.Write(dag, omitTimes = true)` in F#.
+
+`Dagitty.Read` throws `DagittyFormatException` for malformed text, unsupported features such as `<->` and `--`, repeated
+arrows and cycles. `Line` and `Column` start at one. Columns count UTF-16 code units. The limits are 1,000,000 UTF-16
+code units, 10,000 variables, 100,000 arrows after expansion and 64 nested groups. If expanding groups takes the output
+over the text limit, both writers throw `InvalidOperationException`.
+
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a` can

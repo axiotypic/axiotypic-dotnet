@@ -8,6 +8,37 @@ open Axiotypic.Content
 open Xunit
 
 [<Fact>]
+let ``DAGitty keeps the graph roles and positions and locates an unsupported arrow`` () =
+    let document =
+        Dagitty.Read(
+            "dag {\r\n bb=\"0,0,4,3\"\n X [e,pos=\"-.5,2\"] Y [o] U [latent] Z [adjusted]\r U -> {X Y}\n X -> Y [pos=\"3,4\"] }"
+        )
+
+    let graph = document.Graph
+    let x = Assert.Single document.Treatments
+    let y = Assert.Single document.Outcomes
+    let u = graph.Variables[2]
+    Assert.Equal<string>([| "X"; "Y"; "U"; "Z" |], graph.Variables |> Seq.map _.Id)
+    Assert.Same(graph.Variables[3], Assert.Single document.Adjusted)
+    Assert.True u.IsLatent
+    Assert.Equal<DagVariable>([| u |], graph.Parents x)
+    Assert.Equal<DagVariable>([| u; x |], graph.Parents y)
+    let struct (left, top) = document.Positions[x]
+    Assert.Equal(-0.5, left)
+    Assert.Equal(2.0, top)
+    Assert.Equal<int * int>([| 2, 2; 5, 10 |], document.Notes |> Seq.map (fun note -> note.Line, note.Column))
+
+    Assert.Equal(
+        "dag {\nX [exposure,pos=\"-.5,2\"]\nY [outcome]\nU [latent]\nZ [adjusted]\nX -> Y\nU -> X\nU -> Y\n}\n",
+        document.Write()
+    )
+
+    Assert.Equal("dag {\nX\nY\nU [latent]\nZ\nX -> Y\nU -> X\nU -> Y\n}\n", Dagitty.Write graph)
+    let fault = Assert.Throws<DagittyFormatException>(fun () -> Dagitty.Read "dag {\n X <-> Y }" |> ignore)
+    Assert.Equal(2, fault.Line)
+    Assert.Equal(4, fault.Column)
+
+[<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
     let a = builder.Observed "A"
