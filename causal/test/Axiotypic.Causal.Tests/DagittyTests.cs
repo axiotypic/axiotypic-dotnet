@@ -1,0 +1,191 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+
+namespace Axiotypic.Causal;
+
+public sealed class DagittyTests
+{
+    [Fact]
+    public void ADocumentKeepsVariablePropertiesAndNotesDiscardedDrawingInstructions()
+    {
+        var document = Dagitty.Read("dag {\r\n bb=\"0,0,4,3\"\n X [e,pos=\"-.5,2\"] Y [o] U [latent] Z [adjusted]\r"
+            + " U -> {X Y}\n X -> Y [pos=\"3,4\"] }");
+        var graph = document.Graph;
+        Assert.Equal(["X", "Y", "U", "Z"], graph.Variables.Select(v => v.Id));
+        Assert.Same(graph.Variables[0], Assert.Single(document.Treatments));
+        Assert.Same(graph.Variables[1], Assert.Single(document.Outcomes));
+        Assert.Same(graph.Variables[3], Assert.Single(document.Adjusted));
+        Assert.Equal((-0.5, 2.0), document.Positions[graph.Variables[0]]);
+        Assert.Equal([(2, 2), (5, 10)], document.Notes.Select(note => (note.Line, note.Column)));
+        Assert.Equal("dag {\nX [exposure,pos=\"-.5,2\"]\nY [outcome]\nU [latent]\nZ [adjusted]\nX -> Y\nU -> X\nU -> Y\n}\n",
+            document.Write());
+        Assert.Empty(Dagitty.Read(document.Write()).Notes);
+        Assert.Equal("dag {\nX\nY\nU [latent]\nZ\nX -> Y\nU -> X\nU -> Y\n}\n", Dagitty.Write(graph));
+    }
+
+    [Fact]
+    public void APositionUsesADecimalPointAndNeverTurnsIntoAnExponent()
+    {
+        const string Text = "dag {\nX [pos=\"0.00000001,-1.2\"]\n}\n";
+        var document = Dagitty.Read(Text);
+        Assert.Equal((1e-8, -1.2), Assert.Single(document.Positions).Value);
+        Assert.Equal(Text, document.Write());
+    }
+
+    [Theory]
+    [InlineData("dag { A -> }", 1, 12)]
+    [InlineData("dag { A -> {B -> } }", 1, 18)]
+    [InlineData("dag { A -> B C -> A\n B -> C }", 2, 4)]
+    [InlineData("dag { {A B} -> {X Y}\r\n\tX <- A }", 2, 4)]
+    [InlineData("dag { A -> {B -> C}\n A -> C }", 2, 4)]
+    [InlineData("dag { {A B} [latent] }", 1, 13)]
+    [InlineData("dag { A [exposure] -> B }", 1, 20)]
+    [InlineData("dag { X [l] }", 1, 10)]
+    [InlineData("dag { X [e,,o] }", 1, 12)]
+    [InlineData("dag { X [pos=\"1e3,2\"] }", 1, 14)]
+    [InlineData("dag { X [pos=\"1,2,3\"] }", 1, 14)]
+    [InlineData("dag { X [pos=\"NaN,2\"] }", 1, 14)]
+    [InlineData("dag { X [pos=\"1,Infinity\"] }", 1, 14)]
+    [InlineData("dag { X [pos=1] }", 1, 14)]
+    [InlineData("dag { bb=\"1,2\" }", 1, 10)]
+    [InlineData("dag { label=\"treatment\" }", 1, 7)]
+    [InlineData("dag { \"a\nb\" }", 1, 9)]
+    [InlineData("dag { \"a\tb\" }", 1, 9)]
+    [InlineData("dag { \"  \" }", 1, 7)]
+    [InlineData("dag { \"🙂\" -- Y }", 1, 12)]
+    [InlineData("dag { X\u00a0Y }", 1, 8)]
+    [InlineData("dag { X @-> Y }", 1, 9)]
+    [InlineData("dag { X <-@ Y }", 1, 9)]
+    [InlineData("dag { X } dag {}", 1, 11)]
+    public void InvalidTextPointsToTheFault(string text, int line, int column)
+    {
+        var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(text));
+        Assert.Equal((line, column), (fault.Line, fault.Column));
+    }
+
+    [Fact]
+    public void EveryPrefixOfAValidBlockEitherParsesOrReportsTheLocation()
+    {
+        const string Text = """
+            dag {
+              bb="0,0,4,5"
+              "a\"b 🙂" [e, pos="-.2,0"]
+              "a\"b 🙂" <- {z [adjusted] {U [latent] W}} -> {Y [o] B} -> C [pos="2,1"]
+            };
+            """;
+        var complete = Text.LastIndexOf('}', StringComparison.Ordinal);
+        for (var i = 0; i <= Text.Length; i++)
+        {
+            var prefix = Text[..i];
+            if (i <= complete)
+            {
+                var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(prefix));
+                Assert.True(fault.Line > 0 && fault.Column > 0);
+            }
+            else
+            {
+                Assert.Equal(7, Dagitty.Read(prefix).Graph.Variables.Count);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task OversizedInputsFailWithinTheTimeLimit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var inputs = new[]
+        {
+            ("dag {}" + new string(' ', 999_995), "1,000,000"),
+            ("dag {" + new string('{', 100_000) + "X" + new string('}', 100_000) + "}", "64"),
+            ("dag {" + Names(10_001) + "}", "10,000"),
+            ("dag { {" + Names(5_000) + "} -> {" + Names(5_000, 5_000) + "} }", "100,000"),
+            ("dag { A -> B {" + Names(250) + "} -> {" + Names(400, 250) + "} }", "100,000"),
+        };
+        foreach (var (text, limit) in inputs)
+        {
+            var fault = await Task.Run(() => Assert.Throws<DagittyFormatException>(() => Dagitty.Read(text)), token)
+                .WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(true);
+            Assert.Contains(limit, fault.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void EachLimitIsInclusive()
+    {
+        Assert.Empty(Dagitty.Read("dag {}" + new string(' ', 999_994)).Graph.Variables);
+        Assert.Single(Dagitty.Read("dag {" + new string('{', 64) + "X" + new string('}', 64) + "}").Graph.Variables);
+        Assert.Equal(10_000, Dagitty.Read("dag {" + Names(10_000) + "}").Graph.Variables.Count);
+        var graph = Dagitty.Read("dag { {" + Names(250) + "} -> {" + Names(400, 250) + "} }").Graph;
+        Assert.Equal(100_000, graph.Variables.Sum(v => graph.Children(v).Count));
+    }
+
+    [Fact]
+    public void TheWriterRejectsGraphsBeyondTheReaderLimits()
+    {
+        var manyVariables = new DagBuilder();
+        for (var i = 0; i <= 10_000; i++)
+        {
+            manyVariables.Observed(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        var variables = manyVariables.Build();
+        Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(variables));
+
+        var manyArrows = new DagBuilder();
+        var nodes = Enumerable.Range(0, 651).Select(i => manyArrows.Observed(i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        for (var i = 0; i < 250; i++)
+        {
+            for (var j = 250; j < 650; j++)
+            {
+                manyArrows.Arrow(nodes[i], nodes[j]);
+            }
+        }
+
+        var arrows = manyArrows.Arrow(nodes[0], nodes[650]).Build();
+        Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(arrows));
+    }
+
+    [Fact]
+    public void ExpandingAGroupCannotWriteUnboundedCopiesOfALongName()
+    {
+        var document = Dagitty.Read("dag {" + new string('x', 200_000) + " -> {" + Names(1000) + "} }");
+        Assert.Throws<InvalidOperationException>(document.Write);
+    }
+
+    [Fact]
+    public void TheWriterRefusesIdsThatDagittyCannotRepresent()
+    {
+        string[] ids = ["a\nb", "a\rb", "a\0b", "\tX", "a\u007f", "a\u2028b", "a\u2029b", "a\uD800", "\uDC00b",
+            "abc\\", "graph", "node", "constructor", "__proto__", "toString"];
+        foreach (var id in ids)
+        {
+            var builder = new DagBuilder();
+            builder.Observed(id);
+            var graph = builder.Build();
+            Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(graph));
+        }
+    }
+
+    [Fact]
+    public void DroppingMeasurementTimesRequiresConsent()
+    {
+        var builder = new DagBuilder();
+        builder.Latent("U", 0);
+        var graph = builder.Build();
+        Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(graph));
+        Assert.Equal("dag {\nU [latent]\n}\n", Dagitty.Write(graph, omitTimes: true));
+        Assert.Equal(0, graph.Variables[0].Time);
+    }
+
+    [Fact]
+    public void NullArgumentsNameTheCallersParameter()
+    {
+        Assert.Throws<ArgumentNullException>("text", () => Dagitty.Read(null!));
+        Assert.Throws<ArgumentNullException>("graph", () => Dagitty.Write(null!));
+    }
+
+    private static string Names(int count, int start = 0) =>
+        string.Join(' ', Enumerable.Range(start, count).Select(i => i.ToString(CultureInfo.InvariantCulture)));
+}

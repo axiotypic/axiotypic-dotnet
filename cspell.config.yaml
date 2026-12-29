@@ -534,6 +534,7 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
   - pearsonr
   - Pereyra

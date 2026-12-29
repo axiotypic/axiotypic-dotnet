@@ -70,6 +70,21 @@ Axiotypic.Causal.DagFaultCode.EmptyId = 0 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.ForeignHandle = 2 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.SelfLoop = 3 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.TimeOrder = 6 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.Dagitty
+Axiotypic.Causal.Dagitty.Adjusted.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.Dagitty.Graph.get -> Axiotypic.Causal.Dag!
+Axiotypic.Causal.Dagitty.Notes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagittyNote!>!
+Axiotypic.Causal.Dagitty.Outcomes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.Dagitty.Positions.get -> System.Collections.Generic.IReadOnlyDictionary<Axiotypic.Causal.DagVariable!, (double X, double Y)>!
+Axiotypic.Causal.Dagitty.Treatments.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.Dagitty.Write() -> string!
+Axiotypic.Causal.DagittyFormatException
+Axiotypic.Causal.DagittyFormatException.Column.get -> int
+Axiotypic.Causal.DagittyFormatException.Line.get -> int
+Axiotypic.Causal.DagittyNote
+Axiotypic.Causal.DagittyNote.Column.get -> int
+Axiotypic.Causal.DagittyNote.Line.get -> int
+Axiotypic.Causal.DagittyNote.Message.get -> string!
 Axiotypic.Causal.DagVariable
 Axiotypic.Causal.DagVariable.Id.get -> string!
 Axiotypic.Causal.DagVariable.IsLatent.get -> bool
@@ -114,3 +129,5 @@ Axiotypic.Causal.TotalEffectQuestion.Treatment.get -> Axiotypic.Causal.DagVariab
 override Axiotypic.Causal.AdjustmentReport.ToString() -> string!
 override Axiotypic.Causal.Dag.ToString() -> string!
 override Axiotypic.Causal.DagVariable.ToString() -> string!
+static Axiotypic.Causal.Dagitty.Read(string! text) -> Axiotypic.Causal.Dagitty!
+static Axiotypic.Causal.Dagitty.Write(Axiotypic.Causal.Dag! graph, bool omitTimes = false) -> string!

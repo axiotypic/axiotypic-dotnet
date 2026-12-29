@@ -5,6 +5,22 @@
 
 DAGitty uses the GPL. The script runs it, and this directory holds none of its code.
 
+## Check the text format
+
+After restoring the locked packages as described [below](#check-the-values), run `Rscript dagitty.R --check` here.
+The script checks both directions of the exchange.
+
+- `dagitty.json` records how DAGitty reads the texts in `dagitty.R`. A line and column of zero mark a text in the
+  supported subset. For the others, the script gives the expected fault location by hand. DAGitty accepts these
+  texts, so its answers show what the stricter reader refuses.
+- `dagitty-written.json` holds the output of `Dagitty.Write` for each graph in `graphs.json`, keyed by graph name.
+  The script asks DAGitty to read each text and compares the IDs, latent variables and arrows with the original graph.
+  DAGitty sorts variable names, so this check compares sets. The .NET tests also check declaration order.
+
+Run `Rscript dagitty.R` to update `dagitty.json` after changing a case. The script never writes `dagitty-written.json`.
+If the writer changes, review its output against the saved text in
+[`DagittyReferenceTests`](../DagittyReferenceTests.cs) and check any new text with the R script.
+
 ## What the file holds
 
 The file starts with the command that wrote it and the versions of R and DAGitty. Each graph has a name, a source, its
