@@ -31,8 +31,8 @@ internal sealed class DagittyReader(string text)
             throw Here.Fault("The text exceeds 1,000,000 UTF-16 code units.");
         }
 
-        SkipSpace();
-        if (!Take("dag"))
+        SkipSpace(insideBlock: false);
+        if (!Take("dag", insideBlock: false))
         {
             throw Here.Fault("Expected a dag block.");
         }
@@ -63,7 +63,7 @@ internal sealed class DagittyReader(string text)
                     throw Here.Fault("Expected a variable or group after the arrow.");
                 }
 
-                Require("}");
+                Take("}", insideBlock: parents.Count > 0);
                 if (parents.Count == 0)
                 {
                     return;
@@ -111,9 +111,13 @@ internal sealed class DagittyReader(string text)
             }
 
             var left = group.Left;
-            if (left is not null)
+            if (left is null)
             {
-                Connect(left, endpoint, group.Reverse, group.Arrow);
+                group.ChainHasArrow = false;
+            }
+            else
+            {
+                group.ChainHasArrow |= Connect(left, endpoint, group.Reverse, group.Arrow);
                 group.Left = null;
             }
 
@@ -126,7 +130,7 @@ internal sealed class DagittyReader(string text)
 
                 // A bracket ends the statement. In X -> Y [pos=...] the position belongs to the arrow.
                 Require("[");
-                Properties(left is null ? variable : null);
+                Properties(left is null ? variable : null, group.ChainHasArrow);
             }
             else if (StartsWith("<->") || StartsWith("--") || StartsWith("<-@") || Current == '@')
             {
@@ -166,8 +170,13 @@ internal sealed class DagittyReader(string text)
         return index;
     }
 
-    private void Connect(IReadOnlyCollection<int> left, IReadOnlyCollection<int> right, bool reverse, Location arrow)
+    private bool Connect(IReadOnlyCollection<int> left, IReadOnlyCollection<int> right, bool reverse, Location arrow)
     {
+        if (left.Count == 0 || right.Count == 0)
+        {
+            return false;
+        }
+
         if ((long)left.Count * right.Count > Dagitty.MaxArrows - _arrows.Count)
         {
             throw arrow.Fault("The graph exceeds 100,000 arrows.");
@@ -189,6 +198,8 @@ internal sealed class DagittyReader(string text)
                 }
             }
         }
+
+        return true;
     }
 
     private Dagitty Build()
@@ -217,7 +228,7 @@ internal sealed class DagittyReader(string text)
         return new Dagitty(graph, _variables, [.. _notes]);
     }
 
-    private void Properties(DagittyVariable? variable)
+    private void Properties(DagittyVariable? variable, bool chainHasArrow)
     {
         while (!Take("]"))
         {
@@ -225,6 +236,11 @@ internal sealed class DagittyReader(string text)
             var name = Name();
             if (name == "pos")
             {
+                if (variable is null && !chainHasArrow)
+                {
+                    throw start.Fault("An arrow position requires an arrow.");
+                }
+
                 var (value, x, y) = Coordinates(2);
                 if (variable is null)
                 {
@@ -344,7 +360,7 @@ internal sealed class DagittyReader(string text)
 
     private bool StartsWith(string token) => text.AsSpan(_offset).StartsWith(token, StringComparison.Ordinal);
 
-    private bool Take(string token)
+    private bool Take(string token, bool insideBlock = true)
     {
         if (!StartsWith(token))
         {
@@ -352,7 +368,7 @@ internal sealed class DagittyReader(string text)
         }
 
         _offset += token.Length;
-        SkipSpace();
+        SkipSpace(insideBlock);
         return true;
     }
 
@@ -364,9 +380,9 @@ internal sealed class DagittyReader(string text)
         }
     }
 
-    private void SkipSpace()
+    private void SkipSpace(bool insideBlock = true)
     {
-        while (Current is ' ' or '\t' or '\n' or '\r' or ';')
+        while (Current is ' ' or '\t' or '\n' or '\r' || (insideBlock && Current == ';'))
         {
             Advance();
         }
@@ -390,6 +406,7 @@ internal sealed class DagittyReader(string text)
     {
         public HashSet<int> Members { get; } = [];
         public IReadOnlyCollection<int>? Left { get; set; }
+        public bool ChainHasArrow { get; set; }
         public bool Reverse { get; set; }
         public Location Arrow { get; set; }
     }

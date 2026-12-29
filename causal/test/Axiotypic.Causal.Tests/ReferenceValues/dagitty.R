@@ -4,6 +4,8 @@ use_locked_packages()
 
 inside <- c(
   "dag {}",
+  "dag { X -> {} }",
+  'dag { X -> Y -> {} [pos="1,2"] }',
   "dag{;z;\t->;\r\n y.2 <- 3_X;; -1 -> y.2; solo}",
   'dag { "first visit" -> "say \\"yes\\"; β" -> "C\\study" }',
   'dag { X [exposure, pos="1.5,-2"] Y [outcome] U [latent pos="-.25, 3"] Z [adjusted] U -> {X Y} X -> Y }',
@@ -16,6 +18,9 @@ inside <- c(
 
 # These parse in DAGitty 0.3-4. The subset must report the fault at the given line and column.
 outside <- list(
+  list(";dag { X -> Y }", 1, 1),
+  list("dag ;{ X -> Y }", 1, 5),
+  list("dag { X -> Y };", 1, 15),
   list("dag {\n A <-> B }", 2, 4),
   list("dag { A -- B }", 1, 9),
   list("mag { A -> B }", 1, 1),

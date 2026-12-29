@@ -35,6 +35,14 @@ public sealed class DagittyTests
     }
 
     [Theory]
+    [InlineData(";dag { X -> Y }", 1, 1)]
+    [InlineData("dag ;{ X -> Y }", 1, 5)]
+    [InlineData("dag { X -> Y };", 1, 15)]
+    [InlineData("dag { X -> Y }\r\n ;", 2, 2)]
+    [InlineData("dag { X -> {} [pos=\"1,2\"] }", 1, 16)]
+    [InlineData("dag { {} -> X [pos=\"1,2\"] }", 1, 16)]
+    [InlineData("dag { A -> B; X -> {} [pos=\"1,2\"] }", 1, 24)]
+    [InlineData("dag { {} -> {X -> Y} [pos=\"1,2\"] }", 1, 23)]
     [InlineData("dag { A -> }", 1, 12)]
     [InlineData("dag { A -> {B -> } }", 1, 18)]
     [InlineData("dag { A -> B C -> A\n B -> C }", 2, 4)]
@@ -66,14 +74,27 @@ public sealed class DagittyTests
     }
 
     [Fact]
+    public void AnArrowPositionCanReferToAnEarlierArrowInTheSameChain()
+    {
+        var empty = Dagitty.Read(" \tdag \n{ X -> {}; }\r\n");
+        Assert.Equal("dag {\nX\n}\n", empty.Write());
+        Assert.Empty(empty.Notes);
+
+        var chain = Dagitty.Read("dag { X -> Y -> {} [pos=\"1,2\"] }");
+        Assert.Equal("dag {\nX\nY\nX -> Y\n}\n", chain.Write());
+        var note = Assert.Single(chain.Notes);
+        Assert.Equal((1, 21), (note.Line, note.Column));
+    }
+
+    [Fact]
     public void EveryPrefixOfAValidBlockEitherParsesOrReportsTheLocation()
     {
         const string Text = """
             dag {
               bb="0,0,4,5"
               "a\"b 🙂" [e, pos="-.2,0"]
-              "a\"b 🙂" <- {z [adjusted] {U [latent] W}} -> {Y [o] B} -> C [pos="2,1"]
-            };
+              "a\"b 🙂" <- {z [adjusted] {U [latent] W}} -> {Y [o] B} -> C [pos="2,1"];
+            }
             """;
         var complete = Text.LastIndexOf('}', StringComparison.Ordinal);
         for (var i = 0; i <= Text.Length; i++)
