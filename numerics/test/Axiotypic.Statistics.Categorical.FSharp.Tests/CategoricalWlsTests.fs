@@ -55,7 +55,7 @@ let ``log counts are fitted from observed counts or from a larger model`` () =
     Assert.Equal(1, within.DegreesOfFreedom)
 
 [<Fact>]
-let ``proportions are fitted by weighted least squares`` () =
+let ``proportions and log odds are fitted by weighted least squares`` () =
     let profile = TableAxis.Create("profile", [| 0..3 |])
     let severity = TableAxis.Create("severity", [| "other"; "severe" |])
     let table = CountTable.Create([| profile; severity |], [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |])
@@ -73,3 +73,15 @@ let ``proportions are fitted by weighted least squares`` () =
 
     let linear = CategoricalWls.Fit(shares, design)
     near 0.67623863681863587 linear.SumOfSquares
+
+    let severe = Response.Binomial(ReadOnlySpan [| 9; 29; 19; 37 |], ReadOnlySpan [| 55; 63; 51; 65 |])
+    let logistic = RegressionSpec(design, severe, Link.Logit)
+    near 1.3164999243990401 (EmpiricalLogits.Fit(logistic).SumOfSquares)
+    near 1.2527548808625456 (EmpiricalLogits.Fit(logistic, 0.5).SumOfSquares)
+
+    // One step from a model to itself does not move the estimates.
+    let fit = GeneralizedLinearModel.FitBinomial(logistic).GetFitOrThrow()
+    let step = CategoricalWls.OneStep(fit, logistic)
+    let slope = step.Estimate(Contrast.ForColumn(step.ColumnRank.Schema.Columns[1]))[0]
+    near (fit.Coefficients.AsReadOnlySpan()[1]) slope.Estimate
+    Assert.Equal(WlsReference.OneStep, step.Reference)

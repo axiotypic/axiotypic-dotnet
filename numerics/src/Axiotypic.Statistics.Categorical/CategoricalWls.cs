@@ -135,6 +135,52 @@ public static class CategoricalWls
             nameof(design));
     }
 
+    /// <summary>Takes one step of maximum likelihood toward a model, from the fit of another model for the same counts.</summary>
+    /// <param name="reference">A fit by maximum likelihood, usually of a larger model that contains the new one.</param>
+    /// <param name="spec">The new model. It must have the response and offset objects of the reference, as
+    /// <see cref="RegressionSpec.Without"/> gives it.</param>
+    /// <remarks>
+    /// <para>
+    /// The response is the working response of Fisher scoring. It is the linear predictor of the reference plus the difference
+    /// between the count and its mean, divided by the variance of the count. The weight is that variance. More steps would
+    /// lead to the fit by maximum likelihood of the new model, so compare the two if the decision is close.
+    /// </para>
+    /// <para>
+    /// If the reference contains the new model, the sum of squares is the Pearson statistic of the reference plus the Wald
+    /// statistic of the terms that the new model leaves out. If the new model is the reference, the coefficients do not
+    /// change. If the reference leaves out terms that matter, its weights are wrong, and so are the standard errors.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The two models do not share one response object and one offset object, the design has missing values, or the new model
+    /// has group effects. Or the reference gives a count a variance of zero after rounding.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The reference has no training rows, because it was loaded.</exception>
+    public static CategoricalWlsFit OneStep(CountFit reference, RegressionSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(spec);
+        var source = reference.Specification;
+        if (spec.Response != source.Response || spec.Offset != source.Offset)
+            throw new ArgumentException("Use the response and offset objects of the reference.", nameof(spec));
+        CheckRows(spec, nameof(spec));
+
+        var response = source.LinearPredictor(reference.Coefficients);
+        var weights = new double[response.Length];
+        for (var row = 0; row < weights.Length; row++)
+        {
+            // The variance of a binomial count is N p (1 − p). From the log odds, neither p nor 1 − p loses digits.
+            var tail = Math.Exp(-Math.Abs(response[row]));
+            weights[row] = spec.Response is BinomialResponse counts
+                ? counts.Trials[row] * tail / ((1 + tail) * (1 + tail)) : reference.FittedValues[row];
+            response[row] += reference.PearsonResiduals[row] / Math.Sqrt(weights[row]);
+            if (!(weights[row] > 0) || !double.IsFinite(response[row]))
+                throw new ArgumentException($"The reference gives row {row} a variance of zero.", nameof(reference));
+        }
+
+        return FitRows(spec, response, weights, WlsReference.OneStep);
+    }
+
     /// <summary>Tests a model against a larger one that contains it, from two fits with the same response and weights.</summary>
     /// <param name="reduced">The fit of the smaller model, which is the null hypothesis.</param>
     /// <param name="full">The fit of the larger model.</param>
@@ -170,6 +216,21 @@ public static class CategoricalWls
 
         var df = full.Rank - reduced.Rank;
         return new WaldTestResult(statistic, df, null, new ChiSquaredDistribution(df).UpperProbability(statistic));
+    }
+
+    /// <summary>Refuses a specification whose rows are incomplete or not independent.</summary>
+    internal static void CheckRows(RegressionSpec spec, string parameter)
+    {
+        if (spec.Varying.Count != 0)
+            throw new ArgumentException("This fit has no group effects.", parameter);
+        if (spec.Missing.Count != 0)
+            throw new ArgumentException($"Row {spec.Missing[0].Row} has a missing value.", parameter);
+    }
+
+    internal static CategoricalWlsFit FitRows(RegressionSpec spec, double[] response, double[] weights, WlsReference reference)
+    {
+        var offset = spec.Offset is null ? new double[response.Length] : spec.Offset.Values.ToArray();
+        return FitRows(spec.Design, new WlsRows(response, offset, weights, reference, response.Length), nameof(spec));
     }
 
     private static CategoricalWlsFit FitRows(DesignMatrix design, WlsRows rows, string parameter)

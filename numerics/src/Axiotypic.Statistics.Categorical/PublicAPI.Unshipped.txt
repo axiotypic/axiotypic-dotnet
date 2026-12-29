@@ -15,6 +15,7 @@ Axiotypic.Statistics.Categorical.CategoricalWlsFit.Weights.get -> System.ReadOnl
 Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Deviance = 1 -> Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.DispersionEstimator.Pearson = 0 -> Axiotypic.Statistics.Categorical.DispersionEstimator
+Axiotypic.Statistics.Categorical.EmpiricalLogits
 Axiotypic.Statistics.Categorical.GskTransform
 Axiotypic.Statistics.Categorical.LogLinear
 Axiotypic.Statistics.Categorical.LogLinearOptions
@@ -129,6 +130,8 @@ static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.
 static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec) -> Axiotypic.Statistics.Categorical.TableWlsFit!
 static Axiotypic.Statistics.Categorical.CategoricalWls.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsFit!
 static Axiotypic.Statistics.Categorical.CategoricalWls.FitWithin(Axiotypic.Statistics.Categorical.TableFit! larger, Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableWlsFit!
+static Axiotypic.Statistics.Categorical.CategoricalWls.OneStep(Axiotypic.Statistics.Regression.CountFit! reference, Axiotypic.Statistics.Modeling.RegressionSpec! spec) -> Axiotypic.Statistics.Categorical.CategoricalWlsFit!
+static Axiotypic.Statistics.Categorical.EmpiricalLogits.Fit(Axiotypic.Statistics.Modeling.RegressionSpec! spec, double added = 0) -> Axiotypic.Statistics.Categorical.CategoricalWlsFit!
 static Axiotypic.Statistics.Categorical.GskTransform.Delta(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> values, System.ReadOnlySpan<double> derivatives, Axiotypic.Statistics.Categorical.MeanScale scale = Axiotypic.Statistics.Categorical.MeanScale.Count) -> Axiotypic.Statistics.Categorical.TableEstimate!
 static Axiotypic.Statistics.Categorical.GskTransform.LogCounts(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Categorical.TableEstimate!
 static Axiotypic.Statistics.Categorical.GskTransform.Proportions(Axiotypic.Statistics.Modeling.Tables.TableSample! sample, System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Categorical.TableEstimate!
