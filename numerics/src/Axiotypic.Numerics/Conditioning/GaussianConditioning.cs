@@ -88,10 +88,10 @@ public static partial class GaussianConditioning
     /// <summary>
     /// Calculates the covariance that a Gaussian vector x will have after an observation y = Hx + b + e, before y is seen.
     /// </summary>
+    /// <returns>The covariance that <see cref="Linear"/> gives for any y, or the reason why there is none.</returns>
     /// <inheritdoc cref="Linear" path="/param[@name='covariance']"/>
     /// <inheritdoc cref="Linear" path="/param[@name='design']"/>
     /// <inheritdoc cref="Linear" path="/param[@name='errorCovariance']"/>
-    /// <returns>The covariance that <see cref="Linear"/> gives for any y, or the reason why there is none.</returns>
     /// <inheritdoc cref="Linear" path="/remarks"/>
     /// <inheritdoc cref="Linear" path="/exception"/>
     public static GaussianCovarianceResult LinearCovariance(in MatrixView covariance, in MatrixView design,
@@ -105,10 +105,10 @@ public static partial class GaussianConditioning
     /// Calculates the covariance that a Gaussian vector x will have after an observation y that has a joint Gaussian
     /// distribution with it, before y is seen.
     /// </summary>
+    /// <returns>The covariance that <see cref="Joint"/> gives for any y, or the reason why there is none.</returns>
     /// <inheritdoc cref="Joint" path="/param[@name='covariance']"/>
     /// <inheritdoc cref="Joint" path="/param[@name='crossCovariance']"/>
     /// <inheritdoc cref="Joint" path="/param[@name='observationCovariance']"/>
-    /// <returns>The covariance that <see cref="Joint"/> gives for any y, or the reason why there is none.</returns>
     /// <inheritdoc cref="Joint" path="/remarks"/>
     /// <inheritdoc cref="Linear" path="/exception"/>
     public static GaussianCovarianceResult JointCovariance(in MatrixView covariance, in MatrixView crossCovariance,
