@@ -1,0 +1,242 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Axiotypic.Statistics.Bayesian.Sampling;
+
+namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
+
+/// <summary>Settings of one fit. Every fit uses four chains on four workers.</summary>
+internal sealed record Settings(int Warmup, int Draws, double Target);
+
+/// <summary>One timed fit. Steps count every leapfrog step that a chain tried.</summary>
+internal sealed record Run(Draws Draws, double Sampling, double Total, long Steps, long WarmupSteps, int Divergences,
+    int DepthHits);
+
+/// <summary>A log density and its gradient by parameter, in unconstrained coordinates.</summary>
+internal sealed record Density(double Value, Dictionary<string, double[]> Gradient);
+
+internal interface IEngine
+{
+    string Name { get; }
+    double CompileSeconds { get; }
+    Run Fit(int seed, Settings settings);
+    double GradientSeconds(IReadOnlyList<Dictionary<string, double[]>> points, double seconds);
+}
+
+internal sealed class AxiotypicEngine : IEngine
+{
+    private readonly CompiledModel _model;
+
+    internal AxiotypicEngine(string name, JsonElement data)
+    {
+        var clock = Stopwatch.GetTimestamp();
+        _model = Models.Build(name, data).Compile();
+        CompileSeconds = Stopwatch.GetElapsedTime(clock).TotalSeconds;
+    }
+
+    public string Name => "axiotypic";
+    public double CompileSeconds { get; }
+    internal IReadOnlyList<ModelParameter> Parameters => _model.Parameters;
+
+    internal static NutsOptions Options(int seed, Settings settings) => new((ulong)seed)
+    {
+        Chains = 4,
+        Warmup = settings.Warmup,
+        Draws = settings.Draws,
+        TargetAcceptance = settings.Target,
+        MaxDegreeOfParallelism = 4,
+    };
+
+    public Run Fit(int seed, Settings settings)
+    {
+        var clock = Stopwatch.GetTimestamp();
+        var run = NutsSampler.SampleRecorded(_model, Options(seed, settings));
+        if (!run.Succeeded)
+        {
+            throw new InvalidOperationException("The sampler failed.", run.Failure);
+        }
+
+        // PyMC and nutpie also return draws on the scale of each parameter.
+        var posterior = run.Sample.ToPosterior();
+        var seconds = Stopwatch.GetElapsedTime(clock).TotalSeconds;
+
+        var values = new double[4 * settings.Draws * _model.CoordinateCount];
+        foreach (var parameter in Parameters)
+        {
+            for (var chain = 0; chain < 4; chain++)
+            {
+                var source = posterior[parameter.Name].ChainValues(chain);
+                for (var i = 0; i < settings.Draws; i++)
+                {
+                    for (var j = 0; j < parameter.Length; j++)
+                    {
+                        values[(((chain * settings.Draws) + i) * _model.CoordinateCount) + parameter.Offset + j] = source[i, j];
+                    }
+                }
+            }
+        }
+
+        var steps = 0L;
+        for (var chain = 0; chain < 4; chain++)
+        {
+            foreach (var draw in posterior.Statistics(chain))
+            {
+                steps += draw.LeapfrogSteps;
+            }
+        }
+
+        return new(new(values, 4, settings.Draws, _model.CoordinateCount), seconds, seconds, steps,
+            run.Record.Chains.Sum(c => c.Warmup!.LeapfrogSteps), posterior.Divergences, posterior.MaximumDepthHits);
+    }
+
+    internal Density Evaluate(Dictionary<string, double[]> point)
+    {
+        var gradient = new double[_model.CoordinateCount];
+        var value = _model.Evaluate(Flatten(point), gradient);
+        return new(value, Split(gradient));
+    }
+
+    public double GradientSeconds(IReadOnlyList<Dictionary<string, double[]>> points, double seconds)
+    {
+        var positions = points.Select(Flatten).ToArray();
+        var gradient = new double[_model.CoordinateCount];
+        var workspace = new double[_model.WorkspaceLength];
+        var calls = positions.Length;
+        // Each batch checks its values, so the work cannot be removed. Doubling also gives the JIT time to optimize.
+        while (Batch(calls) < seconds / 22)
+        {
+            calls *= 2;
+        }
+
+        return Enumerable.Range(0, 11).Select(_ => Batch(calls) / calls).Order().ElementAt(5);
+
+        double Batch(int count)
+        {
+            var clock = Stopwatch.GetTimestamp();
+            for (var i = 0; i < count; i++)
+            {
+                if (!double.IsFinite(_model.Evaluate(positions[i % positions.Length], gradient, workspace)))
+                {
+                    throw new InvalidOperationException("The log density is not finite.");
+                }
+            }
+
+            return Stopwatch.GetElapsedTime(clock).TotalSeconds;
+        }
+    }
+
+    // Unconstrained positions near the start of a chain and in the posterior.
+    internal List<Dictionary<string, double[]>> Points(int count, bool posterior)
+    {
+        var random = new Random(77);
+        var positions = new List<double[]>();
+        if (posterior)
+        {
+            var sample = NutsSampler.Sample(_model, Options(77, new(500, count, 0.9)));
+            for (var i = 0; i < count; i++)
+            {
+                var chain = sample.Chains[i % 4].Positions;
+                var position = new double[_model.CoordinateCount];
+                for (var j = 0; j < position.Length; j++)
+                {
+                    position[j] = chain[i, j];
+                }
+
+                positions.Add(position);
+            }
+        }
+        else
+        {
+#pragma warning disable CA5394 // Any fixed positions will do.
+            positions.AddRange(Enumerable.Range(0, count).Select(_ => Enumerable.Range(0, _model.CoordinateCount)
+                .Select(_ => (2 * random.NextDouble()) - 1).ToArray()));
+#pragma warning restore CA5394
+        }
+
+        return [.. positions.Select(p => Split(p))];
+    }
+
+    private Dictionary<string, double[]> Split(double[] flat) =>
+        Parameters.ToDictionary(p => p.Name, p => flat[p.Offset..(p.Offset + p.Length)]);
+
+    private double[] Flatten(Dictionary<string, double[]> point) => [.. Parameters.SelectMany(p => point[p.Name])];
+}
+
+/// <summary>A Python process that keeps one compiled model and reads commands as lines of JSON.</summary>
+internal sealed class PythonEngine : IEngine, IDisposable
+{
+    private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web);
+    private readonly Process _process;
+    private readonly string[] _names;
+    private readonly string _scratch = Path.GetTempFileName();
+
+    internal PythonEngine(string directory, string model, string engine, string data, string[] names)
+    {
+        Name = engine;
+        _names = names;
+        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), "serve", model, engine, data])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        _process = Process.Start(info)!;
+        CompileSeconds = Read().GetProperty("compile").GetDouble();
+    }
+
+    public string Name { get; }
+    public double CompileSeconds { get; }
+
+    internal static string Python(string directory) => Path.Combine(directory, ".venv",
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Scripts/python.exe" : "bin/python");
+
+    public Run Fit(int seed, Settings settings)
+    {
+        var result = Send(new
+        {
+            command = "fit",
+            seed,
+            tune = settings.Warmup,
+            draws = settings.Draws,
+            target = settings.Target,
+            names = _names,
+            @out = _scratch,
+        });
+        var coordinates = result.GetProperty("coordinates").EnumerateArray().Sum(e => e.GetInt32());
+        var bytes = File.ReadAllBytes(_scratch);
+        var values = new double[4 * settings.Draws * coordinates];
+        ArgumentOutOfRangeException.ThrowIfNotEqual(bytes.Length, values.Length * sizeof(double));
+        Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
+        return new(new(values, 4, settings.Draws, coordinates), result.GetProperty("sampling").GetDouble(),
+            result.GetProperty("total").GetDouble(), result.GetProperty("steps").GetInt64(),
+            result.GetProperty("warmupSteps").GetInt64(), result.GetProperty("divergences").GetInt32(),
+            result.GetProperty("depthHits").GetInt32());
+    }
+
+    internal Density[] Evaluate(IReadOnlyList<Dictionary<string, double[]>> points) =>
+        Send(new { command = "density", points }).Deserialize<Density[]>(s_json)!;
+
+    public double GradientSeconds(IReadOnlyList<Dictionary<string, double[]>> points, double seconds) =>
+        Send(new { command = "gradient", points, seconds }).GetDouble();
+
+    private JsonElement Send(object command)
+    {
+        _process.StandardInput.WriteLine(JsonSerializer.Serialize(command));
+        _process.StandardInput.Flush();
+        return Read();
+    }
+
+    private JsonElement Read() => JsonElement.Parse(_process.StandardOutput.ReadLine()
+        ?? throw new InvalidOperationException($"The {Name} process ended. See its error output."));
+
+    public void Dispose()
+    {
+        _process.StandardInput.Close();
+        _process.WaitForExit();
+        _process.Dispose();
+        File.Delete(_scratch);
+    }
+}

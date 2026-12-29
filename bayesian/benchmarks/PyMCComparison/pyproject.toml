@@ -1,0 +1,18 @@
+[project]
+name = "axiotypic-pymc-comparison"
+version = "0"
+description = "Fits the comparison models with PyMC and nutpie."
+# One minor version, so that everyone measures the same interpreter.
+requires-python = "==3.14.*"
+dependencies = [
+    # numba 0.68 needs numpy below 2.6. Without these pins uv chooses an old numba beta that fails on import.
+    "numba==0.68.1",
+    "numpy==2.5.5",
+    "nutpie==0.16.11",
+    "pymc==6.5.1",
+    "threadpoolctl==3.8.0",
+]
+
+[tool.uv]
+# A script to run, not a package to build.
+package = false
