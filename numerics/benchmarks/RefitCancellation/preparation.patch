@@ -1,0 +1,145 @@
+--- a/numerics/src/Axiotypic.Statistics.Regression/RegressionPermutationTest.cs
++++ b/numerics/src/Axiotypic.Statistics.Regression/RegressionPermutationTest.cs
+@@ -113,17 +113,35 @@
+         }
+
+         var n = reduced.ObservationCount;
+-        var groups = Partition(reduced.Specification, blocks, residuals);
++#if PREP_PROBE
++        int[][] groups;
++        try
++        {
++            groups = Partition(reduced.Specification, blocks, residuals, cancellation);
++        }
++        finally
++        {
++            s_mark("exit");
++        }
++#else
++        var groups = Partition(reduced.Specification, blocks, residuals, cancellation);
++#endif
+         Func<int[], double> evaluate;
+         double observed;
+         if (reduced is CountFit count)
+         {
+             var score = new CountScore(count, full);
++#if PREP_PROBE
++            s_mark("score");
++#endif
+             observed = score.Evaluate();
+             evaluate = score.Evaluate;
+         }
+         else
+         {
++#if PREP_PROBE
++            s_mark("fit");
++#endif
+             var small = (GaussianFit)reduced;
+             if (full.Response is not GaussianResponse ||
+                 GeneralizedLinearModel.Fit(full, cancellationToken).Value is not GaussianFit { HasResidualVariance: true } large)
+@@ -184,6 +202,9 @@
+             var rank = index;
+             identity.CopyTo(order, 0);
+             // The index within a small block never reaches the next cancellation check.
++#if PREP_PROBE
++            s_mark("shuffle");
++#endif
+             var swaps = 0;
+             foreach (var group in groups)
+             {
+@@ -222,7 +243,15 @@
+                 cancellation: cancellation).GetFitOrThrow();
+     }
+
+-    private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
++#if PREP_PROBE
++    private static readonly Action<string> s_mark = (Action<string>)AppContext.GetData("Preparation.Mark")!;
++#endif
++#if PREP_COUNT
++    private static readonly int[] s_counts = (int[])AppContext.GetData("Preparation.Counts")!;
++#endif
++
++    private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals,
++        FitCancellation cancellation)
+     {
+         var n = spec.Design.RowCount;
+         if (!blocks.IsEmpty && blocks.Length != n)
+@@ -231,8 +260,40 @@
+         }
+
+         var labels = blocks.IsEmpty ? new int[n] : blocks.ToArray();
+-        var groups = Enumerable.Range(0, n).GroupBy(i => labels[i]).Where(g => g.Count() > 1)
+-            .Select(g => g.ToArray()).ToArray();
++        var groups = Enumerable.Range(0, n).GroupBy(i =>
++        {
++#if PREP_PROBE
++            if (i == 1)
++            {
++                s_mark("group");
++            }
++#endif
++#if PREP_CHECK
++            cancellation.CheckRow(i);
++#endif
++#if PREP_COUNT
++            s_counts[0]++;
++#endif
++            return labels[i];
++        }).Where(g =>
++        {
++#if PREP_CHECK
++            cancellation.Check();
++#endif
++            return g.Count() > 1;
++        }).Select(g =>
++        {
++#if PREP_PROBE
++            if (g.Key == 0)
++            {
++                s_mark("copy");
++            }
++#endif
++#if PREP_COUNT
++            s_counts[1]++;
++#endif
++            return g.ToArray();
++        }).ToArray();
+         if (groups.Length == 0)
+         {
+             throw new ArgumentException("At least one block must contain multiple observations.", nameof(blocks));
+@@ -240,11 +301,26 @@
+
+         if (!residuals)
+         {
++#if PREP_CHECK
++            var row = 0;
++#endif
+             foreach (var group in groups)
+             {
+                 var first = group[0];
+                 foreach (var i in group)
+                 {
++#if PREP_PROBE
++                    if (i == 1)
++                    {
++                        s_mark("validate");
++                    }
++#endif
++#if PREP_CHECK
++                    cancellation.CheckRow(row++);
++#endif
++#if PREP_COUNT
++                    s_counts[2]++;
++#endif
+                     if (!spec.Design.RowSpan(i).SequenceEqual(spec.Design.RowSpan(first)) ||
+                         spec.Offset is { } offset && offset.Values[i] != offset.Values[first] ||
+                         spec.Response is BinomialResponse y && y.Trials[i] != y.Trials[first])
+@@ -255,5 +331,8 @@
+             }
+         }
+
++#if PREP_CHECK
++        cancellation.Check();
++#endif
+         return groups;
+     }

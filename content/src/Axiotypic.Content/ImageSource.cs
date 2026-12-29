@@ -17,7 +17,7 @@ public sealed class ImageSource
     /// <summary>The format of the image, <c>image/svg+xml</c> or <c>image/png</c>.</summary>
     public string MediaType { get; }
 
-    /// <summary>Describes an SVG image.</summary>
+    /// <summary>Describes an SVG image. A Markdown writer saves the bytes as supplied, so use SVG that you trust.</summary>
     /// <param name="write">Writes the image. It need not close the stream. A writer can call it more than once, or never.</param>
     /// <returns>The source.</returns>
     public static ImageSource Svg(Action<Stream> write) => new("image/svg+xml", write);
@@ -27,7 +27,7 @@ public sealed class ImageSource
     /// <returns>The source.</returns>
     public static ImageSource Png(Action<Stream> write) => new("image/png", write);
 
-    /// <summary>Makes the image. Whoever created the stream closes it.</summary>
+    /// <summary>Passes the stream to the function that writes the image. The caller owns the stream.</summary>
     /// <param name="output">Gets the bytes.</param>
     public void WriteTo(Stream output)
     {
@@ -35,11 +35,13 @@ public sealed class ImageSource
         _write(output);
     }
 
-    /// <summary>The whole image. This is safe even if the function closes the stream, which it need not do.</summary>
-    internal byte[] ToBytes()
+    /// <summary>The whole image, without copying the buffer.</summary>
+    internal ReadOnlySpan<byte> ToBytes()
     {
         using var output = new MemoryStream();
         _write(output);
-        return output.ToArray();
+        // A stream made with this constructor exposes the written segment even if the callback closed it.
+        _ = output.TryGetBuffer(out var bytes);
+        return bytes.AsSpan();
     }
 }

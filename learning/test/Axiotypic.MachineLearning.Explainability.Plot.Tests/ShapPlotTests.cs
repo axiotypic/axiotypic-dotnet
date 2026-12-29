@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using System.Text;
 using System.Xml.Linq;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Numerics;
@@ -19,6 +20,53 @@ public sealed class ShapPlotTests
     // The R comparisons allow 5e-13 for a mean and 1e-12 for a change. After multiplying by
     // 100, allow 2e-10 percentage points for a level formed by adding a change to the mean.
     private const double Tolerance = 2e-10;
+
+    [Fact]
+    public void BothChartsDescribeTheFigureAndWriteThePictureAtTheSizeThatFitsItsLabels()
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 8], ["B", "A"]),
+            PredictionScale.Probability, cancellationToken: Token);
+        var plots = ShapPlot.FromFormula(result, "Training rows");
+        ShapChart[] charts = [plots.Waterfall(0), plots.Distribution()];
+        foreach (var chart in charts)
+        {
+            Assert.Equal(chart.Figure.ToString(), chart.ToString());
+            Assert.Equal(chart.ToString(), TextContentWriter.Render(chart));
+            var image = Assert.IsType<ImageBlock>(Assert.Single(chart.ToContent(ContentOptions.Default).Blocks));
+            var figure = Assert.IsType<ImageBlock>(Assert.Single(chart.Figure.ToContent(ContentOptions.Default).Blocks));
+            Assert.Equal(figure.Data.Blocks.Length, image.Data.Blocks.Length);
+            Assert.Contains("Training rows", image.Title, StringComparison.Ordinal);
+            Assert.Contains("percentage points", image.Description, StringComparison.Ordinal);
+            Assert.Contains("percentage points", MarkdownContentWriter.Render(chart), StringComparison.Ordinal);
+            Assert.Contains("percentage points", HtmlContentWriter.Render(chart), StringComparison.Ordinal);
+            using var expected = new MemoryStream();
+            using var actual = new MemoryStream();
+            chart.Layout().WriteSvg(expected);
+            image.Source.WriteTo(actual);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+        }
+    }
+
+    [Fact]
+    public void BothChartsDrawSingleLineLabelsAndKeepTheOriginalInputNames()
+    {
+        const string Name = "x|y\n\u202Ez";
+        var plots = ShapPlot.FromDense(Sum(2, 1), [Name, @"x|y\n\u202Ez"], "Controls\nA\uFFFE\uFFFF", "kg\nper row");
+        var waterfall = plots.Waterfall(0);
+        var distribution = plots.Distribution();
+        Assert.Equal(Name, waterfall.Steps[0].Name);
+        Assert.Equal(Name, distribution.Inputs[0].Name);
+        ShapChart[] charts = [waterfall, distribution];
+        foreach (var chart in charts)
+        {
+            Assert.Contains(@"x|y\n\u202Ez", chart.ToString(), StringComparison.Ordinal);
+            Assert.Contains(@"x|y\\n\\u202Ez", chart.ToString(), StringComparison.Ordinal);
+            Assert.Contains(@"Controls\nA\uFFFE\uFFFF", chart.ToString(), StringComparison.Ordinal);
+            Assert.Contains(@"x\|y\\n\\u202Ez", MarkdownContentWriter.Render(chart), StringComparison.Ordinal);
+            Assert.Contains(@"x|y\n\u202Ez", HtmlContentWriter.Render(chart), StringComparison.Ordinal);
+            Assert.Contains(@"x|y\n\u202Ez", Svg(chart), StringComparison.Ordinal);
+        }
+    }
 
     [Fact]
     public void WaterfallUsesUnroundedRMeansAndLabelsPercentagePoints()

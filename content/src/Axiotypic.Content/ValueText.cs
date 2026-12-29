@@ -64,7 +64,7 @@ internal static class ValueText
                 ? "F0" : string.Create(CultureInfo.InvariantCulture, $"E{digits - 1}");
             var rounded = Read(exact.ToString(format, CultureInfo.InvariantCulture));
             // Close to the largest number of all, rounding can give infinity. Such a number keeps its digits.
-            if (double.IsFinite(rounded))
+            if (double.IsFinite(rounded) && (value is not float || float.IsFinite((float)rounded)))
             {
                 lostDigits = value switch
                 {

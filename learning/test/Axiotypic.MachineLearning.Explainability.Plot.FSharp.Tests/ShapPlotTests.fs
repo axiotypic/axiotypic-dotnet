@@ -5,6 +5,7 @@ module Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests.ShapPlotTests
 
 open System.IO
 open System.Text
+open Axiotypic.Content
 open Axiotypic.MachineLearning.Explainability.Plot
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
@@ -43,6 +44,8 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     Assert.True(distribution.Inputs[0].Values[1] < 0.)
 
     let svg (chart: ShapChart) =
+        Assert.Equal(chart.Figure.ToString(), chart.ToString())
+        Assert.Equal(TextContentWriter.Render(chart), chart.ToString())
         use stream = new MemoryStream()
         chart.Layout().WriteSvg(stream)
         Encoding.UTF8.GetString(stream.ToArray())

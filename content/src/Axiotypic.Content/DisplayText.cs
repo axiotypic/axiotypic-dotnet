@@ -46,7 +46,9 @@ internal static class DisplayText
     /// A message as an output with this encoding shows it. Its line breaks and tabs stay, because a message can have several
     /// lines.
     /// </summary>
-    public static string Message(Encoding encoding, string message) => In(encoding, Escape(message, keepsLines: true));
+    public static string Message(Encoding encoding, string message) => Message(encoding, message, null);
+
+    public static string Message(Encoding encoding, string message, Encoding? terminal) => In(encoding, Escape(message, keepsLines: true), terminal);
 
     /// <summary>
     /// The marks that .NET puts in numbers and dates in some cultures, such as before the minus sign in Hebrew. They keep a sign
@@ -58,8 +60,12 @@ internal static class DisplayText
     /// A piece of text as an output with this encoding shows it. A direction mark of a number or a date stays, or is left out if
     /// the encoding lacks it.
     /// </summary>
-    public static string Of(TextRun run, Encoding encoding) =>
-        Join(run, text => In(encoding, Escape(text)), mark => HasEveryCharacter(encoding) || Written(encoding, mark) == mark);
+    public static string Of(TextRun run, Encoding encoding) => Of(run, encoding, null);
+
+    public static string Of(TextRun run, Encoding encoding, Encoding? terminal) =>
+        Join(run, text => In(encoding, Escape(text), terminal), mark => Keeps(encoding, mark) && (terminal is null || Keeps(terminal, mark)));
+
+    private static bool Keeps(Encoding encoding, string mark) => HasEveryCharacter(encoding) || Written(encoding, mark) == mark;
 
     /// <summary>The same for an output that can write every character, whatever its encoding is.</summary>
     public static string Of(TextRun run) => Join(run, Escape, _ => true);
@@ -125,6 +131,12 @@ internal static class DisplayText
 
         return escaped?.Append(text, start, text.Length - start).ToString() ?? text;
     }
+
+    /// <summary>
+    /// A writer in memory can stand in for a terminal with another encoding. Account for both before measuring the text.
+    /// </summary>
+    public static string In(Encoding encoding, string text, Encoding? terminal) =>
+        In(encoding, terminal is null || ReferenceEquals(encoding, terminal) ? text : In(terminal, text));
 
     /// <summary>
     /// Text as an output with this encoding shows it. An encoding that is not Unicode writes <c>?</c>, or a character that

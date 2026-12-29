@@ -58,6 +58,8 @@ let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDoubl
 let fit = comparison.FitGlm()
 let draws = comparison.SampleLogistic(normal, NutsOptions(8128UL))
 let effects = CausalPlot.Effects(fit.Summary, draws.Summary)
+if effects.ToString() <> Axiotypic.Content.TextContentWriter.Render(effects) then
+    failwith "Different effect descriptions."
 
 if not (Seq.forall2 (=) effects.Rows (Seq.append fit.Summary draws.Summary)) then
     failwith "The figure changed the estimates."

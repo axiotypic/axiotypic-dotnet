@@ -42,6 +42,5 @@ public sealed class HeadingBlock : Block
     }
 
     // Markdown and HTML have no deeper heading. The comparison comes first because the sum can overflow.
-    internal override Block Nest(int level) =>
-        level is 0 ? this : new HeadingBlock(level > Deepest - Level ? Deepest : Level + level, Text);
+    internal HeadingBlock Nest(int level) => new(level > Deepest - Level ? Deepest : Level + level, Text);
 }
