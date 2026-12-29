@@ -7,17 +7,21 @@
 
 #load "../TreeStudy.fs"
 
-open System.Globalization
+open System
+open Axiotypic.Content
 open Axiotypic.MachineLearning.Trees
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let model = TreeStudy.fitBoosted 2
 let reference = TreeStudy.column TreeStudy.inputs
 let inputs = [| 1.; 4. |]
 let result = TreeShap.Exact(model, reference, TreeStudy.column inputs)
 
-printfn $"Reference mean {result.BaseValue:R}"
-
-for i in 0 .. inputs.Length - 1 do
-    let change = result.GetValues(i)[0]
-    printfn "Input %g contributes %+.2f, prediction %g" inputs[i] change result.Predictions[i]
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The reference mean is {result.BaseValue}."
+    page.WriteTable(
+        seq { 0 .. inputs.Length - 1 },
+        ContentColumn("Input", fun i -> inputs[i]),
+        ContentColumn("Contribution", (fun i -> result.GetValues(i)[0]), Format = "+0.00;-0.00;0.00"),
+        ContentColumn("Prediction", fun i -> result.Predictions[i])
+    )

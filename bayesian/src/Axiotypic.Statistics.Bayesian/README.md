@@ -1,7 +1,16 @@
 # Axiotypic.Statistics.Bayesian
 
-Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update with
-new data and save the draws. See the [design builder][modeling] for the shared schema, observations and contrasts.
+Use this package to estimate unknown quantities from data and predict new observations. A Bayesian model combines
+a **prior** (what you assume about the unknowns before seeing the data) with a **likelihood** (how well each choice
+of those unknowns explains the observations). The resulting distribution of the unknowns given the data is the
+**posterior**.
+
+Build the model in C# or F# and call `Sample`. The No-U-Turn Sampler (NUTS) uses the slope of the log density to
+explore the posterior. It runs several sequences called *chains*. Each retained step gives a *draw*, one set of
+values for all the unknowns together. Check the chains before using their draws to summarize uncertainty, make
+predictions or compare models.
+
+See the [design builder][modeling] for regression inputs, observations and contrasts.
 Versions 0.23.0 and 0.24.0 call this package `Axiotypic.Bayesian`. Earlier versions do not include it.
 
 F# callers can use the graph directly or compose models with the optional [computation expression][fsharp], which is in
@@ -59,7 +68,7 @@ Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
 Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
 ```
 
-In F#, the same graph gives the same table.
+The F# version calls the same API. The numbers such as `3UL` are seeds for the random number generator.
 
 ```fsharp
 open System
@@ -69,13 +78,20 @@ open Axiotypic.Statistics.Modeling
 let model = Model()
 let p = model.Parameter("p", Beta(1., 1.))
 model.Observe("water", Binomial(p), Response.Binomial(ReadOnlySpan<int> [| 6 |], 9))
+
+let prior = model.SamplePrior(20_000, 1UL)
+let before = model.Simulate(prior, 2UL).["water"].Draws()
 let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
+let expected = model.PredictExpectedResponse(fit).["water"].Draws()
+let after = model.Simulate(fit, 4UL).["water"].Draws()
 printfn "Divergences %d" fit.Divergences
 printfn "%O" (fit.Summary())
+printfn "Mean hits before observing the data %.2f" (Array.average before)
+printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average expected) (Array.average after)
 ```
 
-One run gave this table. The draws of p had a standard deviation of 0.137. The Monte Carlo standard error of the
-estimated mean was much smaller, about 0.0026.
+One run gave this table. Read the 5% and 95% columns as the ends of a central 90% credible interval. Given
+this model and the six hits, about 90% of the posterior probability for p lies between 0.402 and 0.849.
 
 ```text
 90% central interval
@@ -89,8 +105,9 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
   earlier parameters. `Observe` registers evidence. `SamplePrior` ignores that evidence. Simulating from these prior
   draws gives `before`. Every count from 0 through 9 has probability 1/10.
 - `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
-  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). Six hits and three misses
-  give a Beta(7, 4) posterior with mean 7/11.
+  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). The likelihood is
+  proportional to p⁶(1 − p)³, one factor of p per hit and one of (1 − p) per miss. Multiplying by the uniform prior
+  gives a Beta(1 + 6, 1 + 3) posterior. Its exact mean is 7/11, close to the sampled mean of 0.639.
 - At each draw, `PredictExpectedResponse` gives the expected count 9p. `Simulate` replicates the row with fresh binomial
   noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
@@ -112,13 +129,35 @@ var check = fit.CheckSampling();
 Console.WriteLine(check);
 ```
 
+```fsharp
+let check = fit.CheckSampling()
+printfn "%O" check
+```
+
 The check looks for steps where the sampler failed, chains that disagree and too few effective draws. `Passed` is true
 only when every check ran and found no problem. That does not prove that the sampler reached every region. All the
 chains can miss the same one. The [guide][convergence] lists the limits and says what to do about each warning.
 
-The draws also have a Monte Carlo error, which falls as you take more of them.
-`fit["p"].ProbabilityPrecision(v => v > 0.5)` estimates the probability that water covers more than half the globe, with
-[its error][precision].
+- R-hat compares variation across and within chains. Values near 1 suggest agreement.
+- Neighboring draws can be similar. Effective sample size (ESS) estimates how many independent draws would give
+  comparable precision. Bulk ESS describes the main part of the distribution and tail ESS describes its extremes.
+- The posterior standard deviation (0.137) describes uncertainty about p. The Monte Carlo standard error (MCSE,
+  0.0026) describes the sampling error in the estimate of its mean. More effective draws reduce this error.
+
+A different estimate has its own [sampling error][precision]. For example, how likely is it that p exceeds 0.5?
+Estimate this probability by the fraction of draws above 0.5.
+
+```csharp
+var chance = fit["p"].ProbabilityPrecision(v => v > 0.5);
+Console.WriteLine($"{chance.Estimate:F3} (MCSE {chance.MonteCarloStandardError:F3})");
+```
+
+```fsharp
+let chance = fit["p"].ProbabilityPrecision(fun v -> v > 0.5)
+printfn "%.3f (MCSE %.3f)" chance.Estimate chance.MonteCarloStandardError
+```
+
+This run gave 0.832 with a Monte Carlo standard error of 0.007. The exact probability from Beta(7, 4) is 0.828125.
 
 ## Predict means and simulate outcomes
 
@@ -130,13 +169,19 @@ var expectedHits = model.PredictExpectedResponse(fit)["next"].Summary();
 var simulatedHits = model.Simulate(fit, 5)["next"].Summary();
 ```
 
+```fsharp
+model.Outcome("next", Binomial(p), trials = ReadOnlySpan<int> [| 20 |])
+let expectedHits = model.PredictExpectedResponse(fit).["next"].Summary()
+let simulatedHits = model.Simulate(fit, 5UL).["next"].Summary()
+```
+
 Both have a mean of about 12.7 hits. The standard deviation of the expected count is about 2.8, from the uncertainty in
 p alone. That of the simulated count is about 3.5, because it adds the variation of 20 actual tosses. See the
 [guide][predictions] for [new rows of a regression][new-rows] and for [checks of a model][checks] against the data.
 
 ## Update a posterior with new evidence
 
-Ten more tosses give seven hits. Use them without another fit.
+Suppose you observe seven hits in ten more tosses. Try updating the fit by reusing the original draws.
 
 ```csharp
 var batch = fit.BeginUpdate();
@@ -147,27 +192,70 @@ if (updated.UpdateDiagnostics.RefitRecommended)
     Console.WriteLine("Fit the model again with all the data.");
 ```
 
-The update gives each draw a weight, the likelihood of the new data at that draw. The exact posterior is Beta(14, 7),
-with mean 2/3. Supply only the new data, because the draws already hold the first nine tosses. If few draws agree with
-the new data, their weights are too uneven and `RefitRecommended` is true. The [guide][updates] also adds a new group.
+```fsharp
+let batch = fit.BeginUpdate()
+batch.Observe("more", Binomial(batch.Retain("p")), Response.Binomial(ReadOnlySpan<int> [| 7 |], 10))
+let updated = batch.Update()
+printfn "%O" (updated.Summary())
+
+if updated.UpdateDiagnostics.RefitRecommended then
+    printfn "Fit the model again with all the data."
+```
+
+Each draw starts with equal weight. The update multiplies it by the likelihood of the new data at that draw.
+By default it tries to smooth the largest weights before normalizing them to sum to one. Only add the new tosses.
+The fit already accounts for the first nine. The exact posterior is Beta(7 + 7, 4 + 3), with mean 2/3.
+
+If a few draws carry most of the weight, estimates can be unstable. Inspect the effective sample size and the weight
+diagnostics. `RefitRecommended` flags a failed weight check in this or an earlier update. The [guide][updates] also
+shows how to add a new group.
 
 ## Save and reload draws
 
+To keep the log likelihood for later scoring, compute it with the original fit and include it when saving.
+
 ```csharp
+var toSave = fit.WithLogLikelihoods(model.LogLikelihood(fit, "water"));
 using (var file = File.Create("globe.axiotypic"))
 {
-    fit.Save(file);
+    toSave.Save(file);
 }
 
 using var saved = File.OpenRead("globe.axiotypic");
 var loaded = ParameterDraws.Load<Posterior>(saved);
+var water = loaded.LogLikelihood("water");
 ```
 
-A reloaded fit gives the same summaries, updates and simulated outcomes, bit for bit, with the same version of the
-library on the same platform. A file does not hold the model or its data, so keep the code that declares the model. It
-can reveal some of the data, for example through group names. See [what a file holds][saved] before you share one.
+```fsharp
+open System.IO
+
+let toSave = fit.WithLogLikelihoods(model.LogLikelihood(fit, "water"))
+
+let saveGlobe () =
+    use file = File.Create("globe.axiotypic")
+    toSave.Save(file)
+
+let loadGlobe () =
+    use saved = File.OpenRead("globe.axiotypic")
+    ParameterDraws.Load<Posterior>(saved)
+
+saveGlobe ()
+let loaded = loadGlobe ()
+let water = loaded.LogLikelihood("water")
+```
+
+Here `water` has one log likelihood per draw for the **whole count** of six hits in nine tosses. The model has
+one observed row. You cannot recompute its log likelihood from reloaded draws with `model.LogLikelihood`.
+
+Save `fit` directly if you only need draws and sampling information. Keep the model code and data for prediction.
+To reproduce simulations, use the same model, settings, seeds, library version and platform. Group names and log
+likelihoods can reveal data. See [what a file holds][saved] before sharing a file.
 
 ## Compile Gaussian regression
+
+Suppose y is normal with standard deviation 1 and mean intercept + slope × x + offset. Each offset is known.
+The coefficients have independent standard normal priors. Use `Compile` to evaluate the log density and its
+gradient (the derivative with respect to each coordinate) at a point you choose.
 
 ```csharp
 using Axiotypic.Statistics.Bayesian;
@@ -190,19 +278,44 @@ var gradient = new double[target.CoordinateCount];
 double joint = target.Evaluate([1, 2], gradient); // -14.094692666023, gradient [5, -3]
 ```
 
-The effective observations after subtracting offsets are [1, 4, 4]. The symbolic mean includes the
-offset. The contrast acts on the encoded rows alone. Use these expressions in additional graph
-operations. A prediction matrix requires its own offsets when training used them.
+```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
 
-The model checks the schema identity, row count and finite inputs at construction. The gradient is in
-declaration order. Inspect `target.Parameters` for each block's offset, length, optional dimension
-and transform (`Identity`, `Log`, `Logit` or `ScaledLogit`). A compiled model captures the graph as it stands.
-Adding another factor later leaves earlier compilations unchanged.
+let x = [| -1.; 0.; 1. |]
+let y = [| 2.; 3.; 6. |]
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan x).Build()
+let offset = Offset.Fixed(ReadOnlySpan [| 1.; -1.; 2. |])
+let spec = RegressionSpec(design, Response.Gaussian(y), Link.Identity, offset)
+let model = Model()
+let beta = model.Coefficients("beta", design.Schema, Normal(0., 1.))
+model.Observe("y", spec, beta, standardDeviation = Expr.FromDouble 1.)
+let mean = spec.PredictMean(beta)
+let change = Contrast.Difference(design, 2, 0).Evaluate(beta)
+
+let target = model.Compile()
+let gradient = Array.zeroCreate<float> target.CoordinateCount
+let joint = target.Evaluate(ReadOnlySpan [| 1.; 2. |], Span gradient)
+```
+
+At intercept 1 and slope 2, the means are [0, 0, 5]. The last mean exceeds the first by 5. The contrast
+`change` uses the design rows alone, so it gives 2 × (1 − (−1)) = 4. The extra 1 comes from the difference
+in offsets. Supply offsets for new rows too.
+
+The residuals (observations minus means) are [2, 3, 1]. For the intercept, add them and subtract the intercept
+for its prior, giving 6 − 1 = 5. For the slope, multiply each residual by x before adding and subtract the
+slope, giving −2 + 0 + 1 − 2 = −3. This gives the gradient [5, −3] of the log joint density.
+
+A compiled model captures the graph as it stands. Adding another factor later leaves earlier compilations
+unchanged. For other models, check `target.Parameters` for the order and transformation of the coordinates
+(`Identity`, `Log`, `Logit` or `ScaledLogit`). For a `Mixed` block, use `TransformAt` for each column.
 
 ## Fit hierarchical models
 
 This grouped binomial example fits one population line and a pair of deviations per school. The six synthetic
 observations illustrate the API. Estimating a covariance reliably takes more groups and within-group variation.
+Here `PredictMean` gives a probability per trial. Multiply by ten to get the expected number of successes in a row.
 
 ```csharp
 using Axiotypic.Statistics.Bayesian;
@@ -228,12 +341,48 @@ var probability = spec.PredictMean(beta, varying: [u]);
 model.Deterministic("p", probability);
 
 var fit = model.Sample(new NutsOptions(123) { Chains = 2, Warmup = 500, Draws = 500 });
+Console.WriteLine(fit.CheckSampling());
 var rho = fit["school.correlation"].Summary();
 ```
 
-`(line | school)` gives each school its own intercept and slope, as deviations from the common line. The fit estimates
-how much schools vary and how the two deviations go together. `fit["school.slope.effect"]` holds the deviation of each
-school's slope. The guide to [groups][groups] explains the parameters and predicts for these schools and for new ones.
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let age10 = Series.Create([| -1.; -1.; 0.; 1.; 1.; 0. |], name = "age10")
+let school =
+    Series.Create(
+        [| "B"; "A"; "C"; "B"; "C"; "A" |],
+        name = "school",
+        categories = CategorySet<string>([| "C"; "A"; "B" |])
+    )
+
+let successes = Series.Create([| 3; 4; 5; 7; 8; 5 |], name = "successes")
+let line = Intercept + Effect age10
+let spec = Binomial(successes, 10).On(line + Varying(line, school))
+let prior = GaussianGroupPrior.Correlated([| HalfNormal 1.; HalfNormal 0.5 |], CorrelationPrior.Lkj 2.)
+let model = Model()
+let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+let u = model.GroupEffects("school", spec.Varying[0], prior)
+model.Observe("successes", spec, beta, varying = [| u |])
+let probability = spec.PredictMean(beta, varying = [| u |])
+model.Deterministic("p", probability) |> ignore
+
+let fit = model.Sample(NutsOptions(123UL, Chains = 2, Warmup = 500, Draws = 500))
+printfn "%O" (fit.CheckSampling())
+let rho = fit["school.correlation"].Summary()
+```
+
+`(line | school)` in C# and `Varying(line, school)` in F# give each school its own deviations from the common
+intercept and slope on the log odds scale. Schools share a distribution of deviations, so a school with little
+data borrows information from the others. This is called partial pooling.
+
+The half-normal priors describe the standard deviations of the two school effects. The correlation
+describes whether schools with higher intercepts also tend to have steeper slopes. The LKJ prior here favors
+correlations near zero. Check the sampling report before interpreting this short run. Read the slope deviations
+from `fit["school.slope.effect"]`. The [groups guide][groups] shows how to predict for new schools.
 
 ## Predict counts for a returning hunter and a new hunter
 
@@ -344,6 +493,9 @@ Do these 20 made-up counts vary more than a Poisson model allows? Fit two models
 count that it has not seen. The scores estimate this from one fit per model.
 
 ```csharp
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+
 var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6, 0, 4, 1, 12, 2, 0, 7, 3, 1, 8, 0, 5]);
 var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 {
@@ -361,6 +513,27 @@ PredictiveScore Score(Func<Model, Expr, CountDistribution> law)
 }
 ```
 
+```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
+
+let values = [| 3; 0; 10; 0; 5; 1; 2; 6; 0; 4; 1; 12; 2; 0; 7; 3; 1; 8; 0; 5 |]
+let counts = Response.Poisson(ReadOnlySpan values)
+
+let score (law: Model -> Expr -> CountDistribution) =
+    let candidate = Model()
+    let mean = candidate.Parameter("mean", Gamma(2., 1.))
+    candidate.Observe("events", law candidate mean, counts)
+    let fit = candidate.Sample(NutsOptions 1UL)
+    candidate.LogLikelihood(fit, "events").Loo()
+
+let poisson = score (fun _ mean -> Poisson(mean))
+let negative = score (fun m mean -> NegativeBinomial(mean, m.Parameter("precision", Exponential(0.5))))
+let ranking = ModelRanking.Create(dict [ "Poisson", poisson; "negative binomial", negative ])
+printfn "%O" ranking
+```
+
 ```text
 Models ranked by PSIS-LOO on 20 units, best first.
 
@@ -370,9 +543,15 @@ negative binomial  -49.40        0.00       0.00    1.00         0
 Poisson            -63.11      -13.71       6.28    0.00         0
 ```
 
-A higher expected log predictive density (`ELPD`) is better. The Poisson model scores 13.7 lower, which is more than
-twice the standard error of the difference. The guides explain [each column][ranking] and how to
-[leave out a whole group][new-group].
+Leave-one-out cross-validation (LOO) asks how much probability a model gives each count when fitted to the other
+19. Pareto-smoothed importance sampling (PSIS) approximates those fits by reweighting the draws. Check the
+warnings to see where that approximation may be unreliable.
+
+Adding the log probabilities gives the estimated expected log predictive density (ELPD). Higher is better.
+The Poisson model scores 13.7 lower, more than twice the standard error of the difference. This error uses
+the paired differences for the same counts. A weight of 1.00 means that the predictive mixture relies
+almost entirely on the negative binomial model. These weights describe how to combine predictions.
+The guides explain [each column][ranking] and how to [leave out a whole group][new-group].
 
 ## Run a sample
 
