@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The sample file relies on the usings that a file-based program gets. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../samples/TutoringStudy.cs" Link="TutoringStudy.cs" />
+    <PackageReference Include="Axiotypic.Causal.Bayesian" />
+  </ItemGroup>
+</Project>

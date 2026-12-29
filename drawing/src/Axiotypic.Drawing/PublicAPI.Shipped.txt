@@ -120,6 +120,8 @@ Axiotypic.Drawing.SizeD.Width.get -> double
 Axiotypic.Drawing.SvgOptions
 Axiotypic.Drawing.SvgOptions.Description.get -> string?
 Axiotypic.Drawing.SvgOptions.Description.init -> void
+Axiotypic.Drawing.SvgOptions.IdPrefix.get -> string?
+Axiotypic.Drawing.SvgOptions.IdPrefix.init -> void
 Axiotypic.Drawing.SvgOptions.SvgOptions() -> void
 Axiotypic.Drawing.SvgOptions.Title.get -> string?
 Axiotypic.Drawing.SvgOptions.Title.init -> void

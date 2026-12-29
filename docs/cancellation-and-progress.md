@@ -138,21 +138,29 @@ Keep the shared solver unchanged until we know how often applications wait at th
 costs on uninterrupted solves. The count statistic reuses a fitted model. It took a median 0.33 ms to stop
 during scoring with one worker. Consider checks within the score only if larger inputs show a material delay.
 
+#### Preparing permutation blocks
+
+A [regression permutation][permutations] can restrict swaps to rows in the same block. Before the first shuffle,
+`Compare` checks the token and calls `Partition` to group the rows by label. For response permutations,
+`Partition` checks that the predictors in the reduced model have the same values within each block. It also
+compares offsets and trial counts where applicable. Residual permutations skip these comparisons. Neither
+grouping nor validation checks the token.
+
+Measure the delay during preparation separately from the time to fit the observed model or shuffle the rows.
+Request a stop during grouping and again in a separate run during validation. Count the rows still processed
+and record when preparation ends and when the caller sees the exception. Compare one large block with many
+small blocks. Use the work saved and the cost on uninterrupted calls to decide where a check would help.
+
 #### Shuffling within blocks
 
-A [regression permutation][permutations] can restrict swaps to rows in the same block. The shuffle passes
-the position within each block to [`CheckRow`][row-check], which checks the token at multiples of 256.
-A block of 256 rows uses positions 1 through 255. If every block has at most 256 rows, the worker can finish
-the entire shuffle before it checks again.
+Each worker counts swaps across all blocks in one permutation. It checks the token before every 256th swap
+and before computing the statistic. A block of 256 rows takes 255 swaps, so restarting the count at each block
+could let a worker shuffle every block without checking.
 
-The proposed change counts swaps across blocks within each permutation. Check before every 256th swap
-and keep the check before evaluating the statistic. Preserve the order of swaps, the random draws and the
-order in which an exact test visits permutations.
-
-The [Gaussian model][permutation-case] in this trial had 65,536 rows in 256 consecutive blocks of 256. Each
-block takes 255 swaps, or 65,280 in all. With one worker, seed 17 and a budget of eight permutations, a request after
-the first swap left 65,279 more swaps with the current loop. A temporary counter across blocks let the worker finish 254
-more swaps before it stopped. These counts measure work. They do not predict the time to stop.
+The [shuffle study][shuffle-study] used one worker, seed 17 and 65,536 rows in 256 blocks of 256. When the test
+requested a stop after the first swap, the worker made 254 more swaps with a count per permutation and 65,279
+with a count per block. Neither run started the statistic. These counts do not predict the time to stop.
+Uninterrupted calls kept the same ordered statistics and probability bounds for sampled and exact permutations.
 
 ### Search and rendering
 
@@ -199,13 +207,30 @@ sort already in progress can finish. The caller gets the complete table or an ex
 
 #### Selected quantities and single elements
 
-[`Summary` on a sequence of selected quantities][selected] and `VariableDraws.Summary` for one element use
-the same calculations but do not accept a token. Even a call for one element must read all its draws.
-Extend both calls to pass the token through the checks within each quantity and check again before returning.
+[`Summary` on a sequence of selected quantities][selected] and [`VariableDraws.Summary`][variables] for one element
+accept a token. Both check within each quantity and before returning. For one element, supply the element index
+and interval level along with the token. The [caller guide][summary-calls] shows both calls in C# and F#.
 
-For a selection, check before reading the sequence, before requesting another element and before preparing buffers for a
-different set of draws. Keep the caller's order and repetitions. Use each source's own chain lengths and weights. An
-iterator already fetching an element can delay a stop. Dispose it on cancellation and discard the unfinished table.
+A selection keeps the caller's order and repetitions. Each source supplies its own chain lengths and weights.
+The calculation checks before it opens the iterator, before it requests another item and before it prepares
+buffers for a different source. An iterator call already in progress can finish. On cancellation the calculation
+disposes the iterator and discards the unfinished table.
+
+In the [selection and single-element study][selection-study], all 108 requests stopped the calculation before
+the next phase. Each exception carried the caller's token. A stop during the first chain diagnostics in a
+selection of 128 quantities spared the other 127.
+
+#### Bayesian logistic comparisons
+
+[`SampleLogistic`][logistic] passes the token to the sampler. After sampling, it summarizes the probability
+difference between two interventions and computes the mean probability under each intervention. A request
+during this work currently has no effect.
+
+Extend cancellation to the remaining calculations. Check the token after sampling and pass it to the summary for
+element zero of the paired difference. Keep the central 95% credible interval. Check before each mean and before
+returning the result. A sort or mean already in progress can finish. If a check observes cancellation, throw
+`OperationCanceledException` with the caller's token and discard the unfinished result. An extra predictor outside
+the checked model should still return an unverified report without sampling.
 
 ### Hierarchical clustering
 
@@ -334,8 +359,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [permutations]: ../numerics/src/Axiotypic.Statistics.Regression/RegressionPermutationTest.cs
 [refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
 [refinement]: ../numerics/benchmarks/RefitCancellation/Refinement.md
-[permutation-case]: ../numerics/benchmarks/RefitCancellation/Cases.cs
-[row-check]: ../numerics/src/Axiotypic.Statistics.Regression/CountSolver.cs
+[shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
@@ -346,6 +370,8 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table
 [selected]: ../bayesian/src/Axiotypic.Statistics.Bayesian/SummaryExtensions.cs
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
+[selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements
+[logistic]: ../causal/src/Axiotypic.Causal.Bayesian/LogisticEstimation.cs
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [cluster-comparison]: ../numerics/benchmarks/Clustering-performance.md#work-after-a-request
