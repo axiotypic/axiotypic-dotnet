@@ -2,13 +2,15 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
 using static Axiotypic.Statistics.Categorical.Tests.CategoricalWlsTests;
 using static Axiotypic.Statistics.Categorical.Tests.GskTransformTests;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
 
-/// <summary>A number added to every value of a predictor changes coefficients but not the model.</summary>
-public sealed class PredictorOriginTests
+/// <summary>Rounding does not change a conclusion. Two designs with one model give one fit, even if a column nearly repeats
+/// another or a number is very large.</summary>
+public sealed class PrecisionTests
 {
     // Eight groups at the times t, in two parts.
     private static readonly double[] Times = [0, 1, 2, 3, 0, 1, 2, 4];
@@ -134,7 +136,7 @@ public sealed class PredictorOriginTests
     [InlineData(1e11)]
     public void NestingAllowsForNearlyDependentColumns(double origin)
     {
-        // The product of two predictors nearly repeats the first one, and no change of origin prevents that.
+        // The product of two predictors nearly repeats the first one.
         double[] x = [0.3, 0.9, 0.1, 0.4, 0.7, 0.2, 0.8, 0.6];
         double[] product = [.. x.Zip(Times, (value, time) => value * (origin + time))];
         var reduced = Fit(new DesignMatrixBuilder(8).Intercept().Continuous<double>("x", x).Continuous<double>("product", product));
@@ -149,9 +151,9 @@ public sealed class PredictorOriginTests
     [Fact]
     public void ColumnsThatTheWeightsNearlyHideAreNotNested()
     {
-        // The first function has 1e28 times the weight of the others. Rounding does not hide a column, but it nearly does.
+        // The first function has 1e28 times the weight of the others, so it nearly decides the constant alone.
         double[] derivatives = [1, 0, 0, 0, 0, 1e14, 0, 0, 0, 0, 1e14, 0, 0, 0, 0, 1e14];
-        var functions = GskTransform.Delta(Injuries(Modeling.Tables.SamplingKind.ProductMultinomial), [1, 3, 5, 7], [1, 2, 3, 5],
+        var functions = GskTransform.Delta(Injuries(SamplingKind.ProductMultinomial), [1, 3, 5, 7], [1, 2, 3, 5],
             derivatives);
         CategoricalWlsFit Of(DesignMatrixBuilder builder) => CategoricalWls.Fit(functions, builder.Build()).GetFitOrThrow();
         var reduced = Of(new DesignMatrixBuilder(4).Intercept().Continuous<double>("x", [1, 0, 1, 0]));
@@ -160,10 +162,135 @@ public sealed class PredictorOriginTests
         Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(reduced, full));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e6)]
+    [InlineData(1e10)]
+    [InlineData(1e12)]
+    public void ASmallChangeInAColumnIsAnotherModel(double origin)
+    {
+        // A multiple of the group g does not change the smaller model. The larger one has 0.999 instead of 1 in the last row.
+        var counts = Response.Binomial([500_000_000, 500_000_000, 800_000_000, 200_000_000, 800_000_000, 200_000_000],
+            [.. Enumerable.Repeat(1_000_000_000, 6)]);
+        double[] g = [1, 1, 0, 0, 0, 0];
+        var reduced = Fit(new DesignMatrixBuilder(6).Intercept().Continuous<double>("g", g)
+            .Continuous<double>("x", [origin, origin, 1, -1, 1, -1]), counts);
+        Near([0, 1], [reduced.SumOfSquares, reduced.PValue]);
+        var full = Fit(new DesignMatrixBuilder(6).Intercept().Continuous<double>("g", g)
+            .Continuous<double>("x", [0, 0, 1, -1, 1, -0.999]).Continuous<double>("first", [1, 0, 0, 0, 0, 0]), counts);
+        LogLinearTests.Near(153.82184653549598, full.SumOfSquares);
+        Refuse("reduced", "The second model does not contain the first.", () => CategoricalWls.Compare(reduced, full));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1 << 24)]
+    [InlineData(1L << 38)]
+    public void AModelContainsAColumnThatTwoOfItsColumnsGive(double factor)
+    {
+        // The third column is a multiple of z plus x.
+        var counts = Response.Binomial([50, 40, 80, 20, 90, 30], [.. Enumerable.Repeat(100, 6)]);
+        double[] x = [0, 1, 0, 1, 0, 1];
+        double[] z = [1, 1, 2, 2, 3, 3];
+        var reduced = Fit(new DesignMatrixBuilder(6).Intercept().Continuous<double>("x", x), counts);
+        var full = Fit(new DesignMatrixBuilder(6).Intercept().Continuous<double>("z", z)
+            .Continuous<double>("mixed", [.. z.Zip(x, (first, second) => (factor * first) + second)]), counts);
+        Near([48.262680655531636, 41.277576579718464], [reduced.SumOfSquares, full.SumOfSquares]);
+        CategoricalWlsTests.Check(CategoricalWls.Compare(reduced, full), 1, 6.9851040758131719, 0.0082190873580877818);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, -1)]
+    [InlineData(5, 2)]
+    [InlineData(0.1, 0.7)]
+    public void TheCodesOfAGroupDoNotMatter(double first, double second)
+    {
+        // The predictor is zero in the first group and a time stamp in the second.
+        var counts = Response.Binomial([500_000_000, 500_000_000, 200_000_000, 800_000_000],
+            [.. Enumerable.Repeat(1_000_000_000, 4)]);
+        var fit = Fit(new DesignMatrixBuilder(4).Intercept().Continuous<double>("g", [first, first, second, second])
+            .Continuous<double>("t", [0, 0, 1e11, 1e11 + 1]), counts);
+        Near([0, 1], [fit.SumOfSquares, fit.PValue]);
+        Near([0, 0, -Math.Log(4), Math.Log(4)], fit.FittedValues);
+        Check(fit, [0, 0, 1], 2 * Math.Log(4), Math.Sqrt(1.25e-8));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e12)]
+    [InlineData(-1e12)]
+    public void AConstantInEveryResponseDoesNotMatter(double constant)
+    {
+        // Each group has the mean score 0.5 plus the constant, and a variance of 1/4 over its total.
+        var group = TableAxis.Create<int>("group", [0, 1, 2, 3]);
+        var item = TableAxis.Create<int>("item", [0, 1]);
+        var sample = SamplingPlan.FixedBy(group).Apply(CountTable.Create([group, item], [.. Enumerable.Repeat(500_000_000L, 8)]));
+        var weights = new double[32];
+        for (var i = 0; i < 4; i++)
+            (weights[10 * i], weights[(10 * i) + 1]) = (constant, constant + 1);
+        var means = GskTransform.Proportions(sample, [0, 1, 2, 3, 4, 5, 6, 7], weights);
+        var level = CategoricalWls.Fit(means, new DesignMatrixBuilder(4).Intercept().Build()).GetFitOrThrow();
+        var line = CategoricalWls.Fit(means, Design(4, "x", [0, 1, 0, 1])).GetFitOrThrow();
+        Near([0, 1, 0, 1], [level.SumOfSquares, level.PValue, line.SumOfSquares, line.PValue]);
+        CategoricalWlsTests.Check(CategoricalWls.Compare(level, line), 1, 0, 1);
+        Check(line, [0, 1], 0, Math.Sqrt(2.5e-10));
+
+        // The offset takes the same constant out of the log odds.
+        var known = Offset.Fixed([.. Times.Select(_ => constant)]);
+        var fit = EmpiricalLogits.Fit(new RegressionSpec(Design(8, "t", Times), Counts, Link.Logit, known)).GetFitOrThrow();
+        Near([13.214416517492946, 0.039754576446020185], [fit.SumOfSquares, fit.PValue]);
+        LogLinearTests.Near(-0.55210529277948954, fit.FittedValues[1]);
+        Check(fit, [0, 1], 0.40678345720082325, 0.074938954741125183);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e308)]
+    [InlineData(double.MaxValue)]
+    [InlineData(1e-308)]
+    public void TheUnitOfAPredictorDoesNotMatter(double unit)
+    {
+        var fit = Fit(new DesignMatrixBuilder(4).Intercept().Continuous<double>("x", [0, unit, 0, unit]),
+            Response.Binomial([20, 80, 20, 80], [100, 100, 100, 100]));
+        Near([0, 1], [fit.SumOfSquares, fit.PValue]);
+        Near([-Math.Log(4), Math.Log(4), -Math.Log(4), Math.Log(4)], fit.FittedValues);
+        Check(fit, [0, unit], 2 * Math.Log(4), 0.25);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFixedTotalKeepsItsVarianceInEveryCoding(bool sum)
+    {
+        // With the counts n and 3, the variance of log n is 1/n − 1/(n + 3).
+        const double variance = 2.256949153578792e-36;
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var b = TableAxis.Create<int>("b", [0, 1]);
+        var options = new LogLinearOptions { Coding = sum ? CodingOptions.Sum : CodingOptions.Treatment };
+        TableWlsFit Of(CountTable table, SamplingPlan plan, params Generator[] terms) => CategoricalWls.Fit(
+            LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), plan), options, TestContext.Current.CancellationToken).GetFitOrThrow();
+
+        var fit = Of(CountTable.Create([a], [1L << 60, 3]), SamplingPlan.FixedTotal, Generator.Of(a));
+        Assert.Equal(1, fit.Estimate(fit.Basis.Contrast([0], [1])).Covariance[0, 0] / variance, 1e-12);
+
+        // Two such totals. A function of one of them has no covariance with the other.
+        var two = Of(CountTable.Create([a, b], [1L << 60, 3, 3, 1L << 60]), SamplingPlan.FixedBy(a), Generator.Of(a, b));
+        var estimates = two.Estimate(two.Basis.Contrast([0, 3], [1, 0, 0, 1]));
+        Assert.Equal(1, estimates.Covariance[0, 0] / variance, 1e-12);
+        Assert.Equal(1, estimates.Covariance[1, 1] / variance, 1e-12);
+        Assert.InRange(Math.Abs(estimates.Covariance[0, 1] / variance), 0, 1e-12);
+
+        // Without an effect of b, the totals decide every fitted count.
+        var level = Of(CountTable.Create([a, b], [1L << 60, 3, 5, 7]), SamplingPlan.FixedBy(a), Generator.Of(a));
+        foreach (var cell in new[] { 0, 1, 2, 3 })
+            Assert.Equal(0, level.Estimate(level.Basis.Contrast([cell], [1]))[0].StandardError);
+    }
+
     private static double[] Moved(double origin) => [.. Times.Select(time => origin + time)];
 
-    private static CategoricalWlsFit Fit(DesignMatrixBuilder builder) =>
-        EmpiricalLogits.Fit(new RegressionSpec(builder.Build(), Counts, Link.Logit)).GetFitOrThrow();
+    private static CategoricalWlsFit Fit(DesignMatrixBuilder builder, BinomialResponse? counts = null) =>
+        EmpiricalLogits.Fit(new RegressionSpec(builder.Build(), counts ?? Counts, Link.Logit)).GetFitOrThrow();
 
     private static double[] Values(CategoricalWlsFit fit, double[] weights)
     {

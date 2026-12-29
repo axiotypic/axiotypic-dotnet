@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
@@ -229,12 +228,13 @@ public static class CategoricalWls
         if (!full.Contains(reduced))
             throw new ArgumentException("The second model does not contain the first.", nameof(reduced));
 
-        // The difference between two large sums would lose digits. The residuals of the larger fit are orthogonal to this one.
+        // The difference between two large sums would lose digits. The residuals of the larger fit are orthogonal to the change
+        // in the residuals, so the sum of the squared changes is that difference.
         var statistic = 0.0;
-        for (var row = 0; row < full.Weights.Length; row++)
+        for (var row = 0; row < full.Residuals.Length; row++)
         {
-            var difference = full.FittedValues[row] - reduced.FittedValues[row];
-            statistic += full.Weights[row] * difference * difference;
+            var change = reduced.Residuals[row] - full.Residuals[row];
+            statistic += change * change;
         }
 
         var df = full.Rank - reduced.Rank;
@@ -260,23 +260,13 @@ public static class CategoricalWls
     private static FitResult<CategoricalWlsFit> FitRows(DesignMatrix design, WlsRows rows)
     {
         var rank = DesignRank.Find(design);
-        if (Solve(design, [.. rank.IndependentColumns.Select(column => column.Index)], rows, null, CancellationToken.None)
-            is not { } solution)
-        {
+        int[] columns = [.. rank.IndependentColumns.Select(column => column.Index)];
+        if (WeightedLeastSquares.Create(design, columns, rows, null, CancellationToken.None) is not { } solution)
             return new RankDeficient();
-        }
 
         var fit = new CategoricalWlsFit(rank, rows, solution);
         return double.IsFinite(fit.SumOfSquares) ? fit
             : throw new OverflowException("The sum of squares is outside the range of a double.");
-    }
-
-    private static WeightedLeastSquares? Solve(DesignMatrix design, int[] columns, WlsRows rows, TableSample? sample,
-        CancellationToken cancellationToken)
-    {
-        var values = new double[rows.Response.Length];
-        TensorPrimitives.Subtract(rows.Response, rows.Offset, values);
-        return WeightedLeastSquares.Create(design, columns, values, rows.Weights, sample, cancellationToken);
     }
 
     // Returns the reason not to start, before anything allocates an array with one place for each cell.
@@ -316,16 +306,19 @@ public static class CategoricalWls
         design.Offsets.CopyTo(offset);
         var rows = new WlsRows(Array.ConvertAll(weights, Math.Log), offset, weights,
             larger is null ? WlsReference.ObservedCounts : WlsReference.LargerModel, larger?.Rank ?? weights.Length, larger);
-        if (Solve(basis.Matrix, [.. Enumerable.Range(0, basis.ColumnRank.Rank)], rows, spec.Sample, cancellationToken)
-            is not { } solution)
-        {
+        int[] columns = [.. Enumerable.Range(0, basis.ColumnRank.Rank)];
+        if (WeightedLeastSquares.Create(basis.Matrix, columns, rows, spec.Sample, cancellationToken) is not { } solution)
             return Fail(TableFitError.RankDeficient);
+
+        // Outside the active cells a fitted count is exactly zero. In them it can only be zero by rounding.
+        var fit = new TableWlsFit(basis, rows, solution);
+        foreach (var cell in design.RowToCell)
+        {
+            if (!(fit.FittedCounts[cell] > 0) || !double.IsFinite(fit.FittedCounts[cell]))
+                return Fail(TableFitError.InvalidSolution, cell);
         }
 
-        var fit = new TableWlsFit(basis, rows, solution);
-        var cell = fit.FittedCounts.IndexOfAnyExceptInRange(0, double.MaxValue);
-        return cell < 0 && double.IsFinite(fit.SumOfSquares) ? new TableWlsResult.Fitted(fit)
-            : Fail(TableFitError.InvalidSolution, cell < 0 ? null : cell);
+        return double.IsFinite(fit.SumOfSquares) ? new TableWlsResult.Fitted(fit) : Fail(TableFitError.InvalidSolution);
 
         TableWlsResult.Failure Fail(TableFitError error, int? place = null) => new(error, spec, options, bytes, basis, place);
     }

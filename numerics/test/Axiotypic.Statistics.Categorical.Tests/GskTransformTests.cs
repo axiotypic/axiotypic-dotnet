@@ -143,6 +143,32 @@ public sealed class GskTransformTests
     }
 
     [Fact]
+    public void AConstantScoreInOneTotalDoesNotHideTheOther()
+    {
+        // The first row adds a constant, and the second one the share of its last cell.
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var item = TableAxis.Create<int>("item", [0, 1]);
+        var table = CountTable.Create([row, item], [50, 50, 10_000_000, 10_000_000]);
+        var sample = SamplingPlan.FixedBy(row).Apply(table);
+        var sum = GskTransform.Proportions(sample, [0, 1, 2, 3], [1e12, 1e12, 0, 1]);
+        Assert.Equal(1, sum.Covariance[0, 0] / 1.25e-8, 1e-12);
+
+        // One observation in a million has another score. The variance is p (1 − p) / N.
+        var rare = GskTransform.Proportions(SamplingPlan.FixedTotal.Apply(CountTable.Create([item], [999_999, 1])), [0, 1],
+            [1e12, 1e12 + 1]);
+        Assert.Equal(1, rare.Covariance[0, 0] / 9.99999e-13, 1e-12);
+    }
+
+    [Fact]
+    public void AVarianceOutsideTheRangeIsNotZero()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([a], [10, 10]));
+        Assert.Throws<OverflowException>(() => GskTransform.Delta(sample, [0], [1], [1e308]));
+        Assert.Throws<OverflowException>(() => GskTransform.Delta(sample, [0], [1], [1e160]));
+    }
+
+    [Fact]
     public void AZeroCountHasAProportionButNoLog()
     {
         var sample = Scores();

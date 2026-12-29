@@ -207,9 +207,9 @@ definitions here give .796, .719 and −65.234 from its deviances and degrees of
 
 [CategoricalWlsTests](CategoricalWlsTests.cs), [GskTransformTests](GskTransformTests.cs),
 [EmpiricalLogitsTests](EmpiricalLogitsTests.cs), [OneStepTests](OneStepTests.cs) and
-[PredictorOriginTests](PredictorOriginTests.cs) use the same tolerances. Arithmetic with 60 or 80 digits gives the
-references, from closed forms or from the weighted normal equations with an integer design. Every value was fixed before
-the library produced one. The counts are synthetic.
+[PrecisionTests](PrecisionTests.cs) use the same tolerances. Arithmetic with 60 or 80 digits gives the
+references, from closed forms or from the weighted normal equations. No reference comes from the library. The counts are
+synthetic.
 
 | Case | Independent reference |
 | --- | --- |
@@ -223,17 +223,21 @@ the library produced one. The counts are synthetic.
 The sum of squares for observed counts also equals the Wald statistic of the saturated fit. With a larger model it equals
 the Wald statistic of that fit. These two checks use other parts of this library, so they come on top of the references.
 
-Four sets of cases check that rounding does not change a conclusion:
+These cases check that rounding does not change a conclusion:
 
 - A number up to 10¹² is added to every value of a predictor, in designs with an intercept, with an indicator for each
-  group, and with a product of the predictor and a group. The normal equations with 80 digits give one sum of squares for
-  all of them. The number changes only the coefficients of the constants.
-- `Compare` must refuse two models that are not nested and accept two that are, for such predictors and for columns that
-  nearly repeat each other.
-- Fixed totals of 2⁵³ + 1 and 2⁶⁰ + 3 leave one and three observations outside a cell. The variance of its log is
-  1/n − 1/N in exact fractions. A number up to 10¹² added to every score must not change a variance, and a constant score
-  has a variance of exactly zero.
-- Added counts of 10⁻³⁰⁸ and more than 10³⁰⁸ give finite log odds.
+  group, and with a product of the predictor and a group. The normal equations with 80 digits give one sum of squares
+  for all of them. The number changes only the coefficients of the constants. Other codes for the group, and the same
+  number in every response or offset, must give the same sum of squares too.
+- `Compare` must refuse two models that are not nested and accept two that are, for such predictors and for columns
+  that nearly repeat each other. In one pair, only a change of 0.001 in one value keeps the larger model from
+  containing the smaller one. In another, 2³⁸ times one column hides the column that the smaller model has.
+- Fixed totals of 2⁵³ + 1 and 2⁶⁰ + 3 leave one and three observations outside a cell. The variance of its log is 1/n −
+  1/N in exact fractions, also in a table model with treatment or sum coding. A number up to 10¹² added to every score
+  must not change a variance, and a constant score has a variance of exactly zero. If two totals enter one function, a
+  constant score in one of them must not hide the variance from the other.
+- Added counts of 10⁻³⁰⁸ and more than 10³⁰⁸ give finite log odds. Predictors in units of 10⁻³⁰⁸ to 1.8 × 10³⁰⁸ give
+  one fit.
 
 These tests check the algebra. To check the chi-squared approximation, draw 20,000 tables of 2 × 2 × 2 cells from a true
 model `[12][3]`. This is how often the p-value was below 0.05 in one run.

@@ -24,8 +24,6 @@ namespace Axiotypic.Statistics.Categorical;
 public class CategoricalWlsFit
 {
     private readonly WeightedLeastSquares _solution;
-    private readonly double[] _fitted;
-    private readonly double[] _residuals;
 
     /// <param name="columnRank">The rank of the design that contrasts refer to.</param>
     /// <param name="rows">The response, offset and weight of each row.</param>
@@ -33,12 +31,7 @@ public class CategoricalWlsFit
     internal CategoricalWlsFit(DesignRank columnRank, WlsRows rows, WeightedLeastSquares solution)
     {
         (ColumnRank, Rows, _solution) = (columnRank, rows, solution);
-        _fitted = new double[rows.Response.Length];
-        TensorPrimitives.Add(solution.Predictor, rows.Offset, _fitted);
-        _residuals = new double[_fitted.Length];
-        for (var row = 0; row < _residuals.Length; row++)
-            _residuals[row] = solution.Roots[row] * (rows.Response[row] - rows.Offset[row] - solution.Predictor[row]);
-        SumOfSquares = TensorPrimitives.SumOfSquares<double>(_residuals);
+        SumOfSquares = TensorPrimitives.SumOfSquares<double>(solution.Residuals);
         PValue = DegreesOfFreedom == 0 || !double.IsFinite(SumOfSquares) ? double.NaN
             : new ChiSquaredDistribution(DegreesOfFreedom).UpperProbability(SumOfSquares);
     }
@@ -56,12 +49,12 @@ public class CategoricalWlsFit
     public ReadOnlySpan<double> Weights => Rows.Weights;
 
     /// <summary>Gets the fitted value of each row on the scale of the response, with any offset.</summary>
-    public ReadOnlySpan<double> FittedValues => _fitted;
+    public ReadOnlySpan<double> FittedValues => _solution.FittedValues;
 
     /// <summary>Gets the response less its fitted value, times the root of its weight. The unit is one standard error of the
     /// response.</summary>
     /// <remarks>The variance of a residual is below one, because the fit follows each response to some extent.</remarks>
-    public ReadOnlySpan<double> Residuals => _residuals;
+    public ReadOnlySpan<double> Residuals => _solution.Residuals;
 
     /// <summary>Gets the sum of the squared residuals. In large samples it has a chi-squared distribution if the model is true.
     /// </summary>

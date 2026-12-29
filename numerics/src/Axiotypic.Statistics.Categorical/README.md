@@ -470,10 +470,10 @@ A wrong argument throws an exception. A valid experiment that has no fit gives a
 | The other methods | `FitResult<CategoricalWlsFit>` | `RankDeficient`, if the weights differ so much that rounding hides a column |
 
 - A column that repeats others is not a failure. The fit leaves it out, and `ColumnRank.AliasedColumns` lists it. That can
-  happen to a time stamp whose values differ only from the 14th digit on. Subtract the first value from such a column.
-- With an intercept, or an indicator for every group, any other number can be added to a predictor without a change of the
-  model. The fit then measures it from its smallest value, so the sum of squares and the fitted values do not lose digits.
-  It does the same for the product of a predictor and a group.
+  happen to a time stamp whose values differ only from the 13th digit on. Subtract the first value from such a column.
+- Apart from that rule, a fit takes every number as exact and calculates with about 32 digits. So a large constant in a
+  predictor, a score or an offset does not change the sum of squares. Neither do the unit of a predictor and the codes of
+  a group.
 
 ### Cells with a count of zero
 

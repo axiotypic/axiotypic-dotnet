@@ -431,13 +431,17 @@ public sealed class CategoricalWlsTests
             "The rank tolerance or the weights leave too few independent columns.");
         Assert.Equal(1, failure.Basis!.ColumnRank.Rank);
 
-        // One rate for both levels of b gives this cell a count near e⁸⁰⁰.
-        var square = CountTable.Create([a, b], [1, 1, 1, 1]);
-        var exposures = LogLinearSpec.Create(square, GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson,
-            Offset.Fixed([0, 1600, 0, 0]));
-        failure = Fail(TableFitError.InvalidSolution, CategoricalWls.Fit(exposures),
-            "A fitted count or the sum of squares is outside the range of a double.");
-        Assert.Equal(1, failure.Cell);
+        // One rate for both levels of b gives the count of one cell a log near 960 or -800, and the other one less than 500.
+        foreach (var (cell, first, second, offset) in new[] { (1, 2, 1, 1440.0), (0, 1, 2, -1200.0) })
+        {
+            double[] offsets = [0, 0, 0, 0];
+            offsets[cell] = offset;
+            var exposures = LogLinearSpec.Create(CountTable.Create([a, b], [first, second, 1, 1]),
+                GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson, Offset.Fixed(offsets));
+            failure = Fail(TableFitError.InvalidSolution, CategoricalWls.Fit(exposures),
+                "A fitted count or the sum of squares is outside the range of a double.");
+            Assert.Equal(cell, failure.Cell);
+        }
     }
 
     [Fact]

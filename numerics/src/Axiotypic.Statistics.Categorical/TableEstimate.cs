@@ -23,7 +23,7 @@ public sealed class TableEstimate
     /// <summary>Forms the covariance from one row of independent directions for each value.</summary>
     /// <param name="values">The estimates. This instance keeps the array.</param>
     /// <param name="rows">The rows, one after the other. Those that hold only rounding become zero.</param>
-    /// <param name="sizes">The size of the terms that make each row.</param>
+    /// <param name="sizes">The size of the terms that make each row, or nothing if no terms cancel in the rows.</param>
     /// <param name="rounding">The largest length of a row that counts as rounding, as a share of its size.</param>
     /// <exception cref="OverflowException">A value or a variance is not finite.</exception>
     internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes, double rounding = Rounding)
@@ -38,14 +38,15 @@ public sealed class TableEstimate
             foreach (var value in row)
                 _errors[i] = double.Hypot(_errors[i], value);
 
-            if (_errors[i] <= rounding * sizes[i])
+            // An infinite length is below a share of an infinite size, so check this first.
+            if (!double.IsFinite(values[i]) || !double.IsFinite(_errors[i] * _errors[i]))
+                throw new OverflowException($"Estimate {i} or its variance is outside the range of a double.");
+
+            if (!sizes.IsEmpty && _errors[i] <= rounding * sizes[i])
             {
                 _errors[i] = 0;
                 row.Clear();
             }
-
-            if (!double.IsFinite(values[i]) || !double.IsFinite(_errors[i] * _errors[i]))
-                throw new OverflowException($"Estimate {i} or its variance is outside the range of a double.");
 
             _covariance[(i * values.Length) + i] = _errors[i] * _errors[i];
             for (var j = 0; j < i; j++)

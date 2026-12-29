@@ -1,177 +1,229 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Least squares with a known weight for each row, on independent columns of a design.</summary>
+/// <remarks>
+/// <para>
+/// A column such as a time stamp nearly repeats an intercept, and a large count gives a small error in a fitted value many
+/// standard errors. With 16 digits, rounding could then change a conclusion. So this type takes every number that it is given
+/// as exact and keeps about 32 digits until the end.
+/// </para>
+/// <para>
+/// It makes the weighted columns orthonormal by the method of Gram and Schmidt. A second pass removes what rounding in the
+/// first one leaves, which is enough unless a column is dependent. See
+/// <see href="https://doi.org/10.1007/s00211-005-0615-4">Giraud et al. (2005)</see>.
+/// </para>
+/// </remarks>
 internal sealed class WeightedLeastSquares
 {
-    // The part of a basis vector outside a larger model that rounding explains, for one unit of the ratio between the longest
-    // singular values and that of the vector, and the most to allow. See Contains.
-    private const double RoundingOutside = 1e-14;
-    private const double MostOutside = 1e-3;
+    // Rounding hides a column if the others leave less than this share of it.
+    private const double SmallestPart = 1e-24;
 
-    // The columns were measured from these origins, divided by powers of two and multiplied by the root weights.
-    private readonly ColumnOrigins _origins;
-    private readonly double[] _coefficients;
+    // A standard error is rounding below this share of the one that the estimate would have without the fixed totals.
+    private const double Rounding = 1e-20;
 
-    // Orthonormal columns that span the result, with its singular values.
-    private readonly NumericMatrix<double> _basis;
-    private readonly double[] _lengths;
+    private readonly double[] _weights;
+    private readonly DoubleDouble[] _roots;
 
-    // One row for each coefficient. The products of the rows are the covariance of the coefficients. The first columns are the
-    // directions of the fixed totals, which have no variance.
-    private readonly double[] _factor;
-    private readonly int _fixedCount;
+    // The columns times the root weights, divided by these powers of two, are the orthonormal columns times an upper triangle.
+    private readonly int[] _exponents;
+    private readonly DoubleDoubleColumns _basis;
+    private readonly DoubleDouble[] _upper;
 
-    private WeightedLeastSquares(DesignMatrix design, int[] columns, double[] roots, double[] response, ColumnOrigins origins,
-        double[] scales, SvdFactorization? factors, TableSample? sample)
+    // The response in the coordinates of the orthonormal columns.
+    private readonly DoubleDouble[] _coordinates;
+
+    // The position of the fixed total of each row, or null if there is none.
+    private readonly int[]? _groups;
+
+    private WeightedLeastSquares(double[] weights, int rank, TableSample? sample)
     {
-        var (rows, rank) = (roots.Length, columns.Length);
-        (Roots, _origins) = (roots, origins);
-        Predictor = new double[rows];
-        _factor = new double[rank * rank];
-        if (factors is null)
+        _weights = weights;
+        _roots = Array.ConvertAll(weights, weight => DoubleDouble.Sqrt(weight));
+        _exponents = new int[rank];
+        _basis = new DoubleDoubleColumns(weights.Length, rank);
+        _upper = new DoubleDouble[rank * rank];
+        _coordinates = new DoubleDouble[rank];
+        (Residuals, FittedValues) = (new double[weights.Length], new double[weights.Length]);
+        if (sample is not null && !sample.FixedTotals.IsEmpty)
         {
-            (_coefficients, _lengths, _basis) = ([], [], new NumericMatrix<double>(rows, 0));
-            return;
-        }
-
-        var target = new double[rows];
-        TensorPrimitives.Multiply(response, roots, target);
-        _coefficients = factors.Solve(target);
-        TensorPrimitives.Divide(_coefficients, scales, _coefficients);
-        for (var row = 0; row < rows; row++)
-        {
-            for (var j = 0; j < rank; j++)
-                Predictor[row] += origins.Subtract(j, design[row, columns[j]]) * _coefficients[j];
-        }
-
-        // The scaled columns are U S Vᵀ, so the coefficients of the scaled columns have the covariance V S⁻² Vᵀ.
-        _basis = factors.GetU();
-        _lengths = factors.SingularValues.ToArray();
-        var right = factors.GetVT();
-        for (var j = 0; j < rank; j++)
-        {
-            for (var k = 0; k < rank; k++)
-                _factor[(j * rank) + k] = right[k, j] / _lengths[k] / scales[j];
-        }
-
-        if (sample is null)
-            return;
-
-        var totals = SamplingInference.FindFixedDirections(sample, _basis, roots, out _fixedCount);
-        if (_fixedCount == 0)
-            return;
-
-        var rotation = QrFactorization.Create(new ReadOnlyTensorSpan<double>(totals, [rank, _fixedCount]));
-        for (var j = 0; j < rank; j++)
-        {
-            var row = _factor.AsSpan(j * rank, rank);
-            rotation.ApplyQ(row, row, transpose: true);
+            _groups = new int[weights.Length];
+            for (var row = 0; row < weights.Length; row++)
+                _groups[row] = sample.StratumByCell[sample.ActiveCells[row]];
         }
     }
 
-    /// <summary>Gets the fitted value of each row, less any offset.</summary>
-    internal double[] Predictor { get; }
+    /// <summary>Gets the response less its fitted value, times the root of its weight.</summary>
+    internal double[] Residuals { get; }
 
-    /// <summary>Gets the root of each weight.</summary>
-    internal double[] Roots { get; }
+    /// <summary>Gets the fitted value of each row, with any offset.</summary>
+    internal double[] FittedValues { get; }
 
     /// <summary>Solves the equations, or returns null if the weights leave the columns dependent apart from rounding.</summary>
     /// <param name="design">The design.</param>
-    /// <param name="columns">The positions of its independent columns. With none of them, every fitted value is zero.</param>
-    /// <param name="response">One value for each row, less any offset.</param>
-    /// <param name="weights">One positive weight for each row, the reciprocal of its variance.</param>
+    /// <param name="columns">The positions of its independent columns. With none of them, every fitted value is the offset.
+    /// </param>
+    /// <param name="rows">The response, offset and weight of each row.</param>
     /// <param name="sample">The table whose cells are the rows, or null if no total is fixed. The columns must contain every
     /// fixed total.</param>
     /// <param name="cancellationToken">A token that can stop the calculation.</param>
-    internal static WeightedLeastSquares? Create(DesignMatrix design, int[] columns, double[] response, double[] weights,
-        TableSample? sample, CancellationToken cancellationToken)
+    internal static WeightedLeastSquares? Create(DesignMatrix design, int[] columns, WlsRows rows, TableSample? sample,
+        CancellationToken cancellationToken)
     {
-        var (rows, rank) = (response.Length, columns.Length);
-        var roots = new double[rows];
-        TensorPrimitives.Sqrt(weights, roots);
-        var origins = ColumnOrigins.Find(design, columns);
-        if (rank == 0)
-            return new WeightedLeastSquares(design, columns, roots, response, origins, [], null, sample);
-
-        var weighted = new double[checked(rows * rank)];
-        var scales = new double[rank];
-        for (var j = 0; j < rank; j++)
+        var result = new WeightedLeastSquares(rows.Weights, columns.Length, sample);
+        for (var j = 0; j < columns.Length; j++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            for (var row = 0; row < rows; row++)
-            {
-                weighted[(row * rank) + j] = roots[row] * origins.Subtract(j, design[row, columns[j]]);
-                scales[j] = Math.Max(scales[j], Math.Abs(weighted[(row * rank) + j]));
-            }
-
-            // The units of a column must not affect the rank. Dividing by a power of two is exact.
-            scales[j] = scales[j] > 0 ? Math.ScaleB(1, Math.ILogB(scales[j])) : 1;
-            for (var row = 0; row < rows; row++)
-                weighted[(row * rank) + j] /= scales[j];
+            if (!result.TryAdd(design, columns[j], j))
+                return null;
         }
 
-        var factors = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(weighted, [rows, rank]));
-        cancellationToken.ThrowIfCancellationRequested();
-        return factors.Rank < rank ? null
-            : new WeightedLeastSquares(design, columns, roots, response, origins, scales, factors, sample);
+        result.Solve(rows.Response, rows.Offset);
+        return result;
     }
 
     /// <summary>Estimates linear functions of the coefficients, with one weight for each independent column.</summary>
     internal TableEstimate Estimate(ReadOnlySpan<double> weights, int count)
     {
-        var rank = _coefficients.Length;
-        var width = rank - _fixedCount;
+        var rank = _exponents.Length;
         var values = new double[count];
         var sizes = new double[count];
+        var totals = _groups is null ? null : new FixedTotals([.. _weights], _groups);
+        var width = totals?.Width ?? rank;
         var directions = new double[checked(count * width)];
-        var direction = new double[rank];
-        var moved = new double[rank];
+        var direction = new DoubleDouble[rank];
         for (var i = 0; i < count; i++)
         {
-            Array.Clear(direction);
-            _origins.Move(weights.Slice(i * rank, rank), moved);
+            // The estimate is c'b, where the triangular factor times b is the response. So solve for c with its transpose.
+            DoubleDouble value = 0;
             for (var j = 0; j < rank; j++)
             {
-                values[i] += moved[j] * _coefficients[j];
-                TensorPrimitives.MultiplyAdd(_factor.AsSpan(j * rank, rank), moved[j], direction, direction);
+                DoubleDouble rest = Math.ScaleB(weights[(i * rank) + j], -_exponents[j]);
+                for (var k = 0; k < j; k++)
+                    rest -= _upper[(k * rank) + j] * direction[k];
+                direction[j] = rest / _upper[(j * rank) + j];
+                value += direction[j] * _coordinates[j];
+                sizes[i] = double.Hypot(sizes[i], direction[j].High);
             }
 
-            // The length with the directions of the fixed totals is the size of the terms that cancel.
-            foreach (var value in direction)
-                sizes[i] = double.Hypot(sizes[i], value);
-            direction.AsSpan(_fixedCount).CopyTo(directions.AsSpan(i * width, width));
+            values[i] = value.High;
+            var target = directions.AsSpan(i * width, width);
+            if (totals is null)
+            {
+                for (var j = 0; j < rank; j++)
+                    target[j] = direction[j].High;
+            }
+            else
+            {
+                totals.Write(FindSlopes(direction), target);
+            }
         }
 
-        return new TableEstimate(values, directions, sizes);
+        return new TableEstimate(values, directions, sizes, Rounding);
     }
 
     /// <summary>Whether this model contains another one that has the same weights.</summary>
     /// <remarks>
     /// The columns of the other model are not the ones to check. If one of them nearly repeats the others, the part that it adds
-    /// is small next to its length. The basis gives each direction the same length. Rounding moves a direction of the basis more
-    /// if its singular value is small, so the limit allows for that.
+    /// is small next to its length. The basis gives each direction the same length.
     /// </remarks>
     internal bool Contains(WeightedLeastSquares other)
     {
-        var vector = new double[Roots.Length];
-        for (var j = 0; j < other._lengths.Length; j++)
+        var vector = new DoubleDoubleColumns(_roots.Length, 1);
+        var parts = new DoubleDouble[_exponents.Length];
+        for (var j = 0; j < other._exponents.Length; j++)
         {
-            for (var row = 0; row < vector.Length; row++)
-                vector[row] = other._basis[row, j];
-            var ratio = (_lengths[0] + other._lengths[0]) / other._lengths[j];
-            var limit = Math.Clamp(RoundingOutside * ratio, ColumnSpace.LargestPartOutside, MostOutside);
-            if (!(ColumnSpace.PartOutside(_basis, vector) <= limit))
+            other._basis.CopyTo(vector, j);
+            Remove(vector, 0, parts);
+            if (!(Length(vector, 0).High <= ColumnSpace.LargestPartOutside))
                 return false;
         }
 
         return true;
     }
+
+    // Adds an orthonormal column for one more column of the design. Returns false if the others leave only rounding of it.
+    private bool TryAdd(DesignMatrix design, int column, int j)
+    {
+        var largest = 0.0;
+        for (var row = 0; row < _roots.Length; row++)
+            largest = Math.Max(largest, Math.Abs(design[row, column]));
+
+        // The units of a column must not matter. Dividing by a power of two is exact.
+        var first = Math.ILogB(largest);
+        var weighted = new DoubleDouble[_roots.Length];
+        largest = 0;
+        for (var row = 0; row < weighted.Length; row++)
+        {
+            weighted[row] = _roots[row] * Math.ScaleB(design[row, column], -first);
+            largest = Math.Max(largest, Math.Abs(weighted[row].High));
+        }
+
+        var second = Math.ILogB(largest);
+        for (var row = 0; row < weighted.Length; row++)
+            _basis[row, j] = weighted[row].Scale(-second);
+        _exponents[j] = first + second;
+
+        var length = Length(_basis, j).High;
+        var parts = new DoubleDouble[j];
+        Remove(_basis, j, parts);
+        for (var k = 0; k < j; k++)
+            _upper[(k * _exponents.Length) + j] = parts[k];
+        var left = _upper[(j * _exponents.Length) + j] = Length(_basis, j);
+        if (!(left.High > SmallestPart * length))
+            return false;
+
+        for (var row = 0; row < weighted.Length; row++)
+            _basis[row, j] /= left;
+        return true;
+    }
+
+    private void Solve(double[] response, double[] offset)
+    {
+        var target = new DoubleDoubleColumns(_roots.Length, 1);
+        for (var row = 0; row < _roots.Length; row++)
+            target[row, 0] = _roots[row] * ((DoubleDouble)response[row] - offset[row]);
+        Remove(target, 0, _coordinates);
+        for (var row = 0; row < _roots.Length; row++)
+        {
+            Residuals[row] = target[row, 0].High;
+            FittedValues[row] = (response[row] - (target[row, 0] / _roots[row])).High;
+        }
+    }
+
+    // Takes the part inside the first orthonormal columns out of a vector, and gives its coordinates.
+    private void Remove(DoubleDoubleColumns vectors, int column, DoubleDouble[] coordinates)
+    {
+        Array.Clear(coordinates);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            for (var k = 0; k < coordinates.Length; k++)
+            {
+                var part = DoubleDoubleColumns.Dot(_basis, k, vectors, column);
+                coordinates[k] += part;
+                vectors.SubtractMultiple(column, part, _basis, k);
+            }
+        }
+    }
+
+    // Gets the change in an estimate for one more observation in each row.
+    private DoubleDouble[] FindSlopes(DoubleDouble[] direction)
+    {
+        var sum = new DoubleDoubleColumns(_roots.Length, 1);
+        for (var j = 0; j < direction.Length; j++)
+            sum.SubtractMultiple(0, -direction[j], _basis, j);
+
+        var slopes = new DoubleDouble[_roots.Length];
+        for (var row = 0; row < slopes.Length; row++)
+            slopes[row] = sum[row, 0] / _roots[row];
+        return slopes;
+    }
+
+    private static DoubleDouble Length(DoubleDoubleColumns vectors, int column) =>
+        DoubleDouble.Sqrt(DoubleDoubleColumns.Dot(vectors, column, vectors, column));
 }
