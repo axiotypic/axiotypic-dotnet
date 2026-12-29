@@ -47,6 +47,10 @@ public sealed partial class ModelScope
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
 
+    /// <summary>Declares the coefficients of a design in this scope from priors for the probabilities at a few profiles.</summary>
+    /// <inheritdoc cref="Model.Coefficients(string, InducedPrior)" path="/param|/returns|/remarks|/exception"/>
+    public CoefficientExpr Coefficients(string name, InducedPrior prior) => _model.Coefficients(Qualify(name), prior);
+
     /// <inheritdoc cref="Model.CoefficientsByColumn"/>
     public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,
         ReadOnlySpan<(DesignColumn Column, RealDistribution Prior)> priors, RealDistribution? defaultPrior = null) =>

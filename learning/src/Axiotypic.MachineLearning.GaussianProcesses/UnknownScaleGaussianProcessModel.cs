@@ -16,6 +16,8 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// </remarks>
 public sealed class UnknownScaleGaussianProcessModel : RegressionModel
 {
+    internal const int CancellationInterval = 64;
+
     // Each model describes the process at a common variance of one.
     private readonly ExactGaussianProcessModel[] _models;
     private readonly KernelCandidate[] _candidates;
@@ -71,14 +73,14 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
     /// <summary>Returns the joint distribution of the latent function at all query rows.</summary>
     /// <inheritdoc cref="PredictLatent"/>
     public JointStudentTPrediction PredictJointLatent(Tensor<double> features,
-        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: false, cancellationToken);
+        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: false, null, cancellationToken);
 
     /// <summary>Returns the joint distribution of one new noisy observation at every query row.</summary>
     /// <remarks>The noise is independent between rows, even at equal inputs. It still shares the unknown variance scale, so
     /// noise added to latent draws afterwards would lose that link.</remarks>
     /// <inheritdoc cref="PredictLatent"/>
     public JointStudentTPrediction PredictJointObservations(Tensor<double> features,
-        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: true, cancellationToken);
+        CancellationToken cancellationToken = default) => PredictJoint(features, noisy: true, null, cancellationToken);
 
     /// <inheritdoc/>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
@@ -120,24 +122,36 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
         return new StudentTMarginals(DegreesOfFreedom, _candidates, means, variances, clamped);
     }
 
-    private JointStudentTPrediction PredictJoint(Tensor<double> features, bool noisy,
-        CancellationToken cancellationToken)
+    // Tests can request cancellation after a known amount of work without racing the prediction thread.
+    internal JointStudentTPrediction PredictJoint(Tensor<double> features, bool noisy,
+        Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
         var means = new double[_models.Length][];
         var covariances = new double[_models.Length][];
         var clamped = 0;
         for (var i = 0; i < _models.Length; i++)
         {
             var result = _models[i].PredictJointLatent(features, cancellationToken);
+            completed?.Invoke(JointPredictionStep.Kernel, i + 1);
+            cancellationToken.ThrowIfCancellationRequested();
             means[i] = result.Mean.ToArray();
+            cancellationToken.ThrowIfCancellationRequested();
             var covariance = new double[checked(means[i].Length * means[i].Length)];
+            cancellationToken.ThrowIfCancellationRequested();
             result.Covariance.FlattenTo(covariance);
             if (noisy)
             {
                 for (var q = 0; q < means[i].Length; q++)
                 {
+                    if (q % CancellationInterval == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
                     covariance[q * (means[i].Length + 1)] += RelativeNoiseVariance;
+                    completed?.Invoke(JointPredictionStep.Noise, q + 1);
                 }
             }
 
@@ -145,7 +159,9 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
             clamped += result.ClampedVarianceCount;
         }
 
-        return new JointStudentTPrediction(DegreesOfFreedom, _candidates, means, covariances, clamped);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new JointStudentTPrediction(DegreesOfFreedom, _candidates, means, covariances, clamped, completed,
+            cancellationToken);
     }
 
     // The mean over the kernels, rounded once. It does not depend on the order of the kernels.
@@ -188,3 +204,5 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
             : throw new OverflowException("A predictive covariance exceeded the range of double precision.");
     }
 }
+
+internal enum JointPredictionStep { Kernel, Noise, Mean, Pair }

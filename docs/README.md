@@ -21,13 +21,14 @@ rules that the streams share.
 | Area | Start with | Then |
 | --- | --- | --- |
 | Long computations | [Cancellation and progress](cancellation-and-progress.md) | [Parallel execution](machine-learning-execution.md#parallel-execution) |
-| Data frames | [Loading, cleaning and fitting in C# and F#](data-frames.md) | [Implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
+| Data frames | [Loading, cleaning and fitting in C# and F#](data-frames.md) | [Loading from databases, Parquet, JSON Lines and Excel](data-frames-sources.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
 | Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | |
 | Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Categorical models | [Log-linear models and logistic regression](categorical-models-plan.md) | [Methods and worked checks](categorical-models-checks.md) |
+| Power and sample size | [Plan](power-analysis-plan.md) | |
 | Causal modeling | [Graph and model checks](causal-modeling.md) | [Implementation plan](causal-modeling-plan.md) and [one comparison with both fitters and Plot](causal-modeling-reference.cs) |
 | Machine learning | [Plan](machine-learning-plan.md) | [C# and F# API](machine-learning-api.md), [CPU execution, ML.NET and ONNX](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Plan](forecasting-plan.md) | |

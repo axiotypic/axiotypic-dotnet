@@ -17,9 +17,8 @@ internal sealed class TreeBuilder
     // LightGBM has the same default, for min_sum_hessian_in_leaf.
     internal const double MinCurvature = 0.001;
 
-    // Two categories can have the same mean in exact arithmetic, but means that differ by rounding. Compared with the largest
-    // mean in the node, a smaller difference than this counts as none.
-    private const double MeanTolerance = 1.0 / (1L << 36);
+    // The spacing of doubles at 1, which bounds the relative error of one rounded operation.
+    private const double Epsilon = 1.0 / (1L << 52);
 
     // The small allowance is for rounding: ten weights of 0.1 must count as one row.
     private const double RoundingAllowance = 1 - 1e-12;
@@ -290,7 +289,13 @@ internal sealed class TreeBuilder
         var total = sum + correction;
         var prediction = constant && _l1 == 0 && _l2 == 0 && weight >= _minWeight ? first : LeafValue(total, weight);
         var residual = Math.FusedMultiplyAdd(-weight, prediction, sum) + correction;
-        var final = shrinkage == 0 ? prediction : LeafValue(total + (shrinkage * center), weight, shrinkage);
+        var final = prediction;
+        if (shrinkage != 0)
+        {
+            var fromCenter = Math.FusedMultiplyAdd(-weight, center, sum) + correction;
+            final = center + Move(fromCenter, Math.Max(weight, _minWeight), center, shrinkage).Step;
+        }
+
         _nodes.Add(new TreeNode(count, Math.ScaleB(final, _power)));
         _starts.Add(start);
         if (constant || !search || size < 2 * _minSize || weight < 2 * _minWeight || depth >= _plan.MaxDepth)
@@ -355,7 +360,7 @@ internal sealed class TreeBuilder
             var column = _candidates[candidate];
             _splits[candidate] = _columns[column].Categories is null
                 ? BestSplit(column, start, count, weight, total, prediction, residual)
-                : BestCategorySplit(column, start, count, weight, total, prediction, residual);
+                : BestCategorySplit(column, start, count, weight, prediction, residual);
         }
     }
 
@@ -366,8 +371,30 @@ internal sealed class TreeBuilder
         : BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
 
     // Only a tree without splits can have less weight than the limit.
-    private double LeafValue(double sum, double weight, double shrinkage = 0) =>
-        Math.CopySign(Math.Max(0, Math.Abs(sum) - _l1) / (Math.Max(weight, _minWeight) + _l2 + shrinkage), sum);
+    private double LeafValue(double sum, double weight) =>
+        Math.CopySign(Math.Max(0, Math.Abs(sum) - _l1) / (Math.Max(weight, _minWeight) + _l2), sum);
+
+    // Finds the best step from the center to the value of one side, and how much it lowers the penalized error. The sum is that of
+    // the distances from the center. For a center c that is not negative, the step d minimizes
+    // (weight + L2 + shrinkage) d² - 2 slope d + 2 L1 (|c + d| - c), and a negative one is its mirror image.
+    // The shrinkage only divides, so a large one cannot hide the other terms.
+    private (double Step, double Gain) Move(double centeredSum, double weight, double center, double shrinkage)
+    {
+        var sign = center < 0 ? -1.0 : 1.0;
+        var distance = Math.Abs(center);
+        var slope = (sign * centeredSum) - (_l2 * distance);
+        var curvature = weight + _l2 + shrinkage;
+        var step = (slope - _l1) / curvature;
+        if (step >= -distance)
+        {
+            return (sign * step, (slope - _l1) * step);
+        }
+
+        // The value changes its sign, or L1 holds it at 0.
+        step = (slope + _l1) / curvature;
+        return step < -distance ? (sign * step, ((slope + _l1) * step) + (4 * _l1 * distance))
+            : (-center, distance * ((2 * (_l1 - slope)) - (curvature * distance)));
+    }
 
     // The weight is the number of rows if every row counts once.
     private Split BestSplit(int column, int start, int count, double weight, double total, double prediction, double residual)
@@ -514,9 +541,8 @@ internal sealed class TreeBuilder
     // rows go with the missing rows, which try both sides of each cut.
     //
     // The numbers of the categories must not affect the result. Every sum therefore follows an order that depends only on the
-    // rows, and no cut separates categories with equal means.
-    private Split BestCategorySplit(int column, int start, int count, double weight, double total, double prediction,
-        double residual)
+    // rows, and no cut separates categories with equal means. Such a cut has the largest gain only if the limits rule out others.
+    private Split BestCategorySplit(int column, int start, int count, double weight, double prediction, double residual)
     {
         var data = _columns[column];
         var codes = data.Codes;
@@ -527,6 +553,7 @@ internal sealed class TreeBuilder
             ref var bin = ref bins[codes[_rows[i]]];
             bin.Count++;
             bin.Sum += _centered[i];
+            bin.Magnitude += Math.Abs(_centered[i]);
         }
 
         if (_isWeighted)
@@ -560,6 +587,10 @@ internal sealed class TreeBuilder
             bin.Size = _scaledSizes is not null ? bin.Size : _curvatures is null ? bin.Weight : bin.Count;
             bin.IsRest = i == BinnedColumn.Missing || bin.Size < _minCategorySize;
             bin.Mean = bin.Weight > 0 ? bin.Sum / bin.Weight : 0;
+
+            // The rounding error of a sum is at most about the number of terms times the sum of their sizes. The targets of a
+            // boosted tree are themselves rounded, so allow for some more operations.
+            bin.MeanError = bin.Weight > 0 ? (bin.Count + 64) * Epsilon * (bin.Magnitude / bin.Weight) : 0;
             bins[present++] = bin;
             used += bin.IsRest ? 0 : 1;
         }
@@ -588,14 +619,14 @@ internal sealed class TreeBuilder
             after[i - 1].Add(bins[i]);
         }
 
-        var tolerance = MeanTolerance * Math.Max(Math.Abs(bins[0].Mean), Math.Abs(bins[^1].Mean));
         var minSize = Math.Max(_minSize, _minCategorySize);
         var before = default(Category);
         for (var cut = 0; cut < used; cut++)
         {
             before.Add(bins[cut]);
-            if (cut + 1 < used && bins[cut + 1].Mean - bins[cut].Mean <= tolerance)
+            if (cut + 1 < used && bins[cut + 1].Mean - bins[cut].Mean <= bins[cut].MeanError + bins[cut + 1].MeanError)
             {
+                // The means are equal, or differ by no more than rounding.
                 continue;
             }
 
@@ -633,10 +664,10 @@ internal sealed class TreeBuilder
                 else
                 {
                     // Shrinkage acts as extra rows at the prediction of the node. Without a split those rows would cost nothing.
-                    var pull = _shrinkage * prediction;
-                    gain = Score(left.Sum + (left.Weight * prediction) + pull, left.Weight + _shrinkage)
-                        + Score(right.Sum + (right.Weight * prediction) + pull, right.Weight + _shrinkage)
-                        - (2 * pull * prediction) - Score(total, weight);
+                    // After a split both sides pay the penalties, so take off what the node paid once.
+                    gain = Move(left.Sum, left.Weight, prediction, _shrinkage).Gain
+                        + Move(right.Sum, right.Weight, prediction, _shrinkage).Gain
+                        - (((2 * _l1) + (_l2 * Math.Abs(prediction))) * Math.Abs(prediction));
                 }
 
                 if (Rank(gain) > Rank(best.Gain))
@@ -676,6 +707,10 @@ internal sealed class TreeBuilder
         internal double Weight;
         internal double Size;
         internal double Mean;
+
+        // The sum of the sizes of the terms in the sum, and a bound for the rounding error of the mean.
+        internal double Magnitude;
+        internal double MeanError;
         internal bool IsRest;
 
         internal void Add(in Category other)

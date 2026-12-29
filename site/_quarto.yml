@@ -59,6 +59,11 @@ book:
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd
         - methods/regression/pairs-bootstrap.qmd
+    - part: Hypothesis tests
+      chapters:
+        - methods/hypothesis-tests/t-tests.qmd
+        - methods/hypothesis-tests/chi-squared-tests.qmd
+        - methods/hypothesis-tests/shapiro-wilk.qmd
     - part: Bayesian sampling
       chapters:
         - methods/bayesian-sampling/nuts.qmd
