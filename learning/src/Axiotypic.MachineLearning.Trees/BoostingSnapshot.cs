@@ -31,8 +31,10 @@ public sealed class BoostingSnapshot
     public double? Score { get; }
 
     /// <summary>Gets the first round with the best score so far, or null before scoring or without early stopping.</summary>
-    /// <remarks>Zero means the starting prediction is best. The final value after a successful fit with early stopping
-    /// equals <see cref="BoostedTreesRegressionModel.TreeCount"/>.</remarks>
+    /// <remarks>Zero means the starting prediction is best. With early stopping the final value equals
+    /// <see cref="BoostedTreesRegressionModel.TreeCount"/> for regression. A classifier can keep a different number
+    /// of trees if another metric ends the fit. See <see cref="BoostedTreesClassificationModel.TreeCount"/> and
+    /// <see cref="EarlyStoppingClassificationReport.EndedBy"/>.</remarks>
     public int? BestTreeCount { get; }
 
     /// <summary>Gets the best held-out score so far, or null before scoring or without early stopping.</summary>

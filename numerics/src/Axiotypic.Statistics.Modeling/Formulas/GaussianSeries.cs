@@ -5,7 +5,12 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.Modeling.Formulas;
 
-/// <summary>A Gaussian response series. The values are copied at On.</summary>
+/// <summary>A series specifying a real-valued outcome.</summary>
+/// <remarks>
+/// The model uses the identity link. <c>On</c> copies the observations and builds a specification.
+/// Passing one series directly as the predictor omits the intercept. For a line with an intercept
+/// use <c>Intercept + Effect(x)</c> in C# or <c>Intercept + Effect x</c> in F#.
+/// </remarks>
 public sealed class GaussianSeries
 {
     private readonly Func<GaussianResponse> _read;

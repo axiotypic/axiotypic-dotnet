@@ -87,7 +87,7 @@ public static class PosteriorShap
     /// in 20 trials with the average across the three training ages, also at 20 trials. The interval
     /// describes uncertainty in the change in expected successes. Check the sampling diagnostics
     /// before interpreting the estimates.
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.DataFrames;
     /// using Axiotypic.MachineLearning.Bayesian;
     /// using Axiotypic.Statistics;
@@ -113,6 +113,41 @@ public static class PosteriorShap
     /// var change = result.SummarizeContribution(row: 0, input: 0);
     /// System.Console.WriteLine($"Expected successes out of 20: {expected.Mean:F2}");
     /// System.Console.WriteLine($"Age contribution: {change.Mean:F2} ({change.Lower:F2} to {change.Upper:F2})");
+    /// </code>
+    /// In F#, compare the same age at two trial counts. The named argument <c>trials</c> supplies
+    /// one count per query. Doubling that count doubles the expected successes, the reference mean
+    /// and the age contribution. The probability of success on one trial stays the same.
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.MachineLearning.Bayesian
+    /// open Axiotypic.Statistics
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let training =
+    ///     ReadOnlyDataFrame.Create(
+    ///         ReadOnlySeries.Create([| 8.; 10.; 12. |], name = "age"),
+    ///         ReadOnlySeries.Create([| 3; 5; 7 |], name = "hits")
+    ///     )
+    ///
+    /// let age = Formula.Continuous&lt;float&gt;("age", Center.Mean)
+    /// let spec = Formula.Binomial("hits", 10).On(Formula.Intercept + age).Bind(training)
+    /// let model = Model()
+    /// let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 2.))
+    /// model.Observe("hits", spec, beta)
+    /// let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws = 1000))
+    ///
+    /// let queries = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 12.; 12. |], name = "age"))
+    /// let trials = [| 10; 20 |]
+    /// let result =
+    ///     PosteriorShap.Exact(
+    ///         spec, posterior, "beta", training, queries, PredictionScale.ExpectedSuccesses, trials = trials
+    ///     )
+    ///
+    /// for row in 0 .. result.QueryCount - 1 do
+    ///     let expected = result.SummarizePrediction(row)
+    ///     let change = result.SummarizeContribution(row, 0)
+    ///     printfn "%d trials, %.2f expected successes, age adds %.2f" trials[row] expected.Mean change.Mean
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -179,7 +214,7 @@ public static class PosteriorShap
     /// For the two lines 4 − x and 1 + 2x, the average prediction at the reference inputs 0 and 2 is
     /// 3 for each line. At x = 3 they predict 1 and 7, so the contributions are −2 and 4. Giving the
     /// second draw three times the weight of the first gives a mean contribution of (−2 + 3 × 4) / 4 = 2.5.
-    /// <code>
+    /// <code language="csharp">
     /// using System.Numerics.Tensors;
     /// using Axiotypic.DataFrames;
     /// using Axiotypic.MachineLearning.Bayesian;
@@ -205,6 +240,36 @@ public static class PosteriorShap
     /// var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
     /// // effect.Mean is 2.5 and effect.ProbabilityPositive is 0.75.
     /// // effect.Lower is -2 and effect.Upper is 4.
+    /// </code>
+    /// In F#, pass the tensor dimensions as a <c>ReadOnlySpan&lt;nativeint&gt;</c>. The suffix <c>n</c>
+    /// makes <c>2n</c> a native integer. Use floating-point values for the coefficients and weights.
+    /// Only the second draw raises the prediction, and it carries three quarters of the weight.
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.MachineLearning.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let reference =
+    ///     ReadOnlyDataFrame.Create(
+    ///         ReadOnlySeries.Create([| 0.; 2. |], name = "x"),
+    ///         ReadOnlySeries.Create([| 1.; 5. |], name = "y")
+    ///     )
+    ///
+    /// let x = Formula.Continuous&lt;float&gt;("x")
+    /// let spec = Formula.Gaussian("y").On(Formula.Intercept + x).Bind(reference)
+    /// let query = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 3. |], name = "x"))
+    ///
+    /// // One chain, two draws, an intercept and a slope in each draw.
+    /// let beta = Tensor.Create([| 4.; -1.; 1.; 2. |], ReadOnlySpan&lt;nativeint&gt;([| 1n; 2n; 2n |]))
+    /// let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan&lt;nativeint&gt;([| 1n; 2n |]))
+    /// let result =
+    ///     PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
+    ///
+    /// let effect = result.SummarizeContribution(0, 0, level = 0.5)
+    /// printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper // 2.5, [-2, 4]
+    /// printfn "Probability of a positive contribution: %.0f%%" (100. * effect.ProbabilityPositive) // 75%
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>

@@ -14,7 +14,14 @@ public sealed class NumericFeature : Feature
 
     internal NumericFeature(ColumnRef<double> source, bool standardize) : base(source) => _standardize = standardize;
 
-    /// <summary>Requests population scaling after filling. A constant column uses scale one.</summary>
+    /// <summary>Centers and scales the column after replacing missing values.</summary>
+    /// <returns>A new branch that subtracts the filled training mean and divides by the training scale.</returns>
+    /// <remarks>
+    /// The scale is the population standard deviation. Square each distance from the mean, average over
+    /// all filled training rows, then take the square root. For 0, 2 and NaN the filled values are 0, 2
+    /// and 1, so the mean is 1 and the scale is <c>sqrt(2/3)</c>. A constant column uses scale one.
+    /// New rows use the same center and scale.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">This branch already requests scaling.</exception>
     public NumericFeature Standardize() => _standardize
         ? throw new InvalidOperationException($"Column '{Source.Name}' already requests standardization.")

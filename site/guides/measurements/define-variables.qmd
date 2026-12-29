@@ -1,0 +1,93 @@
+---
+title: Define variables
+description: Give each variable a scale, a domain and a revision before you collect values.
+---
+
+Define the values a variable can take before collecting observations. Use the same definition to validate a
+questionnaire, a single response or an existing data column. The definitions are in the package
+`Axiotypic.Measurements`.
+
+{{< include _examples.qmd >}}
+
+## Define a survey question and a quantity
+
+The example defines the answers to a survey question and a practice time in minutes. It then checks one value of each.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../measurements/samples/Survey/Survey.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../measurements/samples/Survey/Survey.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../measurements/samples/Survey/Survey.txt >}}
+```
+
+Codes identify stored answers. Category keys identify their meanings. Labels are for display and can repeat. Ordinal
+rank follows declaration order, starting at zero. Nominal categories have no ranks. `Variable.Categorical` copies the
+category array and keeps every category, even one nobody selects. Keep missing responses separate from answers.
+
+Use `TryValidate` when importing columns. A failed check returns a `ValidationIssue` with a code, path and definition
+ID. Messages omit submitted values. For untyped inspection, call `DescribeDomain()` on an entry in
+`catalog.Definitions`.
+
+The same .NET API serves both languages. It accepts F# arrays and returns tuples for Try methods.
+
+## Choose a scale and domain
+
+| Factory | Scale | Stored representation |
+| --- | --- | --- |
+| `Variable.Categorical` | Nominal or ordinal | Unique codes and keys in a nonempty codebook |
+| `Variable.Numeric` | Any declared scale | Inclusive, finite bounds in the original numeric type |
+| `Variable.Quantity` | Interval, ratio or absolute with a compatible unit | Decimal bounds in the storage unit |
+| `Variable.Custom` | Any declared scale | Immutable application domain implementing `IValueDomain<T>` with kind `Custom` |
+
+The protocol determines the strongest justified interpretation. Use `ScaleRules.CanAnalyzeAs` to check a weaker
+interpretation. Order, differences, ratios and a fixed reference become available at ordinal, interval, ratio and
+absolute scales respectively. Combining results across cases also needs an aggregation rule.
+
+Celsius readings require an interval scale. Absolute quantities use `KnownUnits.One` for counts or `KnownUnits.Fraction`
+for fractions. Specify the permitted range explicitly. A score between zero and one has no implied scale or unit.
+A definition keeps references to its custom domain and category codes. Keep them immutable. Codes must have stable
+equality and hash codes. If a custom domain's `Contains` method throws, both `Validate` and `TryValidate` pass the
+exception to the caller.
+
+## Convert quantities to the storage unit
+
+Convert an incoming quantity to the declared storage unit before checking the bounds, as the example does with 90
+seconds. If you [record the quantity](record-observations.qmd#record-a-quantity) as an observation, `RecordQuantity`
+converts it for you. Handle inexact conversions explicitly with the Values conversion API.
+
+In F#, the optional `Axiotypic.Values.FSharp` package at the same version supplies checked bindings between units of
+measure and runtime units. `UnitBindings.ofDecimal UnitBindings.seconds elapsed` constructs the input from a
+`decimal<s>`.
+
+## Manage revisions
+
+A definition ID pairs a case-sensitive key with a positive revision. Keep both when the meaning and representation of a
+definition are unchanged. Resolution requires both and the exact stored type. `TryResolve<T>` reports
+`UnknownDefinition` or `ValueTypeMismatch`. For a default ID, `TryResolve<T>` throws `ArgumentException` and
+`TryGetDefinition` returns false.
+
+`WithDefinitions` returns a new snapshot. It keeps the first definition's display metadata when a registration repeats.
+A conflict rejects the whole addition. The exception's `Index` and the category positions in its report refer to the
+rejected input.
+
+`DefinitionCompatibility.Compare` separates identity from representation. It compares type, scale, quantity kind,
+storage unit, bounds, category meanings and codes, ordinal order, property and population. Translation and nominal
+display order may vary. Map different identifiers explicitly before combining their values. Distinct custom definitions
+require application knowledge and report `UnsupportedDomain`.
+
+To save definitions as JSON, [exchange a catalog](exchange-data.qmd#catalog-format).

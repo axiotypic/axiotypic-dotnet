@@ -145,6 +145,96 @@ var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concen
 - `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
   positive makes the density reject the position.
 
+## Set the prior through probabilities
+
+It is hard to say what you believe about a slope on the log odds scale. It is easier to say what you believe about a
+chance of success. So describe the chance at a few settings of the predictors, called profiles, and let that give the
+prior for the coefficients. You need as many profiles as coefficients.
+
+Suppose a course has a final test. You want to know how the chance of passing depends on the hours of practice. The model
+has an intercept and a slope, so choose two profiles, such as 10 and 30 hours. For each, state two quantiles:
+
+- After 10 hours the chance is as likely to be above 0.3 as below it, and there is one chance in ten that it is above 0.6.
+- After 30 hours the middle value is 0.8, and there is one chance in ten that the chance is above 0.93.
+
+`BetaElicitation.FromQuantiles` finds the beta distribution with those quantiles, here about Beta(1.60, 3.32) and
+Beta(7.34, 2.07).
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+
+var after10 = BetaElicitation.FromQuantiles((0.5, 0.3), (0.9, 0.6)).Distribution;
+var after30 = BetaElicitation.FromQuantiles((0.5, 0.8), (0.9, 0.93)).Distribution;
+
+double[] hours = [5, 10, 20, 30, 40];
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("hours", hours, Center.At(20)).Build();
+ReadOnlyDataFrame profiles = [ReadOnlySeries.Create([10d, 30], name: "hours")];
+var anchors = design.Schema.Transform(profiles);
+var prior = InducedPrior.Logit(ProfileProbabilityPrior.Create(anchors, after10, after30));
+
+var model = new Model();
+var beta = model.Coefficients("beta", prior);
+var passed = Response.Binomial([1, 2, 5, 7, 6], [6, 6, 8, 8, 6]);
+model.Observe("passed", new RegressionSpec(design, passed, Link.Logit), beta);
+var fit = model.Sample(new NutsOptions(1) { Chains = 4, Draws = 1000 });
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+
+let after10 = BetaElicitation.FromQuantiles(struct (0.5, 0.3), struct (0.9, 0.6)).Distribution
+let after30 = BetaElicitation.FromQuantiles(struct (0.5, 0.8), struct (0.9, 0.93)).Distribution
+
+let hours = [| 5.; 10.; 20.; 30.; 40. |]
+let design = DesignMatrixBuilder().Intercept().Continuous<float>("hours", hours, Center.At 20.).Build()
+let profiles = DataFrame()
+profiles.Add(Series.Create([| 10.; 30. |], name = "hours"))
+let anchors = design.Schema.Transform profiles
+let prior = InducedPrior.Logit(ProfileProbabilityPrior.Create(anchors, ReadOnlySpan [| after10; after30 |]))
+
+let passed = Response.Binomial(ReadOnlySpan<int> [| 1; 2; 5; 7; 6 |], ReadOnlySpan<int> [| 6; 6; 8; 8; 6 |])
+let model =
+    bayes {
+        let! beta = coefficientsFromProbabilities "beta" prior
+        do! observe "passed" (RegressionSpec(design, passed, Link.Logit)) beta
+    }
+    |> build
+let fit = model.Sample(NutsOptions(1UL, Chains = 4, Draws = 1000))
+```
+
+The prior acts like earlier data. A Beta(a, b) prior at a profile changes the fit as a successes and b failures there
+would, and a and b can be fractions. So a + b shows how much a prior weighs against the observations. The prior above
+counts for about 4.9 trials at 10 hours and 9.4 at 30. If that is more than you know, state wider quantiles. The observed
+counts must still be whole numbers.
+
+- **Check the fitted distribution.** Two quantiles fix a beta distribution exactly. To check that it describes the belief,
+  look at another quantile, such as `after10.Quantile(0.1)`, and ask whether it is reasonable.
+- **State three quantiles.** No beta distribution has all three in general, so say what to make small.
+  `BetaElicitationLoss.Levels` adds the squared errors of the probabilities below each value.
+  `BetaElicitationLoss.Values` adds the squared errors of the values themselves. `Quantiles` puts each statement beside
+  its fitted level and value. For the values 0.1, 0.3 and 0.6 at levels 0.1, 0.5 and 0.9, `Levels` fits the values 0.096,
+  0.303 and 0.592.
+- **Choose profiles you can think about separately.** The prior treats the chances at different profiles as independent.
+  If learning one chance would change what you believe about another, the prior leaves that out. Profiles that are close
+  together make this worse.
+- **Choose different profiles.** Each must say something new about the coefficients. If one repeats what the others say,
+  `ProfileProbabilityPrior.Create` throws `ArgumentException` and names it. The number of profiles must equal the number
+  of columns.
+- **Use the design of the fit.** Make the anchors with `design.Schema.Transform`, so the profiles have the same columns,
+  centering and categories as the observations.
+- **Center the predictors.** The prior means the same with or without centering, but uncentered predictors usually make
+  the intercept and slope strongly correlated, and the sampler then learns less from each draw.
+- **Use the logit link.** `InducedPrior.Logit` gives the log odds of each profile the stated distribution. With another
+  link the same coefficients give other probabilities, so the prior would not match your statements.
+- **Check the prior for the coefficients.** `prior.Solve([0.3, 0.8])` gives the intercept and slope at which the chances
+  are 0.3 and 0.8. `model.SamplePrior` draws from the prior, and `prior.LogDensity` gives its log density.
+
 ## Estimate the scale of several positive values
 
 Pass an expression as the scale to estimate it. Pass a `Dimension` to declare one value per element.

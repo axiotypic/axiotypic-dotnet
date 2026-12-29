@@ -18,7 +18,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | Guide | What it covers |
 | --- | --- |
 | [Choose a likelihood][likelihoods] | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
-| [Choose and check priors][priors] | Distributions and bounds, the order of inputs, prior checks and how much the prior matters |
+| [Choose and check priors][priors] | Distributions and bounds, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
 | [Model groups][groups] | Fitted and new groups, which group a rate describes and averages over a population |
 | [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
 | [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities and how a model runs |
@@ -235,6 +235,108 @@ var rho = fit["school.correlation"].Summary();
 how much schools vary and how the two deviations go together. `fit["school.slope.effect"]` holds the deviation of each
 school's slope. The guide to [groups][groups] explains the parameters and predicts for these schools and for new ones.
 
+## Predict counts for a returning hunter and a new hunter
+
+Suppose 38 hunters report counts over 1,302 trips. How many events would we expect over ten more trips for the first
+hunter, who reported zero, and for someone new of the same age? The [C#][hunters-cs] and [F#][hunters-fs] examples
+use fictional data. Each row gives one hunter's age in years, positive number of trips and nonnegative count.
+
+Center age at the mean across hunters, 40 years here. Square the difference in years. Give the intercept, slope and
+quadratic coefficient independent normal priors with mean zero and variance 1,000 in these units. `Normal` takes the
+standard deviation. `Gamma` takes shape and rate. The precision governs variation between hunters on the log scale.
+
+```csharp
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+
+int[] Blocks(int first, int middle, int last) =>
+    [.. Enumerable.Repeat(first, 12), .. Enumerable.Repeat(middle, 14), .. Enumerable.Repeat(last, 12)];
+
+var ages = Blocks(30, 40, 50);
+var trips = Blocks(20, 33, 50);
+int[] counts =
+[
+    0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 7, 10,
+    2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 12, 14, 16, 21,
+    1, 2, 3, 4, 5, 5, 6, 7, 8, 10, 13, 18,
+];
+
+var years = Expr.Constant<int>(ages) - ages.Average();
+var model = new Model();
+var prior = new Normal(0, Math.Sqrt(1000));
+var intercept = model.Parameter("intercept", prior);
+var slope = model.Parameter("slope", prior);
+var quadratic = model.Parameter("quadratic", prior);
+var eta = intercept + slope * years + quadratic * years * years;
+var precision = model.Parameter("precision", new Gamma(shape: 0.001, rate: 0.001));
+var sd = model.Deterministic("sd", 1 / Functions.Sqrt(precision));
+var hunters = new Dimension("hunter", ages.Length);
+var z = model.Parameter("z", new Normal(0, 1), hunters);
+var effect = model.Deterministic("effect", sd * z);
+var logTrips = Expr.Constant(Offset.LogExposure<int>(trips).Values);
+model.Observe("counts", new Poisson(Functions.Exp(logTrips + eta + effect)), Response.Poisson(counts));
+```
+
+This is the noncentered form. For the centered form replace the two lines declaring `z` and `effect` with
+`var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates.
+The [independent calculation][hunter-checks] gives posterior means of −0.005899 per year squared for the quadratic
+coefficient and 0.56023 for the standard deviation of the log rate. These are Bayesian estimates for the fictional data.
+
+```csharp
+var fresh = model.Parameter("fresh", new Normal(0, 1));
+var knownRate = Functions.Exp(eta[0] + effect[0]);
+var newRate = Functions.Exp(eta[0] + sd * fresh);
+model.Deterministic("marginalRate", Functions.Exp(eta[0] + sd * sd / 2));
+model.Outcome("known", new Poisson(10 * knownRate), 1);
+model.Outcome("new", new Poisson(10 * newRate), 1);
+```
+
+Start the quadratic coefficient near zero. A starting value of 1 would multiply the rate at age 30 by exp(100).
+The fourth coordinate is log precision. Check the chains before reading the expected counts or the predictive
+intervals, which include Poisson variation.
+
+```csharp
+var target = model.Compile();
+var options = new NutsOptions(4502) { Chains = 4, Warmup = 1000, Draws = 20_000 };
+var starts = Enumerable.Range(0, options.Chains).Select(chain =>
+{
+    var position = new double[target.CoordinateCount];
+    position[0] = -2 + 0.2 * chain;
+    position[2] = -0.003 * chain;
+    position[3] = 0.5 * chain;
+    return position;
+}).ToArray();
+var fit = target.Sample(options, starts);
+var check = fit.CheckSampling();
+Console.WriteLine(check);
+if (!check.Passed) return;
+
+var expected = model.PredictExpectedResponse(fit);
+var countsAfter = model.Simulate(fit, 4503);
+foreach (var name in new[] { "known", "new" })
+{
+    var interval = countsAfter[name].Summary();
+    Console.WriteLine($"{name}, expected count at first draw {expected[name].Draws()[0]:F2}");
+    Console.WriteLine($"90% predictive interval {interval.Lower} to {interval.Upper}");
+}
+```
+
+One run gave 90% predictive intervals of 0 to 3 events for the returning hunter and 0 to 5 for the new hunter.
+The returning hunter keeps the fitted effect. The new hunter gets one fresh effect per draw, shared across all ten
+trips. The observations give no information about `fresh`, so it retains its standard normal distribution.
+
+At fixed coefficients and standard deviation σ, averaging over the fresh effect gives the rate per trip
+exp(η + σ²/2). Read it from `fit["marginalRate"]`. Setting the effect to zero gives the median rate exp(η).
+Putting the average rate into a single Poisson distribution would lose the variation between hunters. Use predictive
+quantiles to describe counts across posterior draws. With this gamma prior on precision, the [mean for a new hunter
+over the full posterior][hunter-checks] is infinite even though the mean at each fixed σ is finite.
+
+The normal effect makes the rate lognormal. Mixing a Poisson count over a **gamma rate** gives a negative binomial
+instead. Even when both count mixtures have mean 2 and variance 4, the probabilities of zero are about 0.229 for the
+lognormal mixture and 0.25 for the gamma mixture. A fixed Poisson mean of 2 gives variance 2 and probability 0.135.
+For example, set η to log(0.2) − log(1.5)/2 and σ² to log(1.5). A returning hunter with effect log 2 has an expected
+3.27 events in ten trips. A new hunter averages 2 events over ten trips after integrating out the effect.
+
 ## Compare predictive accuracy
 
 Do these 20 made-up counts vary more than a Poisson model allows? Fit two models and compare how well each predicts a
@@ -338,6 +440,9 @@ exact and published posteriors. The [validation page][validation] says what thes
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/GlobeTests.cs
+[hunters-cs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/HunterTests.cs
+[hunters-fs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/HunterTests.fs
+[hunter-checks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#hunter-counts
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests
 [validation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/numerical-validation.md
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/README.md

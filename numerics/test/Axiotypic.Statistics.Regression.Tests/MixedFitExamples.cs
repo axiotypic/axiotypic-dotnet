@@ -50,7 +50,7 @@ internal static class MixedFitExamples
     public static List<string> Results(MixedModelFit fit)
     {
         var results = new List<string>();
-        Try(() => [(int)fit.Method, fit.QuadratureOrder, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
+        Try(() => [(int)fit.Method, (int)fit.CovarianceMethod, fit.QuadratureOrder, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
         Try(() => [fit.ProjectedGradientNorm, fit.Dispersion, fit.LogLikelihood]);
         Try(() => fit.Coefficients.AsReadOnlySpan().ToArray());
         Try(() => Values(fit.Covariance));

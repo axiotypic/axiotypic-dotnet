@@ -12,9 +12,11 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
+    <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />
+    <Compile Include="HunterTests.fs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />
     <Compile Include="ReferencePopulationTests.fs" />
     <Compile Include="SensitivityTests.fs" />

@@ -66,14 +66,38 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
 
     internal BoostingSettings Settings => new(BinaryLogLoss.Instance, Tree, LearningRate, RowShare, ColumnShare);
 
+    // Only the private copy used by FitWithProgress carries a monitor. The caller's plan stays reusable.
+    private BoostingProgress? Progress { get; init; }
+
+    /// <summary>Fits all requested trees and reports completed rounds to a monitor for this call.</summary>
+    /// <remarks>
+    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
+    /// A round completes after the tree updates the predictions on all training rows. The score fields stay null.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    public BoostedTreesClassificationModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
+        double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress.Begin(Trees);
+        var observed = new BoostedTreesClassifier(Trees, LearningRate, PositiveWeight, LabelRule, Tree, RowShare, ColumnShare)
+        {
+            Progress = progress,
+        };
+        return weights is null ? observed.Fit(features, targets, options, cancellationToken)
+            : observed.FitWeighted(features, targets, weights, options, cancellationToken);
+    }
+
     /// <summary>Plans a fit that scores its probabilities on held-out rows and keeps the best number of trees.</summary>
     /// <remarks>
     /// <para><see cref="Trees"/> is then the largest number of trees. The held-out rows never affect a tree. They only decide
     /// how many to keep, so the best score is a little too good. Judge the final model on other rows.</para>
     /// <para>The fit watches every score. It ends as soon as one of them has not improved for <paramref name="patience"/> trees
     /// in a row, and keeps the number of trees that was best for that score. If several run out of patience after the same
-    /// tree, the first in the list decides. The first also decides if the fit reaches the largest number of trees. The fewest
-    /// trees win a tie. <see cref="EarlyStoppingClassificationReport.EndedBy"/> says which score ended the fit.</para>
+    /// tree, the first in the list decides. The first also decides if no score runs out of patience by the last tree. The
+    /// fewest trees win a tie. <see cref="EarlyStoppingClassificationReport.EndedBy"/> says which score ended the fit.</para>
     /// <para>The scores use the row weights, but not <see cref="PositiveWeight"/>. They then describe the rows as they are.</para>
     /// </remarks>
     /// <param name="holdout">The rows to hold out. It must have one fold. For a rare outcome,
@@ -129,12 +153,15 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
     {
         ArgumentNullException.ThrowIfNull(options);
         var run = new BoostingRun(Settings, features, targets, WeighPositives(targets, weights), options, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        Progress?.Publish(0);
         for (var i = 0; i < Trees; i++)
         {
             run.AddTree();
+            cancellationToken.ThrowIfCancellationRequested();
+            Progress?.Publish(i + 1);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         return new BoostedTreesClassificationModel(run.GetEnsemble(Trees), LabelRule, null);
     }
 

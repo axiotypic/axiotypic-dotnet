@@ -7,6 +7,14 @@ book:
   title: Axiotypic
   chapters:
     - index.qmd
+    - part: "Guides: Measurements"
+      chapters:
+        - guides/measurements/define-variables.qmd
+        - guides/measurements/record-observations.qmd
+        - guides/measurements/select-observations.qmd
+        - guides/measurements/summarize-columns.qmd
+        - guides/measurements/combine-variables.qmd
+        - guides/measurements/exchange-data.qmd
     - part: Optimization
       chapters:
         - methods/optimization/lbfgs.qmd
@@ -40,6 +48,11 @@ book:
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd
         - methods/regression/pairs-bootstrap.qmd
+    - part: Hypothesis tests
+      chapters:
+        - methods/hypothesis-tests/t-tests.qmd
+        - methods/hypothesis-tests/chi-squared-tests.qmd
+        - methods/hypothesis-tests/shapiro-wilk.qmd
     - part: Bayesian sampling
       chapters:
         - methods/bayesian-sampling/nuts.qmd

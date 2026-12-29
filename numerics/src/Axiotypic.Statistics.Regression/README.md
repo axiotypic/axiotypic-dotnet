@@ -159,8 +159,8 @@ Some numbers are rounded to 6 significant digits or to a whole number.
   errors. The notes name the method.
 - **Mixed-effects fits.** A second table has the standard deviations between groups. A Gaussian fit shows its
   [Satterthwaite tests](#small-sample-inference). The first print prepares them, which can take time for a large fit. A
-  fit of counts has only estimates and standard errors, because the library has no tests for it. A warning says if the
-  [fit is singular](#singular-fits).
+  fit of counts has only estimates and standard errors, because the library has no tests for it. A note names the
+  [formula of the standard errors](#standard-errors-for-counts). A warning says if the [fit is singular](#singular-fits).
 - **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
   the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates and
   the reason.
@@ -1315,7 +1315,8 @@ with your token. It returns neither a fit nor a record. A fit that reaches its i
 `NotConverged`. The saved controls contain no token. You can reuse the same options with a new token.
 
 The count solver checks before each trial step. A mixed fit checks during the preliminary population fit, before each
-trial of the model parameters and during the inner search for the most likely group effects. The solvers also check
+trial of the model parameters and during the inner search for the most likely group effects. The evaluations for the
+[standard errors of counts](#standard-errors-for-counts) count as such trials. The solvers also check
 during long passes over the rows. A rank check, matrix factorization, linear solve or quadrature calculation already in
 progress can finish before the next check.
 
@@ -1459,8 +1460,9 @@ for slope-only variation. The same solver accepts specifications built with `Wit
 
 `LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with different fixed effects. REML
 integrates out the population coefficients and depends on the population design. `Dispersion` is the fitted Gaussian
-residual variance and is one for counts. `Covariance` estimates population coefficient uncertainty conditional on the
-fitted variance parameters. It uses the final working information for counts.
+residual variance and is one for counts. `Covariance` describes the uncertainty of the population coefficients. For
+Gaussian data it takes the variances of the fit as known. For counts it
+[includes their uncertainty](#standard-errors-for-counts).
 
 ### Counts with few observations per group
 
@@ -1529,13 +1531,79 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
   | 8 | 24 | 0.9 | 0.1 |
 
   To check a fit, repeat it with twice as many nodes and compare `LogLikelihood`.
-- **Time.** With 500 people and five yes/no answers from each, a fit took 17 ms with Laplace and 36 ms with 25 nodes. With
-  counts it took 26 ms and 40 ms. The [mixed-model benchmarks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedModelBenchmarks.cs)
-  measure this.
-- **What stays the same.** Group modes are still the most likely deviations. `Covariance` still uses the working
-  information at those modes, so its standard errors depend on the quadrature only through the estimates.
+- **Time.** With 500 people and five yes/no answers from each, a fit took 25 ms with Laplace and 51 ms with 25 nodes. With
+  counts it took 36 ms and 56 ms. A
+  [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
+  measures this.
+- **What stays the same.** Group modes are still the most likely deviations.
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
+
+### Standard errors for counts
+
+The variances between groups are estimates too. A formula that takes them as known gives standard errors that are too
+small if each group has few yes/no answers. For counts, the fit therefore takes the standard errors from the second
+derivatives of the log likelihood for all parameters together. `CovarianceMethod` names the formula of a fit.
+
+Here the same 25 people each answer a hard question and then an easy one.
+
+```csharp
+int[] hard = [.. Enumerable.Repeat(0, 14), .. Enumerable.Repeat(1, 11)];
+int[] easy = [.. Enumerable.Repeat(0, 5), .. Enumerable.Repeat(1, 9), .. Enumerable.Repeat(0, 2), .. Enumerable.Repeat(1, 9)];
+var answer = Series.Create([.. hard, .. easy], name: "answer");
+var isEasy = Series.Create([.. Enumerable.Repeat(0d, 25), .. Enumerable.Repeat(1d, 25)], name: "easy");
+var who = Series.Create([.. people, .. people], name: "person", categories: new CategorySet<int>(people));
+var answers = Bernoulli(answer).On(Intercept + isEasy + Varying(Intercept, who));
+
+var options = new MixedFitOptions { Method = MixedModelMethod.AdaptiveQuadrature };
+var usual = GeneralizedLinearMixedModel.Fit(answers, options).GetFitOrThrow();
+var error = Math.Sqrt(usual.Covariance[1, 1]); // 0.78, and usual.CovarianceMethod is Curvature
+
+var faster = options with { CovarianceMethod = MixedCovarianceMethod.KnownVariances };
+var known = GeneralizedLinearMixedModel.Fit(answers, faster).GetFitOrThrow();
+var small = Math.Sqrt(known.Covariance[1, 1]); // 0.64
+```
+
+```fsharp
+let hard = Array.append (Array.create 14 0) (Array.create 11 1)
+let easy = Array.concat [ Array.create 5 0; Array.create 9 1; Array.create 2 0; Array.create 9 1 ]
+let answer = Series.Create(Array.append hard easy, name = "answer")
+let isEasy = Series.Create(Array.append (Array.create 25 0.) (Array.create 25 1.), name = "easy")
+let who = Series.Create(Array.append people people, name = "person", categories = CategorySet<int>(people))
+let answers = Bernoulli(answer).On(Intercept + Effect isEasy + Varying(Intercept, who))
+let easyError (fit: MixedModelFit) = sqrt fit.Covariance[ReadOnlySpan<nativeint> [| 1n; 1n |]]
+
+let options = MixedFitOptions(Method = MixedModelMethod.AdaptiveQuadrature)
+let usual = GeneralizedLinearMixedModel.Fit(answers, options).GetFitOrThrow()
+let error = easyError usual // About 0.78, and usual.CovarianceMethod is Curvature
+
+let faster =
+    MixedFitOptions(
+        Method = MixedModelMethod.AdaptiveQuadrature,
+        CovarianceMethod = MixedCovarianceMethod.KnownVariances
+    )
+
+let known = GeneralizedLinearMixedModel.Fit(answers, faster).GetFitOrThrow()
+let small = easyError known // About 0.64
+```
+
+- **How much it matters.** We simulated 1,000 data sets of 200 people with a standard deviation of 2 between them, and
+  fitted each with 25 nodes. With two answers each, a 95% interval from `KnownVariances` held the true difference between
+  the questions in 90.8% of the sets. One from `Curvature` held it in 96.0%. The [method page](https://github.com/axiotypic/axiotypic-dotnet/blob/main/site/methods/regression/logistic-poisson-mixed-models.qmd#standard-errors)
+  has more designs. For Poisson counts the two formulas differ less.
+- **Time.** The derivatives need two evaluations of the gradient for each coefficient and each variance parameter. They
+  took a fifth to a quarter of the time of the [fits above](#counts-with-few-observations-per-group). The estimates do
+  not depend on the formula, so choose `KnownVariances` if you only compare likelihoods. A bootstrap leaves the
+  derivatives out of its refits.
+- **Singular fits.** A direction in which the groups do not vary stays without variance, so the standard errors take
+  that zero as known. They can be too small if the true variance is not zero. In 1,000 simulated sets with four answers
+  each and a slope for each person, 647 fits were singular. Their intervals for the slope held the true value in 91.8% of
+  cases, and those from `KnownVariances` in 84.4%.
+- **When there is no usable result.** The second derivatives can fail to give a covariance matrix, for example if each
+  person gives only one answer. The data then say nothing about the variance between people. The fit has the errors of
+  `KnownVariances`, and `CovarianceMethod` and the printed table say so.
+- **Gaussian fits** always have `KnownVariances`. Use the [small-sample tests](#small-sample-inference) for them. A
+  request for `Curvature` throws `ArgumentException`.
 
 ### Small-sample inference
 
@@ -1784,6 +1852,8 @@ Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.T
 If a fit has no small-sample tests of a kind, a loaded copy gives the same error. Version 0.24.0 had no Kenward-Roger
 adjustment for a singular fit, so a file from that version cannot give one. Fit the model again.
 
+- **Older files.** A fit of counts from version 0.25.0 or earlier keeps the standard errors that it was saved with. Its
+  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present ones](#standard-errors-for-counts).
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.
   In a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The
@@ -1852,6 +1922,14 @@ derivative that large.
 
 Each of these restarts counts as an iteration. They find a better value near the point where a search stopped. If the
 likelihood has more than one maximum, the result can still depend on the order of the columns.
+
+For the [standard errors of counts](#standard-errors-for-counts), the solver takes central differences of the exact
+gradient at the estimates, as in section 3.3 of [Stringer (2024)](https://doi.org/10.48550/arXiv.2310.01589). It first
+turns the local columns to the principal axes of each `S`, and holds each axis without variance at zero. The result then
+does not depend on the order or the origin of the local columns. A step is `1e-4` of a standard error for a coefficient,
+and `1e-4` of the size of an axis for a factor. The solver compares the two estimates of each second derivative, one
+from each of its parameters. It rejects the matrix if their disagreement could matter, or if the other parameters leave
+less than `1e-6` of the information about one of them.
 
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
