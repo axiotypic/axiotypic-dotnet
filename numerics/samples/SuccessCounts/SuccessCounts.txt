@@ -1,0 +1,3 @@
+Builder: log odds 0, probability 0.5, expected count 5
+Series: log odds 0, probability 0.5, expected count 5
+Names: log odds 0, probability 0.5, expected count 5

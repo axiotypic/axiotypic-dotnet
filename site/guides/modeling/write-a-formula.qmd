@@ -1,0 +1,116 @@
+---
+title: Write a model as a formula
+description: Describe a model with operators over named series, or over the names of columns.
+---
+
+A formula says which terms a model has. It can use series that you already have, or the names of columns in a frame that
+you supply later.
+
+{{< include _examples.qmd >}}
+
+## Fit a line with a formula
+
+For named series, import the opt-in operators in the file that declares the model. A formula has an intercept only if
+you write one. The example fits a line with an intercept and one without, and then lets a slope differ by group.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/Formulas/Formulas.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/Formulas/Formulas.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/Formulas/Formulas.txt >}}
+```
+
+The first two formulas describe two possible fits. The line with an intercept can pass through all three points. Forcing
+the line through zero leaves just a slope. Least squares then divides the sum of the products x × y by the sum of the
+squared x values, giving (3 + 8 + 15) / (1 + 4 + 9) = 13/7.
+
+R and Patsy include an intercept by default. When translating a formula, write `Intercept` explicitly to keep it.
+`LinearRegression.Fit` in Axiotypic.Statistics also includes an intercept unless you pass `includeIntercept: false`.
+
+| R or Patsy | Here |
+| --- | --- |
+| `y ~ x` | `Intercept + x` |
+| `y ~ 0 + x` or `y ~ x - 1` | `x` |
+| `y ~ x + g` | `Intercept + x + g` |
+| `y ~ x * g` | `Intercept + x * g` |
+| `y ~ 0 + g` | `Categorical(g, Coding.Indicators())` |
+
+In the table, `g` is a category. [Its reference level](choose-a-reference-level.qmd) decides what its coefficients mean.
+
+## Operators over series
+
+In C#, this import turns on the operators for series. They apply only in a file that has it.
+
+```csharp
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+```
+
+The operators on two series, and those between terms and a series, are extension members. F# cannot use them. Import the
+same class, and call `Effect` to turn each series into a term, or use the function in the last column.
+
+```fsharp
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+```
+
+In this table, `age` and `group` are series. Below it, `line` is `Intercept + age`.
+
+| Terms | C# | F# | Function in both |
+| --- | --- | --- | --- |
+| Both main effects | `age + group` | `Effect age + Effect group` | `Include(age, group)` |
+| One more main effect | `Intercept + age` or `age + Intercept` | `Intercept + Effect age` | `Include(Intercept, Effect(age))` |
+| Both main effects and their interaction | `age * group` | `Effect age * Effect group` | `Cross(age, group)` |
+| Only the interaction | None | None | `Interaction(age, group)` |
+
+- **Two numeric series cross too.** Under this import, `age * height` makes terms. It does not multiply the values.
+- **`*` takes two single effects.** Each side is a series, or a term from `Effect`, `Continuous` or `Categorical`. If
+  one side is a term, call `Effect` on the other. A sum such as `age + group` cannot be crossed.
+- **`|` makes coefficients [vary by group](vary-by-group.qmd).** In C#, write `line | group`. F# has no such operator,
+  so call `Varying(line, group)`, which works in both.
+- **C# applies `*` first, then `+`, then `|`.** Put a varying block in parentheses, as in `line + (line | group)`.
+  Without them, every term varies and `On` throws.
+- **`Effect` chooses the kind of term.** Category metadata takes precedence over numeric storage. For a series without
+  declared categories, use `Categorical(group, levels: ["A", "B", "C"])` to supply the keys.
+- **`On` reads the series.** It returns a `RegressionSpec`. Pass `offset: Offset.Fixed(shifts)` to include known
+  contributions.
+
+## Formulas over names
+
+For repeated fits, declare a [formula over
+names](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/Formula.cs)
+once. Each `Bind` resolves exactly one column of the requested type and learns a fresh schema from that training frame.
+
+The terms have ordinary operators, so C# and F# both write `a + g` and `a * g`. `Formula.Include`, `Formula.Cross` and
+`Formula.Interaction` do the same as their namesakes for series. For a varying block, C# can write
+`terms | Formula.Group<string>("school")`. F# calls `Formula.Varying(terms, Formula.Group<string>("school"))`.
+
+The response and `Formula.FixedOffset("baseline")` default to double. Specify another element type with
+`Formula.Gaussian<int>("score")` or `Formula.FixedOffset<float>("baseline")`. Gaussian formulas use the identity link.
+The intercept is explicit and always goes first. Other terms follow their first declaration, even when a product
+precedes its main effects. For example, `Formula.Intercept + Formula.Interaction(a, g) + a + g` places the interaction
+columns before the columns for `a` and `g`. Use `Formula.Intercept + a * g` to put the main effects first. Check the
+schema order before binding positional coefficients or priors.
+
+Identical declarations and reversed interactions occur once. Conflicting declarations, duplicate input roles and
+incompatible full-indicator terms fail at `On`. `Formula.Interaction(a, g)` adds only the product, so include both main
+effects elsewhere in the same formula. To predict, transform with the bound schema. Calling `Bind` again would learn
+different training rules.
+
+See the [formula
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.Tests/FormulaTests.cs)
+and the [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx) for examples that
+also check the compiled graph.

@@ -174,7 +174,7 @@ If the caller names no scale, the predictor uses the scale of `PredictMean`, and
 The explicit names matter. For ten trials with a probability of 0.5, `PredictMean` gives 0.5 and the Bayesian
 `PredictExpectedResponse` gives 5. Both are documented, but a caller who changes from one to the other can miss it.
 
-The names come from [`PredictionScale`](../numerics/src/Axiotypic.Statistics.Modeling/README.md#name-the-scale-of-a-prediction)
+The names come from [`PredictionScale`](../site/guides/modeling/model-counts.qmd#name-the-scale-of-a-prediction)
 in Modeling. The [explanations of a formula](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain)
 use it too.
 

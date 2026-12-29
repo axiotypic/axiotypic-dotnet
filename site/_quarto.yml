@@ -15,6 +15,19 @@ book:
         - guides/measurements/summarize-columns.qmd
         - guides/measurements/combine-variables.qmd
         - guides/measurements/exchange-data.qmd
+    - part: "Guides: Modeling"
+      chapters:
+        - guides/modeling/build-a-design.qmd
+        - guides/modeling/write-a-formula.qmd
+        - guides/modeling/choose-a-reference-level.qmd
+        - guides/modeling/vary-by-group.qmd
+        - guides/modeling/save-a-schema.qmd
+        - guides/modeling/plan-an-analysis.qmd
+        - guides/modeling/record-a-run.qmd
+        - guides/modeling/replicate-a-study.qmd
+        - guides/modeling/compare-profiles.qmd
+        - guides/modeling/model-counts.qmd
+        - guides/modeling/tabulate-counts.qmd
     - part: Optimization
       chapters:
         - methods/optimization/lbfgs.qmd

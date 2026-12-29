@@ -1,0 +1,123 @@
+---
+title: Record a run and repeat it
+description: Save what each method of a plan answered, and check later that the calculation gives the same numbers.
+---
+
+A plan can name its methods, and a record then holds what each one answered. Start from a [plan](plan-an-analysis.qmd).
+
+{{< include _examples.qmd >}}
+
+## Name the methods of a plan
+
+A `MethodSpec` holds the settings and names one or more log odds ratios to report. Population predictions are separate.
+A method that draws random numbers also states how many streams it needs. The seed in each request then gives those
+streams.
+
+**State the streams of every method that draws random numbers.** A method with neither `WithStreams` nor
+`WithUnknownStreams` counts as one that draws none. Nothing can check that. If you leave the streams out of a sampler,
+two studies can use the same seed, and the check gives no warning. Use `WithUnknownStreams` for a sampler with its own
+generator or its own seed. A replication of a run with random methods then blocks that sampler. The methods that draw no
+random numbers can run.
+
+## Record what each method did
+
+Modeling runs no method. Run each one yourself with the settings of the plan, then record its outcome. `Finish` makes a
+`RunRecord`, which holds the plan, the request and the answers, and no rows. The example fits the first method with
+[Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Statistics.Regression),
+and does not run the second. It saves the record, loads it and then repeats the calculation.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/RecordedRuns/RecordedRuns.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/RecordedRuns/RecordedRuns.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/RecordedRuns/RecordedRuns.txt >}}
+```
+
+The estimate is on the log odds scale. Its 95% confidence interval uses the estimated standard error. Under the model
+assumptions, this procedure aims to cover the true log odds ratio in about 95% of repeated samples. A Bayesian 95%
+credible interval instead contains 95% of the posterior probability given the data, model and prior.
+
+`WaldLogit` in that package [does the same in one
+call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
+It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in
+Axiotypic.Statistics.Bayesian [samples the second
+method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md). Add that method with
+`BayesianLogit.Plan`, because `BayesianLogit.Run` refuses a plan that leaves out a setting. The one in the example
+leaves out several to keep the example short.
+
+## Read a record
+
+Another program can read the answers without the data. Printing a record leaves out both fingerprints. Keep the report
+private because a reason or a note can quote numbers from the study.
+
+- **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of
+  the record is `Succeeded` only if every method succeeded, and `Partial` if some did.
+- **A method that did not succeed has no estimate.** `Effect` then throws. Use `MethodSucceeded` to ask first.
+- **Two fingerprints describe the rows.** `RowFingerprint` covers the keys, the values in the columns the plan uses and
+  the order of the rows. With a grid, `ObservedCellFingerprint` covers the group, grid value, trials and successes
+  regardless of row order. If two studies have the same one, look for a copy. Counts can also agree by chance.
+- **`Environment` says what made the record.** It has the version of the library, the version of .NET, the operating
+  system, the kind of processor and the width of its vectors. The same calculation can give other last digits if one of
+  these differs. If your own numbers differ from a record, compare its `Environment` with `RunEnvironment.Current`
+  first.
+- **Keep a record as private as the data.** It has no rows. With a small study, someone can still try each possible
+  count until a fingerprint matches.
+- **A record from someone else can have control characters in its names.** A reason and the text of a set of values show
+  them as escapes. A name such as `MethodId` keeps them, so check it before you print it to a terminal.
+
+A record says what the caller reported. It does not check that the estimate came from these rows or from these settings.
+[Rules for saved
+files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-run-record) lists its
+fields.
+
+## Replay a run
+
+A replay checks whether repeating the calculation on the original rows gives the recorded numbers. `RunRequest.Replay`
+takes the seed and grid from the record. The rows must be those of the original study, including its original row keys.
+
+In the example the Wald estimates match. Neither run has a sampler estimate, so the sampler comparison and the overall
+result are `Inconclusive`. The printed comparison shows the largest absolute difference across the estimate and interval
+endpoints. Both environments appear unless everything matches.
+
+Call `original.Plan.Check(data, request)` before binding to inspect any issues. Here `request` is the one that
+`RunRequest.Replay` returns. `Bind` throws if the study differs from the one in the record.
+
+| Code | What it means |
+| --- | --- |
+| `ReplayPlanChanged` | The plan is not the one in the record. The message lists the first five differences. |
+| `ReplayStudyChanged` | The study has another name, or it is another version of the data. |
+| `ReplayRowsChanged` | The row count or a fingerprint differs. Even if grid counts match, check the keys, row order and other inputs. |
+
+The comparison has a `Result` for each estimate, for each method and for the whole run.
+
+| Result | What it means |
+| --- | --- |
+| `Match` | The numbers are equal, or they differ by no more than your tolerance. |
+| `Mismatch` | The numbers differ by more than that. An estimate of another kind, or an interval with another level, is also a mismatch. |
+| `Inconclusive` | A method gave no estimate in one of the runs. Or the numbers differ, the environments differ too, and you gave no tolerance. |
+
+- **The tolerance applies only between two environments.** In the same environment, any difference is a mismatch. In
+  another one, the last digits can differ for no important reason. Only you can say how large a difference matters.
+- **One tolerance applies to every method.** It is on the scale of the estimand, such as log odds. A sampler can turn a
+  difference in the last digit into other draws, so its estimates can differ by much more than those of a direct fit.
+  Compare a second time with a larger tolerance for it, and read `Methods` for that method only.
+- **`Details` are not compared.** They can have values that change in every run, such as a time.
+- **The printed text has both environments unless everything matches.** They can suggest a cause, and they do not prove
+  one. The number of threads is not in them.
+- **A match does not show that the plan is right.** It also does not show that a new study would find the same effect.
+  Nothing checks that you ran the methods again and did not copy the numbers.

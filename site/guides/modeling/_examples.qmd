@@ -1,0 +1,13 @@
+<!-- Other pages include this file, so it starts with a note and not a heading. -->
+<!-- markdownlint-disable-file first-line-heading -->
+
+::: {.callout-note}
+
+## Before you run the example
+
+The library is in the package `Axiotypic.Statistics.Modeling`. Versions up to 0.24.0 call it `Axiotypic.Modeling`. To
+install it, [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed). Some
+examples also fit a model with `Axiotypic.Statistics.Regression`. Each example is a complete program from the
+[repository](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples). In your own project, leave out
+the lines at the top that start with `#`. They load the libraries from the repository.
+:::

@@ -1,0 +1,4 @@
+Columns: Intercept, age, group[B]
+B at age 12: 1, 2, 1
+Same as before: True
+Training data in the file: None

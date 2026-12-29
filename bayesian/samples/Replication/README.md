@@ -82,7 +82,7 @@ packages are in [Directory.Packages.props](../../../Directory.Packages.props) an
 ## Share a folder
 
 These rows are synthetic. With real data, keep the whole folder private. A record has no rows, but it has fingerprints of
-them, and someone can [guess the rows of a small study](../../../numerics/src/Axiotypic.Statistics.Modeling/README.md#record-what-each-method-did)
+them, and someone can [guess the rows of a small study](../../../site/guides/modeling/record-a-run.qmd#read-a-record)
 from these.
 
 See [how the plans work](../../Analysis-plans.md) and

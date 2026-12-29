@@ -20,9 +20,10 @@ regression methods in `Axiotypic.Statistics.Regression`, and the sampler and the
 The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
 [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).
 
-The guides show how to do a task in C# and F#. The first ones [define variables](guides/measurements/define-variables.qmd)
-and record, analyze and exchange observations with the Measurements family. The API reference does not cover that family
-yet.
+The guides show how to do a task in C# and F#. Some [define variables](guides/measurements/define-variables.qmd) and
+record, analyze and exchange observations with the Measurements family. Others
+[describe a statistical model](guides/modeling/build-a-design.qmd) with `Axiotypic.Statistics.Modeling`. The API reference
+does not cover that family or that library yet.
 
 For a worked example, see how a regression relates [bicycle trip times](examples/trip-times.qmd) to distance in C# and F#.
 

@@ -1,0 +1,6 @@
+Protected terms: intercept, site, group, site × group
+Other terms: outcome, site × outcome, group × outcome
+Columns: 7
+Intercept: 1, 1, 1, 1, 1, 1, 1, 1
+Site: 1, 1, 1, 1, -1, -1, -1, -1
+Other terms, reduced: outcome, site × outcome

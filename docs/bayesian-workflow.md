@@ -310,7 +310,7 @@ Saved likelihoods omit the observations and row keys. Rebind the verified inputs
 comparing. A list of keys supplied after a reload cannot recover the original correspondence.
 
 [compare]: ../bayesian/Model-comparison.md#compare-predictive-accuracy
-[plan]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies
+[plan]: ../site/guides/modeling/plan-an-analysis.qmd
 [scope]: ../bayesian/src/Axiotypic.Statistics.Bayesian/ModelScope.cs
 [fragments]: ../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md#compose-model-fragments
 [simulate]: ../bayesian/Predictions.md#predict-means-and-simulate-outcomes

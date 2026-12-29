@@ -846,7 +846,7 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md)
+the two cases. The [Modeling builder](https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/build-a-design.html)
 uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Tensor spans

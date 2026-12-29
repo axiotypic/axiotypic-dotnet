@@ -1,0 +1,6 @@
+Population: Intercept, age10
+By school: Intercept, age10. Covariance: Unstructured
+By school: Intercept, age10. Covariance: Diagonal
+Schools: A, B, C
+Codes: 1, 0, 2, 1, 2, 0
+Codes of new rows in C and A: 2, 0

@@ -1,0 +1,118 @@
+---
+title: Work with tables of counts
+description: Keep every cell of a discrete experiment, and compile a log-linear model of the counts.
+---
+
+Labeled count tables retain the cell order, possible combinations and fixed totals of a discrete experiment. They are in
+the namespace `Axiotypic.Statistics.Modeling.Tables`.
+
+{{< include _examples.qmd >}}
+
+## Label a table
+
+Declare the levels, including those absent from the observations. The last axis varies fastest. For each site in the
+example, the first count is a failure and the second is a success.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/CountTables/CountTables.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/CountTables/CountTables.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/CountTables/CountTables.txt >}}
+```
+
+East has five successes and zero failures. A failure was possible, so the zero stays in the design. North has no trials.
+Its total remains visible, but its cells have no active rows under this sampling plan.
+
+Use `SamplingPlan.Poisson` for independent counts or `SamplingPlan.FixedTotal` for one positive fixed total. Use
+`CellMask.Create(allowed)` to exclude impossible cells. Every excluded count must be zero. A fixed profile with no
+possible cells lies outside `StratumSupport`.
+
+## Read a table from a frame
+
+For individual observations use `CountTable.FromFrame(frame, axes)`. For counts already grouped by key, use
+`CountTable.FromCells(frame, axes, "n")` with a noncategorical Int32 or Int64 column. Both read typed columns by ordinal
+name. The first counts repeated keys and the second rejects them. Missing or unknown keys fail with the row number.
+Omitted combinations have zero count. Level equality follows the key type's default rules, including ordinal string
+comparison. A categorical column must have compatible equality rules, and every key must still belong to its declared
+categories. A label is only for display.
+
+## Change the axes
+
+`Project` keeps the named axes in the requested order. A projected cell is possible whenever any contributing cell is
+possible. `Reorder` requires every axis. Both keep the table's labels even if the selector has a different label. After
+either operation, `OriginalCellMap[i]` gives the new position of original cell `i`, and `SourceRowMap[r]` gives the
+current cell of input row `r`. Both maps include cells with count zero. Dense input has no source rows.
+
+## Limits
+
+The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
+Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
+observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
+
+## Compile a hierarchical count model
+
+Suppose that each site has a fixed number of observations for each group. A log-linear model adds effects on the scale
+of the log of the expected cell count. This works even when the observed count is zero. The site-by-outcome and
+group-by-outcome terms let the odds of success depend on site and group. Without a three-way term, the group odds ratio
+is the same at both sites. The sampling plan adds the site-by-group term for the fixed totals. The design therefore has
+an intercept, three main effects and three two-way interactions.
+
+::: {.panel-tabset}
+
+### C# program for the log-linear model
+
+```csharp
+{{< include ../../../numerics/samples/LogLinearDesign/LogLinearDesign.cs >}}
+```
+
+### F# script for the log-linear model
+
+```fsharp
+{{< include ../../../numerics/samples/LogLinearDesign/LogLinearDesign.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/LogLinearDesign/LogLinearDesign.txt >}}
+```
+
+Each generator includes all of its lower-order effects. Reordering or repeating an axis does not change the set. An axis
+must match the table by ordinal name, key type and ordered keys. The table supplies the display labels. Terms follow
+increasing interaction order, then table position. The required intercept and every subset of the conditioning margin
+have `IsProtected` set. `Reduce` removes one unprotected maximal term and retains its proper subsets. Remove higher
+interactions first. The original specification remains available for comparison.
+
+`Compile()` uses the first level as the treatment reference. `CodingOptions.With` looks up the reference key immediately
+and keeps its position in the level order. Use `CodingOptions.Sum` to give the last level a value of −1 in each
+contrast. A column recipe lists one positive level per axis of its term. Multiply those contrasts in term order, with
+the last contrast varying fastest across columns. `EvaluateCell` uses the full cell order. `GetColumn` returns one
+vector in active row order for use with `DesignMatrixBuilder.Continuous`. A singleton axis contributes no contrast.
+Compilation keeps all candidate columns, including aliases.
+
+If you supply an `Offset` to `LogLinearSpec.Create`, give one finite value for every cell of the input table, including
+excluded cells. The design selects counts and offsets with `RowToCell`. For an input frame row `r`, use
+`design.CellToRow[table.SourceRowMap[r]]` to find its active row. A result of −1 means an excluded cell or an empty
+fixed profile. Inspect the support and sample to tell them apart.
+
+The default budgets of 4,096 distinct terms and 1,024 columns include the intercept and protected terms. `maxTerms` and
+`maxColumns` apply to one specification. The checks precede column generation, so a mask or a numerical alias cannot
+make an oversized request fit. The compiler stores recipes and row maps and evaluates columns on demand. A numerical
+consumer decides rank and fits the model.

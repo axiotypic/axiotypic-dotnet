@@ -539,4 +539,4 @@ and load in the other. A reader can make predictions without opening the origina
 [compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
 [leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
 [learn]: ../learning/src/Axiotypic.MachineLearning/README.md
-[model]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-on-new-rows
+[model]: ../site/guides/modeling/build-a-design.qmd#predict-on-new-rows

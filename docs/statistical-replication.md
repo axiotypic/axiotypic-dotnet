@@ -3,7 +3,7 @@
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
 `Axiotypic.Statistics.Modeling.Plans`. `WaldLogit` and `FrequentistComparison` exist in Regression, and `BayesianLogit`,
 `NutsRecipe`, `CoefficientPrior` and `BayesianComparison` in Bayesian. The
-[Modeling guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md) and the
+[Modeling guide](../site/guides/modeling/plan-an-analysis.qmd) and the
 [guide to Bayesian plans](../bayesian/Analysis-plans.md) say how to use them.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it

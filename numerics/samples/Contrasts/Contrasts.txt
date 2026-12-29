@@ -1,0 +1,7 @@
+Training means: 0.5, 1, 1.5, 1.5, 3, 4.5, 2.5, 2.5, 2.5
+New means: 1, 5.5
+Weights: 0, 0, 1, 0, 2, 0
+B minus A at age 12: 2
+Equal slopes: 2 restrictions
+Joint target: 2, 0.25
+Reduced model: Intercept, age, group[B], group[C]

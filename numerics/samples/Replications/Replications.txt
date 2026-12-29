@@ -1,0 +1,4 @@
+original: 1.239
+replication: 0.433
+Changed plan: PlanChanged (Comparison)
+  method 'nuts', settings.priorStandardDeviation: changed from 1 to 2
