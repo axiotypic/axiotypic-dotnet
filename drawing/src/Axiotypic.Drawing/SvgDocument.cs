@@ -16,7 +16,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan)
     private const string XLink = "http://www.w3.org/1999/xlink";
 
     // Long paths go to the XML writer in pieces, so no string holds a whole one.
-    private readonly char[] _buffer = new char[8 * SvgNumber.MaximumLength];
+    private readonly char[] _buffer = new char[4096];
     private int _length;
 
     internal void Write(Picture picture, SvgOptions options)

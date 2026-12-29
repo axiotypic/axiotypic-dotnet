@@ -44,10 +44,8 @@ public static class SvgWriter
     /// </remarks>
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
-    /// <exception cref="InsufficientExecutionStackException">
-    /// Pictures are nested too deep for the stack of the thread, which usually has room for thousands. Nothing is
-    /// written.
-    /// </exception>
+    /// <exception cref="ArgumentNullException">The picture or stream is null.</exception>
+    /// <exception cref="IOException">The stream failed to accept the data.</exception>
     public static void Write(Picture picture, Stream stream)
     {
         Write(picture, stream, new SvgOptions());
@@ -57,10 +55,8 @@ public static class SvgWriter
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
-    /// <exception cref="InsufficientExecutionStackException">
-    /// Pictures are nested too deep for the stack of the thread, which usually has room for thousands. Nothing is
-    /// written.
-    /// </exception>
+    /// <exception cref="ArgumentNullException">The picture, stream or options are null.</exception>
+    /// <exception cref="IOException">The stream failed to accept the data.</exception>
     public static void Write(Picture picture, Stream stream, SvgOptions options)
     {
         ArgumentNullException.ThrowIfNull(picture);

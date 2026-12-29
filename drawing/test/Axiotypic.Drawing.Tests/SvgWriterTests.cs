@@ -413,11 +413,11 @@ public class SvgWriterTests
         // Rounding can put the scale of a turn just above 1.
         Assert.Equal(3, SvgNumber.PositionDecimals(Math.BitIncrement(1.0)));
         Assert.Equal(4, SvgNumber.PositionDecimals(1.001));
-        Assert.Equal(3 + 309, SvgNumber.PositionDecimals(double.PositiveInfinity));
+        Assert.Equal(3 + 309, SvgNumber.PositionDecimals(double.MaxValue));
+        var decimals = SvgNumber.FactorDecimals(double.PositiveInfinity);
         Assert.Equal(
             SvgNumber.MaximumLength,
-            SvgNumber.Format(-double.MaxValue, SvgNumber.FactorDecimals(double.MaxValue)).Length
-                + 1 + SvgNumber.FactorDecimals(double.MaxValue));
+            SvgNumber.Format(-double.MaxValue, decimals).Length + 1 + decimals);
     }
 
     [Fact]
@@ -683,6 +683,22 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void ATinyShapeSurvivesSeveralEnlargements()
+    {
+        // The product of the scales overflows, but the square on the page is about 4.94 units wide.
+        var picture = Build(builder => builder.FillRectangle(new(0, 0, double.Epsilon, double.Epsilon), Colors.Red));
+        for (var i = 0; i < 3; i++)
+        {
+            var inner = picture;
+            picture = Build(builder => builder.DrawPicture(inner, Affine2D.Scaling(1e108)));
+        }
+
+        var data = Only(Parse(Write(picture)), "d");
+        var side = data.Split('L')[1].Split(' ')[0];
+        Assert.Equal(double.Epsilon, SvgReader.Number(side));
+    }
+
+    [Fact]
     public void DoublingAPictureManyTimesKeepsTheFileSmall()
     {
         // Written out in full, this picture would have 2 to the power 60 squares.
@@ -747,19 +763,17 @@ public class SvgWriterTests
     }
 
     [Fact]
-    public void PicturesNestedTooDeepAreRejectedBeforeAnythingIsWritten()
+    public void PlanningADeepPictureDoesNotDependOnTheThreadStack()
     {
         var picture = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
-        for (var i = 0; i < 200_000; i++)
+        for (var i = 0; i < 20_000; i++)
         {
             var inner = picture;
             picture = Build(builder => builder.DrawPicture(inner, Affine2D.Identity));
         }
 
-        using var stream = new MemoryStream();
-
-        _ = Assert.Throws<InsufficientExecutionStackException>(() => SvgWriter.Write(picture, stream));
-        Assert.Equal(0, stream.Length);
+        // An identity transform needs no group, however many parents the square has.
+        Assert.Equal("M0 0L1 0L1 1L0 1Z", Only(Parse(Write(picture)), "d"));
     }
 
     [Fact]
