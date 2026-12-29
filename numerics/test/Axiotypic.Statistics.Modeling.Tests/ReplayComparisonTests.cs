@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.Plans.ReplayResult;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
@@ -52,7 +53,8 @@ public sealed class ReplayComparisonTests
         {
             var comparison = ReplayComparison.Compare(original, Record(s_wider, answer), 10);
             Assert.Equal(Mismatch, comparison.Result);
-            Assert.StartsWith("wald: Mismatch. An estimate has another kind or another level of its interval.\n", comparison.ToString(), StringComparison.Ordinal);
+            Assert.StartsWith("Replay: Mismatch.", comparison.ToString(), StringComparison.Ordinal);
+            Assert.Contains("An estimate has another kind or another level of its interval.", comparison.ToString(), StringComparison.Ordinal);
         }
     }
 
@@ -73,7 +75,7 @@ public sealed class ReplayComparisonTests
             Assert.Empty(comparison.Methods[0].Effects);
         }
 
-        Assert.StartsWith("wald: Inconclusive. The status was Succeeded, and it is Failed in the replay.\n",
+        Assert.Contains("The status was Succeeded, and it is Failed in the replay.",
             ReplayComparison.Compare(answered, failed).ToString(), StringComparison.Ordinal);
     }
 
@@ -110,17 +112,34 @@ public sealed class ReplayComparisonTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
             var original = Record(s_here, Answer(1, 0, 2));
-            Assert.Equal("wald: Inconclusive. The largest difference is 0.25.\n" +
-                "Environment of the record: Axiotypic 0.25.0, .NET 11.0.1, Ubuntu, x64, 256-bit vectors\n" +
-                "Environment of the replay: Axiotypic 0.25.0, .NET 11.0.1, Ubuntu, x64, 512-bit vectors",
-                ReplayComparison.Compare(original, Record(s_wider, Answer(1.25, 0, 2))).ToString());
-            Assert.Equal("wald: Match. The numbers are equal.", ReplayComparison.Compare(original, Record(s_wider, Answer(1, 0, 2))).ToString());
-            Assert.Equal("wald: Match. The largest difference is 0.25.", ReplayComparison.Compare(original, Record(s_wider, Answer(1.25, 0, 2)), 0.5).ToString());
+            var other = Record(s_wider, Answer(1.25, 0, 2));
+            var comparison = ReplayComparison.Compare(original, other);
+            var text = comparison.ToString();
+            Assert.StartsWith("Replay: Inconclusive.", text, StringComparison.Ordinal);
+            Assert.Contains($"Environment of the record: {s_here}", text, StringComparison.Ordinal);
+            Assert.Contains($"Environment of the replay: {s_wider}", text, StringComparison.Ordinal);
+            var table = Assert.IsType<TableBlock>(comparison.ToContent(ContentOptions.Default).Blocks[1]);
+            Assert.Equal(["wald", "Inconclusive", "The largest difference is 0.25."], table.Rows[0].Select(cell => cell.ToString()));
+            var match = ReplayComparison.Compare(original, Record(s_wider, Answer(1, 0, 2))).ToString();
+            Assert.StartsWith("Replay: Match.", match, StringComparison.Ordinal);
+            Assert.Contains("The numbers are equal.", match, StringComparison.Ordinal);
+            Assert.DoesNotContain("Environment", match, StringComparison.Ordinal);
+            var close = ReplayComparison.Compare(original, other, 0.5).ToString();
+            Assert.Contains("The largest difference is 0.25.", close, StringComparison.Ordinal);
+            Assert.DoesNotContain("Environment", close, StringComparison.Ordinal);
         }
         finally
         {
             CultureInfo.CurrentCulture = before;
         }
+    }
+
+    [Fact]
+    public void TheSmallestDifferenceSurvivesADigitLimit()
+    {
+        var comparison = ReplayComparison.Compare(Record(s_here, Answer(1, 0, 2)), Record(s_here, Answer(double.BitIncrement(1), 0, 2)));
+        var text = TextContentWriter.Render(comparison, new ContentOptions { MaxDigits = 1 });
+        Assert.Contains("The largest difference is 2.220446049250313E-16.", text, StringComparison.Ordinal);
     }
 
     [Fact]

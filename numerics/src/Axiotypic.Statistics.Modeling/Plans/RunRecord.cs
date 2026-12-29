@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
@@ -11,7 +12,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// Keep a record as private as the data. It has no rows, but its notes can quote numbers from the study. With few rows,
 /// someone can also try each possible count until a fingerprint matches.
 /// </remarks>
-public sealed class RunRecord
+public sealed class RunRecord : IContentSource
 {
     internal RunRecord(AnalysisPlan plan, string studyId, string revision, RunRequest request, StudyFingerprint fingerprint,
         RunEnvironment environment, RunIssue[] notes, MethodOutcome[] outcomes)
@@ -75,6 +76,39 @@ public sealed class RunRecord
     /// <summary>Gets how many methods succeeded.</summary>
     public RunStatus Status => Outcomes.Count(outcome => outcome.Status == MethodStatus.Succeeded) is var count && count == Outcomes.Count
         ? RunStatus.Succeeded : count > 0 ? RunStatus.Partial : RunStatus.Unsuccessful;
+
+    /// <summary>Shows the study, outcomes and notes without the fingerprints. The text can quote numbers from the study.</summary>
+    /// <remarks><see cref="ContentOptions.MaxRows"/> limits the estimates and the notes separately.</remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var title = options.Text($"Study '{StudyId}', revision '{Revision}'. {RowCount} rows. Seed: {Request.Seed}. Status: {Status}.");
+        var table = PlanContent.Table(options, Rows(), Plan.Methods.Sum(method => (long)method.EstimandIds.Count),
+            new("Method", row => row.Outcome.MethodId), new("Estimand", row => row.Id),
+            new("Status", row => row.Outcome.Status), new("Estimate", row => row.Effect?.Estimate),
+            new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
+            new("Level", row => row.Effect?.Level), new("Reason", row => row.Outcome.Reason));
+        return RichContent.Create(new ParagraphBlock(title),
+            new CalloutBlock(CalloutKind.Note, "Keep this report private. It can quote numbers from the study."), table)
+            .WithIssues(options, Notes);
+
+        // Both lists follow the plan, even for a method that never ran and has no effects.
+        IEnumerable<(MethodOutcome Outcome, string Id, ReportedEffect? Effect)> Rows()
+        {
+            for (var i = 0; i < Outcomes.Count; i++)
+            {
+                var outcome = Outcomes[i];
+                var ids = Plan.Methods[i].EstimandIds;
+                for (var j = 0; j < ids.Count; j++)
+                {
+                    yield return (outcome, ids[j], outcome.Status == MethodStatus.Succeeded ? outcome.Effects[j] : null);
+                }
+            }
+        }
+    }
+
+    /// <summary>Writes the report in the invariant culture. It can quote numbers from the study.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Gets whether a method gave its estimates.</summary>
     /// <param name="methodId">The name of the method in the plan.</param>
