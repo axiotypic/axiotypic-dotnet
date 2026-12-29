@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 
@@ -39,5 +40,36 @@ public sealed class ModelCheckTests
         var review = dag.CheckMechanism(passed, spec, mode: MechanismMode.Review);
         Assert.True(review.Passed);
         Assert.Equal(ModelSeverity.Advisory, Assert.Single(review.Diagnostics).Severity);
+
+        CheckFindings(check, "The model passed the check.");
+        CheckFindings(local, "The model failed the check.");
+        CheckFindings(review, "The model passed the check.");
+        Assert.Contains("practice", local.ToString(), StringComparison.Ordinal);
+
+        var unverified = check.WithUnverifiedInput("x|y\n\u202Ez");
+        CheckFindings(unverified, "The model could not be verified.");
+        Assert.Contains(@"x|y\n\u202Ez", unverified.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"x\|y\\n\\u202Ez", MarkdownContentWriter.Render(unverified), StringComparison.Ordinal);
+        Assert.Contains(@"x|y\n\u202Ez", HtmlContentWriter.Render(unverified), StringComparison.Ordinal);
+    }
+
+    private static void CheckFindings(ModelCheck check, string verdict)
+    {
+        var content = check.ToContent(new ContentOptions { MaxRows = 1 });
+        var first = Assert.IsType<ParagraphBlock>(content.Blocks[0]);
+        Assert.Equal(verdict, Text(Assert.Single(first.Lines)));
+        Assert.Equal(1 + check.Diagnostics.Count, content.Blocks.Length);
+        for (int i = 0; i < check.Diagnostics.Count; i++)
+        {
+            var finding = check.Diagnostics[i];
+            var callout = Assert.IsType<CalloutBlock>(content.Blocks[i + 1]);
+            Assert.Equal(finding.Severity == ModelSeverity.Advisory ? CalloutKind.Note : CalloutKind.Warning, callout.Kind);
+            Assert.Contains(finding.Severity.ToString(), Text(callout.Text), StringComparison.Ordinal);
+            Assert.Contains(finding.Code.ToString(), Text(callout.Text), StringComparison.Ordinal);
+            Assert.Contains(finding.Message, Text(callout.Text), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(TextContentWriter.Render(content), check.ToString());
+        static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));
     }
 }

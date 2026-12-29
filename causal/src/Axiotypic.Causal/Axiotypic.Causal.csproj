@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Directed acyclic graphs and conditional independence.</Description>
+    <Description>Causal graphs, conditional independence and adjustment sets.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />

@@ -6,7 +6,16 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
-/// <summary>Runs NUTS with an independent random stream, warm-up and sampling state per chain.</summary>
+/// <summary>Runs the No-U-Turn Sampler (NUTS) with separate random streams and warm-up for each chain.</summary>
+/// <remarks>
+/// At each transition the sampler draws a momentum and follows a path guided by the gradient of the log
+/// density. It extends the path in stages, looking for a turn back toward earlier points. It selects a state
+/// along the path for the next draw. A numerical failure or the depth limit can also stop expansion.
+/// <para>
+/// Use <see cref="Model.Sample"/> for draws on the scales used in the model. This lower-level interface
+/// works directly with the unrestricted coordinates of an <see cref="ILogDensity"/>.
+/// </para>
+/// </remarks>
 public static class NutsSampler
 {
     internal const int StartTries = 100;

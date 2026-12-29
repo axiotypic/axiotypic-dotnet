@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One observed statistic and its replications, with the simulation's weights and draw order.</summary>
+/// <remarks>
+/// The tail probabilities compare the same statistic in the observed and replicated data. For example,
+/// <see cref="AtLeastObserved"/> of 0.03 means that replications at least as large as the observation carry
+/// 3% of the weight. With ties, the two inclusive tail probabilities can add up to more than one.
+/// </remarks>
 public sealed class PredictiveStatistic
 {
     internal PredictiveStatistic(PredictiveCheck check, IReadOnlyList<string> groups, double observed,

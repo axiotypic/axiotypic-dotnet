@@ -7,11 +7,16 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent normal rows with a common covariance between the columns.</summary>
 /// <remarks>
+/// For example, a row can contain the height and weight of one person. Their covariance measures how
+/// the two measurements vary together. With standard deviations s and t and correlation ρ, the diagonal
+/// entries of the covariance matrix are s² and t² and both off-diagonal entries are ρ s t.
+/// <para>
 /// The mean can be one value for the whole matrix, one per column, or one per entry in row order.
 /// For either covariance form, the model rejects a position if the covariance cannot be factored in double
 /// precision. To guard against rounding, each conditional variance must exceed the marginal variance times
 /// 2⁻⁵² times the larger of the number of measurements in the factorization and the number of factors.
 /// Prediction then throws <see cref="ArithmeticException"/> for an invalid covariance.
+/// </para>
 /// </remarks>
 public sealed partial class MultivariateNormal
 {

@@ -6,7 +6,12 @@ using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent Gaussian values with a common or elementwise mean and standard deviation.</summary>
+/// <summary>A normal (Gaussian) distribution for measurements scattered symmetrically around a mean.</summary>
+/// <remarks>
+/// The standard deviation measures spread in the same units as the observations. About 68% of values fall
+/// within one standard deviation of the mean and about 95% within two. For example, <c>new Normal(10, 2)</c>
+/// has mean 10, standard deviation 2 and variance 4. The mean and standard deviation can vary by element.
+/// </remarks>
 public sealed class Normal : RealDistribution
 {
     private readonly Expr _mean;

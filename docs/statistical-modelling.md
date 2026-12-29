@@ -645,10 +645,10 @@ var after = PriorMeans("B");
 
 A grouping variable can identify observations that share a parameter. `GroupIndex.Create(series)` snapshots the ordered
 keys and one zero-based code per row using the same category rules. All levels have coordinates, including the level
-that would serve as a treatment reference in a fixed design. In a model graph, pass the codes to `Functions.Gather`,
-as in the [varying intercept example](../bayesian/Groups.md#compose-a-varying-intercept). Keep
-this index separate from the encoded design columns. A grouping variable only contributes fixed effects when explicitly
-included as a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership).
+that would serve as a treatment reference in a fixed design. In a model graph, look up the effects with the index
+itself, as in the [varying intercept example](../bayesian/Groups.md#compose-a-varying-intercept). Keep this index
+separate from the encoded design columns. A grouping variable only contributes fixed effects when explicitly included as
+a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership).
 
 ## Contrasts and hypotheses
 

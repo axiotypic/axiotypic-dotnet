@@ -15,8 +15,8 @@ Both programs fit four chains with seed 720. Check the sampler first, then read 
 and Monte Carlo standard error (MCSE) for each estimate. The probability meets a tolerance of two percentage
 points. The 95th percentile misses its tighter tolerance of 0.01 signal units. Run longer if the latter matters.
 
-No draw in this run exceeds 5. The estimated probability is zero, but the sampler has too little information to
-say how precise that estimate is. `InsufficientEvents` explains why the tolerance check fails.
+No draw in this run exceeds 5. The estimated probability is zero, but the sampler has too little information to say how
+precise that estimate is. Its ESS and MCSE are `NaN`, and `InsufficientEvents` explains why the tolerance check fails.
 
 See [how the estimates work](../../Convergence.md#check-the-precision-of-a-reported-statistic)
 and [how the tests check them](../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision).
