@@ -126,6 +126,16 @@ Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
 
+**Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
+creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.
+Check missing tokens first. Leave conversions to the caller's function. A column can reuse strings across batches of
+one read because strings cannot change. Each batch still owns its arrays.
+
+Bound each lookup by both the number of names and their total length. Check how often the reader reuses a string in
+each block of fields. Drop the lookup when most fields miss, even if the file began with repeated names. The
+[Release comparison](../numerics/benchmarks/CsvText/README.md) covers repeated names, distinct identifiers and a
+switch between the two.
+
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
 ```csv
@@ -169,6 +179,13 @@ Repeat with both B durations missing. Keep B with two participants, zero recorde
 For the original fees, [select the present values](data-frames-decimal.md#what-works-today) and check that the
 ordinary decimal mean is 5.00. With the inserted bad row, the missing fee belongs to source index 3, case 003.
 Keep that row in the duration summary. Removing all incomplete rows fails this check.
+
+**Keep one result per visit.** Reuse `GroupByColumns` for lags, differences, ranks and means in input row order.
+Sort by date before grouping. With participants `[1, 2, 1, 2]` and scores `[10, 50, 11, 52]`, check that the previous
+scores are `[NaN, NaN, 10, 50]`. Check that ties share the average rank, missing scores take no rank and missing
+keys stay together. Repeat each group's mean on every row under both missing value rules. Compare a single group's
+lags and differences bit for bit with the series methods in the
+[visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
 ## Stage 3. Fit and reuse a model
 

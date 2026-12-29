@@ -158,6 +158,38 @@ let report =
 Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows)
 for rules on missing values, decimal means, categories and labels.
 
+## Compare repeated visits
+
+Sort by visit date first. Here participants alternate. A lag on the whole series gives participant 2 a score of 10
+from participant 1. Grouping keeps each participant's visits in input order. Use `Frame.withSeries` to add the
+results in the original row order.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 2; 1; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 50.; 11.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 50, 11
+let byParticipant = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (byParticipant.Lag<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Difference<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Rank(score))
+    |> Frame.withSeries (byParticipant.Mean(score, Missing.Omit))
+```
+
+The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column holds `[| 10.5; 51.; 10.5; 51. |]`.
+See the [visit example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant)
+for tied ranks, missing scores and decimal results.
+
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)

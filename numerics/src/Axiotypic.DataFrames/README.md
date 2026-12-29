@@ -870,6 +870,10 @@ read a view without copying it, and `Fill` and distribution `Sample` write to on
 
 ## Lags, changes and rolling statistics
 
+**A series has no group boundaries.** A lag on a whole column can give one participant another's score.
+Sorting by participant still leaves that error at the first visit of each new participant.
+[Group the visits](#compare-visits-within-each-participant) before comparing them.
+
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and
 `RollingCorrelation` cover each row and the ones just before it. The two rolling statistics come from
 `Axiotypic.Statistics`, and the rest from this package. All of them keep the length and name of the series and
@@ -924,6 +928,74 @@ Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results
   holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
 - **Rolling windows of a span.** `Stats.RollingVariance` and `RollingCorrelation` write to a span of yours,
   whose type sets that of the results. It needs one element for each value, and may be the input itself.
+
+### Compare visits within each participant
+
+Sort by visit date first. `GroupByColumns` keeps the input order within each group, even when participants alternate.
+A lag of one refers to that participant's previous visit, even if the score at that visit is missing. Rows with a
+missing participant key form one group.
+
+Here the visits are already in date order for each participant. The whole column gives participant 2 a previous
+score of 11 at their first visit. The grouped lag leaves that score missing.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<int>("participant");
+var score = Col.Named<double>("score");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([1, 1, 2, 2], "participant"),
+    ReadOnlySeries.Create([10.0, 11, 50, 52], "score"));
+
+var across = visits.Column(score).Lag(1); // Wrong for visits: NaN, 10, 11, 50
+var groups = visits.GroupByColumns(participant);
+var compared = visits
+    .WithColumn(groups.Lag(score, 1))
+    .WithColumn(groups.Difference(score, 1))
+    .WithColumn(groups.Rank(score))
+    .WithColumn(groups.Mean(score, Missing.Omit));
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 1; 2; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 11.; 50.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 11, 50
+let groups = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (groups.Lag<float>(score, 1))
+    |> Frame.withSeries (groups.Difference<float>(score, 1))
+    |> Frame.withSeries (groups.Rank(score))
+    |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+```
+
+| participant | score | score_lag | score_difference | score_rank | score_mean |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 10 | NaN | NaN | 1 | 10.5 |
+| 1 | 11 | 10 | 1 | 2 | 10.5 |
+| 2 | 50 | NaN | NaN | 1 | 51 |
+| 2 | 52 | 50 | 2 | 2 | 51 |
+
+Each call returns a named series in the original row order. Use `WithName` to keep several lags, for example
+`groups.Lag(score, 2).WithName("two_visits_back")`. A group with two or fewer visits then has only missing lags.
+The series rules for result types apply within groups too. For a decimal fee, use
+`groups.Difference<decimal, double>(fee, 1)` in C# or `groups.Difference<decimal, float>(fee, 1)` in F#.
+
+`Rank` starts at one in each group and uses the same order as `SortRows`. Ties share their average rank. Scores
+`[5, 5, NaN, 7]` give ranks `[1.5, 1.5, NaN, 3]`. The missing score takes no place in the order.
+
+`Mean` uses the [grouped mean rules](#clean-and-group-rows). By default, a missing score makes the mean missing
+for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
+even one without a score. If no score is present, the mean stays missing.
 
 ## Resampling
 

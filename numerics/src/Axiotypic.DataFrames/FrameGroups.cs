@@ -7,8 +7,8 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames;
 
 /// <summary>Observed groups in first occurrence order, with input positions for each group.</summary>
-/// <remarks>Groups borrow the bound series. Keep values and metadata stable until the last summary is complete.</remarks>
-public sealed class FrameGroups
+/// <remarks>Groups borrow the bound series. Keep values and metadata stable while using the groups.</remarks>
+public sealed partial class FrameGroups
 {
     private readonly int[] _keys;
     private readonly string? _name;
