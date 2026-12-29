@@ -30,8 +30,8 @@ A plan makes one choice about the truth and another about the analysis. They are
 
 | Assumption about the effect | The study ends in a p-value | The study ends in a posterior probability |
 | --- | --- | --- |
-| One value | Power | How often the Bayesian rule succeeds at that value |
-| A range of plausible values | Probability of success | How often the rule succeeds over the range |
+| One value | Power | How often the Bayesian rule claims an effect at that value |
+| A range of plausible values | Probability of success | How often it claims one over the range, and how often it is right |
 
 A probability distribution describes the range. This page calls it the **planning distribution**. A Bayesian analysis
 also has a prior, called the **analysis prior** here. The two can differ. A team may expect a gain of about 5 points and
@@ -39,9 +39,13 @@ still analyze the data with a prior centered on zero, so that the data must pers
 FDA][fda] in January 2026 also separates them.
 
 The choice changes the answer. Take 63 people in each group, a known standard deviation of 1 and an analysis prior of
-Normal(0, 0.5). The study succeeds if the posterior probability of a gain is above 0.975. It succeeds in 76.6% of
-studies if the effect is exactly 0.5. It succeeds in 64.4% if the effect follows a planning distribution of Normal(0.5,
+Normal(0, 0.5). The study claims a gain if the posterior probability of one is above 0.975. It does so in 76.6% of
+studies if the effect is exactly 0.5. It does so in 64.4% if the effect follows a planning distribution of Normal(0.5,
 0.3).
+
+A claim can be wrong. This page calls the rate of all claims the **decision rate**, and the rate of claims that are
+right the **probability of success**. In the last case they are 64.449% and 64.420%. They are close because few studies
+claim a gain where there is none. With a planning distribution of Normal(0, 0.3) they are 14.40% and 14.24%.
 
 ## What the sources say
 
@@ -79,12 +83,12 @@ standard deviation of 1 unless a row says otherwise.
 | First page of Cohen's Table 2.3.5, with 367 powers | All agree within 1.7 percentage points. Cohen states an accuracy of one or two |
 | The same two groups as a t test and as a regression | Both give 0.801459557922 |
 | Power averaged over Normal(0.5, 0.3), one-sided at 2.5% | 64 people in each group give 80.1% power at 0.5, but a 66.7% probability of success. A target of 80% needs 148 people, not 64. A target of 90% needs 651, not 86. No size reaches 96%, because 4.8% of the distribution lies below zero |
-| Two proportions, over 667 random searches | In 63, a larger size fell below the target again. For 0.41 and 0.62, 86 people in each group give 80.8%, 90 give 79.8%, and every size from 91 to 500 stays above 80% |
-| False positives of the pooled test of two proportions at a level of 5% | Up to 7.6%, with 13 people in each group and both proportions at 0.5. Up to 6.2% with 50 to 100 people |
+| Two proportions, over 667 random searches | In 63, a larger size fell below the target again. For 0.41 and 0.62, 86 people in each group give 80.8%, 90 give 79.7%, and every size from 91 to 500 stays above 80% |
+| False positives of the pooled test of two proportions at a level of 5% | With 10 to 100 people in each group, up to 7.6%. That is at 13 people and proportions of 0.5. With 50 to 100, up to 6.2%. Very small groups can be worse. With two people in each and proportions of 0.5, it is 12.5% |
 | Regression with 40 rows and ten covariates | The shortcut that multiplies Cohen's f² by the number of rows gives 65.7%. Simulation with new covariates each time gives 51.4%. For one fixed set of rows, the proposed calculation gives 56.1%, as does simulation |
 | A standard deviation of 12 where the plan assumed 10 | Power for a gain of 5 falls from 80% to 65% |
-| 3,000 simulated studies at each of two sizes, analyzed with NUTS, the library's Bayesian sampler | Success in 53.9% (95% interval 52.1% to 55.7%) and 76.7% (75.2% to 78.2%). The exact values are 53.6% and 76.6% |
-| 9,000 simulated studies, analyzed both with NUTS and with the exact posterior | Success in 48.7% and 48.9%. The two disagreed on 1.3% of studies, because sampling gives a slightly different probability each time |
+| 3,000 simulated studies at each of two sizes, analyzed with NUTS, the library's Bayesian sampler | The rule claims a gain in 53.9% (95% interval 52.1% to 55.7%) and 76.7% (75.2% to 78.2%). The exact values are 53.6% and 76.6% |
+| 9,000 simulated studies, analyzed both with NUTS and with the exact posterior | The rule claims a gain in 48.7% and 48.9%. The two disagreed on 1.3% of studies, because sampling gives a slightly different probability each time |
 
 The time decides what simulation can do. On four cores, 100,000 simulated t tests took 0.4 seconds. A Bayesian fit with
 one unknown took about 4 ms for each study, and a model of 126 rows with unknown noise took 34 ms. Ten sizes with 1,000
@@ -108,8 +112,18 @@ known noise. It checked regression with normal errors only.
 - **The caller can ask for an effect that matters.** An optional `relevant` value counts success only when the true
   effect is at least that large. [Kunzmann and others (2021)][kunzmann] compare this definition with others that share
   its name, so the documentation must state the formula.
-- **A target can be out of reach.** The result then has no size, and it gives the highest probability that any size
-  could reach.
+- **A search can fail for two reasons.** No size may reach the target, as with 96% in the trial. The result then gives
+  the highest probability that any size could reach. Or a size exists, but it is above the largest one that the caller
+  allowed. For 0.41 and 0.62, a search up to 90 people finds no size with 80% power, and a search up to 500 finds 91.
+  The result says which reason applies.
+- **The exact t test assumes equal variances.** `TTest.TwoSample` runs Welch's test unless the caller sets
+  `equalVariances`. Welch's test gets its degrees of freedom from the data, so it has less power even when the variances
+  are equal. With 5 people in each group and an effect of 0.2, its power is 5.2% and that of the test with equal
+  variances is 5.9%. At a level of 5%, the largest loss is 2.9 points with 5 in each group, 0.6 with 10 and 0.1 with 20.
+  Smaller groups lose more. The guide should say this.
+- **Exaggeration needs one effect that is not zero.** It is a multiple of the true effect, so it has no value at zero.
+  Its average over a normal planning distribution is infinite, because some significant estimates come from true effects
+  very close to zero. A result gives it only for a single nonzero effect.
 - **A size must hold.** Counts are whole numbers, so power for proportions can fall as a study grows. `FindSize` returns
   the first size from which every larger size that it checked also reaches the target. It also returns the largest size
   checked.
@@ -121,12 +135,15 @@ known noise. It checked regression with normal errors only.
   text gives all of them.
 - **Simulation runs the caller's code.** One function makes the data and another analyzes them. A caller can include
   dropouts, unequal variances or a rule for stopping early without a new feature here.
-- **The analysis does not see the truth.** The runner keeps the assumed effect and compares it with the estimate later.
+- **The analysis does not see the truth.** The runner keeps the assumed effect. After the run, a goal can use the result
+  alone, which gives the decision rate. It can also use the result and the assumed effect, which gives the probability
+  of success.
 - **Goals come after the run.** The analysis returns numbers, and the caller asks how often they meet a goal. A second
   goal needs no second run.
 - **Failures stay in the count.** If any study failed, the rate is `NaN` with bounds that treat each failure first as a
-  miss and then as a success. `ParametricBootstrapTest` already works this way. The caller decides whether a fit that
-  fails its sampler checks counts as a failure. The runner never tries again with another seed.
+  miss and then as a success. `ParametricBootstrapTest` already works this way. The report names these bounds apart from
+  the Wilson interval, because they describe missing studies and the interval describes random error. The caller decides
+  whether a fit that fails its sampler checks counts as a failure. The runner never tries again with another seed.
 - **Each study has its own random numbers.** They depend on the seed, the size and the number of the study. Adding a
   size or changing the number of workers changes no other result.
 - **No automatic search by simulation.** Each rate has random error, so a search would tend to stop at a size that was
@@ -177,7 +194,9 @@ var curve = StudySimulation.Run(
     seed: 42,
     generate: (size, random) => new SimulatedStudy<(double[] Control, double[] Treated)>(
         (control.Sample(size, random), treated.Sample(size, random)), Truth: 5),
-    analyze: (data, study, cancellationToken) => TTest.TwoSample<double, double>(data.Treated, data.Control));
+    // The exact calculation assumes equal variances. The default here is Welch's test.
+    analyze: (data, study, cancellationToken) =>
+        TTest.TwoSample<double, double>(data.Treated, data.Control, equalVariances: true));
 
 foreach (var report in curve)
 {
@@ -214,7 +233,8 @@ let curve =
             let treated = NormalDistribution(55.0, 10.0).Sample(size, random)
             SimulatedStudy(struct (control, treated), 5.0)),
         (fun (struct (control, treated)) _ _ ->
-            TTest.TwoSample(ReadOnlySpan<float> treated, ReadOnlySpan<float> control))
+            // The exact calculation assumes equal variances. The default here is Welch's test.
+            TTest.TwoSample(ReadOnlySpan<float> treated, ReadOnlySpan<float> control, equalVariances = true))
     )
 
 for report in curve do
@@ -249,8 +269,9 @@ var bayesian = StudySimulation.Run(
         return (Above: gain.Probability(value => value > 0), Width: upper - lower);
     });
 
-var convincing = bayesian[0].GetRate(result => result.Above > 0.975);
-var both = bayesian[0].GetRate(result => result.Above > 0.975 && result.Width < 0.7);
+var claims = bayesian[0].GetRate(result => result.Above > 0.975);                              // Every claim of a gain.
+var right = bayesian[0].GetRate((result, gain) => result.Above > 0.975 && gain > 0);           // Only where it is real.
+var precise = bayesian[0].GetRate(result => result.Above > 0.975 && result.Width < 0.7);
 
 static Posterior Fit(double difference, int size, ulong seed, CancellationToken cancellationToken)
 {
@@ -292,9 +313,11 @@ weighted sum of beta tails. For two proportions, the calculation adds up the pro
 the library's own test rejects. It therefore plans for the test that the user will run.
 
 **Tests.** Use the [reference values](#reference-values). Compare the regression term with the t test for the same
-groups. Compare each calculation with simulation of the library's own test. Check that power equals the level when the
-effect is zero, except for proportions. Check a planning distribution with a tiny spread against power at its center.
-Require an error for a two-sided test in `GetProbabilityOfSuccess`. Search again with a lower and a higher largest size.
+groups. Compare each calculation with simulation of the library's own test, with `equalVariances: true` for two groups.
+Check that power equals the level when the effect is zero, except for proportions. Check a planning distribution with a
+tiny spread against power at its center. Require an error for a two-sided test in `GetProbabilityOfSuccess`. Search for
+0.41 against 0.62 with a largest size of 90 and then 500, and for the 96% target of the trial. The first and last must
+give different reasons for finding no size. Require `NaN` for exaggeration at an effect of zero.
 
 **Guide.** Explain how to choose an effect, with both views from the sources. Show power over several effects and
 several standard deviations, because both are guesses. Say that `GetPower` for two proportions with no difference gives
@@ -311,20 +334,26 @@ shared rules](cancellation-and-progress.md) for cancellation and progress.
 - Derive the seed of each fit from the seed, size and number of the study. Neighboring seeds must not share fits.
 - Report the rate for a goal with a Wilson interval, the numbers scheduled, completed, failed and canceled, and each
   exception.
-- Report bias, interval coverage, mean width, wrong sign and exaggeration for an estimate that the caller selects.
+- Report bias, interval coverage, mean width and wrong sign for an estimate that the caller selects. Add exaggeration if
+  every study assumes the same nonzero effect.
 - Return a partial report after cancellation, as fits of several models already do.
 - Say in the documentation how precise the rate is. At a true rate of 80%, the 95% margin is about 2.5 points with 1,000
   studies and 0.8 with 10,000. [Morris and others (2019)][morris] give the wider guidance for simulation studies.
 
-**Tests.** Match exact t test power within four standard errors. Run on one worker and on many. Run one size alone and
-with others. Make one analysis throw, and cancel in the middle. Check that the bounds contain the rate of the full run.
+Issue 726 has a batch model and a tutoring model. Use both to decide which parts of the scheduling to make public.
+
+**Tests.** Match the exact power of the t test with equal variances within four standard errors. With 100,000 studies of
+5 people in each group and an effect of 0.2, that allows 0.30 points. Welch's test is 0.66 points away, so the wrong
+test would fail. Run on one worker and on many. Run one size alone and with others. Make one analysis throw, and cancel
+in the middle. Check that the bounds contain the rate of the full run.
 
 ### 3. Bayesian planning (S)
 
-Add a sample in C# and F# with three goals: a posterior probability above a threshold, an interval narrower than a
-width, and both. Run it with one assumed effect, with a planning distribution and with draws from an earlier fit.
+Add a sample in C# and F# with four goals: a posterior probability above a threshold, the same where the true effect is
+a gain, an interval narrower than a width, and the first and third together. Run it with one assumed effect, with a
+planning distribution and with draws from an earlier fit.
 
-**Tests.** The [closed form](#reference-values) gives the success rate for a normal model with known noise. With 8,000
+**Tests.** The [closed form](#reference-values) gives the decision rate for a normal model with known noise. With 8,000
 simulated studies, the standard error at 76.6% is 0.47 points. Four standard errors allow 1.9 points. The test can fail,
 because a flat analysis prior would give 80.1%, which is 3.5 points away. Mark it as slow. A sharper test applies the
 exact posterior to the same simulated data and compares the two decisions for each study. Also simulate a true effect of
@@ -338,32 +367,37 @@ guide.
 
 Use at least two independent sources for each calculation, as the [validation
 rules](numerical-validation.md#rules-for-every-reference) ask. The values below agree between the prototype, a 40-digit
-integral or enumeration, and statsmodels 0.15.0 or SciPy 1.18.1.
+integral or enumeration, and statsmodels 0.15.0 or SciPy 1.18.1. The value for Welch's test comes from two different
+integrals in SciPy.
 
 | Calculation | Value |
 | --- | --- |
 | Two-sided t test at 5%, 64 in each group, effect 0.5 | 0.801459557922 |
 | The same with 20 in each group and an effect of 1 | 0.868953027724 |
 | The same with 5 in each group and an effect of 0.2 | 0.059042634254 |
+| The last one with Welch's test | 0.052431562414 |
 | F test at 5% for four equal groups, 180 people, f = 0.25 | 0.803986912865 |
-| Pooled z test of 0.2 and 0.4 at 5%, 80 in each group | 0.8009468754 |
+| Pooled z test of 0.2 and 0.4 at 5%, 80 in each group | 0.8009468753 |
 | The same test of 0.5 and 0.5, 13 in each group | 0.0756 |
+| The same test of 0.5 and 0.5, 2 in each group | 0.125 |
 
 Printed sources give a check that shares no code with ours. Use Gelman and Carlin's examples for wrong sign and
 exaggeration, and Cohen's Table 2.3.5 for t tests. Allow for their rounding.
 
 For the Bayesian rule, let the estimate have variance *v* and the analysis prior be Normal(0, *s*²). The posterior mean
 is *k* times the estimate, with *k* = *s*² / (*s*² + *v*), and the posterior variance is *kv*. The rule with a threshold
-of 0.975 succeeds when the estimate is above 1.96 × √(*v* / *k*). If the planning distribution is Normal(*m*, *t*²), the
-estimate is Normal(*m*, *t*² + *v*), which gives the rate. For 63 people in each group, *s* = 0.5, *m* = 0.5 and *t* =
-0, the rate is 0.7659. With *t* = 0.3 it is 0.6445. Twenty million simulated estimates gave 0.7660 and 0.6446.
+of 0.975 claims a gain when the estimate is above 1.96 × √(*v* / *k*). If the planning distribution is Normal(*m*,
+*t*²), the estimate is Normal(*m*, *t*² + *v*), which gives the decision rate. For 63 people in each group, *s* = 0.5,
+*m* = 0.5 and *t* = 0, the rate is 0.7659. With *t* = 0.3 it is 0.6445. Twenty million simulated estimates gave 0.7660
+and 0.6446. The probability of success adds up the same chance only over true effects above zero. With *t* = 0.3 it is
+0.6442.
 
 ## Later or elsewhere
 
 | Topic | Where it belongs |
 | --- | --- |
 | Exact test of one proportion | Add the test first. The library should not plan a test that it cannot run |
-| t tests with unequal variances | Simulation in step 2 |
+| Welch's test, and t tests with unequal variances | Simulation in step 2 |
 | Unequal groups with equal variances | `PlannedTermTest` in step 1, with one row for each person |
 | Updating the size when early data show the real standard deviation | A later design. Vankelecom and others describe an internal pilot study |
 | Boundaries for stopping early | A later design. Step 2 can measure how a chosen rule performs, but it does not choose the rule |
