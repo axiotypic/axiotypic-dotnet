@@ -11,8 +11,9 @@ namespace Axiotypic.Globalization.Text.Json;
 /// <c>"GBP 1234.56"</c>.
 /// </summary>
 /// <remarks>
-/// Reads also accept the object form that <see cref="JsonObjectMoneyConverter"/> writes. An amount with thousands
-/// separators is refused, and so is a string of more than 256 characters.
+/// The empty string represents the default value. Reads also accept the object form that
+/// <see cref="JsonObjectMoneyConverter"/> writes. Both forms refuse thousands separators.
+/// The single string can contain at most 256 characters after unescaping.
 /// </remarks>
 public sealed class JsonStringMoneyConverter : SpanParsableCharWritingJsonConverter<Money>
 {

@@ -46,7 +46,7 @@ public readonly struct Money
     /// <summary>The length of a standard format with the largest precision.</summary>
     private const int MaxStandardFormatLength = 10;
 
-    private const NumberStyles AmountNumberStyle =
+    internal const NumberStyles AmountNumberStyle =
         NumberStyles.AllowDecimalPoint |
         NumberStyles.AllowLeadingSign |
         NumberStyles.AllowExponent |

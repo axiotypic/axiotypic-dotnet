@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -28,8 +29,6 @@ public class JsonObjectMoneyConverterTests
     [Fact]
     public void Serialize_PreservesTrailingZerosFromDecimalScale()
     {
-        // GBP 1.50 should round-trip as "1.50" — decimal preserves scale and the
-        // converter writes the decimal verbatim.
         var money = new Money(1.50m, CurrencyCode.BritishPound);
 
         var json = JsonSerializer.Serialize(money);
@@ -98,7 +97,6 @@ public class JsonObjectMoneyConverterTests
     [Fact]
     public void Deserialize_FromObjectForm_AmountAsNumber()
     {
-        // Lenient: accept JSON-number amounts on read even though we always emit strings.
         var json = """{"amount":123.45,"currency":"GBP"}""";
 
         var money = JsonSerializer.Deserialize<Money>(json);
@@ -247,7 +245,7 @@ public class JsonObjectMoneyConverterTests
     {
         ArgumentNullException.ThrowIfNull(template);
         var json = Encoding.UTF8.GetBytes(template.Replace("@", new string('1', 1 << 20), StringComparison.Ordinal));
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationCounter.Start();
 
         _ = Assert.Throws<JsonException>(() =>
         {
@@ -266,6 +264,38 @@ public class JsonObjectMoneyConverterTests
     public void Read_FromOneByteSegments(string json)
     {
         Assert.Equal(new Money(12.5m, CurrencyCode.BritishPound), ReadFromOneByteSegments(json));
+    }
+
+    [Theory]
+    [InlineData("""{"amount":"\uD800","currency":"GBP"}""")]
+    [InlineData("""{"amount":"1","currency":"G\uDC00P"}""")]
+    [InlineData("""{"\uD800":0,"amount":"1","currency":"GBP"}""")]
+    public void Read_MalformedUnicodeThrowsJsonException(string json)
+    {
+        _ = Assert.Throws<JsonException>(() => ReadFromOneByteSegments(json));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json));
+    }
+
+    [Theory]
+    [InlineData("""{"amount":"1","AM\u004fUNT":"2","currency":"GBP"}""")]
+    [InlineData("""{"amount":"1","currency":"GBP","Curr\u0065ncy":"USD"}""")]
+    public void Read_CaseInsensitiveNamesCannotRepeat(string json)
+    {
+        Assert.Equal(Money.BritishPound(1m), JsonSerializer.Deserialize<Money>(json));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(json, JsonSerializerOptions.Web));
+        _ = Assert.Throws<JsonException>(() => ReadFromOneByteSegments(json));
+    }
+
+    [Theory]
+    [InlineData("""{"amount":"?","currency":"GBP"}""")]
+    [InlineData("""{"?":1,"amount":"1","currency":"GBP"}""")]
+    public void Read_InvalidUtf8ThrowsJsonException(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        bytes[Array.IndexOf(bytes, (byte)'?')] = 0xFF;
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(bytes, JsonSerializerOptions.Web));
     }
 
     private static Money ReadFromOneByteSegments(string json)
