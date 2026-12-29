@@ -5,9 +5,11 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
-/// <summary>The signed changes for one input in the displayed units.</summary>
-/// <param name="Input">Zero-based input index in the result.</param>
-/// <param name="Name">Input name.</param>
-/// <param name="MeanAbsoluteContribution">Average of the magnitudes across query rows.</param>
-/// <param name="Values">Unrounded signed changes in query order.</param>
+/// <summary>One row of a <see cref="ShapDistribution"/>, covering the same input for every query.</summary>
+/// <param name="Input">Zero-based index in the original explanation. Sorting the chart preserves this index.</param>
+/// <param name="Name">Original name of the input, which can represent a group of columns.</param>
+/// <param name="MeanAbsoluteContribution">Sum of the absolute values divided by the number of queries.
+/// For changes of +2 and -4 the mean magnitude is <c>(2 + 4) / 2 = 3</c>.</param>
+/// <param name="Values">Signed changes in query order, in chart units before label rounding.
+/// For probabilities, these changes are in percentage points.</param>
 public sealed record ShapSeries(int Input, string Name, double MeanAbsoluteContribution, ImmutableArray<double> Values);
