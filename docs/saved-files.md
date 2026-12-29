@@ -355,8 +355,11 @@ let loadPlan (file: Stream) =
 - **It reads only the header and the manifest,** with the limits, strict parsing and errors of a loader. It leaves the
   stream open just after the manifest. A plan is all manifest, so the call reads it to the end. Go back to the start of
   the file before loading. If the stream cannot seek, copy it to memory or to a file first.
-- **It describes a format or version that the library does not know.** A version above the one that a loader reads means
-  that a newer library wrote the file. The name is text from the file, so check it before you put it in a log or a page.
+- **It describes a format, or a version of a format, that the library does not know.** A version above the one that a
+  loader reads means that a newer library wrote the file. The name is text from the file, so check it before you put it
+  in a log or a page.
+- **It refuses a newer version of the file layout.** The header gives [that version](#versions), and this library cannot
+  read the rest of such a file. The message of the `FormatException` starts with `UnknownVersion`.
 - **It does not check the rest.** The checksum, the arrays and the other fields can be wrong, and the file can still fail
   to load. If the stream does not know its length, the file can also be cut short. Use the loader before you trust the
   content.

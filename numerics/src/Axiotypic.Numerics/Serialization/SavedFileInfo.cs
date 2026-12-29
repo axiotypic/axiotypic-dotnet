@@ -40,7 +40,8 @@ public sealed class SavedFileInfo
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The header or the manifest is damaged, the file is not a saved file, or it exceeds a
-    /// limit. An unknown format or version is not an error.</exception>
+    /// limit. An unknown format, or a newer version of a format, is not an error. A newer version of the file layout is an
+    /// error, because this library cannot read the rest of the file. Its message starts with <c>UnknownVersion</c>.</exception>
     public static SavedFileInfo Read(Stream source, SavedFileLimits? limits = null) =>
         SavedFile.Describe(source, limits ?? SavedFileLimits.Default);
 }
