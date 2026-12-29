@@ -240,6 +240,35 @@ public sealed class RegressionPermutationTests
     }
 
     [Fact]
+    public void RelabelingBlocksPreservesSampledAndExactOrdersAcrossWorkers()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4, 5]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8]), Link.Identity);
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+
+        // Reordering groups by label would change which pair uses the first draw or varies first.
+        Check([0, 1, 2, 0, 1, 2], [19, -7, 3, 19, -7, 3], 8, exact: true);
+        Check([0, 1, 2, 0, 1, 2], [19, -7, 3, 19, -7, 3], 7, exact: false);
+        Check([0, 1, 2, 0, 1, 3], [19, -7, 3, 19, -7, 4], 4, exact: true);
+        Check([], [8, 8, 8, 8, 8, 8], 8, exact: false);
+
+        void Check(int[] original, int[] relabeled, int budget, bool exact)
+        {
+            var one = RegressionPermutationTest.Compare(reduced, spec, budget, 17, original,
+                maxDegreeOfParallelism: 1, cancellationToken: token);
+            var two = RegressionPermutationTest.Compare(reduced, spec, budget, 17, relabeled,
+                maxDegreeOfParallelism: 2, cancellationToken: token);
+            Assert.Equal(exact, one.IsExact);
+            Assert.Equal(exact, two.IsExact);
+            Assert.Equal(one.Statistics.ToArray(), two.Statistics.ToArray());
+            Assert.Equal(one.Failed, two.Failed);
+            Assert.Equal(one.LowerBound, two.LowerBound);
+            Assert.Equal(one.UpperBound, two.UpperBound);
+        }
+    }
+
+    [Fact]
     public void EachPermutationCountsSwapsAcrossBlocksFromTheBeginning()
     {
         var token = TestContext.Current.CancellationToken;
