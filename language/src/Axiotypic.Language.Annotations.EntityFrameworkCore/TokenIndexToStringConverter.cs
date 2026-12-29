@@ -9,7 +9,7 @@ namespace Axiotypic.Language.Annotations.EntityFrameworkCore;
 /// EF Core value converter that maps <see cref="TokenIndex"/> values to and from <see cref="string"/>.
 /// </summary>
 /// <remarks>
-/// The database sorts and compares the stored values as text, so <c>10</c> comes before <c>2</c>.
+/// The database sorts and compares the stored values as text, so <c>10</c> can come before <c>2</c>.
 /// </remarks>
 public sealed class TokenIndexToStringConverter : ValueConverter<TokenIndex, string>
 {

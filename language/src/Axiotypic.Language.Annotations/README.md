@@ -1,9 +1,9 @@
 # Axiotypic.Language.Annotations
 
-Use this .NET 11 library to read and write annotated sentences. A `Document` groups sentences with an optional
-language tag. Each `Token` holds the text as written and one or more syntactic words. For example, the single
-token "can't" can contain the words "ca" and "n't". Each `Word` can carry a lemma, part of speech, grammatical
-features and a dependency relation. Use `IAnnotator` to supply an annotation service.
+Use this .NET 11 library to read and write annotated sentences. A `Document` groups sentences under an optional language
+tag. A `Token` holds the text as written and its syntactic words. For example, the token "can't" can contain the words
+"ca" and "n't". Each `Word` can carry a lemma, part of speech, grammatical features and a dependency relation. Use
+`IAnnotator` to supply an annotation service.
 
 ## Read one CoNLL-U sentence and write JSON
 
@@ -31,6 +31,9 @@ Console.WriteLine(copy!.Sentences[0].Text); // Birds fly.
 `Sentence.Tokens` retains multiword groups. `Sentence.Words` lists the words in order. A word's `HeadIndex` points to
 its parent by the one-based word index. Zero marks the root. Use `sentence.ToString()` to format a sentence as CoNLL-U.
 
+In JSON, a token can have no words. The reader ignores the token's `id`. The writer derives it from the word indexes
+and uses `1` for a token without words. CoNLL-U requires at least one word per token.
+
 ## Which collections can change
 
 `Sentence.Tokens`, `Token.Words` and the values of a feature or attribute are snapshots. To change the tokens, make a
@@ -50,11 +53,13 @@ A multiword token keeps its own row and attributes separate from its words.
 
 Pass one sentence at a time to `Sentence.FromConllu`. The reader supports basic
 [Universal Dependencies](https://universaldependencies.org/format.html) and multiword tokens. It skips enhanced
-dependencies (`DEPS`), empty-node rows and all fields except `ID`, `FORM` and `MISC` on multiword token rows.
-Use JSON to keep the `DocumentId` and `Index` of a sentence.
+dependencies (`DEPS`) and empty nodes. Between words of a multiword token, an empty node must follow its word.
+For example, `1-2`, `1`, `1.1`, `2` yields one token with two words. On a range row the reader keeps only `ID`, `FORM`
+and `MISC`. Use JSON to keep the `DocumentId` and `Index` of a sentence.
 
 - The reader takes the first `# sent_id`, `# text` and valid `# lang` as `Id`, `Text` and `Language`. It trims white
-  space around the values. The writer puts other comments after `# text` and omits comments that repeat a property.
+  space around the values. The writer skips duplicate properties and writes other comments after `# text`, including
+  `# lang` lines it cannot parse.
 - Without `# text`, the reader joins token texts with spaces, except after `SpaceAfter=No`. The writer replaces each
   CR, LF or CRLF in `Text` with one space. Without an `Id`, it uses `Index` as the `sent_id`.
 - A word needs a `UPOS` tag. The reader treats `_` in `LEMMA` or `XPOS` as a missing value, even for a literal
@@ -63,20 +68,30 @@ Use JSON to keep the `DocumentId` and `Index` of a sentence.
   in any script, such as `名詞-普通名詞-一般`). The library accepts spaces in `XPOS`, although CoNLL-U disallows them.
 - Dependency tags allow one lowercase ASCII subtype after a base relation, such as `nmod:gen`. The whole tag can
   contain up to 32 characters. Each treebank defines its subtypes.
-- In `FEATS`, each name, layer and value accepts 1 to 32 ASCII letters or digits. The writer preserves their order.
-  For Universal Dependencies, follow its capitalization rules and sort features and their values alphabetically.
+- In `FEATS`, each name, layer and value accepts 1 to 32 ASCII letters or digits. The reader trims values and skips
+  empty ones. The writer preserves their order. For Universal Dependencies, follow its capitalization rules and sort
+  features and their values alphabetically.
 - An empty `FEATS`, `DEPS` or `MISC` field becomes `_`. The reader skips empty items between vertical bars.
   A feature name and layer pair or a case-sensitive `MISC` name can occur only once per field.
 - A `MISC` name cannot be empty, start with white space or contain `=`, `|`, tabs or line breaks. A flag such as
-  `Compound` has no values. `Gloss=` has one empty value. Commas separate values, even in JSON.
+  `Compound` has no values. The flag `_` is reserved for an empty field. Commas separate values, even in JSON.
+  The reader keeps trailing spaces and empty values, so `Gloss=` has one value and `Gloss=,` has two.
+
+For `WordFeature` and `AttributeValue`, `MaxSerializedCharLength` is a starting buffer size. Long attributes and
+features with several values can need more space. Retry `TryFormat` with a larger buffer or call `ToString()`.
 
 ## Invalid input
 
+Limit the size of untrusted input before parsing. The library has no fixed limit on sentence length, attribute
+length or the number of items in a collection.
+
+The reader accepts empty input and blank lines before the first row. After a row, a blank line ends the sentence.
 The reader throws `FormatException` for a second sentence, a malformed row or words numbered out of order. Word numbers
 must start at 1. In a ten-column row, a leading tab means the ID is missing, even if the form starts with `#`.
 
 Errors identify the line and, where possible, the column. They can include field values of up to 128 UTF-16 code
-units. Treat messages as input data when logging, especially if the text is private.
+units. The reader omits values with control or format characters, line or paragraph separators, or invalid UTF-16.
+Treat messages as input data when logging, especially if the text is private.
 
 The writer throws `FormatException` for empty fields, tabs or line breaks in fields, negative heads, tokens without
 words, gaps in word numbering or a single-word token whose text differs from its word form. Stored text must have
