@@ -145,6 +145,7 @@ words:
   - configfile
   - corrcoef
   - Correia
+  - Correll
   - counterfactuals
   - covariates
   - Cramér
@@ -161,6 +162,7 @@ words:
   - DACPAC
   - DACPACs
   - DAGitty
+  - datacite
   - datatree
   - davison
   - dblquad
@@ -210,6 +212,7 @@ words:
   - epsabs
   - epsrel
   - erfinv
+  - Eshof
   - estimability
   - estimand
   - estimands
@@ -290,6 +293,7 @@ words:
   - Hauck
   - hazen
   - hbopen
+  - Heisey
   - hermegauss
   - hermeval
   - hermitenorm
@@ -302,6 +306,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hoenig
   - Hotelling
   - hybr
   - hypergeometric
@@ -337,6 +342,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - IVXLCDM
   - jacobians
   - Jarratt
   - Joffrain
@@ -363,6 +369,8 @@ words:
   - krmodcomp
   - kron
   - kronrod
+  - Kruschke
+  - Kunzmann
   - Kurowicka
   - Kuznetsova
   - lakefile
@@ -382,6 +390,7 @@ words:
   - liang
   - libjpeg
   - licence
+  - Liddell
   - liga
   - linalg
   - linearization
@@ -405,6 +414,7 @@ words:
   - lotka
   - lstsq
   - Lundberg
+  - LXXVI
   - mackinnon
   - majumdar
   - Mandel
@@ -757,6 +767,7 @@ words:
   - upem
   - uplo
   - vander
+  - Vankelecom
   - vanzee
   - varepsilon
   - vectorizer

@@ -76,7 +76,12 @@ internal static class FitContent
 
         if (Array.Exists(rows, row => row.StandardError is not null))
         {
-            notes.Add("Standard errors: usual, which take the estimated variances of the groups as known.");
+            notes.Add((fit.CovarianceMethod, fit.Summary.Link) switch
+            {
+                (MixedCovarianceMethod.Curvature, _) => "Standard errors: from the curvature of the log likelihood, which includes the uncertainty of the variances of the groups.",
+                (_, Link.Identity) => "Standard errors: usual, which take the estimated variances of the groups as known.",
+                _ => "Standard errors: from the formula that takes the estimated variances of the groups as known. They can be too small if groups have few observations.",
+            });
         }
 
         var content = RichContent.Create(warnings).Add(

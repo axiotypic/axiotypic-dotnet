@@ -11,7 +11,7 @@ namespace Axiotypic.Statistics.Regression;
 // Penalized least squares with spherical random coordinates, following Bates et al. (2015),
 // Fitting Linear Mixed-Effects Models Using lme4, doi:10.18637/jss.v067.i01.
 // For counts integrate out only the random coordinates, by Laplace approximation or adaptive quadrature.
-internal sealed class MixedModelSolver
+internal sealed partial class MixedModelSolver
 {
     private const double ModeToleranceSquared = 1e-20;
 
@@ -90,7 +90,8 @@ internal sealed class MixedModelSolver
         }
     }
 
-    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null)
+    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null,
+        bool curvature = false)
     {
         if (record is not null)
         {
@@ -210,9 +211,17 @@ internal sealed class MixedModelSolver
                 }
 
                 var effects = _design.Effects(parameters, _u, _dispersion);
-                var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
-                    _dispersion, -value, effects, _design.Factorization);
-                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, _design.RestoreFactors(parameters));
+                var factors = _design.RestoreFactors(parameters);
+                var coefficients = _spec.Design.Schema.BindCoefficients(Coefficients());
+                var formula = MixedCovarianceMethod.KnownVariances;
+                if (curvature && CurvatureRoot(parameters, root) is { } curved)
+                {
+                    (covariance, root, formula) = (PopulationCovariance(curved), curved, MixedCovarianceMethod.Curvature);
+                }
+
+                var estimates = new MixedEstimates(coefficients, covariance, root, _dispersion, -value, effects,
+                    _design.Factorization, formula);
+                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, factors);
             }
             catch (NumericsArgumentException)
             {

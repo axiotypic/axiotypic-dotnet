@@ -170,6 +170,28 @@ internal sealed class PopulationColumns
     // The upper triangular factor F with F F' = (X'V^-1 X)^-1, in the original coordinates.
     internal double[] InverseRoot()
     {
+        var result = RotatedInverseRoot();
+        var column = new double[_p];
+        for (var j = 0; j < _p; j++)
+        {
+            for (var i = 0; i < _p; i++)
+            {
+                column[i] = result[i * _p + j];
+            }
+
+            Solve(_r, _p, column);
+            for (var i = 0; i <= j; i++)
+            {
+                result[i * _p + j] = column[i];
+            }
+        }
+
+        return result;
+    }
+
+    // The upper triangular factor F with F F' = (Q'V^-1 Q)^-1, in rotated coordinates.
+    internal double[] RotatedInverseRoot()
+    {
         var result = new double[_p * _p];
         var column = new double[_p];
         for (var j = 0; j < _p; j++)
@@ -177,7 +199,6 @@ internal sealed class PopulationColumns
             Array.Clear(column);
             column[j] = 1;
             Solve(_root, _projected.Length, column);
-            Solve(_r, _p, column);
             for (var i = 0; i <= j; i++)
             {
                 result[i * _p + j] = column[i];

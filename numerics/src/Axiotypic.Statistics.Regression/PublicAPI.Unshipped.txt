@@ -8,4 +8,11 @@ Axiotypic.Statistics.Regression.RegressionPermutationTest.ToContent(Axiotypic.Co
 override Axiotypic.Statistics.Regression.PairsBootstrap.ToString() -> string!
 override Axiotypic.Statistics.Regression.ParametricBootstrapTest.ToString() -> string!
 override Axiotypic.Statistics.Regression.RegressionPermutationTest.ToString() -> string!
+Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.Automatic = 0 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.Curvature = 2 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedCovarianceMethod.KnownVariances = 1 -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
+Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.init -> void
+Axiotypic.Statistics.Regression.MixedModelFit.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!
