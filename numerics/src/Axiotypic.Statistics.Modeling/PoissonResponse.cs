@@ -5,7 +5,12 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>Owned non-negative event counts with an independent missing-value mask.</summary>
+/// <summary>Nonnegative event counts and a separate record of which observations are missing.</summary>
+/// <remarks>
+/// The Poisson model sets the conditional variance equal to the expected count. To compare
+/// counts collected over different durations, use <see cref="Offset"/> with log exposure.
+/// Check the missing-value mask before interpreting a zero as an observed count of zero.
+/// </remarks>
 public sealed class PoissonResponse : Response
 {
     private readonly Counts _observations;

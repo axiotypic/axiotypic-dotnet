@@ -3,8 +3,15 @@
 
 namespace Axiotypic.Statistics.Modeling;
 
-/// <summary>A schema-local coordinate and the input encodings that generate it.</summary>
-/// <remarks>Only a <see cref="DesignSchema"/> creates columns, so each one identifies the schema that it came from.</remarks>
+/// <summary>One column of a design matrix and the input encodings that produce it.</summary>
+/// <remarks>
+/// <para>
+/// A column has one coefficient. Its <see cref="Index"/> locates that coefficient, while
+/// <see cref="TermId"/> identifies the term that produced the column. A term such as a three-level
+/// factor can span multiple columns.
+/// </para>
+/// Only a <see cref="DesignSchema"/> creates columns, so each one identifies the schema that it came from.
+/// </remarks>
 public sealed class DesignColumn
 {
     internal DesignColumn(DesignSchema owner, int index, int termId, IReadOnlyList<ColumnComponent> components,

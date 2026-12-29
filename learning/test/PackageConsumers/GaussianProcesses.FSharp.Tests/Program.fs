@@ -245,6 +245,24 @@ near
 let draws = measured.Sample(1000, Philox(1UL))
 near "averaged draws" [| 1000.; 2. |] [| 0.; 0. |] [| float draws.Count; float (draws.Draw(999).Length) |]
 
+let checkJointCancellation (predict: CancellationToken -> JointStudentTPrediction) =
+    use source = new CancellationTokenSource()
+    let token = source.Token
+    source.Cancel()
+
+    try
+        predict token |> ignore
+        failwith "The joint prediction ignored cancellation."
+    with :? OperationCanceledException as error when error.CancellationToken = token ->
+        ()
+
+    use retry = new CancellationTokenSource()
+    let prediction = predict retry.Token
+    if not (measured.Mean.SequenceEqual(prediction.Mean)) then failwith "The joint means changed."
+
+checkJointCancellation (fun token -> averaged.PredictJointLatent(newPlaces, token))
+checkJointCancellation (fun token -> averaged.PredictJointObservations(newPlaces, cancellationToken = token))
+
 // The prior matters with six rows: four times the scale widens the interval. In other units nothing else changes.
 let intervalOf (model: UnknownScaleGaussianProcessModel) =
     model.PredictLatent(newPlaces).GetInterval(query = 0, level = 0.9)

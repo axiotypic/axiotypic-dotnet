@@ -17,8 +17,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Build properties.** Every project takes the root `Directory.Build.props`, including the shared version. A family
   that needs settings of its own adds a `Directory.Build.props` that imports the root one with `GetPathOfFileAbove`.
   It never sets a version.
-- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators target `netstandard2.0`
-  and link the code they share from `eng/generators`.
+- **Target frameworks.** Libraries target `$(LibraryTargetFrameworks)` by default. Source generators and analyzers target
+  `netstandard2.0`. Generators link the code they share from `eng/generators`.
 - **Libraries in the browser.** The build fails if a C# library calls a .NET API that is marked as not working in a browser
   (CA1416). A library that cannot run there sets `CheckBrowserCalls` to `false` in its project, with a comment that says
   why. The build [misses some calls](../eng/packages/README.md#programs-for-the-browser), so it does not prove that a

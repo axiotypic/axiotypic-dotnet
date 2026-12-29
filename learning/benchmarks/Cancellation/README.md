@@ -21,6 +21,8 @@ gaps, scheduling and what each instrumented run counts.
 
 ## A single low-noise prediction
 
+For joint predictions that average over kernels and an unknown variance, see the [joint prediction trial](Joint.md).
+
 After warm-ups with 32 and 100 rows, I fit three models per case. I called `PredictLatent` twice at 0.05 on each model.
 The unmodified build alternated fits without a token and fits with a live token. The instrumented build used a live
 token. The [300-row input](../../../docs/cancellation-and-progress.md#gaussian-process-predictions) uses `i / 300` and

@@ -7,6 +7,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>The maximal interactions requested by a caller, before conditioning on fixed totals.</summary>
+/// <remarks>
+/// A generator is maximal when no larger requested set contains it. For example, a request
+/// for site, outcome and their interaction needs just the generator for the pair. A hierarchical
+/// model includes both main effects automatically.
+/// </remarks>
 public sealed class GeneratorSet
 {
     private GeneratorSet(ImmutableArray<Generator> generators) => Generators = generators;
