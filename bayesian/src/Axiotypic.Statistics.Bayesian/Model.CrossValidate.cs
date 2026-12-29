@@ -7,9 +7,14 @@ public sealed partial class Model
 {
     /// <summary>Fits once per excluded fold and scores each held-out unit jointly under that training fit.</summary>
     /// <remarks>
+    /// A fold is a set of rows left out of one fit. A scoring unit is a set of rows predicted together.
+    /// For example, to test prediction for a new student, keep all of that student's scores in one fold.
+    /// Give them one unit key to score them jointly. A fold can contain several students.
+    /// <para>
     /// Supply one fold key per original row. By default each row is a scoring unit. To predict several rows
     /// jointly, give them the same unit key and fold. Keys are ordered by first occurrence. The fit seed is
     /// options.Seed plus the zero-based fold position. Progress reports fold keys.
+    /// </para>
     /// Automatic deletion requires one independent response with common inputs and fixed priors.
     /// Rebuild learned transforms on training rows. For a new participant use <see cref="ValidationSplit.PrepareJoint"/>
     /// to integrate a fresh effect across visits. Builders and scorers can run concurrently across folds.

@@ -19,6 +19,16 @@ public static partial class Distances
     /// <exception cref="EmptySequenceException">The first vector is empty.</exception>
     /// <exception cref="NumericsArgumentException">The vectors have different lengths.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The metric is not a named one.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// int[] a = [0, 0];
+    /// int[] b = [3, 4];
+    /// double straight = Distances.Between(a, b);                          // 5
+    /// double alongAxes = Distances.Between(a, b, DistanceMetric.Manhattan); // 7
+    /// </code>
+    /// </example>
     public static double Between<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y,
         DistanceMetric metric = DistanceMetric.Euclidean)
         where T : struct, INumberBase<T>

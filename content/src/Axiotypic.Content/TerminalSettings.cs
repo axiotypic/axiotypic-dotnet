@@ -13,7 +13,7 @@ namespace Axiotypic.Content;
 /// </remarks>
 public sealed record TerminalSettings
 {
-    /// <summary>The most columns that a line can take, or <see langword="null"/> for no limit, which is the default.</summary>
+    /// <summary>The target width in terminal columns, or <see langword="null"/> for no limit, which is the default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The width is less than 1.</exception>
     public int? Width
     {
@@ -26,8 +26,8 @@ public sealed record TerminalSettings
     }
 
     /// <summary>
-    /// The encoding of the terminal. The writer replaces each character that it lacks. The default is <see langword="null"/>,
-    /// which stands for the encoding of the output that the writer has.
+    /// The encoding of the terminal, or <see langword="null"/> to use the encoding of the output, which is the default.
+    /// The writer replaces or escapes characters that either encoding lacks.
     /// </summary>
     public Encoding? Encoding { get; init; }
 
@@ -52,7 +52,7 @@ public sealed record TerminalSettings
     /// </para>
     /// <para>
     /// On Windows this turns on escape sequences for the console, and leaves them on. If Windows refuses, or on another system
-    /// if the variable <c>TERM</c> is missing or is <c>dumb</c>, <see cref="UsesEscapes"/> is <see langword="false"/>.
+    /// if the variable <c>TERM</c> is missing, empty or <c>dumb</c>, <see cref="UsesEscapes"/> is <see langword="false"/>.
     /// </para>
     /// </remarks>
     [UnsupportedOSPlatform("browser")]

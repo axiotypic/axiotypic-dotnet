@@ -9,6 +9,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// <summary>
 /// The distribution of the number of events in a fixed time when they occur independently at a constant average rate.
 /// </summary>
+/// <remarks>
+/// Supply the expected count over the whole interval. For an average of three arrivals per hour, the count in two
+/// hours has mean 6 and variance 6. Use <see cref="ExponentialDistribution"/> for the wait until the next arrival.
+/// </remarks>
 public sealed class PoissonDistribution : DiscreteDistribution
 {
     /// <summary>Initializes a Poisson distribution from its mean, which can be a fraction.</summary>

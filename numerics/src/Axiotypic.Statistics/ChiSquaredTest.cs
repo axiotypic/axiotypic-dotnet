@@ -15,7 +15,13 @@ namespace Axiotypic.Statistics;
 /// Pearson's chi-squared tests of counts. They need the counts themselves, and not percentages or means, and each
 /// observation must be independent and counted once.
 /// </summary>
-/// <remarks>A missing count makes the statistic and the p-value NaN.</remarks>
+/// <remarks>
+/// Use <c>GoodnessOfFit</c> to compare one set of category counts with a proposed distribution. Use
+/// <c>Independence</c> for two categorical variables measured on the same observations. With positive expected
+/// counts and no continuity correction, each cell contributes <c>(observed − expected)² / expected</c>.
+/// The p-value measures how unusual that sum would be for the proposed model and the test's degrees of freedom.
+/// A missing count makes the statistic and the p-value NaN.
+/// </remarks>
 public static partial class ChiSquaredTest
 {
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
@@ -29,10 +35,24 @@ public static partial class ChiSquaredTest
     private const double WholeNumberLimit = 1L << 53;
 
     /// <summary>Tests whether every category is equally likely.</summary>
+    /// <remarks>
+    /// With k categories, the expected count in each is the total divided by k. The reference distribution has k − 1
+    /// degrees of freedom because the counts must add up to the observed total.
+    /// </remarks>
     /// <param name="observed">The number of observations in each of at least two categories. If all are zero, the
     /// statistic is NaN.</param>
     /// <exception cref="NumericsArgumentException">There are fewer than two categories, or a count is
     /// negative.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// int[] counts = [15, 10, 5];
+    /// var test = ChiSquaredTest.GoodnessOfFit&lt;int&gt;(counts);
+    /// double statistic = test.Statistic; // 2.5 + 0 + 2.5 = 5
+    /// double p = test.PValue;            // About 0.082 with 2 degrees of freedom
+    /// </code>
+    /// </example>
     public static ChiSquaredTestResult GoodnessOfFit<T>(ReadOnlySpan<T> observed)
         where T : struct, INumber<T>
     {
@@ -266,6 +286,9 @@ public static partial class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
+    /// Under independence, a cell's expected count is its row total times its column total divided by the overall
+    /// total. For r rows and c columns the test has (r − 1)(c − 1) degrees of freedom. The default applies a
+    /// continuity correction only to 2 by 2 tables.
     /// If summing the counts could round a margin, the test keeps margins and deviations in whole units.
     /// For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
     /// Other types may need extra storage proportional to the number of cells.

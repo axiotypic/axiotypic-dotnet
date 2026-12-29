@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,7 +35,7 @@ internal static partial class MarkdownText
     /// <param name="place">What the line is part of.</param>
     public static string Of(RichText text, Encoding encoding, MarkdownPlace place = MarkdownPlace.Line)
     {
-        TextRun[] runs = [.. text.Runs.Select(run => run with { Text = DisplayText.Of(run, encoding) })];
+        var runs = Shown(text, encoding);
         var written = new StringBuilder();
         for (var index = 0; index < runs.Length; index++)
         {
@@ -113,6 +114,26 @@ internal static partial class MarkdownText
     private static partial Regex ListMark { get; }
 
     private static string Shown(string text, Encoding encoding) => DisplayText.In(encoding, DisplayText.Escape(text));
+
+    private static ImmutableArray<TextRun> Shown(RichText text, Encoding encoding)
+    {
+        var runs = text.Runs;
+        ImmutableArray<TextRun>.Builder? changed = null;
+        var unicode = DisplayText.HasEveryCharacter(encoding);
+        for (var index = 0; index < runs.Length; index++)
+        {
+            var run = runs[index];
+            var shown = unicode ? DisplayText.Of(run) : DisplayText.Of(run, encoding);
+            if (shown != run.Text)
+            {
+                changed ??= runs.ToBuilder();
+                changed[index] = run with { Text = shown };
+            }
+        }
+
+        // An encoding can drop the only character in a run. Join its neighbors before choosing their Markdown delimiters.
+        return changed is null ? runs : unicode ? changed.MoveToImmutable() : RichText.Join(changed).Runs;
+    }
 
     /// <summary>
     /// Strong or stressed text. A mark beside a letter has no effect if the text inside it starts or ends with punctuation. Such

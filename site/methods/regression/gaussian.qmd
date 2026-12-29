@@ -1,0 +1,186 @@
+---
+title: Gaussian regression
+description: Fit a regression with normal errors by least squares, and estimate its variance, covariance and R squared.
+apis:
+  - Axiotypic.Statistics.Regression.GeneralizedLinearModel.FitGaussian(Axiotypic.Statistics.Modeling.RegressionSpec)
+  - Axiotypic.Statistics.Regression.GaussianFit
+---
+
+## Definition
+
+A regression describes how a response depends on predictors. This page is about a response that can take any value on a
+scale, such as a length or a time. Row $i$ of the data has a response $y_i$ and a vector $x_i$ of $p$ predictors, which
+is row $i$ of the design $X$. It can also have an *offset* $o_i$, a known number that is added without a coefficient.
+The $p$ coefficients $\beta$ are the same for all $n$ rows. The mean of the response is
+
+$$ \mu_i = o_i + x_i^\top \beta . $$ {#eq-gauss-mean}
+
+The responses are independent. Each has a normal distribution around its mean, and all have the same variance $\sigma^2$
+[@rodriguez2007a, sections 2.1.2 and 2.1.3]. The normal distribution is also called *Gaussian*. For rows that come in
+groups, see [mixed models](mixed-models.qmd).
+
+### Coefficients
+
+The *residual* of a row is its response minus its fitted mean. The fit is the $\hat\beta$ that makes the *residual sum
+of squares* smallest [@rodriguez2007a, equation 2.6]:
+
+$$ S(\beta) = \sum_i (y_i - o_i - x_i^\top \beta)^2 . $$ {#eq-gauss-rss}
+
+This is the method of *least squares*. If the errors are normal, $\hat\beta$ also gives the data the highest probability
+density, whatever $\sigma^2$ is [@rodriguez2007a, section 2.2.1].
+
+Two properties do not need a normal distribution. If the means follow @eq-gauss-mean, then $\hat\beta$ has no systematic
+error. If the errors also have one variance and no correlation, no other unbiased estimate that adds up multiples of the
+responses has a smaller variance [@rodriguez2007a, section 2.2.2].
+
+### Variance
+
+Write $S$ for the smallest value of @eq-gauss-rss. The estimate of $\sigma^2$ is
+
+$$ s^2 = \frac{S}{n - p} . $$ {#eq-gauss-variance}
+
+The likelihood alone would give $S / n$. That is too small on average, because the fit has already moved the means toward
+the responses. Dividing by $n - p$, the *degrees of freedom*, removes this error [@rodriguez2007a, section 2.2.3]. The
+square root $s$ is the *residual standard deviation* [@nist2022, section 4.4.3.1].
+
+### Covariance of the coefficients
+
+The estimates would differ if the data were collected again. Their covariance matrix is $\sigma^2 (X^\top X)^{-1}$
+[@rodriguez2007a, equation 2.9]. The fit puts $s^2$ in place of $\sigma^2$:
+
+$$ V = s^2 (X^\top X)^{-1} . $$ {#eq-gauss-covariance}
+
+The square roots of the diagonal are the *standard errors*. The [t and F tests](tests.qmd#gaussian-responses) use $V$.
+
+### Log likelihood
+
+The *log likelihood* is the logarithm of the probability density that a model gives the data. The fit reports its largest
+value over both $\beta$ and $\sigma^2$, which needs the variance $S / n$ and not $s^2$. Put this variance into equation
+2.5 of @rodriguez2007a:
+
+$$ \ell = - \frac{n}{2} \left\{ \log \left( \frac{2 \pi S}{n} \right) + 1 \right\} . $$ {#eq-gauss-likelihood}
+
+### R squared
+
+$R^2$ is the part of the variation that the fit removes [@rodriguez2007a, section 2.4.4]. Write $z_i = y_i - o_i$. Then
+
+$$ R^2 = 1 - \frac{S}{S_0} , \qquad S_0 = \sum_i (z_i - c)^2 . $$ {#eq-gauss-r2}
+
+If the model has an intercept, $c$ is the mean of the $z_i$. Otherwise $c$ is zero. R 4.6.2 has the same rule
+[@rcoreteam2026, page for `summary.lm`].
+
+### Where the methods come from
+
+@nist2022 [section 4.1.4.1] says that Gauss, Legendre and possibly Adrain developed least squares independently, in the
+late 1700s and early 1800s. It cites histories by Stigler and by Harter, which we did not read. The code follows
+@rodriguez2007a for the estimates, the variance and the covariance. These notes do not say who introduced the other
+quantities on this page.
+
+## Algorithm
+
+1. **Subtract the offset.** The rest of the fit uses $z_i = y_i - o_i$. A subtraction can round, and the part that is
+   lost is itself a `double`. The code calculates it with the sum that [compensated
+   products](logistic-poisson.qmd#compensated-products) use. If the lost parts could change a test, the solver uses them.
+2. **Check the columns.** If a column is a combination of the ones before it, stop. See [the
+   rule](estimable-contrasts.qmd#ordinary-fits).
+3. **Solve.** Find $\hat\beta$ with the [solver for least squares](../linear-algebra/least-squares.qmd). It factors the
+   design and does not form $X^\top X$. If there is an intercept, the solver first subtracts an origin from each column
+   whose values are close together for their size. This changes only the intercept, and the code corrects that at the end.
+4. **Add up the residuals.** Calculate $\sqrt S$, and from it $s$, $s^2$, $S$ and $\ell$. The code keeps the power of two
+   of $\sqrt S$ apart. The logarithm in @eq-gauss-likelihood is therefore finite even if $S$ is too large for a `double`.
+5. **Calculate the covariance**, as described below.
+6. **Calculate $R^2$.** Let $M = S_0 - S$, which is also the sum of the squares of the fitted $z_i$ about $c$. If
+   $S / S_0 \le 0.5$, the result is $1 - S / S_0$. Otherwise it is $M / S_0$, with $M$ from the fitted values.
+
+If the intercept is the only column, the estimate is the mean of the $z_i$ and its variance is $s^2 / n$. Then $R^2$ is
+zero.
+
+### Covariance factor
+
+The solver divides each column by a power of two. Let $A$ be the design after this step and after the change of origins,
+with the factors $A P = Q R$. Here $Q$ has orthogonal columns of length one, $R$ is upper triangular, and $P$ puts the
+columns in another order. Then
+
+$$ (A^\top A)^{-1} = F F^\top , \qquad F = P R^{-1} . $$ {#eq-gauss-factor}
+
+The code solves for the columns of $F$. It then multiplies its rows by $s$ and changes them back to the original units and
+origins. The products of these rows are the entries of $V$.
+
+Rounding in $R$ can change $F$, most of all if the columns nearly depend on each other. If the change could be more than
+about 0.1%, the code tries to correct $F$:
+
+1. Calculate $W = A F$. Without rounding, its columns would be orthogonal and have length one. The terms nearly cancel,
+   so the code adds them up with compensation.
+2. Find the [Cholesky factor](../linear-algebra/cholesky.qmd) $L$ of $W^\top W = L L^\top$.
+3. Replace $F$ by $F L^{-\top}$. The columns of $A F$ are then orthogonal again.
+
+The code skips steps 2 and 3 if $W^\top W$ is too far from the identity matrix $I$. That is the case if the squares of
+the entries of $W^\top W - I$ add up to 1/4 or more. The columns of the design are then so close to dependent that the
+tests throw an exception.
+
+The source code names no source for this correction. It is one step of *Cholesky QR*, which finds the factors of a matrix
+from the products of its columns. @fukaya2020 [section 1, equations 1.1 to 1.3] describe it. They also use it as here,
+after an earlier factor has brought the columns closer to orthogonal. We read [version
+1](https://arxiv.org/abs/1809.11085v1) of this paper on arXiv.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @rodriguez2007a [equation 2.7] writes the estimate with the inverse of $X^\top X$, and leaves the calculation to software. The code factors the design. | Rounding does more harm to $X^\top X$. See [the page on least squares](../linear-algebra/least-squares.qmd#definition). |
+| @rodriguez2007a [section 2.2.1] says that most packages leave out columns that depend on others. The code returns `RankDeficient`. | The documentation says that no column is dropped, but not why. |
+| @rodriguez2007a and @rcoreteam2026 give formulas without an offset. The code subtracts it from the responses first, so $R^2$ describes $y - o$. | Without this, $R^2$ would count the variation that the known offset explains. |
+| Both sources of @eq-gauss-r2 subtract $S / S_0$ from 1. The code uses the smaller of $S$ and $M$. | If $R^2$ is near zero, the subtraction would lose its digits. |
+| @fukaya2020 get the first factor from a Cholesky factorization too. The code gets it from a QR factorization of the design. | Not recorded in the source code. The solver already has that factorization. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **A high $R^2$ does not show that the model is right.** Plots of the residuals tell more [@nist2022, section 4.4.4].
+- **Do not compare $R^2$ between a fit with an intercept and one without.** For example, suppose that three groups of two
+  rows have the responses 10 and 11, 12 and 13, 14 and 15. An intercept with two indicators, or three indicators without
+  an intercept, give the same fitted values. But $R^2$ is 0.914 with the intercept and 0.998 without.
+- **A few extreme responses can change the fit a lot** [@nist2022, section 4.1.4.1].
+- **The standard errors need independent rows with one variance.** [Robust standard errors](robust-standard-errors.qmd)
+  drop one or both of these conditions.
+- **There must be more rows than coefficients to estimate the variance.** If $n = p$, then $s$, $s^2$ and $V$ are `NaN`.
+  If there are fewer rows than coefficients, the result is `RankDeficient`.
+- **An exact fit has no finite log likelihood.** If all residuals are zero, $\ell$ is infinite. If all the $z_i$ are also
+  equal to $c$, then $S_0$ is zero and $R^2$ is `NaN`.
+- **Missing values give `MissingData`.** The code leaves out no rows.
+- **`Covariance` gives no warning about rounding.** If rounding could change the standard errors by more than 1%, the
+  tests throw an exception, but this property still returns its numbers. [The
+  guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test)
+  gives the rules.
+
+The guide also has [examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-gaussian-model)
+in C# and F#.
+
+## Validation
+
+NIST, the US National Institute of Standards and Technology, publishes datasets with certified results. Its [linear
+regression datasets](https://www.itl.nist.gov/div898/strd/lls/lls.shtml) include two without an intercept.
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| 10 NIST datasets of up to 40 rows | The certified coefficients and $R^2$ | $2 \times 10^{-12}$, relative for a coefficient |
+| Filip, a NIST dataset with powers of one predictor up to the tenth | The certified coefficients and $R^2$ | $2 \times 10^{-7}$, relative for a coefficient |
+| The same 11 datasets, with the shared solver | The certified standard errors, $s$ and $S$ | The same limits, relative, or $10^{-13}$ for a standard error that is certified as zero |
+| Eleven NIST datasets for analysis of variance, with up to 18,009 rows | The certified $S$, $s^2$, $s$ and $R^2$ | As many digits as the data allow |
+| 15 designs of 4 to 127 rows and up to 9 columns, with the shared solver | $V$, $s$, $S$ and $R^2$ from NumPy 2.6.0 and SciPy 1.18.1 | $2 \times 10^{-10}$, relative |
+| The decline of the birth rate in 20 countries, with two predictors | $S$, as @rodriguez2007a [section 2.5] prints it | Half a unit in the last printed digit |
+| Three rows with a slope and an offset, and three with only an intercept | Calculations by hand, with $V$, $s^2$ and $R^2$, and with $\ell$ for the first | 12 decimal places |
+| The three groups above, with and without an intercept | $R^2$ from the sums of squares | 12 decimal places |
+
+: Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
+
+The shared solver is the one that `MultipleLinearRegression` in `Axiotypic.Statistics` uses. `FitGaussian` calls it too.
+The tests compare $\ell$ only with calculations by hand.
+
+See the tests for [Gaussian fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianFitTests.cs),
+[analysis of variance](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/NistAnovaTests.cs),
+[extreme values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianRangeTests.cs)
+and [the shared solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/LeastSquaresReferenceTests.cs).
+
+## References {.unnumbered}

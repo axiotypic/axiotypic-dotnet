@@ -82,7 +82,12 @@ public sealed class RichText
     public static RichText FromRuns(params TextRun[] runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
-        return Array.IndexOf(runs, null) < 0 ? Join(runs) : throw new ArgumentException("A part of the text is missing.", nameof(runs));
+        if (Array.IndexOf(runs, null) >= 0)
+        {
+            throw new ArgumentException("A part of the text is missing.", nameof(runs));
+        }
+
+        return Join(runs);
     }
 
     /// <summary>Gives the text as it is, without its styles and links. Nothing in it is escaped.</summary>
@@ -94,24 +99,32 @@ public sealed class RichText
 
     internal static RichText Join(IEnumerable<TextRun> runs)
     {
-        var joined = ImmutableArray.CreateBuilder<TextRun>();
-        foreach (var run in runs)
+        var parts = runs as IReadOnlyList<TextRun> ?? [.. runs];
+        ImmutableArray<TextRun>.Builder? joined = null;
+        for (var index = 0; index < parts.Count;)
         {
-            if (run.Text.Length is 0)
+            var start = index;
+            var first = parts[index++];
+            if (first.Text.Length is 0)
             {
                 continue;
             }
 
-            if (joined.Count > 0 && joined[^1] is var last && last.Style == run.Style && last.Target == run.Target)
+            // Copy the text once per group, even for a line made by thousands of calls to Write.
+            while (index < parts.Count && (parts[index].Text.Length is 0 || first.HasSameStyleAndLink(parts[index])))
             {
-                joined[^1] = last.Append(run);
+                index++;
             }
-            else
+
+            var run = index == start + 1 ? first : TextRun.Combine(parts, start, index);
+            if (joined is null && index == parts.Count)
             {
-                joined.Add(run);
+                return new RichText([run]);
             }
+
+            (joined ??= ImmutableArray.CreateBuilder<TextRun>()).Add(run);
         }
 
-        return joined.Count is 0 ? Empty : new RichText(joined.ToImmutable());
+        return joined is null ? Empty : new RichText(joined.ToImmutable());
     }
 }

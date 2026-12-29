@@ -12,13 +12,17 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | References | Checks |
 | --- | --- | --- |
+| Figures.Tests | Axiotypic.Statistics.Bayesian.Plot | The values, labels and descriptions of [the figures](#the-figures) in C# |
+| Figures.FSharp.Tests | Axiotypic.Statistics.Bayesian.Plot | The same figures from F#, which must have the same bytes as those from C# |
 | Gaussian.Tests | Axiotypic.Statistics.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The same test with a model from `bayes` |
 | Migration.Tests | Axiotypic.Statistics.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
 | Schools.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-files) of each version |
 
-The graphs of the C# consumers show that a C# program restores neither the companion nor FSharp.Core. The F# consumers
-reference only the companion, so they show that the core and FSharp.Core come through it.
+The graphs of Gaussian.Tests and Migration.Tests show that a C# program restores neither the companion nor FSharp.Core.
+They also show that inference restores neither Axiotypic.Plot nor any drawing or font package. Gaussian.FSharp.Tests and
+Schools.FSharp.Tests reference only the companion, so they show that the core and FSharp.Core come through it. The two
+figure consumers show that the core, Axiotypic.Plot and the bundled fonts come through the figures.
 
 ## The shared Gaussian test
 
@@ -118,6 +122,35 @@ guides change. The consumer checks:
 The package checks reject project references, so the consumer runs the C# compiler on `Effects.cs`, `Methods.cs` and
 `VaryingEffect.cs`. The compiler gets neither the companion nor FSharp.Core, so the C# code can use only the core.
 
+## The figures
+
+[Figures.Tests](../test/PackageConsumers/Figures.Tests/Program.cs) draws the five figures of the
+[gallery](../samples/Gallery/README.md) and the trace of the [ChainPredictions sample][chains]. It compiles
+`GalleryFigures.cs` from the sample itself, so a change there reaches the check. The consumer checks:
+
+- **Values.** The consumer declares the models of the gallery again and draws each figure from its own fit. It
+  calculates the expected marks with `RankBand`, `Summary`, `ModelRanking`, `KernelDensity`, `EmpiricalDistribution` and
+  the PIT methods. Each layer that shows results must hold exactly those values. The colors and widths can change
+  without a failure.
+- **Text.** The title, the description, the axis titles, the legend and every row label must be in the text for screen
+  readers. The drawing must have outlines in place of text, so the font comes from the packages.
+- **Repeated files.** Each SVG must have the same bytes as the one from the program of the gallery, which fits the models
+  again.
+- **Culture.** The consumer runs in a German culture, which writes a decimal comma. A forest with 97.5% intervals must
+  still say 97.5% in its description.
+- **The trace.** The file `shifted.json` has two chains of eight draws and one divergence. It has neither energies nor
+  termination reasons. The consumer calculates every response from the recorded levels. The depth limit and E-BFMI must
+  be unavailable, and the description must say so. Limits that allow every finding must still not pass the check.
+
+[Figures.FSharp.Tests](../test/PackageConsumers/Figures.FSharp.Tests/Program.fs) writes the same six figures from F#.
+The package checks reject project references, so it runs the C# compiler on the gallery and on a short wrapper. Each file
+from F# must have the same bytes as the one from C#. A fault in the library changes both files, so only Figures.Tests
+finds it.
+
+The checks hold no stored SVG and no value that depends on the gallery's draws. Another processor can
+[round one calculation in another way](../Analysis-plans.md), which can change every later draw. The two files that a
+check compares therefore come from the same run.
+
 ## The saved files
 
 A newer library [must read every version](../../docs/saved-files.md#versions) of a saved file that a stable release has
@@ -144,12 +177,15 @@ three files. The unit tests load them too, and check that saving them again chan
 - Files that an earlier release wrote with draws of the kinds `prior`, `updated`, `resampled` and `imported`. The
   [saved files](#the-saved-files) hold a `posterior`. Migration.Tests saves and loads `updated` and `imported` draws in
   one run.
+- `ScoreDifferences`, `ScoreDifferencesByCategory` and the leave-one-out form of `Pit`. The unit tests check them.
+- The look of a figure. No check compares pixels.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
   reaches a program that gets Numerics through Axiotypic.Statistics.Bayesian.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 
+[chains]: ../samples/ChainPredictions/README.md
 [gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
 [guide]: ../../docs/bayesian-fsharp-api.md
 [move]: ../../docs/statistical-modelling-plan.md#when-to-switch-development

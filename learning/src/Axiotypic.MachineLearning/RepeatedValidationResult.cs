@@ -3,6 +3,7 @@
 
 using System.Runtime.InteropServices;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Content;
 
 namespace Axiotypic.MachineLearning;
 
@@ -10,7 +11,7 @@ namespace Axiotypic.MachineLearning;
 /// <typeparam name="TModel">The fitted model type.</typeparam>
 /// <remarks>Each repetition has equal weight. Undefined scores propagate. Repeated predictions of the
 /// same row are dependent, so these averages do not supply independent observations for inference.</remarks>
-public sealed class RepeatedValidationResult<TModel>
+public sealed class RepeatedValidationResult<TModel> : IContentSource
 {
     internal RepeatedValidationResult(ulong seed, ValidationRepetition<TModel>[] repetitions,
         List<TestPrediction> predictions, int[] testCounts)
@@ -40,4 +41,10 @@ public sealed class RepeatedValidationResult<TModel>
 
     /// <summary>Gets the mean of the repetitions' mean primary split scores.</summary>
     public double MeanFoldScore { get; }
+
+    /// <summary>Shows pooled and mean fold scores by repetition, then means over all repetitions.</summary>
+    public RichContent ToContent(ContentOptions options) => SelectionContent.Repetitions(options, Repetitions, null);
+
+    /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

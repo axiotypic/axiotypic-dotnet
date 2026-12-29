@@ -40,6 +40,15 @@ public static partial class SampleShape
     /// <param name="sample">The values, in any order.</param>
     /// <param name="matchNormal">Whether to scale the result to match the standard deviation of normal data.</param>
     /// <exception cref="EmptySequenceException">The sample is empty.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] sample = [1, 2, 3, 4, 100];
+    /// double mad = SampleShape.MedianAbsoluteDeviation&lt;double&gt;(sample); // 1
+    /// </code>
+    /// The median is 3. The absolute deviations are 2, 1, 0, 1 and 97. Their median is 1.
+    /// </example>
     public static double MedianAbsoluteDeviation<T>(ReadOnlySpan<T> sample, bool matchNormal = false)
         where T : struct, INumberBase<T>
     {

@@ -12,6 +12,8 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Measures how the columns of a table vary together or agree.</summary>
 /// <remarks>
+/// A row holds one observation and a column holds one variable. In a covariance or correlation matrix, entry [i,
+/// j] compares columns i and j. Swapping the two column indices gives the same value.
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
 /// for each column. All results are in double precision. An intraclass correlation is one number for the whole table.
@@ -39,9 +41,12 @@ public static partial class ColumnStatistics
     /// Gets the sample covariance of every two columns. The diagonal holds the variance of each column.
     /// </summary>
     /// <remarks>
-    /// The divisor is one less than the number of rows. A missing or infinite value makes the row and the column of
-    /// the result for its own column NaN, and leaves the others as they are. A covariance too large for a
-    /// <see cref="double"/> is infinite.
+    /// For each row, subtract the column means from the two measurements and multiply the deviations. Sum the products
+    /// and divide by the number of rows minus one. Positive covariance means the two variables tend to be above or
+    /// below their means together. The magnitude depends on the units of both columns. Use <c>CorrelationMatrix</c>
+    /// for a unitless comparison.
+    /// A missing or infinite value in column i makes row i and column i of the result NaN. Other entries are
+    /// unaffected. A covariance too large for a <see cref="double"/> is infinite.
     /// </remarks>
     /// <param name="observations">The table, with one observation in each row and at least two rows.</param>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank two, or it has fewer than two rows
@@ -126,7 +131,9 @@ public static partial class ColumnStatistics
         return GetCorrelation(table);
     }
 
-    /// <summary>Gets the partial correlation of every two columns, which allows for all the other columns.</summary>
+    /// <summary>
+    /// Returns the correlation of each pair of columns after removing the linear effects of the remaining columns.
+    /// </summary>
     /// <remarks>
     /// <para>
     /// This is the correlation of what is left of the two columns after a linear regression of each on all the other
