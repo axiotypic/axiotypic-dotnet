@@ -18,8 +18,8 @@ On macOS and Linux, you can also run `./content/samples/EveryBlock/EveryBlock.cs
 
 ## What to look for
 
-- **At a terminal.** Headings are bold, and stressed text is underlined. No line is wider than the window. The second
-  table leaves out columns from the middle and says how many. Change the size of the window, then run the sample again.
+- **At a terminal.** If the terminal supports styles, headings are bold and stressed text is underlined. Long lines wrap,
+  except for the saved path. Narrow the window and run the sample again to see the second table leave out middle columns.
 - **In a file.** Add `> output.txt` to the command. The file has no escape sequences, no line wraps, and the second table
   has all 40 columns.
 - **In both.** The note holds an escape sequence for red text. It shows as `\u001B[31m`, and the text is not red.

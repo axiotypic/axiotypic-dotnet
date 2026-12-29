@@ -16,7 +16,7 @@ public sealed class ContentFormatters
 
     private ContentFormatters(ImmutableArray<Formatter> formatters) => _formatters = formatters;
 
-    private delegate bool Formatter(object value, ContentOptions options, [NotNullWhen(true)] out RichContent? content);
+    private delegate bool Formatter(object value, ContentOptions options, int index, [NotNullWhen(true)] out RichContent? content);
 
     /// <summary>No formatters.</summary>
     public static ContentFormatters Empty { get; } = new([]);
@@ -35,22 +35,29 @@ public sealed class ContentFormatters
         ArgumentNullException.ThrowIfNull(format);
         return new(_formatters.Add(TryFormat));
 
-        bool TryFormat(object value, ContentOptions options, [NotNullWhen(true)] out RichContent? content)
+        bool TryFormat(object value, ContentOptions options, int index, [NotNullWhen(true)] out RichContent? content)
         {
-            content = value is not T typed ? null
-                : format(typed, options) ?? throw new InvalidOperationException($"The formatter for {typeof(T)} gave no content.");
-            return content is not null;
+            if (value is not T typed)
+            {
+                content = null;
+                return false;
+            }
+
+            // Only the matching formatter needs a copy without itself to ask for the usual content.
+            var others = options with { Formatters = options.Formatters.Without(index) };
+            content = format(typed, others) ?? throw new InvalidOperationException($"The formatter for {typeof(T)} gave no content.");
+            return true;
         }
     }
+
+    private ContentFormatters Without(int index) => new(_formatters.RemoveAt(index));
 
     /// <summary>Asks the formatters for the content, the last one first.</summary>
     internal bool TryFormat(object value, ContentOptions options, [NotNullWhen(true)] out RichContent? content)
     {
         for (var index = _formatters.Length - 1; index >= 0; index--)
         {
-            // Without this, a formatter that asks for the usual content of its value would never end.
-            var others = options with { Formatters = new ContentFormatters(_formatters.RemoveAt(index)) };
-            if (_formatters[index](value, others, out content))
+            if (_formatters[index](value, options, index, out content))
             {
                 return true;
             }

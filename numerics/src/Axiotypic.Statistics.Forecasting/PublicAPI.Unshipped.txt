@@ -55,6 +55,7 @@ Axiotypic.Statistics.Forecasting.Forecast
 Axiotypic.Statistics.Forecasting.Forecast.Forecast(System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Forecasting.ForecastValue!>! periods, Axiotypic.Statistics.Forecasting.ForecastValue! total) -> void
 Axiotypic.Statistics.Forecasting.Forecast.Horizon.get -> int
 Axiotypic.Statistics.Forecasting.Forecast.Periods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Forecasting.ForecastValue!>!
+Axiotypic.Statistics.Forecasting.Forecast.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Forecasting.Forecast.Total.get -> Axiotypic.Statistics.Forecasting.ForecastValue!
 Axiotypic.Statistics.Forecasting.Forecaster
 Axiotypic.Statistics.Forecasting.Forecaster.Fit(System.ReadOnlySpan<double> history) -> Axiotypic.Statistics.Forecasting.ForecastModel!
@@ -90,6 +91,7 @@ Axiotypic.Statistics.Forecasting.SimulatedForecast.PathCount.get -> int
 Axiotypic.Statistics.Forecasting.SimulatedForecast.PathTotals.get -> System.Collections.Generic.IReadOnlyList<double>!
 override Axiotypic.Statistics.Forecasting.BacktestPrediction.GetHashCode() -> int
 override Axiotypic.Statistics.Forecasting.BacktestReport.ToString() -> string!
+override Axiotypic.Statistics.Forecasting.Forecast.ToString() -> string!
 static Axiotypic.Statistics.Forecasting.Backtest.Run<T>(Axiotypic.Statistics.Forecasting.Forecaster! method, Axiotypic.DataFrames.IReadOnlySeries<T>! series, int horizon, int origins, int season, double level = 0.9) -> Axiotypic.Statistics.Forecasting.BacktestReport!
 static Axiotypic.Statistics.Forecasting.BacktestPrediction.operator !=(Axiotypic.Statistics.Forecasting.BacktestPrediction left, Axiotypic.Statistics.Forecasting.BacktestPrediction right) -> bool
 static Axiotypic.Statistics.Forecasting.BacktestPrediction.operator ==(Axiotypic.Statistics.Forecasting.BacktestPrediction left, Axiotypic.Statistics.Forecasting.BacktestPrediction right) -> bool

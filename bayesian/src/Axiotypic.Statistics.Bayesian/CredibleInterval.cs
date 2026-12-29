@@ -3,7 +3,12 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A closed interval and the fraction of the sample it contains.</summary>
+/// <summary>An interval including both endpoints and the share of the draws it contains.</summary>
+/// <remarks>
+/// For posterior parameter draws, the interval describes uncertainty about that parameter given the data
+/// and model. For simulated observations it also reflects variation between observations. With weighted
+/// draws, each draw contributes its normalized weight.
+/// </remarks>
 /// <param name="Lower">The inclusive lower endpoint.</param>
 /// <param name="Upper">The inclusive upper endpoint.</param>
 /// <param name="CoveredMass">The probability of all draws between the endpoints, including ties.</param>

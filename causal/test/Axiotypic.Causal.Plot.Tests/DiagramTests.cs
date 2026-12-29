@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Processes;
 using Axiotypic.Typography;
@@ -13,6 +14,49 @@ public sealed class DiagramTests
 {
     private static readonly TextStyle Style = new(DejaVuSans.Regular, 14);
     private static readonly SizeD Page = new(320, 180);
+
+    [Fact]
+    public void DiagramTextPreservesTheDistinctionBetweenAnEscapeAndALiteralBackslash()
+    {
+        var builder = new DagBuilder();
+        var cause = builder.Observed("first|\n\u202E");
+        var effect = builder.Observed("last\\u202E\uFFFE\uFFFF");
+        var view = CausalPlot.Diagram(builder.Arrow(cause, effect).Build())
+            .WithLabel(cause, "Cause").WithLabel(effect, "Effect").Layout(Page, Style);
+        Assert.Contains(@"first|\u000A\u202E", view.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"last\\u202E", view.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"last\\u202E\uFFFE\uFFFF", view.Summary, StringComparison.Ordinal);
+        Assert.Contains(@"first\|\\u000A\\u202E", MarkdownContentWriter.Render(view), StringComparison.Ordinal);
+        Assert.Contains(@"first|\u000A\u202E", HtmlContentWriter.Render(view), StringComparison.Ordinal);
+        CheckImage(view);
+    }
+
+    [Fact]
+    public void TheCaptionTitlesTheSvgAndTheContent()
+    {
+        var builder = new DagBuilder();
+        var cause = builder.Observed("cause");
+        var effect = builder.Observed("effect");
+        var graph = builder.Arrow(cause, effect).Build();
+        var view = CausalPlot.Diagram(graph).Highlight(graph.TotalEffect(cause, effect).CheckAdjustment())
+            .AdjustmentView().Layout(Page, Style);
+        Assert.NotNull(view.Caption);
+        Assert.StartsWith(view.Caption, view.ToString(), StringComparison.Ordinal);
+        CheckImage(view);
+    }
+
+    private static void CheckImage(DiagramLayout view)
+    {
+        Assert.Equal(TextContentWriter.Render(view), view.ToString());
+        var image = Assert.IsType<ImageBlock>(Assert.Single(view.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(view.Summary, image.Description);
+        Assert.Equal(view.Caption, image.Title);
+        using var expected = new MemoryStream();
+        using var actual = new MemoryStream();
+        SvgWriter.Write(view.Picture, expected, new SvgOptions { Title = view.Caption, Description = view.Summary });
+        image.Source.WriteTo(actual);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+    }
 
     [Fact]
     [Trait("Tier", "Functional")]

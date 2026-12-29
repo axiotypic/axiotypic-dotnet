@@ -6,7 +6,10 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed partial class UpdatedPosterior
 {
     /// <summary>Systematically resamples the raw weights across all chains, once per original draw.</summary>
-    /// <remarks>Restores equal weights. Replicating a row cannot recover missing support.</remarks>
+    /// <remarks>
+    /// The result gives each selected row equal weight. Draws with high weight can appear many times and
+    /// draws with low weight can disappear. Copies add no new information about regions the sampler missed.
+    /// </remarks>
     public ResampledPosterior Resample(ulong? seed = null, CancellationToken cancellationToken = default)
     {
         var key = seed ?? UpdateDiagnostics.Seed;

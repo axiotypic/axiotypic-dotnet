@@ -34,6 +34,19 @@ let ``last season forecasts 11, 15 and 11 for a total of 37`` () =
     Assert.Equal(37.0, forecast.Total.Point)
 
 [<Fact>]
+let ``a forecast prints the total even when the page limits the periods`` () =
+    let forecast = Forecasters.LastSeason(2).Fit([| 10.0; 12.0; 11.0; 15.0 |]).Forecast(3)
+    let content = forecast.ToContent(ContentOptions(MaxRows = Nullable 1))
+    let table = Assert.IsType<TableBlock>(Assert.Single content.Blocks)
+
+    Assert.Equal(2, table.Rows.Length)
+    let total = table.Rows[1]
+    Assert.Equal("Total", total[0].Runs[0].Text)
+    Assert.Equal("37", total[1].Runs[0].Text)
+    Assert.Contains("90% prediction interval", sprintf "%O" forecast, StringComparison.Ordinal)
+    Assert.Equal(TextContentWriter.Render forecast, forecast.ToString())
+
+[<Fact>]
 let ``a method can be fitted to a series, an array or a span`` () =
     let values = income.AsReadOnlySpan().ToArray()
     let total (model: ForecastModel) = model.Forecast(12).Total.Point

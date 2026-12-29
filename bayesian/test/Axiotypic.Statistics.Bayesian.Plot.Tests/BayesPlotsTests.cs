@@ -193,6 +193,33 @@ public sealed class BayesPlotsTests
     }
 
     [Fact]
+    public void LeaveOneOutPitRefusesValuesThatTheCheckCannotUse()
+    {
+        LooPitValue[] rows = [new(1, 0.2, 0, false), new(3, 0.4, 0, false)];
+        Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit([], 40, 97));
+        Assert.Throws<ArgumentException>("uniforms", () => BayesPlots.Pit(rows, 40, [0.5]));
+        Assert.Throws<ArgumentOutOfRangeException>("draws", () => BayesPlots.Pit(rows, 0, 97));
+        Assert.Throws<ArgumentOutOfRangeException>("values", () => BayesPlots.Pit([new(1, 1.2, 0, false)], 40, 97));
+        Assert.Throws<ArgumentOutOfRangeException>("uniforms", () => BayesPlots.Pit(rows, 40, [0.5, 1.5]));
+    }
+
+    [Fact]
+    public void PredictiveFiguresNeedSimulationsAndUsableDensityOptions()
+    {
+        var (model, fit) = Fit();
+        var reduced = model.CheckStatistics(fit, "y", 19, values => values[0], cancellationToken: Token).Check;
+        Assert.Throws<InvalidOperationException>(() => BayesPlots.Densities(reduced));
+        Assert.Throws<InvalidOperationException>(() => BayesPlots.Pit(reduced, 23));
+
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => BayesPlots.Densities(check, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            BayesPlots.Densities(check, options: new KernelDensityOptions { Bandwidth = 0 }));
+        Assert.ThrowsAny<ArgumentException>(() =>
+            BayesPlots.Densities(check, options: new KernelDensityOptions { Lower = 1e6 }));
+    }
+
+    [Fact]
     public void PitMarksTheOriginalValuesOfTheLeadingObservations()
     {
         var (model, fit) = Fit();

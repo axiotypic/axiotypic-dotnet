@@ -172,7 +172,7 @@ Keep the ordinary methods callable without operators. Add F# pipeline functions 
 In Pearl's notation, `P(Y | do(T = 1))` describes exam results in a population where we give everyone tutoring.
 `P(Y | T = 1)` describes students who actually received tutoring. Their prior attainment can differ from the
 population's. [Pearl, sections 3.2 and 3.3](https://doi.org/10.1214/09-SS057) explains the intervention and adjustment
-rules. [Hernán and Robins, chapter 3](https://www.hsph.harvard.edu/miguel-hernan/wp-content/uploads/sites/1268/2024/04/hernanrobins_WhatIf_26apr24.pdf#page=42)
+rules. [Hernán and Robins, chapter 3](https://miguelhernan.org/s/hernanrobins_WhatIf_19aug26.pdf#page=36)
 describes the assumptions the investigator must defend. In particular, a student's observed result under tutoring
 must represent the program we propose to assign. The graph cannot check that two schools use the same program.
 

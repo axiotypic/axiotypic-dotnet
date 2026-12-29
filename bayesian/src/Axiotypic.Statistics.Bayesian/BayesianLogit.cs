@@ -9,8 +9,14 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A method of an <see cref="AnalysisPlan"/> that samples the posterior of a logistic regression.</summary>
 /// <remarks>
-/// It reports the posterior mean of each log odds ratio, with a credible interval that leaves out the same probability at each
-/// end. The sampler is NUTS.
+/// The model fits a linear predictor to the log odds of success. A contrast compares two sets of predictors on this
+/// scale. If the difference in log odds is ln(2), the odds ratio is 2. The change in probability depends
+/// on the starting probability.
+/// <para>
+/// The No-U-Turn Sampler (NUTS) estimates the posterior mean of each log odds ratio and a credible interval
+/// that leaves equal probability in the two tails. To estimate the mean odds ratio, exponentiate each draw
+/// before averaging. Exponentiating the mean log odds ratio generally gives a different result.
+/// </para>
 /// </remarks>
 public static class BayesianLogit
 {
@@ -95,7 +101,8 @@ public static class BayesianLogit
     /// <see cref="BayesianLogitResult.Check"/> before you use an estimate.
     /// </para>
     /// <para>
-    /// The rows do not have to determine every coefficient. The prior alone then decides the others.
+    /// If the rows identify only combinations of coefficients, the prior helps determine how the individual
+    /// coefficients share the effect.
     /// </para>
     /// </remarks>
     /// <param name="bound">The study.</param>

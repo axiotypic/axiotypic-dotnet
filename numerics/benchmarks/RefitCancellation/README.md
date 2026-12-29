@@ -152,6 +152,9 @@ the delay material. Another check between fits would leave the active solve and 
 
 ## Shuffling within small blocks
 
+The [block preparation study](Preparation.md) measures how long it takes to stop while grouping and validating
+rows, before the first shuffle starts.
+
 In the Gaussian case, divide the 65,536 rows into 256 consecutive blocks of 256. The shuffle takes 255 swaps per
 block. Checking at multiples of 256 within each block let the entire shuffle finish. When a test requested
 cancellation after the first swap, the worker made 65,279 more swaps. Counting across blocks within a permutation

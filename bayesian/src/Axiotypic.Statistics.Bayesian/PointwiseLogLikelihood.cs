@@ -14,7 +14,12 @@ internal sealed record ObservedFactor(string Name, string Distribution, Likeliho
     int[]? Trials, Expr? ProcessMean = null, RealDistribution? Continuous = null, int[]? UpperCounts = null,
     ObservationTarget? Target = null);
 
-/// <summary>Log probability masses or densities for one named response, with posterior weights kept separate.</summary>
+/// <summary>The log likelihood of each observation or group at each posterior draw.</summary>
+/// <remarks>
+/// For counts, each entry is the natural logarithm of the probability of the observed count. For a continuous
+/// response it is the logarithm of a density, which can be positive. Compare densities only for the same
+/// measurement in the same units. <see cref="AsTensorSpan"/> indexes entries by chain, draw and scoring unit.
+/// </remarks>
 public sealed partial class PointwiseLogLikelihood
 {
     private readonly double[] _values;
@@ -224,6 +229,10 @@ public sealed partial class PointwiseLogLikelihood
     }
 
     /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
+    /// <remarks>
+    /// Rows with the same key form one unit. For example, groups [5, 2, 5] give two units, the first combining
+    /// rows zero and two. Adding the row log likelihoods multiplies their likelihoods at the same draw.
+    /// </remarks>
     /// <exception cref="ArgumentException">The likelihood already has groups, or there is not one group per row.</exception>
     public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
     {
