@@ -9,25 +9,78 @@ using Axiotypic.Plot;
 
 namespace Axiotypic.Statistics.Bayesian.Plot;
 
-/// <summary>Figures of chain ranks, interval estimates, model rankings and predictive checks.</summary>
+/// <summary>Builds figures for checking a Bayesian fit, summarizing draws and comparing predictions.</summary>
+/// <remarks>
+/// <para>
+/// Each method returns an <see cref="Figure"/> with a title and a text description. Call <c>WriteSvg</c> on the figure
+/// to write it to a stream. The plotted data are copied when the figure is built.
+/// </para>
+/// <para>
+/// A draw is one set of sampled values. A chain is an ordered sequence of draws. Each <see cref="ElementDraws"/> in
+/// <c>fit.Quantities</c> represents one scalar, such as a slope or one element of a vector. Use <see cref="Trace"/> to
+/// see how a chain moves over time, <see cref="Rank"/> to compare chains and <see cref="Forest"/> to summarize
+/// uncertainty.
+/// </para>
+/// </remarks>
+/// <example>
+/// Estimate the mean of six readings with known measurement standard deviation 1. The only quantity is the unknown
+/// mean. Save the trace, rank plot and central 90% interval.
+/// <code>
+/// using System.IO;
+/// using Axiotypic.Plot;
+/// using Axiotypic.Statistics.Bayesian;
+/// using Axiotypic.Statistics.Bayesian.Plot;
+///
+/// var model = new Model();
+/// var mu = model.Parameter("mu", new Normal(0, 2));
+/// model.Observe("reading", new Normal(mu, 1), [0.8, 1.2, 0.5, 1.5, 0.6, 1.4]);
+/// var fit = model.Sample(new NutsOptions(42));
+/// var trace = fit.Trace(fit.Quantities[0]);
+/// using var history = File.Create("trace.svg");
+/// BayesPlots.Trace(trace).WriteSvg(history);
+/// using var ranks = File.Create("ranks.svg");
+/// BayesPlots.Rank(fit.Quantities).WriteSvg(ranks);
+/// using var interval = File.Create("mean.svg");
+/// BayesPlots.Forest(fit.Quantities).WriteSvg(interval);
+/// </code>
+/// </example>
 public static partial class BayesPlots
 {
     private static readonly Rgba32 Ink = new(30, 54, 86, 255);
     private static readonly Rgba32 Teal = new(8, 121, 126, 255);
     private static readonly Rgba32 Accent = new(187, 67, 24, 255);
 
-    /// <summary>Plots the cumulative ranks of each chain against the limits of a simultaneous rank band.</summary>
-    /// <param name="quantities">Quantities with the same number of draws in each of two or more chains, in time order.</param>
-    /// <param name="band">A reusable reference band. By default, simulate a 95% band once for the whole figure.</param>
-    /// <param name="seed">Seed for the reference simulation and random tie breaking, in sequence order.</param>
+    /// <summary>Compares the distribution of a quantity across chains by ranking their draws together.</summary>
+    /// <param name="quantities">
+    /// One or more scalar quantities. Each must have the same number of chains and draws per chain. Use original
+    /// posterior chains, including unmodified imported chains, or predictions from them.
+    /// </param>
+    /// <param name="band">
+    /// A band for these chain dimensions. By default the method simulates one 95% band and reuses it for every quantity
+    /// in this figure.
+    /// </param>
+    /// <param name="seed">
+    /// Seed for simulating the band, if needed, then breaking ties at random in the order of the quantities.
+    /// </param>
+    /// <returns>A single panel with one curve per chain per quantity and two curves for the band limits.</returns>
     /// <remarks>
-    /// The band applies to one quantity at a time and assumes nearly independent draws within each chain. Chains with
-    /// autocorrelation leave it more often than its level says, even when they agree. Staying inside it does not establish
-    /// convergence. Check R-hat and the effective sample size as well.
+    /// <para>
+    /// For each quantity, pool the chains and sort the draws from smallest to largest. At a horizontal position of
+    /// 0.25, a height of 0.40 means that 40% of that chain's draws are in the lowest quarter of the pooled draws.
+    /// Chains that explore the same distribution should have curves near the diagonal.
+    /// </para>
+    /// <para>
+    /// The band covers all chains and all evaluated ranks together for one quantity at a time. It assumes nearly
+    /// independent draws. Correlation between successive draws can push a curve outside even when the chains agree.
+    /// Staying inside cannot establish convergence. Check the traces, R-hat for agreement between chains and effective
+    /// sample sizes for precision.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The selection is empty, contains a null, has a single chain or incompatible
-    /// chain sizes, or includes weighted or importance-selected draws. Or the band is for another number or length of
-    /// chains.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="quantities"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The selection is empty or contains a null, there are fewer than two chains, the chain sizes or band do not
+    /// match, or the source lacks original posterior chains. Weighted and importance-selected draws are unsuitable.
+    /// </exception>
     public static Figure Rank(IEnumerable<ElementDraws> quantities, RankBand? band = null, ulong seed = 0)
     {
         ArgumentNullException.ThrowIfNull(quantities);
@@ -94,9 +147,41 @@ public static partial class BayesPlots
                 $"{outside} of {chains.Count} curves leave the {band.Level:0.##%} band at one or more ranks."));
     }
 
-    /// <summary>Plots the mean and credible interval of each selected quantity in sequence order.</summary>
-    /// <param name="quantities">Quantities to summarize. Repeated names get row numbers.</param>
-    /// <param name="options">Summary options. The default is a central 90% interval.</param>
+    /// <summary>Plots the mean and a credible interval for each selected quantity.</summary>
+    /// <param name="quantities">
+    /// One or more scalar quantities in display order. Each uses its own draw weights. If any name repeats, all rows
+    /// get numbers starting at 1.
+    /// </param>
+    /// <param name="options">Interval level and rule. The default is a central 90% interval.</param>
+    /// <returns>
+    /// A forest plot with one point for the mean and a horizontal line between the interval endpoints on each row.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// For posterior draws the interval describes plausible values given the model and data. The default line runs from
+    /// the 5th to the 95th percentile. A shortest interval instead looks for the narrowest span covering the requested
+    /// probability. Tied values can make the actual coverage higher. For a skewed distribution the mean can be far from
+    /// the middle of the interval.
+    /// </para>
+    /// <para>The rows share one horizontal scale. Select quantities whose units make comparison meaningful.</para>
+    /// </remarks>
+    /// <example>
+    /// Compare the uncertainty in the means of two sensors. Request a shortest 80% interval for each.
+    /// <code>
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Bayesian.Plot;
+    ///
+    /// var model = new Model();
+    /// var a = model.Parameter("a", new Normal(0, 2));
+    /// var b = model.Parameter("b", new Normal(0, 2));
+    /// model.Observe("left", new Normal(a, 1), [0.3, 0.7, 0.5]);
+    /// model.Observe("right", new Normal(b, 1), [1.0, 1.4, 1.2]);
+    /// var fit = model.Sample(new NutsOptions(14));
+    /// var options = new SummaryOptions(0.8, SummaryInterval.Shortest);
+    /// var figure = BayesPlots.Forest(fit.Quantities, options);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="quantities"/> is null.</exception>
     /// <exception cref="ArgumentException">The selection is empty or contains a null.</exception>
     public static Figure Forest(IEnumerable<ElementDraws> quantities, SummaryOptions? options = null)
     {
@@ -124,9 +209,28 @@ public static partial class BayesPlots
                 $"Each line spans the {kind} {table.Options.Level:0.##%} credible interval."));
     }
 
-    /// <summary>Plots each model's expected log predictive density relative to the best model, in rank order.</summary>
-    /// <param name="ranking">The models ranked by <see cref="ModelRanking.Create"/>.</param>
-    /// <remarks>Lines extend one paired standard error on either side. A missing error leaves just the point.</remarks>
+    /// <summary>Plots each model's estimated predictive performance relative to the highest scoring model.</summary>
+    /// <param name="ranking">
+    /// Models compared on the same prediction task and criterion by <see cref="ModelRanking.Create"/>.
+    /// </param>
+    /// <returns>
+    /// One row per model in rank order, best first. The best model and any others tied with it are at zero.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// Expected log predictive density (ELPD) rewards models that assign more probability or density to held-out
+    /// observations. Each point shows the model's total ELPD minus the best total. For example, −3 means the model
+    /// scored three natural log units lower across all held-out units.
+    /// </para>
+    /// <para>
+    /// Lines extend one paired standard error in each direction. For n held-out units, take the sample standard
+    /// deviation of the n score differences and multiply it by the square root of n. This calculation treats the units
+    /// as independent. A single unit gives no error estimate, so only the point appears. Use the lines to judge the
+    /// size of the gap relative to its uncertainty. Check the score warnings before drawing conclusions from the order.
+    /// See <see cref="ScoreDifferences"/> for a worked comparison.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="ranking"/> is null.</exception>
     public static Figure Compare(ModelRanking ranking)
     {
         ArgumentNullException.ThrowIfNull(ranking);
