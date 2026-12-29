@@ -7,7 +7,8 @@ open System.Collections.Immutable
 open System.Numerics.Tensors
 open Axiotypic.Plot
 
-/// Makes columns, which are a figure's own copy of the caller's data.
+/// Makes columns. Only ofImmutableArray shares the input array. If the values are objects, the column keeps the
+/// same objects, so do not change them while it is in use.
 [<RequireQualifiedAccess>]
 module Column =
     /// Copies an array. A later change to the array does not change the column.
@@ -27,6 +28,6 @@ module Column =
     /// Copies an array of value options. ValueNone is a missing value.
     val ofValueOptions: values: 'T voption array -> Column<'T> when 'T: not null
 
-    /// Copies the values of a tensor with one dimension, in order. The tensor can skip or repeat storage. Raises
-    /// ArgumentException for another number of dimensions.
+    /// Copies a one-dimensional tensor in order, even if it skips or repeats storage. Also accepts an empty tensor
+    /// of rank zero. Raises ArgumentException for any other shape or more values than an array can hold.
     val ofTensor: values: inref<ReadOnlyTensorSpan<'T>> -> Column<'T> when 'T: not null

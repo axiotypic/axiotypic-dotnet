@@ -9,7 +9,7 @@ open Axiotypic.DataFrames
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 
-/// Makes a panel in a single call. Each function raises ArgumentException for different lengths.
+/// Makes a panel in a single call. Paired inputs must have equal lengths or the call raises ArgumentException.
 [<RequireQualifiedAccess>]
 module Plots =
     /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
@@ -25,7 +25,8 @@ module Plots =
     val stepColumns:
         position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Panel when 'X: not null and 'Y: not null
 
-    /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
+    /// Copies fitted values and signed residuals in observation order. Omits incomplete pairs and adds a
+    /// reference at zero if any complete pair remains.
     val residuals: fitted: float array -> residuals: float array -> Panel
 
     /// Uses the solver's own residuals and adds a reference at zero.
