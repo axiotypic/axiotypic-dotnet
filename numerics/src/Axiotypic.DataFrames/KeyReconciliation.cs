@@ -11,7 +11,7 @@ public sealed class KeyReconciliation
     internal KeyReconciliation(JoinMatches matches, int rightCount)
     {
         var left = new bool[matches.Heads.Length];
-        var right = matches.MatchedRight(rightCount);
+        var right = matches.MatchedLookupRows(rightCount);
         for (int i = 0; i < left.Length; i++)
         {
             left[i] = matches.Heads[i] >= 0;
