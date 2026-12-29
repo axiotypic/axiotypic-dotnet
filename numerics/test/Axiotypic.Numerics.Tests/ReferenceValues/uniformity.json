@@ -2,7 +2,7 @@
  "versions": {
   "arviz-stats": "1.4.0",
   "mpmath": "1.4.1",
-  "numpy": "2.5.5",
+  "numpy": "2.6.0",
   "scipy": "1.18.1"
  },
  "samples": [

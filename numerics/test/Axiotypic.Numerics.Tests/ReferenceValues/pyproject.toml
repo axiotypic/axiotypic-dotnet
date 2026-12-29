@@ -6,7 +6,7 @@ description = "Writes the Python results that the Numerics reference tests compa
 requires-python = "==3.14.*"
 dependencies = [
     "mpmath==1.4.1",
-    "numpy==2.5.5",
+    "numpy==2.6.0",
     "pandas==3.1.2",
     "scipy==1.18.1",
 ]
