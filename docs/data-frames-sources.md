@@ -100,23 +100,15 @@ date of a `DateTime`, turn a `Guid` into text and turn a `long` into an `int`.
 ```csharp
 var visitedDate = visited.Import().ConvertFrom<DateTime>(time => DateOnly.FromDateTime(time));
 var personId = person.Import().ConvertFrom<Guid>(id => id.ToString());
-var scoreFromLong = score.Import().ConvertFrom<long>(ToInt);
-
-static NaInt<int> ToInt(long number) =>
-    NaInt<int>.TryFromValue(checked((int)number), out var result) ? result : throw new OverflowException();
+var scoreFromLong = score.Import().ConvertFrom<long>(n => checked((int)n));
 ```
 
 ```fsharp
-let toInt (number: int64) =
-    match NaInt<int>.TryFromValue(Checked.int number) with
-    | true, result -> result
-    | _ -> raise (OverflowException())
-
 let visitedDate =
     visited.Import().ConvertFrom<DateTime>(fun time -> DateOnly.FromDateTime(time))
 
 let personId = person.Import().ConvertFrom<Guid>(fun id -> id.ToString())
-let scoreFromLong = score.Import().ConvertFrom<int64>(toInt)
+let scoreFromLong = score.Import().ConvertFrom<int64>(fun n -> NaInt<int>.op_Implicit(Checked.int n))
 ```
 
 - **Missing values.** A null never reaches the converter. If a date can be missing, declare the column as
@@ -124,13 +116,12 @@ let scoreFromLong = score.Import().ConvertFrom<int64>(toInt)
 - **Dates as `DateTime`.** If later code needs a `DateTime`, declare the column as one. For a driver that returns
   `DateOnly`, use `ConvertFrom<DateOnly>(date => date.ToDateTime(TimeOnly.MinValue))`. The result is midnight at the
   start of that day.
-- **Values that do not fit.** A format or overflow exception from the converter rejects the row. `ReadWithReport` skips
-  that row and says why, and `ReadFrame` stops. Any other exception stops both.
-- **Always check the range.** 3,000,000,000 does not fit an `int`. A cast without `checked` turns it into
-  -1,294,967,296. The converter above rejects the row with the reason `OutOfRange`.
-- **One more value to reject.** `NaInt<int>` keeps 2,147,483,647 to mean missing. `ToInt` rejects that value too. An
-  implicit conversion would throw an `ArgumentOutOfRangeException`, which stops the whole read. If no value can be
-  missing, declare the column as `int` and use `checked((int)number)`.
+- **Values that do not fit.** A format or overflow exception from a converter rejects the row. For a `NaInt<T>` column,
+  so does any `ArgumentOutOfRangeException` from the converter. `ReadWithReport` skips that row and says why.
+  `ReadFrame` stops at the first rejected row. Other exceptions stop both reads.
+- **Always check the range.** 3,000,000,000 does not fit an `int`. An unchecked cast turns it into -1,294,967,296.
+  The checked converters above reject the row as `OutOfRange`. They also reject 2,147,483,647 because `NaInt<int>`
+  reserves it for missing values. If no value can be missing, use an `int` column to keep that number.
 - **Times and durations.** Turn them into a number. For example, `ConvertFrom<TimeSpan>(time => time.TotalHours)` gives
   a `double`. Npgsql cannot read an `interval` that contains months or years, and stops the read. Convert such a column
   in the query.
