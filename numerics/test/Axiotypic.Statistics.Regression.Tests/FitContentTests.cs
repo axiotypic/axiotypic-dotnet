@@ -82,13 +82,17 @@ public sealed class FitContentTests
     [InlineData("HC2")]
     [InlineData("HC3")]
     [InlineData("Groups")]
+    [InlineData("Equal-weighted cosine")]
     public void EachErrorMethodNamesItselfInTheNotes(string name)
     {
         foreach (var fit in new[] { FitExamples.All["gaussian"](), FitExamples.All["binomial"](), FitExamples.All["poisson"]() })
         {
-            var method = name == "Groups"
-                ? ErrorMethod.Groups(Series.Create([1, 1, 2, 2, 3, 3, 4, 4, 5], name: "clinic"))
-                : ErrorMethod.UnequalVariance(Enum.Parse<LeverageCorrection>(name));
+            var method = name switch
+            {
+                "Groups" => ErrorMethod.Groups(Series.Create([1, 1, 2, 2, 3, 3, 4, 4, 5], name: "clinic")),
+                "Equal-weighted cosine" => ErrorMethod.NearbyPeriods(CosineErrorTests.Months(fit.ObservationCount)),
+                _ => ErrorMethod.UnequalVariance(Enum.Parse<LeverageCorrection>(name)),
+            };
             var robust = fit.WithErrors(method);
             var hasDegrees = robust.DegreesOfFreedom is not null;
             CheckNumbers(robust, fit.Schema, index =>
