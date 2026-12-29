@@ -900,11 +900,14 @@ public sealed partial class GaussianFit
         }
     }
 
+    /// <summary>Why a fit without residual degrees of freedom refuses every standard error, test and interval.</summary>
+    internal const string NoDegreesOfFreedom = "Variance-based inference requires residual degrees of freedom.";
+
     private void RequireDegreesOfFreedom()
     {
         if (DegreesOfFreedom == 0)
         {
-            throw new InvalidOperationException("Variance-based inference requires residual degrees of freedom.");
+            throw new InvalidOperationException(NoDegreesOfFreedom);
         }
     }
 

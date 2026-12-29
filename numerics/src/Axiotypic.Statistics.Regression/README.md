@@ -1091,7 +1091,7 @@ The design has 3 columns and rank 2.
 
 Coefficients of a Gaussian fit, on the scale of the response
 
-Term       Estimate
+Term            Estimate
 ---------  -------------
 Intercept  not estimable
 A          not estimable
