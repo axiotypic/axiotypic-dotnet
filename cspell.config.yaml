@@ -216,6 +216,7 @@ words:
   - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -382,6 +383,7 @@ words:
   - Kruschke
   - Kunzmann
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -656,6 +658,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -671,6 +674,7 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Schipf
@@ -696,6 +700,7 @@ words:
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt
