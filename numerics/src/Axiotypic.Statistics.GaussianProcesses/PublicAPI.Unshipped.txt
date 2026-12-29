@@ -1,9 +1,1 @@
 #nullable enable
-Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Exponential = 3 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
-Axiotypic.Statistics.GaussianProcesses.Kernel.Multiply(Axiotypic.Statistics.GaussianProcesses.Kernel! other) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-Axiotypic.Statistics.GaussianProcesses.Kernel.OnColumns(System.ReadOnlySpan<int> columns) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-Axiotypic.Statistics.GaussianProcesses.Kernel.OnColumns(System.ReadOnlySpan<string!> columns, System.ReadOnlySpan<string!> featureNames) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-static Axiotypic.Statistics.GaussianProcesses.Kernel.operator *(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-static Axiotypic.Statistics.GaussianProcesses.Kernels.Exponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-static Axiotypic.Statistics.GaussianProcesses.Kernels.Product(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-virtual Axiotypic.Statistics.GaussianProcesses.Kernel.FeatureNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
