@@ -24,7 +24,7 @@ public readonly record struct PlannedTTestResult
     /// <summary>Gets the standard error of the estimate for the standard deviation that the plan assumes.</summary>
     public required double StandardError { get; init; }
 
-    /// <summary>Gets the degrees of freedom of the test, which are at most 1e15.</summary>
+    /// <summary>Gets the degrees of freedom of the test, which are infinite if it uses the normal distribution.</summary>
     public required double DegreesOfFreedom { get; init; }
 
     /// <summary>Gets the alternative hypothesis.</summary>

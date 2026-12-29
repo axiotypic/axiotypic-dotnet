@@ -8,8 +8,8 @@ using Axiotypic.Statistics.Distributions;
 namespace Axiotypic.Statistics;
 
 /// <summary>
-/// A t-test that has not been run yet. It gives the chance that the test finds an effect of a given size, and the number
-/// of people that a study needs.
+/// A t-test that has not been run yet. It gives the chance that the test finds an effect of a given size, and the size that
+/// a study needs.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -110,12 +110,12 @@ public sealed class PlannedTTest
     /// the same size.
     /// </summary>
     /// <remarks>
-    /// Without <c>equalVariances</c> that method runs Welch's test, which has slightly less power when the two populations
-    /// do have the same variance. For a two-sided test at the 5% level the loss is at most 2.9 percentage points with 5 in
-    /// each group, 0.6 with 10 and 0.1 with 20.
+    /// Without <c>equalVariances</c> that method runs Welch's test, which has less power when the two populations do have
+    /// the same variance. For a two-sided test at the 5% level the loss is at most 2.9 percentage points with 5 in
+    /// each group, 0.6 with 10 and 0.13 with 20. Smaller groups lose much more, up to 11 points with 3 and 33 with 2.
     /// </remarks>
     /// <param name="standardDeviation">The standard deviation of each population.</param>
-    /// <param name="alternative">The alternative hypothesis about the mean of the first group less that of the second.</param>
+    /// <param name="alternative">The alternative hypothesis about the mean of the first group minus that of the second.</param>
     /// <param name="level">The p-value at or below which the result counts as significant.</param>
     /// <exception cref="ArgumentOutOfRangeException">The standard deviation is not positive and finite, the alternative is
     /// not a named one, or the level is not from 1e-12 to 0.5, exclusive of 0.5.</exception>
@@ -133,7 +133,8 @@ public sealed class PlannedTTest
     /// only restate its p-value. See Gelman and Carlin,
     /// <see href="https://doi.org/10.1177/1745691614551642">Beyond power calculations</see> (2014).
     /// </remarks>
-    /// <param name="effect">The true effect that you assume, in the units of the standard error.</param>
+    /// <param name="effect">The true effect that you assume, in the same units as the standard error. It is not a multiple
+    /// of the standard error.</param>
     /// <param name="standardError">The standard error of the estimate.</param>
     /// <param name="degreesOfFreedom">The degrees of freedom of the test, which are infinite for a test that uses the normal
     /// distribution.</param>
@@ -149,6 +150,12 @@ public sealed class PlannedTTest
     /// var published = PlannedTTest.FromStandardError(effect: 2, standardError: 8.1);
     /// double wrongSign = published.WrongSignRate;    // 0.24
     /// double exaggeration = published.Exaggeration;  // 9.5
+    /// </code>
+    /// In F#:
+    /// <code language="fsharp">
+    /// let published = PlannedTTest.FromStandardError(effect = 2.0, standardError = 8.1)
+    /// let wrongSign = published.WrongSignRate    // 0.24
+    /// let exaggeration = published.Exaggeration  // 9.5
     /// </code>
     /// </example>
     public static PlannedTTestResult FromStandardError(
@@ -170,7 +177,8 @@ public sealed class PlannedTTest
         StudentTInference.Validate(alternative);
         ValidateTestLevel(level);
         var rule = new Rule(degreesOfFreedom, alternative, level);
-        return rule.GetResult(Describe("Estimate with a known standard error", alternative, level), null, effect, standardError);
+        var test = Describe("Estimate with a known standard error", alternative, level);
+        return rule.GetResult(test, null, effect, standardError, effect / standardError);
     }
 
     /// <summary>Gets the chance that the test is significant if the effect is the given one.</summary>
@@ -185,7 +193,7 @@ public sealed class PlannedTTest
     {
         ValidateSize(size, nameof(size));
         ValidateEffect(effect);
-        return GetRule(size).GetPower(effect / GetStandardError(size));
+        return GetRule(size).GetPower(GetShift(size, effect));
     }
 
     /// <summary>
@@ -199,12 +207,13 @@ public sealed class PlannedTTest
     {
         ValidateSize(size, nameof(size));
         ValidateEffect(effect);
-        return GetRule(size).GetResult(ToString(), size, effect, GetStandardError(size));
+        return GetRule(size).GetResult(
+            ToString(), size, effect, GetStandardError(size), GetShift(size, effect));
     }
 
     /// <summary>
     /// Gets the chance that the confidence interval for the effect is no wider than <paramref name="width"/>. Its level is
-    /// one less the level of the test.
+    /// one minus the level of the test.
     /// </summary>
     /// <remarks>The effect does not matter, because the width depends only on the spread of the sample.</remarks>
     /// <param name="size">The number of values, of pairs, or of values in each group. It is at least two.</param>
@@ -224,7 +233,13 @@ public sealed class PlannedTTest
 
         // The width is 2 t s √(k / n), and ν s² / σ² has a chi-squared distribution.
         var rule = GetRule(size);
-        var ratio = 0.5 * width / GetStandardError(size) / rule.Critical;
+        var ratio = 0.5 * GetShift(size, width) / rule.Critical;
+        if (rule.DegreesOfFreedom == 1.0)
+        {
+            // Here s / σ is the size of a standard normal value. The square of a small ratio can round to zero.
+            return new HalfNormalDistribution(1.0).CumulativeProbability(ratio);
+        }
+
         return new ChiSquaredDistribution(rule.DegreesOfFreedom).CumulativeProbability(rule.DegreesOfFreedom * ratio * ratio);
     }
 
@@ -251,7 +266,7 @@ public sealed class PlannedTTest
         }
 
         var root = RootFinding.Brent(shift => rule.GetPower(sign * shift) - target, 0.0, upper);
-        return sign * root.X * GetStandardError(size);
+        return sign * GetEffect(size, root.X);
     }
 
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them. Here a
@@ -297,12 +312,14 @@ public sealed class PlannedTTest
     /// </summary>
     /// <remarks>
     /// This probability has a <see cref="PlannedSize.Ceiling"/>. However large the study, it cannot succeed if the effect
-    /// does not have the direction and the size that count.
+    /// does not have the direction and the size that count. A target that is usual for power, such as 0.8, can therefore
+    /// need a far larger study here, or be out of reach. To reach an average power of 0.8 over the effects that count, use
+    /// 0.8 times the probability of such an effect as the target.
     /// </remarks>
     /// <param name="target">The probability of success to reach.</param>
     /// <param name="effects">How plausible each effect is before the study.</param>
-    /// <param name="relevant">The smallest effect that counts as a success.</param>
     /// <param name="largestSize">The largest size to consider.</param>
+    /// <param name="relevant">The smallest effect that counts as a success.</param>
     /// <returns>The size and its probability of success. If there is no size, <see cref="PlannedSize.Status"/> says whether
     /// the largest one is too small or the target is out of reach.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="effects"/> is null.</exception>
@@ -310,7 +327,7 @@ public sealed class PlannedTTest
     /// finite or has the wrong sign, or the largest size is less than two.</exception>
     /// <exception cref="InvalidOperationException">The test is two-sided.</exception>
     public PlannedSize FindSize(
-        double target, ContinuousDistribution effects, double relevant = 0.0, int largestSize = DefaultLargestSize)
+        double target, ContinuousDistribution effects, int largestSize = DefaultLargestSize, double relevant = 0.0)
     {
         var ceiling = GetCeiling(effects, relevant);
         ValidateTarget(target, 0.0);
@@ -370,6 +387,16 @@ public sealed class PlannedTTest
     /// var gain = new NormalDistribution(5, 3);
     /// double success = test.GetProbabilityOfSuccess(64, gain);  // 0.667, but the power for a gain of 5 is 0.801
     /// int? people = test.FindSize(0.8, gain).Size;              // 148, but 64 for a gain of 5
+    /// </code>
+    /// In F#:
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics
+    /// open Axiotypic.Statistics.Distributions
+    ///
+    /// let test = PlannedTTest.TwoSample(10.0, AlternativeHypothesis.Greater, level = 0.025)
+    /// let gain = NormalDistribution(5.0, 3.0)
+    /// let success = test.GetProbabilityOfSuccess(64, gain)  // 0.667, but the power for a gain of 5 is 0.801
+    /// let people = test.FindSize(0.8, gain).Size            // 148, but 64 for a gain of 5
     /// </code>
     /// </example>
     public double GetProbabilityOfSuccess(int size, ContinuousDistribution effects, double relevant = 0.0)
@@ -491,6 +518,21 @@ public sealed class PlannedTTest
         return StandardDeviation * Math.Sqrt((double)_groups / size);
     }
 
+    /// <summary>
+    /// Gets an effect in standard errors. It divides by the standard deviation first, because a tiny standard error can
+    /// round to zero.
+    /// </summary>
+    private double GetShift(int size, double effect)
+    {
+        return effect / StandardDeviation * Math.Sqrt((double)size / _groups);
+    }
+
+    /// <summary>Gets the effect that is the given number of standard errors.</summary>
+    private double GetEffect(int size, double shift)
+    {
+        return shift / Math.Sqrt((double)size / _groups) * StandardDeviation;
+    }
+
     private Rule GetRule(int size)
     {
         return new Rule(_groups * (size - 1.0), Alternative, Level);
@@ -526,28 +568,30 @@ public sealed class PlannedTTest
         }
 
         var rule = GetRule(size);
-        var standardError = GetStandardError(size);
         var isGreater = Alternative == AlternativeHypothesis.Greater;
 
+        // The power climbs from almost zero to almost one within a few standard errors of the smallest significant estimate.
+        // In a large study that is a tiny part of the range, and the first samples on both sides of it could miss it. Split
+        // the range inside the climb and where it ends.
+        ReadOnlySpan<double> distances = [-8.0, -4.0, -2.0, 0.0, 2.0, 4.0, 8.0];
+        var breakpoints = new double[distances.Length];
+        for (var i = 0; i < distances.Length; i++)
+        {
+            var effect = GetEffect(size, rule.Critical + (distances[i] * rule.Spread));
+            breakpoints[i] = (isGreater ? effects.UpperProbability(effect) : effects.CumulativeProbability(-effect)) / ceiling;
+        }
+
         // Average over the probability of the effect in place of the effect, as a share of the ceiling. The range is then
-        // finite and the power is bounded, for any distribution and any ceiling. In a large study the power is almost a step where the effect equals the smallest
-        // significant estimate, so tell the integral where that is.
-        var smallest = rule.Critical * standardError;
-        var step = isGreater ? effects.UpperProbability(smallest) : effects.CumulativeProbability(-smallest);
+        // finite and the power is bounded, for any distribution and any ceiling.
         var integral = Integrate.GaussKronrod(
             share =>
             {
                 var effect = isGreater ? effects.UpperQuantile(share * ceiling) : effects.Quantile(share * ceiling);
-                return rule.GetPower(effect / standardError);
+                return rule.GetPower(GetShift(size, effect));
             },
             0.0,
             1.0,
-            new IntegrationOptions
-            {
-                AbsoluteTolerance = 1e-11,
-                RelativeTolerance = 1e-9,
-                Breakpoints = new[] { step / ceiling },
-            });
+            new IntegrationOptions { AbsoluteTolerance = 0.0, RelativeTolerance = 1e-11, Breakpoints = breakpoints });
 
         return ceiling * Math.Min(integral.Value, 1.0);
     }
@@ -563,16 +607,27 @@ public sealed class PlannedTTest
             _alternative = alternative;
             _level = level;
 
-            // The distribution with this many degrees of freedom is a normal one to the last digit.
-            DegreesOfFreedom = Math.Min(degreesOfFreedom, 1e15);
-            Critical = new StudentTDistribution(DegreesOfFreedom)
+            DegreesOfFreedom = degreesOfFreedom;
+            Critical = new StudentTDistribution(FiniteDegreesOfFreedom)
                 .UpperQuantile(alternative == AlternativeHypothesis.TwoSided ? 0.5 * level : level);
         }
 
         public double DegreesOfFreedom { get; }
 
+        /// <summary>
+        /// Gets the degrees of freedom for the distributions. With this many the result is a normal distribution to the last
+        /// digit.
+        /// </summary>
+        private double FiniteDegreesOfFreedom => Math.Min(DegreesOfFreedom, 1e15);
+
         /// <summary>Gets the size of the smallest statistic that is significant.</summary>
         public double Critical { get; }
+
+        /// <summary>
+        /// Gets the approximate standard deviation of the estimate less the smallest significant one, in standard errors.
+        /// Both vary from sample to sample.
+        /// </summary>
+        public double Spread => Math.Sqrt(1.0 + (0.5 * Critical * Critical / DegreesOfFreedom));
 
         /// <summary>Gets the power for a true effect in standard errors.</summary>
         public double GetPower(double shift)
@@ -581,19 +636,27 @@ public sealed class PlannedTTest
             return above + below;
         }
 
-        public PlannedTTestResult GetResult(string test, int? size, double effect, double standardError)
+        public PlannedTTestResult GetResult(string test, int? size, double effect, double standardError, double shift)
         {
-            var statistic = CreateStatistic(effect / standardError);
+            var statistic = CreateStatistic(shift);
             var (above, below) = GetTails(statistic);
             var power = above + below;
             var (wrongSign, exaggeration) = (double.NaN, double.NaN);
 
-            if (effect != 0.0 && power > 0.0)
+            if (_alternative == (effect > 0.0 ? AlternativeHypothesis.Less : AlternativeHypothesis.Greater) && effect != 0.0)
+            {
+                // Every significant estimate has the wrong sign. The power can be too small for a double, but this average
+                // is not.
+                var distance = Math.Abs(shift);
+                wrongSign = 1.0;
+                exaggeration = CreateStatistic(-distance).GetMeanAbove(Critical) / distance;
+            }
+            else if (effect != 0.0)
             {
                 wrongSign = (effect > 0.0 ? below : above) / power;
 
                 // The mean size of the estimates on each side, times the chance of that side, in standard errors.
-                var mirror = new NoncentralStudentTDistribution(DegreesOfFreedom, -statistic.Noncentrality);
+                var mirror = CreateStatistic(-statistic.Noncentrality);
                 var total = (above > 0.0 ? statistic.GetPartialMean(Critical) : 0.0)
                     + (below > 0.0 ? mirror.GetPartialMean(Critical) : 0.0);
                 exaggeration = total / power / Math.Abs(statistic.Noncentrality);
@@ -617,7 +680,7 @@ public sealed class PlannedTTest
         private NoncentralStudentTDistribution CreateStatistic(double shift)
         {
             return new NoncentralStudentTDistribution(
-                DegreesOfFreedom, Math.Clamp(shift, -LargestNoncentrality, LargestNoncentrality));
+                FiniteDegreesOfFreedom, Math.Clamp(shift, -LargestNoncentrality, LargestNoncentrality));
         }
 
         /// <summary>Gets the chances of a significant statistic above zero and below it.</summary>

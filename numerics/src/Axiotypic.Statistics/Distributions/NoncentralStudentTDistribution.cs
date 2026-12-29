@@ -149,6 +149,18 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
         return (Noncentrality * GetTails(x, 1.0).Upper) + peak.GetIntegral(1.0, 1.0);
     }
 
+    /// <summary>
+    /// Gets the mean of Z + δ given that T is above <paramref name="x"/>, which is positive. The noncentrality is not
+    /// positive. The result keeps its digits where the probability of such a value rounds to zero.
+    /// </summary>
+    internal double GetMeanAbove(double x)
+    {
+        // Both integrals leave out the same factor, which holds everything that can be too small for a double.
+        var peak = new Peak(this, x, 0);
+        return peak.GetSum(new TailMeanIntegrand(peak, this, isMean: true))
+            / peak.GetSum(new TailMeanIntegrand(peak, this, isMean: false));
+    }
+
     private protected override double GetDensity(double x)
     {
         return double.IsInfinity(x) ? 0.0
@@ -275,19 +287,26 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
     }
 
     /// <summary>
-    /// Integrates a function with one peak by sums at equal steps, which halve until two agree. Halving the step squares
-    /// the relative error, so the last sum is much closer than the agreement.
+    /// Integrates a function with one peak by sums at equal steps, which halve until they agree. Halving the step squares the
+    /// relative error, so the last sum is much closer than the agreement.
     /// </summary>
+    /// <remarks>
+    /// The error swings between positive and negative as the function moves along the steps, so two sums can agree by
+    /// chance. The change before the last one shows this. If the sums do converge, it is no more than about the square root
+    /// of the agreement.
+    /// </remarks>
     private static double Sum<T>(T integrand, double step)
         where T : struct, IIntegrand
     {
-        const double Agreement = 1e-8;
+        const double Agreement = 1e-10;
+        const double EarlierAgreement = 1e-5;
         const double Negligible = 1e-18;
 
         var sum = integrand.GetValue(0.0);
         var below = Extend(-step);
         var above = Extend(step);
         var integral = step * sum;
+        var change = double.PositiveInfinity;
 
         // Twenty halvings are far more than any integrand here needs.
         for (var level = 0; level < 20; level++)
@@ -298,13 +317,14 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
                 middles += integrand.GetValue((i + 0.5) * step);
             }
 
-            var previous = integral;
+            var (previous, earlierChange) = (integral, change);
             integral = 0.5 * (integral + (step * middles));
             step *= 0.5;
             below *= 2;
             above *= 2;
 
-            if (Math.Abs(integral - previous) <= Agreement * integral)
+            change = Math.Abs(integral - previous);
+            if (change <= Agreement * integral && earlierChange <= EarlierAgreement * integral)
             {
                 break;
             }
@@ -396,6 +416,20 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
             return Exponent + _logScale + Math.Log(_distribution._center * GetArea()) - NormalFunctions.LogSqrtTwoPi;
         }
 
+        /// <summary>
+        /// Gets the ratio of the integrand to its highest value. The distance is from the logarithm of s at the peak.
+        /// </summary>
+        public double GetRatio(double distance)
+        {
+            return new PeakIntegrand(_power, _root * _root).GetValue(distance);
+        }
+
+        /// <summary>Integrates a function that changes slowly beside this peak, times <see cref="GetRatio"/>.</summary>
+        public double GetSum(TailMeanIntegrand integrand)
+        {
+            return Sum(integrand, 1.0 / Math.Sqrt(_power + (_root * _root)));
+        }
+
         /// <summary>Integrates over ln(s) after dividing by the value at the peak.</summary>
         private double GetArea()
         {
@@ -412,6 +446,43 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
             var growth = GammaFunctions.ExpMinusOne(distance);
             return Math.Exp(
                 -(power * GammaFunctions.Deviance(growth, 1.0 + growth)) - (0.5 * squaredRoot * growth * growth));
+        }
+    }
+
+    /// <summary>
+    /// The probability that Z + δ is above x s, or its mean there times that probability, times the density of ln(S) at
+    /// ln(s). Both leave out the highest value of φ(x s - δ) times that density.
+    /// </summary>
+    private readonly struct TailMeanIntegrand(
+        Peak peak, NoncentralStudentTDistribution distribution, bool isMean) : IIntegrand
+    {
+        public double GetValue(double distance)
+        {
+            var product = peak.Product + (peak.Product * GammaFunctions.ExpMinusOne(distance));
+            var normal = product - distribution.Noncentrality;
+            var tail = NormalFunctions.SqrtTwoPi * NormalFunctions.ScaledTail(normal);
+
+            // The mean is x s plus the mean distance beyond it, so nothing cancels.
+            return peak.GetRatio(distance) * (isMean ? (product * tail) + GetMeanDistance(normal, tail) : tail);
+        }
+
+        /// <summary>Gets the integral of (z - y) φ(z) over z above y, divided by φ(y).</summary>
+        private static double GetMeanDistance(double y, double tail)
+        {
+            if (y < 30.0)
+            {
+                return 1.0 - (y * tail);
+            }
+
+            // The two terms above nearly cancel. This is 1 / y² - 3 / y⁴ + 15 / y⁶ - …
+            var inverse = 1.0 / y / y;
+            var sum = 1.0;
+            for (var odd = 21.0; odd >= 3.0; odd -= 2.0)
+            {
+                sum = 1.0 - (odd * inverse * sum);
+            }
+
+            return inverse * sum;
         }
     }
 

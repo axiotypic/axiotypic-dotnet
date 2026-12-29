@@ -1461,7 +1461,7 @@ let narrow = test.GetProbabilityOfWidth(71, 7.0) // 0.828
 | Method | Question |
 | --- | --- |
 | `GetPower(size, effect)` | How likely is a study of this size to find this effect? |
-| `FindSize(target, effect)` | How many people does the study need? |
+| `FindSize(target, effect)` | How large must the study be? For two groups the answer is the number in each. |
 | `FindEffect(size, target)` | What is the smallest effect that a study of this size is likely to find? |
 | `GetProbabilityOfWidth(size, width)` | How likely is a confidence interval no wider than this? |
 | `GetResult(size, effect)` | What are the power and the [risks](#what-a-small-study-can-get-wrong) of this study? |
@@ -1476,7 +1476,8 @@ which is 0.05 by default.
 The calculation is exact for independent values from normal populations with the standard deviation that you give. For
 two groups it also assumes equal variances, so run `TTest.TwoSample` with `equalVariances: true`. Its default is Welch's
 test, which has less power in small groups. If the variances are equal and the level is 5%, the most that it loses is 2.9
-percentage points with 5 in each group, 0.6 with 10 and 0.1 with 20.
+percentage points with 5 in each group, 0.6 with 10 and 0.13 with 20. Smaller groups lose much more, up to 11 points with
+3 and 33 with 2.
 
 ### Choose an effect
 
@@ -1528,6 +1529,19 @@ A search can fail for two reasons, and `Status` says which one applies. `Largest
 would reach the target. `OutOfReach` means that none would. Here 4.8% of the distribution lies below zero, so no study
 finds a gain with a probability above 95.2%. To count only gains that matter, pass the smallest one as `relevant`.
 
+A target of 80% asks for more here than it does with one effect, because the chance that there is no gain counts against
+the study. You can ask instead for 80% power on average over the gains alone. Multiply the target by the chance of a gain.
+
+```csharp
+int? average = upward.FindSize(0.8 * gain.UpperProbability(0), gain).Size; // 111 in each group.
+```
+
+```fsharp
+let average = upward.FindSize(0.8 * gain.UpperProbability 0.0, gain).Size // 111 in each group.
+```
+
+Say which of the two you used when you report the size.
+
 ### What a small study can get wrong
 
 A small study of a small effect can mislead even when it is significant, because only estimates far from zero are.
@@ -1556,8 +1570,9 @@ let published = PlannedTTest.FromStandardError(effect = 2.0, standardError = 8.1
 let publishedWrongSign = published.WrongSignRate // 0.240
 ```
 
-The result holds the test, its level and the other inputs, and its text prints them all. Report them with the size, so
-that others can repeat the calculation.
+The results hold the test, its level and the other inputs. Report them with the size, so that others can repeat the
+calculation. The text of a result prints them too, except that it names only the kind of an effect's distribution. Add its
+mean and standard deviation, or its other parameters.
 
 ## Simple linear regression
 

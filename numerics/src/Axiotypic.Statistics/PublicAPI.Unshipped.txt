@@ -29,13 +29,14 @@ Axiotypic.Statistics.PlannedSize.Target.init -> void
 Axiotypic.Statistics.PlannedSize.Test.get -> string!
 Axiotypic.Statistics.PlannedSize.Test.init -> void
 Axiotypic.Statistics.PlannedSizeStatus
-Axiotypic.Statistics.PlannedSizeStatus.Found = 0 -> Axiotypic.Statistics.PlannedSizeStatus
-Axiotypic.Statistics.PlannedSizeStatus.LargestSizeTooSmall = 1 -> Axiotypic.Statistics.PlannedSizeStatus
-Axiotypic.Statistics.PlannedSizeStatus.OutOfReach = 2 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.Found = 1 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.LargestSizeTooSmall = 2 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.NotStarted = 0 -> Axiotypic.Statistics.PlannedSizeStatus
+Axiotypic.Statistics.PlannedSizeStatus.OutOfReach = 3 -> Axiotypic.Statistics.PlannedSizeStatus
 Axiotypic.Statistics.PlannedTTest
 Axiotypic.Statistics.PlannedTTest.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
 Axiotypic.Statistics.PlannedTTest.FindEffect(int size, double target) -> double
-Axiotypic.Statistics.PlannedTTest.FindSize(double target, Axiotypic.Statistics.Distributions.ContinuousDistribution! effects, double relevant = 0, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
+Axiotypic.Statistics.PlannedTTest.FindSize(double target, Axiotypic.Statistics.Distributions.ContinuousDistribution! effects, int largestSize = 1000000, double relevant = 0) -> Axiotypic.Statistics.PlannedSize
 Axiotypic.Statistics.PlannedTTest.FindSize(double target, double effect, int largestSize = 1000000) -> Axiotypic.Statistics.PlannedSize
 Axiotypic.Statistics.PlannedTTest.GetPower(int size, double effect) -> double
 Axiotypic.Statistics.PlannedTTest.GetProbabilityOfSuccess(int size, Axiotypic.Statistics.Distributions.ContinuousDistribution! effects, double relevant = 0) -> double

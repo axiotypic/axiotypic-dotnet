@@ -98,6 +98,35 @@ public sealed class NoncentralStudentTDistributionTests
     }
 
     [Fact]
+    public void Tails_AreRight_AtEveryStepOfADenseSweep()
+    {
+        // The sums behind a tail can agree by chance before they are close to it. That happens in narrow ranges of the
+        // argument, which a few separate points miss.
+        foreach (var degrees in new[] { 2.5, 3.0, 3.9 })
+        {
+            var central = new StudentTDistribution(degrees);
+            var distribution = new NoncentralStudentTDistribution(degrees, 0);
+
+            for (var i = 1; i <= 20_000; i++)
+            {
+                var x = i / 4_000.0;
+                AssertRelative(central.UpperProbability(x), distribution.UpperProbability(x), 1e-13);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2.0, 0.0, 0.908919, 0.770332854784995473)]
+    [InlineData(2.0, 0.016285, 1.010676, 0.786392923543966475)]
+    [InlineData(2.5536395116378654, 0.07305585647609823, -0.8578348422049858, 0.211401585032384439)]
+    public void CumulativeProbability_IsRight_WhereEarlySumsAgreeByChance(
+        double degrees, double noncentrality, double x, double expected)
+    {
+        // The values are integrals with 25 digits from mpmath.
+        AssertRelative(expected, new NoncentralStudentTDistribution(degrees, noncentrality).CumulativeProbability(x), 1e-14);
+    }
+
+    [Fact]
     public void PartialMean_MatchesASum()
     {
         foreach (var (degrees, noncentrality, x) in new[] { (1.0, 0.7, 12.7), (9.0, -1.0, 2.0), (126.0, 2.8, 1.98), (1e6, 0.1, 1.96) })

@@ -148,6 +148,40 @@ public sealed class PlannedTTestTests
     }
 
     [Theory]
+    [InlineData(1, -0.1, 12.10070602876592)]
+    [InlineData(1, -1e6, 1.999999999993988e-12)]
+    [InlineData(20, -8, 0.1739585914256052)]
+    [InlineData(20, -40, 0.01230884155118814)]
+    [InlineData(5412, -36.8, 0.05359697591493612)]
+    [InlineData(1e6, -1e4, 0.0001940948932224789)]
+    [InlineData(1e15, -12, 0.1692400361452261)]
+    public void Exaggeration_KeepsItsDigits_WhereASignificantEstimateIsVeryUnlikely(double degrees, double effect, double expected)
+    {
+        // The values are ratios of integrals with 40 digits from mpmath. In four cases the power rounds to zero.
+        var upward = PlannedTTest.FromStandardError(effect, 1, degrees, AlternativeHypothesis.Greater, 0.025);
+        var downward = PlannedTTest.FromStandardError(-effect, 1, degrees, AlternativeHypothesis.Less, 0.025);
+
+        Assert.Equal(expected, upward.Exaggeration, 1e-13 * expected);
+        Assert.Equal(1.0, upward.WrongSignRate);
+        Assert.Equal((upward.Exaggeration, 1.0), (downward.Exaggeration, downward.WrongSignRate));
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-310)]
+    [InlineData(1e300)]
+    public void Plans_DoNotDependOnTheUnits(double unit)
+    {
+        var (plain, scaled) = (PlannedTTest.OneSample(1), PlannedTTest.OneSample(unit));
+
+        Assert.Equal(plain.GetPower(9, 0), scaled.GetPower(9, 0));
+        Assert.Equal(plain.GetPower(9, 2), scaled.GetPower(9, 2 * unit));
+        Assert.Equal(10, scaled.FindSize(0.8, unit).Size);
+        Assert.Equal(plain.GetResult(9, 2).Exaggeration, scaled.GetResult(9, 2 * unit).Exaggeration);
+        Assert.Equal(plain.GetProbabilityOfWidth(9, 1), scaled.GetProbabilityOfWidth(9, unit));
+    }
+
+    [Theory]
     [InlineData(2.8, 1.0, 0.7995568714349, 1.21084262281e-6, 1.125218781788)]
     [InlineData(0.1, 3.3, 0.0501051952301, 0.464637741968, 77.156668876574)]
     [InlineData(0.3, 3.3, 0.0509472432041, 0.395304105390, 25.743047548513)]
@@ -165,6 +199,7 @@ public sealed class PlannedTTestTests
         Assert.Equal(wrongSign, result.WrongSignRate, 1e-10);
         Assert.Equal(exaggeration, result.Exaggeration, 1e-9 * exaggeration);
         Assert.Null(result.Size);
+        Assert.Equal(double.PositiveInfinity, result.DegreesOfFreedom);
     }
 
     [Fact]
@@ -305,6 +340,76 @@ public sealed class PlannedTTestTests
         Assert.Equal(expected, test.GetProbabilityOfSuccess(1_000_000, new HalfNormalDistribution(1)), 1e-7);
     }
 
+    [Fact]
+    public void FindSize_IsRight_WhereFewEffectsHaveAPowerBetweenZeroAndOne()
+    {
+        // With this many values, the power climbs from zero to one within a thousandth of the range of the effect. The
+        // probabilities are integrals with 20 digits from mpmath.
+        var test = PlannedTTest.OneSample(1, AlternativeHypothesis.Greater);
+        var effects = new NormalDistribution(1.285, 1);
+
+        Assert.Equal(0.89980881768005359, test.GetProbabilityOfSuccess(135_054, effects), 1e-13);
+        Assert.Equal(0.89999999978965211, test.GetProbabilityOfSuccess(233_673, effects), 1e-13);
+        Assert.Equal(233_674, test.FindSize(0.9, effects).Size);
+    }
+
+    [Theory]
+    [InlineData(10_000, 5, 3, 0.9420421299944559)]
+    [InlineData(1_000_000, 5, 3, 0.9512771644768581)]
+    [InlineData(10_000, 50, 30, 0.9512771197138068)]
+    [InlineData(20, -9, 4, 0.0009528177359733214)]
+    public void ProbabilityOfSuccess_MatchesTheReference_InBothDirections(
+        int size, double mean, double standardDeviation, double expected)
+    {
+        // The values are integrals over the effect and the sample's standard deviation with 16 digits from mpmath.
+        var upward = PlannedTTest.TwoSample(10, AlternativeHypothesis.Greater, 0.025);
+        var downward = PlannedTTest.TwoSample(10, AlternativeHypothesis.Less, 0.025);
+
+        foreach (var success in new[]
+        {
+            upward.GetProbabilityOfSuccess(size, new NormalDistribution(mean, standardDeviation)),
+            downward.GetProbabilityOfSuccess(size, new NormalDistribution(-mean, standardDeviation)),
+        })
+        {
+            Assert.Equal(expected, success, 1e-11 * expected);
+        }
+    }
+
+    [Fact]
+    public void FindSize_CanReachAnAveragePowerOverTheEffectsThatCount()
+    {
+        var test = PlannedTTest.TwoSample(1, AlternativeHypothesis.Greater, 0.025);
+        var chance = s_effects.UpperProbability(0);
+
+        Assert.Equal(111, test.FindSize(0.8 * chance, s_effects).Size);
+        Assert.Equal(277, test.FindSize(0.9 * chance, s_effects).Size);
+    }
+
+    [Fact]
+    public void PlannedSize_HoldsEverythingItWasCalculatedFrom()
+    {
+        var test = PlannedTTest.OneSample(2, AlternativeHypothesis.Less, 0.01);
+        var losses = new NormalDistribution(-1, 0.5);
+        const string Description = "One-sample t-test, one-sided (less), level 0.01, standard deviation 2";
+
+        // A whole number in third place is the largest size for both kinds of effect.
+        var fixedEffect = test.FindSize(0.8, -1, 500);
+        Assert.Equal((Description, 0.8, 500), (fixedEffect.Test, fixedEffect.Target, fixedEffect.LargestSize));
+        Assert.Equal((-1.0, null, null), (fixedEffect.Effect, fixedEffect.Effects, fixedEffect.Relevant));
+
+        var uncertain = test.FindSize(0.7, losses, 600, relevant: -0.25);
+        Assert.Equal((Description, 0.7, 600), (uncertain.Test, uncertain.Target, uncertain.LargestSize));
+        Assert.Equal((null, losses, -0.25), (uncertain.Effect, uncertain.Effects, uncertain.Relevant));
+        Assert.Equal(losses.CumulativeProbability(-0.25), uncertain.Ceiling);
+
+        // A target equal to the ceiling is out of reach. The probability is then the one at the largest size.
+        var ambitious = test.FindSize(uncertain.Ceiling, losses, 600, relevant: -0.25);
+        Assert.Equal(PlannedSizeStatus.OutOfReach, ambitious.Status);
+        Assert.Equal(test.GetProbabilityOfSuccess(600, losses, -0.25), ambitious.Probability);
+
+        Assert.Equal(PlannedSizeStatus.NotStarted, default(PlannedSize).Status);
+    }
+
     [Theory]
     [InlineData(0.3)]
     [InlineData(0.37)]
@@ -346,6 +451,15 @@ public sealed class PlannedTTestTests
     public void ProbabilityOfWidth_MatchesTheReference(int size, double expected)
     {
         Assert.Equal(expected, PlannedTTest.TwoSample(10).GetProbabilityOfWidth(size, 7), 1e-12);
+    }
+
+    [Fact]
+    public void ProbabilityOfWidth_KeepsItsDigits_ForAVeryNarrowInterval()
+    {
+        // With two values the chance is proportional to the width. The value is an error function with 20 digits from mpmath.
+        const double Expected = 4.4402683197879090e-202;
+
+        Assert.Equal(Expected, PlannedTTest.OneSample(1).GetProbabilityOfWidth(2, 1e-200), 1e-14 * Expected);
     }
 
     [Theory]
@@ -473,7 +587,7 @@ public sealed class PlannedTTestTests
         AssertOutOfRange("target", () => upward.FindSize(0, s_effects));
         AssertOutOfRange("relevant", () => upward.GetProbabilityOfSuccess(9, s_effects, -0.1));
         AssertOutOfRange("relevant", () => downward.GetProbabilityOfSuccess(9, s_effects, 0.1));
-        AssertOutOfRange("relevant", () => upward.FindSize(0.5, s_effects, double.NaN));
+        AssertOutOfRange("relevant", () => upward.FindSize(0.5, s_effects, relevant: double.NaN));
         Assert.Throws<ArgumentNullException>("effects", () => upward.GetProbabilityOfSuccess(9, null!));
         Assert.Throws<InvalidOperationException>(() => test.GetProbabilityOfSuccess(9, s_effects));
         Assert.Throws<InvalidOperationException>(() => test.FindSize(0.5, s_effects));

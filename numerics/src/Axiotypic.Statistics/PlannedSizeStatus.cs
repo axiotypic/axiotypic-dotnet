@@ -6,6 +6,9 @@ namespace Axiotypic.Statistics;
 /// <summary>Says whether a search for the size of a study found one and, if not, whether a larger search could.</summary>
 public enum PlannedSizeStatus
 {
+    /// <summary>A default-initialized result.</summary>
+    NotStarted,
+
     /// <summary>The search found the smallest size that reaches the target.</summary>
     Found,
 
