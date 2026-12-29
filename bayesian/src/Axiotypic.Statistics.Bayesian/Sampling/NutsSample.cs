@@ -14,6 +14,33 @@ public sealed class NutsSample
         => (Options, CoordinateCount, Chains, _model) = (options, coordinateCount, Array.AsReadOnly(chains), model);
 
     /// <summary>Projects the existing draws of a compiled model onto its named variables without resampling.</summary>
+    /// <exception cref="InvalidOperationException">The sampler target was not a compiled model.</exception>
+    /// <example>
+    /// For a beta parameter, each sampled coordinate is a log odds value. Converting the
+    /// sample gives probabilities in the same chain and draw order.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Bayesian.Sampling;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("p", new Beta(2, 2));
+    /// var sample = NutsSampler.Sample(model.Compile(), new NutsOptions(42));
+    /// double logOdds = sample.Chains[0].Positions[0, 0];
+    /// var fit = sample.ToPosterior();
+    /// double probability = fit["p"].Draws()[0];
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Sampling
+    ///
+    /// let model = Model()
+    /// model.Parameter("p", Beta(2., 2.)) |&gt; ignore
+    /// let sample = NutsSampler.Sample(model.Compile(), NutsOptions 42UL)
+    /// let logOdds = sample.Chains[0].Positions[System.ReadOnlySpan [| 0n; 0n |]]
+    /// let fit = sample.ToPosterior()
+    /// let probability = fit["p"].Draws()[0]
+    /// </code>
+    /// </example>
     public Posterior ToPosterior(CancellationToken cancellationToken = default)
     {
         if (_model is null)

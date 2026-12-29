@@ -17,7 +17,13 @@ public sealed partial class Model
     }
 
     /// <summary>Declares a joint LKJ prior and records the ordinary pairwise correlations.</summary>
-    /// <remarks>Coordinates are logits of (1 + partial correlation) / 2 in strict lower-triangle row order.</remarks>
+    /// <remarks>
+    /// <para>
+    /// For three variables, sampling the three correlations independently could produce
+    /// an impossible combination. The LKJ prior draws them together. The variable named
+    /// by <paramref name="name"/> holds ordinary correlations, which range from −1 to 1.
+    /// </para>
+    /// Coordinates are logits of (1 + partial correlation) / 2 in strict lower-triangle row order.</remarks>
     public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior)
     {
         ArgumentNullException.ThrowIfNull(prior);

@@ -24,6 +24,7 @@ You can [save a fit](#save-and-load-a-fit) or [a mixed-effects fit](#save-and-lo
 later. Encode new rows with `fit.Schema.Transform(frame)`. A separately [saved
 schema](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#save-and-load-a-schema)
 can encode the same values, but a fit accepts only rows from its own schema.
+For a program that only predicts, [make a small file](#make-a-small-file-for-predictions).
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -1075,6 +1076,34 @@ if fit.DesignRank.IsEstimable gap then
     printfn $"{estimate.Estimate}" // Group B averages 6 and A averages 2, so the gap is 4.
 ```
 
+Print the fit to see which coefficients have one value. Here none of them has:
+
+```csharp
+Console.WriteLine(estimable);
+```
+
+```fsharp
+printfn "%O" fit
+```
+
+```text
+The design has 3 columns and rank 2.
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term       Estimate
+---------  -------------
+Intercept  not estimable
+A          not estimable
+B          not estimable
+
+5 rows, 3 residual degrees of freedom.
+Not estimable means that the data do not give the coefficient a single value.
+```
+
+A coefficient that has one value also gets its standard error, test and 95% interval. These are the numbers that
+`Estimate` gives for `Contrast.ForColumn`.
+
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
 several rows together. Both throw an `ArgumentException` that gives the label of the first row that is not estimable, so
 label the rows that you make with `Contrast.Linear`. The fit has no coefficient vector, because the numbers in it would
@@ -1240,6 +1269,9 @@ let status = run.Record.Status
 let fit = run.GetFitOrThrow()
 ```
 
+If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
+the controls and the outcome from `run.Record`.
+
 `FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
 data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
 `EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
@@ -1361,6 +1393,69 @@ let countResiduals (fit: RegressionFit) =
 The
 [saved fit tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
 show the exact text of version 1.
+
+## Make a small file for predictions
+
+A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
+what predictions need. The
+[Modeling package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression)
+loads the file and predicts from a data frame.
+
+```csharp
+ReadOnlyDataFrame records =
+[
+    ReadOnlySeries.Create(["a", "b"], name: "site", categories: ReadOnlyCategorySet.Create<string>(["a", "b"])),
+    ReadOnlySeries.Create([4, 3], name: "hours"),
+    ReadOnlySeries.Create([2, 9], name: "events"),
+];
+var visits = Formula.Poisson("events").On(Formula.Intercept + Formula.Categorical<string>("site"),
+    offset: Formula.LogExposure<int>("hours"));
+var predictor = GeneralizedLinearModel.Fit(visits.Bind(records)).GetFitOrThrow().ToPredictor();
+using (var file = File.Create("visits.predictor"))
+{
+    predictor.Save(file);
+}
+```
+
+```fsharp
+let export (fit: RegressionFit) path =
+    use file = File.Create path
+    fit.ToPredictor().Save file
+```
+
+Gaussian, logistic, Poisson and [mixed-effects](#fit-a-mixed-effects-model) fits all have `ToPredictor`. A mixed fit
+predicts for the groups that it was fitted to, and an unknown group is an error.
+
+`PredictorOptions` holds what the fit cannot decide or does not know:
+
+- **`OffsetColumn`.** A fit in memory knows its offset or exposure column. A fit from a file knows only that it has one,
+  so give the column. Without it, `ToPredictor` throws `ArgumentException`.
+- **`TrialsColumn`.** In the same way, a binomial fit from a file does not know the column with the number of trials. Give
+  it if you want expected successes. Probabilities do not need it.
+- **`IncludeCovariance`.** Predictions do not need the covariance, and its size grows with the square of the number of
+  columns. Set this to `false` to leave it out. Intervals need it. A mixed fit never writes it, because it leaves out the
+  uncertainty of the group effects.
+- **`ResponseName` and `Label`.** The response of a fit from a file has no name until you give one. A label can hold a
+  name, a time and the SHA-256 hash of the full file.
+
+```csharp
+using var saved = File.OpenRead("visits.fit"); // From fit.Save
+var small = GeneralizedLinearModel.Load<PoissonFit>(saved).ToPredictor(new PredictorOptions
+{
+    OffsetColumn = Col.Named<int>("hours"),
+    IncludeCovariance = false,
+});
+```
+
+```fsharp
+let reduce path =
+    use file = File.OpenRead path
+    let fit = GeneralizedLinearModel.Load<PoissonFit> file
+    fit.ToPredictor(PredictorOptions(OffsetColumn = Col.Named<int>("hours"), IncludeCovariance = false))
+```
+
+Keep the full file as well. The small one has no tests, no likelihood and no diagnostics, except whether a mixed fit was
+singular. You cannot turn a predictor back into a fit.
 
 ## Fit a mixed-effects model
 
@@ -1753,6 +1848,8 @@ let shared = fit.PredictPopulationMean(subset.Design)
 For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels absent from training
 have zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
 proportions. `FittedValues` and `Residuals` condition on the group modes.
+
+A [predictor](#make-a-small-file-for-predictions) does all of this from one data frame.
 
 ### Save and load a mixed-effects fit
 

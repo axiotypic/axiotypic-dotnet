@@ -12,20 +12,18 @@
 #load "GrowthStudy.fs"
 
 open System
-open System.Globalization
 open System.Numerics.Tensors
+open Axiotypic.Content
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.GaussianProcesses
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics.GaussianProcesses
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let design = GrowthStudy.latinHypercube 9 6 821
 GrowthStudy.checkStrata design
 let inputs = GrowthStudy.cross design
 let sizes = Array.map GrowthStudy.simulate inputs
-printfn $"{inputs.Length} runs: {design.Length} settings at {GrowthStudy.days.Length} times"
 
 // Learns the scales and picks the kernel from the training rows alone.
 let fit (rows: seq<int>) =
@@ -74,7 +72,7 @@ let holdout (groups: float[]) =
 
     predictions
 
-let report name included (predictions: struct (float * float)[]) =
+let compare name included (predictions: struct (float * float)[]) =
     let rows =
         [|
             for row in 0 .. inputs.Length - 1 do
@@ -85,13 +83,16 @@ let report name included (predictions: struct (float * float)[]) =
     let error = sqrt (Array.averageBy (fun value -> value * value) errors)
     let missed = Array.map2 (fun error deviation -> abs error > 1.96 * deviation) errors deviations |> Array.filter id
     let width = Array.averageBy (fun deviation -> 2. * 1.96 * deviation) deviations
-    printfn $"%s{name}: error {error:F4}, interval width {width:F4}, missed {missed.Length} of {rows.Length}"
+    {|
+        Name = name
+        Error = error
+        IntervalWidth = Nullable width
+        Missed = Nullable missed.Length
+        Count = rows.Length
+    |}
 
 let bySetting = holdout settings
 let byDay = holdout days
-report "Held-out settings" (fun _ -> true) bySetting
-report "Held-out times, 4 to 8" (fun row -> days[row] > 2. && days[row] < 10.) byDay
-report "Held-out times, 2 and 10" (fun row -> days[row] = 2. || days[row] = 10.) byDay
 
 // The mean of the other settings at the same time needs no emulator.
 let baseline =
@@ -106,22 +107,35 @@ let baseline =
     |> Array.average
     |> sqrt
 
-printfn $"Mean of the other settings: error {baseline:F4}"
+// A prediction without an interval cannot miss.
+let scores =
+    [
+        compare "Held-out settings" (fun _ -> true) bySetting
+        compare "Held-out times, 4 to 8" (fun row -> days[row] > 2. && days[row] < 10.) byDay
+        compare "Held-out times, 2 and 10" (fun row -> days[row] = 2. || days[row] = 10.) byDay
+        {|
+            Name = "Mean of the other settings"
+            Error = baseline
+            IntervalWidth = Nullable()
+            Missed = Nullable()
+            Count = inputs.Length
+        |}
+    ]
 
-let rejected split groups scales =
+let check split groups scales =
     try
         GrowthStudy.checkHoldout inputs split groups scales
-        printfn "Accepted"
+        "Accepted"
     with :? InvalidOperationException as problem ->
-        printfn $"Rejected: {problem.Message}"
+        $"Rejected: {problem.Message}"
 
 // A split by row leaves other times of the same setting in the training data.
 let byRow = (splitsOf (Splits.KFold(folds = 9)))[0]
-rejected byRow settings (fit byRow.TrainingRows).Standardizer
+let splitByRow = check byRow settings (fit byRow.TrainingRows).Standardizer
 
 // These scales come from all rows, so they already know the held-out setting.
 let firstSetting = (byGroup 9 settings)[0]
-rejected firstSetting settings (Transforms.Standardize().Fit(GrowthStudy.matrix inputs))
+let scalesFromAllRows = check firstSetting settings (Transforms.Standardize().Fit(GrowthStudy.matrix inputs))
 
 // The standard deviation of the error in one measured log size.
 let error = 0.05
@@ -200,5 +214,24 @@ for field in fields do
 
 let count = fields.Length * plants
 
-for i in 0 .. methods.Length - 1 do
-    printfn $"{methods[i]}: interval width {width[i] / float count:F3}, missed {missed[i]} of {count}"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat
+        $"The design has {inputs.Length} runs: {design.Length} settings at {GrowthStudy.days.Length} times."
+    page.WriteTable(
+        scores,
+        ContentColumn("Test", _.Name),
+        ContentColumn("Error", _.Error, Format = "F4"),
+        ContentColumn("Interval width", _.IntervalWidth, Format = "F4"),
+        ContentColumn("Missed", _.Missed),
+        ContentColumn("Predictions", _.Count)
+    )
+    page.WriteLine splitByRow
+    page.WriteLine scalesFromAllRows
+    page.WriteTable(
+        Seq.zip3 methods (Seq.map (fun total -> total / float count) width) missed,
+        ContentColumn("Method", fun (method, _, _) -> method),
+        ContentColumn("Interval width", (fun (_, width, _) -> width), Format = "F3"),
+        ContentColumn("Missed", fun (_, _, missed) -> missed),
+        ContentColumn("Plants", fun _ -> count)
+    )

@@ -78,6 +78,24 @@ BINOMIAL_CUTOFFS = [
     (13, 0.5 + 2**-53, 0.5, True), (1001, 0.5 - 2**-54, 0.5, False), (1001, 0.5 + 2**-53, 0.5, True),
 ]  # fmt: skip
 
+# A population, its successes and the draws.
+HYPERGEOMETRIC = [
+    # The number of ways to draw fits in 128 bits, even for the last one.
+    (2, 1, 1), (13, 10, 5), (52, 13, 13), (100, 50, 50), (112, 56, 56), (1000, 3, 500), (1000, 997, 500),
+    (LARGEST_COUNT, 2, 10**9),
+    # Here it does not. Half of the population is successes or drawn in the first of these and in two later ones.
+    (150, 75, 40), (151, 75, 75), (1000, 400, 300), (10000, 100, 100), (12345, 6789, 9012), (10**6, 500, 1000),
+    (10**6, 5 * 10**5, 5 * 10**5), (10**8, 10**4, 3 * 10**7), (LARGEST_COUNT, 10**5, 10**5),
+    (LARGEST_COUNT - 1, 2**30 - 1, 2**30), (LARGEST_COUNT, 15 * 10**8, 10**9),
+    (LARGEST_COUNT, LARGEST_COUNT - 10**6, LARGEST_COUNT - 10**6),
+]  # fmt: skip
+
+# A population, its successes, the draws and a count far from the mean, where the exponent has the most to lose.
+HYPERGEOMETRIC_POINTS = [
+    (5000, 1000, 2000, 250), (5000, 1000, 2000, 560), (40000, 20000, 30000, 14000), (10**6, 2000, 3000, 80),
+    (10**6, 10**5, 10**5, 7000), (10**6, 10**5, 10**5, 13500), (3000, 1500, 1500, 1010),
+]  # fmt: skip
+
 # Counts for the logarithm alone. At many of them the probability is too small for a double.
 WIDE = [0, 1, 2, 10, 58, 59, 60, 1000, 10**6, 10**9, LARGEST_COUNT]
 
@@ -128,6 +146,35 @@ class Binomial:
         return self.trials * log(self.trials + 1) + k * abs(log(self.probability))
 
 
+class Hypergeometric:
+    def __init__(self, population, successes, draws):
+        self.population, self.successes, self.draws = population, successes, draws
+        failures, rest = population - successes, population - draws
+        self.mean = mpf(successes * draws) / population
+        self.variance = self.mean * failures * rest / (population * (population - 1))
+        self.lean = mpf((population - 2 * successes) * (population - 2 * draws)) / (population * max(population - 2, 1))
+        self.smallest = max(0, successes + draws - population)
+        self.largest = min(successes, draws)
+        self.scipy = stats.hypergeom(population, successes, draws)
+
+    def log_probability(self, k):
+        if not self.smallest <= k <= self.largest:
+            return mpf("-inf")
+        n, successes, draws = self.population, self.successes, self.draws
+        totals = [successes, n - successes, draws, n - draws]
+        cells = [k, successes - k, draws - k, n - successes - draws + k]
+        return sum(loggamma(t + 1) for t in totals) - loggamma(n + 1) - sum(loggamma(c + 1) for c in cells)
+
+    def next_ratio(self, k):
+        """The probability of k + 1 over the probability of k, as two integers. It is zero at the largest count."""
+        numerator = (self.successes - k) * (self.draws - k)
+        return numerator, (k + 1) * (self.population - self.successes - self.draws + k + 1)
+
+    def logarithms(self, k):
+        """The size of the logarithms that SciPy subtracts."""
+        return self.population * log(self.population + 1)
+
+
 def tails(distribution, k):
     """The probability of k or less, and of more than k."""
     lower, term, i = UNITS, UNITS, k
@@ -157,14 +204,18 @@ def tails(distribution, k):
 def quantile(distribution, p, upper):
     """The smallest count with at least p up to it, or with at most p above it."""
 
+    # A tail can equal the probability exactly, as when a symmetric distribution has an even number of counts. The tails
+    # have at least 60 correct digits, so a smaller relative difference is no difference.
+    margin = p * mpf(10) ** -60
+
     def is_reached(lower, above):
-        return above <= p if upper else lower >= p
+        return above <= p + margin if upper else lower >= p - margin
 
     # Start near the normal quantile and walk to the exact count, one probability at a time.
     z = float(stats.norm.isf(p)) * (1 if upper else -1)
     k = max(int(distribution.mean + z * sqrt(distribution.variance) + distribution.lean * (z * z - 1) / 6), 0)
     if distribution.largest is not None:
-        k = min(k, distribution.largest)
+        k = max(min(k, distribution.largest), getattr(distribution, "smallest", 0))
     lower, above = tails(distribution, k)
     while not is_reached(lower, above):
         k += 1
@@ -190,6 +241,11 @@ def poisson_point(mean, k):
 
 def binomial_point(trials, probability, k):
     return {"trials": trials, "successProbability": probability, **point(Binomial(trials, probability), k)}
+
+
+def hypergeometric_point(population, successes, draws, k):
+    parameters = {"population": population, "successes": successes, "draws": draws}
+    return {**parameters, **point(Hypergeometric(population, successes, draws), k)}
 
 
 def point(distribution, k):
@@ -239,6 +295,10 @@ def binomial_entry(parameters):
     return entry(f"Binomial {trials} {probability!r}", Binomial(trials, probability))
 
 
+def hypergeometric_entry(parameters):
+    return entry("Hypergeometric {} {} {}".format(*parameters), Hypergeometric(*parameters))
+
+
 def entry(name, distribution):
     values, checked = [], 0
     for upper in (False, True):
@@ -264,15 +324,17 @@ def entry(name, distribution):
                 # It subtracts logarithms this large to get the probability.
                 rounding = 8 * mpf(2) ** -53 * (1 + distribution.logarithms(k))
                 what = f"{name} at {k}"
-                check(lower, distribution.scipy.cdf(k), 1e-9, f"{what}, lower")
-                check(above, distribution.scipy.sf(k), 1e-9, f"{what}, upper")
+                check(lower, distribution.scipy.cdf(k), 1e-9 + rounding, f"{what}, lower")
+                check(above, distribution.scipy.sf(k), 1e-9 + rounding, f"{what}, upper")
                 check(exp(log_probability), distribution.scipy.pmf(k), 1e-12 + rounding, f"{what}, probability")
                 tolerance = 1e-12 + rounding / abs(log_probability)
                 check(log_probability, distribution.scipy.logpmf(k), tolerance, f"{what}, logarithm")
                 checked += 1
     print(f"{name}: {len(values)} counts, and SciPy checked {checked}")
     largest = distribution.largest
-    wide = WIDE if largest is None else sorted({k for k in [*WIDE, largest - 1, largest] if k <= largest})
+    smallest = getattr(distribution, "smallest", 0)
+    ends = [] if largest is None else [smallest, largest - 1, largest]
+    wide = sorted({k for k in [*WIDE, *ends] if smallest <= k and (largest is None or k <= largest)})
     return {
         "name": name,
         "values": values,
@@ -284,7 +346,8 @@ if __name__ == "__main__":
     with ProcessPoolExecutor() as pool:
         poisson = pool.map(poisson_entry, POISSON)
         binomial = pool.map(binomial_entry, BINOMIAL)
-        entries = [*poisson, *binomial]
+        hypergeometric = pool.map(hypergeometric_entry, HYPERGEOMETRIC)
+        entries = [*poisson, *binomial, *hypergeometric]
     document = {
         "versions": {p: version(p) for p in ("mpmath", "scipy")},
         "distributions": entries,
@@ -292,6 +355,7 @@ if __name__ == "__main__":
         "poissonCutoffs": [cutoff(*c) for c in POISSON_CUTOFFS],
         "binomialPoints": [binomial_point(*p) for p in BINOMIAL_POINTS],
         "binomialCutoffs": [binomial_cutoff(*c) for c in BINOMIAL_CUTOFFS],
+        "hypergeometricPoints": [hypergeometric_point(*p) for p in HYPERGEOMETRIC_POINTS],
     }
     text = json.dumps(document, indent=1, allow_nan=False) + "\n"
     (Path(__file__).parent / "discrete_distributions.json").write_text(text, encoding="utf-8", newline="\n")
