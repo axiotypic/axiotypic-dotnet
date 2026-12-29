@@ -24,7 +24,7 @@ at draw 3 in chain 1 diverged.
 
 ![Two shifted traces with one divergence at retained draw 3 in chain 1](ChainPredictions.png)
 
-| Chain | Retained draw | Expected response | Diverged | Energy | Termination |
+| Chain | Retained draw | Expected response (next[0]) | Diverged | Energy | Termination |
 | ---: | ---: | ---: | --- | --- | --- |
 | 0 | 3 | 9 | no | unavailable | unavailable |
 | 1 | 3 | 29 | yes | unavailable | unavailable |
@@ -34,12 +34,12 @@ Read `fit.Trace(next).Rows` without Plot, or pass the trace to `BayesPlots.Trace
 initialization and warm-up. The SVG description gives the draw and response for an isolated divergence. The marker
 follows the recorded transition even if you relax the limit on divergences.
 
-Read the two kinds of diagnostic output below the table separately.
+The sampling check below the table reports seven problems and two checks that could not run.
 
-- **Finding** reports a warning from a check that ran. With the default limits, the divergence accounts
+- **Checks that ran.** With the default limits, the divergence accounts
   for one warning. The shifted chains also raise rank R-hat, bulk ESS and tail ESS warnings for both
   the fitted level and the expected response. These six warnings describe the chains as a whole.
-- **Unavailable** identifies missing records. The file lacks energies and termination reasons for the energy and
+- **Missing records.** The file lacks energies and termination reasons for the energy and
   depth-limit checks. The sampling check cannot pass even if you relax every limit.
 
 Inspect the original fit before any importance selection loses the time order.

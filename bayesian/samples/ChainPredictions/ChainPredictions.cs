@@ -4,6 +4,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
@@ -26,25 +27,15 @@ var next = batch.PredictExpectedResponse(fit).Quantities.Single();
 var trace = fit.Trace(next);
 
 // The table and the check are available without the plotting project.
-Console.WriteLine($"Chain | Retained draw | Expected response ({trace.Quantity.Name}) | Diverged | Energy | Termination");
-foreach (var row in trace.Rows)
-{
-    var energy = row.Energy?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
-    var termination = row.Termination?.ToString() ?? "unavailable";
-    var diverged = row.Diverged ? "yes" : "no";
-    Console.WriteLine(FormattableString.Invariant(
-        $"{row.Chain} | {row.Draw} | {row.Value} | {diverged} | {energy} | {termination}"));
-}
-
-foreach (var finding in trace.Check.Findings)
-{
-    Console.WriteLine($"Finding | {finding}");
-}
-
-foreach (var missing in trace.Check.Unavailable)
-{
-    Console.WriteLine($"Unavailable | {missing}");
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(trace.Rows,
+    new("Chain", row => row.Chain),
+    new("Retained draw", row => row.Draw),
+    new($"Expected response ({trace.Quantity.Name})", row => row.Value) { Format = "R" },
+    new("Diverged", row => row.Diverged ? "yes" : "no"),
+    new("Energy", row => row.Energy is double energy ? energy : "unavailable") { Format = "R" },
+    new("Termination", row => row.Termination?.ToString() ?? "unavailable"));
+page.Write(trace.Check);
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 using var output = File.Create(Path.Combine(directory.FullName, "ChainPredictions.svg"));

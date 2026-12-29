@@ -30,9 +30,10 @@ about 0.9 cm. The first two weeks also illustrate how models with equal odds can
 | 3.5–5.5 | 1–2 | 0.499813 | 0.500000 | 32,755 | 4.678 | 5.242 |
 | 3.5–5.5 | 1–4 | 0.556664 | 0.557944 | 36,481 | 4.269 | 4.781 |
 
-Each output line gives the lower cap bound, batch count, capped probability, Monte Carlo standard errors of
-the linear and capped log evidences, capped path count and both forecast means. The last three fields show the
-first path's model and its two heights.
+Each cap prior has its own table. The first row uses one batch (weeks 1–2) and the second uses both (weeks 1–4).
+`P(capped)` gives the posterior probability of capped growth. The two SE columns give the Monte Carlo standard
+errors of the linear and capped log evidences. Compare the capped path counts and mean heights for weeks 5 and 6.
+The last three columns show the first path's model and its two heights.
 
 ## How the prediction works
 

@@ -22,6 +22,7 @@
 open System
 open System.Globalization
 open System.IO
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Plot
 open Axiotypic.Drawing
@@ -50,19 +51,19 @@ let next = (batch.PredictExpectedResponse fit).Quantities |> Seq.exactlyOne
 let trace = fit.Trace next
 
 // The table and the check are available without the plotting project.
-printfn $"Chain | Retained draw | Expected response ({trace.Quantity.Name}) | Diverged | Energy | Termination"
-for row in trace.Rows do
-    let energy = if row.Energy.HasValue then row.Energy.Value.ToString(CultureInfo.InvariantCulture) else "unavailable"
-    let termination = if row.Termination.HasValue then string row.Termination.Value else "unavailable"
-    let diverged = if row.Diverged then "yes" else "no"
-    let value = row.Value.ToString(CultureInfo.InvariantCulture)
-    printfn $"{row.Chain} | {row.Draw} | {value} | {diverged} | {energy} | {termination}"
-
-for finding in trace.Check.Findings do
-    printfn "Finding | %O" finding
-
-for missing in trace.Check.Unavailable do
-    printfn "Unavailable | %O" missing
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    let available (value: Nullable<'T>) = if value.HasValue then box value.Value else box "unavailable"
+    page.WriteTable(
+        trace.Rows,
+        ContentColumn("Chain", _.Chain),
+        ContentColumn("Retained draw", _.Draw),
+        ContentColumn($"Expected response ({trace.Quantity.Name})", _.Value, Format = "R"),
+        ContentColumn("Diverged", fun row -> if row.Diverged then "yes" else "no"),
+        ContentColumn("Energy", (fun row -> available row.Energy), Format = "R"),
+        ContentColumn("Termination", fun row -> available row.Termination)
+    )
+    page.Write trace.Check
 
 let save directory =
     let folder = Directory.CreateDirectory(directory)
