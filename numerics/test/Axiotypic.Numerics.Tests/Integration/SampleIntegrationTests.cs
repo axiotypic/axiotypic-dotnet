@@ -116,6 +116,41 @@ public sealed class SampleIntegrationTests
     }
 
     [Fact]
+    public void SimpsonKeepsEitherEndpointWhenTheOtherCancelsTheMiddle()
+    {
+        // At spacing 3 the weights are 1, 4 and 1.
+        const double small = 1e-20;
+        Assert.Equal(small, Integrate.Simpson([small, 1, -4], 3));
+        Assert.Equal(-small, Integrate.CumulativeSimpson([-4, 1, small], [6, 3, 0])[^1]);
+    }
+
+    [Fact]
+    public void SimpsonKeepsTheSmallTermOnAnIrregularGrid()
+    {
+        // The weights at 0, 1 and 4 are -2/3, 32/9 and 10/9.
+        Assert.Equal(-2e-20, Integrate.Simpson([3e-20, 5, -16], [0, 1, 4]), 1e-35);
+    }
+
+    [Fact]
+    public void APartialSimpsonIntervalKeepsTheSmallTerm()
+    {
+        // At spacing 12 the first interval has weights 5, 8 and -1.
+        Assert.Equal(5e-20, Integrate.CumulativeSimpson([1e-20, 1, 8], 12)[1], 1e-35);
+    }
+
+    [Fact]
+    public void SimpsonNeedsNoExtraStorageForSymmetricZeroCrossings()
+    {
+        double[] wave = [1, 0, -1, 0, 1];
+        Assert.Equal(0, Integrate.Simpson(wave));
+        var before = AllocationCounter.Start();
+        var area = Integrate.Simpson(wave);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, area);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void SimpsonUsesTheFullWidthOfTwoSubnormalIntervals()
     {
         double[] x = [0, double.Epsilon, 3 * double.Epsilon];
