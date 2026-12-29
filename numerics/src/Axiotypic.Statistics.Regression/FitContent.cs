@@ -47,12 +47,32 @@ internal static class FitContent
         ArgumentNullException.ThrowIfNull(options);
         var rank = fit.DesignRank;
         var schema = rank.Schema;
+        var count = schema.ColumnCount;
+
+        // The coefficient of an aliased column never has a single value. A design can have thousands of them, and each check
+        // of a contrast reads every column, so check only the independent ones.
+        var isAliased = new bool[count];
+        foreach (var column in rank.AliasedColumns)
+        {
+            isAliased[column.Index] = true;
+        }
+
+        // This fit refuses every contrast, even if no single coefficient is estimable. One warning is then about the whole fit.
+        var refusesAll = kept is GaussianFit { DegreesOfFreedom: 0 };
         var (rows, warnings) = Evaluate(schema, index =>
         {
-            var contrast = Contrast.ForColumn(schema.Columns[index]);
-            return rank.IsEstimable(contrast) ? Row(fit.Estimate(contrast)[0]) : new(null) { IsEstimable = false };
+            if (!isAliased[index] && Contrast.ForColumn(schema.Columns[index]) is var contrast && rank.IsEstimable(contrast))
+            {
+                return refusesAll ? new(null) : Row(fit.Estimate(contrast)[0]);
+            }
+
+            return new(null) { IsEstimable = false };
         }, _ => new(null));
-        var count = schema.ColumnCount;
+        if (refusesAll)
+        {
+            warnings = [Missing(null, GaussianFit.NoDegreesOfFreedom, alsoErrors: true, alsoEstimates: true)];
+        }
+
         return RichContent.Create(new ParagraphBlock(
                 options.Text($"The design has {count} {(count == 1 ? "column" : "columns")} and rank {rank.Rank}.")))
             .Add(Describe(kept, schema, rows, warnings, UsualErrors, options));
@@ -232,7 +252,11 @@ internal static class FitContent
                 { Estimate: { } estimate } => estimate,
                 { IsEstimable: true } => "estimable",
                 _ => "not estimable",
-            }),
+            })
+            {
+                // A narrow terminal keeps a number on one line only in a column that is aligned at the end.
+                Alignment = CellAlignment.End,
+            },
         ];
         Add("Std. error", row => row.StandardError);
         Add("Statistic", row => row.Statistic);

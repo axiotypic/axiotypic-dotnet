@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames.Spss;
 
 // One column. The parts say where in a row its bytes are. Only a text of more than 255 bytes has several.
-internal sealed record SavColumn(SpssVariable Variable, SavKind Kind, Range[] Parts);
+internal sealed record SavColumn(SpssVariable Variable, SavKind Kind, Range[] Parts, SavCodes Codes);
 
 // Everything before the first row. The PSPP developer manual describes the records:
 // https://www.gnu.org/software/pspp/pspp-dev/html_node/System-File-Format.html
@@ -23,6 +23,8 @@ internal sealed class SavDictionary
     private const int LongTexts = 14;
     private const int LongRowCount = 16;
     private const int EncodingName = 20;
+    private const int LongTextLabels = 21;
+    private const int LongTextMissing = 22;
 
     // How SPSS stores a text of more than 255 bytes.
     private const int MaxPart = 255;
@@ -30,8 +32,12 @@ internal sealed class SavDictionary
     private const int MaxWidth = 32767;
     private const int MaxParts = (MaxWidth + WidthPerPart - 1) / WidthPerPart;
 
+    // SPSS writes the lowest number but one for LOWEST in a range, because the lowest one means that there is no answer.
+    private static readonly double s_lowest = Math.BitIncrement(-double.MaxValue);
+
     private readonly SavBytes _input;
     private readonly List<Record> _records = [];
+    private readonly Dictionary<int, SavLabelSet> _labelsByCell = [];
     private readonly Dictionary<int, ReadOnlyMemory<byte>> _extensions = [];
     private readonly int _maxColumns;
     private readonly int _weight;
@@ -60,7 +66,7 @@ internal sealed class SavDictionary
         string name = Encoding.ASCII.GetString(SavText.Trim(Extension(EncodingName).Span));
         Text = SavText.Choose(options.Encoding, name.Length > 0 ? name : null, code);
         Label = Optional(_label, "The label of the file", mayBeCut: true);
-        Columns = Join();
+        Columns = Join(options);
     }
 
     internal bool IsCompressed { get; }
@@ -153,7 +159,7 @@ internal sealed class SavDictionary
                     ReadVariable();
                     break;
                 case 3:
-                    SkipValueLabels();
+                    ReadValueLabels();
                     break;
                 case 6: // Notes, in lines of 80 bytes.
                     _ = _input.Take(80L * _input.Int32());
@@ -186,12 +192,13 @@ internal sealed class SavDictionary
             _ = _input.Take(-length & 3); // Up to a multiple of 4.
         }
 
-        if (hasLabel is not (0 or 1) || missing is < -3 or -1 or > 3)
+        // A negative number means a range, which only a number can have.
+        if (hasLabel is not (0 or 1) || missing is < -3 or -1 or > 3 || (missing < 0 && width != 0))
         {
             throw new InvalidDataException("A variable record is not valid.");
         }
 
-        _ = _input.Take(sizeof(double) * Math.Abs(missing));
+        var codes = _input.Take(CellSize * Math.Abs(missing));
 
         // A text of more than 8 bytes has an empty record for each further cell.
         int expected = _records.Count == 0 ? 0 : _records[^1].FirstCell + _records[^1].Cells;
@@ -201,7 +208,7 @@ internal sealed class SavDictionary
         }
         else if (width is >= 0 and <= MaxPart && CellsPerRow == expected)
         {
-            _records.Add(new(name, label, width, format, CellsPerRow));
+            _records.Add(new(name, label, width, format, CellsPerRow, codes, missing < 0));
             CellsPerRow++;
         }
         else
@@ -220,14 +227,16 @@ internal sealed class SavDictionary
 
     private InvalidDataException TooManyColumns() => new($"The file exceeds the limit of {_maxColumns} columns.");
 
-    private void SkipValueLabels()
+    private void ReadValueLabels()
     {
         int count = _input.Int32();
+        var labels = new List<(ReadOnlyMemory<byte>, ReadOnlyMemory<byte>)>();
         for (int i = 0; i < count; i++)
         {
-            _ = _input.Take(8);
+            var value = _input.Take(CellSize);
             int length = _input.Take(1).Span[0];
-            _ = _input.Take(length + (-(length + 1) & 7)); // With its length, up to a multiple of 8.
+            labels.Add((value, _input.Take(length)));
+            _ = _input.Take(-(length + 1) & 7); // With its length, up to a multiple of 8.
         }
 
         if (_input.Int32() != 4)
@@ -235,8 +244,26 @@ internal sealed class SavDictionary
             throw new InvalidDataException("The value labels do not say which variables they belong to.");
         }
 
-        _ = _input.Take((long)sizeof(int) * _input.Int32());
+        var set = new SavLabelSet(labels);
+        var cells = _input.Take((long)sizeof(int) * _input.Int32()).Span;
+        for (; !cells.IsEmpty; cells = cells[sizeof(int)..])
+        {
+            int cell = _input.ToInt32(cells) - 1;
+            if (cell < 0 || cell >= CellsPerRow)
+            {
+                throw UnknownVariable();
+            }
+
+            if (!_labelsByCell.TryAdd(cell, set))
+            {
+                throw LabeledTwice();
+            }
+        }
     }
+
+    private static InvalidDataException UnknownVariable() => new("The file refers to a variable that it does not have.");
+
+    private static InvalidDataException LabeledTwice() => new("The file has two sets of value labels for one variable.");
 
     private void ReadExtension()
     {
@@ -245,6 +272,7 @@ internal sealed class SavDictionary
         int count = _input.Int32();
         var data = _input.Take(size < 0 || count < 0 ? -1 : (long)size * count);
         if (subtype is IntegerInfo or FloatInfo or Display or LongNames or LongTexts or LongRowCount or EncodingName
+                or LongTextLabels or LongTextMissing
             && !_extensions.TryAdd(subtype, data))
         {
             throw new InvalidDataException($"The file has two extension records of type {subtype}.");
@@ -258,14 +286,18 @@ internal sealed class SavDictionary
         return count == 0 || data.Length == size * count ? data : default;
     }
 
-    private SavColumn[] Join()
+    private SavColumn[] Join(SpssOptions options)
     {
         var names = Pairs(LongNames, "\t"u8);
         var widths = Pairs(LongTexts, "\0\t"u8);
         var levels = Levels();
+        var longLabels = ReadLongTextLabels();
+        var longMissing = ReadLongTextMissing();
         var columns = new List<SavColumn>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         int joined = 0;
+        int withLabels = 0;
+        int withMissing = 0;
         for (int i = 0; i < _records.Count;)
         {
             var record = _records[i];
@@ -295,8 +327,25 @@ internal sealed class SavDictionary
 
             // Older versions of SPSS allow 120 bytes in a label. Later ones, and other programs, allow 255 or 256.
             string? label = Optional(record.Label, where, mayBeCut: record.Label.Length is 120 or >= 255);
-            var variable = new SpssVariable(name, label, levels[i], format);
-            columns.Add(new(variable, format.Kind, parts));
+            withLabels += _labelsByCell.TryGetValue(record.FirstCell, out var labels) ? 1 : 0;
+            if (record.Width > 0 && longLabels.TryGetValue(name, out var others))
+            {
+                labels = labels is null ? others : throw LabeledTwice();
+                withLabels++;
+            }
+
+            ReadOnlyMemory<byte>[] missing = [];
+            if (record.Width > 0 && longMissing.TryGetValue(name, out var found))
+            {
+                missing = found;
+                withMissing++;
+            }
+
+            SavCodes codes = record.Width > 0
+                ? TextCodes(record, labels, missing, name)
+                : NumberCodes(record, format.Kind, labels, name);
+            string? reasons = codes.HasMissing && options.MissingCodes == SpssMissingCodes.AddReasons ? name + options.ReasonSuffix : null;
+            columns.Add(new(new(name, label, levels[i], format, codes, reasons), format.Kind, parts, codes));
             if (_weight != 0 && record.FirstCell == _weight - 1 && record.Width == 0)
             {
                 WeightColumn = name;
@@ -310,13 +359,137 @@ internal sealed class SavDictionary
             throw new InvalidDataException("The file has no variables, or the last one is not complete.");
         }
 
-        if (joined != widths.Count || (_weight != 0 && WeightColumn is null))
+        if (joined != widths.Count || withLabels != _labelsByCell.Count + longLabels.Count || withMissing != longMissing.Count
+            || (_weight != 0 && WeightColumn is null))
         {
-            throw new InvalidDataException("The file refers to a variable that it does not have.");
+            throw UnknownVariable();
+        }
+
+        foreach (var column in columns)
+        {
+            if (column.Variable.ReasonColumn is { } reasons && used.Contains(reasons))
+            {
+                throw new ArgumentException(
+                    $"The column of reasons for '{MessageText.Describe(column.Variable.Name)}' would have the name of a variable, "
+                    + $"'{MessageText.Describe(reasons)}'. Set {nameof(SpssOptions)}.{nameof(SpssOptions.ReasonSuffix)}.", nameof(options));
+            }
         }
 
         return [.. columns];
     }
+
+    // The codes keep copies, because the caller can hold them for longer than the bytes of the file.
+    private SavTextCodes TextCodes(in Record record, SavLabelSet? labels, ReadOnlyMemory<byte>[] others, string name)
+    {
+        string where = $"A code of '{MessageText.Describe(name)}'";
+        var missing = new List<(byte[], string)>();
+        for (int i = 0; i < record.Missing.Length; i += CellSize)
+        {
+            Add(record.Missing.Span.Slice(i, CellSize));
+        }
+
+        foreach (var other in others)
+        {
+            Add(other.Span);
+        }
+
+        return new(labels?.Texts(Text, where), [.. missing]);
+
+        void Add(ReadOnlySpan<byte> code) => missing.Add((SavText.Trim(code).ToArray(), Text.DecodeField(code, where)));
+    }
+
+    private SavNumberCodes NumberCodes(in Record record, SavKind kind, SavLabelSet? labels, string name)
+    {
+        var cells = record.Missing.Span;
+        SpssMissingRange? range = null;
+        if (record.HasRange)
+        {
+            // The ends of the range come first, and then perhaps one more code.
+            double low = _input.ToDouble(cells);
+            double high = _input.ToDouble(cells[CellSize..]);
+            cells = cells[(2 * CellSize)..];
+            if (double.IsNaN(low) || double.IsNaN(high))
+            {
+                throw new InvalidDataException($"The range of missing codes of '{MessageText.Describe(name)}' is not valid.");
+            }
+
+            range = new(low <= s_lowest ? double.NegativeInfinity : low, high >= double.MaxValue ? double.PositiveInfinity : high);
+        }
+
+        double[] missing = new double[cells.Length / CellSize];
+        for (int i = 0; i < missing.Length; i++)
+        {
+            missing[i] = ToNumber(cells[(i * CellSize)..]);
+        }
+
+        return new(kind, labels?.Numbers(Text, ToNumber, $"A code of '{MessageText.Describe(name)}'"), missing, range);
+    }
+
+    // A code can be the number that stands for no answer. The frame has NaN there.
+    private double ToNumber(ReadOnlySpan<byte> cell) => _input.ToDouble(cell) is var value && value == SystemMissing ? double.NaN : value;
+
+    // For each variable: its name, its width and its labels. Each text has its length before it.
+    private Dictionary<string, SavLabelSet> ReadLongTextLabels()
+    {
+        var sets = new Dictionary<string, SavLabelSet>(StringComparer.Ordinal);
+        var record = _input.Part(Extension(LongTextLabels));
+        while (record.Remaining > 0)
+        {
+            string name = ReadName(record);
+            _ = record.Int32();
+            int count = record.Int32();
+            var labels = new List<(ReadOnlyMemory<byte>, ReadOnlyMemory<byte>)>();
+            for (int i = 0; i < count; i++)
+            {
+                labels.Add((record.Take(record.Int32()), record.Take(record.Int32())));
+            }
+
+            if (!sets.TryAdd(name, new(labels)))
+            {
+                throw LabeledTwice();
+            }
+        }
+
+        return sets;
+    }
+
+    // For each variable: its name, the number of codes, their length and the codes.
+    private Dictionary<string, ReadOnlyMemory<byte>[]> ReadLongTextMissing()
+    {
+        var sets = new Dictionary<string, ReadOnlyMemory<byte>[]>(StringComparer.Ordinal);
+        var record = _input.Part(Extension(LongTextMissing));
+        while (record.Remaining > 0)
+        {
+            string name = ReadName(record);
+            int count = record.Take(1).Span[0];
+            int length = record.Int32();
+            if (count is 0 or > 3)
+            {
+                throw new InvalidDataException($"'{MessageText.Describe(name)}' has {count} missing codes. A text can have up to 3.");
+            }
+
+            var codes = new ReadOnlyMemory<byte>[count];
+            for (int i = 0; i < count; i++)
+            {
+                // Old versions of PSPP repeat the length before each code.
+                if (i > 0 && record.Remaining >= sizeof(int) && record.ToInt32(record.Rest.Span) == length)
+                {
+                    _ = record.Int32();
+                }
+
+                codes[i] = record.Take(length);
+            }
+
+            if (!sets.TryAdd(name, codes))
+            {
+                throw new InvalidDataException($"The file declares the missing codes of '{MessageText.Describe(name)}' twice.");
+            }
+        }
+
+        return sets;
+    }
+
+    private string ReadName(SavBytes record) => Text.Decode(SavText.Trim(record.Take(record.Int32()).Span), "The name of a variable");
 
     // SPSS stores a text of more than 255 bytes as several variables of up to 255. There is one for each 252 bytes of the
     // width, but the bytes fill all 255 of each, so the last can be unused.
@@ -407,7 +580,8 @@ internal sealed class SavDictionary
     private static int Cells(int width) => Math.Max(1, (width + CellSize - 1) / CellSize);
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell)
+    private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell,
+        ReadOnlyMemory<byte> Missing, bool HasRange)
     {
         internal int Cells => Cells(Width);
 
