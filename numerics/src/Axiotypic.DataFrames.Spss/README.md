@@ -7,7 +7,9 @@ It does not write files.
 is left to do. Until then, two parts of a file do not reach the frame:
 
 - **Codes for missing answers.** A survey can declare that 98 means "refused". The reader leaves 98 as an ordinary
-  number. Replace such codes before you compute a mean.
+  number. Replace such codes before you compute a mean. In a column of dates, a code such as 99 is 99 seconds after the
+  start of the calendar of SPSS, so the reader [refuses the file](#types-of-the-columns). With `DropTimeFromDates`, it
+  becomes 14 October 1582.
 - **Labels of values.** The file can say that 1 means "yes". The reader skips these labels.
 
 ## Read a survey
@@ -66,11 +68,15 @@ run ()
 | --- | --- | --- |
 | Number | `double` | NaN |
 | Text | `string`, without the spaces at its end | An empty string |
-| Date, month, quarter or week | `NaValue<DateOnly>`, the first day of the period | NA |
+| Date, month, quarter or week | `NaValue<DateOnly>` | NA |
 | Date with a time | `NaValue<DateTime>` with no time zone | NA |
 | Time of day, or length of time | `double`, in seconds. `IsTime` is true. | NaN |
 
 SPSS stores no difference between an empty text and a missing one.
+
+SPSS stores a month, a quarter or a week as a date. If someone enters `FEB 2024`, the frame holds 1 February. If someone
+enters a full date and then shows it as a month, the frame holds the full date. So do not use such a column to group by
+month without a check.
 
 A column that SPSS shows as a date can hold a time of day as well. The reader refuses such a value with a
 `FrameImportException`, because a date cannot hold the time. There are two ways to read the file:
@@ -89,6 +95,7 @@ A column that SPSS shows as a date can hold a time of day as well. The reader re
   `CodePagesEncodingProvider.Instance.GetEncoding(1252)`. Then check the letters, because the wrong encoding can give wrong
   letters without an error.
 - **Half a letter.** Some programs cut a long text to fit its field, even in the middle of a letter. If the text fills its
-  field, the reader leaves out the half letter at the end. Anywhere else it is an error.
+  field, the reader leaves out the half letter at the end. Anywhere else it is an error. The question for a column has no
+  fixed field, so there this applies only to 120 bytes, and to 255 or more, where programs cut it.
 - **Memory.** The reader holds the whole file in memory, and then the columns. `MaxBytes` defaults to 1 GiB. `Limits`
   holds the limits on rows, columns and the length of a text.

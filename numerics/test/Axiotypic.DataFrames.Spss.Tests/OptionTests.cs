@@ -44,6 +44,43 @@ public class OptionTests
         Assert.Throws<InvalidDataException>(() => First([0xE9, .. "bcdefg"u8, 0xC3], file => file.CharacterCode(65001)));
     }
 
+    // A label has no fixed length, so half a letter at its end means that the file names the wrong encoding. The exceptions are
+    // the lengths at which programs cut a label.
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(119, false)]
+    [InlineData(120, true)]
+    [InlineData(254, false)]
+    [InlineData(255, true)]
+    [InlineData(256, true)]
+    public void LeavesOutHalfALetterOfALabelOnlyWhereProgramsCutIt(int length, bool mayBeCut)
+    {
+        string start = new('a', length - 1);
+        var file = new SavBuilder { Rows = 0 }.Variable("N", label: start + "é").CharacterCode(65001).EndOfDictionary();
+        if (mayBeCut)
+        {
+            Assert.Equal(start, file.Read().Variable("N").Label);
+        }
+        else
+        {
+            var error = Assert.Throws<InvalidDataException>(() => file.Read());
+            Assert.Contains("The label of 'N'", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(start + "é", file.Read(new() { Encoding = Encoding.Latin1 }).Variable("N").Label);
+    }
+
+    // .NET has code page 936, but not under this name. The bytes are "你" in that code page.
+    [Fact]
+    public void UsesTheCodeIfTheNameOfTheEncodingIsNotKnown()
+    {
+        Assert.Equal("你", First([0xC4, 0xE3], file => file.CharacterCode(936).Extension(20, "windows-936")));
+        var error = Assert.Throws<InvalidDataException>(() =>
+            First([65], file => file.CharacterCode(2).Extension(20, "no-such-encoding")));
+        Assert.Contains("no-such-encoding", error.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => First([65], file => file.CharacterCode(936).Extension(20, "utf-16")));
+    }
+
     [Fact]
     public void RefusesAnEncodingThatItCannotUse()
     {

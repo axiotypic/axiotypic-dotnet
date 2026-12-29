@@ -24,11 +24,12 @@ internal readonly record struct SavFormat(string Name, SavKind Kind, int Width, 
         "DOT", "CCA", "CCB", "CCC", "CCD", "CCE", "EDATE", "SDATE", "MTIME", "YMDHMS",
     ];
 
-    // One byte each for the type, the width and the decimals. Some programs write a format that is not valid.
+    // One byte each for the type, the width and the decimals, after a byte that is not used. Some programs write a format
+    // that is not valid.
     internal static SavFormat Decode(int packed, int textWidth)
     {
-        int type = packed >> 16;
-        string? name = (uint)type < (uint)Names.Length ? Names[type] : null;
+        int type = (packed >> 16) & 0xFF;
+        string? name = type < Names.Length ? Names[type] : null;
         bool isText = name is "A" or "AHEX";
         if (name is null || isText != textWidth > 0)
         {
@@ -43,7 +44,8 @@ internal readonly record struct SavFormat(string Name, SavKind Kind, int Width, 
 
         var kind = name switch
         {
-            // SPSS stores a month, a quarter or a week as its first day.
+            // SPSS stores a month, a quarter or a week as a date. That is the first day, unless the format of a full date
+            // was changed.
             "DATE" or "ADATE" or "EDATE" or "SDATE" or "JDATE" or "MOYR" or "QYR" or "WKYR" => SavKind.Date,
             "DATETIME" or "YMDHMS" => SavKind.DateTime,
             "TIME" or "DTIME" or "MTIME" => SavKind.Time,

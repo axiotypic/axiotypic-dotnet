@@ -108,6 +108,40 @@ public class FormatTests
         }
     }
 
+    // DATE11, with a value in the byte that the format does not use. pyreadstat 1.3.9 gives this date for both.
+    [Theory]
+    [InlineData(SavBuilder.DateFormat | (1 << 24))]
+    [InlineData(SavBuilder.DateFormat | int.MinValue)]
+    public void IgnoresTheUnusedByteOfAFormat(int format)
+    {
+        var data = new SavBuilder { Rows = 1 }.Variable("D", format: format).EndOfDictionary().Double(LeapDay).Read();
+        Assert.Equal("DATE11", data.Variable("D").Format);
+        Assert.Equal(["2024-02-29"], Sav.Values(data, "D"));
+    }
+
+    // PSPP 2.0.0 stores this value if a program enters the full date and then gives the variable the format MOYR8.
+    [Fact]
+    public void KeepsTheDayOfADateThatTheFileShowsAsAMonth()
+    {
+        var data = new SavBuilder { Rows = 1 }.Variable("D", format: SavBuilder.MonthFormat).EndOfDictionary().Double(LeapDay).Read();
+        Assert.Equal("MOYR8", data.Variable("D").Format);
+        Assert.Equal(["2024-02-29"], Sav.Values(data, "D"));
+    }
+
+    // pyreadstat 1.3.9 gives the same labels for the same bytes.
+    [Theory]
+    [InlineData("Age", "Age")]
+    [InlineData("Age  ", "Age")]
+    [InlineData("Age\0\0\0", "Age")]
+    [InlineData(" Age", " Age")]
+    [InlineData("    ", null)]
+    [InlineData("", null)]
+    public void LeavesOutThePaddingOfALabel(string label, string? expected)
+    {
+        var data = new SavBuilder { Rows = 0 }.Variable("N", label: label).EndOfDictionary().Read();
+        Assert.Equal(expected, data.Variable("N").Label);
+    }
+
     [Fact]
     public void ReadsAFileWithNoRows()
     {

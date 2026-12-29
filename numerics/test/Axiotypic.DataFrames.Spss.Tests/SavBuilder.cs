@@ -12,6 +12,7 @@ internal sealed class SavBuilder(bool bigEndian = false)
 {
     internal const int DateFormat = (20 << 16) | (11 << 8);
     internal const int DateTimeFormat = (22 << 16) | (20 << 8);
+    internal const int MonthFormat = (28 << 16) | (8 << 8);
 
     private readonly List<byte> _records = [];
 
@@ -56,9 +57,14 @@ internal sealed class SavBuilder(bool bigEndian = false)
     internal SavBuilder Text(string text, int length) => Bytes(Encoding.Latin1.GetBytes(text.PadRight(length)));
 
     // With the empty records that follow a text of more than 8 bytes.
-    internal SavBuilder Variable(string name, int width = 0, int format = 0)
+    internal SavBuilder Variable(string name, int width = 0, int format = 0, string? label = null)
     {
-        _ = Int32(2, width, 0, 0, format, format).Text(name, 8);
+        _ = Int32(2, width, label is null ? 0 : 1, 0, format, format).Text(name, 8);
+        if (label is not null)
+        {
+            _ = Int32(label.Length).Text(label, (label.Length + 3) / 4 * 4);
+        }
+
         for (int cell = 1; cell < (width + 7) / 8; cell++)
         {
             _ = Int32(2, -1, 0, 0, 0, 0).Text("", 8);

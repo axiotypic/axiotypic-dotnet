@@ -16,11 +16,14 @@ internal sealed class SavText
         _encoding.DecoderFallback = DecoderFallback.ExceptionFallback;
     }
 
-    // Use the caller's encoding, then the name in the file, then its code. Older versions of SPSS wrote the code for ASCII
-    // whatever they used, so ASCII means that we do not know what the other letters are.
+    // Use the caller's encoding, then the name in the file, then its code. .NET does not know every name for an encoding that
+    // it has, such as windows-936. Older versions of SPSS wrote the code for ASCII whatever they used, so ASCII means that we
+    // do not know what the other letters are.
     internal static SavText Choose(Encoding? chosen, string? name, int code)
     {
-        var encoding = chosen ?? (name is not null ? Find(name) : code is 0 or 2 or 3 ? Encoding.ASCII : Find(code));
+        var encoding = chosen
+            ?? (name is not null ? Find(name) : null)
+            ?? (code is not (0 or 2 or 3) ? Find(code) : name is null ? Encoding.ASCII : null);
         return encoding is not null && ExtendsAscii(encoding)
             ? new(encoding)
             : throw new InvalidDataException(

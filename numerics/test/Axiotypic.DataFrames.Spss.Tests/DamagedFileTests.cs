@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Axiotypic.DataFrames.Import;
 using Axiotypic.Testing;
 
@@ -90,6 +91,17 @@ public class DamagedFileTests
         AssertRefusedWithoutAllocating(new SavBuilder { Rows = int.MaxValue }.Variable("N").EndOfDictionary().ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder { Rows = int.MaxValue, Compression = 1 }.Variable("N").EndOfDictionary().ToArray());
         AssertRefusedWithoutAllocating(new SavBuilder().Variable("N").Int32(7, 16, 8, 2, 1, 0, -1, int.MaxValue).EndOfDictionary().ToArray());
+    }
+
+    [Fact]
+    public void TheTimeToReadAListOfNamesDoesNotDependOnTheSpacesAfterIt()
+    {
+        // Looking through the spaces again for each name takes about a minute.
+        string names = string.Join('\t', Enumerable.Range(0, 20_000).Select(i => $"V{i}=a{i}"));
+        var file = new SavBuilder { Rows = 0 }.Variable("V7").Extension(13, names.PadRight(4_000_000)).EndOfDictionary();
+        var watch = Stopwatch.StartNew();
+        Assert.Equal("a7", Assert.Single(file.Read().Variables).Name);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
     private static readonly Dictionary<string, Func<SavBuilder, SavBuilder>> Descriptions = new()

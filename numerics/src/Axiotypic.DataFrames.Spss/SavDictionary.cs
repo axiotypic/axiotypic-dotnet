@@ -53,8 +53,7 @@ internal sealed class SavDictionary
 
         string name = Encoding.ASCII.GetString(SavText.Trim(Extension(EncodingName).Span));
         Text = SavText.Choose(options.Encoding, name.Length > 0 ? name : null, code);
-        var label = SavText.Trim(_label.Span);
-        Label = Optional(label, "The label of the file", isFull: label.Length == _label.Length);
+        Label = Optional(_label, "The label of the file", mayBeCut: true);
         Columns = Join(options.Limits.MaxColumns);
     }
 
@@ -277,7 +276,10 @@ internal sealed class SavDictionary
             }
 
             var format = SavFormat.Decode(record.Format, width);
-            var variable = new SpssVariable(name, Optional(record.Label.Span, where, isFull: true), levels[i], format);
+
+            // Older versions of SPSS allow 120 bytes in a label. Later ones, and other programs, allow 255 or 256.
+            string? label = Optional(record.Label, where, mayBeCut: record.Label.Length is 120 or >= 255);
+            var variable = new SpssVariable(name, label, levels[i], format);
             columns.Add(new(variable, format.Kind, parts));
             if (_weight != 0 && record.FirstCell == _weight - 1 && record.Width == 0)
             {
@@ -357,8 +359,10 @@ internal sealed class SavDictionary
     private Dictionary<string, string> Pairs(int subtype, ReadOnlySpan<byte> separator)
     {
         var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
-        var data = Extension(subtype).Span;
-        while (!SavText.Trim(data).IsEmpty)
+
+        // Trim the end only once. A check for each pair would scan a long run of spaces there again and again.
+        var data = SavText.Trim(Extension(subtype).Span);
+        while (!data.IsEmpty)
         {
             int end = data.IndexOf(separator);
             var pair = SavText.Trim(end < 0 ? data : data[..end]);
@@ -375,8 +379,12 @@ internal sealed class SavDictionary
         return pairs;
     }
 
-    private string? Optional(ReadOnlySpan<byte> bytes, string where, bool isFull) =>
-        bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull);
+    // Null if the field holds only padding.
+    private string? Optional(ReadOnlyMemory<byte> field, string where, bool mayBeCut)
+    {
+        var bytes = SavText.Trim(field.Span);
+        return bytes.IsEmpty ? null : Text.Decode(bytes, where, isFull: mayBeCut && bytes.Length == field.Length);
+    }
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Record(ReadOnlyMemory<byte> Name, ReadOnlyMemory<byte> Label, int Width, int Format, int FirstCell)
