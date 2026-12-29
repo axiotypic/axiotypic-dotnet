@@ -98,6 +98,18 @@ module Frame =
     let private pairs (keys: (ColumnRef * ColumnRef) list) =
         keys |> List.map (fun (a, b) -> struct (a, b)) |> List.toArray
 
+    let reconcileKeys
+        relationship
+        (leftKey: ColumnRef<'T>)
+        (rightKey: ColumnRef<'T>)
+        (right: IReadOnlyDataFrame)
+        (left: IReadOnlyDataFrame)
+        =
+        left.ReconcileKeys(right, leftKey, rightKey, relationship)
+
+    let reconcileKeysOn relationship keys (right: IReadOnlyDataFrame) (left: IReadOnlyDataFrame) =
+        left.ReconcileKeys(right, pairs keys, relationship)
+
     let joinOn kind relationship maxRows keys (right: IReadOnlyDataFrame) (left: IReadOnlyDataFrame) =
         left.Join(right, pairs keys, kind, relationship, maxRows)
 

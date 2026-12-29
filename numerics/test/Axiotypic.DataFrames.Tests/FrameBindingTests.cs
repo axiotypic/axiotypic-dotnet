@@ -432,6 +432,34 @@ public sealed class FrameBindingTests
             left.Join(numbers, [(hours, hours), (site, code)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
         Assert.Throws<ArgumentException>("right", () =>
             left.Join(texts, [(hours, hours), (site, site)], JoinKind.Inner, JoinRelationship.OneToOne, 1));
+        Assert.Throws<ArgumentException>("keys", () =>
+            left.ReconcileKeys(numbers, [(hours, hours), (site, code)], JoinRelationship.OneToOne));
+        Assert.Throws<ArgumentException>("right", () =>
+            left.ReconcileKeys(texts, [(hours, hours), (site, site)], JoinRelationship.OneToOne));
+    }
+
+    [Fact]
+    public void ReconciliationReadsOnlyKeyValuesButChecksAllColumnNamesAndLengths()
+    {
+        var id = Col.Named<int>("id");
+        var key = ReadOnlySeries.Create([1], "id");
+        // MetadataOnly throws on any read of its values. Both frames also have an amount column.
+        var left = new CountingFrame(key, new MetadataOnly { Name = "amount" });
+        var right = new CountingFrame(ReadOnlySeries.Create([2], "id"), new MetadataOnly { Name = "amount" },
+            ReadOnlySeries.Create([3], "count"));
+        var check = left.ReconcileKeys(right, id, id, JoinRelationship.OneToOne);
+        Assert.Equal([0], check.LeftOnly.Indices);
+        Assert.Equal([0], check.RightOnly.Indices);
+        Assert.Equal(0, check.PairCount);
+
+        var repeated = new CountingFrame(key, new MetadataOnly { Name = "id" });
+        var blank = new CountingFrame(key, new MetadataOnly { Name = " " });
+        var shorter = new CountingFrame(key, ReadOnlySeries.Create(Array.Empty<int>(), "count"));
+        foreach (var invalid in new[] { repeated, blank, shorter })
+        {
+            Assert.Throws<ArgumentException>("right", () => left.ReconcileKeys(invalid, id, id, JoinRelationship.OneToOne));
+            Assert.Throws<ArgumentException>("left", () => invalid.ReconcileKeys(right, id, id, JoinRelationship.OneToOne));
+        }
     }
 
     [Fact]

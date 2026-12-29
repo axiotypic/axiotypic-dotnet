@@ -39,7 +39,7 @@ DataFrames independent of both consumers and avoids implicit conversions in F#.
 | 7. Fit numeric and categorical features | 1, 3, 6 for fixed rules | Fitted branches, feature names and a dense result | Recover the hand-calculated feature rows and reject an unknown site. |
 | 8. Fit and validate a predictor | 7 | Ridge regression over frames and independent fits per split | A held-out extreme cannot change a training mean, scale or coefficient. |
 | 9. Save the fitted predictor | 8 | Versioned prediction file and load method | Reload in another process and language with identical predictions. |
-| 10. Combine and reshape frames | 3, 6 | Checked joins, append, pivots and row mappings | A repeated lookup key fails before multiplying visits. |
+| 10. Combine and reshape frames | 3, 6 | Key reconciliation, checked joins, append, pivots and row mappings | Find unmatched rows on both sides. A repeated lookup key fails before multiplying visits. |
 | 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 | 12. Read SPSS surveys | 4 for limits and errors | Typed columns, questions, labels, and a reason for each missing answer | The values, labels and missing answers match those of pyreadstat. A shortened file never looks complete. |
 
@@ -259,6 +259,12 @@ and comparison rules within each pair before reading any values. Match and check
 including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
 a duplicate. Keep the left keys and omit the right keys. Count matches with checked arithmetic and stop at a
 caller-supplied row limit. Keep left order, then right order, and return both source positions on request.
+
+Use the same keys and relationship for `ReconcileKeys`. Return four owned row selections, two per input.
+Select each row once in input order according to whether it has a match. Count inner join pairs in a checked
+64-bit integer. Visit each group of matching right rows once, even if the left key repeats. Read only key
+values. Allow overlapping non-key names and types that cannot store gaps. Test 46,341 identical keys on each
+side. Reconciliation must count 2,147,488,281 pairs without building them. A join must reject that output.
 
 Keep column types unchanged. Require a missing representation only for right columns that must store a gap.
 Offer an explicit conversion that keeps unused levels, their order, comparison rules and value labels. Reject
