@@ -73,6 +73,7 @@ public readonly struct Money
     /// <summary>
     /// Initializes an amount in a currency, rounded to a number of decimal places, with midpoints away from zero.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
     /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals)
         : this(amount, currencyCode, decimals, MidpointRounding.AwayFromZero)
@@ -80,7 +81,11 @@ public readonly struct Money
     }
 
     /// <summary>Initializes an amount in a currency, rounded to a number of decimal places.</summary>
-    /// <inheritdoc cref="Money(decimal, CurrencyCode)" path="/exception"/>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="mode"/> is invalid, or <paramref name="currencyCode"/> is the default value and
+    /// <paramref name="amount"/> is nonzero before rounding.
+    /// </exception>
     public Money(decimal amount, CurrencyCode currencyCode, byte decimals, MidpointRounding mode)
         : this(amount, currencyCode)
     {
@@ -124,7 +129,7 @@ public readonly struct Money
 
     /// <summary>Creates zero in a currency.</summary>
     /// <param name="currencyCode">
-    /// The currency. If it was never set, the result is the default value, which cannot be added to other amounts.
+    /// The currency. If unset, the result is the default value, which cannot be added to an amount with a currency.
     /// </param>
     public static Money Zero(CurrencyCode currencyCode)
     {
@@ -313,6 +318,7 @@ public readonly struct Money
 
     /// <summary>Adds two amounts in the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
+    /// <exception cref="OverflowException">The sum exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Add(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
@@ -327,6 +333,7 @@ public readonly struct Money
 
     /// <summary>Divides an amount by a number and keeps its currency.</summary>
     /// <exception cref="DivideByZeroException"><paramref name="divisor"/> is zero.</exception>
+    /// <exception cref="OverflowException">The quotient exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Divide(in Money dividend, decimal divisor)
     {
         return new(decimal.Divide(dividend.Amount, divisor), dividend.CurrencyCode);
@@ -339,6 +346,7 @@ public readonly struct Money
     }
 
     /// <summary>Multiplies an amount by a number and keeps its currency.</summary>
+    /// <exception cref="OverflowException">The product exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Multiply(in Money money, decimal multiplier)
     {
         return new(decimal.Multiply(money.Amount, multiplier), money.CurrencyCode);
@@ -352,6 +360,7 @@ public readonly struct Money
 
     /// <summary>Subtracts <paramref name="right"/> from <paramref name="left"/>, which has the same currency.</summary>
     /// <exception cref="CurrencyMismatchException">The currencies are different.</exception>
+    /// <exception cref="OverflowException">The difference exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Subtract(in Money left, in Money right)
     {
         EnsureCurrenciesMatch(left.CurrencyCode, right.CurrencyCode);
@@ -424,7 +433,9 @@ public readonly struct Money
     }
 
     /// <inheritdoc cref="IComparable.CompareTo(object)" />
-    /// <exception cref="ArgumentException"><paramref name="obj"/> is not a <see cref="Money"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="obj"/> is neither a <see cref="Money"/> nor <see langword="null"/>.
+    /// </exception>
     /// <exception cref="CurrencyMismatchException"><paramref name="obj"/> has a different currency.</exception>
     int IComparable.CompareTo(object? obj)
     {
@@ -469,6 +480,8 @@ public readonly struct Money
     }
 
     /// <summary>Rounds an amount to a number of decimal places.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
+    /// <exception cref="ArgumentException"><paramref name="mode"/> is invalid.</exception>
     public static Money Round(in Money value, byte decimals, MidpointRounding mode)
     {
         return new(value.Amount, value.CurrencyCode, decimals, mode);
@@ -477,6 +490,7 @@ public readonly struct Money
     /// <summary>
     /// Rounds an amount to a number of decimal places, with midpoints away from zero.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> exceeds 28.</exception>
     public static Money Round(in Money value, byte decimals)
     {
         return new(value.Amount, value.CurrencyCode, decimals);
@@ -485,7 +499,7 @@ public readonly struct Money
     /// <summary>
     /// Rounds the amount to the decimal digits of its currency, with midpoints away from zero.
     /// </summary>
-    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
+    /// <returns>The rounded value, or this value if it has no currency or the currency has no minor unit.</returns>
     public Money RoundToCurrencyPrecision()
     {
         return RoundToCurrencyPrecision(MidpointRounding.AwayFromZero);
@@ -494,8 +508,11 @@ public readonly struct Money
     /// <summary>
     /// Rounds the amount to the decimal digits of its currency.
     /// </summary>
-    /// <param name="mode">How to round a midpoint.</param>
-    /// <returns>The rounded value, or this value if ISO 4217 gives the currency no minor unit.</returns>
+    /// <param name="mode">The rounding rule.</param>
+    /// <returns>The rounded value, or this value if it has no currency or the currency has no minor unit.</returns>
+    /// <exception cref="ArgumentException">
+    /// The currency has a minor unit and <paramref name="mode"/> is invalid.
+    /// </exception>
     public Money RoundToCurrencyPrecision(MidpointRounding mode)
     {
         return CurrencyCode.TryGetCurrencyInfo() is { } info
@@ -529,12 +546,12 @@ public readonly struct Money
     /// <returns>The total, which is zero in the currency if there are no values.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
+    /// <exception cref="OverflowException">A running total exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Sum(IEnumerable<Money> values, CurrencyCode currencyCode)
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        // An enumerator can take three times as long, once a process has added up more than one type of collection.
-        // A type that derives from List<Money> can enumerate other values than it stores.
+        // Avoid an enumerator for arrays and lists. A derived list may enumerate different values from those it stores.
         return values switch
         {
             Money[] array => Sum(array.AsSpan(), currencyCode),

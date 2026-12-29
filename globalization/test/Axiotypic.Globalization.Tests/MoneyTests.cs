@@ -25,10 +25,7 @@ public class MoneyTests
         Assert.Equal(amount, m1.Amount);
     }
 
-    // Use TheoryData (decimal end-to-end) — [InlineData] would compile midpoint
-    // literals like 1.005 as `double` and convert to `decimal` at test time, which
-    // can drift off the exact midpoint and silently mask the rounding behavior
-    // under test.
+    // Keep midpoints such as 1.005 exact. InlineData would pass them through double.
     public static TheoryData<decimal, byte, MidpointRounding, decimal> RoundingModeCases => new()
     {
         { 2.5m, 0, MidpointRounding.AwayFromZero, 3m },
@@ -189,7 +186,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_TwoDecimalCurrency_RoundsToTwoDecimals()
     {
-        // USD has 2 decimal digits; default mode is AwayFromZero.
         var m = new Money(1.005m, CurrencyCode.UsDollar);
         var rounded = m.RoundToCurrencyPrecision();
         Assert.Equal(1.01m, rounded.Amount);
@@ -228,8 +224,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_NoCurrency_NoOp()
     {
-        // CurrencyCode.NoCurrency ("XXX") has no CurrencyInfo registered;
-        // RoundToCurrencyPrecision returns the value unchanged.
         var m = new Money(1.234567m, CurrencyCode.NoCurrency);
         var rounded = m.RoundToCurrencyPrecision();
         Assert.Equal(m.Amount, rounded.Amount);
@@ -239,7 +233,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_DefaultMoney_NoOp()
     {
-        // default(CurrencyCode) has no CurrencyInfo; ensure we don't throw.
         var rounded = default(Money).RoundToCurrencyPrecision();
         Assert.Equal(default, rounded);
     }
@@ -312,8 +305,6 @@ public class MoneyTests
     [Fact]
     public void TryParse_FailureSentinel_IsDefaultMoney()
     {
-        // TryParse returns `default` on failure; documenting via test that callers
-        // can identify the failure sentinel via IsDefault.
         var ok = Money.TryParse("not a money value", null, out var result);
 
         Assert.False(ok);
@@ -366,8 +357,7 @@ public class MoneyTests
         _ = Assert.Throws<CurrencyMismatchException>(() => _ = gbp < usd);
     }
 
-    // Decimal end to end, as RoundingModeCases: .NET 11 converts an [InlineData] double such as
-    // 123.45 to the decimal nearest it, 123.45000000000000284…, rather than back to 123.45.
+    // As in RoundingModeCases, passing these amounts through double can change them.
     public static TheoryData<byte, long, decimal> MinorUnitCases => new()
     {
         { 0, 100L, 100m },
@@ -1285,7 +1275,6 @@ public class MoneyTests
         { decimal.MinValue, CurrencyCode.UsDollar.ToString() },
         { decimal.MaxValue, CurrencyCode.BritishPound.ToString() },
         { decimal.MaxValue, CurrencyCode.UsDollar.ToString() },
-        { decimal.MinValue, CurrencyCode.UsDollar.ToString() },
         { 1648.23m, CurrencyCode.BritishPound.ToString() },
         { 1m, CurrencyCode.UsDollar.ToString() }
     };

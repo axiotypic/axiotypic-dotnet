@@ -18,8 +18,12 @@ public static class MoneyCollectionExtensions
     /// The currency of the values and of the total. If it was never set, the sum of no values is the default value.
     /// </param>
     /// <returns>The total, which is zero in the currency if there are no elements.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <remarks>If <paramref name="selector"/> throws, the sum stops and the exception propagates.</remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="source"/> or <paramref name="selector"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="CurrencyMismatchException">A value has another currency.</exception>
+    /// <exception cref="OverflowException">A running total exceeds the range of a <see cref="decimal"/>.</exception>
     public static Money Sum<TSource>(
         this IEnumerable<TSource> source,
         Func<TSource, Money> selector,
