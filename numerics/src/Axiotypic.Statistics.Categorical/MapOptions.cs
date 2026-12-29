@@ -9,7 +9,10 @@ public sealed record MapOptions
     /// <summary>The rank tolerance that applies unless the caller supplies one.</summary>
     public const double DefaultRankTolerance = 1e-13;
 
-    /// <summary>Gets the largest number of dimensions to keep, or null to keep them all.</summary>
+    /// <summary>The limit on the estimated size of the arrays that applies unless the caller supplies one, 256 MiB.</summary>
+    public const long DefaultMaxWorkspaceBytes = 256L * 1024 * 1024;
+
+    /// <summary>Gets the largest number of dimensions to keep, or null for as many as the rank.</summary>
     /// <remarks>
     /// A map has at most as many dimensions as its rank. If two singular values are equal, only the plane of their two
     /// dimensions has a meaning, so keep both or neither.
@@ -21,6 +24,14 @@ public sealed record MapOptions
     /// undefined (NaN) coordinates.</remarks>
     public bool OmitEmptyLevels { get; init; }
 
+    /// <summary>Gets the largest estimated size, in bytes, of the arrays for the work and the result.</summary>
+    /// <remarks>
+    /// A larger table is refused before the arrays are made, and the message gives the size that it needs. The estimate adds
+    /// arrays from different phases, so it is above the memory in use at any one time. A smaller
+    /// <see cref="MaxDimensions"/> lowers it.
+    /// </remarks>
+    public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;
+
     /// <summary>Gets the share of the largest singular value at or below which another one counts as zero.</summary>
     public double RankTolerance { get; init; } = DefaultRankTolerance;
 
@@ -28,6 +39,7 @@ public sealed record MapOptions
     {
         if (MaxDimensions is int dimensions)
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dimensions, nameof(MaxDimensions));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
         if (RankTolerance is not (> 0 and < 1))
             throw new ArgumentOutOfRangeException(nameof(RankTolerance));
     }

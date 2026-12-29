@@ -425,9 +425,9 @@ Console.WriteLine($"{analysis.TotalInertia:F3} {first / analysis.TotalInertia:F2
 var points = analysis.Rows.Principal;
 for (var i = 0; i < age.LevelCount; i++)
     Console.WriteLine($"{age.Levels<string>().Keys[i]}: {points[i, 0]:F2} {points[i, 1]:F2}");
-// 18 to 34: 0.66 -0.18
-// 35 to 59: 0.01 0.27
-// 60 and over: -0.53 -0.18
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
 
 var map = ResidualMap.Fit(people);
 var residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1];
@@ -447,9 +447,9 @@ let points = analysis.Rows.Principal
 
 for i in 0 .. age.LevelCount - 1 do
     printfn $"{age.Levels<string>().Keys[i]}: %.2f{points[i, 0]} %.2f{points[i, 1]}"
-// 18 to 34: 0.66 -0.18
-// 35 to 59: 0.01 0.27
-// 60 and over: -0.53 -0.18
+// 18 to 34: -0.66 -0.18
+// 35 to 59: -0.01 0.27
+// 60 and over: 0.53 -0.18
 
 let map = ResidualMap.Fit(people)
 let residual = map.Rows[0, 0] * map.Columns[0, 0] + map.Rows[0, 1] * map.Columns[0, 1]
@@ -469,7 +469,9 @@ which gives the residual of 7.76.
   `SquaredCosines` gives the share of a level's distance from the average that a dimension shows. Here the middle group
   has 0.0004 on the first dimension, so a map of that dimension alone would place it near the average, where it is not.
 - **Fewer dimensions.** `MaxDimensions` keeps the first ones. `RetainedInertia` and `RetainedPearson` say how much they
-  show. The singular values and the distances from the average still cover all dimensions.
+  show. The singular values and the distances from the average still cover all dimensions. `RankTolerance` also leaves out
+  a dimension if its singular value is at most that share of the largest. The default leaves out only rounding and
+  dimensions almost as small.
 - **What is arbitrary.** The signs of a dimension can be reversed for rows and columns together. If two singular values
   are equal, their two dimensions can also be turned together. Do not keep one and drop the other.
 - **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
@@ -494,7 +496,8 @@ For m active cells, rank r and q positive fixed totals, `SamplingInference.From`
 once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
 `TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.
 
-A map has no limit of its own. It needs at most about 15 doubles for each cell of the table at once. The time grows
-faster than that. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, took
-about 10 seconds on one machine. The cancellation token has no effect during the decomposition, which is most of that
-time.
+A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
+decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
+the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
+160 MB. It took about 10 seconds on one machine, because the time grows faster than the memory. The cancellation token has
+no effect during the decomposition, which is most of that time.

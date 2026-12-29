@@ -44,6 +44,8 @@ Axiotypic.Statistics.Categorical.MapOptions.Equals(Axiotypic.Statistics.Categori
 Axiotypic.Statistics.Categorical.MapOptions.MapOptions() -> void
 Axiotypic.Statistics.Categorical.MapOptions.MaxDimensions.get -> int?
 Axiotypic.Statistics.Categorical.MapOptions.MaxDimensions.init -> void
+Axiotypic.Statistics.Categorical.MapOptions.MaxWorkspaceBytes.get -> long
+Axiotypic.Statistics.Categorical.MapOptions.MaxWorkspaceBytes.init -> void
 Axiotypic.Statistics.Categorical.MapOptions.OmitEmptyLevels.get -> bool
 Axiotypic.Statistics.Categorical.MapOptions.OmitEmptyLevels.init -> void
 Axiotypic.Statistics.Categorical.MapOptions.RankTolerance.get -> double
@@ -152,6 +154,7 @@ Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.St
 Axiotypic.Statistics.Categorical.TableFitResult.Regular
 Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+const Axiotypic.Statistics.Categorical.MapOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
 const Axiotypic.Statistics.Categorical.MapOptions.DefaultRankTolerance = 1E-13 -> double
 const Axiotypic.Statistics.Categorical.ModelGraph.DefaultMaxSearchNodes = 10000 -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool

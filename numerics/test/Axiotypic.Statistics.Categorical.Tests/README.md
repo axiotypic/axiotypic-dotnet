@@ -225,9 +225,10 @@ and the standard coordinates are x/a and y/b. So every number in the map is a fr
 The tests also calculate the distances between profiles, and each point as a weighted average of the other side, from the
 counts of the guide's table.
 
-Three tests protect the precision. In one, a level differs from the average by one count in 2 × 10¹². In another, counts
+Four tests protect the precision. In one, a level differs from the average by one count in 2 × 10¹². In another, counts
 near 10¹⁷ have a singular value of 5 × 10⁻¹⁸, from (ad − bc)/√(product of the margins). The third has the largest
-possible total, 2⁶³ − 1.
+possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹³, with the vectors (1, −1, 0)/√2 and
+(1, 1, −2)/√6. The smaller value is close to the rounding of the residuals, but the weighted means stay at zero.
 
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.

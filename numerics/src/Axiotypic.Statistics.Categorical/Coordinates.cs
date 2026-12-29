@@ -22,10 +22,9 @@ public sealed class Coordinates
     private readonly double[] _masses;
     private readonly double[] _squaredDistances;
 
-    internal Coordinates(IndependenceResiduals.Side side, double total, ReadOnlySpan<double> singularValues)
+    internal Coordinates(IndependenceResiduals.Side side, double total, int dimensions)
     {
         var levels = side.Totals.Length;
-        var dimensions = singularValues.Length;
         _masses = new double[levels];
         _squaredDistances = Undefined(levels);
         var standard = Undefined(levels * dimensions);
@@ -41,11 +40,12 @@ public sealed class Coordinates
             {
                 var entry = side.Vectors[i * dimensions + k];
                 var index = level * dimensions + k;
+                var product = side.Products[i * dimensions + k];
                 standard[index] = entry / Math.Sqrt(_masses[level]);
-                principal[index] = standard[index] * singularValues[k];
+                principal[index] = product / Math.Sqrt(side.Totals[level]);
                 contributions[index] = entry * entry;
-                if (_squaredDistances[level] > 0)
-                    cosines[index] = principal[index] * principal[index] / _squaredDistances[level];
+                // A level with the average profile has no residuals, so this is 0 / 0.
+                cosines[index] = product * product / side.Squares[i];
             }
         }
 
@@ -79,8 +79,11 @@ public sealed class Coordinates
     public ReadOnlyNumericMatrix<double> Standard { get; }
 
     /// <summary>Gets the principal coordinates, the standard ones times the singular value of the dimension.</summary>
-    /// <remarks>With every dimension kept, the ordinary distance between two of these points is the distance between the
-    /// profiles of their levels. With fewer, it is at most that.</remarks>
+    /// <remarks>
+    /// The ordinary distance between two of these points is the distance between the profiles of their levels. If
+    /// <see cref="MapOptions.MaxDimensions"/> or <see cref="MapOptions.RankTolerance"/> leaves out a dimension with inertia,
+    /// it is at most that.
+    /// </remarks>
     public ReadOnlyNumericMatrix<double> Principal { get; }
 
     /// <summary>Gets the share of the inertia of each dimension that comes from each level. The shares of a dimension add up to
@@ -89,9 +92,9 @@ public sealed class Coordinates
 
     /// <summary>Gets the share of the squared distance of each level from the average that lies along each dimension.</summary>
     /// <remarks>
-    /// The shares of a level add up to 1 over all dimensions. If the result leaves dimensions out, a small sum warns that the
-    /// map shows the level badly. A level with exactly the average profile has no direction, so its shares are undefined
-    /// (NaN).
+    /// The shares of a level add up to 1 over all dimensions with inertia. If the result leaves some out, a small sum warns
+    /// that the map shows the level badly. A level with exactly the average profile has no direction, so its shares are
+    /// undefined (NaN).
     /// </remarks>
     public ReadOnlyNumericMatrix<double> SquaredCosines { get; }
 }

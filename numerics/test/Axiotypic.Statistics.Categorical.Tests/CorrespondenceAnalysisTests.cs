@@ -3,6 +3,7 @@
 
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Categorical.Tests.ExactMap;
 using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
 
@@ -329,6 +330,47 @@ public sealed class CorrespondenceAnalysisTests
             Near(1, points.SquaredCosines[level, 0]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ADimensionNearlyAsSmallAsRoundingKeepsItsWeightedMeans(int firstLevel)
+    {
+        int[] order = [firstLevel, (firstLevel + 1) % 3, (firstLevel + 2) % 3];
+
+        // All margins are 6m. The first vector is (1, -1, 0) / √2 with a singular value of 1 / 3. The second is
+        // (1, 1, -2) / √6 with 1 / m.
+        const long M = 10_000_000_000_000;
+        long[] counts = [3 * M + 1, M + 1, 2 * M - 2, M + 1, 3 * M + 1, 2 * M - 2, 2 * M - 2, 2 * M - 2, 2 * M + 4];
+        long[] ordered = [.. order.SelectMany(i => order.Select(j => counts[i * 3 + j]))];
+        var analysis = Fit(CreateTable(3, 3, ordered));
+        Assert.Equal(2, analysis.Rank);
+        Near(1.0 / 3, analysis.SingularValues[0]);
+        Assert.Equal(1e-13, analysis.SingularValues[1], 1e-16);
+        double[][] standard = [[Math.Sqrt(1.5), -Math.Sqrt(1.5), 0], [Math.Sqrt(0.5), Math.Sqrt(0.5), -Math.Sqrt(2)]];
+        foreach (var (points, others) in new[] { (analysis.Rows, analysis.Columns), (analysis.Columns, analysis.Rows) })
+        {
+            for (var k = 0; k < 2; k++)
+            {
+                Near(0, Enumerable.Range(0, 3).Sum(i => points.Standard[i, k] / 3));
+                for (var i = 0; i < 3; i++)
+                {
+                    var exact = Math.Abs(standard[k][order[i]]);
+                    Near(exact, Math.Abs(points.Standard[i, k]));
+                    Near(exact * exact / 3, points.Contributions[i, k]);
+                    Assert.Equal(exact * (k == 0 ? 1.0 / 3 : 1e-13), Math.Abs(points.Principal[i, k]), k == 0 ? 1e-14 : 1e-16);
+
+                    // The table is symmetric, so a row and the column with the same number have the same profile.
+                    Near(points.Principal[i, k], Enumerable.Range(0, 3).Sum(j => ordered[i * 3 + j] / (6.0 * M) * others.Standard[j, k]));
+                }
+            }
+
+            // The last level differs from the average only along the second dimension.
+            Near(0, points.SquaredCosines[Array.IndexOf(order, 2), 0]);
+            Near(1, points.SquaredCosines[Array.IndexOf(order, 2), 1]);
+        }
+    }
+
     [Fact]
     public void LargeCountsKeepTheirDigits()
     {
@@ -369,9 +411,57 @@ public sealed class CorrespondenceAnalysisTests
     }
 
     [Fact]
+    public void AMapThatNeedsTooMuchMemoryIsRefused()
+    {
+        var table = Distinct.Table();
+        var bytes = IndependenceResiduals.Estimate(3, 4, 3, 4, null);
+        Refuse($"The map needs an estimated {bytes} bytes, and MaxWorkspaceBytes is {bytes - 1}.", table,
+            new MapOptions { MaxWorkspaceBytes = bytes - 1 });
+        var exact = new MapOptions { MaxWorkspaceBytes = bytes };
+        Assert.Equal(2, Fit(table, exact).Rank);
+        Assert.Equal(2, ResidualMap.Fit(table, exact, Token).Rank);
+
+        // One dimension needs less, and an empty level needs little more than the table without it.
+        var line = IndependenceResiduals.Estimate(3, 4, 3, 4, 1);
+        Assert.True(line < bytes);
+        Assert.Equal(1, Fit(table, new MapOptions { MaxDimensions = 1, MaxWorkspaceBytes = line }).Rows.Principal.ColumnCount);
+
+        // The largest square table that the default limit on cells allows is within the default limit on memory.
+        Assert.True(IndependenceResiduals.Estimate(1024, 1024, 1024, 1024, null) < MapOptions.DefaultMaxWorkspaceBytes);
+        var counts = new long[1500 * 1500];
+        for (var level = 0; level < 1500; level++)
+            counts[level * 1501] = 1;
+        var levels = Enumerable.Range(0, 1500).ToArray();
+        Refuse("The map needs an estimated", CountTable.Create(
+            [TableAxis.Create<int>("row", levels), TableAxis.Create<int>("column", levels)], counts, maxCells: counts.Length));
+    }
+
+    [Theory]
+    [InlineData(40, 60, null)]
+    [InlineData(300, 20, null)]
+    [InlineData(20, 300, 1)]
+    [InlineData(60, 60, 1)]
+    public void AMapUsesNoMoreMemoryThanItsEstimate(int rows, int columns, int? most)
+    {
+        // The counts leave out the arrays that the decomposition rents, because the pool can use them again. With one
+        // dimension, the other arrays of the decomposition are most of the memory.
+        var options = new MapOptions { MaxDimensions = most };
+        var table = CreateTable(rows, columns, [.. Enumerable.Range(0, rows * columns).Select(cell => 1L + cell * 7919L % 101)]);
+        var bytes = IndependenceResiduals.Estimate(rows, columns, rows, columns, most);
+        Assert.InRange(AllocationCounter.Allocated(() => Fit(table, options)), 1, bytes);
+        Assert.InRange(AllocationCounter.Allocated(() => ResidualMap.Fit(table, options, Token)), 1, bytes);
+    }
+
+    [Fact]
     public void AnOptionOutsideItsRangeIsRefused()
     {
         var table = Distinct.Table();
+        foreach (var bytes in new long[] { 0, -1 })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(nameof(MapOptions.MaxWorkspaceBytes),
+                () => Fit(table, new MapOptions { MaxWorkspaceBytes = bytes }));
+        }
+
         foreach (var most in new[] { 0, -1 })
         {
             Assert.Throws<ArgumentOutOfRangeException>(nameof(MapOptions.MaxDimensions),

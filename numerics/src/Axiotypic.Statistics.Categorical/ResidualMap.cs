@@ -11,8 +11,10 @@ namespace Axiotypic.Statistics.Categorical;
 /// <para>
 /// A Pearson residual is the count less the count that independence expects, divided by the square root of the expected
 /// count. The map gives each row and each column a point. Multiply the coordinates of a row by those of a column,
-/// dimension by dimension, and add the products. With every dimension kept, the sum is the residual of their cell. With
-/// fewer, it is an approximation, and no other map with that many dimensions has a smaller sum of squared errors.
+/// dimension by dimension, and add the products. The sum is the residual of their cell. If
+/// <see cref="MapOptions.MaxDimensions"/> or <see cref="MapOptions.RankTolerance"/> leaves out a dimension whose singular
+/// value is not zero, the sum is an approximation. No other map with that many dimensions has a smaller sum of squared
+/// errors.
 /// </para>
 /// <para>
 /// The coordinates come from a singular value decomposition of the residuals, with the square root of each singular value
@@ -61,7 +63,7 @@ public sealed class ResidualMap
                 for (var k = 0; k < source.Dimensions; k++)
                 {
                     points[side.Active[i] * source.Dimensions + k] =
-                        side.Vectors[i * source.Dimensions + k] * Math.Sqrt(_singularValues[k]);
+                        side.Products[i * source.Dimensions + k] / Math.Sqrt(_singularValues[k]);
                 }
             }
 
@@ -76,7 +78,7 @@ public sealed class ResidualMap
     /// <param name="cancellationToken">A token that can stop the work before and after the decomposition, but not during it.</param>
     /// <exception cref="ArgumentException">
     /// The table does not have two axes, has an impossible cell or has no counts. Or a row or column has none, and the options
-    /// do not say to leave it out.
+    /// do not say to leave it out. Or the map needs more memory than <see cref="MapOptions.MaxWorkspaceBytes"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="InvalidOperationException">The decomposition did not converge.</exception>
@@ -103,7 +105,9 @@ public sealed class ResidualMap
     /// </remarks>
     public ReadOnlySpan<double> SingularValues => _singularValues;
 
-    /// <summary>Gets the number of dimensions that reproduce every residual. It is zero if the residuals are all zero.</summary>
+    /// <summary>Gets the number of singular values above the largest one times <see cref="MapOptions.RankTolerance"/>.</summary>
+    /// <remarks>It is zero if the residuals are all zero. These dimensions reproduce every residual, unless the tolerance is
+    /// high enough to leave out a singular value that is not only rounding.</remarks>
     public int Rank { get; }
 
     /// <summary>Gets the sum of the squared residuals. This is Pearson's statistic for a test of independence.</summary>

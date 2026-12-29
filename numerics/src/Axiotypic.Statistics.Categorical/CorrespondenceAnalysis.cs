@@ -39,8 +39,8 @@ public sealed class CorrespondenceAnalysis
         TensorPrimitives.Divide(source.SingularValues, Math.Sqrt(table.Total), _singularValues);
         var kept = _singularValues.AsSpan(0, source.Dimensions);
         RetainedInertia = TensorPrimitives.SumOfSquares<double>(kept);
-        Rows = new Coordinates(source.Rows, table.Total, kept);
-        Columns = new Coordinates(source.Columns, table.Total, kept);
+        Rows = new Coordinates(source.Rows, table.Total, source.Dimensions);
+        Columns = new Coordinates(source.Columns, table.Total, source.Dimensions);
     }
 
     /// <summary>Analyzes a table with two axes. The first axis has the rows.</summary>
@@ -50,7 +50,7 @@ public sealed class CorrespondenceAnalysis
     /// <param name="cancellationToken">A token that can stop the work before and after the decomposition, but not during it.</param>
     /// <exception cref="ArgumentException">
     /// The table does not have two axes, has an impossible cell or has no counts. Or a row or column has none, and the options
-    /// do not say to leave it out.
+    /// do not say to leave it out. Or the map needs more memory than <see cref="MapOptions.MaxWorkspaceBytes"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="InvalidOperationException">The decomposition did not converge.</exception>
@@ -75,7 +75,8 @@ public sealed class CorrespondenceAnalysis
     /// </remarks>
     public ReadOnlySpan<double> SingularValues => _singularValues;
 
-    /// <summary>Gets the number of dimensions with inertia. It is zero if every row has the same profile.</summary>
+    /// <summary>Gets the number of singular values above the largest one times <see cref="MapOptions.RankTolerance"/>.</summary>
+    /// <remarks>It is zero if every row has the same profile. A high tolerance can leave out dimensions with inertia.</remarks>
     public int Rank { get; }
 
     /// <summary>Gets the inertia of the table, which is Pearson's statistic for independence divided by the number of
