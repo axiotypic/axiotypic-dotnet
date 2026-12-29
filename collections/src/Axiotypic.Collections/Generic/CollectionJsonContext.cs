@@ -75,4 +75,16 @@ internal sealed class CollectionJsonInfo<T>(ConditionalWeakTable<JsonSerializerO
         ArgumentNullException.ThrowIfNull(options);
         return options.IsReadOnly ? _contracts.GetValue(options, create) : create(options);
     }
+
+    // A resolver's caller can change what it returns, so do not share the cached contract.
+    internal JsonTypeInfo<T> Create(JsonSerializerOptions options)
+    {
+        return create(options);
+    }
+}
+
+// Gives JsonTypeInfoResolverExtensions the contract that a converter hides from System.Text.Json.
+internal interface ICollectionJsonConverter
+{
+    JsonTypeInfo CreateContentsInfo(JsonSerializerOptions options);
 }

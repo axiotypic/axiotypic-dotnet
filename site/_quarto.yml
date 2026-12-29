@@ -11,6 +11,11 @@ book:
       chapters:
         - methods/optimization/lbfgs.qmd
         - methods/optimization/levenberg-marquardt.qmd
+        - methods/optimization/root-finding.qmd
+        - methods/optimization/scalar-minimization.qmd
+    - part: Differential equations
+      chapters:
+        - methods/differential-equations/event-location.qmd
     - part: Linear algebra
       chapters:
         - methods/linear-algebra/lu.qmd
@@ -52,6 +57,17 @@ book:
         - methods/bayesian-model-comparison/psis-loo.qmd
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
+    - part: Interpolation
+      chapters:
+        - methods/interpolation/cubic-splines.qmd
+        - methods/interpolation/pchip.qmd
+        - methods/interpolation/akima.qmd
+    - part: Signal processing
+      chapters:
+        - methods/signal-processing/fourier-transforms.qmd
+        - methods/signal-processing/convolution.qmd
+        - methods/signal-processing/savitzky-golay.qmd
+        - methods/signal-processing/moving-averages.qmd
     - part: Worked examples
       chapters:
         - examples/trip-times.qmd
