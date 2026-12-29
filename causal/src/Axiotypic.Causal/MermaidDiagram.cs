@@ -25,6 +25,13 @@ internal static class MermaidDiagram
         foreach (var variable in graph.Variables)
         {
             text.Append(CultureInfo.InvariantCulture, $"    v{variable.Index}[\"");
+            // Escaping can only expand an ID. Skip the temporary label and its encoding
+            // when even the original text would put the diagram over the limit.
+            if (variable.Id.Length > MaxLength - text.Length)
+            {
+                return null;
+            }
+
             AppendLabel(text, GraphText.Shown(variable));
             text.Append(variable.IsLatent ? "\"]:::latent\n" : "\"]\n");
             if (text.Length > MaxLength)
@@ -68,6 +75,11 @@ internal static class MermaidDiagram
             var isPlain = IsWord(label, index)
                 || (rune.Value is ' ' or '-' or '_' && IsWord(label, index - 1) && IsWord(label, index + 1));
             _ = isPlain ? text.Append((char)rune.Value) : text.Append(CultureInfo.InvariantCulture, $"#{rune.Value};");
+            if (text.Length > MaxLength)
+            {
+                break;
+            }
+
             index += rune.Utf16SequenceLength;
         }
     }

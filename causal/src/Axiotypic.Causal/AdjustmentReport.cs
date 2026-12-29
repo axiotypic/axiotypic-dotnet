@@ -24,7 +24,7 @@ public sealed class AdjustmentReport : IContentSource
     /// Says whether the report passed, then explains each finding with its variables and path. An advisory is a note, and a failure
     /// is a warning.
     /// </summary>
-    /// <remarks>The report of a <see cref="TotalEffectQuestion"/> passes before any adjustment set is checked.</remarks>
+    /// <remarks>A question alone passes if both endpoints are observed. This does not establish that adjustment is possible.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
