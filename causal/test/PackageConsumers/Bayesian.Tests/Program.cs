@@ -17,8 +17,10 @@ var result = comparison.SampleLogistic(prior, options);
 Console.WriteLine($"Seed {options.Seed}");
 
 var posterior = result.Posterior ?? throw new InvalidOperationException(Messages(result.Report));
-Check(result.Report.Passed && posterior.CheckSampling().Passed, posterior.CheckSampling().ToString());
-Check(posterior.Divergences == 0 && posterior.MaximumDepthHits == 0, "The sampler had no difficulty.");
+Check(result.Report.Passed, Messages(result.Report));
+var sampling = posterior.CheckSampling();
+Check(sampling.Passed, sampling.ToString());
+Check(posterior.Divergences == 0 && posterior.MaximumDepthHits == 0, "Expected no divergences or depth limit hits.");
 var difference = posterior["difference"];
 var chains = difference.ByChain();
 Moment("difference", chains, 0.12773845577862591);

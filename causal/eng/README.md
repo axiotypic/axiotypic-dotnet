@@ -28,7 +28,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Regression.FSharp.Tests | Causal.Regression | The same estimates, and a model that leaves out prior attainment, in F# |
 | Bayesian.Tests | Causal.Bayesian | The posterior of the same comparison, its paired draws and an unverified predictor in C# |
 | Bayesian.FSharp.Tests | Causal.Bayesian | The same posterior and rejection in F# |
-| Diagram.FSharp.Tests | Causal.Plot | The [four diagrams](../samples/Diagram/README.md), their summaries and a plot of rows from outside the library |
+| Diagram.FSharp.Tests | Causal.Plot | The [diagram sample](../samples/Diagram/README.md), its summaries and a plot of rows from outside the library |
 | Effects.Tests | Causal.Regression, Causal.Bayesian and Causal.Plot | [Both estimates](../samples/Effects/README.md) in one figure, beside the graph that justifies the adjustment |
 
 ## What the graphs show
@@ -60,8 +60,8 @@ The Bayesian programs print no draws, because the last bits of a sum can change 
 draws in every form and print only what must be the same.
 
 The sampler uses seed 8128, with four chains of 1,000 draws after a warm-up of 500. There must be no divergence and no
-trajectory at the depth limit, and R-hat must be at most 1.01. A correct sampler fails the two comparisons with a chance
-of 0.001. If a check fails, look for the cause. Another seed would hide it.
+trajectory at the depth limit, and R-hat must be at most 1.01. The two comparisons share a nominal false alarm
+probability of at most 0.001. If a check fails, look for the cause. Another seed would hide it.
 
 Every consumer below Modeling.Tests in the table, except Diagram.FSharp.Tests, compiles the
 [C#](../samples/TutoringStudy.cs) or [F#](../samples/TutoringStudy.fs) file that the samples use. The package checks
