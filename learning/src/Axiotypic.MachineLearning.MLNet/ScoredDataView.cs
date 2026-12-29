@@ -7,24 +7,33 @@ using Microsoft.ML.Data;
 
 namespace Axiotypic.MachineLearning.MLNet;
 
-/// <summary>Adds a <c>Score</c> column to the rows of another view. It keeps the other columns and the row ids.</summary>
+/// <summary>Appends a regression prediction named <c>Score</c> to each row of an ML.NET view.</summary>
 /// <remarks>
-/// The view computes a score when a cursor asks for it. It scores one row at a time, because the other columns come from
-/// the same cursor, which cannot read ahead. To score many rows in batches, use
-/// <see cref="DataViews.Predict(IRegressionModel, IDataView, string, int, CancellationToken)"/>.
-/// The score is Single, because the ML.NET evaluators need that type. A view takes no cancellation token, so stop
-/// reading the cursor instead.
+/// The view preserves input columns and row identifiers. It computes a prediction only when a caller
+/// reads the score. Reading it twice scores the row twice. The input cursor stays on that row so the
+/// caller can still read its other columns.
+/// <para>The ML.NET regression evaluator expects a <see cref="float"/> score. Conversion from double
+/// precision can round a prediction and throws <see cref="OverflowException"/> if a finite prediction
+/// would become infinite. For a double-precision array computed in batches, use <see cref="DataViews.Predict"/>.</para>
+/// <para>If the input already has a column named <c>Score</c>, the new column takes that name in lookups.
+/// The old column is still available at its original index.</para>
 /// </remarks>
 public sealed class ScoredDataView : IDataView, IRowToRowMapper
 {
-    /// <summary>The name of the column that this view adds.</summary>
+    /// <summary>The name of the added single-precision prediction column.</summary>
     public const string ScoreName = "Score";
 
     private readonly IDataView? _input;
     private readonly IRegressionModel _model;
     private readonly DataViewSchema.Column _features;
 
-    /// <summary>Checks the features column. It reads no rows.</summary>
+    /// <summary>Checks the feature column and builds the output schema without reading any rows.</summary>
+    /// <param name="input">The view to score. A label column is optional.</param>
+    /// <param name="model">A fitted regression model that expects the supplied features in slot order.</param>
+    /// <param name="features">Name of a fixed-length Single or Double vector column. Its width must match
+    /// <see cref="IRegressionModel.FeatureCount"/>.</param>
+    /// <exception cref="ArgumentNullException">The input, model or column name is null.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type or width.</exception>
     public ScoredDataView(IDataView input, IRegressionModel model, string features = "Features")
         : this(input?.Schema ?? throw new ArgumentNullException(nameof(input)), model, features) => _input = input;
 
@@ -44,30 +53,45 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
         Schema = schema.ToSchema();
     }
 
-    /// <inheritdoc/>
+    /// <summary>Gets the schema of the original rows, before adding the score.</summary>
     public DataViewSchema InputSchema { get; }
 
-    /// <inheritdoc/>
+    /// <summary>Gets the input columns in their original positions followed by the new <c>Score</c> column.</summary>
     public DataViewSchema Schema { get; }
 
+    /// <summary>Gets the same columns as <see cref="Schema"/> when using this view as a row mapper.</summary>
     DataViewSchema IRowToRowMapper.OutputSchema => Schema;
 
-    /// <inheritdoc/>
+    /// <summary>Gets whether the input view supports shuffling its rows.</summary>
     public bool CanShuffle => Input.CanShuffle;
 
     private IDataView Input => _input ?? throw new InvalidOperationException("This mapping has no rows of its own.");
 
-    /// <inheritdoc/>
+    /// <summary>Asks the input view for its row count without scoring any rows.</summary>
+    /// <returns>The input row count, or null when the count is unknown.</returns>
     public long? GetRowCount() => Input.GetRowCount();
 
-    /// <inheritdoc/>
+    /// <summary>Opens a cursor that exposes just the requested output columns.</summary>
+    /// <param name="columnsNeeded">Columns from <see cref="Schema"/> to make active on the cursor.</param>
+    /// <param name="rand">Optional random generator passed to the input view for shuffling.</param>
+    /// <returns>A cursor to advance with <c>MoveNext</c>. Dispose it even if you stop early.</returns>
+    /// <remarks>
+    /// Requesting only <c>Score</c> activates the feature vector on the input. To read the features yourself,
+    /// also request them on the output. Use a <see cref="float"/> getter for the score. Calling that getter
+    /// can throw <see cref="InvalidDataException"/> for a nonfinite feature or a row of the wrong length, or
+    /// <see cref="OverflowException"/> for a prediction outside the supported range.
+    /// </remarks>
     public DataViewRowCursor GetRowCursor(IEnumerable<DataViewSchema.Column> columnsNeeded, Random? rand = null)
     {
         DataViewSchema.Column[] needed = [.. columnsNeeded];
         return new Cursor(this, Input.GetRowCursor(GetDependencies(needed), rand), needed);
     }
 
-    /// <summary>Returns one cursor. ML.NET allows fewer cursors than it asks for.</summary>
+    /// <summary>Opens one cursor for the entire view, even when more are requested.</summary>
+    /// <param name="columnsNeeded">Columns from <see cref="Schema"/> to make active.</param>
+    /// <param name="n">Requested cursor count. This view always supplies one.</param>
+    /// <param name="rand">Optional random generator passed to the input view for shuffling.</param>
+    /// <returns>A one-element array. Dispose the cursor after use.</returns>
     public DataViewRowCursor[] GetRowCursorSet(IEnumerable<DataViewSchema.Column> columnsNeeded, int n, Random? rand = null)
     {
 #pragma warning disable CA2000 // The caller disposes each cursor in the array.
@@ -76,12 +100,20 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
         return [cursor];
     }
 
-    /// <summary>Gets the input columns that some columns of this view need.</summary>
+    /// <summary>Finds the input columns required to produce the requested outputs.</summary>
+    /// <param name="dependingColumns">The columns to read from <see cref="Schema"/>.</param>
+    /// <returns>Each required input column once. The added score needs only the feature vector.
+    /// Each original column needs its counterpart at the same index in <see cref="InputSchema"/>.</returns>
     public IEnumerable<DataViewSchema.Column> GetDependencies(IEnumerable<DataViewSchema.Column> dependingColumns) =>
         dependingColumns.Select(column => IsScore(column) ? _features : InputSchema[column.Index]).DistinctBy(column => column.Index);
 
-    /// <inheritdoc/>
-    /// <exception cref="ArgumentException">The row has another schema than <see cref="InputSchema"/>.</exception>
+    /// <summary>Wraps an input row so a caller can read its columns and the model's score.</summary>
+    /// <param name="input">A row with the dependencies from <see cref="GetDependencies"/> active.</param>
+    /// <param name="activeColumns">The columns from <see cref="Schema"/> to expose on the result.</param>
+    /// <returns>A row that follows the input's current position. Disposing it also disposes the input row.</returns>
+    /// <exception cref="ArgumentNullException">The input row is null.</exception>
+    /// <exception cref="ArgumentException">The input row does not use the exact <see cref="InputSchema"/>
+    /// instance supplied to this mapper, even if the column names and types match.</exception>
     public DataViewRow GetRow(DataViewRow input, IEnumerable<DataViewSchema.Column> activeColumns)
     {
         ArgumentNullException.ThrowIfNull(input);
