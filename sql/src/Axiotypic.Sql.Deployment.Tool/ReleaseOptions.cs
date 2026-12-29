@@ -6,12 +6,12 @@ using System.CommandLine;
 namespace Axiotypic.Sql.Deployment.Tool;
 
 /// <summary>The options that name a release and its bundle.</summary>
-internal sealed class ReleaseOptions(bool required)
+internal sealed class ReleaseOptions(Option<string?>? dacpac = null)
 {
-    private readonly Option<string?> _bundle = new("--bundle") { Description = "The directory of the release's bundle: its manifest and DACPACs.", Required = required };
-    private readonly Option<string?> _repository = new("--repository") { Description = "The repository that made the release, such as owner/name.", Required = required };
-    private readonly Option<string?> _release = new("--release") { Description = "The release's tag.", Required = required };
-    private readonly Option<string?> _commit = new("--commit") { Description = "The full id of the commit that the tag names, read from your own repository and not from the bundle.", Required = required };
+    private readonly Option<string?> _bundle = new("--bundle") { Description = "The directory of the release's bundle: its manifest and DACPACs.", Required = dacpac is null };
+    private readonly Option<string?> _repository = new("--repository") { Description = "The repository that made the release, such as owner/name.", Required = dacpac is null };
+    private readonly Option<string?> _release = new("--release") { Description = "The release's tag.", Required = dacpac is null };
+    private readonly Option<string?> _commit = new("--commit") { Description = "The full id of the commit that the tag names, read from your own repository and not from the bundle.", Required = dacpac is null };
     private readonly Option<string?> _returnedFrom = new("--returned-from") { Description = "The repository that published the database last, when it is returning from there to this one." };
 
     public void AddTo(Command command)
@@ -22,14 +22,26 @@ internal sealed class ReleaseOptions(bool required)
             command.Options.Add(option);
         }
 
+        if (dacpac is null)
+        {
+            return;
+        }
+
         command.Validators.Add(result =>
         {
-            // The value of an option that did not parse cannot be read here. Its own error is reported.
-            var given = options.Where(option => result.GetResult(option) is { }).ToList();
-            var missing = options.SkipLast(1).Except(given).ToList();
-            if (!required && given.Count > 0 && missing.Count > 0)
+            // Check presence alone. An option with a missing or repeated value reports its own error.
+            var hasRelease = options.Any(option => result.GetResult(option) is not null);
+            if (hasRelease == (result.GetResult(dacpac) is not null))
             {
-                result.AddError($"A release also needs {string.Join(", ", missing.Select(option => option.Name))}.");
+                result.AddError($"Give either {dacpac.Name} or a release with {_bundle.Name}.");
+            }
+            else if (hasRelease)
+            {
+                var missing = options.SkipLast(1).Where(option => result.GetResult(option) is null).Select(option => option.Name).ToList();
+                if (missing.Count > 0)
+                {
+                    result.AddError($"A release also needs {string.Join(", ", missing)}.");
+                }
             }
         });
     }
