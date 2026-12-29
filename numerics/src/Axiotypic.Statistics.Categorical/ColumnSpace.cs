@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -41,5 +42,47 @@ internal static class ColumnSpace
             vector[row] -= TensorPrimitives.Dot(basis.RowSpan(row), inside);
 
         return TensorPrimitives.Norm<double>(vector);
+    }
+
+    /// <summary>Whether orthonormal columns contain every column of a design.</summary>
+    internal static bool Contains(NumericMatrix<double> basis, DesignMatrix design)
+    {
+        var vector = new double[design.RowCount];
+        for (var column = 0; column < design.ColumnCount; column++)
+        {
+            for (var row = 0; row < vector.Length; row++)
+                vector[row] = design[row, column];
+            var size = TensorPrimitives.Norm<double>(vector);
+            if (!(PartOutside(basis, vector) <= LargestPartOutside * size))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the weights of each row of a contrast on the independent columns alone, one row after the other.</summary>
+    /// <param name="columns">The independent columns.</param>
+    /// <param name="contrast">The contrast.</param>
+    /// <param name="parameter">The parameter through which the caller of the public member gave it.</param>
+    /// <param name="property">The public member that has <paramref name="columns"/>.</param>
+    /// <param name="source">What determines the coefficients.</param>
+    internal static double[] Project(DesignRank columns, Contrast contrast, string parameter, string property, string source)
+    {
+        if (contrast.Schema != columns.Schema)
+            throw new ArgumentException($"Use the schema of {property}.", parameter);
+
+        // An estimable function has the same value for every solution. Take the one in which the repeated columns are zero.
+        var rank = columns.Rank;
+        var weights = new double[checked(contrast.RowCount * rank)];
+        for (var i = 0; i < contrast.RowCount; i++)
+        {
+            if (!columns.IsEstimable(contrast, i))
+                throw new ArgumentException($"The {source} cannot determine row {i} of the contrast.", parameter);
+
+            for (var j = 0; j < rank; j++)
+                weights[(i * rank) + j] = contrast.RowSpan(i)[columns.IndependentColumns[j].Index];
+        }
+
+        return weights;
     }
 }

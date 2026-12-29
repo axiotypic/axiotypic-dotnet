@@ -112,8 +112,10 @@ internal sealed class StudyPair
             ($"Replication '{replication.StudyId}'", Replication),
             ("Change", change),
         ];
+
+        // A narrow terminal keeps a number on one line only in a column that is aligned at the end. "none" would change that.
         var content = RichContent.Create(new TableBlock(TableBlock.Create(options, rows, new("Study", row => row.Study),
-            new("Estimate", row => row.Effect is null ? "none" : row.Effect.Estimate),
+            new("Estimate", row => row.Effect is null ? "none" : row.Effect.Estimate) { Alignment = CellAlignment.End },
             new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
             new("Level", row => row.Effect?.Level)))
         {

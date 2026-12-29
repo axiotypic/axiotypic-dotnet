@@ -5,6 +5,7 @@ using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Statistics.Regression;
@@ -285,6 +286,38 @@ public sealed class FitContentTests
             Assert.Single(Warnings(fit)));
         AssertNotes(fit, "3 rows, 0 residual degrees of freedom.");
         Assert.DoesNotContain("Standard errors:", fit.ToString(), StringComparison.Ordinal);
+
+        // No coefficient of this design is estimable, but B - A is. The warning says why Estimate refuses that too.
+        var groups = new DesignMatrixBuilder().Intercept().Continuous("A", [1d, 0]).Continuous("B", [0d, 1]).Build();
+        var none = GeneralizedLinearModel.FitEstimable(new(groups, Response.Gaussian([1d, 2]), Link.Identity)).GetFitOrThrow();
+        var gap = Contrast.Linear(groups.Schema, [0, -1, 1], "B - A");
+        Assert.True(none.DesignRank.IsEstimable(gap));
+        Assert.Equal("Variance-based inference requires residual degrees of freedom.",
+            Assert.Throws<InvalidOperationException>(() => none.Estimate(gap)).Message);
+        Assert.All(Table(none).Rows, row => Assert.Equal("not estimable", Text(row[1])));
+        Assert.Equal(Assert.Single(Warnings(fit)), Assert.Single(Warnings(none)));
+    }
+
+    [Fact]
+    public void TheContentOfAnEstimableFitDoesNotNeedAContrastForEachAliasedColumn()
+    {
+        // The rank is 2, whatever the number of columns. A contrast for each column would take four times the memory for twice
+        // the columns.
+        var (few, many) = (Allocated(1000), Allocated(2000));
+        Assert.InRange(many, few, 3 * few);
+
+        static long Allocated(int columns)
+        {
+            var builder = new DesignMatrixBuilder().Intercept().Continuous("1", [0d, 0, 0, 1, 1, 1]);
+            for (var column = 2; column < columns; column++)
+            {
+                builder.Continuous(column.ToString(CultureInfo.InvariantCulture), new double[6]);
+            }
+
+            var fit = GeneralizedLinearModel.FitEstimable(new(builder.Build(), Response.Gaussian([1d, 2, 3, 5, 6, 8]), Link.Identity)).GetFitOrThrow();
+            Assert.Equal(2, fit.DesignRank.Rank);
+            return AllocationCounter.Allocated(() => fit.ToContent(ContentOptions.Default));
+        }
     }
 
     [Fact]
@@ -313,6 +346,30 @@ public sealed class FitContentTests
 
         static void AssertCount(int expected, string part, string text) =>
             Assert.Equal(expected, text.Split(part).Length - 1);
+    }
+
+    [Fact]
+    public void ANarrowTerminalDoesNotSplitAnEstimateBesideWords()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("A", [1d, 1, 1, 0, 0, 0]).Continuous("B", [0d, 0, 0, 1, 1, 1])
+            .Continuous("age", [30e6, 40e6, 50e6, 35e6, 45e6, 60e6]).Build();
+        var fit = GeneralizedLinearModel.FitEstimable(
+            new(design, Response.Gaussian([12d, 23, 36, 20, 30, 49]), Link.Identity)).GetFitOrThrow();
+        var estimate = Cell(Table(fit), 3, "Estimate");
+        Assert.EndsWith("E-06", estimate, StringComparison.Ordinal);
+        for (var width = 20; width <= 120; width++)
+        {
+            using var output = new StringWriter { NewLine = "\n" };
+            using (var writer = new ConsoleContentWriter(output) { Terminal = new TerminalSettings { Width = width } })
+            {
+                writer.Write(fit);
+            }
+
+            // A terminal that is too narrow leaves out the column. It never shows a part of the number.
+            var shown = output.ToString().Split([' ', '\n']).Where(word => word.StartsWith(estimate[..5], StringComparison.Ordinal));
+            Assert.All(shown, word => Assert.Equal(estimate, word));
+            Assert.True(width < 60 || shown.Any(), $"The estimate is missing at width {width}.");
+        }
     }
 
     [Fact]

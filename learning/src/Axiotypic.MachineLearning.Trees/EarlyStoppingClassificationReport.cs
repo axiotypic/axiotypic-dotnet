@@ -6,7 +6,9 @@ using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>The scores on held-out rows that decided how many trees a classifier keeps, and which one ended the fit.</summary>
+/// <summary>Records the held-out scores and the rule that selected the classifier's tree count.</summary>
+/// <remarks>Each score tracks its own best round. The first score to run out of patience selects
+/// the model, even if a different score is still improving.</remarks>
 public sealed class EarlyStoppingClassificationReport
 {
     internal EarlyStoppingClassificationReport(int[] heldOutRows, ValidationScore[] watched, List<double>[] scores,
@@ -21,24 +23,27 @@ public sealed class EarlyStoppingClassificationReport
         EndedBy = endedBy;
     }
 
-    /// <summary>Gets the positions of the held-out rows, in increasing order. No tree used them.</summary>
+    /// <summary>Gets the zero-based indices of the held-out rows in increasing order within the data passed to this fit.</summary>
     public IReadOnlyList<int> HeldOutRows { get; }
 
-    /// <summary>Gets the scores that the fit watched, in the order in which the plan has them.</summary>
+    /// <summary>Gets the measures in the order used to resolve ties when several run out of patience together.</summary>
     public IReadOnlyList<ValidationScore> Watched { get; }
 
-    /// <summary>Gets a list of values for each score in <see cref="Watched"/>.</summary>
-    /// <remarks>In each list, the item at position n is the value with n trees. The first item is the value of the starting
-    /// probability alone. The values go on past the best number of trees, up to the last tree that was fitted.</remarks>
+    /// <summary>Gets a score history for each measure in <see cref="Watched"/>.</summary>
+    /// <remarks><c>Scores[m][n]</c> gives measure <c>m</c> after <c>n</c> trees. Entry zero scores
+    /// the starting probability. Later entries include all completed rounds, even those discarded.</remarks>
     public IReadOnlyList<IReadOnlyList<double>> Scores { get; }
 
-    /// <summary>Gets the number of trees that was best for each score in <see cref="Watched"/>, up to the end of the fit.</summary>
-    /// <remarks>The model keeps the number that belongs to <see cref="EndedBy"/>, or the first one if that is null.</remarks>
+    /// <summary>Gets the earliest round with the best value of each measure, in <see cref="Watched"/> order.</summary>
+    /// <remarks>The model keeps the count for <see cref="EndedBy"/>, or the first count when that property is null.
+    /// A count of zero means the starting probability was best.</remarks>
     public IReadOnlyList<int> BestTreeCounts { get; }
 
-    /// <summary>Gets the first score to run out of patience, or null if none did by the last tree.</summary>
+    /// <summary>Gets the first measure to run out of patience, or null if all still had patience
+    /// when the tree limit was reached.</summary>
     public ValidationScore? EndedBy { get; }
 
-    /// <summary>Counts the held-out rows with a category that no training row had. Their scores treat it as missing.</summary>
+    /// <summary>Gets the counts of held-out rows with codes absent from the training rows.
+    /// These codes follow the missing direction during scoring.</summary>
     public NewCategoryCounts NewCategories { get; }
 }

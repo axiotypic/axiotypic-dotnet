@@ -105,6 +105,9 @@ score after each visit and compares the last update with a joint refit. [CustomD
 sensor's bias and the noise in a single reading. [Rethinking][rethinking] translates models from *Statistical
 Rethinking*.
 
+[ItemResponse][item-response] estimates how hard each word is, how well it separates children and how able each child is.
+It scores new children and looks for pairs of words that the model does not explain.
+
 [ChangeYear][change-year] sums over the possible years of a change in the accident rate. [NormalMixture][normal-mixture]
 sums over two possible instruments for each reading. Both scripts use `addLogDensity` and record the conditional
 probabilities with `deterministic`.
@@ -941,6 +944,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output

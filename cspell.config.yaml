@@ -127,6 +127,7 @@ words:
   - Businger
   - bvls
   - byref
+  - causaleffect
   - cdist
   - Chandrupatla
   - chebyfit
@@ -211,6 +212,7 @@ words:
   - Enright
   - enso
   - entrywise
+  - EOBERT
   - epsabs
   - epsrel
   - erfinv
@@ -349,9 +351,11 @@ words:
   - IVXLCDM
   - jacobians
   - Jarratt
+  - Jiang
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kachergis
   - Kackar
   - kahan
   - Kallioinen
@@ -422,6 +426,7 @@ words:
   - Maathuis
   - mackinnon
   - majumdar
+  - Makransky
   - Mandel
   - marginaleffects
   - Margossian
@@ -455,11 +460,13 @@ words:
   - minibatch
   - minibatches
   - minqa
+  - mirt
   - misalign
   - misra
   - missingness
   - mnorm
   - Modrák
+  - Molenaar
   - Moler
   - momiq
   - monic
@@ -509,6 +516,7 @@ words:
   - nonestimable
   - nonfinite
   - nonhorizontal
+  - nonid
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -556,6 +564,7 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
   - pdtr
   - pearsonr
@@ -607,6 +616,7 @@ words:
   - Raftery
   - ranef
   - rankdata
+  - Rasch
   - rasterizer
   - rasterizes
   - rasterizing
