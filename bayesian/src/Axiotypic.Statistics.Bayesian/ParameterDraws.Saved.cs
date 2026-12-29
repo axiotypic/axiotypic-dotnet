@@ -31,7 +31,7 @@ public closed partial class ParameterDraws
     /// file does not say what they represent. A curve counts under any name if you record its <c>Values</c>.
     /// A curve from <c>At</c> does not count, and neither does a calculation of your own with a value for each row,
     /// such as a fitted probability. A file with <see cref="SavedTrainingData.None"/> is not anonymous. Group keys
-    /// can be names, and a group effect describes one group.
+    /// can be names, and a group effect describes one group. The file also holds the names of the responses.
     /// </remarks>
     public SavedTrainingData TrainingData => this is Posterior { LogLikelihoods.Count: > 0 } ||
         Variables.Any(variable => variable.IsImported || variable.Dimension is { HasTrainingRows: true })

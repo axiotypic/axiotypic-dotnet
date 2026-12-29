@@ -1195,8 +1195,9 @@ When a model is declared again, the library compares each response that the mode
 distributions must be the same. So must the link and the kind of offset, if both have a link.
 
 **What it cannot catch.** The list does not hold the formula, the priors, the data or the values of an offset. A response
-with another name counts as another response. Two custom distributions with the same name count as the same one. The
-library does not compare a response that the model declares only for new rows, with `Outcome`.
+with another name counts as another response. Two custom distributions with the same name count as the same one, and one
+with a new name counts as another. The library does not compare a response that the model declares only for new rows, with
+`Outcome`.
 
 ### The settings of a curve
 
