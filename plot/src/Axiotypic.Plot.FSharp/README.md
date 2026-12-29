@@ -85,11 +85,17 @@ let distances = [| 0.0<m>; 2.0<m>; 16.0<m> |]
 let panel =
     MeasuredPlot.line times distances
     |> MeasuredPlot.withYLimits 0.0<m> 20.0<m>
+    |> MeasuredPlot.withYTicks [| 0.0<m>; 10.0<m>; 20.0<m> |]
+    |> MeasuredPlot.withXTickLabels [| 0.0<s>; 10.0<s> |] [| "Start"; "Finish" |]
     |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
     |> MeasuredPlot.toPanel
 ```
 
 `MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
+Use `withXTicksDecimal`, `withYTicksDecimal`, `withXTickLabelsDecimal` or `withYTickLabelsDecimal` for decimal ticks.
+The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request with
+`withAutomaticXTicks` or `withAutomaticYTicks`.
+
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
 

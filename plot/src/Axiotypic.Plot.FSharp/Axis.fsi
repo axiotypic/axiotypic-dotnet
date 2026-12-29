@@ -49,6 +49,16 @@ module Axis =
     /// It has no effect on fixed limits or categories. Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
     val withMargin: margin: float -> axis: Axis -> Axis
 
+    /// Copies increasing numeric positions in the original units. Use an empty array to hide ticks.
+    /// Positions outside the final limits do not appear. The layout culture sets the number labels.
+    val withTicks: values: 'T array -> axis: Axis -> Axis when 'T :> INumber<'T>
+
+    /// Copies the positions and a distinct, nonblank literal label for each one.
+    val withTickLabels: values: 'T array -> labels: string array -> axis: Axis -> Axis when 'T :> INumber<'T>
+
+    /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
+    val withAutomaticTicks: axis: Axis -> Axis
+
     /// Makes an axis with one position per category.
     val category: Axis
 

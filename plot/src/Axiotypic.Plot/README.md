@@ -238,7 +238,45 @@ in one sample. The title, color override, opacity and line width must agree. Unt
 have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
-Conflicting directions, margins, fixed ranges, series titles or styles give `InvalidData`.
+Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
+
+## Choose numeric ticks
+
+A tick marks a value on an axis. This residual plot puts ticks at −10, 0 and 10. The limits leave two units
+beyond the outer ticks. The zero line belongs to the residual plot and stays in place if you change the ticks.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10]);
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
+var named = y.WithTicks([-10, 0, 10], ["−10", "0", "10"]);
+var automatic = named.WithAutomaticTicks();
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let y = Axis.linearBetween (Range<int>(-12, 12)) |> Axis.withTitle "Residual" |> Axis.withTicks [| -10; 0; 10 |]
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |] |> Panel.withY y
+let named = y |> Axis.withTickLabels [| -10; 0; 10 |] [| "−10"; "0"; "10" |]
+let automatic = named |> Axis.withAutomaticTicks
+```
+
+Supply distinct, increasing, finite numbers in the original units. Reverse the axis to change the display order.
+For example, 10 falls halfway between 1 and 100 on a logarithmic axis. Every value must be positive on that
+axis and nonnegative on a square-root axis. UTC and category axes reject numeric ticks.
+
+Plot copies both arrays. Generated numbers use the layout culture. Literal labels keep the supplied text, including
+the minus sign in this example. Give one distinct, nonblank label per value. If the labels cannot fit, layout reports
+`NotEnoughSpace`. Try a wider or taller page, shorter labels or fewer positions.
+
+Ticks never change limits. Plot shows only the ticks within the final limits, including the ends. An axis without
+limits shows none. Pass an empty array to hide ticks, for example `y.WithTicks<int>([])` or
+`y |> Axis.withTicks ([||] : int array)`. On a shared axis, one request sets the ticks for
+the group. If several panels supply them, the positions and labels must agree before clipping.
 
 ## Change the margin around the data
 
@@ -533,10 +571,11 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
   `NegativeSign` replaced.
-- **Ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
+- **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
-- **Small pages.** If labels would touch, the layout tries fewer ticks. If no pair of tick steps fits or a title is
+- **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
+  [tick you chose](#choose-numeric-ticks). If no pair of tick steps fits or a title is
   too long, layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
   when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves

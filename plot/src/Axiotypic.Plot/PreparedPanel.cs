@@ -41,6 +41,11 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
+    public ImmutableArray<Tick>? RequestedTicks { get; init; }
+
+    public bool LiteralTickLabels { get; init; }
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }

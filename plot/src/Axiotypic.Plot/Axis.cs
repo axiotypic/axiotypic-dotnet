@@ -12,20 +12,22 @@ namespace Axiotypic.Plot;
 /// Use <see cref="WithMargin"/> to change it. There is none beyond the baseline of bars, counts, histograms and areas when that
 /// baseline is the outermost value. Fixed limits and category axes have no margin.
 /// </para>
-/// <para>Two axes are equal when they have the same kind, direction, title, margin setting and typed limits.</para>
+/// <para>Two axes are equal when they have the same kind, direction, title, margin, tick settings and typed limits.</para>
 /// </remarks>
 public sealed class Axis
 {
     private static readonly Axis _linear = new(null, null);
 
     private Axis(
-        Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear, ExactNumber? margin = null)
+        Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear, ExactNumber? margin = null,
+        NumericTicks? ticks = null)
     {
         Domain = domain;
         Margin = margin;
         Reversed = reversed;
         Kind = kind;
         Title = title;
+        Ticks = ticks;
     }
 
     internal bool Reversed { get; }
@@ -61,7 +63,11 @@ public sealed class Axis
     }
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
-    public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin);
+    public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin, Ticks);
+
+    internal NumericTicks? Ticks { get; }
+
+    internal Axis WithTicksFrom(Axis source) => new(Domain, Title, Reversed, Kind, Margin, source.Ticks);
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
@@ -119,7 +125,7 @@ public sealed class Axis
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title, Reversed, Kind, Margin);
+        return new(Domain, title, Reversed, Kind, Margin, Ticks);
     }
 
     /// <summary>Returns an axis that leaves this margin at each end of limits that come from the data.</summary>
@@ -144,21 +150,52 @@ public sealed class Axis
     {
         // The upper bound keeps the size of a logarithmic limit in proportion to the data. NaN fails both comparisons.
         return margin is >= 0 and <= 1
-            ? new(Domain, Title, Reversed, Kind, ExactNumber.FromShortestText(margin))
+            ? new(Domain, Title, Reversed, Kind, ExactNumber.FromShortestText(margin), Ticks)
             : throw new ArgumentOutOfRangeException(nameof(margin), margin, "The margin of an axis must be from 0 to 1.");
     }
 
-    /// <summary>Says whether another axis has the same kind, direction, title, margin setting and typed limits.</summary>
+    /// <summary>Places major ticks at the given numeric values and writes their labels in the layout culture.</summary>
+    /// <remarks>
+    /// Use increasing values in the original units, even on a reversed, logarithmic or square-root axis. Preparation checks
+    /// the axis kind and the domain of every value. Ticks do not change limits. Only ticks inside the final limits appear.
+    /// An empty array hides the ticks. Panels sharing an axis must agree on any tick settings they supply.
+    /// </remarks>
+    /// <param name="values">The positions to copy.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException">The type is unsupported, a value is missing or infinite, or the values do not increase.</exception>
+    public Axis WithTicks<T>(T[] values)
+        where T : INumber<T>
+    {
+        return new(Domain, Title, Reversed, Kind, Margin, NumericTicks.Create(values, null));
+    }
+
+    /// <summary>Places ticks as <see cref="WithTicks{T}(T[])"/> does, with a literal label for each value.</summary>
+    /// <remarks>Layout keeps each label as supplied. If they cannot fit, it reports <see cref="PlotDiagnosticCode.NotEnoughSpace"/>.</remarks>
+    /// <param name="values">The increasing numeric positions to copy.</param>
+    /// <param name="labels">The corresponding labels to copy.</param>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The positions are invalid, the lengths differ or a label is blank or repeated.</exception>
+    public Axis WithTicks<T>(T[] values, string[] labels)
+        where T : INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        return new(Domain, Title, Reversed, Kind, Margin, NumericTicks.Create(values, labels));
+    }
+
+    /// <summary>Clears this axis's tick request. A shared axis can still take its ticks from another panel.</summary>
+    public Axis WithAutomaticTicks() => new(Domain, Title, Reversed, Kind, Margin);
+
+    /// <summary>Says whether another axis has the same kind, direction, title, margin, tick settings and typed limits.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Axis other && Reversed == other.Reversed && Kind == other.Kind
-                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain));
+                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain) && Ticks == other.Ticks);
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain, Reversed, Kind, Margin);
+        return HashCode.Combine(Title, Domain, Reversed, Kind, Margin, Ticks);
     }
 }

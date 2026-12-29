@@ -1,2 +1,5 @@
 #nullable enable
+Axiotypic.Plot.Axis.WithAutomaticTicks() -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithMargin(double margin) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!

@@ -5,6 +5,8 @@
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- MeasuredPlot changes limits without dropping the axis's immutable tick request. -->
+    <InternalsVisibleTo Include="Axiotypic.Plot.FSharp" />
     <!-- What a column holds is not public. The tests check it. -->
     <InternalsVisibleTo Include="Axiotypic.Plot.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Plot.FSharp.Tests" />

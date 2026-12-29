@@ -59,6 +59,7 @@ internal sealed partial class ScalePreparation
         }
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
+        var tickScale = group.FirstOrDefault(scale => scale._ticks is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
             : null;
@@ -87,6 +88,10 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(marginScale, PlotDiagnosticCode.InvalidData, "the same margin");
             }
+            else if (scale._ticks is not null && tickScale is not null && scale._ticks != tickScale._ticks)
+            {
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
+            }
 
             if (scale._smallest is { } low && scale._largest is { } high)
             {
@@ -105,6 +110,7 @@ internal sealed partial class ScalePreparation
             scale._categories = first._categories;
             scale._reversed = first._reversed;
             scale._limits = limits;
+            scale._ticks = tickScale?._ticks;
         }
     }
 

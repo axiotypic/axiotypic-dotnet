@@ -1,7 +1,7 @@
 figure "Residuals against fitted values"
 panel panel-1
   x: linear from 0 to 22, "Fitted value"
-  y: linear from -10.95 to 9.95, "Residual"
+  y: linear from -12 to 12, "Residual"
   layer zero: horizontal rule
     source: the caller's rows
     rows 0 to 0

@@ -28,6 +28,12 @@ module Axis =
 
     let withMargin (margin: float) (axis: Axis) : Axis = axis.WithMargin margin
 
+    let withTicks (values: 'T array) (axis: Axis) : Axis = axis.WithTicks values
+
+    let withTickLabels (values: 'T array) (labels: string array) (axis: Axis) : Axis = axis.WithTicks(values, labels)
+
+    let withAutomaticTicks (axis: Axis) : Axis = axis.WithAutomaticTicks()
+
     let category: Axis = Axis.Category()
 
     let reverse (axis: Axis) : Axis = axis.Reverse()

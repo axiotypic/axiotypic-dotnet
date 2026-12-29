@@ -20,6 +20,8 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 
 An axis that takes its limits from the data has a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data)
 of 5% of the data's range at each end. Set it to zero to start and end the axis at the outermost values.
+The [residual plot](samples/Residuals/) shows how to [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks)
+without changing the axis limits.
 
 ## Test the gallery
 

@@ -220,6 +220,7 @@ internal sealed partial class ScalePreparation(
     private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
+    private NumericTicks? _ticks = axis?.Ticks;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _smallestFromDouble;
@@ -230,6 +231,19 @@ internal sealed partial class ScalePreparation(
 
     public void CheckLimits()
     {
+        if (_ticks is not null)
+        {
+            if (IsCategorical || _kind == ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use numeric ticks.");
+            }
+            else if (!_ticks.Entries.IsEmpty)
+            {
+                // Positions increase, so only the first can decide whether the entire list is in the scale's domain.
+                CheckValue(_ticks.Entries[0].Value);
+            }
+        }
+
         if (axis?.Domain is not { } domain)
         {
             return;
@@ -380,6 +394,8 @@ internal sealed partial class ScalePreparation(
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
             Categories = _categories,
+            RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
+            LiteralTickLabels = _ticks?.Literal == true,
         };
     }
 

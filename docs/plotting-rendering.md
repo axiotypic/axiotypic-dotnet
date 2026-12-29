@@ -290,7 +290,9 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Try sparser ticks until the labels fit. When space runs out,
+titles, labels and guides. Try sparser automatic ticks until the labels fit. For [explicit numeric ticks](plotting-api.md#numeric-ticks),
+project the positions within the final limits using the scale of the marks. Keep this single choice through every
+layout attempt, including the pass that aligns shared axes. Localize generated numbers only. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 

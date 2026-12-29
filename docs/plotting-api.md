@@ -444,6 +444,18 @@ Each setting leaves the source columns, exact tables and description unchanged. 
 within one path until segment styles are defined. Give matching instruments the same color and dash across sites,
 even when a site lacks a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 
+## Numeric ticks
+
+Use `Axis.WithTicks(values)` or `Axis.withTicks values` to label positions in data units. For literal labels use
+`Axis.WithTicks(values, labels)` or `Axis.withTickLabels values labels`. The [residual example](../plot/src/Axiotypic.Plot/README.md#choose-numeric-ticks)
+shows both forms and how to restore automatic ticks. An empty list hides ticks. The data still determine the
+limits unless the caller sets them.
+
+Check order, missing and nonfinite values, and label counts and uniqueness when the caller supplies the arrays.
+Check the scale kind and domain during preparation. A shared group uses the same request on every panel.
+Keep the position type's precision through projection. In F#, `MeasuredPlot.withXTicks` and
+`MeasuredPlot.withYTicks` check the units against the corresponding axis.
+
 ## UTC axes
 
 Select [a UTC axis](../plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis) with `Axis.Utc()` or `Axis.utc`.

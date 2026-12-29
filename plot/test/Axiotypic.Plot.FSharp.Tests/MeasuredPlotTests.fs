@@ -124,11 +124,45 @@ let ``A bad argument is rejected by the call that has it`` () =
     rejects (fun () -> line |> MeasuredPlot.withTitles Unchecked.defaultof<string> "Distance")
     rejects (fun () -> line |> MeasuredPlot.withTitles "Time" Unchecked.defaultof<string>)
 
+[<Fact>]
+let ``Ticks keep their units and labels whether the limits come first or last`` () =
+    let positions = [| 0.0<s>; 10.0<s> |]
+    let labels = [| "start"; "end" |]
+
+    let ticks =
+        line
+        |> MeasuredPlot.withXTickLabels positions labels
+        |> MeasuredPlot.withXLimits 0.0<s> 12.0<s>
+        |> MeasuredPlot.withYLimitsDecimal 0m<m> 20m<m>
+        |> MeasuredPlot.withYTicksDecimal [| 0m<m>; 10m<m> |]
+
+    positions[0] <- 1.0<s>
+    labels[1] <- "changed"
+    let x = Axis.linearBetween (Range<float>(0., 12.))
+    let y = Axis.linearBetween (Range<decimal>(0m, 20m))
+    let plain = MeasuredPlot.toPanel line
+    let expected =
+        plain
+        |> Panel.withX (x |> Axis.withTickLabels [| 0.; 10. |] [| "start"; "end" |])
+        |> Panel.withY (y |> Axis.withTicks [| 0m; 10m |])
+
+    Assert.Equal(expected, MeasuredPlot.toPanel ticks)
+    Assert.Equal(
+        plain,
+        line |> MeasuredPlot.withXTicks times |> MeasuredPlot.withAutomaticXTicks |> MeasuredPlot.toPanel
+    )
+
+    Assert.Equal(
+        plain |> Panel.withX x |> Panel.withY y,
+        ticks |> MeasuredPlot.withAutomaticXTicks |> MeasuredPlot.withAutomaticYTicks |> MeasuredPlot.toPanel
+    )
+
 [<Theory>]
 [<Trait("Tier", "Functional")>]
 [<InlineData("SecondsAsDistanceLimit.fsx", "(9,29): error FS0001")>]
 [<InlineData("DistanceAsTimeLimitDecimal.fsx", "(9,36): error FS0001")>]
-let ``The compiler rejects a limit in the unit of the other axis`` (file: string, diagnostic: string) : Task =
+[<InlineData("SecondsAsDistanceTicks.fsx", "(9,31): error FS0001")>]
+let ``The compiler rejects limits and ticks in the unit of the other axis`` (file: string, diagnostic: string) : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"
@@ -147,7 +181,7 @@ let ``The compiler rejects a limit in the unit of the other axis`` (file: string
         do! compiler.WaitForExitAsync timeout.Token
         Assert.NotEqual(0, compiler.ExitCode)
 
-        // One error, at the limit. So the rest of the script is right.
+        // One error, at the wrong unit. So the rest of the script is right.
         Assert.Equal(1, errors.Split("error FS").Length - 1)
         Assert.Contains(file + diagnostic, errors)
     }
