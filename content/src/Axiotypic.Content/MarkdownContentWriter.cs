@@ -260,7 +260,7 @@ public sealed class MarkdownContentWriter : ContentWriter
     {
         if (!raw.IsOfType("text/markdown"))
         {
-            foreach (var other in raw.Otherwise.Blocks)
+            foreach (var other in raw.Alternatives("text/markdown"))
             {
                 WriteCore(other);
             }

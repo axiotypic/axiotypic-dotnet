@@ -58,7 +58,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 WriteImage(image);
                 break;
             case RawBlock raw:
-                foreach (var other in raw.Otherwise.Blocks)
+                foreach (var other in raw.Alternatives())
                 {
                     WriteBlock(other);
                 }

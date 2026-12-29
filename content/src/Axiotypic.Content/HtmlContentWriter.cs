@@ -298,7 +298,7 @@ public sealed class HtmlContentWriter : ContentWriter
     {
         if (!raw.IsOfType("text/html"))
         {
-            foreach (var other in raw.Otherwise.Blocks)
+            foreach (var other in raw.Alternatives("text/html"))
             {
                 WriteCore(other);
             }
