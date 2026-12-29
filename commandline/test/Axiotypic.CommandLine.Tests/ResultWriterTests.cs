@@ -466,6 +466,9 @@ public sealed class ResultWriterTests : IDisposable
             Ansi = AnsiSupport.No,
             ColorSystem = ColorSystemSupport.NoColors,
         });
+
+        // The default width comes from the terminal. With TERM=linux and no terminal it is -1, and the table is only "…".
+        console.Profile.Width = 80;
         var view = new Table();
         foreach (var column in table.Columns)
         {
