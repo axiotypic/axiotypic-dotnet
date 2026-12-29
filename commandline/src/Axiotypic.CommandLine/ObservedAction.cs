@@ -151,6 +151,7 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit.
         var timeout = run.CancellationTimeout;
         var end = WaitForEndAsync(action, run);
+        run.StopProgress(finished: true);
         var delay = TimeSpan.FromSeconds(1);
         if (timeout == Timeout.InfiniteTimeSpan || timeout > delay)
         {

@@ -16,6 +16,7 @@
 #r "Simulations.dll"
 
 open System
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Samples.Simulations
 open Axiotypic.Statistics.Modeling
@@ -62,7 +63,9 @@ let tutoring (successes: int[]) (trials: int[]) flexible =
     model
 
 let status =
+    use page = new ConsoleContentWriter(Console.Out)
     SimulationExample.Print(
+        page,
         fsi.CommandLineArgs[1..],
         Func<int, int, bool, bool, Model>(rate),
         Func<int[], int[], bool, Model>(tutoring)

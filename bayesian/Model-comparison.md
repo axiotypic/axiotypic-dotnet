@@ -22,9 +22,21 @@ other.Observe("y", spec, otherBeta, standardDeviation: 1);
 var otherFit = other.Sample(new NutsOptions(95));
 var candidate = other.LogLikelihood(otherFit, "y").Loo();
 var comparison = ModelComparison.Compare(reference, candidate);
-Console.WriteLine($"ELPD difference {comparison.ElpdDifference:F2}, paired SE {comparison.StandardError:F2}");
+Console.WriteLine(comparison);
 if (comparison.HasWarnings)
-    Console.WriteLine($"Check Pareto k for {reference.WarningCount} reference and {candidate.WarningCount} candidate units.");
+{
+    Console.WriteLine(reference);
+    Console.WriteLine(candidate);
+}
+```
+
+In F#, print the comparison and the two scores in the same order. Each score lists the units with warnings.
+
+```fsharp
+let comparison = ModelComparison.Compare(reference, candidate)
+printf "%O" comparison
+if comparison.HasWarnings then
+    printf "%O%O" reference candidate
 ```
 
 `LogLikelihood` evaluates a single named `Observe` factor, including normalizing constants, at each retained NUTS draw.
