@@ -76,6 +76,21 @@ var level = GaussianProcessRegressors.Exact(Kernels.Constant(variance: 1), noise
 Near("variance with little noise, per unit of noise", [1 / (3 + noise)],
     [level.PredictLatent(Matrix([5], 1)).Variance[0] / noise], [1e-12]);
 
+// A line whose intercept and slope have prior variances of 10,000, with an exponential covariance around it. The tests of
+// the library derive the values.
+var trend = LinearTrend.Independent(means: [0, 0], variances: [10_000, 10_000]);
+var line = GaussianProcessRegressors.Exact(Kernels.Exponential(variance: 3, lengthScale: 10), noiseVariance: 0, trend)
+    .Fit(Matrix([10, 20, 30], 1), [6.09, 8.81, 10.66]);
+var trended = line.PredictLatent(Matrix([10.1, 15], 1));
+Near("uncertain trend mean", [6.11702320766802, 7.437080793713062], trended.Mean, [1e-12, 1e-12]);
+Near("uncertain trend variance", [0.05926101682609609, 1.4104661717692484], trended.Variance, [1e-12, 1e-12]);
+
+// The same call accepts coefficients that are correlated or known.
+var related = LinearTrend.Correlated([2, 0], Matrix([1, 0.5, 0.5, 1], 2));
+var slope = GaussianProcessRegressors.Exact(Kernels.Constant(variance: 0), noiseVariance: 1, related).Fit(Matrix([0], 1), [4]);
+Near("correlated trend mean", [3.5], slope.Predict(Matrix([1], 1)), [1e-12]);
+Near("correlated trend variance", [15 / 8d], slope.PredictLatent(Matrix([1], 1)).Variance, [1e-12]);
+
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.
 var pipeline = Pipeline.Start(Transforms.Standardize())

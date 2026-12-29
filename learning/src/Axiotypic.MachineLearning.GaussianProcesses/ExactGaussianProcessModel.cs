@@ -62,10 +62,14 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     // covariance above 2^-1534, and one below MinimumCrossMagnitude leaves room for the solve.
     private const int DistantPower = CompensatedSum.ScaledPower;
 
-    internal ExactGaussianProcessModel(int featureCount, TrainingSystem system, ScaledLinearSolution weights,
-        double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets, double halfQuadratic)
+    // The targets are the responses less the prior mean, in factor order.
+    internal ExactGaussianProcessModel(Kernel kernel, LinearTrend? trend, int featureCount, TrainingSystem system,
+        ScaledLinearSolution weights, double logMarginalLikelihood, GaussianProcessCondition condition, double[] targets,
+        double halfQuadratic)
         : base(featureCount)
     {
+        Kernel = kernel;
+        Trend = trend;
         _system = system;
         _weights = weights;
         _targets = targets;
@@ -98,14 +102,14 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         LogMarginalLikelihood = logMarginalLikelihood;
-        if (Kernel.TryGetVariance(out var variance))
+        if (Prior.TryGetVariance(out var variance))
         {
             (_distantVariance, _negligibleProjection, _roundsUp) = RoundBelow(variance);
             // The reduction ‖L⁻¹b‖² is at least bᵢ² / Aᵢᵢ.
             _visibleCovariance = Math.ScaleB(condition.LargestScale, DistantPower - 1600);
         }
 
-        if (Kernel.TryGetExactAffineParameters(out var linear, out var constant))
+        if (Prior.TryGetExactAffineParameters(out var linear, out var constant))
         {
             _constant = linear.Sign == 0;
             if (!_constant)
@@ -123,14 +127,21 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
     }
 
-    /// <summary>Latent covariance function used for the fit.</summary>
-    public Kernel Kernel => _system.Kernel;
+    /// <summary>Latent covariance function used for the fit, without the covariance that the trend adds.</summary>
+    public Kernel Kernel { get; }
+
+    /// <summary>Prior for a linear trend, or null for a prior mean of zero.</summary>
+    /// <remarks>Every latent value includes the trend. The training data have updated its coefficients.</remarks>
+    public LinearTrend? Trend { get; }
 
     /// <summary>Variance of independent noise in each observation.</summary>
     public double NoiseVariance => _system.NoiseVariance;
 
     /// <summary>Natural log probability density of the training responses under the fixed parameters.</summary>
     public double LogMarginalLikelihood { get; }
+
+    // The covariance of two latent values, with the coefficients of the trend integrated out.
+    private Kernel Prior => _system.Kernel;
 
     internal TrainingCovariances Covariances => _system.Covariances;
 
@@ -329,7 +340,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     {
         if (!cancellationToken.CanBeCanceled || count <= QueryBlockSize)
         {
-            Kernel.Symmetric(queries, covariance);
+            Prior.Symmetric(queries, covariance);
             return;
         }
 
@@ -339,7 +350,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         {
             cancellationToken.ThrowIfCancellationRequested();
             var row = covariance.Slice(i * count, i + 1);
-            Kernel.Cross(queries.Slice([i..(i + 1), 0..]), queries.Slice([0..(i + 1), 0..]), row);
+            Prior.Cross(queries.Slice([i..(i + 1), 0..]), queries.Slice([0..(i + 1), 0..]), row);
         }
     }
 
@@ -420,7 +431,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                 var prior = variances.IsEmpty ? default : variances.Slice(start, count);
                 if (!prior.IsEmpty)
                 {
-                    Kernel.Diagonal(block, prior);
+                    Prior.Diagonal(block, prior);
                 }
 
                 PredictBlock(block, means.Slice(start, count), workspace.AsSpan(0, count * n), refine[..count],
@@ -464,7 +475,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         CancellationToken cancellationToken)
     {
         var n = _system.Order;
-        Kernel.CrossForPrediction(queries, _system.Rows, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
+        Prior.CrossForPrediction(queries, _system.Rows, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
         if (!prior.IsEmpty)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -492,6 +503,9 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                 means[i] = CheckResult(_system.RefineMean(queries, i, _targets, _targetNormPower, cancellationToken));
             }
         }
+
+        // Until here each mean describes only what the prior mean leaves.
+        Trend?.AddMeans(queries, means);
     }
 
     // False when a pivot is too small to bound the effect of a lost covariance.
@@ -506,7 +520,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         bool needsVariance, ref CrossRefinement refine, out double mean)
     {
         mean = 0;
-        if (!Kernel.TryCrossScaled(queries, index, _system.Rows, row, out var canceled))
+        if (!Prior.TryCrossScaled(queries, index, _system.Rows, row, out var canceled))
         {
             return false;
         }
@@ -658,7 +672,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         // The dot product alone cannot detect a weight rounded away from zero.
         // Bound |bᵀA⁻¹y| by sqrt(k(q,q)) ||L⁻¹y||, independently of the weights.
         // For mean-only queries an overflowing prior need not imply an infinite mean.
-        var variance = prior.IsEmpty ? Kernel.Evaluate(queries, row, queries, row) : prior[row * diagonalStride];
+        var variance = prior.IsEmpty ? Prior.Evaluate(queries, row, queries, row) : prior[row * diagonalStride];
         if (!double.IsFinite(variance))
         {
             return CrossRefinement.Mean;
@@ -748,7 +762,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             {
                 // A single observation determines the function everywhere.
                 // Preserve the diagnostic for a negative rounded residual.
-                if (Kernel.CovarianceResidual(queries, index, index, solved, solved) < 0)
+                if (Prior.CovarianceResidual(queries, index, index, solved, solved) < 0)
                 {
                     clamped++;
                 }

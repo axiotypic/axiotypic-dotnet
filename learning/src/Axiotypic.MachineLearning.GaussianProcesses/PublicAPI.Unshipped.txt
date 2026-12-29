@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.Trend.get -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend?
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor.Trend.get -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend?
+Axiotypic.MachineLearning.GaussianProcesses.LinearTrend
+Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.FeatureCount.get -> int
+Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.Mean.get -> System.ReadOnlySpan<double>
+static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.Exact(Axiotypic.Statistics.GaussianProcesses.Kernel! kernel, double noiseVariance, Axiotypic.MachineLearning.GaussianProcesses.LinearTrend! trend) -> Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor!
+static Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.Correlated(System.ReadOnlySpan<double> means, System.Numerics.Tensors.Tensor<double>! covariance) -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend!
+static Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.Independent(System.ReadOnlySpan<double> means, System.ReadOnlySpan<double> variances) -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend!

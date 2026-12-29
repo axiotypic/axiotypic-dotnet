@@ -39,8 +39,7 @@ internal sealed class SumKernel : Kernel
     private double BoundCancelable()
     {
         var (affine, others) = _terms.Value;
-        affine.TryGetExactAffineParameters(out var linear, out _);
-        return linear.Sign == 0 ? 0 : others.Sum(term => term.Maximum);
+        return affine.CanBeNegative ? others.Sum(term => term.Maximum) : 0;
     }
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)

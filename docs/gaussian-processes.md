@@ -80,9 +80,10 @@ Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
 provides the constant, linear, squared exponential and exponential kernels and the sums that this estimator accepts. The
-estimator uses a zero prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for
-it remain proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same
-`x`, `y` and `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
+estimator uses fixed parameters and no jitter. Its prior mean is zero, or a line with
+[uncertain coefficients](#an-uncertain-trend). More kernels, parameter fitting and approximations for it remain
+proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and
+`query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
 using Axiotypic.MachineLearning.GaussianProcesses;
@@ -116,6 +117,31 @@ returns a `[q,q]` covariance. Expose draws in `[draw,query]` order with an expli
 curve must preserve correlation across query points. Independent marginal draws would give the wrong uncertainty
 for a difference or integral.
 
+### An uncertain trend
+
+[`LinearTrend`](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#add-an-uncertain-trend) gives the
+intercept and the slopes a normal prior with mean `β₀` and covariance matrix `S`. For a feature row `x`, write `φ(x)` for
+the row with a 1 in front. The value of the curve is `φ(x)ᵀβ + g(x)`, where `g` has mean zero and covariance `k`. The
+coefficients are then integrated out:
+
+```text
+prior mean at x              φ(x)ᵀ β₀
+prior covariance of x and z  φ(x)ᵀ S φ(z) + k(x, z)
+```
+
+The second line applies to every block: training rows with each other, queries with training rows, and queries with each
+other. Leaving it out of one block gives a wrong variance, and can give a negative one. The noise is not part of it.
+
+* **The solver does not change.** The fit subtracts `φ(x)ᵀβ₀` from each response with one rounding, solves with the
+  covariance above and adds the prior mean at each query. Rank checks, refinement and repeated queries work as before.
+  Products of coefficients and features are accumulated with their rounding errors, or exactly where they cancel.
+* **Equal, independent slopes** give the same covariance as a constant plus a linear kernel, and the same bits.
+* **A large `S` costs digits.** With variances of 10,000 and features near 10, the prior variance can be more than 10⁶
+  times the posterior variance, and subtracting loses those digits. The model repeats the subtraction at higher precision
+  where it would lose too many.
+* **The checks.** The tests compare predictions with a dense solution of the same equations. They also compare with a
+  general Gaussian calculation in which the coefficients and `g` are separate unknowns.
+
 ### Components
 
 Borrow the separation between [PTGP kernels](https://github.com/pymc-devs/ptgp/blob/main/ptgp/kernels/base.py),
@@ -127,7 +153,7 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 
 | Component | First target | Extensions |
 | --- | --- | --- |
-| Mean | Zero, fixed constant or linear coefficients | Regression design, learned coefficients, offsets, Bayesian mean functions |
+| Mean | Zero, or linear coefficients that are known or have a normal prior | Regression design, learned coefficients, offsets, other Bayesian mean functions |
 | Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
 | Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |

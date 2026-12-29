@@ -8,8 +8,14 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 // For independent random slopes and an independent intercept, the covariance is
 // linearVariance × dot(x, y) + constantVariance. Here linearVariance is the variance of each
 // slope and constantVariance is the variance of the intercept.
+//
+// A linear trend whose slopes have different variances or are correlated adds a list of further products. For the
+// covariance matrix S of the coefficients, intercept first, the whole kernel is then (1, x)ᵀ S (1, y).
 internal sealed class AffineKernel : Kernel
 {
+    // Column 0 is the intercept and column k + 1 is feature k. A pair of two columns stands for both orders.
+    private readonly record struct CoefficientPair(int First, int Second, double Covariance);
+
     // The error of a rounded product is a double if the product is at least this large: 2^-969.
     private const double ExactErrorLimit = 2.0041683600089728E-292;
 
@@ -21,6 +27,7 @@ internal sealed class AffineKernel : Kernel
     // Exact minus rounded. Zero unless several variances were added.
     private readonly double _linearError;
     private readonly double _constantError;
+    private readonly CoefficientPair[] _pairs = [];
 
     internal AffineKernel(double linearVariance, double constantVariance)
     {
@@ -29,8 +36,9 @@ internal sealed class AffineKernel : Kernel
         (_linear, _constant) = (linearVariance, constantVariance);
     }
 
-    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant)
+    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant, CoefficientPair[] pairs)
     {
+        _pairs = pairs;
         (_exactLinear, _exactConstant) = (linear, constant);
         (_linear, _constant) = (linear.GetSum(), constant.GetSum());
         (_linearError, _constantError) = (RoundingError(linear, _linear), RoundingError(constant, _constant));
@@ -42,12 +50,45 @@ internal sealed class AffineKernel : Kernel
         linear.Add(other._exactLinear);
         var constant = _exactConstant;
         constant.Add(other._exactConstant);
-        return new AffineKernel(linear, constant);
+        return new AffineKernel(linear, constant, [.. _pairs, .. other._pairs]);
     }
+
+    // The covariance of a linear trend, from the symmetric covariance matrix of its coefficients. Equal and independent
+    // slopes give the same kernel as a constant and a linear one. The caller must supply rows with order - 1 features.
+    internal static AffineKernel OfCoefficients(ReadOnlySpan<double> covariance, int order)
+    {
+        var pairs = new List<CoefficientPair>();
+        var slope = covariance[order + 1];
+        var isotropic = true;
+        for (var i = 0; i < order; i++)
+        {
+            for (var j = Math.Max(i, 1); j < order; j++)
+            {
+                var value = covariance[i * order + j];
+                isotropic &= value == (i == j ? slope : 0);
+                if (value != 0)
+                {
+                    pairs.Add(new CoefficientPair(i, j, value));
+                }
+            }
+        }
+
+        if (isotropic)
+        {
+            return new AffineKernel(slope, covariance[0]);
+        }
+
+        var constant = new ExactProductSum();
+        constant.AddProduct(covariance[0], 1);
+        return new AffineKernel(default, constant, [.. pairs]);
+    }
+
+    // Whether two rows can have a negative covariance.
+    internal bool CanBeNegative => _exactLinear.Sign != 0 || _pairs.Length != 0;
 
     internal override bool TryGetAffineParameters(out double linearVariance, out double constantVariance)
     {
-        var representable = double.IsFinite(_linear) && double.IsFinite(_constant);
+        var representable = _pairs.Length == 0 && double.IsFinite(_linear) && double.IsFinite(_constant);
         (linearVariance, constantVariance) = representable ? (_linear, _constant) : default;
         return representable;
     }
@@ -55,27 +96,41 @@ internal sealed class AffineKernel : Kernel
     internal override bool TryGetExactAffineParameters(out ExactProductSum linearVariance,
         out ExactProductSum constantVariance)
     {
-        (linearVariance, constantVariance) = (_exactLinear, _exactConstant);
-        return true;
+        var described = _pairs.Length == 0;
+        (linearVariance, constantVariance) = described ? (_exactLinear, _exactConstant) : default;
+        return described;
     }
 
     internal override bool TryGetVariance(out ExactProductSum variance)
     {
         variance = _exactConstant;
-        return _exactLinear.Sign == 0;
+        return !CanBeNegative;
     }
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int weightPower = 0)
     {
-        if (_linear == 0)
+        var sum = _exactConstant;
+        if (_linear != 0)
         {
-            return _exactConstant;
+            sum = ExactDotProduct.Compute(x, y);
+            sum.Multiply(_exactLinear);
+            sum.Add(_exactConstant);
         }
 
-        var sum = ExactDotProduct.Compute(x, y);
-        sum.Multiply(_exactLinear);
-        sum.Add(_exactConstant);
+        foreach (var (first, second, covariance) in _pairs)
+        {
+            var products = new ExactProductSum();
+            products.AddProduct(Column(x, first), Column(y, second));
+            if (first != second)
+            {
+                products.AddProduct(Column(x, second), Column(y, first));
+            }
+
+            products.Multiply(covariance);
+            sum.Add(products);
+        }
+
         return sum;
     }
 
@@ -109,7 +164,8 @@ internal sealed class AffineKernel : Kernel
         out double lost)
     {
         (sum, lost) = (default, 0);
-        if (!TryGetAffineParameters(out var variance, out var constant))
+        var (variance, constant) = (_linear, _constant);
+        if (!double.IsFinite(variance) || !double.IsFinite(constant))
         {
             return false;
         }
@@ -121,7 +177,7 @@ internal sealed class AffineKernel : Kernel
         if (variance == 0)
         {
             sum = total;
-            return true;
+            return TryAddPairs(x, y, ref sum);
         }
 
         const int shift = CompensatedSum.ScaledPower;
@@ -176,8 +232,44 @@ internal sealed class AffineKernel : Kernel
         }
 
         (sum, lost) = (total, totalLost);
-        return true;
+        return TryAddPairs(x, y, ref sum);
     }
+
+    // Adds the products of a general trend. Returns false if one of them, or its rounding error, can leave the normal
+    // range. The caller then uses exact arithmetic.
+    private bool TryAddPairs(ReadOnlySpan<double> x, ReadOnlySpan<double> y, ref CompensatedSum sum)
+    {
+        foreach (var (first, second, covariance) in _pairs)
+        {
+            if (!TryAdd(covariance, Column(x, first), Column(y, second), ref sum)
+                || (first != second && !TryAdd(covariance, Column(x, second), Column(y, first), ref sum)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static bool TryAdd(double covariance, double a, double b, ref CompensatedSum sum)
+        {
+            if (a == 0 || b == 0)
+            {
+                return true;
+            }
+
+            var (product, error) = Multiply(covariance, 0, a, b);
+            if (!(Math.Abs(covariance * a) >= ExactErrorLimit && Math.Abs(product) >= ExactErrorLimit)
+                || !double.IsFinite(product))
+            {
+                return false;
+            }
+
+            sum.Add(product, error);
+            return true;
+        }
+    }
+
+    private static double Column(ReadOnlySpan<double> row, int column) => column == 0 ? 1 : row[column - 1];
 
     // Returns scale × a × b. A small systematic error across many columns can make proportional
     // rows appear independent, so also recover the error of the scale and of both products.

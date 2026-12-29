@@ -8,7 +8,7 @@ using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-/// <summary>Fits a zero-mean Gaussian process by Cholesky factorization of the training covariance.</summary>
+/// <summary>Fits a Gaussian process with fixed parameters by Cholesky factorization of the training covariance.</summary>
 /// <remarks>
 /// The training covariance including observation noise must be numerically positive definite.
 /// Scaled diagonal pivoting chooses the largest remaining ratio of residual variance to
@@ -26,14 +26,22 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// </remarks>
 public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProcessModel>
 {
-    internal ExactGaussianProcessRegressor(Kernel kernel, double noiseVariance)
+    // The covariance of two latent values, with the coefficients of the trend integrated out.
+    private readonly Kernel _covariance;
+
+    internal ExactGaussianProcessRegressor(Kernel kernel, double noiseVariance, LinearTrend? trend)
     {
         Kernel = kernel;
         NoiseVariance = noiseVariance;
+        Trend = trend;
+        _covariance = trend?.AddCovariance(kernel) ?? kernel;
     }
 
-    /// <summary>Fixed latent covariance function.</summary>
+    /// <summary>Fixed latent covariance function, without the covariance that the trend adds.</summary>
     public Kernel Kernel { get; }
+
+    /// <summary>Prior for a linear trend, or null for a prior mean of zero.</summary>
+    public LinearTrend? Trend { get; }
 
     /// <summary>Variance of the independent Gaussian observation noise.</summary>
     public double NoiseVariance { get; }
@@ -44,9 +52,16 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
     {
         var n = targets.Length;
         var width = checked((int)features.Lengths[1]);
+        if (Trend is not null && Trend.FeatureCount != width)
+        {
+            throw new ArgumentException(
+                $"The trend has {Trend.FeatureCount} slopes, but the features have {width} columns.", nameof(features));
+        }
+
         GaussianProcessRegressors.EstimateExactFitBytes(n, width);
+        var responses = Trend is null ? targets : Trend.Residuals(features, targets);
         var matrix = new double[checked(n * n)];
-        Kernel.Symmetric(features, matrix);
+        _covariance.Symmetric(features, matrix);
         cancellationToken.ThrowIfCancellationRequested();
         var tolerance = AddNoise(features, matrix, n);
         var (factor, permutation, condition) = Factorize(matrix, n, tolerance, cancellationToken);
@@ -61,18 +76,18 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         for (var i = 0; i < n; i++)
         {
             var row = permutation[i];
-            orderedTargets[i] = targets[row];
+            orderedTargets[i] = responses[row];
             for (var j = 0; j < width; j++)
             {
                 training[i * width + j] = features[row, j];
             }
         }
 
-        var system = new TrainingSystem(Kernel, NoiseVariance, training, width, factor);
+        var system = new TrainingSystem(_covariance, NoiseVariance, training, width, factor);
         var weights = factor.SolveScaled(orderedTargets);
         var (likelihood, halfQuadratic) = LogLikelihood(system, weights, orderedTargets, condition, matrix, permutation,
             cancellationToken);
-        return new ExactGaussianProcessModel(width, system, weights, likelihood, condition, orderedTargets,
+        return new ExactGaussianProcessModel(Kernel, Trend, width, system, weights, likelihood, condition, orderedTargets,
             halfQuadratic);
     }
 
@@ -87,7 +102,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             if (NoiseVariance > 0 && variance >= double.MaxValue / 2)
             {
                 // The prior can round to either side of the last finite noisy diagonal.
-                var diagonal = Kernel.ExactCovariance(features, i, features, i);
+                var diagonal = _covariance.ExactCovariance(features, i, features, i);
                 diagonal.AddProduct(NoiseVariance, 1);
                 variance = diagonal.GetSum();
             }
@@ -189,7 +204,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
         for (var i = 0; i < n; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var diagonal = Kernel.ExactCovariance(training, i, training, i);
+            var diagonal = _covariance.ExactCovariance(training, i, training, i);
             diagonal.AddProduct(NoiseVariance, 1);
             var exponent = diagonal.MagnitudeExponent >> 1;
             exponents[i] = exponent;
@@ -206,7 +221,7 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             var tails = Tails(matrix, n, i);
             for (var j = 0; j < i; j++)
             {
-                var entry = Kernel.ExactCovariance(training, i, training, j);
+                var entry = _covariance.ExactCovariance(training, i, training, j);
                 entry.Multiply(1, -exponent - exponents[j]);
                 var other = matrix.Slice(j * n, j);
                 var otherTails = Tails(matrix, n, j);

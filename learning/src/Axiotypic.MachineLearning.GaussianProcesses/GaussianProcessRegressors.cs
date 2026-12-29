@@ -15,7 +15,28 @@ public static class GaussianProcessRegressors
     /// at the scale of a training diagonal in double precision.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The noise variance is negative or not finite.</exception>
-    public static ExactGaussianProcessRegressor Exact(Kernel kernel, double noiseVariance)
+    public static ExactGaussianProcessRegressor Exact(Kernel kernel, double noiseVariance) =>
+        Configure(kernel, noiseVariance, trend: null);
+
+    /// <summary>
+    /// Configures exact conditioning on a linear trend plus a zero-mean process with a fixed kernel. The prior
+    /// uncertainty in the trend's coefficients enters every variance and covariance. Observation noise and
+    /// numerical limits are as in <see cref="Exact(Kernel, double)"/>.
+    /// </summary>
+    /// <param name="kernel">Covariance of the process around the trend. Leave out the covariance that the trend
+    /// adds.</param>
+    /// <param name="noiseVariance">Variance of the independent noise in each observation.</param>
+    /// <param name="trend">Prior for the intercept and one slope per feature. A fit throws
+    /// <see cref="ArgumentException"/> if the features have another number of columns.</param>
+    /// <exception cref="ArgumentNullException">The kernel or the trend is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The noise variance is negative or not finite.</exception>
+    public static ExactGaussianProcessRegressor Exact(Kernel kernel, double noiseVariance, LinearTrend trend)
+    {
+        ArgumentNullException.ThrowIfNull(trend);
+        return Configure(kernel, noiseVariance, trend);
+    }
+
+    private static ExactGaussianProcessRegressor Configure(Kernel kernel, double noiseVariance, LinearTrend? trend)
     {
         ArgumentNullException.ThrowIfNull(kernel);
         if (!double.IsFinite(noiseVariance) || noiseVariance < 0)
@@ -24,7 +45,7 @@ public static class GaussianProcessRegressors
                 "Observation noise variance must be finite and nonnegative.");
         }
 
-        return new ExactGaussianProcessRegressor(kernel, noiseVariance);
+        return new ExactGaussianProcessRegressor(kernel, noiseVariance, trend);
     }
 
     /// <summary>

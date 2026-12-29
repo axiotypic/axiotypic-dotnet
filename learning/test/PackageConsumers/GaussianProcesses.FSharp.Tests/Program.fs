@@ -172,6 +172,40 @@ let level =
 [| level.PredictLatent(matrix 1 [| 5. |]).Variance[0] / noise |]
 |> near "variance with little noise, per unit of noise" [| 1. / (3. + noise) |] [| 1e-12 |]
 
+// A line whose intercept and slope have prior variances of 10,000, with an exponential covariance around it. The tests of
+// the library derive the values.
+let line =
+    let means = [| 0.; 0. |]
+    let variances = [| 10_000.; 10_000. |]
+    let trend = LinearTrend.Independent(means, variances)
+    let around = Kernels.Exponential(variance = 3., lengthScale = 10.)
+
+    GaussianProcessRegressors
+        .Exact(around, noiseVariance = 0., trend = trend)
+        .Fit(matrix 1 [| 10.; 20.; 30. |], [| 6.09; 8.81; 10.66 |])
+
+let trended = line.PredictLatent(matrix 1 [| 10.1; 15. |])
+near "uncertain trend mean" [| 6.11702320766802; 7.437080793713062 |] [| 1e-12; 1e-12 |] (trended.Mean.ToArray())
+
+near
+    "uncertain trend variance"
+    [| 0.05926101682609609; 1.4104661717692484 |]
+    [| 1e-12; 1e-12 |]
+    (trended.Variance.ToArray())
+
+// The same call accepts coefficients that are correlated or known.
+let slope =
+    let means = [| 2.; 0. |]
+    let related = LinearTrend.Correlated(means, matrix 2 [| 1.; 0.5; 0.5; 1. |])
+
+    GaussianProcessRegressors
+        .Exact(Kernels.Constant(variance = 0.), noiseVariance = 1., trend = related)
+        .Fit(matrix 1 [| 0. |], [| 4. |])
+
+near "correlated trend mean" [| 3.5 |] [| 1e-12 |] (slope.Predict(matrix 1 [| 1. |]))
+let slopeVariance = slope.PredictLatent(matrix 1 [| 1. |]).Variance.ToArray()
+near "correlated trend variance" [| 15. / 8. |] [| 1e-12 |] slopeVariance
+
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.
 let pipeline =

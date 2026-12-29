@@ -109,6 +109,72 @@ predictInto () |> ignore // 4.25 and 19/12
 Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
 standard deviation before you pass it as `noiseVariance`.
 
+## Add an uncertain trend
+
+A Gaussian process returns to its prior mean away from the data. If the responses follow a line, describe the line with
+a `LinearTrend`. You give a prior mean and a prior variance for the intercept and for one slope per feature. The kernel
+then describes only what is left around the line. The fit updates the coefficients, and every variance includes what is
+still unknown about them.
+
+This example has three measurements at 10, 20 and 30 and little prior knowledge of the line. It predicts at 10.1, close
+to a measurement, and at 15, halfway between two.
+
+```csharp
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
+using System.Numerics.Tensors;
+
+var sites = Tensor.Create(new double[] { 10, 20, 30 }, [3, 1]);
+double[] readings = [6.09, 8.81, 10.66];
+var newSites = Tensor.Create(new double[] { 10.1, 15 }, [2, 1]);
+
+// The intercept comes first. A variance of 10,000 is a standard deviation of 100.
+var trend = LinearTrend.Independent(means: [0, 0], variances: [10_000, 10_000]);
+var around = Kernels.Exponential(variance: 3, lengthScale: 10);
+var line = GaussianProcessRegressors.Exact(around, noiseVariance: 0, trend).Fit(sites, readings);
+
+var values = line.PredictLatent(newSites);
+// Means 6.117 and 7.437. Variances 0.0593 and 1.410.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let sites = column [| 10.; 20.; 30. |]
+let readings = [| 6.09; 8.81; 10.66 |]
+let newSites = column [| 10.1; 15. |]
+
+// The intercept comes first. A variance of 10,000 is a standard deviation of 100.
+let priorMeans = [| 0.; 0. |]
+let priorVariances = [| 10_000.; 10_000. |]
+let trend = LinearTrend.Independent(priorMeans, priorVariances)
+let around = Kernels.Exponential(variance = 3., lengthScale = 10.)
+
+let line =
+    GaussianProcessRegressors.Exact(around, noiseVariance = 0., trend = trend).Fit(sites, readings)
+
+let values = line.PredictLatent(newSites)
+// Means 6.117 and 7.437. Variances 0.0593 and 1.410.
+```
+
+- **A known mean.** Give a coefficient the variance zero. `LinearTrend.Independent([2, 0, 0], [0, 0, 0])` is a constant
+  mean of 2 for rows with two features.
+- **Correlated coefficients.** Use `LinearTrend.Correlated` with a covariance matrix, for example the result of an
+  earlier analysis.
+- **Finite variances only.** The prior must be a proper distribution. A very large variance has almost the same effect
+  as no prior knowledge. The likelihood still depends on it, so do not use the likelihood to compare models whose trends
+  have different priors.
+- **Units.** The coefficients refer to the features that the model is fitted to. After `Transforms.Standardize`, a slope
+  is the change for one standard deviation of its feature.
+
+`model.Kernel` stays the kernel that you passed, and `model.Trend` holds the prior.
+
 ## Cancel a prediction
 
 Pass a `CancellationToken` as the last argument to any of the prediction methods above. Use the fitted
@@ -143,10 +209,11 @@ and a retry can reuse training covariances that the canceled call finished compu
 - **Fixed parameters.** You supply the kernel variances, the length scale and the noise variance. The package does not
   estimate them. `LogMarginalLikelihood` is the log probability density of the training responses, so you can compare
   settings on the same rows. The variances do not include any uncertainty about the settings.
-- **A prior mean of zero.** Far from the training rows, a squared exponential kernel predicts zero. Subtract a typical
-  value from the responses, or add a constant kernel.
+- **A prior mean of zero, unless you add a trend.** Far from the training rows, a squared exponential or exponential
+  kernel predicts zero. [Add a trend](#add-an-uncertain-trend) to change that. With one intercept variance and the same
+  variance for each slope, a constant plus a linear kernel gives the same model.
 - **Equal, independent noise.** Every observation has the same noise variance. Zero asks for a curve through every point.
-- **Feature scaling.** Each squared exponential term uses one length scale across all features. Put features on a common
+- **Feature scaling.** Each distance-based kernel uses one length scale across all features. Put features on a common
   scale first, for example with a pipeline.
 
 ```csharp

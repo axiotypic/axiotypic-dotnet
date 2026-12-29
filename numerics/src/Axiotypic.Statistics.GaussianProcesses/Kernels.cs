@@ -115,6 +115,11 @@ public static class Kernels
             ? first.Combine(second) : new SumKernel(left, right);
     }
 
+    // The covariance that uncertain coefficients add between two rows. The matrix is symmetric, in row-major order,
+    // with the intercept first. Every row must have order - 1 features.
+    internal static Kernel Trend(ReadOnlySpan<double> coefficientCovariance, int order) =>
+        AffineKernel.OfCoefficients(coefficientCovariance, order);
+
     private static Kernel OfDistance(double variance, double lengthScale, bool squared)
     {
         ValidateVariance(variance);
