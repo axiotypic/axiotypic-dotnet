@@ -7,7 +7,9 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
-// The scales are the square roots of the smallest and largest training variances.
+// Decides when rounding the training covariance can spoil a prediction enough to need higher precision.
+// The scales bound the training standard deviations. A subnormal squared pivot widens the bounds to
+// zero and infinity, disabling shortcuts that rely on them.
 internal readonly record struct GaussianProcessCondition(double RefinementThreshold, double MinimumCrossMagnitude,
     double SmallestScale, double LargestScale)
 {
@@ -20,8 +22,9 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
     // A small pivot or correlation eigenvalue can affect even a large mean.
     internal bool RequiresRefinement => RefinementThreshold == 1;
 
-    // The variance v of a query is at least σ²‖w‖² for the weights w = A⁻¹b, because the noise in the weighted responses
-    // adds to it. Rounding A by δA changes v by wᵀδA w, which is a relative error of at most ‖δA‖ / σ². Compared with
+    // For w = A⁻¹b the posterior variance v is the variance of the prediction error f(x) − wᵀy.
+    // The independent training noise alone contributes σ²‖w‖², so v is at least that large.
+    // To first order, rounding A by δA changes v by wᵀδA w, a relative error of at most ‖δA‖ / σ². Compared with
     // solutions of 200 bits, smooth kernels had errors below 2n × 2^-53 × max(Aᵢᵢ) / σ² for up to 1,600 rows. If the noise
     // is at least n × 2^-26 of the largest variance, v therefore keeps half the significand and needs only the usual
     // cancellation test. This does not cover the covariance of two queries, which can be much smaller than either variance.
