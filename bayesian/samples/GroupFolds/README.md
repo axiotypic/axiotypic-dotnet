@@ -8,8 +8,9 @@ dotnet fsi --warnaserror+ --exec bayesian/samples/GroupFolds/GroupFolds.fsx
 ```
 
 Six participants each make two visits. Each fold holds out two whole participants. The three training fits
-produce six scores, one for each pair of visits. To change which participants are withheld together, edit
-`folds`. Keep both visits of a participant in the same fold and keep `participant` as the scoring unit.
+produce six scores, one for each pair of visits. The table lists each participant, the fold that held them out
+and the joint log score for both visits. To change which participants are withheld together, edit `folds`.
+Keep both visits of a participant in the same fold and keep `participant` as the scoring unit.
 
 ## What the fit can learn
 
@@ -38,14 +39,14 @@ With `q = 1 + 2 × (0.6² + v)`, the joint log predictive density is
 −log(2π) − log(q)/2 − ((x − w)² + (x + w)²/q)/4
 ```
 
-| Fold | Participant | Analytic | Sampled |
+| Participant | Fold | Analytic | Sampled |
 | ---: | ---: | ---: | ---: |
-| 10 | 0 | -2.494963 | -2.494149 |
-| 10 | 1 | -2.257623 | -2.258328 |
-| 20 | 2 | -2.378118 | -2.378212 |
-| 20 | 3 | -2.478290 | -2.479449 |
-| 30 | 4 | -2.245636 | -2.244332 |
-| 30 | 5 | -2.365636 | -2.364332 |
+| 0 | 10 | -2.494963 | -2.494149 |
+| 1 | 10 | -2.257623 | -2.258328 |
+| 2 | 20 | -2.378118 | -2.378212 |
+| 3 | 20 | -2.478290 | -2.479449 |
+| 4 | 30 | -2.245636 | -2.244332 |
+| 5 | 30 | -2.365636 | -2.364332 |
 
 These programs use seeds 72100 through 72102 in order of first appearance of the fold keys. Each fit retains
 2,000 draws per chain across four chains. The test checks both programs against the analytic values with an

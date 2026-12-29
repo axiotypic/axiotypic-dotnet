@@ -7,11 +7,10 @@
 
 open System
 open System.Collections.Generic
-open System.Globalization
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let options = NutsOptions(72200UL, Chains = 4, Warmup = 500, Draws = 2000)
 let time = [| 0. .. 10. |]
 let keys = Array.init 11 (fun i -> $"week{i + 1}")
@@ -20,7 +19,7 @@ let law (intercept: Expr) (rows: float array) (center: float) =
     let mean = intercept + 0.2 * (Expr.Constant(ReadOnlySpan rows) - center)
     Normal(mean, 1.)
 
-let run label ninth full =
+let run (page: ContentWriter) label ninth full =
     let y = [| -0.3; 0.4; 1.2; 0.2; 0.7; 1.2; 1.2; 1.5; ninth; 1.8; 2.1 |]
     let model = Model()
     let intercept = model.Parameter("intercept", Normal(0., 1.))
@@ -50,27 +49,30 @@ let run label ninth full =
         )
 
     for attempt in report.Attempts do
-        let methodName =
-            if attempt.IsReplacement then "refit"
-            elif attempt.UsedApproximation then "weighted"
-            else "fit"
-        match attempt.Predictions with
-        | null ->
+        if isNull attempt.Predictions then
             raise (
                 InvalidOperationException($"Forecast at {attempt.Origin} ended with {attempt.Status}.", attempt.Failure)
             )
-        | means ->
-            printfn
-                "%s | %s | %d | %.1f | %s | %.6f | %.6f | %.6f"
-                label
-                attempt.Origin
-                attempt.TrainingCutoff
-                centers[attempt.TrainingCutoff]
-                methodName
-                means[0]
-                means[1]
-                attempt.Elpd.Value
 
-run "original" 3.4 false
-run "full" 3.4 true
-run "changed" 4.0 false
+    let methodName (attempt: ForecastAttempt) =
+        if attempt.IsReplacement then "refit"
+        elif attempt.UsedApproximation then "weighted"
+        else "fit"
+
+    page.WriteHeading(1, RichText.FromString label)
+    page.WriteTable(
+        report.Attempts,
+        ContentColumn("Origin", _.Origin),
+        ContentColumn("Training rows", _.TrainingCutoff),
+        ContentColumn("Time center", (fun row -> centers[row.TrainingCutoff]), Format = "F1"),
+        ContentColumn("Method", fun row -> methodName row),
+        ContentColumn("Mean +1", (fun row -> (nonNull row.Predictions)[0]), Format = "F6"),
+        ContentColumn("Mean +2", (fun row -> (nonNull row.Predictions)[1]), Format = "F6"),
+        ContentColumn("Joint log score", _.Elpd, Format = "F6")
+    )
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    run page "Original data" 3.4 false
+    run page "Full fits at every origin" 3.4 true
+    run page "Changed week 9" 4.0 false

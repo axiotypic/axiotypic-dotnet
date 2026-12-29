@@ -17,9 +17,10 @@ recorded cutoffs to replay those decisions even after batch 11 arrives.
 | Batch 5 | 1–5 | 6 and 7 | 6 and 5 | -4.74162 |
 | Batch 8 | 1–8 | 9 and 10 | 5.42045 and 8.43182 | -3.03605 |
 
-These are analytic values. Each program prints the run, origin, two forecast keys, method, two sampled means
-and joint log probability. Batch 6 belongs to two forecast windows. Only two windows can be chosen without
-sharing a batch, and their training histories still overlap. The report leaves the standard error unavailable.
+These are analytic values. Each run has its own table with one row per origin. `Batch +1` and `Batch +2` name the next
+two batches. `Mean +1` and `Mean +2` give the predicted pass counts for those batches. Each row also shows the method
+and the joint log probability. Batch 6 belongs to two forecast windows. Only two windows can be chosen without sharing a
+batch, and their training histories still overlap. The report leaves the standard error unavailable.
 
 ## Compare updates with full refits
 

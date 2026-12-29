@@ -11,42 +11,52 @@ public sealed class BatchForecastTests
     {
         var lines = await SampleProgram.OutputAsync("BatchForecasts.cs");
         Assert.Equal(lines, await SampleProgram.OutputAsync("BatchForecasts.fsx"));
-        var rows = lines.Where(line => line.Length > 0).Select(line => line.Split('|', StringSplitOptions.TrimEntries)).ToArray();
-        Assert.Equal(9, rows.Length);
+        var original = Forecasts("Original data");
+        var full = Forecasts("Full fits at every origin");
+        var changed = Forecasts("Changed batch 7");
         int[] cutoffs = [4, 5, 8];
         string[] methods = ["fit", "weighted", "refit"];
         for (var i = 0; i < cutoffs.Length; i++)
         {
-            var original = rows[i];
-            var full = rows[i + 3];
-            var changed = rows[i + 6];
-            Assert.Equal("original", original[0]);
-            Assert.Equal("full", full[0]);
-            Assert.Equal("changed", changed[0]);
-            Assert.Equal(methods[i], original[4]);
-            Assert.Equal("fit", full[4]);
+            var origin = $"batch{cutoffs[i]}";
+            Assert.Equal(methods[i], original[origin, "Method"]);
+            Assert.Equal("fit", full[origin, "Method"]);
             Check(original, cutoffs[i], 8);
             Check(full, cutoffs[i], 8);
             Check(changed, cutoffs[i], 6);
-            for (var j = 5; j <= 7; j++)
-            {
-                Assert.Equal(SampleEstimate.Number(full[j]), SampleEstimate.Number(original[j]), j == 7 ? 0.08 : 0.075);
-            }
+            Assert.Equal(full.Number(origin, "Mean +1"), original.Number(origin, "Mean +1"), 0.075);
+            Assert.Equal(full.Number(origin, "Mean +2"), original.Number(origin, "Mean +2"), 0.075);
+            Assert.Equal(full.Number(origin, "Joint log probability"), original.Number(origin, "Joint log probability"), 0.08);
         }
 
         // Batch 7 is outside the first window, scored in the second and in training for the third.
-        Assert.Equal(rows[0][1..], rows[6][1..]);
-        Assert.Equal(rows[1][1..7], rows[7][1..7]);
-        Assert.NotEqual(rows[1][7], rows[7][7]);
-        Assert.NotEqual(rows[2][5], rows[8][5]);
-        Assert.Equal(rows[2][5..], rows[5][5..]);
+        foreach (var origin in new[] { "batch4", "batch5" })
+        {
+            Assert.Equal(original[origin, "Method"], changed[origin, "Method"]);
+            Assert.Equal(original[origin, "Mean +1"], changed[origin, "Mean +1"]);
+            Assert.Equal(original[origin, "Mean +2"], changed[origin, "Mean +2"]);
+        }
+
+        Assert.Equal(original["batch4", "Joint log probability"], changed["batch4", "Joint log probability"]);
+        Assert.NotEqual(original["batch5", "Joint log probability"], changed["batch5", "Joint log probability"]);
+        Assert.NotEqual(original["batch8", "Mean +1"], changed["batch8", "Mean +1"]);
+        Assert.Equal(original["batch8", "Mean +1"], full["batch8", "Mean +1"]);
+        Assert.Equal(original["batch8", "Mean +2"], full["batch8", "Mean +2"]);
+        Assert.Equal(original["batch8", "Joint log probability"], full["batch8", "Joint log probability"]);
+
+        SampleTable Forecasts(string heading)
+        {
+            var table = new SampleTable(SampleTable.Section(lines, heading), "Origin");
+            Assert.Equal(["batch4", "batch5", "batch8"], table.Labels);
+            return table;
+        }
     }
 
-    private static void Check(string[] row, int cutoff, int seventh)
+    private static void Check(SampleTable table, int cutoff, int seventh)
     {
-        Assert.Equal($"batch{cutoff}", row[1]);
-        Assert.Equal($"batch{cutoff + 1}", row[2]);
-        Assert.Equal($"batch{cutoff + 2}", row[3]);
+        var origin = $"batch{cutoff}";
+        Assert.Equal($"batch{cutoff + 1}", table[origin, "Batch +1"]);
+        Assert.Equal($"batch{cutoff + 2}", table[origin, "Batch +2"]);
 
         // Integrate the two binomial factors against Beta(a, b) using rising factorials.
         // The eleventh batch lies beyond the schedule and is absent from the reference.
@@ -59,11 +69,11 @@ public sealed class BatchForecastTests
         var exact = Math.Log(Choose(cutoff) * Choose(cutoff + 1) * Integrated(passes, total));
         for (var i = 0; i < 2; i++)
         {
-            Assert.Equal((double)n[cutoff + i] * a / (a + b), SampleEstimate.Number(row[5 + i]), 0.075);
+            Assert.Equal((double)n[cutoff + i] * a / (a + b), table.Number(origin, $"Mean +{i + 1}"), 0.075);
         }
 
-        var score = SampleEstimate.Number(row[7]);
-        Assert.True(Math.Abs(score - exact) < 0.08, $"Base seed 72220, {row[1]}, exact {exact}, sampled {score}.");
+        var score = table.Number(origin, "Joint log probability");
+        Assert.True(Math.Abs(score - exact) < 0.08, $"Base seed 72220, {origin}, exact {exact}, sampled {score}.");
         if (cutoff == 5 && seventh == 8)
         {
             var independent = Math.Log(Choose(5) * Integrated(y[5], n[5]) * Choose(6) * Integrated(y[6], n[6]));

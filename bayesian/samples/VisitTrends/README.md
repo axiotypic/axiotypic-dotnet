@@ -9,7 +9,8 @@ dotnet fsi --warnaserror+ --exec bayesian/samples/VisitTrends/VisitTrends.fsx
 
 Each of six participants gives two readings, two days apart. The first six rows contain the initial visits and
 the next six contain the return visits. Each fold excludes both visits of two participants. The three training
-fits give six joint scores, one per participant.
+fits give six joint scores, one per participant. Each table row identifies the participant and the fold that held
+them out. The joint log score measures how well the fit predicted both readings together.
 
 ## Fit the trend using the training rows
 
