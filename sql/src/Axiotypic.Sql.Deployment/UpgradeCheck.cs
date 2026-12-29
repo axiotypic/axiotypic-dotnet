@@ -14,7 +14,7 @@ namespace Axiotypic.Sql.Deployment;
 /// <item><c>previous</c>: the previous DACPAC, published to an empty database.</item>
 /// <item><c>report</c>: the gates over the new DACPAC, with every allowance given. They refuse only what nothing can
 /// allow, and the verdict names what needs an allowance.</item>
-/// <item><c>seed</c>: a row in each table the publish changes, then each new step's <c>.seed.sql</c>.</item>
+/// <item><c>seed</c>: try to seed each changed local table, then run each new step's <c>.seed.sql</c>.</item>
 /// <item><c>publish</c>: the new DACPAC over the previous one.</item>
 /// <item><c>steps</c>: each step journaled once, and each new step's <c>.assert.sql</c>.</item>
 /// <item><c>convergence</c>: a report under the report profile, which must be empty.</item>
@@ -55,7 +55,7 @@ internal sealed partial class UpgradeCheck(
     private readonly List<CheckedStep> _steps = [];
     private readonly List<string> _notes = [];
     private readonly Dictionary<string, string> _artifacts = new(StringComparer.Ordinal);
-    // Each table left empty because its seeded row broke a new constraint, with the constraint.
+    // Tables to skip during seeding and the new or changed constraint each generated row broke.
     private readonly Dictionary<string, string> _withheld = new(StringComparer.Ordinal);
     private int _reinstalls;
     private IReadOnlySet<string> _inserted = new HashSet<string>();
@@ -136,7 +136,7 @@ internal sealed partial class UpgradeCheck(
                 Notes =
                 [
                     .. _seed.Where(table => table.Outcome is SeedOutcome.Unseeded)
-                        .Select(table => $"{table.Table} could not be given a row, so the publish ran over it empty: {table.Message}"),
+                        .Select(table => $"The check could not seed {table.Table}: {table.Message}"),
                     .. _notes,
                 ],
             },
@@ -243,7 +243,7 @@ internal sealed partial class UpgradeCheck(
                 var index = _stages.FindLastIndex(stage => stage.Name is "seed");
                 _stages[index] = _stages[index] with
                 {
-                    Message = $"{seeded} The previous release was installed again {_reinstalls} time(s), leaving empty each table whose seeded row " +
+                    Message = $"{seeded} The previous release was installed again {_reinstalls} time(s), omitting generated rows that " +
                         $"broke a new or changed constraint: {string.Join("; ", _withheld.Select(table => $"{table.Key} ({table.Value})"))}.",
                 };
             }
@@ -355,7 +355,7 @@ internal sealed partial class UpgradeCheck(
         var checks = _candidate!.CheckExpressions().ToLookup(check => PreviousName(check.Table), check => check.Expression, StringComparer.Ordinal);
         var withheld = _withheld.ToDictionary(
             table => table.Key,
-            table => $"is left empty, because the generated row broke the new or changed constraint {table.Value}. Real rows may meet it.",
+            table => $"was not seeded because the generated row broke the new or changed constraint {table.Value}. Real rows may meet it.",
             StringComparer.Ordinal);
         var outcome = await MinimalSeed.SeedAsync(
             database, ChangedTables(_report!).Select(PreviousName), checks, withheld, _madeRequired, settings.UpgradeCheck.ValidationFunctions, cancellationToken).ConfigureAwait(false);

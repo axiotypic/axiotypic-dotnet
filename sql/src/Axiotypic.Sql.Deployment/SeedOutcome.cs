@@ -9,7 +9,7 @@ namespace Axiotypic.Sql.Deployment;
 [JsonConverter(typeof(JsonStringEnumConverter<SeedOutcome>))]
 public enum SeedOutcome
 {
-    /// <summary>No row could be generated, so the publish ran over it empty.</summary>
+    /// <summary>The check left the table empty. A step fixture can still supply rows.</summary>
     [JsonStringEnumMemberName("unseeded")]
     Unseeded,
 

@@ -89,7 +89,7 @@ internal sealed class StepJournalReader(JournalSettings settings)
 /// Each checksum adds up part of a hash of each row, so rows that change alike do not cancel out. They leave out
 /// generated columns, row versions, <c>text</c>, <c>ntext</c> and the columns the settings name, such as the time a row
 /// was updated. A computed column that is not persisted is left out too, because its value can depend on the time that
-/// it is read. So are temporal history tables.
+/// it is read. Temporal history tables and external tables are also skipped.
 /// </remarks>
 internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Tables, StepJournal Journal)
 {
@@ -97,7 +97,7 @@ internal sealed record DataDigest(IReadOnlyDictionary<string, TableDigest> Table
         select s.name, t.name, t.object_id
         from sys.tables t
         join sys.schemas s on s.schema_id = t.schema_id
-        where t.is_ms_shipped = 0 and t.temporal_type <> 1
+        where t.is_ms_shipped = 0 and t.temporal_type <> 1 and t.is_external = 0
         order by s.name, t.name;
         """;
 
