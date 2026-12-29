@@ -2,12 +2,38 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Language.Annotations.Serialization;
 using Axiotypic.Values;
 
 namespace Axiotypic.Language.Annotations;
 
 public class WordFeatureCollectionTests
 {
+    private static readonly JsonSerializerOptions s_arrayOptions = new()
+    {
+        Converters = { new JsonKeyedCollectionConverter<WordFeatureCollection, WordFeature, JsonStringWordFeatureConverter>() }
+    };
+
+    [Fact]
+    public void ArrayConverterRejectsDuplicateKeysWithoutRepeatingTheName()
+    {
+        const string json = """["PrivateName[psor]=Sing","PrivateName[psor]=Plur"]""";
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WordFeatureCollection>(json, s_arrayOptions));
+        Assert.DoesNotContain("PrivateName", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ArrayConverterPreservesOrderLayersAndEditability()
+    {
+        const string json = """["Number[psor]=Sing","Number=Plur"]""";
+        var features = JsonSerializer.Deserialize<WordFeatureCollection>(json, s_arrayOptions)!;
+        Assert.Equal(json, JsonSerializer.Serialize(features, s_arrayOptions));
+        features.RemoveAt(0);
+        Assert.Equal("Number=Plur", features.ToString());
+        Assert.Empty(JsonSerializer.Deserialize<WordFeatureCollection>("[]", s_arrayOptions)!);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WordFeatureCollection>("[null]", s_arrayOptions));
+    }
+
     [Fact]
     public void CreateAndAsReadOnlyKeepIndependentLists()
     {
