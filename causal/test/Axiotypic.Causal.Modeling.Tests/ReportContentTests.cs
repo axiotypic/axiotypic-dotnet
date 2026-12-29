@@ -3,6 +3,7 @@
 
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
@@ -75,6 +76,54 @@ public sealed class ReportContentTests
             Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
 
             """, binding.DataReport.ToString(), ignoreLineEndingDifferences: true);
+    }
+
+    [Fact]
+    public void TheExceptionForAMissingPlanExplainsTheFindingsOfBothReports()
+    {
+        // The set is wrong for the graph, and the data has no tutored student with high prior attainment.
+        var students = Students();
+        students["tutoring"] = Series.Create([0, 1, 0, 0]);
+        var binding = Question().Question.AdjustFor()
+            .BindOutcome(Formula.Bernoulli("passed").On(Formula.Intercept + Tutoring + Prior), students);
+
+        // The graph report also has an advisory about odds ratios, which does not rule out a plan.
+        Assert.Contains(binding.Report.Diagnostics, finding => finding.Severity == ModelSeverity.Advisory);
+        Assert.Equal(
+            """
+            No comparison plan. Check the graph and data reports for SetMismatch, EmptyStratum.
+
+            Warning: SetMismatch: Reconcile the declared set with the predictor sources. Variable: prior.
+
+            Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. Variable: prior. Source: tutoring. Row: 2.
+            """, Assert.Throws<OutcomeBindingException>(binding.RequirePlan).Message, ignoreLineEndingDifferences: true);
+    }
+
+    [Theory]
+    [InlineData(5, null)]
+    [InlineData(6, "1 more finding is in the reports of the binding.")]
+    [InlineData(1_000, "995 more findings are in the reports of the binding.")]
+    public void TheExceptionShowsFiveFindingsOfACodeAndCountsTheRest(int missing, string? rest)
+    {
+        // Both reports have the finding for each missing row, and the graph report has the open path after all of them.
+        int[] rows = [.. Enumerable.Range(0, missing)];
+        DataFrame students = [
+            Series.Create([.. rows.Select(row => row % 2)], name: "tutoring"),
+            Series.Create([.. rows.Select(_ => NaInt<int>.Na)], name: "practice"),
+            Series.Create([.. rows.Select(_ => 1)], name: "passed"),
+        ];
+        var binding = Question().Question.BindOutcome(
+            Formula.Gaussian<int>("passed").On(Formula.Intercept + Tutoring + Formula.Continuous<NaInt<int>>("practice")), students);
+        Assert.Equal(missing, binding.DataReport.Diagnostics.Count(finding => finding.Code == ModelCode.MissingValues));
+
+        var lines = Assert.Throws<OutcomeBindingException>(binding.RequirePlan).Message
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(
+            Enumerable.Range(0, 5).Select(row =>
+                $"Warning: MissingValues: Resolve the missing value before comparing outcomes. Variable: practice. Row: {row}."),
+            lines.Where(line => line.StartsWith("Warning: MissingValues", StringComparison.Ordinal)));
+        Assert.Single(lines, line => line.StartsWith("Warning: OpenBackDoor: ", StringComparison.Ordinal));
+        Assert.Equal(rest, lines[^1].StartsWith("Warning: ", StringComparison.Ordinal) ? null : lines[^1]);
     }
 
     [Fact]

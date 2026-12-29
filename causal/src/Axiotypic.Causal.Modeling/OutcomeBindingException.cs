@@ -4,12 +4,14 @@
 namespace Axiotypic.Causal.Modeling;
 
 /// <summary>A requested comparison plan is unavailable. Inspect both checks on the binding.</summary>
+/// <remarks>
+/// The first line of the message names each code. The findings follow, without the advisories and with at most five for each code.
+/// The reports of the <see cref="Binding"/> have every finding.
+/// </remarks>
 public sealed class OutcomeBindingException : InvalidOperationException
 {
     internal OutcomeBindingException(OutcomeBinding binding)
-        : base("No comparison plan. Check the graph and data reports for " +
-            string.Join(", ", binding.Report.Diagnostics.Concat(binding.DataReport.Diagnostics)
-                .Where(d => d.Severity != ModelSeverity.Advisory).Select(d => d.Code).Distinct()) + ".")
+        : base(ModelText.WhyNoPlan(binding))
     {
         Binding = binding;
     }

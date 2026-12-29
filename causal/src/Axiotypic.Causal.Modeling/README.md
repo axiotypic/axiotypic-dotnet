@@ -170,8 +170,9 @@ printfn "%s  %g" difference.Target difference.Value
 ```
 
 The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
-`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
-both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
+`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its message explains each
+failure and unverified finding, up to five for each code. Its `Binding` retains both reports. An invalid variable map or
+a formula that cannot bind the frame throws at binding.
 
 - Use one Bernoulli or Gaussian observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.

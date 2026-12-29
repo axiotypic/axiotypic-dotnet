@@ -84,3 +84,16 @@ let ``A failed binding names the treatment and the row without support`` () =
     Assert.Equal(lines [ "Passed. The report has no failures." ], string binding.Report)
     Assert.Equal(expected, string binding.DataReport)
     Assert.Equal(expected, TextContentWriter.Render binding.DataReport)
+
+[<Fact>]
+let ``The exception for a missing plan explains the finding`` () =
+    let recipe = Formula.Gaussian<int>("passed").On(Formula.Intercept + t + s)
+    let binding = question.AdjustFor([| prior |]).BindOutcome(recipe, students [| 0; 1; 0; 0 |])
+    let error = Assert.Throws<OutcomeBindingException>(fun () -> binding.RequirePlan() |> ignore)
+
+    Assert.Equal(
+        "No comparison plan. Check the graph and data reports for EmptyStratum.\n\n"
+        + "Warning: EmptyStratum: Both treatment levels must occur for this combination of baseline inputs. "
+        + "Variable: prior. Source: tutoring. Row: 2.",
+        error.Message
+    )

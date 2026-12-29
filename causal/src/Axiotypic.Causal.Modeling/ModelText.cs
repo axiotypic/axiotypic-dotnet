@@ -8,9 +8,36 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>Describes what a check of a model or its data found, for the writers of content.</summary>
 internal static class ModelText
 {
+    // Each missing row is a finding, so a frame can have any number of them.
+    private const int MaxFindingsPerCode = 5;
+
     /// <summary>The result and a callout for each finding, in the words of an <see cref="AdjustmentReport"/>.</summary>
     public static RichContent Describe(IReadOnlyList<ModelDiagnostic> findings, ContentOptions options) =>
         RichContent.Create([new ParagraphBlock(Verdict(findings, options)), .. findings.Select(finding => Callout(finding, options))]);
+
+    /// <summary>The message for a binding without a plan: a line that names each code, then the findings that rule it out.</summary>
+    public static string WhyNoPlan(OutcomeBinding binding)
+    {
+        // The data report repeats some findings of the graph report, as the same instances.
+        ModelDiagnostic[] findings = [.. binding.Report.Diagnostics.Concat(binding.DataReport.Diagnostics)
+            .Where(finding => finding.Severity != ModelSeverity.Advisory).Distinct()];
+        var codes = findings.GroupBy(finding => finding.Code).ToArray();
+        ModelDiagnostic[] shown = [.. codes.SelectMany(code => code.Take(MaxFindingsPerCode))];
+
+        var options = ContentOptions.Default;
+        List<Block> blocks =
+        [
+            new ParagraphBlock($"No comparison plan. Check the graph and data reports for {string.Join(", ", codes.Select(code => code.Key))}."),
+            .. shown.Select(finding => Callout(finding, options)),
+        ];
+        if (findings.Length - shown.Length is > 0 and var hidden)
+        {
+            blocks.Add(new ParagraphBlock(options.Text(
+                $"{hidden} more {(hidden == 1 ? "finding is" : "findings are")} in the reports of the binding.")));
+        }
+
+        return TextContentWriter.Render(RichContent.Create([.. blocks])).TrimEnd('\n');
+    }
 
     private static RichText Verdict(IReadOnlyList<ModelDiagnostic> findings, ContentOptions options)
     {
