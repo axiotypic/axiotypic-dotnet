@@ -9,7 +9,7 @@ namespace Axiotypic.Statistics;
 
 public static partial class SeriesStatistics
 {
-    /// <summary>Returns the arithmetic mean as a <see cref="double"/>.</summary>
+    /// <summary>Returns the sum divided by the number of values, keeping fractions even for integer inputs.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
     /// <exception cref="EmptySequenceException">The input is empty.</exception>
     /// <exception cref="OverflowException">An input overflows during conversion.</exception>
@@ -20,9 +20,11 @@ public static partial class SeriesStatistics
     }
 
     /// <summary>
-    /// Calculates the sample arithmetic mean of a series. If the series is empty,
-    /// an <see cref="EmptySequenceException"/> is thrown.
+    /// Returns the sum divided by the number of values. An integer result drops the fractional part. Use
+    /// <c>MeanAsDouble</c> to keep it.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="EmptySequenceException">The input is empty.</exception>
     public static T Mean<T>(this IReadOnlySeries<T> series)
         where T : struct, INumber<T>
     {
@@ -30,11 +32,7 @@ public static partial class SeriesStatistics
         return Stats.Mean(series.AsReadOnlySpan());
     }
 
-    /// <summary>
-    /// Calculates the sample arithmetic mean of a series, with a result of type
-    /// <typeparamref name="TResult"/>. If the series is empty, an
-    /// <see cref="EmptySequenceException"/> is thrown.
-    /// </summary>
+    /// <summary>Returns the arithmetic mean (sum divided by count) as a <typeparamref name="TResult"/>.</summary>
     /// <inheritdoc cref="Stats.Mean{T, TResult}(ReadOnlySpan{T})" path="/remarks"/>
     /// <inheritdoc cref="Stats.Mean{T, TResult}(ReadOnlySpan{T})" path="/exception"/>
     public static TResult Mean<T, TResult>(this IReadOnlySeries<T> series)

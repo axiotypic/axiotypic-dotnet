@@ -8,10 +8,14 @@ The central choice is **what the model claims to describe**. A model for how a s
 practice as an input. A regression for the total effect of tutoring should leave practice out if tutoring changes how
 much the student practices. A single `IsConsistent(model)` cannot give a useful answer to both questions.
 
-See [graph queries and adjustment](../causal/src/Axiotypic.Causal/README.md),
-[graph diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) and the
-[worked calculation](#check-the-calculation-with-existing-libraries) for runnable examples. Model checks, fitting adapters
-and report views are proposals. The [implementation plan](causal-modeling-plan.md) gives the tests for each stage.
+The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
+[model checks](../causal/src/Axiotypic.Causal.Modeling/README.md),
+[regression](../causal/src/Axiotypic.Causal.Regression/README.md),
+[Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
+[diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
+[worked calculation](#check-the-calculation-with-existing-libraries). The libraries cover the first three stages of the
+[implementation sequence](#implementation-sequence) and Gaussian outcomes. The rest is a proposal. The
+[implementation plan](causal-modeling-plan.md) gives the tests for each stage.
 
 ## One graph, two checks
 
@@ -77,7 +81,7 @@ path through resources.
 ### Check an existing formula
 
 Import `Axiotypic.Statistics.Modeling` for the [formula API](../numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula)
-and the proposed `Axiotypic.Causal.Modeling` for the two checks.
+and `Axiotypic.Causal.Modeling` for the two checks.
 The frame `students` has one row per student. Both predictors are integers coded 0 or 1. The product includes their
 main effects and their interaction, so the difference can vary with prior attainment.
 
@@ -116,7 +120,7 @@ sets of prediction rows from the same students. A check of a previously bound sp
 inputs, but the specification alone cannot supply the original frame.
 
 ```csharp
-// Also import Axiotypic.Statistics.Bayesian and the proposed Causal.Regression, Causal.Bayesian and Causal.Plot.
+// Also import Axiotypic.Statistics.Bayesian, Causal.Regression, Causal.Bayesian and Causal.Plot.
 var binding = question.BindOutcome(recipe, students);
 var comparison = binding.RequirePlan().Compare(treated: 1, control: 0);
 
@@ -592,13 +596,13 @@ Use a [family](development.md#layout-of-a-family) under `causal/`. A graph user 
 question without installing a sampler or a drawing library. Keep all dependency arrows pointing from the new
 adapters to the existing libraries.
 
-| Proposed project | References and responsibility |
+| Project | References and responsibility |
 | --- | --- |
 | `Axiotypic.Causal` | Content, which describes a graph or a report as text, Markdown or HTML. Variables, immutable graphs, queries, adjustment, mechanism declarations and typed reports. |
 | `Axiotypic.Causal.Modeling` | Causal and Modeling. Bind formulas, check specifications, track sources, prepare paired designs and weights. |
 | `Axiotypic.Causal.Regression` | Causal.Modeling and Statistics.Regression. Fit, propagate covariance and report failures. |
 | `Axiotypic.Causal.Bayesian` | Causal.Modeling and Bayesian. Register observations, paired deterministic quantities and draw summaries. |
-| `Axiotypic.Causal.Plot` | Causal, Plot, Drawing and Drawing.Text. Draw reports and consume a small common table of estimates, with no fitter dependency. |
+| `Axiotypic.Causal.Plot` | Causal, Causal.Modeling, Plot, Drawing and Drawing.Text. Draw graphs and the reports of both checks, and consume a small common table of estimates, with no fitter dependency. |
 
 Start with the graph and Modeling projects. The reference example can use their outputs directly until repeated
 code justifies the other adapters. Define the common estimate rows in the graph-independent portion of Causal,

@@ -10,6 +10,11 @@ namespace Axiotypic.Statistics;
 
 /// <summary>A multiple linear regression with two-sided coefficient tests and a joint F test.</summary>
 /// <remarks>
+/// <para>
+/// The joint F test asks whether all slopes could be zero together. A small p-value suggests that at least one
+/// predictor helps explain the response under the model assumptions. Use <see cref="GetCoefficientTest"/> to test
+/// a particular coefficient with the other predictors in the model.
+/// </para>
 /// Predictions use the solver's scaled weights, which can retain more precision than the reported coefficients.
 /// If rounding could change the tests by more than 0.01 standard errors, coefficient tests and covariance factor
 /// calculations throw and the F test returns NaN. This can happen with nearly dependent predictors or a nearly perfect
@@ -94,9 +99,17 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public ReadOnlySpan<double> Slopes => _predictor.Slopes;
 
     /// <summary>Standard errors in coefficient order, including any intercept.</summary>
+    /// <remarks>
+    /// A standard error estimates how much a coefficient would vary across repeated samples with the same predictors.
+    /// The first entry belongs to the intercept if fitted. The remaining entries follow the predictor columns.
+    /// </remarks>
     public ReadOnlySpan<double> StandardErrors => _standardErrors;
 
     /// <summary>Estimated coefficient covariance matrix in row-major order, of shape Rank by Rank.</summary>
+    /// <remarks>
+    /// Entry <c>i * Rank + j</c> estimates how coefficients i and j vary together over repeated samples. The diagonal
+    /// holds their estimated variances, the squares of their standard errors.
+    /// </remarks>
     public ReadOnlySpan<double> Covariance => _covariance;
 
     /// <summary>Sum of squared responses about their mean, or about zero without an intercept.</summary>
@@ -106,9 +119,18 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public double RegressionSumOfSquares { get; }
 
     /// <summary>Coefficient of determination, uncentered without an intercept. NaN for zero total variation.</summary>
+    /// <remarks>
+    /// With an intercept, R² is the fraction of the response's variation around its mean explained by the fitted
+    /// model. Without an intercept the reference is zero. The statistic describes the fit to these observations and
+    /// can overstate performance on new data.
+    /// </remarks>
     public double RSquared { get; }
 
     /// <summary>Coefficient of determination adjusted for residual and total degrees of freedom.</summary>
+    /// <remarks>
+    /// Adding predictors cannot lower ordinary R² for a least-squares fit to the same data. Adjusted R² penalizes
+    /// additional coefficients and can decrease or become negative. It is NaN with no residual degrees of freedom.
+    /// </remarks>
     public double AdjustedRSquared { get; }
 
     /// <summary>Number of slopes tested by the F statistic.</summary>
@@ -146,6 +168,10 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public double Predict(ReadOnlySpan<double> predictors) => _predictor.Predict(predictors);
 
     /// <summary>Evaluates a linear combination in fitted coordinates, including any intercept weight.</summary>
+    /// <remarks>
+    /// For an intercept and two predictors, weights [0, 1, −1] give the first slope minus the second. Weights [1, 2,
+    /// 3] give the prediction at predictor values 2 and 3.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">There is not one finite weight per coefficient.</exception>
     public double EstimateLinearCombination(ReadOnlySpan<double> weights)
     {
@@ -164,6 +190,8 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 
     /// <summary>Applies a row of coefficient weights to a square root of the estimated covariance.</summary>
     /// <remarks>
+    /// For example, to estimate the standard error of a difference between two slopes, use weights +1 and −1 on the
+    /// slopes and zero elsewhere. Take the square root of the sum of squares of the output entries.
     /// Include the intercept weight when fitted. Both spans must have length Rank and may overlap.
     /// The dot product of two outputs is the estimated covariance of their linear combinations.
     /// Use the output norm for a standard error. Applying the weights in the QR coordinates avoids

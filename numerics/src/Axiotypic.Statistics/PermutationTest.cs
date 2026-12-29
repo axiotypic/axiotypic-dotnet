@@ -11,6 +11,15 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Tests statistics by exchanging labels or permuting the pairings of two samples.</summary>
 /// <remarks>
+/// <para>
+/// The null hypothesis must make the allowed rearrangements equally likely. This property is called
+/// exchangeability. Compare the observed statistic with the statistics from rearranged data to see how often a
+/// result at least as extreme would arise by chance.
+/// </para>
+/// <para>
+/// Use <c>TwoSample</c> to reassign observations between groups, <c>Paired</c> to swap labels within matched
+/// pairs, and <c>Pairings</c> to break the association between two variables by shuffling one of them.
+/// </para>
 /// When the number of label assignments fits the iteration budget, the test counts them all without
 /// consuming random words. Otherwise it samples assignments independently and adds one to both the
 /// tail count and the denominator. Ties count in both tails. A two-sided test doubles the smaller
@@ -35,6 +44,21 @@ namespace Axiotypic.Statistics;
 /// number below about 4e13, such as the sum of products.
 /// </para>
 /// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.Statistics;
+///
+/// double[] a = [1, 2];
+/// double[] b = [3, 4];
+/// var test = PermutationTest.TwoSample&lt;double&gt;(
+///     a, b, (x, y) =&gt; x.Mean() - y.Mean(),
+///     iterations: 100, seed: 42, maxDegreeOfParallelism: 1);
+/// bool exact = test.IsExact; // true
+/// double p = test.PValue;    // 2/6 ≈ 0.333
+/// </code>
+/// There are six ways to choose the two observations in the first group. Only the original grouping and its
+/// reverse give an absolute difference as large as 2. The budget covers every grouping.
+/// </example>
 public static partial class PermutationTest
 {
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.

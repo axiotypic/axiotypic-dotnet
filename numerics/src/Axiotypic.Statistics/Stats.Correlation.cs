@@ -24,6 +24,8 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
+    /// Pair the observations by position. Values near +1 indicate a rising line and values near -1 a falling line. A
+    /// value near zero can hide a strong curved relationship.
     /// The result is from -1 to 1 and measures how close the pairs lie to a straight line. It is NaN if a value is
     /// missing or infinite, or if every value of either sequence is the same. A <see cref="Half"/>,
     /// <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed in
@@ -31,6 +33,15 @@ public static partial class Stats
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] x = [-2, -1, 0, 1, 2];
+    /// double[] y = [4, 1, 0, 1, 4];
+    /// double r = Stats.PearsonCorrelation(x, y); // 0, even though y = x²
+    /// </code>
+    /// </example>
     public static TResult PearsonCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
@@ -83,6 +94,8 @@ public static partial class Stats
     /// in <see cref="double"/> and converted to <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
+    /// Use ranks when the order matters more than the size of the gaps. For example, the ranks of [5, 8, 8, 20] are
+    /// [1, 2.5, 2.5, 4]. A consistently decreasing relationship gives a negative result.
     /// This is the Pearson correlation of the ranks, where equal values share the mean of their ranks. The result
     /// is from -1 to 1 and measures how consistently one sequence rises with the other. It depends only on order,
     /// so an infinity counts as the largest or smallest value. It is NaN if a value is missing, or if every value

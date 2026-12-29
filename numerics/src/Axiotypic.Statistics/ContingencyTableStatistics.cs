@@ -113,8 +113,8 @@ public static partial class ContingencyTableStatistics
     /// <para>
     /// This is how much knowing the row reduces the uncertainty about the column, or the other way around. It is in
     /// nats, because it uses natural logarithms. Divide it by the natural logarithm of 2 for bits. It is 0 if the row
-    /// and the column are independent. Its largest possible value is the smaller of the entropies of the two, which is
-    /// at most the logarithm of the number of categories.
+    /// and the column are independent. It cannot exceed the uncertainty (entropy) of either variable.
+    /// For example, if two equally common rows perfectly predict two equally common columns, the result is one bit.
     /// </para>
     /// <para>
     /// The shares of the observations take the place of the probabilities, so small samples tend to overstate the
