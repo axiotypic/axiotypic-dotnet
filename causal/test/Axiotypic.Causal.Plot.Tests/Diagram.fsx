@@ -48,3 +48,27 @@ let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
 render (original.Highlight(question.CheckAdjustment [||]))
 render (adjusted.AdjustmentView())
 render (adjusted.Intervene(tutoring, value = 1.))
+
+// The arrows of this graph cross in declaration order, and one of them skips a layer.
+let course = DagBuilder()
+let ability = course.Observed "ability"
+let support = course.Observed "support"
+let homework = course.Observed "homework"
+let attendance = course.Observed "attendance"
+let grade = course.Observed "grade"
+
+let school =
+    course
+        .Arrow(ability, attendance)
+        .Arrow(support, homework)
+        .Arrow(homework, grade)
+        .Arrow(attendance, grade)
+        .Arrow(ability, grade)
+        .Build()
+
+let reordered = CausalPlot.Diagram school
+render reordered
+
+let summary = reordered.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.).Summary
+
+printfn "%s" (Convert.ToBase64String(Text.Encoding.UTF8.GetBytes summary))

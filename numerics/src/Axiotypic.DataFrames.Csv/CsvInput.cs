@@ -64,9 +64,20 @@ internal sealed class CsvInput
 
     private sealed class ColumnReader(CsvOptions options, int ordinal) : IFieldVisitor<CsvColumn>
     {
-        public CsvColumn Visit<TSource, T>(ImportField<TSource, T> field) where T : IEquatable<T> =>
-            new CsvColumn<TSource, T>(field.CreateInput(options.Limits.MaxFieldLength, ordinal),
-                CsvCodecs.Get<TSource>(), options.Tokens(field.Name), options.Culture);
+        public CsvColumn Visit<TSource, T>(ImportField<TSource, T> field) where T : IEquatable<T>
+        {
+            var input = field.CreateInput(options.Limits.MaxFieldLength, ordinal);
+            var tokens = options.Tokens(field.Name);
+            // A custom converter sees the original input and decides what the frame keeps.
+            return input switch
+            {
+                FieldInput<string, T> text when !field.HasConversion =>
+                    new CsvColumn<string, T>(text, new CsvTextPool().Parse, tokens, options.Culture),
+                FieldInput<NaValue<string>, T> optional when !field.HasConversion =>
+                    new CsvColumn<NaValue<string>, T>(optional, new CsvTextPool().ParseOptional, tokens, options.Culture),
+                _ => new CsvColumn<TSource, T>(input, CsvCodecs.Get<TSource>().Parse, tokens, options.Culture),
+            };
+        }
     }
 
     private abstract class CsvColumn(ColumnBuffer buffer)
@@ -75,7 +86,7 @@ internal sealed class CsvInput
         internal abstract FrameImportReason? Stage(ReadOnlySpan<char> text, CancellationToken cancellationToken);
     }
 
-    private sealed class CsvColumn<TSource, T>(FieldInput<TSource, T> input, CsvCodec<TSource> codec,
+    private sealed class CsvColumn<TSource, T>(FieldInput<TSource, T> input, Func<ReadOnlySpan<char>, CultureInfo, TSource> parse,
         ImmutableArray<string> tokens, CultureInfo culture) : CsvColumn(input.Buffer) where T : IEquatable<T>
     {
         internal override FrameImportReason? Stage(ReadOnlySpan<char> text, CancellationToken cancellationToken)
@@ -88,7 +99,7 @@ internal sealed class CsvInput
             TSource value;
             try
             {
-                value = codec.Parse(text, culture);
+                value = parse(text, culture);
             }
             catch (FormatException)
             {

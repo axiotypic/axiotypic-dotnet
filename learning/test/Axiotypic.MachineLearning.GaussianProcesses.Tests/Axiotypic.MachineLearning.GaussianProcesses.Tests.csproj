@@ -7,6 +7,7 @@
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Using Include="Axiotypic.Testing" />
+    <Compile Include="../../samples/Emulator/GrowthStudy.cs" Link="GrowthStudy.cs" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />

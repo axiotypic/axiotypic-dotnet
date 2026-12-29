@@ -10,16 +10,17 @@ diagonal adjustment to the observation variance. Compare latent variances before
 
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
-curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
+curves and predictions over posterior draws. Its squared exponential, exponential and Matérn kernels live in
 [Statistics.GaussianProcesses](../numerics/src/Axiotypic.Statistics.GaussianProcesses/StationaryCovariance.cs). The MachineLearning
 and Bayesian projects share this assembly. MachineLearning uses the composable `Kernel` API for feature matrices. Bayesian
 models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## Name the variance and length scale
 
-`Kernels.SquaredExponential` takes the variance first. `StationaryCovariance` takes the length scale first and defaults
-to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to a
-positional call, check which value you intended as the variance. It is the covariance of a point with itself.
+`Kernels.SquaredExponential` and `Kernels.Exponential` take the variance first. `StationaryCovariance` takes the length
+scale first and defaults to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before
+adding names to a positional call, check which value you intended as the variance. It is the covariance of a point with
+itself.
 
 These calls use variance 2 and length scale 3. Each row has one feature, so the two rows represent the points 0 and 3.
 
@@ -55,17 +56,37 @@ let same = stationary.Evaluate(0., 0.)  // matrix[0] = 2
 let apart = stationary.Evaluate(0., 3.) // matrix[1] ≈ 1.21306
 ```
 
-At one length scale apart, both kernels give 2 × exp(−½). With zero variance, `Kernels.SquaredExponential` gives zero
-for every pair. `StationaryCovariance` requires a strictly positive variance.
+At one length scale apart, both kernels give 2 × exp(−½). With zero variance, the methods of `Kernels` give zero for
+every pair. `StationaryCovariance` requires a strictly positive variance.
+
+### The exponential kernel
+
+`Kernels.Exponential` and `GaussianProcessKernel.Exponential` give variance × exp(−d/ℓ) for Euclidean distance d. This is
+the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
+
+* **A cusp.** The covariance falls by about variance × d/ℓ over a small distance d. It has no derivative with respect to
+  an input where two inputs coincide, and a curve has no slope anywhere. The derivatives with respect to the variance
+  and the length scale exist at every distance. The second is zero at distance zero.
+* **An autoregression in time.** At times Δ apart the process is `x[t] = α x[t−1] + e[t]`, with `α = exp(−Δ/ℓ)` and
+  innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values are independent. For
+  one feature and no noise, two queries on opposite sides of a training point therefore have a posterior covariance of
+  zero. A joint prediction returns exactly that, but takes longer because it refines each such pair.
+* **A better condition number.** Two rows a small distance d apart have correlation 1 − d/ℓ rather than 1 − ½(d/ℓ)². The
+  training matrix is further from singular than for a squared exponential at the same spacing.
 
 ## One model, several questions
 
-Reference the [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
-package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It provides
-the constant, linear and squared exponential kernels and the sums that this estimator accepts. The estimator uses a zero
-prior mean, fixed parameters and no jitter. More kernels, parameter fitting and approximations for it remain proposals.
-The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and `query` as
-the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
+Reference the
+[Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
+package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
+provides the constant, linear, squared exponential and exponential kernels that this estimator accepts, and their sums
+and [products](#a-product-over-chosen-columns). The
+estimator uses fixed parameters and no jitter. [Another
+estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels. The
+prior mean is zero, or a line with
+[uncertain coefficients](#an-uncertain-trend). More kernels, parameter fitting and approximations for it remain
+proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and
+`query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
 ```csharp
 using Axiotypic.MachineLearning.GaussianProcesses;
@@ -99,6 +120,99 @@ returns a `[q,q]` covariance. Expose draws in `[draw,query]` order with an expli
 curve must preserve correlation across query points. Independent marginal draws would give the wrong uncertainty
 for a difference or integral.
 
+### An uncertain trend
+
+[`LinearTrend`](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#add-an-uncertain-trend) gives the
+intercept and the slopes a normal prior with mean `β₀` and covariance matrix `S`. For a feature row `x`, write `φ(x)` for
+the row with a 1 in front. The value of the curve is `φ(x)ᵀβ + g(x)`, where `g` has mean zero and covariance `k`. The
+coefficients are then integrated out:
+
+```text
+prior mean at x              φ(x)ᵀ β₀
+prior covariance of x and z  φ(x)ᵀ S φ(z) + k(x, z)
+```
+
+The second line applies to every block: training rows with each other, queries with training rows, and queries with each
+other. Leaving it out of one block gives a wrong variance, and can give a negative one. The noise is not part of it.
+
+* **The solver does not change.** The fit subtracts `φ(x)ᵀβ₀` from each response with one rounding, solves with the
+  covariance above and adds the prior mean at each query. Rank checks, refinement and repeated queries work as before.
+  Products of coefficients and features are accumulated with their rounding errors, or exactly where they cancel.
+* **Equal, independent slopes** give the same covariance as a constant plus a linear kernel, and the same bits.
+* **A large `S` costs digits.** With variances of 10,000 and features near 10, the prior variance can be more than 10⁶
+  times the posterior variance, and subtracting loses those digits. The model repeats the subtraction at higher precision
+  where it would lose too many.
+* **The checks.** The tests compare predictions with a dense solution of the same equations. They also compare with a
+  general Gaussian calculation in which the coefficients and `g` are separate unknowns.
+
+### A product over chosen columns
+
+`Kernel.OnColumns` reads some of the columns, and `*` multiplies covariances. For space `s` and time `t` this gives the
+separable covariance `k((s, t), (s′, t′)) = kₛ(s, s′) kₜ(t, t′)`. The [kernel
+package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel) has examples.
+
+* **The solver does not use the structure.** On a complete grid the training covariance is the Kronecker product
+  `Kₜ ⊗ Kₛ`, and faster methods exist. This fit treats it as any other matrix. So measurements can be missing, and the cost
+  stays O(n³) for n measurements.
+* **Range.** Two factors can each fit in a double when their product does not, and a large factor can lift a tiny one.
+  Outside the normal range the product is formed from significands and exponents, and rounds once. An exact product
+  keeps as many further bits of each factor as the other factors can multiply.
+* **Signs.** A linear factor can make a product negative. A sum then checks every term for cancellation, and not only the
+  constant and linear ones.
+* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the values
+  at all places follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`. The first state has covariance
+  `Kₛ`. A Kalman filter with that law gives the same means, variances and log density one time at a time.
+* **The checks.** The tests multiply out a small Kronecker product and solve it. They also run a filter written for the
+  test, on complete and on irregular measurements, and compare after every step. Both agree to 10⁻¹².
+
+### An unknown variance and a list of ranges
+
+[`GaussianProcessRegressors.UnknownScale`](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#average-over-an-unknown-variance-and-length-scale)
+integrates over one variance `v` that several terms share, and averages over a list of kernels `k₁, …, k_m`. Kernels with
+different length scales, or ranges in spatial statistics, are the usual list. For kernel `j`:
+
+```text
+latent curve      f ~ normal with mean φ(x)ᵀβ₀ and covariance v (φ(x)ᵀ S φ(z) + kⱼ(x, z))
+measurements      y = f(x) + noise of variance v τ
+prior for v       ν₀ s₀² / v ~ chi-squared with ν₀ degrees of freedom
+prior for j       mass pⱼ > 0
+```
+
+So `v` multiplies the kernel, the covariance `S` of the trend and the relative noise `τ` together. It does not multiply
+the prior mean `β₀`. Write `Aⱼ` for the training covariance at `v = 1`, `r` for the responses less their prior mean and
+`Qⱼ = rᵀ Aⱼ⁻¹ r`. The integral over `v` then has a closed form:
+
+```text
+degrees of freedom  ν = ν₀ + n
+scale               sⱼ² = (ν₀ s₀² + Qⱼ) / ν
+log density of y    log Γ(ν/2) − log Γ(ν₀/2) − n/2 log(π ν₀ s₀²) − ½ log|Aⱼ| − ν/2 log(1 + Qⱼ / (ν₀ s₀²))
+prediction          Student t with ν degrees of freedom, the mean mⱼ of the exact fit, and scale matrix sⱼ² Cⱼ
+weight of kernel j  wⱼ in proportion to pⱼ × the density of y
+```
+
+`Cⱼ` is the covariance of the exact fit at `v = 1`, with `τ` on the diagonal for new measurements. The prediction is the
+mixture of the `m` Student t distributions with weights `wⱼ`. For `ν > 2` its covariance is
+`Σ wⱼ (ν/(ν−2) sⱼ² Cⱼ + (mⱼ − m̄)(mⱼ − m̄)ᵀ)`, where `m̄ = Σ wⱼ mⱼ`. The second term is the disagreement between kernels.
+
+* **Whole draws.** A joint draw picks one kernel, then one `v`, then one curve. Every query in the draw shares them. If
+  each query picked its own kernel or variance, each marginal distribution would stay right and every difference or
+  average over queries would be wrong.
+* **A grid is a prior.** Two equal kernels with half the mass each act as one. The results do not depend on the order,
+  because the weights and the means are summed exactly and rounded once. A finer grid in one region does not add weight
+  there unless you give it more mass.
+* **Large and small likelihoods.** The weights are divided by the largest before they are added, so they do not
+  underflow together. A weight that underflows alone becomes zero. For a large `ν₀` the terms of the log density are
+  arranged to approach the density for a known variance `s₀²` without large terms that cancel.
+* **Proper priors only.** `ν₀` is at least 0.01 and `s₀²` is positive. With an improper prior the density of `y` has an
+  arbitrary constant. That constant cancels between kernels, but not between two models with different priors.
+* **The checks.** The tests compare the log density, the weights, the means, the covariances and the probabilities far
+  into both tails with numerical integration over `log v`. One kernel recovers the exact fit, and so does a large `ν₀`.
+
+**Where it belongs.** Everything here has a closed form given the list, so it needs no sampler and lives beside the exact
+fit in MachineLearning. The library does not refer to the Bayesian packages. For a continuous prior on a length scale,
+separate priors for the noise and the kernel, or a response that is not normal, use the [integrated curve in
+Bayesian](../bayesian/Curves.md#integrate-out-a-gaussian-curve).
+
 ### Components
 
 Borrow the separation between [PTGP kernels](https://github.com/pymc-devs/ptgp/blob/main/ptgp/kernels/base.py),
@@ -110,8 +224,8 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 
 | Component | First target | Extensions |
 | --- | --- | --- |
-| Mean | Zero, fixed constant or linear coefficients | Regression design, learned coefficients, offsets, Bayesian mean functions |
-| Covariance | Constant, linear, squared exponential and Matérn 3/2 and 5/2 | Matérn 1/2, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Mean | Zero, or linear coefficients that are known or have a normal prior | Regression design, learned coefficients, offsets, other Bayesian mean functions |
+| Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
 | Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
 | Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |

@@ -37,6 +37,7 @@ internal static class FieldTypes
         Value<bool>();
         Value<char>();
         Value<string>();
+        Value<DateOnly>();
         Value<DateTime>();
         Value<DateTimeOffset>();
         Value<decimal>();
