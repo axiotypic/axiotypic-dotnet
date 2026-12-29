@@ -201,6 +201,78 @@ public class YearDateTests
         Assert.Equal("2567-03-15", value.ToString("yyyy-MM-dd", CultureInfo.GetCultureInfo("th-TH")));
     }
 
+    // The default format ignores the culture, so the general format must too. The last three cultures use a calendar
+    // other than the Gregorian one by default.
+    [Theory]
+    [InlineData("")]
+    [InlineData("en-US")]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void General_format_gives_the_default_text(string name)
+    {
+        var culture = CultureInfo.GetCultureInfo(name);
+
+        AssertGeneralFormat(new(2026, 12, 29), "2026-12-29", culture);
+        AssertGeneralFormat(new(2026), "2026", culture);
+        AssertGeneralFormat(new(42), "0042", culture);
+        AssertGeneralFormat(YearDate.Empty, "", culture);
+
+        static void AssertGeneralFormat(YearDate value, string expected, CultureInfo culture)
+        {
+            Span<char> buffer = stackalloc char[expected.Length];
+
+            Assert.Equal(expected, value.ToString("G", culture));
+            Assert.Equal(expected, string.Create(culture, $"{value:G}"));
+            Assert.Equal(expected, string.Format(culture, "{0:G}", value));
+
+            Assert.True(value.TryFormat(buffer, out var written, "G", culture));
+            Assert.Equal(expected.Length, written);
+            Assert.Equal(expected, buffer.ToString());
+
+            if (expected.Length > 0)
+            {
+                Assert.False(value.TryFormat(buffer[..^1], out written, "G", culture));
+                Assert.Equal(0, written);
+            }
+        }
+    }
+
+    // The case of a letter can change the meaning of a date format, so g is not another way to write G.
+    [Theory]
+    [InlineData("g")]
+    [InlineData("s")]
+    [InlineData("t")]
+    public void Unsupported_format_throws_for_a_full_date_only(string format)
+    {
+        var date = new YearDate(2026, 12, 29);
+
+        _ = Assert.Throws<FormatException>(() => date.ToString(format, CultureInfo.InvariantCulture));
+        _ = Assert.Throws<FormatException>(
+            () => date.TryFormat(new char[40], out _, format, CultureInfo.InvariantCulture));
+
+        Assert.Equal("2026", new YearDate(2026).ToString(format, CultureInfo.InvariantCulture));
+        Assert.Equal("", YearDate.Empty.ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("d", "12/29/2026")]
+    [InlineData("D", "Tuesday, 29 December 2026")]
+    [InlineData("o", "2026-12-29")]
+    [InlineData("y", "2026 December")]
+    [InlineData("yyyy", "2026")]
+    [InlineData("%g", "A.D.")]
+    [InlineData("GG", "GG")]
+    public void Other_formats_apply_to_a_full_date(string format, string expected)
+    {
+        var date = new YearDate(2026, 12, 29);
+        Span<char> buffer = stackalloc char[40];
+
+        Assert.Equal(expected, date.ToString(format, CultureInfo.InvariantCulture));
+        Assert.True(date.TryFormat(buffer, out var written, format, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, buffer[..written].ToString());
+    }
+
     // ------------------------------------------------------------------
     //  Parsing
     // ------------------------------------------------------------------
