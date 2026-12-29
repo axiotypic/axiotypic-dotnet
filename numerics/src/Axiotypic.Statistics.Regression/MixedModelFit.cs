@@ -12,7 +12,7 @@ namespace Axiotypic.Statistics.Regression;
 // The factor is a matrix B for which B Bᵀ is the covariance.
 internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<double> Covariance,
     ReadOnlyMemory<double> CovarianceFactor, double Dispersion, double LogLikelihood,
-    IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
+    IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization, MixedCovarianceMethod CovarianceMethod);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
 /// <remarks>
@@ -148,8 +148,15 @@ public sealed partial class MixedModelFit : IContentSource
     public CoefficientVector Coefficients => Estimates.Beta;
     /// <summary>Gets the population design rank.</summary>
     public int Rank => Coefficients.Length;
-    /// <summary>Gets the population coefficient covariance at the fitted variance parameters, using working weights for counts.</summary>
+    /// <summary>Gets the covariance of the population coefficients, from the formula that <see cref="CovarianceMethod"/> gives.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(Estimates.Covariance.Span, [Rank, Rank]);
+    /// <summary>Gets the formula of <see cref="Covariance"/>.</summary>
+    /// <remarks>
+    /// This is <see cref="MixedCovarianceMethod.Curvature"/> for counts, with three exceptions. The caller can ask for
+    /// <see cref="MixedCovarianceMethod.KnownVariances"/>. The second derivatives can fail to give a covariance matrix.
+    /// A fit from a file of version 3 or earlier of the format keeps the covariance that it was saved with.
+    /// </remarks>
+    public MixedCovarianceMethod CovarianceMethod => Estimates.CovarianceMethod;
     /// <summary>Gets the estimated Gaussian residual variance, or one for counts.</summary>
     /// <remarks>
     /// For a Gaussian model this measures variation left within groups after accounting for the fitted effects.
@@ -249,6 +256,21 @@ public sealed partial class MixedModelFit : IContentSource
     /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
         MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reduces this fit to what predictions for its groups need, so that a program can use it without this package.</summary>
+    /// <remarks>
+    /// The predictor takes a data frame and gives the numbers of <see cref="PredictMean"/>, bit for bit. It has its own small
+    /// file. It has no covariance, because that of the coefficients does not cover the uncertainty of the group effects. The
+    /// file says that it has no training data, and has the group keys and effects. If a group had one row, its effect describes
+    /// that row.
+    /// </remarks>
+    /// <param name="options">The columns that this fit does not know, and what to keep. Null for the defaults.</param>
+    /// <exception cref="ArgumentException">The options do not suit the model. Or the fit has an offset and does not know the name
+    /// of its column, and <see cref="PredictorOptions.OffsetColumn"/> is null. A fit from a file never knows it.</exception>
+    /// <exception cref="NotSupportedException">A predictor or a group has a type that no data frame can hold. Or the offset or the
+    /// trials of the fit have a type that no file can name.</exception>
+    public RegressionPredictor ToPredictor(PredictorOptions? options = null) =>
+        PredictorExport.Create(this, options ?? new PredictorOptions());
 
     /// <summary>Describes this fit as a table of the population coefficients and one of the standard deviations of the groups.</summary>
     /// <remarks>

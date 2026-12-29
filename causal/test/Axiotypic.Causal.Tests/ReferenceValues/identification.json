@@ -22,6 +22,7 @@
     "latentButterflyMeasured": ["T Y","P T","P Y","C T","C Y","Q Y"],
     "latentMediator": ["T D","T Y","A Y"],
     "unequalSizes": ["T Y","A T","A B1","A B2","A Y","B1 Y","B2 Y"],
+    "unequalSeparators": ["X B1","X B2","X A","X Y","B1 Y","B2 Y","A B1","A B2","A Y"],
     "controlsModel1": ["X Y","Z X","Z Y"],
     "controlsModel2": ["X Y","Z X","Z Y"],
     "controlsModel3": ["X Y","Z Y"],

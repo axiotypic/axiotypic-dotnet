@@ -20,7 +20,7 @@ public sealed class FrontDoorReferenceTests
         var checks = 0;
         var passed = 0;
         List<string> withoutAdjustment = [];
-        Assert.Equal(40, ReferenceGraphs.File.Graphs.Count);
+        Assert.Equal(41, ReferenceGraphs.File.Graphs.Count);
         foreach (var reference in ReferenceGraphs.File.Graphs)
         {
             var graph = reference.Graph;
@@ -39,8 +39,8 @@ public sealed class FrontDoorReferenceTests
             }
         }
 
-        Assert.Equal(632, checks);
-        Assert.Equal(55, passed);
+        Assert.Equal(695, checks);
+        Assert.Equal(65, passed);
         Assert.Equal(["controlsModel2 Z Y", "controlsModel5 Z M", "controlsModel5 Z Y"], withoutAdjustment);
     }
 

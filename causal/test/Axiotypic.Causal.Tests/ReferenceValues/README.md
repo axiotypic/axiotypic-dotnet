@@ -67,7 +67,8 @@ Each graph was typed as arrows from a description. No figure was copied.
 - **The catalog of good and bad controls.** The graphs named `controlsModel1` to `controlsModel18`, and two variations,
   come from [Cinelli, Forney and Pearl (2022)](https://doi.org/10.1177/00491241221099552). The arrows were checked
   against the covariances in its appendix on 27 December 2026.
-- **Graphs written for these tests.** Four graphs have two latent variables each.
+- **Graphs written for these tests.** Four graphs have two latent variables each. In `unequalSeparators`, X and Y have
+  minimal separating sets of different sizes.
 
 Each graph from the catalog also has the `verdict` that the paper gives on adding Z to a regression of Y on X:
 

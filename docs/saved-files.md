@@ -1,9 +1,9 @@
 # Rules for saved files
 
-Four libraries save a model to a file: design schemas, analysis plans and run records in Modeling, fits in Regression,
-draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning. They share these
-rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can
-extend.
+Four libraries save a model to a file: design schemas, regression predictors, analysis plans and run records in Modeling,
+fits in Regression, draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning.
+They share these rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a
+later version can extend.
 
 Some words used below:
 
@@ -70,11 +70,11 @@ The top level has exactly two fields:
 - `content`: the saved object, with its own `format` and `version`. A schema saved alone has the same content as one
   embedded in a fit.
 
-The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
-`axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
-`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
-have this layout.
+The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
+`axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`,
+`axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`,
+`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain
+JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -84,7 +84,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 3,
+    "version": 4,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
@@ -147,7 +147,8 @@ predictions could not be equal bit for bit.
   starts to use another of the 12 types gets a new version. Adding a type to the 12 changes the layout version.
 - **Byte order:** little-endian, the order of the x64 and Arm64 machines that .NET runs on. A big-endian machine swaps
   the bytes.
-- **Order of values:** row-major, so the last index changes fastest. Draws have the shape `[chain, draw, element]`.
+- **Order of values:** row-major, so the last index changes fastest. Draws have the shape `[chain, draw, element]`, except
+  in a [regression predictor](#the-fields-of-a-regression-predictor), which does not keep chains apart.
 - **Shape:** one to eight dimensions, each at least 1. A single number goes in the manifest.
 - **Names:** 1 to 200 ASCII letters, digits, `.`, `-` and `_`, unique in the file. `manifest`, `sha256` and
   `__metadata__` are taken. Safetensors gives the last one its own meaning in the header. A name is only a label and
@@ -456,8 +457,8 @@ This schema has a population line in `x`. The intercept and slope vary by school
 
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
 Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. Version 3 lets a
-singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. The library writes version 3 and reads all
-three.
+singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. Version 4 adds `covarianceMethod` to mixed
+fits, and changes nothing else. The library writes version 4 and reads all four.
 
 Only a successful fit has a file, so there is no field for its outcome. The fields of a fixed-effect fit are:
 
@@ -542,6 +543,7 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 | `factorization` | `dense` or `sparse` |
 | `dispersion` | The residual variance, or 1 for counts |
 | `logLikelihood` | As the fit reports it |
+| `covarianceMethod` | The formula of `covariance`: `knownVariances` or `curvature`, which only counts can have. A file from before version 4 does not have this field, and its formula is `knownVariances`. |
 | `coefficients` and `covariance` | The p population coefficients and their covariance |
 | `covarianceFactor` | A matrix F with F Fᵀ equal to the covariance. The small-sample tests use it. |
 | `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. |
@@ -568,7 +570,7 @@ A fit can have no such tests. The field then has only `unavailable`, with the re
 `indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
 
 A singular fit always has the reason `singular` for `satterthwaite`. In version 2 it has the same reason for
-`kenwardRoger`. In version 3 it has the adjustment there, or one of the last two reasons. It keeps the reason `singular`
+`kenwardRoger`. From version 3 it has the adjustment there, or one of the last two reasons. It keeps the reason `singular`
 only if it came from a file of version 2, because the adjustment needs the training rows. No other fit can have that
 reason.
 
@@ -602,6 +604,113 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 **Loading.** `GeneralizedLinearMixedModel.Load` fails with `UnsupportedContent` for a fixed-effect fit, and
 `GeneralizedLinearModel.Load` does so for a mixed one.
+
+## The fields of a regression predictor
+
+Modeling owns `axiotypic.regression-predictor`. It is a fitted regression reduced to what a prediction needs. A program
+that references only Modeling can load it, pass a data frame and get a mean for each row. `ToPredictor` on a fit makes
+one. [Saved predictors for regression models](saved-predictors.md) explains why the format exists.
+
+This is the content of a Poisson regression of visits in two sites, with the hours of each row as its exposure:
+
+```json
+{
+  "format": "axiotypic.regression-predictor",
+  "version": 1,
+  "source": "estimate",
+  "family": "poisson",
+  "link": "log",
+  "response": "events",
+  "offset": { "kind": "logExposure", "name": "hours", "type": "int32" },
+  "elementType": "float64",
+  "coefficients": { "array": "coefficients" },
+  "covarianceFactor": { "array": "covarianceFactor" },
+  "libraryVersion": "0.26.0",
+  "label": { "name": "visits" },
+  "schema": {
+    "format": "axiotypic.design-schema",
+    "version": 1,
+    "intercept": true,
+    "inputs": [
+      {
+        "name": "site", "kind": "categorical", "type": "string", "comparer": "ordinal",
+        "keys": ["a", "b"], "coding": "treatment", "reference": 0
+      }
+    ],
+    "terms": [[0]],
+    "columns": ["Intercept", "site[b]"]
+  }
+}
+```
+
+A predictor comes from one of two sources. An **estimate** has one set of coefficients, from a fit by least squares or
+maximum likelihood. A **posterior** has one set for each draw of a Bayesian fit. Version 1 describes both, so that a
+program needs one format. The library writes and reads estimates. It refuses a posterior with the word
+`UnsupportedContent`.
+
+These fields are the same for both sources:
+
+| Field | Content |
+| --- | --- |
+| `source` | `estimate` or `posterior` |
+| `family` and `link` | As in a [regression fit](#the-fields-of-a-regression-fit) |
+| `response` | Optional. The name of the response |
+| `offset` | Absent if the model has none. Otherwise its `kind`, which is `fixed` or `logExposure`, with the `name` and the numeric `type` of its column. Exposures are not logs. |
+| `trials` | Binomial only, and optional. The `name` and the numeric `type` of the column with the number of trials |
+| `elementType` | `float64` or `float32`, for the arrays of floating-point numbers. An estimate always has `float64`. |
+| `libraryVersion` | The version of Axiotypic that made the predictor. It can end with the commit that built the library. A program that loads the predictor and saves it again keeps this version. |
+| `label` | Optional facts from the caller, at least one: `name`, `created` and `sourceSha256`. The time has the form `2026-05-01T09:30:00.0000000+00:00`. The hash is that of the full file that the predictor came from, in lower case. |
+| `schema` | The design schema, with population columns. Every group has a varying block. |
+
+With p population columns, a varying block of q columns, G groups and D draws, the numbers are:
+
+| Field | Estimate | Posterior |
+| --- | --- | --- |
+| `draws` | Absent | D, the number of draws. Chains are not kept apart, and draws with a weight of zero are left out. |
+| `coefficients` | `[p]` | `[D, p]` |
+| `residualScale` | Gaussian only. The residual standard deviation as one number. Absent for a fixed-effect fit with no degrees of freedom. | Gaussian only. An array of shape `[D]` |
+| `degreesOfFreedom`, `residualNorm` and `residualExponent` | Gaussian without groups, and optional. All three or none, as in a regression fit | Absent |
+| `solver` | Gaussian without groups. Absent if the intercept is the only column | Absent |
+| `covarianceFactor` | Logistic and Poisson without groups, and optional. A matrix F of shape `[p, p]` with F Fᵀ equal to the covariance | Absent |
+| `varying` | One item for each varying block of the schema, in order. `effects` has the shape `[G, q]`. | The same, with the shape `[D, G, q]`. `factor` has the shape `[D, q (q + 1) / 2]`. |
+| `weights` | Absent | Present only if the draws have unequal weights. Shape `[D]`, always `float64`, with a sum of 1 |
+| `checks` | With groups only. `singular` says whether the covariance of any block is near a boundary. | `divergences`, `rHat`, `bulkEffectiveSampleSize`, `tailEffectiveSampleSize` and `modelProved` |
+
+**Solver of a Gaussian estimate.** A Gaussian fit predicts from scaled numbers, so the predictor keeps them.
+Without them its predictions would not have the same bits as those of the fit. `solver` holds `weights`, `smallWeights`,
+`origins`, `exponents`, `responseOrigin` and `responseExponent`, with the meaning that they have in a regression fit. It
+also holds `covarianceFactor`, in the scaled units, if the file has `degreesOfFreedom`. It leaves out R², the F statistic
+and the tests of the coefficients, because no prediction needs them.
+
+**Uncertainty.** Intervals need the covariance factor, and for a Gaussian fit also the degrees of freedom and the
+residual norm. The caller can leave them all out. A mixed fit never has them, because they would not cover the
+uncertainty of the group effects.
+
+**Spread for new groups in a posterior.** The effects of a new group in one draw are T z, where z holds independent
+standard normal numbers. T is the diagonal matrix of the standard deviations times the Cholesky factor of the
+correlation. `factor` holds the lower triangle of T by rows, so a block of two columns has three numbers for each draw.
+A block with a diagonal covariance has the same shape, with zeros off the diagonal.
+
+**Checks of a posterior.** These are the number of divergences, the largest rank-normalized R-hat, and the smallest bulk
+and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for example
+because the chains are too short. R-hat is the string `"Infinity"` if each chain stayed at one value and these values
+differ. That is a failure to converge, so the file must not leave it out. `modelProved` is `true` if the library knew that
+the draws came from this model. It is `false` after a caller declared the model again for draws from a file.
+
+**Names.** The response, the offset and the trials have names that differ from each other and from every input and
+group. One column can be both an input and a group.
+
+**NaN and infinity.** Two fields can be infinite: `residualScale`, if it is too large for a `float64`, and `rHat` in the
+checks of a posterior. Each is then the string `"Infinity"`. No field or array can hold NaN.
+
+**Checks by the reader.** Every array must have the shape that the schema gives. If the file has the residual norm and the
+degrees of freedom, `residualScale` must be exactly what they give. The reader does not check that the coefficients
+agree with the solver, so a file from an untrusted source can state coefficients that its predictions do not use.
+
+**Training data.** The file says `none`. That does not make it anonymous. It has the category keys and the group keys,
+which can be names. Each group effect describes one group, and if the group had one row, the effect describes that row.
+The solver of a Gaussian estimate can hold one training response and one value of each predictor exactly, as a
+[regression fit](#the-fields-of-a-regression-fit) can.
 
 ## The fields of a pipeline
 
@@ -1526,20 +1635,20 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema | Regression fit | Posterior draws | MachineLearning |
-| --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
-| Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
-| In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
-| Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
-| Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
-| Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
-| NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
-| Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
-| Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
+| Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
+| --- | --- | --- | --- | --- | --- |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
+| Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
+| In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
+| In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
+| Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
+| Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
+| Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
+| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
+| NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
+| Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
+| Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Schema | Owns it | Embeds one | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:
 

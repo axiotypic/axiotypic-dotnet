@@ -33,11 +33,19 @@ public sealed partial class Model
 
     /// <summary>Evaluates one named observation factor at every posterior draw, including normalizing constants.</summary>
     /// <remarks>
-    /// The result keeps rows separate so you can estimate how well the model predicts one row at a time.
-    /// For example, <c>model.LogLikelihood(fit, "events").Loo()</c> estimates leave-one-out accuracy for
-    /// the response named events. To leave out all rows of one group together, call
-    /// <see cref="PointwiseLogLikelihood.ByGroup"/> before scoring.
+    /// Each independent row gives one term, even if the row has several measurements.
+    /// A Gaussian process whose curve was integrated out gives a single joint term for
+    /// the entire block. For separate rows, call <see cref="PointwiseLogLikelihood.ByGroup"/>
+    /// before scoring to leave out all rows of one group together.
+    /// <para>
+    /// To score after loading a file, compute the terms before saving and attach them
+    /// with <see cref="Posterior.WithLogLikelihoods"/>. Retrieve them from the loaded
+    /// draws with <see cref="Posterior.LogLikelihood"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The draws were loaded from a file.</exception>
+    /// <exception cref="ArgumentException">The response is unknown or the draws do not match this model.</exception>
+    /// <exception cref="ArithmeticException">A log likelihood term is not finite.</exception>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default) => Compile().LogLikelihood(source, name, cancellationToken);
 }

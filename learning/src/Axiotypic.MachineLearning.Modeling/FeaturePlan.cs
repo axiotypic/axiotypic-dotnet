@@ -6,7 +6,7 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>A reusable description of predictors. Fit it separately on each training split.</summary>
+/// <summary>Specifies how to prepare predictors. Fit a separate encoder on each training split.</summary>
 public sealed class FeaturePlan
 {
     private readonly Feature[] _features;
@@ -17,24 +17,29 @@ public sealed class FeaturePlan
         Inputs = FrameSchema.Create([.. _features.Select(feature => feature.Source)]);
     }
 
-    /// <summary>Gets the required predictors in branch order.</summary>
+    /// <summary>Gets the required predictor names and types in branch order. One input can produce several columns.</summary>
     public FrameSchema Inputs { get; }
 
-    /// <summary>Returns a plan that learns the features and fits ridge on the same training rows.</summary>
-    /// <remarks>Ridge supplies the intercept. The plan leaves the encoded columns in branch order.</remarks>
+    /// <summary>Pairs this feature plan with a ridge regressor.</summary>
+    /// <param name="regressor">The estimator that supplies the intercept and controls the penalty on coefficients.</param>
+    /// <returns>A plan that learns the encoding and fits the regression on the same training rows.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="regressor"/> is null.</exception>
     public FrameRidgePlan Then(RidgeRegressor regressor)
     {
         ArgumentNullException.ThrowIfNull(regressor);
         return new(this, regressor);
     }
 
-    /// <summary>Learns the preparation steps and the design schema from these training rows only.</summary>
-    /// <param name="train">A nonempty frame. Extra columns are allowed.</param>
-    /// <param name="target">Optional finite response to check and exclude from the predictors.</param>
-    /// <param name="splitKey">Optional column reserved for splitting. It must differ from the target and predictors.</param>
-    /// <remarks>The plan neither splits the rows nor fits an estimator. Only the predictors are needed at transform time.</remarks>
-    /// <exception cref="ArgumentException">A column is missing, ambiguous or of the wrong type, two roles share a name,
-    /// or training values or levels do not meet a branch's requirements.</exception>
+    /// <summary>Learns the preparation rules and column layout from all the supplied training rows.</summary>
+    /// <param name="train">A nonempty frame with each required column present once, in any order. Extra columns are allowed.</param>
+    /// <param name="target">Optional response column to check for finite values and exclude from the predictors.</param>
+    /// <param name="splitKey">Optional column to reserve for splitting. It must differ from the response and predictors.</param>
+    /// <returns>An encoder that keeps the learned rules and layout without retaining the training rows.</returns>
+    /// <remarks>Choose the training rows before calling this method. The plan checks the optional columns
+    /// but learns only from predictors. Use <see cref="Then"/> to include a regression model in the fit.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="train"/> is null.</exception>
+    /// <exception cref="ArgumentException">The frame is empty, a required column is missing, ambiguous or of the wrong
+    /// type, two roles share a name, a response is nonfinite, or a branch rejects the training values or levels.</exception>
     /// <exception cref="OverflowException">The requested scaling cannot be represented.</exception>
     public FittedFeaturePlan Fit(IReadOnlyDataFrame train, ColumnRef<double>? target = null, ColumnRef? splitKey = null)
     {

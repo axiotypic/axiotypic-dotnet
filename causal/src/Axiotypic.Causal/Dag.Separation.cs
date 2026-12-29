@@ -55,6 +55,19 @@ public sealed partial class Dag
         return trail;
     }
 
+    /// <summary>
+    /// Finds each variable outside the set that is not d-separated from the start given the set. One search answers for
+    /// every variable, so use this to compare many of them with the same start and set.
+    /// </summary>
+    internal HashSet<DagVariable> FindConnected(DagVariable start, IEnumerable<DagVariable> given)
+    {
+        var towardGiven = MarkAncestors(start, start, given);
+        var seen = new bool[checked(2 * Variables.Count)];
+        Search(start, null, towardGiven, allowColliders: true, seen, predecessors: null, members: null);
+        return [.. Variables.Where(v => v != start && towardGiven[v.Index] != v
+            && (seen[new Arrival(v.Index, FromParent: false).State] || seen[new Arrival(v.Index, FromParent: true).State]))];
+    }
+
     private bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given, bool explain,
         bool allowColliders, out OpenTrail? trail)
         => IsDSeparated(first, second, MarkAncestors(first, second, given), explain, allowColliders, null, out trail);
@@ -70,11 +83,51 @@ public sealed partial class Dag
         bool allowColliders, bool[]? members, out OpenTrail? trail)
     {
         trail = null;
-
-        // Each arrival direction permits different moves. Only an explanation needs the predecessors.
-        // See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
         var seen = new bool[checked(2 * Variables.Count)];
+
+        // Only an explanation needs the predecessors.
         var predecessors = explain ? new Arrival[seen.Length] : null;
+        if (Search(first, second, towardGiven, allowColliders, seen, predecessors, members) is not { } end)
+        {
+            return true;
+        }
+
+        if (predecessors is not null)
+        {
+            trail = Trace(end, predecessors);
+        }
+
+        return false;
+
+        OpenTrail Trace(Arrival end, Arrival[] links)
+        {
+            List<DagVariable> variables = [second];
+            List<DagVariable> colliders = [];
+            // Each starting arrival points to itself, even when the search began at several variables.
+            while (end != links[end.State])
+            {
+                var previous = links[end.State];
+                var variable = Variables[previous.Index];
+                if (previous.FromParent && !end.FromParent)
+                {
+                    colliders.Add(variable);
+                }
+
+                variables.Add(variable);
+                end = previous;
+            }
+
+            variables.Reverse();
+            colliders.Reverse();
+            return new([.. variables], [.. colliders], towardGiven);
+        }
+    }
+
+    // Follows open trails until one arrives at the target, or everywhere if there is no target. Each arrival direction
+    // permits different moves. See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
+    private Arrival? Search(DagVariable? first, DagVariable? target, DagVariable?[] towardGiven, bool allowColliders,
+        bool[] seen, Arrival[]? predecessors, bool[]? members)
+    {
         Queue<Arrival> pending = new();
         if (first is not null)
         {
@@ -94,14 +147,9 @@ public sealed partial class Dag
         while (pending.TryDequeue(out var current))
         {
             var index = current.Index;
-            if (index == second.Index)
+            if (index == target?.Index)
             {
-                if (predecessors is not null)
-                {
-                    trail = Trace(current, predecessors);
-                }
-
-                return false;
+                return current;
             }
 
             var marked = towardGiven[index] is not null;
@@ -117,7 +165,7 @@ public sealed partial class Dag
             }
         }
 
-        return true;
+        return null;
 
         void Start(int index)
         {
@@ -147,28 +195,6 @@ public sealed partial class Dag
                     pending.Enqueue(arrival);
                 }
             }
-        }
-
-        OpenTrail Trace(Arrival end, Arrival[] links)
-        {
-            List<DagVariable> variables = [second];
-            List<DagVariable> colliders = [];
-            while (end != links[end.State])
-            {
-                var previous = links[end.State];
-                var variable = Variables[previous.Index];
-                if (previous.FromParent && !end.FromParent)
-                {
-                    colliders.Add(variable);
-                }
-
-                variables.Add(variable);
-                end = previous;
-            }
-
-            variables.Reverse();
-            colliders.Reverse();
-            return new([.. variables], [.. colliders], towardGiven);
         }
     }
 

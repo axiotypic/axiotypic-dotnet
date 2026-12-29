@@ -5,6 +5,7 @@ module Axiotypic.Statistics.FSharp.Tests.TableInferenceTests
 
 open System
 open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
 open Xunit
 
 let private analyze (counts: int array) rows columns = TwoWayTable.Analyze(ReadOnlySpan counts, rows, columns)
@@ -40,6 +41,30 @@ let ``C06 paired tests use discordant counts`` () =
     Assert.Equal(64. / 48., test.Statistic, 1e-10)
     Assert.Equal(test.Statistic, PairedTable.Symmetry(pairs).Statistic, 1e-10)
     Assert.Equal(test.Statistic, PairedTable.MarginalHomogeneity(pairs).Statistic, 1e-10)
+
+[<Fact>]
+let ``C06 exact tests name the tail and report the evidence`` () =
+    let knees = analyze [| 3; 2; 7; 1 |] 2 2
+    let test = FisherExact.Test(knees, ExactTail.ProbabilityOrder)
+    let struct (lower, upper) = test.Support
+    Assert.Equal((3, 2, 5), (test.Observed, lower, upper))
+    Assert.Equal(80. / 286., test.ObservedProbability, 1e-15)
+    Assert.Equal(146. / 286., test.PValue, 1e-15)
+    Assert.Equal(90. / 286., FisherExact.Test(knees, ExactTail.Lower).PValue, 1e-15)
+    let pairs = McNemar.Exact(analyze [| 60; 28; 20; 97 |] 2 2, ExactTail.Doubled)
+    let struct (_, discordant) = pairs.Support
+    Assert.Equal((28, 48), (pairs.Observed, discordant))
+    Assert.Equal(BinomialDistribution(48, 0.5).UpperProbability 27 * 2., pairs.PValue, 1e-15)
+
+[<Fact>]
+let ``C06 exact tests refuse a table that is not two by two and an unknown tail`` () =
+    let wide = analyze [| 1; 2; 3; 4; 5; 6 |] 2 3
+    let square = analyze [| 1; 2; 3; 4 |] 2 2
+    let unknown = enum<ExactTail> 4
+    Assert.Throws<ArgumentException>(fun () -> FisherExact.Test(wide, ExactTail.Upper) |> ignore) |> ignore
+    Assert.Throws<ArgumentException>(fun () -> McNemar.Exact(wide, ExactTail.Upper) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> FisherExact.Test(square, unknown) |> ignore) |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> McNemar.Exact(square, unknown) |> ignore) |> ignore
 
 [<Fact>]
 let ``C08 stratified tests agree for binary outcomes`` () =

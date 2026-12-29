@@ -1,11 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
 using System.Text.Json;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 
@@ -14,26 +11,13 @@ namespace Axiotypic.Statistics.Regression;
 /// <summary>Writes and reads the <c>axiotypic.regression-fit</c> format. See <c>docs/saved-files.md</c> for its fields.</summary>
 /// <remarks>
 /// Version 1 holds fixed-effect fits. Version 2 adds mixed-effects fits, which <see cref="MixedFitFormat"/> writes and
-/// reads. Version 3 lets a singular one have a Kenward-Roger adjustment. The fields of a fixed-effect fit are the same in all.
+/// reads. Version 3 lets a singular one have a Kenward-Roger adjustment. Version 4 names the formula for the covariance of a
+/// mixed one. The fields of a fixed-effect fit are the same in all.
 /// </remarks>
 internal static class FitFormat
 {
-    // The units of the predictors and the response are powers of two within the range of a double. A residual is a
-    // double in the units of the response, so the exponent of its norm can be the sum of two such powers.
-    private const int SmallestExponent = -1074;
-    private const int LargestExponent = 1023;
-
-    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 3,
+    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 4,
         SavedElementType.Float64, SavedElementType.Int32);
-
-    private static readonly (Link Link, string Family, string Name)[] s_links =
-    [
-        (Link.Identity, "gaussian", "identity"),
-        (Link.Logit, "binomial", "logit"),
-        (Link.Log, "poisson", "log"),
-    ];
-
-    private static readonly (bool IsLogExposure, string Name)[] s_offsets = [(false, "fixed"), (true, "logExposure")];
 
     private static readonly string[] s_fields =
         ["format", "version", "family", "link", "offset", "observations", "iterations", "schema", "degreesOfFreedom",
@@ -63,20 +47,8 @@ internal static class FitFormat
     }
 
     /// <summary>Writes one file of this format. The callback writes the fields after the version.</summary>
-    internal static void Write(Stream destination, SavedTrainingData trainingData, SavedFileLimits limits, Action<FitWriter> write)
-    {
-        var content = new ArrayBufferWriter<byte>();
-        var arrays = new List<SavedArray>();
-        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
-        {
-            json.WriteStartObject();
-            s_format.Write(json);
-            write(new FitWriter(json, arrays));
-            json.WriteEndObject();
-        }
-
-        SavedFile.Write(destination, s_format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays, limits);
-    }
+    internal static void Write(Stream destination, SavedTrainingData trainingData, SavedFileLimits limits, Action<SavedModelWriter> write) =>
+        SavedModelWriter.Save(destination, s_format, trainingData, limits, write);
 
     /// <summary>Reads a file of any version that this library knows, before any check of its own fields.</summary>
     internal static SavedFile Read(Stream source, SavedFileLimits limits, out int version)
@@ -132,12 +104,10 @@ internal static class FitFormat
 
     internal static void WriteSummary(Utf8JsonWriter json, FitSummary summary)
     {
-        var (_, family, link) = s_links.Single(item => item.Link == summary.Link);
-        json.WriteString("family", family);
-        json.WriteString("link", link);
+        SavedRegression.WriteLink(json, summary.Link);
         if (summary.IsLogExposure is { } exposure)
         {
-            json.WriteString("offset", s_offsets.Single(item => item.IsLogExposure == exposure).Name);
+            json.WriteString("offset", SavedRegression.NameOffset(exposure));
         }
 
         json.WriteNumber("observations", summary.Observations);
@@ -147,25 +117,8 @@ internal static class FitFormat
     /// <summary>Reads the fields that every fit has. The caller checks the names of all fields.</summary>
     internal static (FitSummary Summary, ModelSchema Schema) ReadSummary(SavedField content, SavedFileLimits limits)
     {
-        var familyField = content.Required("family");
-        var linkField = content.Required("link");
-        var family = ReadWord(familyField, s_links, item => item.Family);
-        var link = ReadWord(linkField, s_links, item => item.Name).Link;
-        if (link != family.Link)
-        {
-            throw linkField.Invalid("the link of the family");
-        }
-
-        bool? exposure = null;
-        if (content.Optional("offset") is { } offset)
-        {
-            exposure = ReadWord(offset, s_offsets, item => item.Name).IsLogExposure;
-            if (exposure == true && link != Link.Log)
-            {
-                throw offset.Invalid("an exposure only with the log link");
-            }
-        }
-
+        var link = SavedRegression.ReadLink(content);
+        bool? exposure = content.Optional("offset") is { } offset ? SavedRegression.ReadOffsetKind(offset, link) : null;
         var observations = content.Required("observations").Integer<int>();
         if (observations < 1)
         {
@@ -179,21 +132,7 @@ internal static class FitFormat
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "A fit has population columns.");
     }
 
-    internal static T ReadWord<T>(SavedField field, T[] items, Func<T, string> name) where T : struct
-    {
-        var text = field.Text();
-        foreach (var item in items)
-        {
-            if (name(item) == text)
-            {
-                return item;
-            }
-        }
-
-        throw SavedFileError.Load(SavedFileError.UnknownType, $"The word at {field.Path} is unknown.");
-    }
-
-    private static void WriteEstimates(FitWriter writer, RegressionFit fit)
+    private static void WriteEstimates(SavedModelWriter writer, RegressionFit fit)
     {
         var json = writer.Json;
         var p = fit.Rank;
@@ -207,8 +146,7 @@ internal static class FitFormat
 
         var gaussian = ((GaussianFit)fit).State;
         SavedJson.WriteNumber(json, "residualVariance", gaussian.ResidualVariance);
-        SavedJson.WriteFiniteNumber(json, "residualNorm", gaussian.ResidualNorm.Value);
-        json.WriteNumber("residualExponent", gaussian.ResidualNorm.Exponent);
+        SavedRegression.WriteResidualNorm(json, gaussian.ResidualNorm);
         writer.WriteArray<double>("coefficients", "coefficients", gaussian.Coefficients, p);
         writer.WriteArray<double>("covariance", "covariance", gaussian.Covariance, p, p);
         if (gaussian.Slopes is not { } slopes)
@@ -216,18 +154,8 @@ internal static class FitFormat
             return;
         }
 
-        var estimates = slopes.Predictor.Estimates;
         json.WriteStartObject("solver");
-        SavedJson.WriteFiniteNumber(json, "responseOrigin", estimates.ResponseOrigin);
-        json.WriteNumber("responseExponent", estimates.ResponseExponent);
-        writer.WriteArray<double>("weights", "weights", estimates.Weights, p);
-        if (estimates.SmallWeights is { } small)
-        {
-            writer.WriteArray<double>("smallWeights", "smallWeights", small, p);
-        }
-
-        writer.WriteArray<double>("origins", "origins", slopes.Predictor.Origins, p);
-        writer.WriteArray<int>("exponents", "exponents", slopes.Predictor.Exponents, p);
+        SavedRegression.WriteSolver(writer, slopes.Predictor);
         SavedJson.WriteNumber(json, "rSquared", slopes.RSquared);
         if (gaussian.DegreesOfFreedom > 0)
         {
@@ -244,8 +172,8 @@ internal static class FitFormat
     {
         var p = summary.Schema.ColumnCount;
         CheckDegreesOfFreedom(content, summary, p);
-        return new CountState(Finite(file, content.Required("coefficients"), p),
-            Finite(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
+        return new CountState(SavedRegression.Finite(file, content.Required("coefficients"), p),
+            SavedRegression.Finite(file, content.Required("covarianceFactor"), p, p), ReadCovariance(file, content, p),
             content.Required("deviance").FiniteNumber() is >= 0 and var deviance ? deviance
                 : throw content.Required("deviance").Invalid("a number that is not negative"),
             content.Required("logLikelihood").FiniteNumber());
@@ -256,14 +184,8 @@ internal static class FitFormat
         var schema = summary.Schema;
         var p = schema.ColumnCount;
         var freedom = CheckDegreesOfFreedom(content, summary, p);
-        var normField = content.Required("residualNorm");
-        var norm = new Scaled(normField.FiniteNumber(), ReadExponent(content.Required("residualExponent"), terms: 2));
+        var norm = SavedRegression.ReadResidualNorm(content);
         var exact = norm.Value == 0;
-        if (exact ? norm.Exponent != 0 : norm.Value is not (>= 1 and < 2))
-        {
-            throw normField.Invalid("zero, or a number from 1 to 2 and its exponent");
-        }
-
         var likelihood = content.Required("logLikelihood");
         if (exact ? !double.IsPositiveInfinity(likelihood.Number()) : !double.IsFinite(likelihood.Number()))
         {
@@ -284,7 +206,7 @@ internal static class FitFormat
             throw SavedFileError.Load(SavedFileError.UnknownField, "A fit of an intercept alone has no field 'solver'.");
         }
 
-        var state = new GaussianState(summary.Observations, norm, Finite(file, content.Required("coefficients"), p),
+        var state = new GaussianState(summary.Observations, norm, SavedRegression.Finite(file, content.Required("coefficients"), p),
             covariance, likelihood.Number(),
             hasIntercept && p == 1 ? null : ReadSlopes(file, content, hasIntercept, freedom, exact, p));
 
@@ -306,28 +228,9 @@ internal static class FitFormat
         bool exact, int p)
     {
         var solver = content.Required("solver");
-        string[] fields = ["responseOrigin", "responseExponent", "weights", "smallWeights", "origins", "exponents", "rSquared"];
+        string[] fields = [.. SavedRegression.SolverFields, "rSquared"];
         solver.CheckObject(freedom == 0 ? fields : [.. fields, "fStatistic", "covarianceFactor", "standardErrors", "statistics"]);
-        var small = solver.Optional("smallWeights");
-        var estimates = new LeastSquares.Estimates(FiniteArray(file, content.Required("coefficients"), p),
-            FiniteArray(file, solver.Required("weights"), p), small is { } field ? FiniteArray(file, field, p) : null,
-            solver.Required("responseOrigin").FiniteNumber(), ReadExponent(solver.Required("responseExponent"), terms: 1));
-        var origins = FiniteArray(file, solver.Required("origins"), p);
-        var exponentsField = solver.Required("exponents");
-        var exponents = file.Values<int>(exponentsField, p).ToArray();
-        if (exponents.AsSpan().ContainsAnyExceptInRange(SmallestExponent, LargestExponent))
-        {
-            throw SavedFileError.Load(SavedFileError.LimitExceeded, $"An exponent at {exponentsField.Path} is out of range.");
-        }
-
-        // The intercept has no scale, and a fit without one measures everything from zero.
-        if (hasIntercept ? origins[0] != 0 || exponents[0] != 0
-            : estimates.ResponseOrigin != 0 || Array.Exists(origins, value => value != 0))
-        {
-            throw solver.Invalid("origins only for predictors and a response with an intercept");
-        }
-
-        var predictor = new MultipleLinearRegressionPredictor(estimates, hasIntercept, origins, exponents);
+        var predictor = SavedRegression.ReadSolver(file, content.Required("coefficients"), solver, hasIntercept, p);
         var rSquared = solver.Required("rSquared").Number();
         if (rSquared is < 0 or > 1)
         {
@@ -359,7 +262,7 @@ internal static class FitFormat
             throw solver.Required("statistics").Invalid("numbers");
         }
 
-        return new GaussianSlopes(predictor, Finite(file, solver.Required("covarianceFactor"), p, p), errors,
+        return new GaussianSlopes(predictor, SavedRegression.Finite(file, solver.Required("covarianceFactor"), p, p), errors,
             statistics, rSquared, statistic);
     }
 
@@ -370,25 +273,6 @@ internal static class FitFormat
         return freedom >= 0 && freedom == summary.Observations - columns ? freedom
             : throw SavedFileError.Load(SavedFileError.DimensionMismatch,
                 $"The observations less the columns do not give the number at {field.Path}.");
-    }
-
-    /// <summary>Reads an exponent that is the sum of a number of powers of two, each within the range of a double.</summary>
-    private static int ReadExponent(SavedField field, int terms)
-    {
-        var exponent = field.Integer<int>();
-        return exponent >= terms * SmallestExponent && exponent <= terms * LargestExponent ? exponent
-            : throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The exponent at {field.Path} is out of range.");
-    }
-
-    private static double[] FiniteArray(SavedFile file, SavedField field, params ReadOnlySpan<int> shape) =>
-        Finite(file, field, shape).ToArray();
-
-    /// <summary>Gets the values of an array without a copy, and checks their type, shape and range.</summary>
-    /// <remarks>A file refers to each array exactly once, so nothing else holds these values and a fit can keep them.</remarks>
-    internal static ReadOnlyMemory<double> Finite(SavedFile file, SavedField field, params ReadOnlySpan<int> shape)
-    {
-        var values = file.Values<double>(field, shape);
-        return VectorKernels.AllFinite(values.Span) ? values : throw field.Invalid("finite numbers");
     }
 
     /// <summary>Checks exact symmetry, treating both signs of zero as equal and all NaNs as equal.</summary>
@@ -413,30 +297,5 @@ internal static class FitFormat
         var values = file.Values<double>(field, p, p);
         CheckSymmetric(field, values.Span, p);
         return values;
-    }
-}
-
-/// <summary>Writes the fields of a fit and collects its arrays.</summary>
-internal readonly struct FitWriter(Utf8JsonWriter json, List<SavedArray> arrays)
-{
-    public Utf8JsonWriter Json { get; } = json;
-
-    /// <summary>Writes a reference to an array, which is written after the text.</summary>
-    public void WriteArray<T>(string field, string name, ReadOnlyMemory<T> values, params ReadOnlySpan<int> shape)
-        where T : unmanaged
-    {
-        SavedJson.WriteReference(Json, field, name);
-        arrays.Add(SavedArray.Create(name, values, shape));
-    }
-
-    /// <summary>Writes a reference to an array that the reader accepts only if every value is finite.</summary>
-    public void WriteFiniteArray(string field, string name, ReadOnlyMemory<double> values, params ReadOnlySpan<int> shape)
-    {
-        if (!VectorKernels.AllFinite(values.Span))
-        {
-            throw SavedFileError.Save(SavedFileError.InvalidValue, $"The array '{name}' must be finite.");
-        }
-
-        WriteArray(field, name, values, shape);
     }
 }

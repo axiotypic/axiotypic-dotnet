@@ -20,7 +20,7 @@ public sealed class OutcomePermutationTest
     private readonly ExchangeUnits _units;
 
     internal OutcomePermutationTest(ValidationScore score, double observed, OutcomeExchange exchange, ExchangeUnits units,
-        ulong seed, bool exact, double[] scores, PermutationFailure[] failures)
+        ulong seed, bool exact, double[] scores, PermutationFailure[] failures, OutcomeCancellation cancellation)
     {
         _units = units;
         Score = score;
@@ -30,7 +30,7 @@ public sealed class OutcomePermutationTest
         IsExact = exact;
         PermutedScores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
         Failures = ImmutableCollectionsMarshal.AsImmutableArray(failures);
-        AsFavorable = CountAsFavorable(scores, observed, score.Best);
+        AsFavorable = CountAsFavorable(scores, observed, score.Best, cancellation);
     }
 
     /// <summary>Gets the score that was tested, with its name and direction.</summary>
@@ -100,12 +100,14 @@ public sealed class OutcomePermutationTest
 
     // These are the ties of PermutationTest in Statistics, which explains the two allowances. A score can be infinite,
     // such as the log loss of a certain prediction that is wrong. It has an order but no rounding error.
-    private static int CountAsFavorable(double[] scores, double observed, BestScore best)
+    private static int CountAsFavorable(double[] scores, double observed, BestScore best, OutcomeCancellation cancellation)
     {
         var size = Math.Abs(observed);
         var (lowest, highest) = (observed, observed);
-        foreach (var score in scores)
+        for (var i = 0; i < scores.Length; i++)
         {
+            cancellation.Check(i);
+            var score = scores[i];
             if (double.IsFinite(score))
             {
                 (lowest, highest) = (Math.Min(lowest, score), Math.Max(highest, score));
@@ -114,8 +116,19 @@ public sealed class OutcomePermutationTest
 
         var rounding = 100.0 / (1L << 52) * size;
         var decimals = 1e-10 * Math.Min(size, highest - lowest);
-        return scores.Count(score => best == BestScore.Smallest && score <= observed
-            || best == BestScore.Largest && score >= observed || IsTie(score));
+        var count = 0;
+        for (var i = 0; i < scores.Length; i++)
+        {
+            cancellation.Check(i);
+            var score = scores[i];
+            if (best == BestScore.Smallest && score <= observed || best == BestScore.Largest && score >= observed
+                || IsTie(score))
+            {
+                count++;
+            }
+        }
+
+        return count;
 
         bool IsTie(double score)
         {

@@ -41,6 +41,12 @@ public static class RegressionChecks
     }
 
     /// <summary>Checks the treatment and all other predictor sources for adjustment of the total effect.</summary>
+    /// <remarks>
+    /// For a passing Gaussian model with an intercept and one linear term for each input, the report can add
+    /// <see cref="ModelCode.PrecisionCost"/> and <see cref="ModelCode.PrecisionGain"/>. They concern least squares in a
+    /// linear model with independent errors. The rules can miss a case, so no advisory does not mean that no other set is
+    /// more precise.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The question or specification is null.</exception>
     /// <exception cref="ArgumentException">The map is ambiguous or names a foreign variable.</exception>
     public static ModelCheck CheckOutcome(this TotalEffectQuestion question, RegressionSpec specification,
@@ -164,6 +170,10 @@ public static class RegressionChecks
             {
                 binding.Add(FromGraph(availability.Report.Diagnostics.Single(d => d.Code == AdjustmentCode.NoAdjustmentSet)));
             }
+        }
+        else
+        {
+            binding.CheckPrecision(formula);
         }
 
         return binding.Report(question: question, declared: declared, formula: formula);

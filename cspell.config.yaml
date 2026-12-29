@@ -101,6 +101,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -146,6 +147,7 @@ words:
   - configfile
   - corrcoef
   - Correia
+  - Correll
   - counterfactuals
   - covariates
   - Cramér
@@ -162,6 +164,7 @@ words:
   - DACPAC
   - DACPACs
   - DAGitty
+  - datacite
   - datatree
   - davison
   - dblquad
@@ -211,6 +214,7 @@ words:
   - epsabs
   - epsrel
   - erfinv
+  - Eshof
   - estimability
   - estimand
   - estimands
@@ -224,6 +228,7 @@ words:
   - exponentiates
   - exponentiating
   - fantomas
+  - fatol
   - fcluster
   - feedz
   - Fellingham
@@ -239,6 +244,7 @@ words:
   - fontconfig
   - Forney
   - Fournier
+  - fprod
   - frequentist
   - Fritsch
   - Frobenius
@@ -250,6 +256,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaln
   - Garbow
   - gdef
   - gelman
@@ -288,6 +295,9 @@ words:
   - Hauck
   - hazen
   - hbopen
+  - Heisey
+  - Henckel
+  - hermegauss
   - hermeval
   - hermitenorm
   - Hernán
@@ -299,8 +309,10 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -334,6 +346,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - IVXLCDM
   - jacobians
   - Jarratt
   - Joffrain
@@ -360,6 +373,8 @@ words:
   - krmodcomp
   - kron
   - kronrod
+  - Kruschke
+  - Kunzmann
   - Kurowicka
   - Kuznetsova
   - lakefile
@@ -379,6 +394,7 @@ words:
   - liang
   - libjpeg
   - licence
+  - Liddell
   - liga
   - linalg
   - linearization
@@ -402,6 +418,8 @@ words:
   - lotka
   - lstsq
   - Lundberg
+  - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
   - Mandel
@@ -416,6 +434,7 @@ words:
   - mathrm
   - matérn
   - mavro
+  - maxfev
   - Mayol
   - maxclust
   - maxdegree
@@ -459,6 +478,7 @@ words:
   - nbinom
   - ncdf
   - ndraws
+  - ndtr
   - nedev
   - Nelder
   - Nesterov
@@ -537,8 +557,10 @@ words:
   - pbkrtest
   - pchip
   - pdist
+  - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro
@@ -700,6 +722,7 @@ words:
   - subsetted
   - substeps
   - subtable
+  - subtables
   - subtags
   - supersampled
   - supersets
@@ -752,6 +775,7 @@ words:
   - upem
   - uplo
   - vander
+  - Vankelecom
   - vanzee
   - varepsilon
   - vectorizer

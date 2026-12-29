@@ -6,6 +6,11 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A named positive vector length, with an optional name for each element.</summary>
+/// <remarks>
+/// For example, a dimension with the names north and south gives a parameter two
+/// elements. Element 0 refers to north and element 1 to south. Use <see cref="ForGroups"/>
+/// when a grouping should also determine which element goes with each observation.
+/// </remarks>
 public sealed partial class Dimension
 {
     // The text of each group key, or an empty array if two keys give the same text. Null until a summary needs it.

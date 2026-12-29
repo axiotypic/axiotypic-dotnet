@@ -50,7 +50,7 @@ internal static class MixedFitExamples
     public static List<string> Results(MixedModelFit fit)
     {
         var results = new List<string>();
-        Try(() => [(int)fit.Method, fit.QuadratureOrder, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
+        Try(() => [(int)fit.Method, (int)fit.CovarianceMethod, fit.QuadratureOrder, (int)fit.Factorization, fit.ObservationCount, fit.Iterations, fit.Rank, fit.IsSingular ? 1 : 0]);
         Try(() => [fit.ProjectedGradientNorm, fit.Dispersion, fit.LogLikelihood]);
         Try(() => fit.Coefficients.AsReadOnlySpan().ToArray());
         Try(() => Values(fit.Covariance));
@@ -134,14 +134,21 @@ internal static class MixedFitExamples
         })),
     ];
 
-    private static DesignMatrix NewRows(DesignSchema schema, int count) => schema.Inputs.Count == 0
-        ? schema.Transform(count)
-        : schema.Transform(new ReadOnlyDataFrame(
-        [
-            ReadOnlySeries.Create([1 / 3d, -0.0, double.NaN, 40], name: "x"),
-            ReadOnlySeries.Create([0.1, 4, 7, -2], name: "z"),
-            ReadOnlySeries.Create([1d, -1, 1, 1], name: "sign"),
-        ]));
+    /// <summary>Gets the rows of <see cref="Map"/> as columns, with a key of each type.</summary>
+    public static ReadOnlyDataFrame Frame(string[] schools) =>
+    [
+        ReadOnlySeries.Create([1 / 3d, -0.0, double.NaN, 40], name: "x"),
+        ReadOnlySeries.Create([0.1, 4, 7, -2], name: "z"),
+        ReadOnlySeries.Create([1d, -1, 1, 1], name: "sign"),
+        ReadOnlySeries.Create(schools, name: "school"),
+        ReadOnlySeries.Create([3L, 2, 1, 0], name: "rater"),
+        ReadOnlySeries.Create([1, 2, 3, 1], name: "group"),
+        ReadOnlySeries.Create([0.5, 1, 2, -1], name: "offset"),
+        ReadOnlySeries.Create([1d, 2, 3, 0.5], name: "exposure"),
+    ];
+
+    public static DesignMatrix NewRows(DesignSchema schema, int count) =>
+        schema.Inputs.Count == 0 ? schema.Transform(count) : schema.Transform(Frame(["s0", "s0", "s0", "s0"]));
 
     private static double[] Values(ReadOnlyTensorSpan<double> matrix)
     {

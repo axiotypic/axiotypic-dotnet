@@ -116,42 +116,24 @@ internal sealed class LinearOracle
     /// </summary>
     public (BigInteger Numerator, BigInteger Denominator) Coefficient(int treatment, int outcome, int set)
     {
-        ArgumentOutOfRangeException.ThrowIfEqual(treatment, outcome);
-        ArgumentOutOfRangeException.ThrowIfNotEqual(set & ((1 << treatment) | (1 << outcome)), 0);
+        var rest = WithoutSet(treatment, outcome, set);
+        return (rest.Covariance, rest.Treatment);
+    }
 
-        // These are the normal equations, with the treatment last. Eliminating the set leaves one equation.
-        int[] rows = [.. GraphRecord.Members(set), treatment];
-        int[] columns = [.. rows, outcome];
-        var last = rows.Length - 1;
-        var equations = Zeros(rows.Length, columns.Length);
-
-        for (var i = 0; i < rows.Length; i++)
-        {
-            for (var j = 0; j < columns.Length; j++)
-            {
-                equations[i][j] = _covariances[rows[i]][columns[j]];
-            }
-        }
-
-        // Bareiss (1968) shows that each division leaves no remainder. https://doi.org/10.1090/S0025-5718-1968-0226829-0
-        // The pivots are determinants of covariance matrices. They are positive, because each disturbance has a variance.
-        var previous = BigInteger.One;
-
-        for (var pivot = 0; pivot < last; pivot++)
-        {
-            for (var i = pivot + 1; i < rows.Length; i++)
-            {
-                for (var j = pivot + 1; j < columns.Length; j++)
-                {
-                    equations[i][j] = ((equations[i][j] * equations[pivot][pivot])
-                        - (equations[i][pivot] * equations[pivot][j])) / previous;
-                }
-            }
-
-            previous = equations[pivot][pivot];
-        }
-
-        return (equations[last][last + 1], equations[last][last]);
+    /// <summary>
+    /// Gets the large-sample variance of the least-squares estimate of <see cref="Coefficient"/>, times the number of
+    /// rows, as a fraction with a positive denominator. The set must be valid for the total effect.
+    /// </summary>
+    /// <remarks>
+    /// This is the variance of the outcome given the treatment and the set, over the variance of the treatment given the
+    /// set. See proposition 3.1 of Henckel, Perković and Maathuis, https://arxiv.org/abs/1907.02435v2.
+    /// </remarks>
+    public (BigInteger Numerator, BigInteger Denominator) CoefficientVariance(int treatment, int outcome, int set)
+    {
+        // Let t, y and c be the variances and the covariance given the set. The variance of the outcome given the
+        // treatment too is y - c * c / t. Dividing by t gives (y * t - c * c) / (t * t), where a common factor cancels.
+        var (t, y, c) = WithoutSet(treatment, outcome, set);
+        return ((y * t) - (c * c), t * t);
     }
 
     /// <summary>Says whether <see cref="Coefficient"/> equals <see cref="TotalEffect"/>.</summary>
@@ -175,6 +157,49 @@ internal sealed class LinearOracle
         }
 
         return numerator == TotalEffect(treatment, outcome) * denominator;
+    }
+
+    /// <summary>
+    /// Gets the variances of the treatment and the outcome given a set, and their covariance given it, all times the
+    /// determinant of the covariances of the set.
+    /// </summary>
+    private (BigInteger Treatment, BigInteger Outcome, BigInteger Covariance) WithoutSet(int treatment, int outcome, int set)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(treatment, outcome);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(set & ((1 << treatment) | (1 << outcome)), 0);
+
+        // Eliminating the set from the covariances leaves two rows, for the treatment and the outcome.
+        int[] variables = [.. GraphRecord.Members(set), treatment, outcome];
+        var count = variables.Length;
+        var last = count - 2;
+        var rest = Zeros(count, count);
+
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                rest[i][j] = _covariances[variables[i]][variables[j]];
+            }
+        }
+
+        // Bareiss (1968) shows that each division leaves no remainder. https://doi.org/10.1090/S0025-5718-1968-0226829-0
+        // The pivots are determinants of covariance matrices. They are positive, because each disturbance has a variance.
+        var previous = BigInteger.One;
+
+        for (var pivot = 0; pivot < last; pivot++)
+        {
+            for (var i = pivot + 1; i < count; i++)
+            {
+                for (var j = pivot + 1; j < count; j++)
+                {
+                    rest[i][j] = ((rest[i][j] * rest[pivot][pivot]) - (rest[i][pivot] * rest[pivot][j])) / previous;
+                }
+            }
+
+            previous = rest[pivot][pivot];
+        }
+
+        return (rest[last][last], rest[last + 1][last + 1], rest[last][last + 1]);
     }
 
     private static BigInteger[][] Zeros(int rows, int columns)

@@ -5,7 +5,7 @@ using Axiotypic.Content;
 
 namespace Axiotypic.Causal;
 
-/// <summary>Describes graphs and identification reports for the writers of content.</summary>
+/// <summary>Describes graphs, implied independencies and identification reports for the writers of content.</summary>
 internal static class GraphText
 {
     private const string LatentMark = " (latent)";
@@ -45,6 +45,36 @@ internal static class GraphText
         return RichContent.Create([new ParagraphBlock(verdict), .. findings]);
     }
 
+    /// <summary>The number of independent pairs, a list of them, and what the list leaves out.</summary>
+    public static RichContent Describe(IndependenceReport report, ContentOptions options)
+    {
+        var count = report.Statements.Count;
+        if (count == 0 && report.IsComplete)
+        {
+            return RichContent.Create(new ParagraphBlock("The graph implies no independence between observed variables."));
+        }
+
+        // The search stops at its limit only when it has found one more pair.
+        var number = report.IsComplete ? count : count + 1;
+        var pairs = number == 1 ? "pair" : "pairs";
+        List<Block> blocks = [new ParagraphBlock(report.IsComplete
+            ? options.Text($"The graph implies an independence for {number} {pairs} of observed variables.")
+            : options.Text($"The graph implies an independence for at least {number} {pairs} of observed variables. The search stopped at its limit of {count}."))];
+        var shown = Math.Min(count, options.MaxRows ?? count);
+        if (shown > 0)
+        {
+            blocks.Add(new ListBlock(ListKind.Bulleted, [.. report.Statements.Take(shown).Select(Describe)]));
+        }
+
+        var hidden = count - shown;
+        if (hidden > 0)
+        {
+            blocks.Add(new ParagraphBlock(options.Text($"{hidden} more {(hidden == 1 ? "pair is" : "pairs are")} not shown.")));
+        }
+
+        return RichContent.Create([.. blocks]);
+    }
+
     /// <summary>The ID as every writer shows it, with an escape for each line break or other control character.</summary>
     public static string Shown(DagVariable variable) =>
         // The ID is never blank, so its text is one line and the line break that ends it.
@@ -72,6 +102,11 @@ internal static class GraphText
 
         return new CalloutBlock(advisory ? CalloutKind.Note : CalloutKind.Warning, text);
     }
+
+    private static RichText Describe(IndependenceStatement statement) =>
+        // Plain text does not mark an ID, so a reader would take any words after "given" for one.
+        Name(statement.First) + " and " + Name(statement.Second)
+            + (statement.Given.Count == 0 ? " are unconditionally independent" : " given " + Names(statement.Given));
 
     private static IEnumerable<RichText> Arrows(Dag graph) =>
         graph.Variables.SelectMany(from => graph.Children(from).Select(to => Name(from) + " -> " + Name(to)));
