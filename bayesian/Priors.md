@@ -295,16 +295,15 @@ foreach (var sd in new[] { 10.0, 0.1 })
     model.Observe("y", new Normal(mu, sd), [0.0]);
     var fit = model.Sample(new NutsOptions(435) { Chains = 2, Warmup = 250, Draws = 200 });
     var result = model.Sensitivity(fit, priorNames: ["mu"]);
-    foreach (var changed in new[] { result.WeakerPrior, result.StrongerPrior,
-                                   result.WeakerLikelihood, result.StrongerLikelihood })
-    {
-        var check = changed.UpdateDiagnostics.WeightCheck;
-        Console.WriteLine($"Pareto k = {check.ParetoK:F2}, passed = {check.Passed}");
-    }
-
-    foreach (var row in result.Quantities)
-        Console.WriteLine($"{row.Name}  prior {row.Prior:F3}  likelihood {row.Likelihood:F3}");
+    Console.WriteLine(result);
 }
+```
+
+In F#, use the same model and fit.
+
+```fsharp
+let result = model.Sensitivity(fit, [| "mu" |])
+printf "%O" result
 ```
 
 After [checking the chains](Convergence.md), check all four sets of weights. If any
