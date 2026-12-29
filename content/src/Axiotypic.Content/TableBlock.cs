@@ -112,7 +112,7 @@ public sealed class TableBlock : Block
     /// <param name="columns">The columns, from left to right.</param>
     /// <returns>The table.</returns>
     /// <exception cref="ArgumentException">
-    /// There is no column, a column is null, or the content of a value is more than one paragraph.
+    /// There is no column, a column is null, or the content of a value does not fit on one line of a paragraph.
     /// </exception>
     public static TableBlock Create<TRow>(ContentOptions options, IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns)
     {

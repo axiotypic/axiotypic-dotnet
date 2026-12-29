@@ -6,9 +6,8 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.Distributions;
 
 /// <summary>
-/// The triangular distribution, for an amount with a low, a likely and a high estimate. Its density rises in a
-/// straight line from zero at the low value to the mode, which is the most likely value, and falls in a straight line
-/// to zero at the high one.
+/// A distribution bounded by a low and a high value, with a peak at the mode. The density changes linearly on
+/// either side of the peak, which can also lie at either end.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -64,7 +63,7 @@ public sealed class TriangularDistribution : ContinuousDistribution
     /// <summary>Gets the lowest value.</summary>
     public double Low { get; }
 
-    /// <summary>Gets the most likely value, where the density has its peak.</summary>
+    /// <summary>Gets the mode, where the probability density is highest.</summary>
     public double Mode { get; }
 
     /// <summary>Gets the highest value.</summary>

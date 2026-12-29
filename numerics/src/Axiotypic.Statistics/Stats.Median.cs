@@ -13,6 +13,8 @@ public static partial class Stats
     /// Gets the median (middle value) of a non-empty sequence.
     /// </summary>
     /// <remarks>
+    /// With an even count, the default is the mean of the two middle values. Use <c>Median&lt;int, double&gt;</c> to
+    /// keep the fraction for integer data. A missing value makes the median missing.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. Use
     /// the <see cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/> overload to sort
     /// in place and avoid the copy.
@@ -32,6 +34,9 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
+    /// The default for an even count is the mean of the two middle values. Choose
+    /// <see cref="MedianMethod.SmallerOfMiddleTwo"/> or <see cref="MedianMethod.LargerOfMiddleTwo"/> to select one of
+    /// them instead. A missing value makes the median missing if the result type supports it.
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/>
     /// result, with or without NA, uses a <see cref="double"/> midpoint. For integers and decimals of opposite
     /// signs that can lose digits on conversion, the two middle values are added before conversion.
@@ -62,8 +67,8 @@ public static partial class Stats
     }
 
     /// <summary>
-    /// Gets the median (middle value) of a non-empty sequence by sorting <paramref name="span"/>
-    /// in place.
+    /// Returns the median in the supplied order. A missing value is detected before sorting. Otherwise this overload
+    /// sorts <paramref name="span"/> in place.
     /// </summary>
     /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>
     /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>

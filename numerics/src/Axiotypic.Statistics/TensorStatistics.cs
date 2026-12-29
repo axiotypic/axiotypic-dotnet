@@ -10,7 +10,9 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics;
 
-/// <summary>Reduces one dimension of a tensor of any positive rank.</summary>
+/// <summary>
+/// Computes one statistic along a chosen dimension of a multidimensional array (tensor) of rank one or higher.
+/// </summary>
 /// <remarks>
 /// The destination holds one double per vector in row-major order of the remaining dimensions.
 /// For a matrix, dimension zero reduces each column and one each row. A vector gives one result.
@@ -19,6 +21,19 @@ namespace Axiotypic.Statistics;
 /// destination and an overlap throw <see cref="NumericsArgumentException"/>. A vector length or a number of results
 /// above <see cref="int.MaxValue"/> throws <see cref="OverflowException"/>.
 /// </remarks>
+/// <example>
+/// <code>
+/// using System.Numerics.Tensors;
+/// using Axiotypic.Statistics;
+///
+/// int[] data = [1, 2, 3, 5, 6, 7];
+/// var matrix = new ReadOnlyTensorSpan&lt;int&gt;(data, [2, 3]);
+/// double[] columns = new double[3];
+/// double[] rows = new double[2];
+/// TensorStatistics.Mean(matrix, 0, columns); // [3, 4, 5]
+/// TensorStatistics.Mean(matrix, 1, rows);    // [2, 6]
+/// </code>
+/// </example>
 public static class TensorStatistics
 {
     // Reducing columns together reads each of them up to four times. That is slower than one copy of each if the table

@@ -5,9 +5,15 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Reversible leapfrog steps for a separable Hamiltonian with constant diagonal inverse mass.</summary>
 /// <remarks>
+/// A step changes momentum for half a step, position for a full step, then momentum for another half.
+/// The gradient of the log density controls the momentum changes. The Hamiltonian is the sum of kinetic
+/// energy and negative log density. Exact motion would keep this sum constant. A large increase during
+/// numerical integration can signal a step size that is too large.
+/// <para>
 /// See Radford M. Neal, MCMC Using Hamiltonian Dynamics, equations (2.28)–(2.30),
 /// https://arxiv.org/abs/1206.1901. The target returns the gradient of log density, so a momentum
 /// update adds the gradient. A state belongs to one integrator and one trajectory at a time.
+/// </para>
 /// </remarks>
 public sealed class LeapfrogIntegrator
 {

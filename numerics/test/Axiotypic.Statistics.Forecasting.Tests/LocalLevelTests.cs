@@ -406,6 +406,13 @@ public sealed class LocalLevelTests
     }
 
     [Fact]
+    public void AReadingTooFarFromTheLevelIsRefused()
+    {
+        // The difference, 3.4e308, is above the largest double.
+        Assert.ThrowsAny<ArithmeticException>(() => Forecasters.LocalLevel(0, 1, -1.7e308, 1).Fit([1.7e308]));
+    }
+
+    [Fact]
     public void AnUnknownStartingLevelRequiresAtLeastOneReading()
     {
         var method = Forecasters.LocalLevel(0.5, 1);

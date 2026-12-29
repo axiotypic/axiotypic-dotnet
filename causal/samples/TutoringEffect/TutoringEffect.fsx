@@ -16,15 +16,7 @@ open Axiotypic.Causal.Regression
 open Axiotypic.Content
 
 let result = (TutoringStudy.compareTutoring ()).FitGlm()
-result.Fit.GetFitOrThrow() |> ignore
 
 do
     use page = new ConsoleContentWriter(Console.Out)
-    page.WriteTable(
-        result.Summary,
-        ContentColumn("Measure", _.Measure),
-        ContentColumn("Estimate", _.Value),
-        ContentColumn("Lower 95%", _.Lower),
-        ContentColumn("Upper 95%", _.Upper)
-    )
-    page.WriteLineFormat $"The standard error of the difference is {result.StandardError.Value:F4}."
+    page.Write result
