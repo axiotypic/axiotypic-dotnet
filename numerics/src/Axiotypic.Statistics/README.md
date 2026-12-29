@@ -1530,7 +1530,8 @@ would reach the target. `OutOfReach` means that none would. Here 4.8% of the dis
 finds a gain with a probability above 95.2%. To count only gains that matter, pass the smallest one as `relevant`.
 
 A target of 80% asks for more here than it does with one effect, because the chance that there is no gain counts against
-the study. You can ask instead for 80% power on average over the gains alone. Multiply the target by the chance of a gain.
+the study. You can ask instead for 80% power on average over the gains alone, which some authors call the expected power.
+Multiply the target by the chance of a gain.
 
 ```csharp
 int? average = upward.FindSize(0.8 * gain.UpperProbability(0), gain).Size; // 111 in each group.
