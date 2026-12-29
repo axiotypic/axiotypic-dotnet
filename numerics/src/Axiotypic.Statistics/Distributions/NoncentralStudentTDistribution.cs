@@ -23,9 +23,9 @@ namespace Axiotypic.Statistics.Distributions;
 /// <para>
 /// Each probability is an integral over one of the two variables. The integrand has a single peak and falls quickly on
 /// both sides of it, so sums at equal steps converge faster than any power of the step. See Trefethen and Weideman,
-/// <see href="https://doi.org/10.1137/130932132">The exponentially convergent trapezoidal rule</see> (2014). The largest
-/// relative error found is 3e-13, for a noncentrality up to 1,000 and probabilities down to 1e-290. A larger noncentrality
-/// multiplies the rounding of the argument, as a normal distribution with a distant mean does.
+/// <see href="https://doi.org/10.1137/130932132">The exponentially convergent trapezoidal rule</see> (2014). For
+/// probabilities down to 1e-290, the largest relative error found is 8e-13 with a noncentrality up to 30 and 2e-11 with one
+/// of 1,000. It grows with the noncentrality, because each term subtracts δ from a rounded number close to it.
 /// </para>
 /// </remarks>
 /// <example>
@@ -41,11 +41,12 @@ namespace Axiotypic.Statistics.Distributions;
 /// </example>
 public sealed class NoncentralStudentTDistribution : ContinuousDistribution
 {
-    // From these degrees of freedom up, the series for the variance is accurate to the last digits.
+    // From these degrees of freedom up, the series for the variance is within 1e-14. Below them, the difference of two terms
+    // is within 5e-14.
     private const double SmallestExpandedDegreesOfFreedom = 60.0;
 
     // Terms of ν / (ν - 2) - b² in powers of 1 / ν from the first, where b is the ratio of the mean to the noncentrality.
-    // They come from the expansion of the gamma function, and mpmath confirms them.
+    // They come from the expansion of the logarithm of the gamma function for many degrees of freedom.
     private static readonly double[] s_excessVariance =
     [
         1.0 / 2, 15.0 / 8, 83.0 / 16, 1_605.0 / 128, 7_163.0 / 256, 60_795.0 / 1_024, 250_819.0 / 2_048,
@@ -143,6 +144,7 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
     /// Gets the mean of Z + δ over the values of T above <paramref name="x"/>, which is not negative, and zero elsewhere.
     /// This is the mean of a significant estimate in standard errors, times the probability that it is significant.
     /// </summary>
+    /// <remarks>It needs at least one degree of freedom. With fewer, the integral can lose its long lower end.</remarks>
     internal double GetPartialMean(double x)
     {
         var peak = new Peak(this, x, 0);
@@ -243,8 +245,11 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
     {
         // √(ν / 2) Γ((ν - 1) / 2) / Γ(ν / 2), by Stirling's formula.
         var half = 0.5 * DegreesOfFreedom;
+
+        // Near one degree of freedom the ratio is close to zero, and the subtraction is exact.
+        var logRatio = half < 1.0 ? Math.Log((half - 0.5) / half) : GammaFunctions.LogOnePlus(-0.5 / half);
         return Math.Exp(
-            ((half - 1.0) * GammaFunctions.LogOnePlus(-0.5 / half))
+            ((half - 1.0) * logRatio)
             + 0.5
             + GammaFunctions.StirlingError(half - 0.5)
             - _stirlingError);
@@ -308,8 +313,9 @@ public sealed class NoncentralStudentTDistribution : ContinuousDistribution
         var integral = step * sum;
         var change = double.PositiveInfinity;
 
-        // Twenty halvings are far more than any integrand here needs.
-        for (var level = 0; level < 20; level++)
+        // Ten halvings are more than any integrand here needs. With a noncentrality near 1e15, rounding can keep the sums from
+        // agreeing.
+        for (var level = 0; level < 10; level++)
         {
             var middles = 0.0;
             for (var i = -below; i < above; i++)

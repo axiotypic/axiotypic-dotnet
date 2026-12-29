@@ -1157,8 +1157,9 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 #### Accuracy
 
 The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
-up. The largest found in a mean, variance or standard deviation is 2e-15. The errors are measured against exact values
-and are not guarantees. `ProbabilityBetween` can lose more digits when its ends are close together.
+up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution. The
+errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose more digits when its ends
+are close together.
 
 | Distribution | Probabilities from 1e-8 | Down to 1e-300 |
 | --- | ---: | ---: |
@@ -1166,15 +1167,17 @@ and are not guarantees. `ProbabilityBetween` can lose more digits when its ends 
 | Normal with another mean or standard deviation, half-normal, t, half-t | 2e-14 | 5e-13 |
 | Chi-squared, gamma, beta | 3e-14 | 2e-12 |
 | F | 6e-14 | 4e-12 |
-| Noncentral t, with a noncentrality up to 30 | 6e-15 | 3e-13 |
+| Noncentral t, with a noncentrality up to 30 | 6e-14 | 8e-13 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
-- **Noncentral t.** The checks cover probabilities down to 1e-290. A noncentrality of 1,000 gives errors up to 3e-14 for
-  probabilities from 1e-8. One of 100,000 gives errors up to 3e-12, because the rounding of the argument matters more.
+- **Noncentral t.** The checks cover probabilities down to 1e-290. A larger noncentrality loses digits, because each
+  term subtracts it from a rounded number close to it. For probabilities from 1e-8, the errors reach 3e-12 with a
+  noncentrality of 1,000 and 2e-10 with one of 100,000. The variance has errors up to 5e-14, because two terms nearly
+  cancel.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.

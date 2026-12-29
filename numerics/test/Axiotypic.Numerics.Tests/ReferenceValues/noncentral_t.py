@@ -9,7 +9,7 @@ equal steps. This script uses other formulas, with enough digits to allow for th
 - the closed forms of the mean and the variance.
 
 The series needs about half the square of the noncentrality in terms, so for the largest ones the script integrates over
-the scale instead, with mpmath's own rule. It stops if the two disagree on the points that both can calculate, or if a
+the scale instead, with mpmath's own rule. It stops if the two disagree on five points that both can calculate, or if a
 tail differs from SciPy's by more than one part in a million where SciPy gives one.
 """
 

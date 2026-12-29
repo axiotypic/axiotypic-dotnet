@@ -81,7 +81,7 @@ public sealed class PlannedTTest
     /// <summary>Plans <c>TTest.OneSample</c>, which compares the mean of a population with a fixed value.</summary>
     /// <param name="standardDeviation">The standard deviation of the population.</param>
     /// <param name="alternative">The alternative hypothesis.</param>
-    /// <param name="level">The p-value at or below which the result counts as significant.</param>
+    /// <param name="level">The significance level. A p-value at or below it counts as significant.</param>
     /// <exception cref="ArgumentOutOfRangeException">The standard deviation is not positive and finite, the alternative is
     /// not a named one, or the level is not from 1e-12 to 0.5, exclusive of 0.5.</exception>
     public static PlannedTTest OneSample(
@@ -96,7 +96,7 @@ public sealed class PlannedTTest
     /// </remarks>
     /// <param name="standardDeviation">The standard deviation of the differences, not of the values.</param>
     /// <param name="alternative">The alternative hypothesis.</param>
-    /// <param name="level">The p-value at or below which the result counts as significant.</param>
+    /// <param name="level">The significance level. A p-value at or below it counts as significant.</param>
     /// <exception cref="ArgumentOutOfRangeException">The standard deviation is not positive and finite, the alternative is
     /// not a named one, or the level is not from 1e-12 to 0.5, exclusive of 0.5.</exception>
     public static PlannedTTest Paired(
@@ -116,7 +116,7 @@ public sealed class PlannedTTest
     /// </remarks>
     /// <param name="standardDeviation">The standard deviation of each population.</param>
     /// <param name="alternative">The alternative hypothesis about the mean of the first group minus that of the second.</param>
-    /// <param name="level">The p-value at or below which the result counts as significant.</param>
+    /// <param name="level">The significance level. A p-value at or below it counts as significant.</param>
     /// <exception cref="ArgumentOutOfRangeException">The standard deviation is not positive and finite, the alternative is
     /// not a named one, or the level is not from 1e-12 to 0.5, exclusive of 0.5.</exception>
     public static PlannedTTest TwoSample(
@@ -139,7 +139,7 @@ public sealed class PlannedTTest
     /// <param name="degreesOfFreedom">The degrees of freedom of the test, which are infinite for a test that uses the normal
     /// distribution.</param>
     /// <param name="alternative">The alternative hypothesis.</param>
-    /// <param name="level">The p-value at or below which the result counts as significant.</param>
+    /// <param name="level">The significance level. A p-value at or below it counts as significant.</param>
     /// <exception cref="ArgumentOutOfRangeException">The effect is not finite, the standard error is not positive and
     /// finite, there is less than one degree of freedom, the alternative is not a named one, or the level is not from 1e-12
     /// to 0.5, exclusive of 0.5.</exception>

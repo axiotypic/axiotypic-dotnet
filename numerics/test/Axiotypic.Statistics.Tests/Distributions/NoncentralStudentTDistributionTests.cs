@@ -119,11 +119,35 @@ public sealed class NoncentralStudentTDistributionTests
     [InlineData(2.0, 0.0, 0.908919, 0.770332854784995473)]
     [InlineData(2.0, 0.016285, 1.010676, 0.786392923543966475)]
     [InlineData(2.5536395116378654, 0.07305585647609823, -0.8578348422049858, 0.211401585032384439)]
+    [InlineData(3.0, 3.0, -0.1564148434, 0.000849166199927678331)]
+    [InlineData(2.0, 2.7, -0.2927248339, 0.00167060438456805189)]
+    [InlineData(1.0, 1.0, -0.7591374076, 0.070038235988477743)]
+    [InlineData(4.0, 5.74573004762963, 2.7764451052, 0.0140900502445692805)]
     public void CumulativeProbability_IsRight_WhereEarlySumsAgreeByChance(
         double degrees, double noncentrality, double x, double expected)
     {
-        // The values are integrals with 25 digits from mpmath.
+        // The values are integrals with 25 digits from mpmath. In the last four cases the first two sums agree to about 10
+        // digits, but both are wrong from about the fifth.
         AssertRelative(expected, new NoncentralStudentTDistribution(degrees, noncentrality).CumulativeProbability(x), 1e-14);
+    }
+
+    [Theory]
+    [InlineData(40.0, 13.4349362380133258)]
+    [InlineData(59.9, 9.04001306655990912)]
+    [InlineData(60.0, 9.02575168100125069)]
+    public void Variance_KeepsItsDigits_WhereTwoTermsNearlyCancel(double degrees, double expected)
+    {
+        // The values are closed forms with 40 digits from mpmath.
+        AssertRelative(expected, new NoncentralStudentTDistribution(degrees, 30).Variance, 5e-14);
+    }
+
+    [Theory]
+    [InlineData(1.00000001, 79788457.5171922787)]
+    [InlineData(1.0001, 7979.79760577798739)]
+    public void Mean_KeepsItsDigits_NearOneDegreeOfFreedom(double degrees, double expected)
+    {
+        // The values are closed forms with 40 digits from mpmath.
+        AssertRelative(expected, new NoncentralStudentTDistribution(degrees, 1).Mean, 2e-15);
     }
 
     [Fact]
