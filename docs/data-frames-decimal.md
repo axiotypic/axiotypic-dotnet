@@ -182,7 +182,7 @@ save before writing anything.
 - Compare typed iteration, frame row access, memory and read/write rates for complete decimals and wrapped decimals
   at several missing fractions. Measure allocations separately from the size of the retained buffers.
 
-[measured]: ../measurements/src/Axiotypic.Measurements.Numerics/README.md#select-observations
+[measured]: ../site/guides/measurements/select-observations.qmd
 [scalar]: ../core/src/Axiotypic.Core/Text/Json/Serialization/NaValueJsonConverter.cs
 [number]: ../numerics/src/Axiotypic.DataFrames/Serialization/SeriesJsonScalar.cs
 [digits]: ../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs
