@@ -85,6 +85,8 @@ These are defined on the `ValueAttribute` base class:
 - `RejectDefault` guards against uninitialized instances when `true`. Generated members that read the value then throw
   `InvalidOperationException` for an instance created with `default`, if `IsValidValue` rejects the default underlying
   value. See [Default guard](#default-guard). Defaults to `false`.
+- `TryFormatDefault` lets your own `TryFormat` write text for an uninitialized instance of a type that sets
+  `RejectDefault`. See [Write text for the default](#write-text-for-the-default). Defaults to `false`.
 - `Json` attaches a generated `[JsonConverter]`. See [JSON converters](#json-converters). Defaults to `ValueJson.None`.
 
 ### Arithmetic operators
@@ -149,8 +151,56 @@ Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including U
 The shared JSON converters use these checked members when writing a value or a property name. `Equals`, `GetHashCode`,
 `CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
 struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
-overloads check the guard before calling a custom formatter. A matching `TryGetValue(out T)` that you declare in a
-partial struct takes precedence over the generated method.
+overloads check the guard before calling a custom formatter, unless you set `TryFormatDefault`. A matching
+`TryGetValue(out T)` that you declare in a partial struct takes precedence over the generated method.
+
+#### Write text for the default
+
+A log or an error message may need to show an uninitialized value. Define `TryFormat` on the struct and set
+`TryFormatDefault = true` with `RejectDefault = true`:
+
+```csharp
+[EquatableValue(RejectDefault = true, TryFormatDefault = true, MaxSerializedCharLength = 15)]
+public readonly partial struct DiagnosticId : IEquatableValue<DiagnosticId, int>
+{
+    public static bool IsValidValue(int value) => value > 0;
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (TryGetValue(out var value))
+        {
+            return value.TryFormat(destination, out charsWritten, format, provider);
+        }
+
+        const string text = "<uninitialized>";
+        var success = text.TryCopyTo(destination);
+        charsWritten = success ? text.Length : 0;
+        return success;
+    }
+}
+```
+
+The generated overloads then write the same text as your method:
+
+```csharp
+Span<char> buffer = stackalloc char[15];
+default(DiagnosticId).TryFormat(buffer, out var written); // true, and writes "<uninitialized>"
+```
+
+```fsharp
+let buffer = Array.zeroCreate<char> 15
+let ok, written = Unchecked.defaultof<DiagnosticId>.TryFormat(buffer.AsSpan()) // true, and writes "<uninitialized>"
+```
+
+This applies to `TryFormat(Span<char>, out int)` and the three `TryFormatInvariant` overloads. Your method receives the
+format and provider as usual, and can implement `ISpanFormattable.TryFormat` explicitly. Generated `ToString` methods,
+UTF-8 formatting and conversions to `T` still throw. The setting has no effect if `RejectDefault` is `false` or the
+generator writes `TryFormat`.
+
+Some callers use your four-argument method directly, whatever this setting is. An interpolated string in C# does. So
+does the JSON converter for `ValueJson.String` if the type has no UTF-8 support, so it writes the text for the default
+to JSON. To avoid that, implement `IUtf8SpanSerializable<TSelf>` and let the generator write the UTF-8 `TryFormat`. The
+converter then uses that guarded method instead.
 
 ### Compatibility of generated operators
 

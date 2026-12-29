@@ -65,6 +65,55 @@ public class DefaultGuardTests
     }
 
     [Fact]
+    public void Custom_formatter_writes_the_default_through_the_generated_overloads()
+    {
+        const string expected = "<uninitialized>";
+        var id = default(DiagnosticId);
+        Span<char> buffer = stackalloc char[expected.Length];
+
+        Assert.True(id.TryFormat(buffer, out var written));
+        Assert.Equal(expected, buffer[..written]);
+
+        buffer.Clear();
+        Assert.True(id.TryFormatInvariant(buffer, out written));
+        Assert.Equal(expected, buffer[..written]);
+
+        buffer.Clear();
+        Assert.True(id.TryFormatInvariant(buffer, out written, "D4"));
+        Assert.Equal(expected, buffer[..written]);
+
+        Assert.False(id.TryFormat(buffer[1..], out written));
+        Assert.Equal(0, written);
+        Assert.False(id.TryFormatInvariant(buffer[1..], out written));
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
+    public void Custom_formatter_for_the_default_leaves_the_other_guards_in_place()
+    {
+        var id = default(DiagnosticId);
+
+        Assert.False(id.TryGetValue(out _));
+        _ = Assert.Throws<InvalidOperationException>(() => (int)id);
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToString());
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToString("D4", CultureInfo.InvariantCulture));
+        _ = Assert.Throws<InvalidOperationException>(() => id.ToStringInvariant());
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(id));
+    }
+
+    [Fact]
+    public void Custom_formatter_for_the_default_still_formats_valid_values()
+    {
+        var id = DiagnosticId.FromValue(42);
+        Span<char> buffer = stackalloc char[4];
+
+        Assert.True(id.TryFormatInvariant(buffer, out var written, "D4"));
+        Assert.Equal("0042", buffer[..written]);
+        Assert.Equal("0042", id.ToStringInvariant("D4"));
+        Assert.Equal("42", JsonSerializer.Serialize(id));
+    }
+
+    [Fact]
     public void Opted_in_type_still_compares_and_hashes_its_default()
     {
         var uninitialized = default(OneBasedIndex);
