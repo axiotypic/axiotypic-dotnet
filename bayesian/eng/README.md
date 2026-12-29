@@ -16,13 +16,16 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Figures.FSharp.Tests | Axiotypic.Statistics.Bayesian.Plot | The same figures from F#, which must have the same bytes as those from C# |
 | Gaussian.Tests | Axiotypic.Statistics.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
 | Gaussian.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The same test with a model from `bayes` |
+| ProbabilityPriors.Tests | Axiotypic.Statistics.Bayesian | A [prior set through probabilities][probability-priors] in C#, with every expected value worked out by hand |
+| ProbabilityPriors.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The same checks from F# |
 | Migration.Tests | Axiotypic.Statistics.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
 | Schools.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-files) of each version |
 
-The graphs of Gaussian.Tests and Migration.Tests show that a C# program restores neither the companion nor FSharp.Core.
-They also show that inference restores neither Axiotypic.Plot nor any drawing or font package. Gaussian.FSharp.Tests and
-Schools.FSharp.Tests reference only the companion, so they show that the core and FSharp.Core come through it. The two
-figure consumers show that the core, Axiotypic.Plot and the bundled fonts come through the figures.
+The graphs of Gaussian.Tests, Migration.Tests and ProbabilityPriors.Tests show that a C# program restores neither the
+companion nor FSharp.Core. They also show that inference restores neither Axiotypic.Plot nor any drawing or font package.
+Gaussian.FSharp.Tests, ProbabilityPriors.FSharp.Tests and Schools.FSharp.Tests reference only the companion, so they show
+that the core and FSharp.Core come through it. The two figure consumers show that the core, Axiotypic.Plot and the bundled
+fonts come through the figures.
 
 ## The shared Gaussian test
 
@@ -189,4 +192,5 @@ To change the contract, follow [maintain a contract](../../eng/packages/README.m
 [gaussian]: ../../docs/statistical-modelling-plan.md#shared-gaussian-acceptance-test
 [guide]: ../../docs/bayesian-fsharp-api.md
 [move]: ../../docs/statistical-modelling-plan.md#when-to-switch-development
+[probability-priors]: ../Priors.md#set-the-prior-through-probabilities
 [published]: ../../docs/numerical-validation.md#what-the-posterior-check-does
