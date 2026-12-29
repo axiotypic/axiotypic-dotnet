@@ -23,6 +23,11 @@ of 5% of the data's range at each end. Set it to zero to start and end the axis 
 The [residual plot](samples/Residuals/) shows how to [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks)
 without changing the axis limits.
 
+An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
+is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
+[left out](src/Axiotypic.Plot/README.md#tell-neighboring-bins-apart) beside a bin that is less than 5 units wide on the
+page.
+
 ## Test the gallery
 
 Run the gallery with `dotnet test --solution plot/plot.slnf`. The [C# figures](test/Axiotypic.Plot.Tests/GalleryTests.cs)
@@ -41,6 +46,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `GroupedBars` | `groupedBars` | Morning and evening orders side by side for each day | [Text](test/Axiotypic.Plot.Tests/ExpectedText/groupedBars.txt) |
 | `StackedBars` | `stackedBars` | Gains and losses at two warehouses | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stackedBars.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `CountHistogram` | `countHistogram` | Whole-number ticks and a line between neighboring bins | [Text](test/Axiotypic.Plot.Tests/ExpectedText/count-histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
@@ -67,6 +73,9 @@ codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` er
 
 [Margin tests](test/Axiotypic.Plot.Tests/MarginTests.cs) check the limits on each kind of axis. They also check that a
 margin of zero and fixed limits give the same SVG bytes as before margins were added.
+
+[Count axis tests](test/Axiotypic.Plot.Tests/CountAxisTests.cs) check which axes have whole-number ticks.
+[Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs) read the pixels at the edges of the bins.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

@@ -127,6 +127,7 @@ words:
   - Businger
   - bvls
   - byref
+  - causaleffect
   - cdist
   - Chandrupatla
   - chebyfit
@@ -211,6 +212,7 @@ words:
   - Enright
   - enso
   - entrywise
+  - EOBERT
   - epsabs
   - epsrel
   - erfinv
@@ -514,6 +516,7 @@ words:
   - nonestimable
   - nonfinite
   - nonhorizontal
+  - nonid
   - nonlinear
   - nonmissing
   - nonmonotone

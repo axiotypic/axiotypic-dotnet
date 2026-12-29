@@ -2,9 +2,6 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Read SPSS data files into typed data frames.</Description>
-    <IsPackable>false</IsPackable>
-    <TrackPublicApi>true</TrackPublicApi>
-    <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.Globalization" />

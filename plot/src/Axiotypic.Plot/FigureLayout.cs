@@ -17,7 +17,8 @@ namespace Axiotypic.Plot;
 /// its own. The labels of the vertical axis end above those of the horizontal axis. Only neighboring labels can then overlap.
 /// </para>
 /// <para>
-/// <b>The rule.</b> Try automatic steps that give at least two ticks. A caller's list of ticks has just one choice.
+/// <b>The rule.</b> Try automatic steps that give at least two ticks. Count axes can have fewer because
+/// their automatic ticks fall on whole numbers. Keep every visible tick the caller chose.
 /// A label counts for the room that it really takes: one that is well inside the plot area needs none
 /// beside it. A larger page can therefore never be refused when a smaller one is not.
 /// </para>
@@ -167,7 +168,7 @@ internal sealed partial class FigureLayout
             _panel.Y,
             bottom - below - top,
             FitY,
-            domain => Sparse(domain, _panel.Y.Kind).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
+            domain => Sparse(domain, _panel.Y).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
 
         if (space?.Narrow == true)
         {
@@ -216,7 +217,7 @@ internal sealed partial class FigureLayout
         ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain, double left)
         {
             // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-            return Sparse(domain, _panel.X.Kind).MinBy(ticks => NeedX(ticks, left));
+            return Sparse(domain, _panel.X).MinBy(ticks => NeedX(ticks, left));
         }
 
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
@@ -224,7 +225,7 @@ internal sealed partial class FigureLayout
         {
             return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty || _panel.Y.RequestedTicks is not null
                 ? axis
-                : Sparse(domain, _panel.Y.Kind).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
+                : Sparse(domain, _panel.Y).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
     }
@@ -233,7 +234,7 @@ internal sealed partial class FigureLayout
 
     private double WidthY(ImmutableArray<Tick> ticks)
     {
-        return ticks.Max(tick => _text.Measure(tick.Label));
+        return ticks.IsEmpty ? 0 : ticks.Max(tick => _text.Measure(tick.Label));
     }
 
     /// <summary>Lists how far along the axis each label is, from the left, with half of its length.</summary>
@@ -264,10 +265,10 @@ internal sealed partial class FigureLayout
         return ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
     }
 
-    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, ScaleKind kind) =>
-        kind == ScaleKind.Utc
+    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale) =>
+        scale.Kind == ScaleKind.Utc
             ? UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse()
-            : Ticks.ListSparse(domain, kind).Select(Localize);
+            : Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(Localize);
 
     /// <summary>
     /// Lays an axis out with fewer ticks each time until the labels fit. A numeric axis has at most three attempts, and a time axis
@@ -317,11 +318,11 @@ internal sealed partial class FigureLayout
             return arrange(chooseLast(domain));
         }
 
-        var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind)));
+        var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind, scale.WholeNumbers)));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {
             intervals /= 2;
-            fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind)));
+            fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind, scale.WholeNumbers)));
         }
 
         return fit.Fits ? fit : arrange(chooseLast(domain));

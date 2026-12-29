@@ -41,6 +41,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Gets whether automatic ticks must be whole numbers because every layer on the axis shows counts.</summary>
+    public bool WholeNumbers { get; init; }
+
     /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
     public ImmutableArray<Tick>? RequestedTicks { get; init; }
 
@@ -128,6 +131,9 @@ internal sealed record PreparedLayer(
     public BarGroup? Group { get; init; }
 
     public bool IsStacked { get; init; }
+
+    /// <summary>Gets whether the rectangles are the bins of a histogram, from left to right.</summary>
+    public bool IsHistogram => Kind == MarkKind.Rectangles && Source is GroupSource;
 
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 

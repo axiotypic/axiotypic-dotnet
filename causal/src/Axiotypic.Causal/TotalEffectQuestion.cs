@@ -3,9 +3,9 @@
 
 namespace Axiotypic.Causal;
 
-/// <summary>One treatment and outcome on an immutable graph, checked by the adjustment criterion.</summary>
+/// <summary>One treatment and outcome on an immutable graph, for adjustment and front-door queries.</summary>
 /// <remarks>
-/// Only the endpoints and adjustment variables must be observed. Latent variables remain in all graph searches.
+/// The endpoints and members of a proposed set must be observed. Latent variables remain in all graph searches.
 /// See Shpitser, VanderWeele and Robins (2010), https://arxiv.org/abs/1203.3515.
 /// </remarks>
 public sealed partial class TotalEffectQuestion

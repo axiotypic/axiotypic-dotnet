@@ -572,6 +572,7 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
   `NegativeSign` replaced.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
+  An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
@@ -758,6 +759,32 @@ falls inside the edges, the table has no columns or source groups. The lists of 
 appearance of each value. Blank or repeated category labels give `InvalidData`. Counts and histograms reject missing
 values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
 them in `OmittedRows`.
+
+### Read counts from the axis
+
+Plot places automatic ticks at whole numbers on a count axis. Counts of 2 and 1 give 0, 1 and 2. The rule
+applies when every layer on the axis comes from `Mark.Counts`, `Plots.Counts` or `Mark.Histogram` with
+`HistogramScale.Count`. If you [choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
+
+- **Other layers.** One layer of another kind brings back the usual ticks, which can be decimals. That includes a
+  `Mark.RuleY`, but not a `Mark.RuleX`, which has no height. Densities, cumulative shares and `Mark.Bars` always have the
+  usual ticks, even if every value is an integer.
+- **Shared axes.** Panels that share the axis follow the rule together, so every layer in all of them must show counts.
+- **Limits.** The rule also holds for limits that you set. If they contain one whole number, the axis has one tick. If they
+  contain none, as from 0.2 to 0.8, it has no ticks.
+- **Square roots.** On a square-root axis the ticks favor the squares of whole numbers, such as 0, 1, 4 and 9.
+
+### Tell neighboring bins apart
+
+A line in the background color marks each edge between two bins of a histogram, up to the top of the taller one. It is one
+unit wide and covers half a unit of each bin. The fill reaches both outer edges.
+
+The line is left out when either of its bins is less than 5 units wide on the page, because the lines would then cover
+more than a fifth of that bin. On a page 640 units wide, that happens at about 110 bins of equal width. A larger page brings
+the lines back. The line has the opacity of its layer, so it is fainter in a translucent histogram. It never changes the
+edges, the counts or the table.
+
+### Draw bars, rectangles and rules
 
 Use `Mark.Bars` for one numeric height per category. Unless stacked, bars start at zero on a linear or square-root
 axis. If a nonzero height rounds to the same position as its baseline, the layout reports `PrecisionLoss`.

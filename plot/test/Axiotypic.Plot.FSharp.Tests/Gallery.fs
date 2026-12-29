@@ -164,6 +164,12 @@ let histogram () =
     |> Panel.single
     |> Figure.single
 
+let countHistogram () =
+    [| 0.5; 1.25; 1.5; 2. |]
+    |> Mark.histogram (Bins.edges [| 0; 1; 2; 3 |]) HistogramScale.Count
+    |> Panel.single
+    |> Figure.single
+
 let intervals () =
     Mark.rectangles [| 0; 1 |] [| 1; 3 |] [| -1; 0 |] [| 2; 1 |]
     |> Panel.single
