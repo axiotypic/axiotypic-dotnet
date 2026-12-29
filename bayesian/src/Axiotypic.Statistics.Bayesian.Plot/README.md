@@ -1,16 +1,17 @@
 # Axiotypic.Statistics.Bayesian.Plot
 
-Draw results from [Axiotypic.Statistics.Bayesian][bayesian] and `Axiotypic.Statistics`. This package brings in the
-inference library and [Axiotypic.Plot][plot]. The inference library has no dependency on plotting, so a program that needs
-no figures does not restore Plot. Version 0.25.0 and earlier do not include this package.
+Check how a sampler explored a model, summarize uncertainty and compare predictions with observations. This package
+brings in [Axiotypic.Statistics.Bayesian][bayesian] and [Axiotypic.Plot][plot]. If you only need the calculations,
+reference the Bayesian library on its own. Version 0.25.0 and earlier do not include this plotting package.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
 because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide][browser] shows how. The package checks do not run these figures in a browser.
 
 Each method on `BayesPlots` returns an ordinary `Axiotypic.Plot.Figure` with a title and text description. Call
-`figure.WriteSvg(stream)` to write SVG. The labels are outlines from a font in the packages, so the program and the reader
-need no installed font. See the [C# and F# gallery][gallery] for five of these figures.
+`figure.WriteSvg(stream)` to write a 640 by 480 page. For more room, use `figure.Layout` and call `WriteSvg` on the
+layout. Labels use outlines from a bundled font, so the program and the reader need no installed font.
+See the [C# and F# gallery][gallery] for five of these figures.
 
 ## Choose what to draw
 
@@ -28,17 +29,22 @@ need no installed font. See the [C# and F# gallery][gallery] for five of these f
 ## From a model to an SVG file
 
 The C# and F# examples below follow the same six readings. Add a reference to `Axiotypic.Statistics.Bayesian.Plot`
-and run the blocks for your language in order. Both examples use the model types included with this package.
+and run the blocks for your language in order in a console project. Both use the same .NET API. The examples create
+SVG files in the working directory and replace any files with the same names.
 
 Suppose a sensor measures a constant level with independent normal errors of standard deviation 1. Use a normal
 prior with mean 0 and standard deviation 2 for the unknown level `mu`. A draw is one possible value of `mu` sampled
-from its distribution given the readings. A chain is an ordered sequence of these draws.
+from its distribution given the readings, called the posterior. A chain is an ordered sequence of these draws.
+The seeds make the examples reproducible.
 
 ```csharp
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics.Tensors;
 using Axiotypic.Plot;
+using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Plot;
 
@@ -57,6 +63,7 @@ Model Sensor(double sd)
 
 var model = Sensor(1);
 var fit = model.Sample(new NutsOptions(42));
+Console.WriteLine(fit.CheckSampling());
 var trace = BayesPlots.Trace(fit.Trace(fit.Quantities[0]));
 var ranks = BayesPlots.Rank(fit.Quantities);
 var intervals = BayesPlots.Forest(fit.Quantities, new SummaryOptions(0.95));
@@ -75,23 +82,26 @@ Save("intervals.svg", intervals);
 ```fsharp
 open System
 open System.IO
+open System.Numerics.Tensors
 open Axiotypic.Plot
+open Axiotypic.Statistics
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Plot
 
 let y = [| 0.8; 1.2; 0.5; 1.5; 0.6; 1.4 |]
 let keys = [| "a"; "b"; "c"; "d"; "e"; "f" |]
-let target = ObservationTarget("reading", keys, "sensor units", "new measurement")
+let target = ObservationTarget("reading", ReadOnlySpan keys, "sensor units", "new measurement")
 
 let sensor (sd: float) =
     let m = Model()
     let mu = m.Parameter("mu", Normal(0., 2.))
-    m.Observe("reading", Normal(mu, sd), y)
+    m.Observe("reading", Normal(mu, sd), ReadOnlySpan y)
     m.IdentifyObservations(target)
     m
 
 let model = sensor 1.
 let fit = model.Sample(NutsOptions(42UL))
+printfn "%O" (fit.CheckSampling())
 let trace = BayesPlots.Trace(fit.Trace(fit.Quantities[0]))
 let ranks = BayesPlots.Rank(fit.Quantities)
 let intervals = BayesPlots.Forest(fit.Quantities, SummaryOptions(0.95))
@@ -110,31 +120,36 @@ vector, `Quantities` has one entry per element. Choose entries in the order you 
 
 ### Did the chains explore similar values?
 
-- **Trace** shows the retained draws in time order with one panel per chain, starting at draw zero after warmup.
-  Look for drift or chains that stay in different ranges. A divergence marker identifies a transition where the
-  numerical calculation became unreliable. The description also reports the sampling checks for the fit.
-- **Rank** pools the draws for one quantity at a time and orders them from smallest to largest. If a chain has
-  70% of its draws in the lower half of the pooled values, its curve passes through (0.5, 0.7). That chain tends to
-  visit lower values than the others.
+- **Trace** shows each chain in time order from draw zero after warmup. Look for drift or chains that stay in
+  different ranges. A divergence signals numerical trouble. The point shows the value the sampler kept for that
+  step. The problem can occur elsewhere along the proposed path. To fit more panels, increase the page height
+  as in the [trace example][trace].
+- **Rank** sorts the pooled draws for each quantity. A chain with 70% of its draws in the lower half of the pool
+  reaches 0.7 at the halfway rank. It tends to visit lower values than the other chains. All chain curves share
+  a color, so use separate plots to distinguish several quantities.
 
-Use at least two original chains of equal length. The default band aims to cover all chains and all evaluated ranks
-together 95% of the time for one quantity. It assumes nearly independent draws. Correlation between successive draws
-can make curves cross the limits more often. Staying inside cannot establish convergence. Check [R-hat and effective
-sample sizes][convergence]. R-hat checks agreement across chains. Effective sample size estimates how many independent
-draws would give similar precision.
+For a rank plot, use at least two original chains of equal length. The default band aims to cover all chains and
+all evaluated ranks together 95% of the time for one quantity. It assumes nearly independent draws. Correlation
+between successive draws can make curves cross the limits more often.
+
+With these seeds, the description in `ranks.svg` reports that one of four curves leaves the band. The traces
+show similar ranges and `CheckSampling()` reports no problems. These checks answer different questions.
+A crossing can happen by chance, and staying inside cannot establish convergence. Check
+[R-hat and effective sample sizes][convergence]. R-hat measures agreement across chains. Effective sample size
+estimates how many independent draws would give similar precision.
 
 By default, `Rank` simulates its band on every call. Reuse a band across fits with the same numbers of chains and
 draws per chain. `RankBand.Create` also accepts a cancellation token.
 
 ```csharp
-var band = Axiotypic.Statistics.RankBand.Create(
+var band = RankBand.Create(
     fit.Chains, fit.Draws, new Axiotypic.Numerics.RandomNumbers.Philox(0UL));
 var another = BayesPlots.Rank(fit.Quantities, band);
 ```
 
 ```fsharp
 let band =
-    Axiotypic.Statistics.RankBand.Create(fit.Chains, fit.Draws, Axiotypic.Numerics.RandomNumbers.Philox 0UL)
+    RankBand.Create(fit.Chains, fit.Draws, Axiotypic.Numerics.RandomNumbers.Philox 0UL)
 let another = BayesPlots.Rank(fit.Quantities, band)
 ```
 
@@ -143,66 +158,122 @@ let another = BayesPlots.Rank(fit.Quantities, band)
 The forest plot shows a point at the mean and a line spanning the credible interval. The six readings average 1.
 The prior pulls the mean slightly toward zero. Each reading has variance 1 and the prior has variance 4. Weighting
 by the reciprocals of those variances gives the exact posterior mean, (6 × 1 + 0.25 × 0) / (6 + 0.25) = 0.96.
-The point should be close to 0.96.
+The posterior variance is the reciprocal of the total weight, 1 / 6.25 = 0.16. The standard deviation is 0.4.
 
 The central 95% interval in this example runs from the 2.5th to the 97.5th percentile of the draws. It describes
-plausible values of the unknown level given the data and model. A new reading also includes measurement noise.
+plausible values of the unknown level given the data and model. Here the posterior is normal, so expect endpoints
+near 0.96 ± 1.96 × 0.4, or 0.18 and 1.74. The sampled values will vary a little.
 
 The default is a central 90% interval. You can request the shortest interval instead. The summary respects the draw
 weights of each quantity. For many rows, increase the height as in the [gallery][gallery].
 
 ## Can the model reproduce the data?
 
-A predictive check simulates a whole new set of six readings at each draw of `mu`. Use the same simulations for
-both plots.
+At each draw of `mu`, simulate a whole new set of six readings. They share that draw of the level but each has
+its own independent measurement error. Reuse these simulations to compare intervals, densities and percentiles.
 
 ```csharp
 var check = model.CheckPredictions(fit, "reading", seed: 43);
-Save("densities.svg", BayesPlots.Densities(check, count: 20));
+var first = check.Simulations.Quantities[0];
+var both = BayesPlots.Forest([fit.Quantities[0], first], new SummaryOptions(0.95));
+Save("prediction.svg", both);
+var smoothing = new KernelDensityOptions { Bandwidth = 0.3 };
+Save("densities.svg", BayesPlots.Densities(check, count: 20, options: smoothing));
 Save("pit.svg", BayesPlots.Pit(check, seed: 44));
 var report = check.CheckCalibration(seed: 44);
 ```
 
 ```fsharp
 let check = model.CheckPredictions(fit, "reading", 43UL)
-save "densities.svg" (BayesPlots.Densities(check, count = 20))
+let first = check.Simulations.Quantities[0]
+let both = BayesPlots.Forest([ fit.Quantities[0]; first ], SummaryOptions(0.95))
+save "prediction.svg" both
+let smoothing = KernelDensityOptions(Bandwidth = Nullable 0.3)
+save "densities.svg" (BayesPlots.Densities(check, count = 20, options = smoothing))
 save "pit.svg" (BayesPlots.Pit(check, 44UL))
 let report = check.CheckCalibration(44UL)
 ```
 
-### Compare the shapes
+### How much can a new reading vary?
+
+In `prediction.svg`, compare the level `mu` with a repeat of the first measurement, `reading[0]`. Both means are
+near 0.96. The new reading adds independent measurement noise, so the variances add. Its standard deviation is
+√(0.16 + 1) ≈ 1.08. Expect a much wider 95% prediction interval, roughly −1.15 to 3.07.
+
+### Do the simulated data sets have a similar shape?
 
 The thick line estimates the density of the observed readings. Each thin line does the same for one simulation.
 The area under a curve between two values estimates the probability of a reading in that range. If the thick curve
 is consistently narrower than the thin curves, the assumed measurement error may be too large.
 
 The estimator smooths each value into a bell curve. Wider bells give a smoother estimate. With only six readings
-the shape can depend heavily on this width, called the bandwidth. Set `KernelDensityOptions.Bandwidth` to compare all
-the curves at one width. Without a fixed bandwidth, a constant sample gives no curve. The description counts these
-omissions.
+the shape can depend heavily on this width, called the bandwidth. Here the same bandwidth of 0.3 sensor units
+applies to every curve. By default, the estimator selects a width separately for each data set and skips constant
+samples. The figure description counts the omissions.
 
 By default, `Densities` examines up to 50 simulated data sets, taking draws in turn from each chain. For weighted
-draws, resample before generating simulations. Both plots need the simulated responses, so keep them when making
-the predictive check.
+draws, resample before generating simulations. Keep the simulated responses when making the predictive check.
+The limit of 20 above applies only to the densities. The forest and percentile plots use all the simulations.
 
-### Read a probability integral transform (PIT) plot
+### Where does each reading fall among its predictions?
 
-For each reading, find the fraction of its simulated values at or below it. This fraction is its PIT value. A value
-near zero means an unusually low reading. For a count, take the fraction strictly below and add a random fraction
-of the ties. Both calculations respect the simulation weights.
+For each reading, find the fraction of its simulated values at or below it. This fraction estimates its
+probability integral transform (PIT). A value near zero means an unusually low reading. For a count, take the
+fraction strictly below and add a random fraction of the ties. Both calculations respect the simulation weights.
 
-The step curve shows how many PIT values are at or below each threshold, as a share of all readings. For example,
-a height of 0.5 at 0.2 means that half the readings fell in the lowest fifth of their predictions. The diagonal
-shows what to expect from uniformly distributed values. With six readings the steps are large, even for a good model.
+The step curve shows the fraction of PIT values at or below each threshold. At 0.5 in `pit.svg` its height is
+0.5 because three readings fell below their predicted medians. The first step is near 0.33 and the last near
+0.70. All six readings lie near the middle of their predictive distributions. That can happen when the model
+predicts too much variation. The diagonal shows what to expect from uniformly distributed values. With six
+readings each step is large, even for a good model.
 
-The calibration test adjusts for the finite number of predictions. The points mark the original PIT values of up to
-three observations contributing most to the test. Use `report.LeadingObservations` to identify them. A marked point
-alone is no reason to discard a reading.
+The test adjusts for the finite number of predictions before checking for uniformity. The points mark the
+original PIT values of up to three observations with the largest positive contributions to the test. Use
+`report.LeadingObservations` to identify them. A marked point alone is no reason to discard a reading.
 
-This check uses the same readings for fitting and checking. For a [leave-one-out check][loo-pit], each reading is
-compared with a prediction that estimates what the model would have said without that reading. Pass the total
-number of predictions per reading across chains to `Pit`. For counts, reuse the uniform random numbers given to
-`LooPit`, in the same order. Investigate Pareto k warnings because the approximation can be unreliable for those rows.
+### What if we had left each reading out?
+
+The same readings helped fit the model, which can pull their PIT values toward the middle. A
+[leave-one-out check][loo-pit] estimates where each reading would fall if we had fitted the model without it.
+`LooPit` changes how much weight each draw gets for each reading. The likelihoods and simulations must match
+by chain, draw and observation. Keep that order when copying the simulations into a three-dimensional array.
+
+```csharp
+var likelihood = model.LogLikelihood(fit, "reading");
+var draws = fit.Chains * fit.Draws;
+var samples = new TensorSpan<double>(new double[draws * y.Length], [fit.Chains, fit.Draws, y.Length]);
+check.Simulations["reading"].CopyDrawsTo(samples);
+var values = likelihood.LooPit(samples);
+var heldOut = values.CheckCalibration(draws, seed: 44);
+Save("loo-pit.svg", BayesPlots.Pit(values, draws, seed: 44));
+```
+
+```fsharp
+let likelihood = model.LogLikelihood(fit, "reading")
+let draws = fit.Chains * fit.Draws
+
+let looValues () =
+    let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint y.Length |]
+    let buffer = Array.zeroCreate<float> (draws * y.Length)
+    let samples = TensorSpan<float>(buffer, shape)
+    check.Simulations["reading"].CopyDrawsTo(samples)
+    likelihood.LooPit(ReadOnlyTensorSpan<float>(buffer, shape))
+
+let values = looValues ()
+let heldOut = values.CheckCalibration(draws, 44UL)
+save "loo-pit.svg" (BayesPlots.Pit(values, draws, 44UL))
+```
+
+Here `draws` counts predictions **per reading** across all chains. For continuous readings, use the same seed for
+the report and plot so they highlight the same observations. For counts, supply both with the exact uniform random
+numbers used for `LooPit`, in the same order.
+
+In `loo-pit.svg` the steps now run from about 0.30 to 0.73. The model still seems to predict more variation
+than we see, so we will try a smaller measurement error.
+
+Check `heldOut.ParetoWarnings` separately. A high Pareto k means a few draws may carry so much weight that the
+leave-one-out estimate is unreliable. The plot description counts these warnings. The points mark contributions
+to the uniformity test, so a reading with a warning may have no marker.
 
 ## Which model predicts better?
 
@@ -213,7 +284,7 @@ models use the same observation keys, measurement scale and prediction task.
 ```csharp
 var other = Sensor(0.5);
 var otherFit = other.Sample(new NutsOptions(45));
-var baseline = model.LogLikelihood(fit, "reading").Loo();
+var baseline = likelihood.Loo();
 var candidate = other.LogLikelihood(otherFit, "reading").Loo();
 var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 {
@@ -226,24 +297,30 @@ Save("ranking.svg", BayesPlots.Compare(ranking));
 ```fsharp
 let other = sensor 0.5
 let otherFit = other.Sample(NutsOptions(45UL))
-let baseline = model.LogLikelihood(fit, "reading").Loo()
+let baseline = likelihood.Loo()
 let candidate = other.LogLikelihood(otherFit, "reading").Loo()
 let ranking = ModelRanking.Create(dict [ "SD 1", baseline; "SD 0.5", candidate ])
 save "ranking.svg" (BayesPlots.Compare(ranking))
 ```
 
 Expected log predictive density (ELPD) rewards models that give higher probability or density to held-out data.
-The plot subtracts the highest estimated total ELPD from each model's total. Here SD 0.5 comes first, at zero.
-SD 1 scores about 2.46 natural log units (nats) lower, so its point is near −2.46.
+The title uses PSIS-LOO for Pareto-smoothed importance sampling, the method used to approximate leave-one-out
+prediction by reweighting draws. The plot subtracts the highest estimated total ELPD from each model's total.
+Here SD 0.5 comes first, at zero. SD 1 scores about 2.46 natural log units (nats) lower, so its point is near −2.46.
 
 Each line extends one paired standard error in each direction. This error measures how uncertain the total
-difference is, using the differences between scores for the same held-out units. A single unit gives no standard
-error. Check both fits and read the score warnings before interpreting the order, especially with so few readings.
+difference is. Pair the scores for the same reading, take their differences and multiply the sample standard
+deviation of those differences by √6. For SD 1 the result is about 0.43, so the line runs from about −2.89 to
+−2.03. The best model is compared with itself, so its line has zero length.
+
+This calculation treats the readings as independent units. A single unit gives no standard error. The line
+describes uncertainty in the score difference. It gives no probability that a model is best. Check both fits
+and read the score warnings before interpreting the order, especially with so few readings.
 
 ## Which units favor the candidate?
 
 Suppose the readings were taken one second apart, alternating between two sensors. Join each predictor to the
-scores by observation key. The dictionaries can be in any order.
+scores by observation key. Supply exactly the same keys, including case. The dictionaries can be in any order.
 
 ```csharp
 var comparison = ModelComparison.Compare(baseline, candidate);
@@ -269,6 +346,9 @@ Here the zero line means that the models scored equally for one reading. A point
 (SD 0.5). A point below it favors the reference (SD 1). The differences add up to the candidate's total ELPD minus
 the reference total, about +2.46 here. Swapping the arguments to `ModelComparison.Compare` reverses the signs.
 Changing the labels alone leaves the scores unchanged.
+
+In this example, all six points lie above zero in both plots. The candidate gains the most on the first two
+readings. These are closest to the sample mean, where the narrower model concentrates more of its probability.
 
 For a unit with several observations, such as a participant with multiple visits, specify how to summarize the
 predictor. For example, pass `comparison.ByUnit(ages, values => values.Average())` in C# or
