@@ -17,8 +17,13 @@ public sealed class KeyColumn
     /// <exception cref="ArgumentException">There are no labels, a label is null or repeated, or a row has no such
     /// label.</exception>
     public KeyColumn(IEnumerable<string> labels, IEnumerable<int?> rows)
+        : this(labels, rows, nameof(labels))
     {
-        ArgumentNullException.ThrowIfNull(labels);
+    }
+
+    private KeyColumn(IEnumerable<string> labels, IEnumerable<int?> rows, string labelParameter)
+    {
+        ArgumentNullException.ThrowIfNull(labels, labelParameter);
         ArgumentNullException.ThrowIfNull(rows);
 
         // An array wrapped with Array.AsReadOnly can still be changed through ICollection.SyncRoot.
@@ -26,7 +31,7 @@ public sealed class KeyColumn
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (Labels.Count == 0 || Labels.Any(label => label is null || !seen.Add(label)))
         {
-            throw new ArgumentException("Supply at least one label. Each label must be distinct and non-null.", nameof(labels));
+            throw new ArgumentException("Supply at least one label. Each label must be distinct and non-null.", labelParameter);
         }
 
         Rows = new ReadOnlyListCollection<int?>(rows);
@@ -46,8 +51,8 @@ public sealed class KeyColumn
     /// <param name="view">The view to read.</param>
     /// <param name="column">The name of the key column.</param>
     /// <param name="cancellationToken">Checked before each row. A cursor has no token, so one slow row can delay it.</param>
-    /// <exception cref="ArgumentException">The column is absent, holds no keys or does not have one text label for each
-    /// key.</exception>
+    /// <exception cref="ArgumentException">The column is absent, holds no keys or lacks a distinct text label
+    /// for each key. An omitted label in a sparse annotation is the empty string.</exception>
     /// <exception cref="InvalidDataException">A key is larger than the number of labels.</exception>
     public static KeyColumn Read(IDataView view, string column, CancellationToken cancellationToken = default)
     {
@@ -72,23 +77,33 @@ public sealed class KeyColumn
                 nameof(column));
         }
 
-        using var cursor = view.GetRowCursor([source]);
-        var key = Key(cursor, source, type);
-        var rows = new List<int?>();
-        while (cursor.MoveNext())
+        // Every omitted slot means empty text. Reject duplicates before expanding a sparse annotation.
+        if (labels.Length - labels.GetValues().Length > 1)
         {
-            var value = key();
-            if (value > (ulong)labels.Length)
-            {
-                throw new InvalidDataException($"Column '{column}' has key {value} at row {cursor.Position}, but only " +
-                    $"{labels.Length} labels.");
-            }
-
-            rows.Add(value == 0 ? null : (int)value - 1);
-            cancellationToken.ThrowIfCancellationRequested();
+            throw new ArgumentException($"Column '{column}' repeats the empty label.", nameof(column));
         }
 
-        return new KeyColumn(labels.DenseValues().Select(label => label.ToString()), rows);
+        // The constructor checks the labels before this iterator opens a cursor.
+        return new KeyColumn(labels.DenseValues().Select(label => label.ToString()), ReadRows(), nameof(column));
+
+        IEnumerable<int?> ReadRows()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var cursor = view.GetRowCursor([source]);
+            var key = Key(cursor, source, type);
+            while (cursor.MoveNext())
+            {
+                var value = key();
+                if (value > type.Count)
+                {
+                    throw new InvalidDataException($"Column '{column}' has key {value} at row {cursor.Position}, but only " +
+                        $"{type.Count} labels.");
+                }
+
+                yield return value == 0 ? null : (int)value - 1;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
     }
 
     /// <summary>Makes a view with one key column and its labels.</summary>
