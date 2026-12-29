@@ -197,50 +197,81 @@ internal static class ContextModelComparer
         HashSet<string> mapped,
         List<ModelDifference> differences)
     {
+        if (sqlTable.ForeignKeys.Count == 0 && !table.ForeignKeyConstraints.Any())
+        {
+            return;
+        }
+
+        // Match complete relationships first. A column may reference several tables, or several keys on one table.
+        // Only a relationship that needs a constraint can use a partial match to explain what differs.
+        var byPrincipal = sqlTable.ForeignKeys.ToLookup(key => key.PrincipalTable, names);
         var compared = new HashSet<SqlForeignKeySchema>(ReferenceEqualityComparer.Instance);
+        var missing = new List<IForeignKeyConstraint>();
+        var actions = new HashSet<ReferentialAction>();
         foreach (var foreignKey in table.ForeignKeyConstraints)
         {
-            var columns = foreignKey.Columns.Select(column => column.Name).ToList();
             var principal = Name(foreignKey.PrincipalTable);
-            var keyName = ForeignKeyName(name, columns, principal);
-
-            // A column can reference two tables. So a constraint to the relationship's own table comes first, and
-            // otherwise one that no other relationship is for.
-            var sqlKey = sqlTable.ForeignKeys.FirstOrDefault(key => IsFor(key, foreignKey, names))
-                ?? sqlTable.ForeignKeys.FirstOrDefault(key => SameColumns(columns, key.Columns, names)
-                    && !compared.Contains(key)
-                    && !table.ForeignKeyConstraints.Any(other => IsFor(key, other, names)));
-
-            if (sqlKey is not null)
+            actions.Clear();
+            foreach (var candidate in byPrincipal[principal])
             {
-                _ = compared.Add(sqlKey);
+                if (SamePairs(candidate, foreignKey, names))
+                {
+                    // Repeated constraints belong to this relationship but may disagree on delete behavior.
+                    _ = compared.Add(candidate);
+                    _ = actions.Add(candidate.OnDelete);
+                }
             }
 
-            if (IsExcludedFromMigrations(foreignKey))
+            var excluded = IsExcludedFromMigrations(foreignKey);
+            if (actions.Count == 0)
             {
-                if (sqlKey is not null)
+                if (!excluded)
                 {
-                    differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
-                        $"EF excludes the constraint to {principal} from migrations, SQL references {sqlKey.PrincipalTable}"));
+                    missing.Add(foreignKey);
                 }
 
                 continue;
             }
 
+            var keyName = ForeignKeyName(name, foreignKey.Columns.Select(column => column.Name), principal);
+            if (excluded)
+            {
+                differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
+                    $"EF excludes the constraint to {principal} from migrations, SQL references {principal}"));
+                continue;
+            }
+
+            // SQL Server has no RESTRICT. EF Core creates Restrict as NO ACTION.
+            var onDelete = foreignKey.OnDeleteAction == ReferentialAction.Restrict
+                ? ReferentialAction.NoAction
+                : foreignKey.OnDeleteAction;
+
+            if (actions.Count != 1 || !actions.Contains(onDelete))
+            {
+                differences.Add(new(ModelDifferenceRule.DeleteBehavior, keyName, $"EF {onDelete}, SQL {string.Join(", ", actions.Order())}"));
+            }
+        }
+
+        foreach (var foreignKey in missing)
+        {
+            var columns = foreignKey.Columns.Select(column => column.Name).ToList();
+            var columnSet = columns.ToHashSet(names);
+            var principal = Name(foreignKey.PrincipalTable);
+            var keyName = ForeignKeyName(name, columns, principal);
+            var sqlKey = sqlTable.ForeignKeys.FirstOrDefault(key => !compared.Contains(key) && columnSet.SetEquals(key.Columns));
             if (sqlKey is null)
             {
                 differences.Add(new(ModelDifferenceRule.ForeignKey, keyName, $"EF references {principal}, no SQL constraint"));
                 continue;
             }
 
+            _ = compared.Add(sqlKey);
             if (!names.Equals(sqlKey.PrincipalTable, principal))
             {
                 differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
                     $"EF references {principal}, SQL references {sqlKey.PrincipalTable}"));
-                continue;
             }
-
-            if (!SamePairs(sqlKey, foreignKey, names))
+            else
             {
                 var sqlColumns = sqlKey.Columns.ToList();
                 var referenced = columns.Select(column => sqlKey.PrincipalColumns.ElementAtOrDefault(
@@ -248,25 +279,12 @@ internal static class ContextModelComparer
                 differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
                     $"EF references {principal}({Join(foreignKey.PrincipalColumns.Select(column => column.Name))}), "
                     + $"SQL references {sqlKey.PrincipalTable}({Join(referenced)})"));
-                continue;
-            }
-
-            // SQL Server has no RESTRICT; EF Core creates Restrict as NO ACTION.
-            var onDelete = foreignKey.OnDeleteAction == ReferentialAction.Restrict
-                ? ReferentialAction.NoAction
-                : foreignKey.OnDeleteAction;
-
-            if (onDelete != sqlKey.OnDelete)
-            {
-                differences.Add(new(ModelDifferenceRule.DeleteBehavior, keyName, $"EF {onDelete}, SQL {sqlKey.OnDelete}"));
             }
         }
 
         foreach (var sqlKey in sqlTable.ForeignKeys)
         {
-            if (sqlKey.Columns.All(mapped.Contains)
-                && !compared.Contains(sqlKey)
-                && !table.ForeignKeyConstraints.Any(key => IsFor(sqlKey, key, names)))
+            if (!compared.Contains(sqlKey) && sqlKey.Columns.All(mapped.Contains))
             {
                 differences.Add(new(ModelDifferenceRule.UnmodeledForeignKey, ForeignKeyName(name, sqlKey.Columns, sqlKey.PrincipalTable),
                     $"SQL references {sqlKey.PrincipalTable}, EF has no relationship"));
@@ -276,9 +294,6 @@ internal static class ContextModelComparer
 
     // Two foreign keys on one column need two names, or accepting a difference of one would accept the other's.
     private static string ForeignKeyName(string table, IEnumerable<string> columns, string principal) => $"{table}({Join(columns)}) -> {principal}";
-
-    private static bool IsFor(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>
-        names.Equals(sqlKey.PrincipalTable, Name(foreignKey.PrincipalTable)) && SamePairs(sqlKey, foreignKey, names);
 
     // Whether each dependent column references the same principal column. The order of the pairs means nothing.
     private static bool SamePairs(SqlForeignKeySchema sqlKey, IForeignKeyConstraint foreignKey, StringComparer names) =>

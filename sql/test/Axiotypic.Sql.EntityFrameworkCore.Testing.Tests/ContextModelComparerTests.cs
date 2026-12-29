@@ -338,6 +338,25 @@ public class ContextModelComparerTests
     }
 
     [Fact]
+    public void An_excluded_relationship_leaves_a_constraint_to_another_table_unmodeled()
+    {
+        var differences = Compare(WithAccount(accountFirst: true, "shop.account"), ExcludeCustomerForeignKey);
+
+        Assert.Equal([(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account")], Keys(differences));
+    }
+
+    [Fact]
+    public void An_excluded_relationship_leaves_a_constraint_to_another_principal_column_unmodeled()
+    {
+        var sql = ShopModel.Sql(customerForeignKey: false)
+            .ForeignKey("shop.order", ["customer_id"], "shop.customer", ["legacy_id"]);
+
+        Assert.Equal(
+            [(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer")],
+            Keys(Compare(sql, ExcludeCustomerForeignKey)));
+    }
+
+    [Fact]
     public void A_relationship_excluded_from_migrations_fails_when_SQL_constrains_it()
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(), ExcludeCustomerForeignKey));
@@ -393,6 +412,21 @@ public class ContextModelComparerTests
         Assert.Equal("EF Cascade, SQL NoAction", difference.Detail);
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void Conflicting_delete_actions_are_reported_in_either_order(int first, int second)
+    {
+        var sql = ShopModel.Sql(customerForeignKey: false)
+            .ForeignKey("shop.order", ["customer_id"], "shop.customer", ["id"], onDeleteAction: first)
+            .ForeignKey("shop.order", ["customer_id"], "shop.customer", ["id"], onDeleteAction: second);
+
+        var difference = Assert.Single(Compare(sql));
+
+        Assert.Equal(ModelDifferenceRule.DeleteBehavior, difference.Rule);
+        Assert.Equal("EF Cascade, SQL NoAction, Cascade", difference.Detail);
+    }
+
     [Fact]
     public void A_SQL_foreign_key_EF_does_not_model_is_reported()
     {
@@ -407,6 +441,17 @@ public class ContextModelComparerTests
     public void Two_foreign_keys_on_one_column_match_by_the_table_they_reference(bool accountFirst)
     {
         Assert.Empty(Compare(WithAccount(accountFirst, "shop.customer", "shop.account"), ReferenceAccount));
+    }
+
+    [Fact]
+    public void Two_constraints_for_the_same_relationship_do_not_supply_a_missing_one()
+    {
+        var sql = WithAccount(accountFirst: false, "shop.account", "shop.account");
+
+        var difference = Assert.Single(Compare(sql, ReferenceAccount));
+
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal("EF references shop.customer, no SQL constraint", difference.Detail);
     }
 
     [Fact]
