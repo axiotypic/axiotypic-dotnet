@@ -1,0 +1,165 @@
+---
+title: t-tests
+description: Test the mean of one sample, the mean difference of pairs, or the difference between the means of two samples.
+apis:
+  - Axiotypic.Statistics.TTest
+  - Axiotypic.Statistics.TTestResult
+---
+
+## Definition
+
+A t-test asks whether a mean could have a given value. It compares the distance between the estimate and that value
+with the *standard error*, which says how much the estimate would vary from sample to sample.
+
+The estimate and its standard error give a *t statistic*:
+
+$$ t = \frac{\text{estimate} - \text{value tested}}{\text{standard error}} . $$ {#eq-tt-statistic}
+
+If the value tested is the true one, and the observations are independent and come from a normal distribution, then $t$
+has a known distribution. It is called *Student's t distribution*. Its shape depends on one number, the *degrees of
+freedom*, which says how much information the standard error rests on. With many degrees of freedom, it is close to the
+standard normal distribution.
+
+### One sample
+
+Let $\bar x$ be the mean of the $n$ values $x_1, \dots, x_n$, and let
+
+$$ s^2 = \frac{1}{n - 1} \sum_{i=1}^{n} (x_i - \bar x)^2 $$ {#eq-tt-variance}
+
+be their variance. To test whether the mean of the population is $\mu_0$, the statistic is [@fisher1925, section 2]
+
+$$ t = \frac{\bar x - \mu_0}{s / \sqrt n} , \qquad \nu = n - 1 , $$ {#eq-tt-one}
+
+where $\nu$ is the number of degrees of freedom.
+
+@student1908 [section III] found this distribution first. His statistic is $z = t / \sqrt{n - 1}$, because he divides by
+$n$ in @eq-tt-variance and leaves $\sqrt n$ out of @eq-tt-one. @fisher1925 [sections 2 and 3] changed the statistic to
+$t$ and proved the result.
+
+### Pairs
+
+Two measurements of the same person are not independent, so they need another test. Take the difference within each pair,
+and test the mean of the differences with @eq-tt-one. @student1908 [section IX, illustration I] does this for the sleep
+that ten patients gained from two drugs.
+
+### Two samples with equal variances
+
+Let the samples have $n_1$ and $n_2$ values, with the means $\bar x_1$ and $\bar x_2$ and the variances $s_1^2$ and
+$s_2^2$. Suppose that both populations have the same variance. The *pooled* estimate of it uses both samples:
+
+$$ s_p^2 = \frac{(n_1 - 1) s_1^2 + (n_2 - 1) s_2^2}{n_1 + n_2 - 2} . $$ {#eq-tt-pooled}
+
+To test whether the difference between the means of the populations is $\delta$, the statistic is
+
+$$ t = \frac{\bar x_1 - \bar x_2 - \delta}{s_p \sqrt{1 / n_1 + 1 / n_2}} , \qquad \nu = n_1 + n_2 - 2 . $$ {#eq-tt-two}
+
+@fisher1925 [section 5] derives this test for $\delta = 0$. He says that it goes beyond the problem for which Student
+found the distribution.
+
+### Two samples with different variances
+
+If the variances of the populations can differ, each sample needs its own estimate:
+
+$$ t = \frac{\bar x_1 - \bar x_2 - \delta}{\sqrt{v_1 + v_2}} , $$ {#eq-tt-welch}
+
+where $v_1 = s_1^2 / n_1$ and $v_2 = s_2^2 / n_2$.
+
+This statistic does not have a t distribution, but a t distribution with these degrees of freedom is close to it:
+
+$$ \nu = \frac{(v_1 + v_2)^2}{v_1^2 / (n_1 - 1) + v_2^2 / (n_2 - 1)} . $$ {#eq-tt-freedom}
+
+The number $\nu$ is seldom whole. It is at least the smaller of $n_1 - 1$ and $n_2 - 1$, and at most $n_1 + n_2 - 2$.
+
+We took both equations from the NIST handbook, [section
+1.3.5.3](https://www.itl.nist.gov/div898/handbook/eda/section3/eda353.htm), which calls these the Welch-Satterthwaite
+degrees of freedom. @sas2015c [section "Two-Independent-Sample Design"] has the same equations, and takes the degrees of
+freedom from @satterthwaite1946. The test itself is usually called Welch's test. We did not read the papers of
+Satterthwaite or Welch.
+
+## Algorithm
+
+`OneSample` uses @eq-tt-one. `Paired` uses the same equation for the differences $x_i - y_i$. `TwoSample` uses
+@eq-tt-welch and @eq-tt-freedom, or @eq-tt-two if `equalVariances` is true.
+
+**P-value.** Let $T$ have a t distribution with $\nu$ degrees of freedom. The p-value is the probability of a statistic
+at least as extreme as the observed $t$, if the value tested is the true one. The caller chooses what counts as extreme:
+
+| `AlternativeHypothesis` | P-value |
+| --- | --- |
+| `TwoSided` | $2 \Pr(T \ge \lvert t \rvert)$ |
+| `Greater` | $\Pr(T \ge t)$ |
+| `Less` | $\Pr(T \le t)$ |
+
+**Confidence interval.** For the level $c$, let $q_p$ be the value that $T$ is below with probability $p$, and let $e$ be
+the standard error. After a two-sided test, the interval is
+
+$$ \text{estimate} \pm q_{(1 + c) / 2} \, e . $$ {#eq-tt-interval}
+
+This is the interval in the NIST handbook, [section
+1.3.5.2](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm). After a one-sided test, the interval has one
+finite end. It starts at the estimate less $q_c e$ for `Greater`, and stops at the estimate plus $q_c e$ for `Less`.
+@sas2015c [section "Two-Independent-Sample Design"] gives the same one-sided intervals.
+
+**Rounding.** The equations above are exact, but a computer rounds each step. The code takes four measures against this:
+
+- It subtracts large integers and decimals before it converts them to `double`, so that small differences between large
+  values survive.
+- It adds back what the rounding of each mean leaves out.
+- It divides the values by a power of two before it squares them, so that very large and very small values stay in range.
+- For a two-sided interval with a level below 0.5, it takes the end from the distribution of $T^2$, which is an F
+  distribution. Subtracting a small level from one would lose digits.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The default test of two samples does not assume equal variances. The test of @fisher1925 assumes them. | Not recorded in the source code. The caller can choose the test of Fisher. |
+| If no sample has any spread, the standard error is zero. The code then gives an infinite statistic, or NaN if the estimate equals the value tested. The sources do not discuss this case. | Not recorded in the source code. These are the values that floating-point division gives. |
+| If neither of two samples has any spread, @eq-tt-freedom is zero over zero, and the code gives one degree of freedom. | SciPy gives one too. |
+| With equal variances, one of the samples can have a single value. The NIST handbook writes the pooled variance in terms of $s_1^2$ and $s_2^2$, and a single value has no variance. | Not recorded in the source code. @fisher1925 [section 5] writes it in terms of sums of squares. That of a single value is zero. |
+| If a sample has a missing or infinite value, the statistic and the p-value are NaN. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The observations must be independent.** The exception is two values of one pair, in the paired test.
+- **The tests assume normal distributions.** For pairs, only the differences must be normal. For large samples from other
+  distributions the tests can still be useful approximations.
+- **The test for different variances is approximate**, also for normal distributions.
+- **The test for equal variances can mislead if the variances differ.** @fisher1925 [section 5] notes that a difference
+  in spread can then add to the result. He thinks that this matters little in experiments.
+- **Pairs can give a more or a less sensitive test than two samples.** If the values of a pair rise and fall together,
+  their differences vary less. But the paired test has only half as many degrees of freedom as the test for equal
+  variances [@fisher1925, section 5].
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#accuracy)
+gives the accuracy of the t distribution.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Eight sets of data for the four tests, with one-sided and two-sided alternatives and with intervals | SciPy 1.18.1 | $10^{-12}$, relative above 1, and $10^{-11}$ relative in a p-value |
+| The sleep data of @student1908, as pairs | `t.test` in R 4.6.2 | $10^{-12}$ |
+| Random samples of several kinds, such as values close together, far from zero, or very large or small | The statistic, standard error and degrees of freedom in exact fractions | $64 \times 2^{-53}$, or about $7 \times 10^{-15}$, relative to the size of the terms |
+| Integers and decimals that a `double` would round | Exact fractions | $64 \times 2^{-53}$, or about $7 \times 10^{-15}$, relative to the size of the terms |
+
+: Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
+
+We also ran three published examples. They are not part of the tests.
+
+- **Two samples.** @fisher1925 [section 5, example 1] compares 8 and 9 pots of barley. He prints $t = 3.054$ with 15
+  degrees of freedom, a one-sided probability of 41 in 10,000 and a two-sided one of about 8 in 1,000. The code gives
+  3.0545, 0.0040 and 0.0080.
+- **Pairs.** @student1908 [section IX, illustration I] prints $z = 1.35$ and a probability of 0.9985 for the sleep data.
+  The code gives $t = 4.062$, so that $z = t / 3 = 1.354$, and a probability of 0.9986.
+- **One sample.** The NIST handbook, section 1.3.5.2, tests whether the mean of 195 values is 5. It prints the 95%
+  interval (9.258242, 9.264679), and the code gives the same digits. It also prints $T = 2611.284$. The code gives
+  2611.286, and so does SciPy 1.18.1.
+
+See the tests against [SciPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/HypothesisTestReferenceTests.cs),
+[R](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/HypothesisTestTests.cs)
+and [exact fractions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/HypothesisTestExactTests.cs).
+
+## References {.unnumbered}

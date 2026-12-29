@@ -15,7 +15,11 @@ namespace Axiotypic.Statistics;
 /// Pearson's chi-squared tests of counts. They need the counts themselves, and not percentages or means, and each
 /// observation must be independent and counted once.
 /// </summary>
-/// <remarks>A missing count makes the statistic and the p-value NaN.</remarks>
+/// <remarks>
+/// <para>A missing count makes the statistic and the p-value NaN.</para>
+/// <para>See <see href="https://doi.org/10.1080/14786440009463897">Pearson (1900)</see> for the statistic and
+/// <see href="https://doi.org/10.2307/2340521">Fisher (1922)</see> for the degrees of freedom.</para>
+/// </remarks>
 public static partial class ChiSquaredTest
 {
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
@@ -266,9 +270,10 @@ public static partial class ChiSquaredTest
     /// Tests whether the row and the column of an observation are independent, from a table of counts.
     /// </summary>
     /// <remarks>
-    /// If summing the counts could round a margin, the test keeps margins and deviations in whole units.
+    /// <para>If summing the counts could round a margin, the test keeps margins and deviations in whole units.
     /// For <see cref="long"/> and <see cref="ulong"/> it stores only the margins.
-    /// Other types may need extra storage proportional to the number of cells.
+    /// Other types may need extra storage proportional to the number of cells.</para>
+    /// <para>See <see href="https://doi.org/10.2307/2983604">Yates (1934)</see> for the correction.</para>
     /// </remarks>
     /// <param name="observed">The number of observations in each cell, with at least two rows and two columns. If a
     /// row or column is all zeros, the statistic is NaN, so leave it out.</param>
