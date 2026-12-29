@@ -1,4 +1,13 @@
 #nullable enable
+Axiotypic.Statistics.Categorical.CollapsePlan
+Axiotypic.Statistics.Categorical.CollapsePlan.Boundary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.CollapsePlan.Effect.get -> Axiotypic.Statistics.Modeling.Tables.Generator?
+Axiotypic.Statistics.Categorical.CollapsePlan.Reason.get -> string!
+Axiotypic.Statistics.Categorical.CollapsePlan.Status.get -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.NotGuaranteed = 2 -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.Preserved = 1 -> Axiotypic.Statistics.Categorical.CollapseStatus
+Axiotypic.Statistics.Categorical.CollapseStatus.Unknown = 0 -> Axiotypic.Statistics.Categorical.CollapseStatus
 Axiotypic.Statistics.Categorical.LogLinear
 Axiotypic.Statistics.Categorical.LogLinearOptions
 Axiotypic.Statistics.Categorical.LogLinearOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.LogLinearOptions!
@@ -13,6 +22,18 @@ Axiotypic.Statistics.Categorical.LogLinearOptions.MaxWorkspaceBytes.init -> void
 Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Count = 0 -> Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Log = 1 -> Axiotypic.Statistics.Categorical.MeanScale
+Axiotypic.Statistics.Categorical.ModelGraph
+Axiotypic.Statistics.Categorical.ModelGraph.ChordlessCycle.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.ModelGraph.IsChordal.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.IsDecomposable.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.IsGraphical.get -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.MaximalCliques.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.Generator!>!
+Axiotypic.Statistics.Categorical.ModelGraph.MaximalGenerators.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.Generator!>!
+Axiotypic.Statistics.Categorical.ModelGraph.PerfectOrder.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
+Axiotypic.Statistics.Categorical.ModelGraph.PlanCollapse(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! retain, params Axiotypic.Statistics.Modeling.Tables.Generator![]! effects) -> Axiotypic.Statistics.Categorical.CollapsePlan!
+Axiotypic.Statistics.Categorical.ModelGraph.Separates(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! left, Axiotypic.Statistics.Modeling.Tables.TableAxis![]! right, params Axiotypic.Statistics.Modeling.Tables.TableAxis![]! given) -> bool
+Axiotypic.Statistics.Categorical.ModelGraph.Separators.get -> System.Collections.Generic.IReadOnlyList<(System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>! Axes, int Multiplicity)>!
+Axiotypic.Statistics.Categorical.ModelGraph.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.LikelihoodRatio = 0 -> Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.Pearson = 1 -> Axiotypic.Statistics.Categorical.NestedStatistic
@@ -78,6 +99,7 @@ Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.St
 Axiotypic.Statistics.Categorical.TableFitResult.Regular
 Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 const Axiotypic.Statistics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+const Axiotypic.Statistics.Categorical.ModelGraph.DefaultMaxSearchNodes = 10000 -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.LogLinearOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
@@ -85,5 +107,6 @@ static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Model
 static Axiotypic.Statistics.Categorical.LogLinear.Fit(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, Axiotypic.Statistics.Categorical.LogLinearOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableFitResult!
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
+static Axiotypic.Statistics.Categorical.ModelGraph.Analyze(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! spec, int maxSearchNodes = 10000) -> Axiotypic.Statistics.Categorical.ModelGraph!
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
 static Axiotypic.Statistics.Categorical.TableComparison.Nested(Axiotypic.Statistics.Categorical.TableFit! reduced, Axiotypic.Statistics.Categorical.TableFit! full, Axiotypic.Statistics.Categorical.NestedStatistic statistic) -> Axiotypic.Statistics.ChiSquaredTestResult
