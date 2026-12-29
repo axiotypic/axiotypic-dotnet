@@ -11,7 +11,7 @@ dotnet add package Axiotypic.Causal.Plot
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide][browser] shows how.
 
-[Run the Diagram sample][diagram-sample] in C# or F# to write all four views as SVG files.
+[Run the Diagram sample][diagram-sample] in C# or F# to write these views as SVG files.
 
 ## Follow a common cause
 
@@ -152,26 +152,66 @@ in the model. The summary gives the decision and findings. By default the diagra
 trail, or the first directed path if there is no open trail. Use `Highlight(report, diagnostic)` to select one finding
 from that report. The summary keeps the entire path even when a view hides one of its arrows.
 
+## Choose the page, the direction and the line breaks
+
+The diagrams above go on a page of a given size. Call `Layout` with only a text style to let the layout choose the
+smallest page that works. The size is then in `view.Picture.Size`. A diagram of a long chain of causes is easier to read
+from left to right. Long labels take less width on several lines.
+
+### Choose them in C\#
+
+```csharp
+var across = original
+    .WithLayout(DagLayout.Layered(dag).WithDirection(DiagramDirection.LeftToRight))
+    .WithLabel(tutoring, "Weekly\ntutoring")
+    .WithLabel(prior, "Prior attainment in mathematics")
+    .WithMaximumLabelWidth(110)
+    .Layout(Figure.DefaultTextStyle(14));
+```
+
+### Choose them in F\#
+
+```fsharp
+let across =
+    original
+        .WithLayout(DagLayout.Layered(dag).WithDirection DiagramDirection.LeftToRight)
+        .WithLabel(tutoring, "Weekly\ntutoring")
+        .WithLabel(prior, "Prior attainment in mathematics")
+        .WithMaximumLabelWidth(110.)
+        .Layout(Figure.DefaultTextStyle 14.)
+```
+
+- The width and height of the chosen page are whole numbers. The page includes the pinned nodes and leaves room for the
+  caption at its normal size.
+- Captions differ between views, so the chosen pages can differ too. To compare views, pass one size to all of them.
+- If a page that you give is too small, the error states a width and height that work.
+- A line break in a label starts a new line. `WithMaximumLabelWidth` also breaks each label at spaces so that its lines
+  stay within a width in page units. A longer word keeps its full width. The outline is a little wider than the text.
+- The summary shows a label as you wrote it, with `\u000A` for a line feed. It does not show the breaks at spaces.
+
 ## Place the nodes
 
-- Each variable starts with its ID as the label. Use `WithLabel` to supply a single line. The diagram measures the
-  glyphs in your `TextStyle`, including overhangs. The picture contains their outlines, so readers need no font files.
-  The SVG also includes the labels as text in its titles and description.
+- Each variable starts with its ID as the label. Use `WithLabel` to supply another. The diagram measures the glyphs in
+  your `TextStyle`, including overhangs. The picture contains their outlines, so readers need no font files. The SVG
+  also includes the labels as text in its titles and description.
 - Causes go above their effects. A node goes just below its lowest cause, or further down if this makes the arrows
-  shorter in total.
+  shorter in total and the page has room. In a diagram from left to right, the layers are columns, and causes go to the
+  left of their effects.
 - The layout orders the nodes in each layer to reduce the crossings between arrows. It prefers declaration order where
-  this adds no crossing. An arrow that skips a layer can pass between the nodes there. The search has a limit, so a large
-  graph can keep some crossings that another order would avoid.
-- `Pin` fixes a center in page units from the top left. Leave horizontal space between nodes in a layer and
-  vertical space between layers for arrows. If the pins cause an overlap or the page is too small, `Layout`
-  throws an `InvalidOperationException`. Enlarge the page, shorten a label or move a pin.
+  this adds no crossing. An arrow that skips a layer can pass between the nodes there. The search has a limit, so a
+  large graph can keep some crossings that another order would avoid.
+- `Pin` fixes a center in page units from the top left, in both directions. Leave space between the nodes in a layer,
+  and more space between layers for the arrows. If the pins cause an overlap or the page is too small, `Layout` throws
+  an `InvalidOperationException`. Move a pin, enlarge the page or shorten a label.
 - Save `view.Positions` to reuse the centers. Pass `DagLayout.Layered(graph).WithPositions(view.Positions)` to
-  `WithLayout`. The layout copies the positions and matches IDs exactly, including case. An arrow can bend in other
-  places when you reuse the centers.
-- The same graph, labels, pins, page and text style give the same diagram every time. A new version of the library can
-  place free nodes differently. Save the positions if the nodes must stay where they are.
-- `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from
-  the lower edge of the cause to the upper edge of the effect. Display `view.Summary` alongside the picture.
+  `WithLayout`. The layout copies the positions and matches IDs exactly, including case. Keep the same direction,
+  because these positions rarely suit the layers of the other one. An arrow can bend in other places when you reuse the
+  centers.
+- The same graph, labels, direction, pins, page and text style give the same diagram every time. A new version of the
+  library can place free nodes differently. Save the positions if the nodes must stay where they are.
+- `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from the
+  lower edge of the cause to the upper edge of the effect, or from the right edge to the left edge in a diagram from
+  left to right. Display `view.Summary` alongside the picture.
 
 ## Plot the estimates
 

@@ -3,8 +3,9 @@
 Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
 have worked in the past.
 
-This library is in development and has no package yet. It offers two baselines, a changing level and backtests. The
-[plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
+This library is in development and has no package yet. It offers two baselines, a changing level, a filter for several
+quantities and backtests. The [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md)
+describes what comes next.
 
 | Method | What it says about next June |
 | --- | --- |
@@ -145,6 +146,117 @@ let threeMonths = next.Total.Point
 The starting level and variance describe the first row before its reading. Omit both to start with an unknown level.
 The first known reading then sets the estimate. Keep a row for every month, including missing ones. A gap after a
 reading increases the variance by the number of missed changes times the variance of one change.
+
+## Track several quantities at once
+
+Use `KalmanFilter` when several quantities change together and your readings show only part of them. The quantities
+that you want to know form the **state**. The filter goes through the periods in order. It predicts the state for each
+one, and then corrects the prediction with the readings of that period.
+
+For example, someone walks along a path. Each hour you read their position, with an error of variance 1. Nobody
+measures their speed, which changes from hour to hour. The filter estimates both. The third reading is missing.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.Forecasting.StateSpace;
+
+// The state is a position and a speed. Before the first reading they are about 0 and 1, each with variance 1.
+var start = FilterState.Create([0, 1], new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]));
+
+// Each hour the position grows by the speed. The speed then changes by an unknown amount with variance 0.5.
+var move = new StateTransition(new([1, 1, 0, 1], [2, 2]), offset: [0, 0], new([0, 0, 0, 0.5], [2, 2]));
+
+// A reading is 1 times the position plus 0 times the speed, with an error of variance 1.
+var sensor = new StateMeasurement(new([1, 0], [1, 2]), offset: [0], new([1], [1, 1]));
+
+double[] positions = [0.5, 1, double.NaN, 4];
+FilterPeriod[] periods = [.. positions.Select(x => new FilterPeriod(move, sensor, [x]))];
+var last = KalmanFilter.Run(start, StartingTime.FirstPeriod, periods);
+if (!last.Succeeded)
+{
+    throw new InvalidOperationException($"The filter stopped ({last.Status}).");
+}
+
+var position = last.Mean[0]; // 3.86
+var speed = last.Mean[1]; // 1.32, although nobody measured it
+var speedVariance = last.Covariance[1, 1]; // 0.91
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Forecasting.StateSpace
+
+let start =
+    let covariance = NumericMatrix([| [| 1.0; 0.0 |]; [| 0.0; 1.0 |] |]).AsReadOnlyTensorSpan()
+    FilterState.Create(ReadOnlySpan [| 0.0; 1.0 |], &covariance)
+
+let move =
+    let matrix = NumericMatrix([| [| 1.0; 1.0 |]; [| 0.0; 1.0 |] |]).AsReadOnlyTensorSpan()
+    let changes = NumericMatrix([| [| 0.0; 0.0 |]; [| 0.0; 0.5 |] |]).AsReadOnlyTensorSpan()
+    StateTransition(&matrix, ReadOnlySpan [| 0.0; 0.0 |], &changes)
+
+let sensor =
+    let design = NumericMatrix([| [| 1.0; 0.0 |] |]).AsReadOnlyTensorSpan()
+    let error = NumericMatrix([| [| 1.0 |] |]).AsReadOnlyTensorSpan()
+    StateMeasurement(&design, ReadOnlySpan [| 0.0 |], &error)
+
+let positions = [| 0.5; 1.0; Double.NaN; 4.0 |]
+let periods = [| for x in positions -> FilterPeriod(move, sensor, ReadOnlySpan [| x |]) |]
+let last = KalmanFilter.Run(start, StartingTime.FirstPeriod, periods)
+
+if not last.Succeeded then
+    failwith $"The filter stopped ({last.Status})."
+
+let position = last.Mean[0] // 3.86
+let speed = last.Mean[1] // 1.32, although nobody measured it
+let speedVariance = last.Covariance[ReadOnlySpan [| 1n; 1n |]] // 0.91
+```
+
+In F#, bind each matrix view to a local name and pass its address. An F# caller gives the indexes of a covariance in a
+span.
+
+You supply every setting. The filter does not estimate them from the data.
+
+| Type | What it says | Formula |
+| --- | --- | --- |
+| `FilterState` | The mean m and covariance P of the state | |
+| `StateTransition` | How the state moves to the next period | `Fm + a`, with covariance `FPFᵀ + Q` |
+| `StateMeasurement` | How the readings follow from a state x, with an error e of covariance R | `y = Hx + b + e` |
+| `FilterPeriod` | The transition into a period, its measurement and its readings | |
+
+Each period can have its own transition, measurement and number of readings. The errors of readings in the same period
+can be correlated. Otherwise the calculation assumes that changes and errors are normal, independent of each other,
+independent between periods and independent of the start.
+
+- **Say which period the start describes.** With `StartingTime.FirstPeriod` it describes the first period, before its
+  readings, so the filter does not use the transition of that period. With `StartingTime.PeriodBefore` the state moves
+  once before the first reading. A wrong choice gives different results that can still look reasonable.
+- **Give every period an entry.** Mark each missing reading with NaN. The filter then uses only the other readings of
+  that period and the covariance of their errors. If there are none, the prediction stands and the log likelihood stays
+  the same. `new FilterPeriod(move)` is a period without a measurement. This assumes that no reading is missing
+  because of its value, as when a sensor fails above some limit.
+- **Keep the history if you need it.** `KalmanFilter.RunWithHistory` returns a `FilterUpdate` for each period. It holds
+  the state before the readings (`Prediction`), each reading minus the value predicted for it (`Residual`) and the state
+  after them. A later reading never changes an earlier entry.
+- **Compare two sets of settings by `LogLikelihood`.** This is the natural log of the density that a model gave to all
+  the readings so far, and it is higher for the model that predicted them better. `LogDensity` is the part from one
+  period. Compare only models of the same readings in the same units.
+- **Take one step at a time if a setting depends on a result.** `state.Predict(move)` and `state.Observe(sensor, [4])`
+  are the two steps of the filter. Each returns a new state. To look further ahead, call `Predict` again.
+- **Continue when more readings arrive.** Pass the last result as the start, with `StartingTime.PeriodBefore`.
+- **Check whether it succeeded.** An input with the wrong shape throws. A failure that depends on the values is a
+  `Status`, such as a second exact reading of something already known exactly. The filter stops there, and
+  [the guide to Gaussian conditioning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Gaussian-conditioning.md#handle-a-failure)
+  explains each one.
+
+The start needs finite variances. If you know nothing about a single level, use `Forecasters.LocalLevel` without a
+starting level instead.
+
+The calculation keeps its intermediate sums exact, so the time rises steeply with the size of the state and with the
+number of readings used together. On one machine, a period with one reading took 0.07 ms for a state of 2 entries, 0.8 ms
+for 10 and 94 ms for 49. If the errors in a period fall into independent groups, call `Observe` once for each group. The
+result is the same apart from rounding.
 
 ## What a range means
 
