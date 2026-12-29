@@ -271,23 +271,29 @@ public sealed class PlanCheckTests
     public void AGridOfNumbersThatShareAHashTakesLinearTime()
     {
         // The default hash of a double is its high half XOR its low half.
-        var values = new double[150_000];
-        for (var i = 0; i < values.Length; i++)
+        var shared = new double[50_000];
+        var separate = new double[shared.Length];
+        for (var i = 0; i < shared.Length; i++)
         {
             var high = 0x40000000u + (uint)i;
-            values[i] = BitConverter.UInt64BitsToDouble(((ulong)high << 32) | (high ^ 12345));
+            shared[i] = BitConverter.UInt64BitsToDouble(((ulong)high << 32) | (high ^ 12345));
+            separate[i] = BitConverter.UInt64BitsToDouble((ulong)high << 32);
         }
 
-        Assert.Single(values.Select(value => value.GetHashCode()).Distinct());
+        Assert.Single(shared.Select(value => value.GetHashCode()).Distinct());
+        Assert.Equal(separate.Length, separate.Select(value => value.GetHashCode()).Distinct().Count());
 
-        // Comparing each number with all those before it takes about half a minute, and a hash with a key takes milliseconds.
-        var start = TimeProvider.System.GetTimestamp();
-        var grid = BinomialGrid.Create(["A"], values, 10);
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        // With the default hash, each number is compared with all those before it, which takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4, () => Grid(shared), () => Grid(separate), referenceRuns: 10);
 
-        start = TimeProvider.System.GetTimestamp();
-        Assert.False(Plan().Check(Data(Original), RunRequest.Original(1).WithExpectedGrid(grid)).IsValid);
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        var data = Data(Original);
+        var (sharedGrid, separateGrid) = (Grid(shared), Grid(separate));
+        TimeRatio.AssertAtMost(4, () => AssertRefused(sharedGrid), () => AssertRefused(separateGrid), referenceRuns: 10);
+
+        static BinomialGrid Grid(double[] values) => BinomialGrid.Create(["A"], values, 10);
+
+        void AssertRefused(BinomialGrid grid) =>
+            Assert.False(Plan().Check(data, RunRequest.Original(1).WithExpectedGrid(grid)).IsValid);
     }
 
     [Fact]

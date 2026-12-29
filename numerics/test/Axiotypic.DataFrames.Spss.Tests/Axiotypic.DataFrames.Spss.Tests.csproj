@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/TimeRatio.cs" Link="TimeRatio.cs" />
     <Content Include="Fixtures/expected.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/**/*.sav" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/SpssSurvey/*.sav" Link="Fixtures/%(Filename)%(Extension)"
