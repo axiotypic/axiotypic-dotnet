@@ -9,6 +9,9 @@ namespace Axiotypic.MachineLearning.Explainability;
 internal readonly record struct PermutationStep(int Pair, bool Reverse, int Step);
 
 // One worker owns one prediction batch and one pair. No storage depends on the number of completed pairs.
+// For an order A, B, C the forward walk scores A and AB. The reverse walk scores C and BC.
+// For B, average the change from A to AB with the change from C to BC. Both walks can reuse
+// the reference mean at the start and the complete query prediction at the end.
 internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, int[] offsets, int batch)
 {
     private readonly double[] _features = new double[batch * columns.Length];

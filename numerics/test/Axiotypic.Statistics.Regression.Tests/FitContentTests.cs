@@ -73,7 +73,12 @@ public sealed class FitContentTests
         CheckNumbers(fit, fit.Schema, index => [fit.Coefficients[index], Math.Sqrt(fit.Covariance[index, index])],
             ["Term", "Estimate", "Std. error"]);
         CheckDeviations(fit);
-        AssertNotes(fit, method, "no tests or intervals", "Standard errors: usual");
+        AssertNotes(fit, method, "no tests or intervals", "Standard errors: from the curvature of the log likelihood, which includes");
+
+        var known = GeneralizedLinearMixedModel.Fit(fit.Specification,
+            new MixedFitOptions { Method = fit.Method, CovarianceMethod = MixedCovarianceMethod.KnownVariances },
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        AssertNotes(known, "Standard errors: from the formula that takes the estimated variances of the groups as known. They can be too small");
     }
 
     [Theory]

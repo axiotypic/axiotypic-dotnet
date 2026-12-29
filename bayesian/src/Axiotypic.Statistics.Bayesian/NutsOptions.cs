@@ -8,6 +8,12 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>Settings for the No-U-Turn Sampler (NUTS). Counts are per chain.</summary>
 /// <param name="Seed">Starting seed for the independent random streams.</param>
 /// <remarks>
+/// <para>
+/// NUTS uses gradients to follow a path through plausible parameter values. It can
+/// extend the path until it starts to turn back. A step of the chain can therefore
+/// require many smaller numerical steps. <see cref="Draws"/> counts retained positions,
+/// while <see cref="MaxDepth"/> limits work within one transition.
+/// </para>
 /// A chain is a sequence of draws in which each step starts from the previous state. Warm-up tunes the sampler.
 /// With the defaults, each of four chains discards 500 steps and keeps 1,000 draws. The resulting 4,000 draws
 /// can carry less information than 4,000 independent draws because neighbors in a chain can be similar.
@@ -24,7 +30,13 @@ public sealed record NutsOptions(ulong Seed)
     /// <summary>Gets the number of draws to keep after warm-up in each chain. Use at least one.</summary>
     public int Draws { get; init; } = 1000;
     /// <summary>Gets whether warm-up learns a scale for each coordinate (the diagonal of the inverse mass).</summary>
-    /// <remarks>With fewer than 20 warm-up steps the sampler keeps the initial scales.</remarks>
+    /// <remarks>
+    /// <para>
+    /// When parameters vary on very different scales, a step that is small for one can
+    /// be too large for another. Adaptation uses variation during warm-up to tune the
+    /// relative distance traveled in each coordinate.
+    /// </para>
+    /// With fewer than 20 warm-up steps the sampler keeps the initial scales.</remarks>
     public bool AdaptMass { get; init; } = true;
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>

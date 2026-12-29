@@ -14,5 +14,7 @@ namespace Axiotypic.MachineLearning.Explainability;
 /// or null until validation succeeds.</param>
 /// <remarks>
 /// For two queries with 128 pairs each, <see cref="ShapResult.PairCount"/> is 128 and the planned total is 256.
+/// Batches and pairs count different work. A reference batch can finish before the first pair does.
+/// Use <see cref="ShapProgress.Read"/> for a new snapshot. A previous snapshot never changes.
 /// </remarks>
 public readonly record struct ShapSnapshot(long CompletedBatches, long? TotalBatches, long CompletedPairs, long? TotalPairs);

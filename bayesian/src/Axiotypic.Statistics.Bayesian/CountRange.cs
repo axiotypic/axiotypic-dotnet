@@ -4,7 +4,38 @@
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One observed count, either known exactly or reported between two inclusive limits.</summary>
-/// <remarks>Equal limits mean an exact count. The default value means an exact zero.</remarks>
+/// <remarks>
+/// <para>
+/// A report of two to four events contributes the probability of two, three or four
+/// events, added together before taking the logarithm. The underlying count is still
+/// an integer. Simulations give that count, so use <see cref="Contains"/> to check
+/// whether it would fall in the reported range.
+/// </para>
+/// Equal limits mean an exact count. The default value means an exact zero.</remarks>
+/// <example>
+/// The first observation is exactly zero. The second observation is between two and
+/// four, inclusive. The two reports supply two likelihood terms.
+/// <code language="csharp">
+/// using System;
+/// using Axiotypic.Statistics.Bayesian;
+///
+/// var model = new Model();
+/// var rate = model.Parameter("rate", new Gamma(2, 1));
+/// CountRange[] reports = [new CountRange(0), new CountRange(2, 4)];
+/// model.Observe("events", new Poisson(rate), reports);
+/// bool possible = reports[1].Contains(3); // true
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Statistics.Bayesian
+///
+/// let model = Model()
+/// let rate = model.Parameter("rate", Gamma(2., 1.))
+/// let reports = [| CountRange(0); CountRange(2, 4) |]
+/// model.Observe("events", Poisson(rate), ReadOnlySpan reports)
+/// let possible = reports[1].Contains(3.)  // true
+/// </code>
+/// </example>
 public readonly record struct CountRange
 {
     /// <summary>Records a known count.</summary>

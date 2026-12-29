@@ -203,6 +203,73 @@ deviance, the log likelihood for each sampling plan and every criterion from the
 The worked check for C23 reports an R² of .80, an adjusted R² of .72 and A − q of about −65.23 for `[RSO][OA]`. The
 definitions here give .796, .719 and −65.234 from its deviances and degrees of freedom.
 
+## Fits from margins
+
+[IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
+same tolerances: absolute 10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude, and a maximum scaled margin error of
+10⁻⁹. All the data are synthetic. The tests for C11, C12, C15 and C29 also compare every fitted count and the rank with
+`LogLinear`, which has the cells. So does a table with an excluded total of zero.
+
+| Case | Independent reference |
+| --- | --- |
+| C05 | The nine expected counts are those of the regular fit above. Independence takes one sweep. |
+| C09 | The test gives the library only the 12 pair totals. The expected counts and event probabilities are those of the regular fit. The first sweep from a table of ones, in exact fractions, gives 995280/21787 for the first cell. The largest margin error after it is 3783285825/1578054197, in the total for a rollover without ejection. |
+| C10 | From the fitted counts of two margin fits, the likelihood ratio is 15.4662995358 and the Pearson statistic is 453818/29925, as in the comparison of nested models. |
+| C11 | The deviances and residual degrees of freedom for all main effects, pairs and triples are those of the regular fits. |
+| C12 | A 3 × 2 × 3 table and a second one, made by adding ±4 and ±5 to subtables, have the same pair totals. Both give the same fitted counts. Their deviances are 36.5532599631 and 89.4575019141. |
+| C15 | The [15 models](../../../docs/categorical-models-checks.md#worked-model-grids) of a constructed 2 × 2 × 3 × 6 table, with their residual degrees of freedom and deviances. |
+| C29 | The table with two impossible cells has rank 12 from 13 columns. Two of the three pair margins exclude those cells, so a request without a mask must give the same fit. |
+| Offsets | An additive model of six cells with exposures. Adding an effect that the model contains, up to 10⁶ on the log scale, must not change the counts. |
+| Impossible cells | Independence in a 4 × 4 table without its diagonal has rank 7. The test covers the table with and without exposures. Offsets in the impossible cells must have no effect. |
+
+For C12, C15, the offsets and the 4 × 4 tables, a separate program maximizes the Poisson likelihood by Newton's method
+with 60 digits. It chooses independent columns of the integer design in exact fractions. The largest margin error at
+each answer is below 10⁻⁵⁶. The counts for C15 are 4 + (⌊x/2¹⁶⌋ mod 57), where x starts at 20261229 and becomes
+(1103515245x + 12345) mod 2³¹ before each cell. The total is 2,259.
+
+The failure checks need no numerical reference. Each one follows from the totals.
+
+- Two margins that disagree about one factor, about two factors or about the grand total. The result must name the first
+  total that differs, and both values.
+- A positive total whose cells are all impossible, or all belong to totals of zero.
+- Pair totals that only a table with zeros in two opposite corners has. The scaled errors go below the tolerance of the
+  test, but the result must not be a fit. The error falls in proportion to one over the number of sweeps. A table with
+  one impossible cell has the same property.
+- Three pair margins that agree in pairs, with no table behind them. Each of `a` and `c` differs from `b` in 2 of 20
+  cases, so they can differ from each other in at most 4. The margin says 18.
+- A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
+- A limit of one sweep, and offsets so far apart that their difference is not finite.
+
+## Maps of two-way tables
+
+[CorrespondenceAnalysisTests](CorrespondenceAnalysisTests.cs) and [ResidualMapTests](ResidualMapTests.cs) use the same
+tolerances. A map has no single answer: the signs of a dimension can be reversed, and dimensions with equal singular values
+can be turned. The tests therefore compare products and sums that do not change, over all dimensions with one singular value.
+
+[ExactMap](ExactMap.cs) builds tables from their own decomposition, without an SVD. Take integer vectors for the rows, all
+of one length and at right angles to each other, and the same for the columns. If a and b are the first two, x and y a later
+pair and σ its singular value, the count is proportional to ab(ab + Σ σxy). The masses are then proportional to a² and b²,
+and the standard coordinates are x/a and y/b. So every number in the map is a fraction.
+
+| Case | Independent reference |
+| --- | --- |
+| C49 | A 3 × 4 table of 1,575 observations has singular values 3/7 and 2/7, inertia 13/49 and a squared distance of 90/49 between its first and third rows. Two dimensions keep all the inertia. |
+| C49, equal values | A 3 × 4 table of 675 has 1/3 twice. A 4 × 4 table of 1,875 has 2/3 and then 1/3 twice. |
+| C49, rank | A 3 × 4 table of 900 has 1/4 and an exact zero. A table of products has no dimensions and an inertia of exactly zero. |
+| C49, omitted dimensions | The squared error of the residual map is the sum of the omitted squared singular values. For the 4 × 4 table, the first singular value leaves 1875 × 2/9. |
+| Guide | For 750 observations, the squared singular values are the roots of a quadratic with rational coefficients. Arithmetic with 50 digits gives them and the vectors. |
+
+The tests also calculate the distances between profiles, and each point as a weighted average of the other side, from the
+counts of the guide's table.
+
+Four tests protect the precision. In one, a level differs from the average by one count in 2 × 10¹². In another, counts
+near 10¹⁷ have a singular value of 5 × 10⁻¹⁸, from (ad − bc)/√(product of the margins). The third has the largest
+possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹³, with the vectors (1, −1, 0)/√2 and
+(1, 1, −2)/√6. The smaller value is close to the rounding of the residuals, but the weighted means stay at zero.
+
+A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
+rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -220,6 +287,8 @@ two independent readings by key and have another reviewer check the measurements
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C12 needs the original margins of Exercises 3.8.12 and 3.8.13, with their common lower margins and the treatment of
+  Standard VIII.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
@@ -229,5 +298,7 @@ two independent readings by key and have another reviewer check the measurements
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
+  [worked check](../../../docs/categorical-models-checks.md#c49).
 
 Boundary estimates remain separate from the regular fit.

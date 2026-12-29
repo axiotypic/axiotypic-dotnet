@@ -4,10 +4,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning.Trees;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var model = args switch
 {
     ["save", var path] => Save(path),
@@ -18,11 +17,13 @@ var model = args switch
 
 double[] inputs = [1.5, 2.5, 3.5];
 var predictions = model.Predict(TreeStudy.Column(inputs));
-Console.WriteLine($"Trees {model.TreeCount}");
-for (var i = 0; i < inputs.Length; i++)
-{
-    Console.WriteLine($"Input {inputs[i]} predicts {predictions[i]:R}");
-}
+
+// Show every digit, so that a prediction from the file can be compared exactly with one from the original fit.
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { MaxDigits = null });
+page.WriteLine($"The model has {model.TreeCount} trees.");
+page.WriteTable(inputs.Zip(predictions),
+    new("Input", row => row.First),
+    new("Prediction", row => row.Second));
 
 static BoostedTreesRegressionModel Save(string path)
 {

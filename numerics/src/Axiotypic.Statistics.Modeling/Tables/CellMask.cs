@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>Immutable support in dense cell order. False denotes an impossible cell.</summary>
+/// <remarks>
+/// A false entry marks a structural zero, a combination that cannot occur. Its count must be zero.
+/// Use true when an outcome could have occurred, even if the sample contains no such observation.
+/// The mask has one entry per cell, in the same order as <see cref="CountTable.Counts"/>.
+/// </remarks>
 public sealed class CellMask
 {
     private readonly bool[]? _allowed;

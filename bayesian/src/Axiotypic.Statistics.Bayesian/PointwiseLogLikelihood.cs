@@ -241,6 +241,40 @@ public sealed partial class PointwiseLogLikelihood
     /// rows zero and two. Adding the row log likelihoods multiplies their likelihoods at the same draw.
     /// </remarks>
     /// <exception cref="ArgumentException">The likelihood already has groups, or there is not one group per row.</exception>
+    /// <example>
+    /// Six visits come from three people. Holding out one visit leaves another visit from
+    /// the same person in training. Grouping by person instead holds out both visits at
+    /// once. The two scores answer different questions.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    ///
+    /// var model = new Model();
+    /// var rate = model.Parameter("rate", new Gamma(2, 1));
+    /// model.Observe("events", new Poisson(rate), Response.Poisson([1, 2, 2, 3, 1, 3]));
+    /// var fit = model.Sample(new NutsOptions(42));
+    /// var visits = model.LogLikelihood(fit, "events");
+    /// var people = visits.ByGroup([1, 1, 2, 2, 3, 3]);
+    /// var byVisit = visits.Loo(); // Six contributions
+    /// var byPerson = people.Loo(); // Three contributions
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let rate = model.Parameter("rate", Gamma(2., 1.))
+    /// let events = Response.Poisson(ReadOnlySpan [| 1; 2; 2; 3; 1; 3 |])
+    /// model.Observe("events", Poisson rate, events)
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let visits = model.LogLikelihood(fit, "events")
+    /// let people = visits.ByGroup(ReadOnlySpan [| 1; 1; 2; 2; 3; 3 |])
+    /// let byVisit = visits.Loo()  // Six contributions
+    /// let byPerson = people.Loo()  // Three contributions
+    /// </code>
+    /// </example>
     public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
     {
         if (IsGrouped || groups.Length != Units.Count)

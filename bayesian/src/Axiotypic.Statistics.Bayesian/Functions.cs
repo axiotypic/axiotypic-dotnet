@@ -139,7 +139,7 @@ public static class Functions
     /// </remarks>
     /// <example>
     /// Define a line on the log odds scale. Each increase of one in x multiplies the odds by exp(slope).
-    /// <code>
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Modeling;
     /// var model = new Model();
@@ -149,6 +149,20 @@ public static class Functions
     /// var p = Functions.Logistic(intercept + slope * x);
     /// model.Observe("hits", new Binomial(p), Response.Binomial([2, 4, 8], 10));
     /// model.Deterministic("oddsRatio", Functions.Exp(slope));
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model = Model()
+    /// let intercept = model.Parameter("intercept", Normal(0., 1.))
+    /// let slope = model.Parameter("slope", Normal(0., 1.))
+    /// let x = [| -1.; 0.; 1. |]
+    /// let p = Functions.Logistic(intercept + slope * x)
+    /// let hits = Response.Binomial(ReadOnlySpan [| 2; 4; 8 |], 10)
+    /// model.Observe("hits", Binomial(p), hits)
+    /// model.Deterministic("oddsRatio", Functions.Exp slope) |&gt; ignore
     /// </code>
     /// </example>
     public static Expr Logistic(Expr value) => Expr.Unary(Operation.Logistic, value);

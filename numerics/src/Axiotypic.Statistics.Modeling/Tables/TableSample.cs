@@ -6,6 +6,12 @@ using System.Runtime.InteropServices;
 namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>The support and conditioning information for one count table and sampling plan.</summary>
+/// <remarks>
+/// A stratum groups the cells that share a fixed total. An empty stratum has at least one
+/// possible cell but no observations, so dividing the counts by the total would divide by zero.
+/// A stratum with no possible cells lies outside <see cref="StratumSupport"/> and does not count
+/// as empty. With Poisson sampling there are no fixed strata and every possible cell is active.
+/// </remarks>
 public sealed class TableSample
 {
     private readonly long[] _totals;
@@ -66,7 +72,7 @@ public sealed class TableSample
     /// <summary>Gets the positions of legal cells outside empty fixed profiles, including possible observed zeros.</summary>
     public ReadOnlySpan<int> ActiveCells => _active;
 
-    /// <summary>Tests for an empty sample whose conditional probabilities are undefined.</summary>
+    /// <summary>Returns true for a stratum with at least one possible cell and a fixed total of zero.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The stratum is outside the fixed totals. Poisson has none.</exception>
     public bool IsEmptyStratum(int stratum)
     {

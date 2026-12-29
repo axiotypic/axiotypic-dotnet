@@ -9,6 +9,11 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A parameter of a compiled model and the place of its unconstrained coordinates. Coefficients retain their design
 /// schema and column labels.
 /// </summary>
+/// <remarks>
+/// In a starting vector, this block begins at the zero-based <see cref="Offset"/> and
+/// uses <see cref="Length"/> consecutive entries. Use <see cref="TransformAt"/> to check
+/// the scale of each entry, especially for coefficients with different priors.
+/// </remarks>
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
     ParameterTransform Transform, DesignSchema? Schema)
 {
