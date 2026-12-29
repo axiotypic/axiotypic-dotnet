@@ -381,6 +381,9 @@ This example draws the column headings and rows with [Spectre.Console](https://s
 your tool and import `Spectre.Console`. Use `Text` to keep brackets in a value from changing the style. If you use a
 title, notes or a message for an empty table, draw those too.
 
+Spectre.Console takes its width from the terminal. Set a width for redirected output, as here. Without a terminal, the
+width can be -1, and Spectre.Console then draws `…` in place of the table.
+
 ```csharp
 static void DrawTable(TableBlock table, TextWriter output)
 {
@@ -390,6 +393,11 @@ static void DrawTable(TableBlock table, TextWriter output)
         Ansi = AnsiSupport.No,
         ColorSystem = ColorSystemSupport.NoColors,
     });
+    if (Console.IsOutputRedirected)
+    {
+        console.Profile.Width = 80;
+    }
+
     var view = new Table();
     foreach (var column in table.Columns)
     {

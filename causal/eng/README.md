@@ -22,7 +22,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- | --- |
 | Graph.Tests | Causal | Separation, adjustment sets, three rejected sets, an unmeasured cause and a cycle in C# |
 | Graph.FSharp.Tests | Causal | The same tutoring graph, rejected sets and cycle in F# |
-| Modeling.Tests | Causal.Modeling | The [five regressions](../samples/Tutoring/README.md) of the tutoring table, a prediction from given coefficients, and data that cannot support a comparison |
+| Modeling.Tests | Causal.Modeling | The [five regressions](../samples/Tutoring/README.md) of the tutoring table, a prediction from given coefficients, and data that cannot support a comparison, in C# |
+| Modeling.FSharp.Tests | Causal.Modeling | The same five regressions, a rejected formula, and a prediction for the 200 students of the study from given coefficients, in F# |
 | Regression.Tests | Causal.Regression | The logistic and Gaussian estimates with their intervals, and a fit that fails, in C# |
 | Regression.FSharp.Tests | Causal.Regression | The same estimates, and a model that leaves out prior attainment, in F# |
 | Bayesian.Tests | Causal.Bayesian | The posterior of the same comparison, its paired draws and an unverified predictor in C# |
@@ -54,16 +55,17 @@ independent calculations.
 | Posterior means of the difference and of its square | [Numerical integration](../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) | 3.48 combined standard errors |
 
 The second command publishes every consumer as ordinary, trimmed and Native AOT programs, and all three must print the
-same text. The third publishes six of them for the browser. The regression programs print each value to six decimals. The
-Bayesian programs print no draws, because the last bits of a sum can change the path of the sampler. They check the
+same text. The third publishes seven of them for the browser. The regression programs print each value to six decimals.
+The Bayesian programs print no draws, because the last bits of a sum can change the path of the sampler. They check the
 draws in every form and print only what must be the same.
 
 The sampler uses seed 8128, with four chains of 1,000 draws after a warm-up of 500. There must be no divergence and no
 trajectory at the depth limit, and R-hat must be at most 1.01. A correct sampler fails the two comparisons with a chance
 of 0.001. If a check fails, look for the cause. Another seed would hide it.
 
-Regression, Bayesian and Effects compile the [C#](../samples/TutoringStudy.cs) or [F#](../samples/TutoringStudy.fs)
-file that the samples use. The package checks reject project references, but these files are source code.
+Every consumer below Modeling.Tests in the table, except Diagram.FSharp.Tests, compiles the
+[C#](../samples/TutoringStudy.cs) or [F#](../samples/TutoringStudy.fs) file that the samples use. The package checks
+reject project references, but these files are source code.
 
 ## What the checks leave out
 

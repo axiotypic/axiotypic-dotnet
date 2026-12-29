@@ -11,6 +11,11 @@ using Axiotypic.Statistics.Distributions;
 namespace Axiotypic.Statistics;
 
 /// <summary>The Shapiro–Wilk test of whether a sample comes from a normal population.</summary>
+/// <remarks>
+/// The test compares the sorted sample with the pattern expected from a normal distribution. A low W indicates a
+/// departure from that pattern. The p-value accounts for sample size. A large p-value leaves normality plausible,
+/// but a small sample can hide substantial departures.
+/// </remarks>
 public static class ShapiroWilkTest
 {
     /// <summary>Tests a sample of at least three independent observations for normality.</summary>
