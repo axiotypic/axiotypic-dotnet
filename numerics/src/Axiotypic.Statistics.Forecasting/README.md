@@ -91,7 +91,7 @@ let bestGain = model.GetBestSetting().Gain
 - **The gain** is the share of each surprise that the level keeps. At 0 the level never moves. At 1 the last month is the
   best guess for the next.
 - **The best single setting is for comparison.** Other software often reports it. Its range is too narrow because it
-  treats the setting as known. `GetBestSetting().Model` gives its forecast.
+  treats the setting as known, as the table below shows. `GetBestSetting().Model` gives its forecast.
 - **An average can fail to settle.** The method doubles the number of settings up to 4,096. If the average still moves,
   `IsStable` is false and each forecast throws an exception. A backtest then ends too. `Rounds` holds the diagnostics.
   The method never uses the best single setting instead.
@@ -99,6 +99,20 @@ let bestGain = model.GetBestSetting().Gain
   `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsForecast, run, i)`. Give each forecast in a study its own
   `run`. A backtest uses 10,000 paths and a seed of 0, as `Forecast(12)` does.
 - **It needs four known values** that are not all the same.
+
+This table shows how often the 90% range held the total of the next 12 months. Each row counts 5,000 simulated series
+with a gain of 0.3. A good 90% range holds about 90% of the totals.
+
+| Months of history | Average, whole paths | Best single setting | Last value | Last season |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | 91.7% | 75.8% | 100.0% | 58.4% |
+| 36 | 90.4% | 79.9% | 99.9% | 59.1% |
+| 60 | 89.7% | 84.1% | 99.9% | 58.7% |
+| 120 | 89.7% | 87.3% | 100.0% | 57.7% |
+
+Every average settled. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+`AnnualCoverageTests` repeats the trial with a seed of 235. It runs only on request and takes about 100 minutes
+on four cores.
 
 ## Supply the variances of a changing level
 
