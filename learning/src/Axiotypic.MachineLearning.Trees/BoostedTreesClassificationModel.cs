@@ -44,12 +44,22 @@ public sealed class BoostedTreesClassificationModel : BinaryClassificationModel
     /// stopping.</summary>
     public EarlyStoppingClassificationReport? EarlyStopping { get; }
 
+    /// <summary>Gets the categories that the training rows had, for each column marked as a category, in column order.</summary>
+    public IReadOnlyList<TrainingCategories> Categories => _ensemble.Categories;
+
     /// <inheritdoc/>
     public override bool AcceptsMissingFeatures => true;
 
     internal BoostedEnsemble Ensemble => _ensemble;
 
+    /// <summary>Counts the rows with a category that the training rows did not have. Predictions treat it as missing.</summary>
+    /// <exception cref="ArgumentException">The matrix has the wrong shape, or a value is infinite or not a valid
+    /// category.</exception>
+    public NewCategoryCounts CountNewCategories(Tensor<double> features) => _ensemble.CountNewCategories(features);
+
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">A value in a column of categories is not a whole number from 0 to
+    /// <see cref="int.MaxValue"/>, or NaN.</exception>
     protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination) =>
         _ensemble.Predict(features, destination);
 }

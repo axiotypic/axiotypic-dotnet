@@ -36,8 +36,10 @@ internal sealed class BoostingRun
     private readonly List<BoostedNode> _nodes = [];
     private readonly List<double> _gains = [];
     private readonly List<int> _roots = [];
+    private readonly List<CategoryBins> _sets = [];
+    private readonly CategoryEncoder _encoder;
 
-    // The inputs are checked, and the weights are all above 0. Without weights every row counts once.
+    // The inputs are checked apart from the categories, and the weights are all above 0. Without weights every row counts once.
     internal BoostingRun(BoostingSettings plan, in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
@@ -59,7 +61,9 @@ internal sealed class BoostingRun
             MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
             CancellationToken = cancellationToken,
         };
-        _columns = BinnedColumn.Create(features, workers);
+        plan.Tree.Categories?.Check(features);
+        _columns = BinnedColumn.Create(features, plan.Tree.Categories, weights, workers);
+        _encoder = BinnedColumn.GetEncoder(_columns, _width);
         _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, _weights, workers,
             _loss.HasCurvature ? _curvatures : null);
         Start = _loss.GetCenter(targets, weights);
@@ -79,14 +83,17 @@ internal sealed class BoostingRun
         _cancellationToken.ThrowIfCancellationRequested();
         _builder.Fit(_errors, _sampledRows, candidates);
         var root = _nodes.Count;
+        var firstSet = _sets.Count;
         _roots.Add(root);
+        _sets.AddRange(_builder.CategorySets);
         for (var i = 0; i < _builder.Nodes.Length; i++)
         {
             var node = _builder.Nodes[i];
             _gains.Add(node.Gain);
             if (node.Left != 0)
             {
-                _nodes.Add(new BoostedNode(node.Threshold, root + node.Left, node.Column, node.MissingLeft));
+                _nodes.Add(new BoostedNode(node.Threshold, root + node.Left, node.Column, node.MissingLeft,
+                    node.Set == 0 ? 0 : firstSet + node.Set));
                 continue;
             }
 
@@ -118,10 +125,25 @@ internal sealed class BoostingRun
         }
     }
 
-    // Moves predictions for other rows by the last tree. The features are dense, one row after another.
+    // Replaces the categories of other rows by their bins, and counts the rows with a new category. The features are dense, one row
+    // after another, and checked.
+    internal NewCategoryCounts Encode(double[] features)
+    {
+        var rows = features.Length / _width;
+        var counts = _encoder.CountNew(features.AsReadOnlyTensorSpan([rows, _width]));
+        for (var row = 0; row < rows && !_encoder.IsEmpty; row++)
+        {
+            _encoder.Encode(features.AsSpan(row * _width, _width));
+        }
+
+        return counts;
+    }
+
+    // Moves predictions for other rows by the last tree. The features come from Encode.
     internal void AddLastTree(ReadOnlySpan<double> features, Span<double> predictions)
     {
         var nodes = CollectionsMarshal.AsSpan(_nodes);
+        var sets = CollectionsMarshal.AsSpan(_sets);
         for (var row = 0; row < predictions.Length; row++)
         {
             if (row % PredictionBlock == 0)
@@ -129,7 +151,9 @@ internal sealed class BoostingRun
                 _cancellationToken.ThrowIfCancellationRequested();
             }
 
-            predictions[row] += BoostedNode.GetValue(nodes, _roots[^1], features.Slice(row * _width, _width));
+            var values = features.Slice(row * _width, _width);
+            predictions[row] += sets.IsEmpty ? BoostedNode.GetValue(nodes, _roots[^1], values)
+                : BoostedNode.GetValue(nodes, sets, _roots[^1], values);
         }
     }
 
@@ -138,15 +162,17 @@ internal sealed class BoostingRun
     {
         var count = trees == _roots.Count ? _nodes.Count : _roots[trees];
         var gains = new double[_width];
+        var sets = 0;
         for (var i = 0; i < count; i++)
         {
             if (_nodes[i].Left != 0)
             {
                 gains[_nodes[i].Column] += _gains[i];
+                sets = Math.Max(sets, _nodes[i].Set);
             }
         }
 
-        return new BoostedEnsemble(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains);
+        return new BoostedEnsemble(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains, [.. _sets[..sets]], _encoder);
     }
 
     // At least one row or column, to the nearest.
@@ -222,7 +248,8 @@ internal sealed class BoostingRun
         while (_builder.Nodes[index] is { Left: not 0 } node)
         {
             var code = _columns[node.Column].Codes[row];
-            var left = code == BinnedColumn.Missing ? node.MissingLeft : code <= node.Cut;
+            var left = code == BinnedColumn.Missing ? node.MissingLeft
+                : node.Set == 0 ? code <= node.Cut : _builder.CategorySets[node.Set - 1].Contains(code);
             index = left ? node.Left : node.Left + 1;
         }
 
