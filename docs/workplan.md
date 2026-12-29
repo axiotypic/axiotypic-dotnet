@@ -99,6 +99,7 @@ Keep changes to them small and merge them quickly.
 | Categorical models | [Design and sequence](categorical-models-plan.md), [worked checks](categorical-models-checks.md) and [S13](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) |
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
+| Diagnosing poor Bayesian fits | [Proposal](bayesian-diagnosis.md) and [trial](bayesian-diagnosis/README.md) |
 | Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |
 | Power and sample size | [Plan](power-analysis-plan.md) |
 | MachineLearning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
