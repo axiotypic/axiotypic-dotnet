@@ -5,6 +5,10 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
+// Some of these tests need two workers at once. Parallel.For adds a second worker only when the thread pool has one
+// free, so they must not share the pool with other tests.
+[Collection(nameof(RefitCancellationTests))]
+[CollectionDefinition(nameof(RefitCancellationTests), DisableParallelization = true)]
 public sealed class RefitCancellationTests
 {
     [Theory]

@@ -6,6 +6,10 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
+// Some of these tests need two workers at once. Parallel.ForEach adds a second worker only when the thread pool has one
+// free, so they must not share the pool with other tests.
+[Collection(nameof(RefitTests))]
+[CollectionDefinition(nameof(RefitTests), DisableParallelization = true)]
 public sealed class RefitTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

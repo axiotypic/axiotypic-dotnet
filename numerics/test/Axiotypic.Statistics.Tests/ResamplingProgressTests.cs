@@ -6,6 +6,7 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics;
 
+[Collection(nameof(SeededResamplingTests))]
 public sealed class ResamplingProgressTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

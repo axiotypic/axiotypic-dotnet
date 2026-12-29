@@ -12,6 +12,10 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics;
 
 /// <summary>Checks resampling from a seed, where each replicate has its own stream and any worker can run it.</summary>
+// Some of these tests need two workers at once. Parallel.For adds a second worker only when the thread pool has one
+// free, so they must not share the pool with other tests.
+[Collection(nameof(SeededResamplingTests))]
+[CollectionDefinition(nameof(SeededResamplingTests), DisableParallelization = true)]
 public sealed class SeededResamplingTests
 {
     private const BootstrapIntervalMethod Bca = BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
