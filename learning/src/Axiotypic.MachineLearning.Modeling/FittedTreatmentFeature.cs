@@ -11,10 +11,13 @@ public sealed class FittedTreatmentFeature : FittedFeature
     internal FittedTreatmentFeature(ColumnRef<string> source, CategoryLookup<string> levels, string? unknownLevel)
         : base(source) => (Levels, UnknownLevel) = (levels, unknownLevel);
 
-    /// <summary>Gets the frozen keys, including the reference and any unknown indicator.</summary>
+    /// <summary>Gets the trimmed keys in fitted order, including the reference and any reserved key.</summary>
+    /// <remarks>The reference has a position in this list but no indicator column. For example, keys
+    /// A, B, C with reference B produce two indicators in the order A, C.</remarks>
     public CategoryLookup<string> Levels { get; }
 
-    /// <summary>Gets the reserved key for unseen values, or null if they fail.</summary>
+    /// <summary>Gets the final key for unseen text, or null if an unseen value causes an error.</summary>
+    /// <remarks>New rows must use compatible key comparisons. A null string always causes an error.</remarks>
     public string? UnknownLevel { get; }
 
     internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
