@@ -22,8 +22,8 @@ namespace Axiotypic.Content;
 /// <c>content-note</c>, <c>content-warning</c> and <c>content-table-notes</c>.
 /// </para>
 /// <para>
-/// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/html</c> is written as it is. A complete page has a content security
-/// policy that stops scripts and loads nothing from another address, in this markup too.
+/// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/html</c> is written without escaping. Use only trusted markup.
+/// A complete page has a content security policy that blocks scripts and external images. Links can still lead to other pages.
 /// </para>
 /// </remarks>
 public sealed class HtmlContentWriter : ContentWriter
@@ -157,9 +157,19 @@ public sealed class HtmlContentWriter : ContentWriter
 
     private string Text(RichText text)
     {
+        if (text.Runs is [{ Style: RunStyle.Plain, Target: null } plain])
+        {
+            return HtmlText.Line(plain, Output.Encoding);
+        }
+
         var written = new StringBuilder();
         foreach (var run in text.Runs)
         {
+            if (run.Target is { } target)
+            {
+                _ = written.Append("<a href=\"").Append(Encode(LinkAddress.Of(target))).Append("\">");
+            }
+
             var tag = run.Style switch
             {
                 RunStyle.Strong => "strong",
@@ -168,8 +178,11 @@ public sealed class HtmlContentWriter : ContentWriter
                 _ => null,
             };
             var value = HtmlText.Line(run, Output.Encoding);
-            var shown = tag is null ? value : $"<{tag}>{value}</{tag}>";
-            _ = written.Append(run.Target is { } target ? $"<a href=\"{Encode(LinkAddress.Of(target))}\">{shown}</a>" : shown);
+            _ = tag is null ? written.Append(value) : written.Append(CultureInfo.InvariantCulture, $"<{tag}>{value}</{tag}>");
+            if (run.Target is not null)
+            {
+                _ = written.Append("</a>");
+            }
         }
 
         return written.ToString();
