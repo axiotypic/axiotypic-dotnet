@@ -129,6 +129,10 @@ A lower log loss is better. The last three columns are shares of LightGBM's mean
 difference over the 30 seeds, and the last column is for single seeds. Neither mean difference is clear: they are 1.3 and
 0.2 standard errors.
 
+Our results come from the code of [#1389](https://github.com/axiotypic/axiotypic-dotnet/pull/1389), which changed how the
+tree handles nearly equal means and a large shrinkage. The code before it, from
+[#1365](https://github.com/axiotypic/axiotypic-dotnet/pull/1365), gave the same figures.
+
 **What the test can show.** We planned to check in both cases that two poor models are outside the margin. One always
 predicts the share of positive training rows, and the other is ours with the categories taken as numbers. That check
 failed with 2,000 rows, so the test makes it only with 20,000:
