@@ -46,6 +46,8 @@ languages. It shows how to:
 - [save images beside a Markdown file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-images-beside-a-markdown-file)
 - [open a figure from a terminal](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#open-a-figure-from-a-terminal),
   where its file is saved and how to turn that off
+- [write an equation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-an-equation) once for
+  every format
 - [describe your own type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-your-own-type)
   or [one that you do not own](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own)
 - [show content in F# Interactive](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-content-in-f-interactive)

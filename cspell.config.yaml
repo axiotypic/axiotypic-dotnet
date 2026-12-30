@@ -465,6 +465,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -727,6 +728,7 @@ words:
   - Starmer
   - stepanov
   - Stigler
+  - STIX
   - subnamespace
   - Säilynoja
   - samp

@@ -13,6 +13,11 @@ namespace Axiotypic.Content;
 /// as one. In a GitHub comment, an issue number can still become a link.
 /// </para>
 /// <para>
+/// <b>Equations</b> become TeX between dollar signs, <c>$...$</c> in a sentence and <c>$$...$$</c> on their own line. GitHub does
+/// not draw an equation inside a link, and shows its TeX. It cannot read <c>$</c>, <c>%</c> or <c>#</c> in an equation, so text in
+/// one gets a similar sign.
+/// </para>
+/// <para>
 /// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.
 /// </para>
 /// <para>
@@ -92,6 +97,10 @@ public sealed class MarkdownContentWriter : ContentWriter
             case CodeBlock code:
                 StartBlock();
                 WriteCode(code);
+                break;
+            case EquationBlock { Equation: var equation }:
+                StartBlock();
+                Output.WriteLine($"$${equation.ToMarkdown(Output.Encoding)}$$");
                 break;
             case CalloutBlock callout:
                 StartBlock();

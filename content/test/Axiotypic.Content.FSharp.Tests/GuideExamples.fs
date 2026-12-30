@@ -123,6 +123,18 @@ let titleATable (Console: GuideConsole) =
         let table = TableBlock.Create(page.Options, sites, ContentColumn("Site", _.Name), ContentColumn("Mean", _.Mean))
         page.WriteBlock(TableBlock(table, Title = "Response by site"))
 
+let writeModel (page: ContentWriter) predictor (slope: float) =
+    let name = Equation.Text predictor
+    let symbol = RichText.Equation @"\beta_1"
+    page.WriteLine "The model of a test score is:"
+    page.WriteBlock(EquationBlock $$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i""")
+    page.WriteLineFormat $"The slope {symbol} is {slope:F1} points for each hour."
+
+let writeAnEquation (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        writeModel page "hours_slept" 2.4
+
 let formatAType (Console: GuideConsole) =
     let formatters =
         ContentFormatters.Empty.With<TimeSpan>(fun time inner ->

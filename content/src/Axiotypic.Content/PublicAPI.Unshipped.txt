@@ -1,1 +1,10 @@
 #nullable enable
+Axiotypic.Content.Equation
+Axiotypic.Content.Equation.Tex.get -> string!
+Axiotypic.Content.EquationBlock
+Axiotypic.Content.EquationBlock.Equation.get -> Axiotypic.Content.Equation!
+Axiotypic.Content.EquationBlock.EquationBlock(string! tex) -> void
+Axiotypic.Content.TextRun.Equation.get -> Axiotypic.Content.Equation?
+override Axiotypic.Content.Equation.ToString() -> string!
+static Axiotypic.Content.Equation.Text(string! text) -> string!
+static Axiotypic.Content.RichText.Equation(string! tex) -> Axiotypic.Content.RichText!

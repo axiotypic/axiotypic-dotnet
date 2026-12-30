@@ -7,6 +7,7 @@ module Axiotypic.Content.FSharp.Tests.GuideTests
 open System
 open System.Globalization
 open System.IO
+open Axiotypic.Content
 open Axiotypic.Content.FSharp.Tests.GuideExamples
 open Xunit
 
@@ -47,6 +48,19 @@ let ``The guide shows what each F# example writes`` () =
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
+        assertShown "markdown" (written writeAnEquation)
+
+        for fence, start in
+            [
+                "text", (fun output -> new ConsoleContentWriter(output) :> ContentWriter)
+                "html", (fun output -> new HtmlContentWriter(output) :> ContentWriter)
+            ] do
+            let model (console: GuideConsole) =
+                use page = start console.Out
+                writeModel page "hours_slept" 2.4
+
+            assertShown fence (written model)
+
         assertShown "html" (written writeMarkup)
 
         let path = Path.GetFullPath "figures/response-by-dose.html"

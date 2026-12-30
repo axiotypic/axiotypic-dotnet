@@ -20,6 +20,9 @@ internal static partial class MarkdownText
     private const string Nothing = "<!-- -->";
     private const string EmptyTag = "<span></span>";
 
+    // Both start and end an equation. A tag beside one keeps other text away.
+    private const char EquationSign = '$';
+
     // No name of a character in HTML is longer. See https://html.spec.whatwg.org/multipage/named-characters.html.
     private const int LongestReference = 32;
 
@@ -37,13 +40,24 @@ internal static partial class MarkdownText
     {
         var runs = Shown(text, encoding);
         var written = new StringBuilder();
+        var lastSign = LastSign(runs);
         for (var index = 0; index < runs.Length; index++)
         {
             var run = runs[index];
+            var signsEnd = index < lastSign.Run ? int.MaxValue : index == lastSign.Run ? lastSign.Index : 0;
             var (before, after) = (index > 0 ? runs[index - 1] : null, index + 1 < runs.Length ? runs[index + 1] : null);
             var isLink = run.Target is not null;
+            if (NeedsSeparator(before, run))
+            {
+                _ = written.Append(EmptyTag);
+            }
+
             _ = written.Append(isLink ? "[" : "");
-            if (run.Style is RunStyle.Code)
+            if (run.Equation is { } equation)
+            {
+                _ = written.Append(EquationSign).Append(equation.ToMarkdown(encoding)).Append(EquationSign);
+            }
+            else if (run.Style is RunStyle.Code)
             {
                 AppendCode(written, run.Text, place, isLink);
             }
@@ -59,13 +73,14 @@ internal static partial class MarkdownText
                     run.Text,
                     place,
                     isLink ? Edges.Start | Edges.End
-                    : (before is null ? Edges.Line | Edges.Start : 0) | (after is null ? Edges.End : after.Target is null ? 0 : Edges.Link));
+                    : (before is null ? Edges.Line | Edges.Start : 0) | (after is null ? Edges.End : after.Target is null ? 0 : Edges.Link),
+                    signsEnd);
             }
             else
             {
                 // Two marks side by side would join, unless the bracket of a link is between them.
                 var canUseMark = isLink || !(IsMarked(before) || IsMarked(after));
-                AppendMarked(written, run, place, canUseMark, isLink || IsEdge(before?.Text[^1]), isLink || IsEdge(after?.Text[0]));
+                AppendMarked(written, run, place, canUseMark, isLink || IsEdge(before, ^1), isLink || IsEdge(after, 0), signsEnd);
             }
 
             if (run.Target is { } target)
@@ -76,15 +91,61 @@ internal static partial class MarkdownText
 
         return written.ToString();
 
-        static bool IsMarked(TextRun? run) => run is { Style: RunStyle.Strong or RunStyle.Emphasis, Target: null };
-        static bool IsEdge(char? character) => character is null || char.IsWhiteSpace(character.Value);
+        static bool IsMarked(TextRun? run) => run is { Style: RunStyle.Strong or RunStyle.Emphasis, Target: null, Equation: null };
+        static bool IsEdge(TextRun? run, Index index) => run is null || (run.Equation is null && char.IsWhiteSpace(run.Text[index]));
+    }
+
+    /// <summary>
+    /// The last dollar sign that could end an equation on GitHub, which does not know that a sign in text had a backslash. It could
+    /// if no letter or digit comes after it. Code cannot hold an equation.
+    /// </summary>
+    private static (int Run, int Index) LastSign(ImmutableArray<TextRun> runs)
+    {
+        for (var run = runs.Length - 1; run >= 0; run--)
+        {
+            if (runs[run].Equation is not null)
+            {
+                return (run, 0);
+            }
+
+            var text = runs[run].Style is RunStyle.Code ? "" : runs[run].Text;
+            for (var index = text.Length - 1; index >= 0; index--)
+            {
+                if (text[index] is EquationSign && !char.IsAsciiLetterOrDigit(At(text, index + 1)))
+                {
+                    return (run, index);
+                }
+            }
+        }
+
+        return (-1, 0);
+    }
+
+    /// <summary>
+    /// Whether a tag must stand between two pieces, because the dollar sign of an equation would join what the other piece has
+    /// there. The brackets of a link keep them apart too. GitHub draws an equation after a space or an opening parenthesis, and before
+    /// a space or most punctuation. Pandoc has fewer rules. A dollar sign in text has its own tag.
+    /// </summary>
+    private static bool NeedsSeparator(TextRun? before, TextRun run)
+    {
+        return before is { Target: null } && run.Target is null && (before.Equation, run.Equation) switch
+        {
+            (null, null) => false,
+            (null, _) => before.Style is RunStyle.Code || (before.Style is RunStyle.Plain && before.Text[^1] is not (' ' or '(' or EquationSign)),
+            (_, null) => run.Style is RunStyle.Code || (run.Style is RunStyle.Plain && !CanFollow(run.Text[0])),
+            _ => true,
+        };
+
+        // Readers differ about a character outside ASCII, such as an accent on its own.
+        static bool CanFollow(char character) =>
+            character is ' ' || (char.IsAscii(character) && !char.IsAsciiLetterOrDigit(character) && character is not (EquationSign or '\\' or '_'));
     }
 
     /// <summary>The description of an image, which goes between brackets.</summary>
     public static string Description(string text, Encoding encoding)
     {
         var written = new StringBuilder();
-        AppendEscaped(written, Shown(text, encoding), MarkdownPlace.Description, Edges.Start | Edges.End);
+        AppendEscaped(written, Shown(text, encoding), MarkdownPlace.Description, Edges.Start | Edges.End, signsEnd: 0);
         return written.ToString();
     }
 
@@ -123,6 +184,11 @@ internal static partial class MarkdownText
         for (var index = 0; index < runs.Length; index++)
         {
             var run = runs[index];
+            if (run.Equation is not null)
+            {
+                continue;
+            }
+
             var shown = unicode ? DisplayText.Of(run) : DisplayText.Of(run, encoding);
             if (shown != run.Text)
             {
@@ -139,13 +205,14 @@ internal static partial class MarkdownText
     /// Strong or stressed text. A mark beside a letter has no effect if the text inside it starts or ends with punctuation. Such
     /// text gets a tag, which always works.
     /// </summary>
-    private static void AppendMarked(StringBuilder written, TextRun run, MarkdownPlace place, bool canUseMark, bool startsAtEdge, bool endsAtEdge)
+    private static void AppendMarked(
+        StringBuilder written, TextRun run, MarkdownPlace place, bool canUseMark, bool startsAtEdge, bool endsAtEdge, int signsEnd)
     {
         var usesMark = canUseMark && Fits(run.Text[0], startsAtEdge) && Fits(run.Text[^1], endsAtEdge);
         var isStrong = run.Style is RunStyle.Strong;
         var (start, end) = usesMark ? (isStrong ? "**" : "*", isStrong ? "**" : "*") : isStrong ? ("<strong>", "</strong>") : ("<em>", "</em>");
         _ = written.Append(start);
-        AppendEscaped(written, run.Text, place, 0);
+        AppendEscaped(written, run.Text, place, 0, signsEnd);
         _ = written.Append(end);
 
         static bool Fits(char character, bool isAtEdge) =>
@@ -165,7 +232,7 @@ internal static partial class MarkdownText
             || (place is MarkdownPlace.Heading && text.Contains('{', StringComparison.Ordinal)))
         {
             _ = written.Append("<code>");
-            AppendEscaped(written, text, place, 0);
+            AppendEscaped(written, text, place, 0, signsEnd: 0);
             _ = written.Append("</code>");
         }
         else
@@ -179,7 +246,8 @@ internal static partial class MarkdownText
     /// <param name="text">The text, without line breaks.</param>
     /// <param name="place">What the line is part of.</param>
     /// <param name="edges">What the text is next to.</param>
-    private static void AppendEscaped(StringBuilder written, string text, MarkdownPlace place, Edges edges)
+    /// <param name="signsEnd">Where the dollar signs end that need a tag, because one after them could end an equation.</param>
+    private static void AppendEscaped(StringBuilder written, string text, MarkdownPlace place, Edges edges, int signsEnd)
     {
         var listMark = edges.HasFlag(Edges.Line) && ListMark.Match(text) is { Success: true } mark ? mark.Length - 1 : -1;
 
@@ -213,7 +281,7 @@ internal static partial class MarkdownText
             _ = written.Append(character);
 
             // A comment or a tag would show in the description of an image.
-            if (canSplit && character is ':' && IsEmoji(text, index))
+            if (canSplit && ((character is ':' && IsEmoji(text, index)) || (character is EquationSign && index < signsEnd)))
             {
                 _ = written.Append(EmptyTag);
             }

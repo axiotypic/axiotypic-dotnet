@@ -115,6 +115,20 @@ internal sealed class GuideExamples(TextWriter output)
         page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
     }
 
+    public static void WriteModel(ContentWriter page, string predictor, double slope)
+    {
+        var name = Equation.Text(predictor);
+        page.WriteLine("The model of a test score is:");
+        page.WriteBlock(new EquationBlock($$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i"""));
+        page.WriteLine($"The slope {RichText.Equation(@"\beta_1")} is {slope:F1} points for each hour.");
+    }
+
+    public void WriteAnEquation()
+    {
+        using var page = new MarkdownContentWriter(Console.Out);
+        WriteModel(page, "hours_slept", 2.4);
+    }
+
     public void FormatAType()
     {
         var formatters = ContentFormatters.Empty.With<TimeSpan>((time, inner) =>
