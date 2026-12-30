@@ -34,7 +34,7 @@ public sealed class CurveGuideTests
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
 
         Assert.Equal((5, 18, 15), (basis.Center, basis.HalfWidth, basis.Count));
-        Assert.InRange(fit["length"].Summary(cancellationToken: TestContext.Current.CancellationToken).RHat, 0.9, 1.01);
+        Assert.InRange(fit["length"].Summary(0, 0.9, Token).RHat, 0.9, 1.01);
 
         var (shortest, longest) = basis.GetLengthScaleRange(smallestInput: 0, largestInput: 10);
         var outside = fit["length"].Probability(value => value < shortest || value > longest);
