@@ -1,0 +1,241 @@
+case,variant,seed,passed,findings,divergences,depthHits,ebfmi,rhat,bulkEss,tailEss,stepsPerDraw,essPerThousandGradients,separateModes,condition,learned,structure,dataShare,scaleRankAtDivergence,heavyPrior,lowestEssPerDraw,priorMeanTail,spreadTail,largestTail,smallestTail,looWarnings,priorSensitivity,likelihoodSensitivity,causes
+healthy,original,201,1,,0,0,0.953,1.001,3.34E+03,2.16E+03,5.56,150,0,1.12,0.999,none,NaN,NaN,0,0.54,0.423,0.454,0.273,0.609,0,0.00367,0.147,none
+healthy,original,202,1,,0,0,0.916,1.005,3.46E+03,2.44E+03,5.67,153,0,1.27,NaN,none,NaN,NaN,0,0.61,0.423,0.464,0.471,0.576,0,0.00605,0.161,none
+healthy,original,203,1,,0,0,0.951,1.003,3.12E+03,2.52E+03,5.76,136,0,1.33,NaN,none,NaN,NaN,0,0.629,0.423,0.465,0.796,0.127,0,0.00494,0.146,none
+healthy,original,204,1,,0,0,0.966,1.004,3.22E+03,2.47E+03,5.72,141,0,1.23,NaN,none,NaN,NaN,0,0.618,0.416,0.45,0.796,0.709,0,0.00609,0.147,none
+healthy,original,205,1,,0,0,0.871,1.002,3.24E+03,2.36E+03,5.5,147,0,1.16,NaN,none,NaN,NaN,0,0.589,0.43,0.44,0.712,0.539,0,0.00624,0.165,none
+healthy,original,206,1,,0,0,0.896,1.002,3.29E+03,2.22E+03,5.75,143,0,1.48,NaN,none,NaN,NaN,0,0.554,0.431,0.447,0.798,0.337,0,0.00528,0.152,none
+healthy,original,207,1,,0,0,1.03,1.002,3.01E+03,2.35E+03,5.55,136,0,1.12,NaN,none,NaN,NaN,0,0.589,0.428,0.447,0.929,0.258,0,0.00923,0.156,none
+healthy,original,208,1,,0,0,0.997,1.002,3.01E+03,2.49E+03,5.77,130,0,1.49,0.999,none,NaN,NaN,0,0.623,0.404,0.433,0.696,0.651,0,0.00588,0.145,none
+centered-weak,original,201,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,91,0,0.18,1.107,30.7,43.7,20,0.384,0,28.9,-0.846,centered,0.327,0.067,0,0.00766,0.211,0.0382,0.899,0.841,0,NaN,NaN,noncenter
+centered-weak,original,202,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,23,0,0.218,1.024,139,118,26.5,1.31,0,22.7,-1.04,centered,0.308,0.0755,0,0.0296,0.428,0.458,0.478,0.26,0,NaN,NaN,noncenter
+centered-weak,original,203,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,32,0,0.159,1.109,29.7,16.6,24.8,0.299,0,13.4,-0.679,centered,0.317,0.0841,0,0.00415,0.363,0.242,0.132,0.498,0,NaN,NaN,noncenter
+centered-weak,original,204,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,77,0,0.241,1.038,112,58.8,14.1,1.99,0,20.3,-1.05,centered,0.302,0.132,0,0.0147,0.417,0.346,0.531,0.256,0,NaN,NaN,noncenter
+centered-weak,original,205,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,93,0,0.153,1.193,14.9,8.51,13.7,0.271,0,17.9,NaN,centered,0.306,0.114,0,0.00213,0.218,0.384,0.612,0.361,0,NaN,NaN,noncenter
+centered-weak,original,206,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,94,0,0.17,1.344,9.88,13.9,15.9,0.155,0,22.1,-0.794,centered,0.304,0.116,0,0.00247,0.407,0.474,0.39,0.487,0,NaN,NaN,noncenter
+centered-weak,original,207,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,95,0,0.256,1.054,73.7,94.9,14.2,1.29,0,27.4,-0.98,centered,0.32,0.112,0,0.0184,0.441,0.378,0.603,0.538,0,NaN,NaN,noncenter
+centered-weak,original,208,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,23,0,0.242,1.026,212,216,23.6,2.25,0,24.3,-1.03,centered,0.321,0.108,0,0.0531,0.193,0.466,0.679,0.584,0,NaN,NaN,noncenter
+centered-weak,target-0.99,201,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,5,0,0.124,1.037,90.2,60.9,67.4,0.334,0,39.1,-1.08,centered,0.329,0.128,0,0.0152,0.211,0.0405,0.913,0.821,0,NaN,NaN,noncenter
+centered-weak,target-0.99,202,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,71,0,0.118,1.076,39.9,37.2,142,0.0703,0,19,NaN,centered,0.313,0.0719,0,0.0093,0.428,0.45,0.476,0.253,0,NaN,NaN,noncenter
+centered-weak,target-0.99,203,0,Divergences+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,2,0,0.265,1.009,249,347,35.2,1.77,0,16,-0.987,centered,0.308,0.0694,0,0.0622,0.363,0.267,0.153,0.508,0,NaN,NaN,noncenter
+centered-weak,target-0.99,204,0,Divergences+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,4,0,0.196,1.007,189,150,47.4,0.998,0,22.6,-1.04,centered,0.305,0.101,0,0.0375,0.417,0.368,0.53,0.273,0,NaN,NaN,noncenter
+centered-weak,target-0.99,205,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,197,0,0.164,1.549,7.14,23.4,41.9,0.0426,0,20.5,-0.463,centered,0.262,0.125,0,0.00179,0.218,0.353,0.587,0.323,0,NaN,NaN,noncenter
+centered-weak,target-0.99,206,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,16,0,0.179,1.045,102,50.9,94.9,0.269,0,19.2,-0.907,centered,0.307,0.0275,0,0.0127,0.407,0.494,0.404,0.495,0,NaN,NaN,noncenter
+centered-weak,target-0.99,207,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,3,0,0.18,1.031,165,250,50.5,0.817,0,29.5,-1.01,centered,0.309,0.0607,0,0.0413,0.441,0.379,0.615,0.526,0,NaN,NaN,noncenter
+centered-weak,target-0.99,208,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,31,0,0.143,1.078,45.1,20.7,44.4,0.254,0,24.6,-1.05,centered,0.313,0.0363,0,0.00516,0.193,0.445,0.676,0.59,0,NaN,NaN,noncenter
+centered-weak,fix,201,1,,0,0,0.951,1.003,2.21E+03,1.41E+03,11.4,48.3,0,1.68,NaN,noncentered,0.324,NaN,0,0.352,0.211,0.041,0.909,0.825,0,0.0685,0.069,none
+centered-weak,fix,202,1,,0,0,0.913,1.003,1.93E+03,1.49E+03,12.7,38.1,0,2.36,NaN,noncentered,0.3,NaN,0,0.373,0.428,0.448,0.481,0.258,0,0.124,0.0976,none
+centered-weak,fix,203,1,,0,0,0.884,1.002,1.67E+03,1.38E+03,12,34.9,0,2.9,NaN,noncentered,0.288,NaN,0,0.345,0.363,0.241,0.14,0.495,0,0.169,0.216,none
+centered-weak,fix,204,1,,0,0,0.909,1.002,2.29E+03,1.56E+03,12.1,47.5,0,2.62,NaN,noncentered,0.319,NaN,0,0.39,0.417,0.359,0.527,0.26,0,0.107,0.134,none
+centered-weak,fix,205,1,,0,0,0.841,1.003,2.21E+03,1.71E+03,13.6,40.6,0,2.32,NaN,noncentered,0.308,NaN,0,0.427,0.218,0.395,0.627,0.347,0,0.14,0.128,none
+centered-weak,fix,206,1,,0,0,0.926,1.005,1.83E+03,1.73E+03,12.9,35.3,0,2.23,NaN,noncentered,0.306,NaN,0,0.433,0.407,0.49,0.411,0.479,0,0.127,0.0856,none
+centered-weak,fix,207,1,,0,0,0.758,1.004,1.74E+03,1.43E+03,13.3,32.7,0,1.99,NaN,noncentered,0.305,NaN,0,0.356,0.441,0.381,0.614,0.522,0,0.101,0.0656,none
+centered-weak,fix,208,1,,0,0,0.928,1.002,2.18E+03,1.69E+03,14.6,37.3,0,2.3,NaN,noncentered,0.304,NaN,0,0.422,0.193,0.458,0.677,0.569,0,0.0998,0.0775,none
+noncentered-strong,original,201,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.546,1.159,19.4,24.8,53.5,0.0907,0,1.19E+04,-0.485,noncentered,1,NaN,0,0.00485,0.411,0.497,0.481,0.558,29,NaN,NaN,center
+noncentered-strong,original,202,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1,0.692,1.062,77.3,157,64,0.302,0,7.05E+03,-0.118,noncentered,1,NaN,0,0.0193,0.355,0.499,0.502,0.496,29,NaN,NaN,center
+noncentered-strong,original,203,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.668,1.075,51.3,62.1,46,0.279,0,6.01E+03,0.0294,noncentered,1,NaN,0,0.0128,0.397,0.491,0.49,0.493,30,NaN,NaN,center
+noncentered-strong,original,204,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,11,0.629,1.185,17.1,31.6,70.8,0.0603,0,7.12E+03,0.133,noncentered,1,NaN,0,0.00427,0.364,0.498,0.497,0.506,26,NaN,NaN,center
+noncentered-strong,original,205,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.567,1.180,15.8,38.2,43.1,0.0919,0,4.88E+03,0.147,noncentered,1,NaN,0,0.00396,0.368,0.493,0.486,0.485,26,NaN,NaN,center
+noncentered-strong,original,206,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,3,0.67,1.146,21.6,66.9,66.6,0.0809,0,6.21E+03,0.0195,noncentered,1,NaN,0,0.00539,0.479,0.496,0.487,0.499,28,NaN,NaN,center
+noncentered-strong,original,207,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.757,1.061,79.7,78,47.1,0.423,0,3.62E+03,0.227,noncentered,1,NaN,0,0.0195,0.413,0.485,0.487,0.484,29,NaN,NaN,center
+noncentered-strong,original,208,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.679,1.162,17.7,35.5,47.8,0.0926,0,5.16E+03,0.101,noncentered,1,NaN,0,0.00443,0.297,0.486,0.49,0.501,28,NaN,NaN,center
+noncentered-strong,longer,201,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.725,1.052,146,289,43.7,0.209,0,8.2E+03,0.158,noncentered,1,NaN,0,0.00913,0.411,0.496,0.487,0.563,30,NaN,NaN,center
+noncentered-strong,longer,202,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.701,1.064,63.3,101,43.3,0.0914,0,5.93E+03,0.0692,noncentered,1,NaN,0,0.00396,0.355,0.498,0.487,0.493,30,NaN,NaN,center
+noncentered-strong,longer,203,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.596,1.020,152,225,42.6,0.222,0,6.53E+03,0.133,noncentered,1,NaN,0,0.00948,0.397,0.487,0.494,0.496,30,NaN,NaN,center
+noncentered-strong,longer,204,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.709,1.075,55.9,153,46.6,0.0749,0,7.45E+03,-0.192,noncentered,1,NaN,0,0.00349,0.364,0.5,0.484,0.486,29,NaN,NaN,center
+noncentered-strong,longer,205,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.645,1.038,121,157,44.8,0.168,0,4.74E+03,-0.0921,noncentered,1,NaN,0,0.00754,0.368,0.493,0.49,0.487,29,NaN,NaN,center
+noncentered-strong,longer,206,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.669,1.040,185,244,43.7,0.264,0,5.89E+03,0.18,noncentered,1,NaN,0,0.0115,0.479,0.495,0.486,0.489,30,NaN,NaN,center
+noncentered-strong,longer,207,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.664,1.017,209,192,43.2,0.302,0,4.3E+03,0.0766,noncentered,1,NaN,0,0.012,0.413,0.494,0.491,0.49,29,NaN,NaN,center
+noncentered-strong,longer,208,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.601,1.039,96,110,43.4,0.138,0,7.09E+03,-0.257,noncentered,1,NaN,0,0.006,0.297,0.497,0.498,0.492,30,NaN,NaN,center
+noncentered-strong,fix,201,1,,0,0,1.05,1.003,4.48E+03,2.29E+03,8.01,140,0,1.65,NaN,centered,1,NaN,0,0.571,0.411,0.485,0.471,0.552,30,0.16,0.0208,none
+noncentered-strong,fix,202,1,,0,0,1.01,1.004,4.3E+03,2.64E+03,8.86,121,0,1.53,NaN,centered,1,NaN,0,0.659,0.355,0.49,0.487,0.502,28,0.154,0.0201,none
+noncentered-strong,fix,203,1,,0,0,0.945,1.004,3.99E+03,2.54E+03,8.86,113,0,1.55,0.963,centered,1,NaN,0,0.635,0.397,0.493,0.493,0.487,27,0.0835,0.0186,none
+noncentered-strong,fix,204,1,,0,0,0.99,1.003,3.49E+03,2.65E+03,7.96,110,0,1.63,NaN,centered,1,NaN,0,0.662,0.364,0.494,0.488,0.494,30,0.179,0.041,none
+noncentered-strong,fix,205,1,,0,0,0.952,1.005,4.75E+03,2.58E+03,9.53,125,0,1.66,1,centered,1,NaN,0,0.644,0.368,0.484,0.497,0.494,29,0.118,0.0228,none
+noncentered-strong,fix,206,1,,0,0,0.984,1.004,4.01E+03,2.24E+03,7.82,128,0,1.56,NaN,centered,1,NaN,0,0.56,0.479,0.498,0.49,0.489,28,0.0942,0.0285,none
+noncentered-strong,fix,207,1,,0,0,0.948,1.005,5.62E+03,2.39E+03,8.67,162,0,1.62,NaN,centered,1,NaN,0,0.598,0.413,0.485,0.492,0.484,29,0.177,0.0259,none
+noncentered-strong,fix,208,1,,0,0,0.948,1.003,3.89E+03,2.66E+03,7.81,125,0,1.56,NaN,centered,1,NaN,0,0.666,0.297,0.495,0.495,0.49,26,0.163,0.0341,none
+off-center,original,201,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2148,0.809,1.017,239,273,675,0.0886,0,4.27E+05,NaN,none,NaN,NaN,0,0.0598,0.496,0.478,0.208,0.57,1,NaN,NaN,correlated
+off-center,original,202,0,MaximumDepthHits+RankNormalizedRHat,0,1646,0.856,1.016,412,584,619,0.166,0,4.68E+05,0.997,none,NaN,NaN,0,0.103,0.496,0.461,0.639,0.494,0,NaN,NaN,correlated
+off-center,original,203,0,MaximumDepthHits+RankNormalizedRHat,0,1697,0.981,1.010,461,659,624,0.185,0,3.94E+05,0.998,none,NaN,NaN,0,0.115,0.496,0.49,0.522,0.546,0,NaN,NaN,correlated
+off-center,original,204,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1843,0.709,1.021,233,346,654,0.0891,0,4.97E+05,0.998,none,NaN,NaN,0,0.0583,0.496,0.462,0.759,0.662,0,NaN,NaN,correlated
+off-center,original,205,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1724,0.862,1.015,297,336,625,0.119,0,4.65E+05,NaN,none,NaN,NaN,0,0.0742,0.496,0.466,0.57,0.742,0,NaN,NaN,correlated
+off-center,original,206,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize,0,1904,0.901,1.012,372,536,644,0.144,0,4.04E+05,0.998,none,NaN,NaN,0,0.0931,0.496,0.43,0.397,0.821,0,NaN,NaN,correlated
+off-center,original,207,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1734,0.911,1.015,348,381,635,0.137,0,4.65E+05,0.998,none,NaN,NaN,0,0.0869,0.496,0.432,0.282,0.716,0,NaN,NaN,correlated
+off-center,original,208,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize,0,1975,0.933,1.016,350,594,657,0.133,0,4.42E+05,0.999,none,NaN,NaN,0,0.0874,0.496,0.488,0.629,0.292,0,NaN,NaN,correlated
+off-center,target-0.99,201,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2283,0.78,1.050,100,141,687,0.0365,0,4.23E+05,NaN,none,NaN,NaN,0,0.0251,0.496,0.453,0.189,0.519,0,NaN,NaN,correlated
+off-center,target-0.99,202,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2055,0.897,1.062,66.2,122,667,0.0248,0,4.83E+05,0.997,none,NaN,NaN,0,0.0165,0.496,0.425,0.655,0.518,0,NaN,NaN,correlated
+off-center,target-0.99,203,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2306,0.618,1.025,117,146,702,0.0418,0,4.53E+05,NaN,none,NaN,NaN,0,0.0293,0.496,0.442,0.566,0.571,0,NaN,NaN,correlated
+off-center,target-0.99,204,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2048,0.82,1.428,8.45,42.9,649,0.00326,0,7.23E+05,NaN,none,NaN,NaN,0,0.00211,0.496,0.451,0.71,0.606,0,NaN,NaN,correlated
+off-center,target-0.99,205,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2410,0.942,1.021,120,246,702,0.0427,0,4.47E+05,NaN,none,NaN,NaN,0,0.03,0.496,0.464,0.567,0.734,0,NaN,NaN,correlated
+off-center,target-0.99,206,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1801,0.696,1.043,101,139,610,0.0412,0,4.55E+05,NaN,none,NaN,NaN,0,0.0251,0.496,0.475,0.37,0.797,0,NaN,NaN,correlated
+off-center,target-0.99,207,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1688,0.569,1.100,29.2,21.4,575,0.0127,0,4.76E+05,NaN,none,NaN,NaN,0,0.00535,0.496,0.482,0.239,0.661,0,NaN,NaN,correlated
+off-center,target-0.99,208,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,2303,0.948,1.040,69.8,80.5,689,0.0253,0,3.55E+05,0.999,none,NaN,NaN,0,0.0174,0.496,0.482,0.614,0.291,0,NaN,NaN,correlated
+off-center,fix,201,1,,0,0,0.92,1.002,2.75E+03,2.2E+03,5.73,120,0,1.08,NaN,none,NaN,NaN,0,0.55,0.385,0.465,0.222,0.581,0,0.00799,0.237,none
+off-center,fix,202,1,,0,0,0.89,1.001,2.87E+03,2.23E+03,6.22,115,0,1.12,NaN,none,NaN,NaN,0,0.558,0.38,0.447,0.644,0.502,0,0.0165,0.214,none
+off-center,fix,203,1,,0,0,0.867,1.004,2.87E+03,2.23E+03,5.81,124,0,1.11,NaN,none,NaN,NaN,0,0.559,0.383,0.462,0.545,0.545,0,0.0142,0.207,none
+off-center,fix,204,1,,0,0,0.862,1.004,2.31E+03,2.21E+03,5.88,98.2,0,1.11,NaN,none,NaN,NaN,0,0.552,0.381,0.453,0.76,0.67,0,0.0129,0.222,none
+off-center,fix,205,1,,0,0,0.973,1.002,2.88E+03,2.55E+03,5.43,132,0,1.1,NaN,none,NaN,NaN,0,0.636,0.382,0.463,0.571,0.735,0,0.0126,0.198,none
+off-center,fix,206,1,,0,0,0.916,1.001,2.7E+03,2.1E+03,5.82,116,0,1.06,NaN,none,NaN,NaN,0,0.526,0.381,0.459,0.386,0.814,0,0.0106,0.223,none
+off-center,fix,207,1,,0,0,0.895,1.003,2.92E+03,2.28E+03,5.56,131,0,1.04,NaN,none,NaN,NaN,0,0.57,0.385,0.457,0.269,0.707,0,0.0109,0.214,none
+off-center,fix,208,1,,0,0,0.925,1.001,2.62E+03,2.56E+03,5.67,115,0,1.14,NaN,none,NaN,NaN,0,0.641,0.371,0.466,0.632,0.309,0,0.0101,0.24,none
+unidentified,original,201,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1048,0.854,1.028,210,314,395,0.133,0,6.19E+05,-0.113,none,NaN,NaN,0,0.0525,0.499,0.231,0.458,0.888,0,NaN,NaN,not identified
+unidentified,original,202,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1008,0.9,1.023,189,374,392,0.121,0,5.78E+05,-0.0098,none,NaN,NaN,0,0.0473,0.499,0.234,0.338,0.444,0,NaN,NaN,not identified
+unidentified,original,203,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1010,0.749,1.013,245,236,384,0.16,0,6.23E+05,-0.0419,none,NaN,NaN,0,0.059,0.497,0.416,0.375,0.672,0,NaN,NaN,not identified
+unidentified,original,204,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1003,1.03,1.036,184,222,381,0.121,0,5.65E+05,0.00452,none,NaN,NaN,0,0.0461,0.499,0.13,0.218,0.415,0,NaN,NaN,not identified
+unidentified,original,205,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,931,0.865,1.011,199,158,378,0.132,0,6.07E+05,-0.0709,none,NaN,NaN,0,0.0395,0.499,0.4,0.855,0.353,0,NaN,NaN,not identified
+unidentified,original,206,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1026,1,1.011,292,340,390,0.188,0,5.62E+05,0.0494,none,NaN,NaN,0,0.0731,0.498,0.485,0.548,0.336,0,NaN,NaN,not identified
+unidentified,original,207,0,MaximumDepthHits+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1076,1.11,1.009,274,385,404,0.169,0,5.57E+05,0.0854,none,NaN,NaN,0,0.0685,0.498,0.489,0.825,0.718,0,NaN,NaN,not identified
+unidentified,original,208,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,917,1.01,1.021,190,370,378,0.125,0,5.47E+05,0.0457,none,NaN,NaN,0,0.0474,0.5,0.184,0.909,0.844,0,NaN,NaN,not identified
+unidentified,target-0.99,201,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1523,0.921,1.070,65.8,115,465,0.0354,0,5.41E+05,0.0697,none,NaN,NaN,0,0.0165,0.499,0.231,0.46,0.889,0,NaN,NaN,not identified
+unidentified,target-0.99,202,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1422,0.939,1.035,76.5,185,440,0.0435,0,5.83E+05,-0.0598,none,NaN,NaN,0,0.0191,0.499,0.234,0.34,0.44,0,NaN,NaN,not identified
+unidentified,target-0.99,203,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1511,0.755,1.046,97.1,105,462,0.0525,0,6.71E+05,-0.133,none,NaN,NaN,0,0.0243,0.497,0.416,0.381,0.672,0,NaN,NaN,not identified
+unidentified,target-0.99,204,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1536,0.802,1.027,83.2,147,463,0.0449,0,6.03E+05,-0.0423,none,NaN,NaN,0,0.0208,0.499,0.13,0.224,0.411,0,NaN,NaN,not identified
+unidentified,target-0.99,205,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1477,0.918,1.078,52.6,106,448,0.0294,0,5.44E+05,0.0333,none,NaN,NaN,0,0.0132,0.499,0.4,0.858,0.352,0,NaN,NaN,not identified
+unidentified,target-0.99,206,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1426,0.939,1.039,142,249,451,0.0789,0,5.35E+05,0.125,none,NaN,NaN,0,0.0356,0.498,0.485,0.551,0.335,0,NaN,NaN,not identified
+unidentified,target-0.99,207,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1537,0.747,1.051,85.9,130,467,0.046,0,5.57E+05,-0.00336,none,NaN,NaN,0,0.0215,0.498,0.489,0.826,0.71,0,NaN,NaN,not identified
+unidentified,target-0.99,208,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1398,0.836,1.040,90.8,62.8,441,0.0515,0,6.22E+05,-0.142,none,NaN,NaN,0,0.0157,0.5,0.184,0.902,0.843,0,NaN,NaN,not identified
+unidentified,fix,201,1,,0,0,1.04,1.003,1.35E+03,1.59E+03,2.96,114,0,1,NaN,none,NaN,NaN,0,0.338,0.489,0.231,0.462,0.883,0,2.47E-06,0.0858,none
+unidentified,fix,202,1,,0,0,0.898,1.002,1.2E+03,1.13E+03,3.43,87.1,0,1,NaN,none,NaN,NaN,0,0.282,0.489,0.234,0.322,0.449,0,3.07E-06,0.0897,none
+unidentified,fix,203,1,,0,0,1,1.004,1.42E+03,1.48E+03,3.12,114,0,1,NaN,none,NaN,NaN,0,0.355,0.49,0.416,0.385,0.663,0,1.98E-06,0.0869,none
+unidentified,fix,204,1,,0,0,1,1.004,1.4E+03,1.44E+03,3.3,106,0,1,NaN,none,NaN,NaN,0,0.349,0.489,0.13,0.216,0.408,0,2.97E-06,0.0855,none
+unidentified,fix,205,1,,0,0,0.881,1.003,1.57E+03,1.59E+03,3.07,128,0,1,NaN,none,NaN,NaN,0,0.392,0.489,0.4,0.856,0.351,0,2.62E-06,0.0862,none
+unidentified,fix,206,1,,0,0,0.97,1.006,1.39E+03,1.59E+03,3.28,106,0,1,NaN,none,NaN,NaN,0,0.347,0.489,0.485,0.544,0.351,0,2.13E-06,0.0831,none
+unidentified,fix,207,1,,0,0,1.09,1.004,1.6E+03,1.62E+03,3.17,127,0,1,NaN,none,NaN,NaN,0,0.401,0.489,0.489,0.823,0.723,0,2.06E-06,0.0824,none
+unidentified,fix,208,1,,0,0,0.959,1.003,1.52E+03,1.39E+03,3.33,114,0,1,NaN,none,NaN,NaN,0,0.347,0.487,0.184,0.906,0.836,0,3.74E-06,0.0819,none
+separation,original,201,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,357,2,0.157,1.052,75.8,63.5,36.1,0.525,0,1.41,-1.92E+03,none,NaN,NaN,1,0.0159,0.608,0.929,1,1,16,NaN,NaN,heavy prior
+separation,original,202,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,944,1,0.199,1.052,98.2,136,36.5,0.673,0,1.08,-424,none,NaN,NaN,1,0.0245,0.617,0.945,1,1,20,NaN,NaN,heavy prior
+separation,original,203,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,199,49,0.0832,1.061,56.1,54.1,66.9,0.21,0,2.17,-2.49E+03,none,NaN,NaN,1,0.0135,0.63,0.951,1,1,20,NaN,NaN,heavy prior
+separation,original,204,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,148,1,0.259,1.018,162,151,36.5,1.11,0,1.02,-103,none,NaN,NaN,1,0.0378,0.625,0.949,1,1,19,NaN,NaN,heavy prior
+separation,original,205,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,114,4,0.322,1.021,173,252,43.9,0.984,0,1.16,-129,none,NaN,NaN,1,0.0432,0.654,0.956,1,1,18,NaN,NaN,heavy prior
+separation,original,206,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,214,11,0.149,1.032,82.1,60.2,70.2,0.293,0,1.17,-603,none,NaN,NaN,1,0.015,0.607,0.949,1,1,20,NaN,NaN,heavy prior
+separation,original,207,0,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,679,0,0.242,1.014,212,264,24,2.2,0,1.41,-97.5,none,NaN,NaN,1,0.0529,0.623,0.948,1,1,19,NaN,NaN,heavy prior
+separation,original,208,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,410,14,0.147,1.031,167,87.8,37.2,1.12,0,1.05,-4.56E+03,none,NaN,NaN,1,0.022,0.631,0.925,1,1,20,NaN,NaN,heavy prior
+separation,target-0.99,201,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,65,10,0.305,1.025,183,221,81.6,0.562,0,1.09,-143,none,NaN,NaN,1,0.0458,0.608,0.943,1,1,20,NaN,NaN,heavy prior
+separation,target-0.99,202,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,125,3,0.317,1.041,128,196,54,0.591,0,1.06,-95.2,none,NaN,NaN,1,0.0319,0.617,0.932,1,1,19,NaN,NaN,heavy prior
+separation,target-0.99,203,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,31,4,0.183,1.058,80.5,86.3,54.6,0.369,0,1.27,-116,none,NaN,NaN,1,0.0201,0.63,0.938,1,1,18,NaN,NaN,heavy prior
+separation,target-0.99,204,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,5,1,0.287,1.022,189,283,74.1,0.637,0,1.03,-124,none,NaN,NaN,1,0.0472,0.625,0.946,1,1,19,NaN,NaN,heavy prior
+separation,target-0.99,205,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,5,2,0.268,1.026,181,135,65.9,0.687,0,1.03,-42.9,none,NaN,NaN,1,0.0336,0.654,0.949,1,1,18,NaN,NaN,heavy prior
+separation,target-0.99,206,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,43,10,0.252,1.011,162,220,75.9,0.534,0,1.18,-243,none,NaN,NaN,1,0.0405,0.607,0.936,1,1,20,NaN,NaN,heavy prior
+separation,target-0.99,207,0,Divergences+MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,8,15,0.218,1.012,133,166,90.9,0.365,0,1.03,-134,none,NaN,NaN,1,0.0332,0.623,0.94,1,1,19,NaN,NaN,heavy prior
+separation,target-0.99,208,0,MaximumDepthHits+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize+Ebfmi,0,56,0.22,1.043,162,195,142,0.284,0,1.01,-245,none,NaN,NaN,1,0.0405,0.631,0.946,1,1,20,NaN,NaN,heavy prior
+separation,fix,201,1,,0,0,0.914,1.005,1.96E+03,1.79E+03,5.28,92.9,0,1.04,0.585,none,NaN,NaN,0,0.447,0.53,0.287,1,1,0,0.281,0.155,none
+separation,fix,202,1,,0,0,0.974,1.004,2.25E+03,2.2E+03,5.48,102,0,1.1,0.631,none,NaN,NaN,0,0.551,0.535,0.337,1,1,0,0.262,0.128,none
+separation,fix,203,1,,0,0,0.931,1.002,1.76E+03,1.63E+03,6.08,72.5,0,1.17,0.599,none,NaN,NaN,0,0.407,0.538,0.354,1,1,0,0.264,0.13,none
+separation,fix,204,1,,0,0,0.924,1.001,2.16E+03,1.84E+03,4.98,109,0,1.03,0.612,none,NaN,NaN,0,0.46,0.531,0.308,1,1,0,0.279,0.14,none
+separation,fix,205,1,,0,0,0.989,1.005,1.71E+03,1.86E+03,5.51,77.8,0,1.18,0.653,none,NaN,NaN,0,0.429,0.54,0.405,1,1,1,0.239,0.127,none
+separation,fix,206,1,,0,0,0.96,1.001,2.13E+03,1.91E+03,5.33,100,0,1.12,0.604,none,NaN,NaN,0,0.478,0.53,0.291,1,1,0,0.267,0.143,none
+separation,fix,207,1,,0,0,0.995,1.003,2E+03,1.66E+03,5.76,86.7,0,1.06,0.621,none,NaN,NaN,0,0.416,0.537,0.329,1,1,0,0.266,0.133,none
+separation,fix,208,1,,0,0,0.953,1.001,1.9E+03,1.98E+03,6.15,77.2,0,1.03,0.664,none,NaN,NaN,0,0.475,0.548,0.395,1,1,0,0.256,0.105,none
+two-modes,original,201,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.03,1.736,6.12,117,4.69,0.326,1,377,0.436,none,NaN,NaN,0,0.00153,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,202,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.981,1.531,7.2,30,4.79,0.376,1,276,0.589,none,NaN,NaN,0,0.0018,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,203,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.11,1.531,7.2,29.6,4.3,0.419,1,194,0.634,none,NaN,NaN,0,0.0018,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,204,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.03,1.734,6.14,158,4.46,0.344,1,315,0.497,none,NaN,NaN,0,0.00153,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,205,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.877,1.529,7.21,30.1,4.96,0.363,1,207,0.651,none,NaN,NaN,0,0.0018,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,206,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.05,1.529,7.2,29.7,4.3,0.419,1,304,0.54,none,NaN,NaN,0,0.0018,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,207,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.03,1.530,7.2,28.5,4.49,0.401,1,310,0.55,none,NaN,NaN,0,0.0018,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,original,208,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.997,1.735,6.12,119,4.48,0.342,1,383,0.46,none,NaN,NaN,0,0.00153,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,201,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.03,1.733,6.06,99.9,4.49,0.0844,1,371,0.438,none,NaN,NaN,0,0.000379,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,202,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.988,1.528,7.09,26.5,4.23,0.105,1,258,0.589,none,NaN,NaN,0,0.000443,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,203,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.05,1.528,7.1,27.6,4.39,0.101,1,202,0.635,none,NaN,NaN,0,0.000444,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,204,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.04,1.733,6.05,104,4.32,0.0876,1,312,0.497,none,NaN,NaN,0,0.000378,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,205,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.988,1.528,7.08,26.8,4.75,0.0932,1,218,0.651,none,NaN,NaN,0,0.000442,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,206,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1,1.528,7.09,26.3,4.35,0.102,1,293,0.542,none,NaN,NaN,0,0.000443,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,207,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.04,1.528,7.11,26.5,4.44,0.1,1,313,0.55,none,NaN,NaN,0,0.000444,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,longer,208,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,1.1,1.733,6.06,96,4.12,0.0919,1,390,0.46,none,NaN,NaN,0,0.000379,NaN,NaN,NaN,NaN,0,NaN,NaN,separate modes
+two-modes,fix,201,1,,0,0,1.12,1.002,1.45E+03,1.62E+03,6.15,58.8,0,5.21,NaN,none,NaN,NaN,0,0.361,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,202,1,,0,0,0.96,1.002,1.47E+03,1.7E+03,5.89,62.5,0,5.29,NaN,none,NaN,NaN,0,0.368,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,203,1,,0,0,0.992,1.006,1.44E+03,1.69E+03,5.85,61.6,0,4.49,NaN,none,NaN,NaN,0,0.36,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,204,1,,0,0,1.04,1.001,1.44E+03,1.74E+03,5.81,61.8,0,5.64,NaN,none,NaN,NaN,0,0.359,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,205,1,,0,0,1.06,1.004,1.63E+03,2.03E+03,5.73,71,0,5.38,NaN,none,NaN,NaN,0,0.407,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,206,1,,0,0,0.952,1.002,1.59E+03,1.77E+03,5.42,73.5,0,5.23,NaN,none,NaN,NaN,0,0.398,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,207,1,,0,0,0.913,1.001,1.29E+03,1.39E+03,6.19,52.2,0,5.5,NaN,none,NaN,NaN,0,0.323,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+two-modes,fix,208,1,,0,0,0.932,1.004,1.36E+03,1.45E+03,5.26,64.8,0,5.21,NaN,none,NaN,NaN,0,0.341,NaN,NaN,NaN,NaN,0,NaN,NaN,none
+heavy-tail,original,201,0,RankNormalizedRHat+TailEffectiveSampleSize,0,0,0.363,1.018,709,202,35,5.07,0,1.68,-22.6,none,NaN,NaN,1,0.0504,0.35,0.306,0.795,0.463,0,NaN,NaN,heavy prior
+heavy-tail,original,202,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.383,1.015,324,262,70.6,1.15,0,2.54,-116,none,NaN,NaN,1,0.0655,0.409,0.103,0.176,0.161,0,NaN,NaN,heavy prior
+heavy-tail,original,203,0,TailEffectiveSampleSize,0,0,0.387,1.007,1.02E+03,356,40.4,6.32,0,1.68,-20.3,none,NaN,NaN,1,0.0891,0.312,0.204,0.25,0.395,0,NaN,NaN,heavy prior
+heavy-tail,original,204,0,RankNormalizedRHat,0,0,0.413,1.011,1.14E+03,411,45.4,6.27,0,1.59,-24.8,none,NaN,NaN,1,0.103,0.403,0.303,0.515,0.244,0,NaN,NaN,heavy prior
+heavy-tail,original,205,0,RankNormalizedRHat+TailEffectiveSampleSize,0,0,0.399,1.010,1.36E+03,373,36.4,9.3,0,1.51,-13.9,none,NaN,NaN,1,0.0933,0.386,0.421,0.588,0.371,0,NaN,NaN,heavy prior
+heavy-tail,original,206,1,,0,0,0.406,1.007,1.73E+03,571,31.4,13.7,0,1.43,-7.42,none,NaN,NaN,1,0.143,0.498,0.0305,0.81,0.801,0,0.0332,0.0678,none
+heavy-tail,original,207,0,RankNormalizedRHat,0,0,0.399,1.012,1.57E+03,523,30.5,12.8,0,1.48,-8.3,none,NaN,NaN,1,0.131,0.407,0.14,0.764,0.687,0,NaN,NaN,heavy prior
+heavy-tail,original,208,0,RankNormalizedRHat,0,0,0.433,1.013,1.06E+03,480,37.8,7.01,0,1.72,-14.2,none,NaN,NaN,1,0.12,0.349,0.404,0.587,0.36,0,NaN,NaN,heavy prior
+heavy-tail,target-0.99,201,1,,0,0,0.427,1.009,1.43E+03,503,45,7.97,0,1.38,-8.71,none,NaN,NaN,1,0.126,0.35,0.321,0.79,0.461,0,0.336,0.0483,none
+heavy-tail,target-0.99,202,0,MaximumDepthHits+RankNormalizedRHat+TailEffectiveSampleSize,0,2,0.392,1.020,471,264,138,0.852,0,2.24,-78.5,none,NaN,NaN,1,0.0659,0.409,0.0747,0.175,0.135,0,NaN,NaN,heavy prior
+heavy-tail,target-0.99,203,0,RankNormalizedRHat+TailEffectiveSampleSize,0,0,0.333,1.013,525,182,84.7,1.55,0,1.75,-29.9,none,NaN,NaN,1,0.0455,0.312,0.222,0.251,0.411,0,NaN,NaN,heavy prior
+heavy-tail,target-0.99,204,0,RankNormalizedRHat,0,0,0.403,1.012,897,400,70.1,3.2,0,1.82,-44,none,NaN,NaN,1,0.1,0.403,0.301,0.517,0.246,0,NaN,NaN,heavy prior
+heavy-tail,target-0.99,205,1,,0,0,0.42,1.010,1.21E+03,404,54.1,5.57,0,1.6,-25.7,none,NaN,NaN,1,0.101,0.386,0.411,0.608,0.365,0,0.446,0.0772,none
+heavy-tail,target-0.99,206,1,,0,0,0.415,1.009,1.28E+03,645,65.5,4.9,0,1.51,-10.3,none,NaN,NaN,1,0.161,0.498,0.0267,0.813,0.816,0,0.0426,0.0655,none
+heavy-tail,target-0.99,207,0,RankNormalizedRHat,0,0,0.404,1.028,1.43E+03,422,47.9,7.47,0,1.55,-12.6,none,NaN,NaN,1,0.106,0.407,0.14,0.763,0.695,0,NaN,NaN,heavy prior
+heavy-tail,target-0.99,208,0,RankNormalizedRHat,0,0,0.39,1.019,1.23E+03,414,91.6,3.37,0,1.64,-16.5,none,NaN,NaN,1,0.103,0.349,0.397,0.58,0.365,0,NaN,NaN,heavy prior
+heavy-tail,fix,201,1,,0,0,0.979,1.003,5.74E+03,2.76E+03,6.31,227,0,1.29,-0.0763,none,NaN,NaN,0,0.691,0.342,0.337,0.791,0.438,0,0.0335,0.0935,none
+heavy-tail,fix,202,1,,0,0,0.989,1.005,5.62E+03,2.62E+03,6.46,218,0,1.23,-0.163,none,NaN,NaN,0,0.655,0.41,0.0365,0.127,0.108,0,0.113,0.0393,none
+heavy-tail,fix,203,1,,0,0,1.06,1.003,5.06E+03,2.71E+03,6.26,202,0,1.26,-0.0856,none,NaN,NaN,0,0.678,0.299,0.184,0.23,0.385,0,0.104,0.0382,none
+heavy-tail,fix,204,1,,0,0,1.1,1.003,5.56E+03,2.72E+03,6.43,216,0,1.27,-0.106,none,NaN,NaN,0,0.681,0.405,0.281,0.499,0.229,0,0.0863,0.0324,none
+heavy-tail,fix,205,1,,0,0,1.02,1.002,5.74E+03,2.79E+03,6.52,220,0,1.35,-0.096,none,NaN,NaN,0,0.696,0.378,0.439,0.583,0.366,0,0.113,0.0253,none
+heavy-tail,fix,206,1,,0,0,0.977,1.007,5.94E+03,2.64E+03,6.47,229,0,1.28,-0.123,none,NaN,NaN,0,0.659,0.496,0.0335,0.804,0.797,0,0.0144,0.0682,none
+heavy-tail,fix,207,1,,0,0,0.971,1.003,6.21E+03,2.56E+03,6.48,239,0,1.26,-0.0877,none,NaN,NaN,0,0.639,0.404,0.144,0.758,0.685,0,0.0313,0.0721,none
+heavy-tail,fix,208,1,,0,0,0.966,1.004,5.21E+03,2.56E+03,6.36,205,0,1.33,-0.12,none,NaN,NaN,0,0.639,0.35,0.376,0.563,0.353,0,0.0441,0.0749,none
+too-short,original,201,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.71,1.030,220,243,13,42.4,0,2.43,NaN,noncentered,0.447,NaN,0,0.55,0.22,0.0625,0.902,0.698,0,NaN,NaN,run longer
+too-short,original,202,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.55,1.022,120,156,13.3,22.6,0,6.54,0.123,noncentered,0.661,NaN,0,0.301,0.463,0.3,0.41,0.315,4,NaN,NaN,run longer
+too-short,original,203,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.781,1.043,143,158,15.1,23.6,0,8.97,-0.0828,noncentered,0.703,NaN,0,0.358,0.305,0.315,0.207,0.637,7,NaN,NaN,run longer
+too-short,original,204,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.681,1.037,153,180,18.8,20.4,0,5.63,-0.11,noncentered,0.571,NaN,0,0.382,0.479,0.245,0.502,0.233,1,NaN,NaN,run longer
+too-short,original,205,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.572,1.046,142,168,17.4,20.5,0,3.7,NaN,noncentered,0.514,NaN,0,0.356,0.375,0.323,0.477,0.315,4,NaN,NaN,run longer
+too-short,original,206,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.532,1.075,55.3,46.7,18.4,7.5,0,4.16,NaN,noncentered,0.419,NaN,0,0.117,0.477,0.33,0.63,0.312,2,NaN,NaN,run longer
+too-short,original,207,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.725,1.023,171,179,21.5,20,0,3.44,NaN,noncentered,0.462,NaN,0,0.428,0.433,0.4,0.725,0.158,3,NaN,NaN,run longer
+too-short,original,208,0,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,0,0.674,1.033,116,160,16.7,17.4,0,3.56,NaN,noncentered,0.477,NaN,0,0.291,0.205,0.43,0.49,0.61,1,NaN,NaN,run longer
+too-short,fix,201,1,,0,0,0.833,1.003,2.38E+03,1.75E+03,13.5,44.2,0,1.9,NaN,noncentered,0.402,NaN,0,0.437,0.22,0.0602,0.908,0.716,2,0.102,0.0796,none
+too-short,fix,202,1,,0,0,0.715,1.007,1.08E+03,976,10,26.9,0,6.47,0.0189,noncentered,0.68,NaN,0,0.244,0.463,0.308,0.449,0.328,4,0.16,0.171,none
+too-short,fix,203,1,,0,0,0.796,1.004,1.86E+03,2.18E+03,12.1,38.3,0,8.04,0.0307,noncentered,0.733,NaN,0,0.464,0.305,0.305,0.193,0.655,7,0.138,0.185,none
+too-short,fix,204,1,,0,0,0.726,1.002,2E+03,1.65E+03,14,35.7,0,5.78,0.0437,noncentered,0.649,NaN,0,0.411,0.479,0.3,0.53,0.268,2,0.138,0.215,none
+too-short,fix,205,1,,0,0,0.692,1.003,1.33E+03,1.66E+03,14.8,22.5,0,3.58,NaN,noncentered,0.544,NaN,0,0.333,0.375,0.319,0.465,0.308,0,0.13,0.183,none
+too-short,fix,206,1,,0,0,0.731,1.002,1.34E+03,1.6E+03,18,18.6,0,3.22,NaN,noncentered,0.489,NaN,0,0.335,0.477,0.364,0.627,0.392,2,0.109,0.123,none
+too-short,fix,207,1,,0,0,0.707,1.003,1.55E+03,2.07E+03,18.8,20.7,0,2.96,NaN,noncentered,0.474,NaN,0,0.389,0.433,0.39,0.724,0.138,1,0.129,0.163,none
+too-short,fix,208,1,,0,0,0.811,1.003,1.58E+03,1.75E+03,17.7,22.4,0,3.08,NaN,noncentered,0.455,NaN,0,0.396,0.205,0.427,0.479,0.604,3,0.108,0.0912,none
+overdispersed,original,201,1,,0,0,0.919,1.001,1.5E+03,1.72E+03,3.09,121,0,1,NaN,none,NaN,NaN,0,0.375,0.186,0,0,0.13,0,0.00365,0.0888,wrong spread
+overdispersed,original,202,1,,0,0,0.863,1.004,1.24E+03,1.14E+03,3.3,93.5,0,1,NaN,none,NaN,NaN,0,0.285,0.162,0,0,0.042,0,0.00362,0.0954,wrong spread
+overdispersed,original,203,1,,0,0,0.895,1.002,1.41E+03,1.49E+03,3.39,104,0,1,NaN,none,NaN,NaN,0,0.353,0.178,0,0,0.101,0,0.00352,0.0857,wrong spread
+overdispersed,original,204,1,,0,0,1.01,1.004,1.4E+03,1.39E+03,3.17,111,0,1,NaN,none,NaN,NaN,0,0.348,0.217,0,0,0.405,0,0.00349,0.091,wrong spread
+overdispersed,original,205,1,,0,0,0.85,1.007,1.13E+03,1.1E+03,3.19,88.7,0,1,NaN,none,NaN,NaN,0,0.275,0.16,0,0,0.0328,0,0.00366,0.0918,wrong spread
+overdispersed,original,206,1,,0,0,0.889,1.003,1.42E+03,1.52E+03,3.25,109,0,1,NaN,none,NaN,NaN,0,0.355,0.173,0,0,0.0798,0,0.00349,0.0906,wrong spread
+overdispersed,original,207,1,,0,0,1.01,1.003,1.5E+03,1.38E+03,3.26,115,0,1,NaN,none,NaN,NaN,0,0.345,0.209,0,0,0.302,1,0.00363,0.0877,wrong spread
+overdispersed,original,208,1,,0,0,0.997,1.004,1.26E+03,1.21E+03,3.33,94.4,0,1,NaN,none,NaN,NaN,0,0.303,0.156,0,0,0.225,0,0.00364,0.0948,wrong spread
+overdispersed,fix,201,1,,0,0,1.05,1.002,2.66E+03,2.12E+03,4.32,154,0,1.04,NaN,none,NaN,NaN,0,0.53,0.186,0.188,0.111,0.983,0,0.00755,0.0813,none
+overdispersed,fix,202,1,,0,0,1.03,1.001,2.4E+03,2.28E+03,4.83,124,0,1.05,NaN,none,NaN,NaN,0,0.57,0.162,0.322,0.167,0.937,0,0.00847,0.126,none
+overdispersed,fix,203,1,,0,0,1.04,1.006,2.98E+03,1.98E+03,4.07,183,0,1.01,NaN,none,NaN,NaN,0,0.496,0.177,0.372,0.448,0.99,0,0.00835,0.0795,none
+overdispersed,fix,204,1,,0,0,1.03,1.003,2.55E+03,2.13E+03,4.71,135,0,1.05,NaN,none,NaN,NaN,0,0.532,0.215,0.192,0.0367,0.963,0,0.0337,0.143,none
+overdispersed,fix,205,1,,0,0,1.02,1.001,2.57E+03,2.21E+03,4.86,132,0,1.02,NaN,none,NaN,NaN,0,0.551,0.159,0.336,0.228,0.984,0,0.00943,0.0899,none
+overdispersed,fix,206,1,,0,0,1.04,1.001,2.77E+03,2.65E+03,4.16,166,0,1.06,NaN,none,NaN,NaN,0,0.662,0.174,0.256,0.32,0.998,0,0.011,0.0913,none
+overdispersed,fix,207,1,,0,0,1.06,1.001,3.17E+03,2.1E+03,4.43,178,0,1.01,NaN,none,NaN,NaN,0,0.524,0.206,0.125,0.0437,1,0,0.00884,0.0794,none
+overdispersed,fix,208,1,,0,0,0.949,1.003,1.97E+03,1.88E+03,4.94,99.8,0,1.08,NaN,none,NaN,NaN,0,0.47,0.158,0.14,0.0732,0.995,0,0.0129,0.152,none
+outliers,original,201,1,,0,0,0.936,1.000,2.59E+03,2.19E+03,4.8,135,0,1.03,NaN,none,NaN,NaN,0,0.548,0.399,0.483,0.0045,0.379,1,0.00432,0.146,extreme values
+outliers,original,202,1,,0,0,1.01,1.002,2.11E+03,2.24E+03,4.96,106,0,1.11,NaN,none,NaN,NaN,0,0.528,0.334,0.499,0,1,1,0.0185,0.121,extreme values
+outliers,original,203,1,,0,0,1,1.002,2.33E+03,2.19E+03,4.52,129,0,1.04,NaN,none,NaN,NaN,0,0.548,0.428,0.469,0.04,0.0393,0,0.00337,0.144,none
+outliers,original,204,1,,0,0,1,1.001,2.54E+03,2.29E+03,4.54,140,0,1.07,NaN,none,NaN,NaN,0,0.573,0.35,0.499,0.00175,1,2,0.0126,0.102,extreme values
+outliers,original,205,1,,0,0,0.982,1.002,2.46E+03,1.99E+03,4.61,134,0,1.04,NaN,none,NaN,NaN,0,0.498,0.38,0.478,0.00025,0.998,1,0.00639,0.161,extreme values
+outliers,original,206,1,,0,0,0.994,1.002,2.18E+03,2.33E+03,4.54,120,0,1.03,NaN,none,NaN,NaN,0,0.546,0.39,0.484,0.002,0.999,1,0.0059,0.125,extreme values
+outliers,original,207,1,,0,0,0.963,1.003,2.82E+03,2.03E+03,4.76,148,0,1.03,NaN,none,NaN,NaN,0,0.506,0.397,0.479,0.00075,0.995,1,0.00313,0.122,extreme values
+outliers,original,208,1,,0,0,0.957,1.003,2.48E+03,2.34E+03,4.48,138,0,1.01,NaN,none,NaN,NaN,0,0.585,0.346,0.495,0,1,2,0.0131,0.142,extreme values
+outliers,fix,201,1,,0,0,1.01,1.000,2.38E+03,2.31E+03,5.87,101,0,3.71,NaN,none,NaN,NaN,0,0.578,0.394,0.26,0.148,0.463,0,0.0582,0.336,none
+outliers,fix,202,1,,0,0,0.901,1.002,2.88E+03,2.25E+03,5.62,128,0,2.53,NaN,none,NaN,NaN,0,0.562,0.33,0.177,0.1,0.984,0,0.044,0.224,none
+outliers,fix,203,1,,0,0,0.957,1.001,2.11E+03,2.17E+03,5.98,88.2,0,4.14,NaN,none,NaN,NaN,0,0.527,0.419,0.327,0.231,0.233,0,0.0599,0.464,none
+outliers,fix,204,1,,0,0,0.951,1.001,2.58E+03,2.43E+03,5.61,115,0,2.78,NaN,none,NaN,NaN,0,0.608,0.341,0.322,0.223,0.979,0,0.0431,0.205,none
+outliers,fix,205,1,,0,0,0.966,1.001,2.42E+03,2.05E+03,5.68,107,0,3.86,NaN,none,NaN,NaN,0,0.513,0.37,0.27,0.139,0.941,0,0.0541,0.3,none
+outliers,fix,206,1,,0,0,0.981,1.002,2.41E+03,2.06E+03,5.93,102,0,3.53,NaN,none,NaN,NaN,0,0.516,0.382,0.329,0.204,0.966,0,0.0561,0.311,none
+outliers,fix,207,1,,0,0,1.01,1.002,2.31E+03,2.13E+03,6.88,83.8,0,3.7,NaN,none,NaN,NaN,0,0.534,0.392,0.228,0.087,0.949,0,0.056,0.346,none
+outliers,fix,208,1,,0,0,0.995,1.002,2.6E+03,2.37E+03,5.17,126,0,2.68,NaN,none,NaN,NaN,0,0.592,0.339,0.157,0.102,0.952,0,0.0431,0.212,none
+prior-conflict,original,201,1,,0,0,0.865,1.003,1.45E+03,1.83E+03,2.72,133,0,1,NaN,none,NaN,NaN,0,0.363,0,0.336,0.0963,0.979,0,0.514,0.571,prior conflict
+prior-conflict,original,202,1,,0,0,0.941,1.002,1.44E+03,1.32E+03,3.23,111,0,1,NaN,none,NaN,NaN,0,0.329,0,0.0365,0.0005,0.811,1,0.532,0.591,prior conflict
+prior-conflict,original,203,1,,0,0,1.02,1.004,1.65E+03,1.56E+03,3.1,133,0,1,NaN,none,NaN,NaN,0,0.391,0,0.175,0.00525,0.982,0,0.507,0.507,prior conflict
+prior-conflict,original,204,1,,0,0,0.887,1.002,1.41E+03,1.44E+03,3.44,102,0,1,NaN,none,NaN,NaN,0,0.352,0,0.27,0.0245,0.934,0,0.553,0.626,prior conflict
+prior-conflict,original,205,1,,0,0,0.978,1.002,1.71E+03,1.7E+03,3.04,141,0,1,NaN,none,NaN,NaN,0,0.425,0,0.445,0.0345,0.971,0,0.483,0.507,prior conflict
+prior-conflict,original,206,1,,0,0,1.01,1.002,1.27E+03,1.44E+03,3.6,88.1,0,1,NaN,none,NaN,NaN,0,0.317,0,0.0318,0.108,0.999,0,0.551,0.611,prior conflict
+prior-conflict,original,207,1,,0,0,1.07,1.005,1.38E+03,1.37E+03,3.54,97.8,0,1,NaN,none,NaN,NaN,0,0.342,0,0.153,0.0805,0.999,0,0.496,0.535,prior conflict
+prior-conflict,original,208,1,,0,0,1.05,1.002,1.29E+03,1.06E+03,3.58,90,0,1,NaN,none,NaN,NaN,0,0.265,0,0.366,0.0338,0.967,0,0.582,0.54,prior conflict
+prior-conflict,fix,201,1,,0,0,0.876,1.004,1.47E+03,1.58E+03,3.15,117,0,1,NaN,none,NaN,NaN,0,0.368,0.299,0.336,0.711,0.528,0,0.0336,0.106,none
+prior-conflict,fix,202,1,,0,0,0.937,1.004,1.28E+03,1.4E+03,3.4,93.9,0,1,NaN,none,NaN,NaN,0,0.319,0.13,0.0365,0.097,0.135,0,0.0751,0.101,none
+prior-conflict,fix,203,1,,0,0,1.05,1.005,1.46E+03,1.49E+03,3.35,109,0,1,NaN,none,NaN,NaN,0,0.366,0.338,0.175,0.168,0.46,0,0.0313,0.0829,none
+prior-conflict,fix,204,1,,0,0,1.07,1.001,1.6E+03,1.49E+03,3.18,125,0,1,NaN,none,NaN,NaN,0,0.372,0.127,0.27,0.413,0.285,0,0.0673,0.12,none
+prior-conflict,fix,205,1,,0,0,0.963,1.001,1.54E+03,1.29E+03,3.39,114,0,1,NaN,none,NaN,NaN,0,0.321,0.263,0.445,0.51,0.426,0,0.0501,0.0847,none
+prior-conflict,fix,206,1,,0,0,1.1,1.003,1.37E+03,1.57E+03,3.21,107,0,1,NaN,none,NaN,NaN,0,0.343,0.18,0.0318,0.74,0.864,0,0.0591,0.112,none
+prior-conflict,fix,207,1,,0,0,1.09,1.002,1.39E+03,1.39E+03,3.28,106,0,1,NaN,none,NaN,NaN,0,0.348,0.244,0.153,0.684,0.755,0,0.0462,0.0906,none
+prior-conflict,fix,208,1,,0,0,1.06,1.005,1.26E+03,1.19E+03,3.38,93.1,0,1,NaN,none,NaN,NaN,0,0.298,0.101,0.366,0.491,0.412,0,0.0871,0.108,none

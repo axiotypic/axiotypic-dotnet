@@ -9,6 +9,20 @@ namespace Axiotypic.Plot.Tests;
 public class StackedBarTests
 {
     [Fact]
+    public void AStackKeepsTheNumericSourceOfEachTotalForTheSummary()
+    {
+        // Only A has a floating-point contribution. The negative stack at B keeps every decimal place.
+        var keys = Column.FromSeries(new Series<string>(["A", "B"]).WithCategories(CategorySet.CreateOrdered("A", "B")));
+        var first = Mark.Bars(keys, Column.Copy([0.1, double.NaN]));
+        var second = Mark.Bars(keys, Column.Copy([1m, -1.000000000000000000000000001m]));
+        var bars = Panel.Create(first, second).WithBarLayout(BarLayout.Stacked).WithY(Axis.Linear().WithMargin(0));
+        var figure = Figure.Single(bars).Prepare();
+
+        Assert.Contains("Y from -1.000000000000000000000000001 to 1.1.", figure.Summary, StringComparison.Ordinal);
+        Assert.Equal("1.1000000000000000055511151231257827021181583404541015625", figure.GetTable("layer-2").ExactValues("end")[0]);
+    }
+
+    [Fact]
     public void EachCategoryAccumulatesTheTwoSignsIndependently()
     {
         string[] categories = ["A", "B", "C"];

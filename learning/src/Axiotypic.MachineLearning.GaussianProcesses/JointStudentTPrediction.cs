@@ -9,9 +9,12 @@ using Axiotypic.Statistics.Distributions;
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 /// <summary>
-/// A joint distribution over all query rows. It is a mixture of multivariate Student t distributions with the same degrees
-/// of freedom, one per kernel.
+/// The predictive distribution of all query rows together, with a multivariate Student t
+/// component for each kernel.
 /// </summary>
+/// <remarks>Use a joint prediction when the answer depends on several values at once, such as
+/// their difference or their maximum. Each draw uses the same kernel and variance scale for
+/// every query. Separate draws for different rows would lose that dependence.</remarks>
 public sealed class JointStudentTPrediction
 {
     private readonly KernelCandidate[] _candidates;
@@ -57,9 +60,13 @@ public sealed class JointStudentTPrediction
     public ReadOnlySpan<double> Mean => _mean;
 
     /// <summary>Symmetric covariance indexed by pairs of query rows.</summary>
-    /// <remarks>It covers the unknown variance scale and the differences between the kernels.</remarks>
-    /// <exception cref="InvalidOperationException">There are two degrees of freedom or fewer, so the distribution has no
-    /// covariance. Its draws and marginal quantiles remain defined.</exception>
+    /// <remarks>For q queries, this q × q matrix has each query's variance on the diagonal.
+    /// Entry [i, j] measures how values at queries i and j vary together. The variance of
+    /// their difference is <c>C[i, i] + C[j, j] − 2 × C[i, j]</c>. These entries include
+    /// uncertainty within kernels and variation between their predictions.</remarks>
+    /// <exception cref="InvalidOperationException">The degrees of freedom are at most two.
+    /// This property is unavailable even if some values are known exactly. You can still
+    /// draw samples and request quantiles from <see cref="StudentTMarginals"/>.</exception>
     public ReadOnlyTensorSpan<double> Covariance => DegreesOfFreedom > 2
         ? new(_covariance, [_mean.Length, _mean.Length])
         : throw new InvalidOperationException(
@@ -71,12 +78,46 @@ public sealed class JointStudentTPrediction
 
     /// <summary>Draws all query rows together, any number of times.</summary>
     /// <remarks>
-    /// Each draw first picks a kernel by its probability, then a common variance scale, then one normal value for each
-    /// independent direction of the covariance. Queries that the covariance ties together, such as a repeated row, stay
-    /// tied within rounding. The same source and state give the same draws.
+    /// Each draw selects a kernel by its posterior probability, samples a common variance for
+    /// that kernel and draws the query values together. Repeated inputs give the same latent
+    /// value within rounding. For new measurements, positive noise variance lets their readings
+    /// differ. The first draw from a kernel computes a matrix factor that later draws reuse.
     /// </remarks>
     /// <param name="count">Number of draws, at least one.</param>
     /// <param name="random">Source of random numbers. The call advances it.</param>
+    /// <returns>One value per query in each draw, with the sampled kernel index and variance.</returns>
+    /// <example>
+    /// Estimate the probability that a second new reading exceeds the first at the same
+    /// input. Both readings share a function value. Their noise is independent given the
+    /// variance, so by symmetry either reading is larger about half the time.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Numerics.RandomNumbers;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([0], [1, 1]);
+    /// var kernel = Kernels.Exponential(variance: 1, lengthScale: 1);
+    /// var prior = new VarianceScalePrior(degreesOfFreedom: 4, scale: 1);
+    /// var model = GaussianProcessRegressors.UnknownScale([kernel], [1], relativeNoiseVariance: 1, scale: prior)
+    ///     .Fit(x, [2.0]);
+    /// var queries = Tensor.Create&lt;double&gt;([0, 0], [2, 1]);
+    /// var readings = model.PredictJointObservations(queries);
+    /// var draws = readings.Sample(10_000, new Philox(42));
+    /// int larger = 0;
+    /// for (int i = 0; i &lt; draws.Count; i++)
+    /// {
+    ///     var pair = draws.Draw(i);
+    ///     if (pair[1] &gt; pair[0])
+    ///     {
+    ///         larger++;
+    ///     }
+    /// }
+    ///
+    /// Console.WriteLine((double)larger / draws.Count); // About 0.5
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The source is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The count is not positive.</exception>
     /// <exception cref="OverflowException">A value is outside the range of a double, or the draws are too many for one

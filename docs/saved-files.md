@@ -71,10 +71,10 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
-`axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`,
-`axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`,
-`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain
-JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
+`axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
+`axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.boosted-trees`,
+`axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` is
+[plain JSON](#the-fields-of-an-analysis-plan) and does not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -84,7 +84,7 @@ fit of 16 made-up rows.
   "trainingData": "none",
   "content": {
     "format": "axiotypic.regression-fit",
-    "version": 4,
+    "version": 5,
     "family": "binomial",
     "link": "logit",
     "observations": 16,
@@ -458,7 +458,8 @@ This schema has a population line in `x`. The intercept and slope vary by school
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
 Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. Version 3 lets a
 singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. Version 4 adds `covarianceMethod` to mixed
-fits, and changes nothing else. The library writes version 4 and reads all four.
+fits, and changes nothing else. Version 5 adds `modeErrors` to the varying blocks of mixed fits, and changes nothing else.
+The library writes version 5 and reads all five.
 
 Only a successful fit has a file, so there is no field for its outcome. The fields of a fixed-effect fit are:
 
@@ -546,7 +547,7 @@ The field `method` marks a mixed fit. With p population coefficients, a block of
 | `covarianceMethod` | The formula of `covariance`: `knownVariances` or `curvature`, which only counts can have. A file from before version 4 does not have this field, and its formula is `knownVariances`. |
 | `coefficients` and `covariance` | The p population coefficients and their covariance |
 | `covarianceFactor` | A matrix F with F Fᵀ equal to the covariance. The small-sample tests use it. |
-| `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. |
+| `varying` | One item for each varying block of the schema, in order. `covariance` is the q × q group covariance, `modes` has shape `[G, q]`, and `singular` says whether the covariance is near a boundary. `modeErrors` has the shape of `modes` and holds the standard error of each. It is absent if the fit came from a file from before version 5. |
 | `satterthwaite` | Gaussian only, and always present |
 | `kenwardRoger` | REML only, and present if the caller asked for it |
 | `schema` | The design schema, with its groups and varying blocks |
@@ -577,19 +578,27 @@ reason.
 **Training data.** A Gaussian mixed fit says `derived`, and the others say `none`. The matrices for the tests are sums
 over all rows, and none has a value for each row or each group. They add 8 ((s + 1) p² + s + 1 + (s + 1)²) bytes for
 Satterthwaite's method, and 8 ((s + 2) p² + (s + 1)²) for the adjustment. For a random intercept and slope with two
-coefficients each adds 288 bytes. They depend on the predictors and on the sizes of the groups, and can tell
-more about both than the covariance does. With very few rows or groups, they can narrow down single values. The modes
-describe single groups in every mixed fit. If a group has only one row, its mode describes that row. In a count model
-with one group for each row, the file and the other inputs (predictors, offsets and trial counts) give the responses
-back, although the file says `none`. Do not share such a file if no single response may be known.
+coefficients each adds 288 bytes. They depend on the predictors and on the sizes of the groups, and can tell more about
+both than the covariance does. With very few rows or groups, they can narrow down single values. The modes describe
+single groups in every mixed fit. If a group has only one row, its mode describes that row.
+
+The errors of the modes tell more, because they depend on the rows of each group. Take a Poisson model with one varying
+intercept. Let v be the variance between groups, above zero. Let b be the mode of a group and s its error. The total of
+the responses in the group is then 1/s² + (b − 1)/v, whatever the predictors and exposures. The file has all three
+numbers. If a group has one row, the total is its response. If a binomial or Gaussian model has one varying intercept
+and no predictors, the file gives the number of trials or rows in each group, and the total of its responses.
+
+In other count models with one group for each row, the file and the other inputs (predictors, offsets and trial counts)
+give the responses back. The file of a count model says `none` in all these cases. Do not share such a file if no single
+response, or no total of a group, may be known.
 
 **Checks.** Every number must be finite, and each covariance symmetric. The two covariances of the coefficients must
 match their factors, as in a fixed-effect fit, and have no negative variance. The covariance of a group has no factor in
 the file, so it has rules of its own. It must have no negative variance. A pair can exceed the product of its two
 standard errors only by a relative 1e-9. No combination of its q columns can have a negative variance, except for an
 allowance of 1e-9 q on the diagonal of the correlations. The reader checks neither rule for a variance below 1e-290,
-because such a number has lost digits. A diagonal block must have no covariance between its columns. `root` needs a
-positive diagonal. `information` and `weights` must be positive definite.
+because such a number has lost digits. A diagonal block must have no covariance between its columns. No value of
+`modeErrors` can be negative. `root` needs a positive diagonal. `information` and `weights` must be positive definite.
 
 Each block needs at least two group keys and as many observations as columns, with a minimum of 2. The minimum is 3
 for a Gaussian block with an intercept. Keys without observations are valid. If a group and a predictor have the same
@@ -828,16 +837,18 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge`. Version 1 saves a fitted preparation rule and a ridge
-model for prediction on new frames. The example below describes the [attendance fit](../learning/samples/SavedAttendance/README.md).
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Version 1 of
+each format saves the rules for preparing named columns and a fitted model. Each reader checks the format
+name and the kind of the final step. The ridge format and its version stay unchanged.
 
 | Field | Content |
 | --- | --- |
 | `features` | The number of encoded columns. A treatment with three keys gives two columns. |
 | `elementType` | `float64` |
 | `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
-| `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. Ridge supplies the intercept. There are no groups or interactions. |
-| `steps` | One preparation step per input in schema order, followed by one `ridge` step. |
+| `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. The model supplies the intercept. There are no groups or interactions. |
+| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. |
+| `steps` | One preparation step per input in schema order, followed by one `ridge` or `logistic` step matching the format. |
 
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
@@ -850,17 +861,23 @@ corresponding schema input. The encoded column names must be distinct and match 
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
 
-For the attendance fit, the first step fills missing hours with 1 and scales by the population standard
-deviation. The second step uses A as the reference and makes one indicator for B. The model receives two
-columns, so it needs two slopes and an intercept. The `ridge` step keeps the same exact numbers as a dense
-pipeline. As with a dense pipeline, a prediction can throw `FormatException` if an exact solve finds inconsistent
-sums. The [version 1 fixture](../learning/test/Axiotypic.MachineLearning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
-the full manifest and arrays. The [package checks](../learning/eng/README.md) keep the attendance fit as a file, which C#
-and F# must both write and read.
+For the [attendance fit](../learning/samples/SavedAttendance/README.md), the first step fills missing hours with 1
+and scales by the population standard deviation. The second step uses A as the reference and makes one indicator
+for B. The model receives two columns, so it needs two slopes and an intercept. The `ridge` step keeps the same
+exact numbers as a dense pipeline. A prediction can throw `FormatException` if an exact solve finds inconsistent sums.
+The [version 1 fixture](../learning/test/Axiotypic.MachineLearning.Modeling.Tests/SavedFrameRidgeTests.cs) gives the
+full manifest and arrays. The [package checks](../learning/eng/README.md) keep the attendance fit as a file, which
+C# and F# must both write and read.
 
-The file omits the original frame, target name and row assignments. Its `trainingData` value follows ridge.
-A fit that needs only the mean reports `none`. A fit with cross products or exact results derived from them
-reports `derived`. Category keys and results from small groups can identify individuals in either case.
+For a [binary outcome](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#save-a-binary-classifier),
+the `labelRule` and the final `logistic` step use the [classifier fields](#the-fields-of-a-classifier).
+The `centers` and `slopes` arrays each have one finite value per encoded column in schema order.
+The log odds and probability refer to `positiveLabel`. If the probability equals `threshold`,
+`tieIsPositive` selects `positiveLabel` when true and `negativeLabel` when false.
+
+Both files omit the frame, target name and row assignments. The classifier and a mean-only ridge fit report
+`trainingData` as `none`. Ridge reports `derived` for cross products or exact results derived from them.
+Category keys and results from small groups can identify individuals in either case.
 
 ## The fields of a sparse pipeline
 
@@ -1637,7 +1654,7 @@ A changed plan adds this to `parent`:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
 | In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |

@@ -94,7 +94,7 @@ unpublished, so the checks print a warning and skip them.
 
 The checks also leave out:
 
-- **An API comparison for three packages.** Version 0.25.0 has no MachineLearning.Modeling, MachineLearning.Bayesian or
+- **An API comparison for both adapters.** Version 0.26.0 has no MachineLearning.Bayesian or
   MachineLearning.Explainability.Plot, so the checks print a warning and skip the comparison. Advance the baseline after
   the first release that has them.
 - **Most of Statistics.Bayesian.** The PosteriorShap programs sample one logistic model, so they say nothing about other

@@ -1,0 +1,172 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Regression.GlmAssert;
+
+namespace Axiotypic.Statistics.Regression;
+
+/// <summary>The checks in docs/categorical-models-checks.md that need a frequency or a precision.</summary>
+/// <remarks>ReferenceValues/README.md gives the source of each expected value and the comparisons that are still open.</remarks>
+public sealed class GlmWorkedCheckTests
+{
+    private static ExtendedGlmFit Fit(DesignMatrix design, Response response, ObservationWeights? weights = null) =>
+        Glm.Fit(GlmSpec.From(new RegressionSpec(design, response, response.Family switch
+        {
+            Family.Gaussian => Link.Identity,
+            Family.Binomial => Link.Logit,
+            _ => Link.Log,
+        }), weights)).GetFitOrThrow();
+
+    [Fact]
+    public void C04TrialsAndFrequenciesGiveOneOddsRatioFromDifferentObservations()
+    {
+        // Two groups with 309 successes in 500 trials and 319 in 600.
+        var groups = new DesignMatrixBuilder().Intercept().Continuous("first", [1d, 0]).Build();
+        var grouped = Fit(groups, Response.Binomial([309, 319], [500, 600]));
+
+        // The same people, with one row for each group and outcome.
+        var cells = new DesignMatrixBuilder().Intercept().Continuous("first", [1d, 1, 0, 0]).Build();
+        var outcomes = Response.Bernoulli([1, 0, 1, 0]);
+        var people = ObservationWeights.Frequency([309, 191, 319, 281]);
+        var individual = Fit(cells, outcomes, people);
+        foreach (var fit in new[] { grouped, individual })
+        {
+            Near(1.425084934924256, Math.Exp(fit.Coefficients[1]));
+            Near(Math.Sqrt(1d / 309 + 1d / 191 + 1d / 319 + 1d / 281), Math.Sqrt(fit.Covariance[1, 1]));
+        }
+
+        // Two groups are two observations, but 1,100 people are 1,100. So only the second fit has degrees of freedom.
+        Assert.Equal((2, 0), (grouped.ObservationCount, grouped.DegreesOfFreedom));
+        Assert.Equal((1100, 1098), (individual.ObservationCount, individual.DegreesOfFreedom));
+        Near(0, grouped.Deviance);
+
+        // The likelihood ratio statistic against one common probability is the same.
+        const double Expected = 8.3223195507;
+        var none = new DesignMatrixBuilder(2).Intercept().Build();
+        Assert.Equal(Expected, Fit(none, Response.Binomial([309, 319], [500, 600])).Deviance - grouped.Deviance, 5e-10);
+        var common = Fit(new DesignMatrixBuilder(4).Intercept().Build(), outcomes, people);
+        Assert.Equal(Expected, common.Deviance - individual.Deviance, 5e-10);
+        Assert.Equal(Expected, 2 * (individual.LogLikelihood!.Value - common.LogLikelihood!.Value), 5e-10);
+    }
+
+    [Fact]
+    public void C07ASlopeHasTheErrorFromItsCenteredInformation()
+    {
+        // Invented readings, not those of the published example. One row stands for each reading and outcome.
+        double[] reading = [48, 55, 55, 60, 60, 62, 65, 65, 70, 70, 74, 74, 80];
+        int[] failed = [1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0];
+        int[] count = [1, 2, 1, 1, 2, 1, 1, 4, 1, 5, 1, 3, 4];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("reading", reading).Build();
+        var fit = Fit(design, Response.Bernoulli(failed), ObservationWeights.Frequency(count));
+        int[] each = [.. Enumerable.Range(0, count.Length).SelectMany(i => Enumerable.Repeat(i, count[i]))];
+        var individual = GeneralizedLinearModel.FitBinomial(
+            new RegressionSpec(design, Response.Bernoulli(failed), Link.Logit).SelectRows(each)).GetFitOrThrow();
+        NearSummary(individual, fit);
+
+        // Taking out the intercept leaves the weighted sum of squares around the weighted mean reading.
+        double[] information = [.. count.Select((n, i) => n * fit.FittedValues[i] * (1 - fit.FittedValues[i]))];
+        var mean = information.Zip(reading, (w, x) => w * x).Sum() / information.Sum();
+        var centered = information.Zip(reading, (w, x) => w * (x - mean) * (x - mean)).Sum();
+        Near(1 / Math.Sqrt(centered), Math.Sqrt(fit.Covariance[1, 1]));
+
+        // The rows of a fitted model with an intercept have residuals that cancel, and so do their products with a reading.
+        Near(0, count.Select((n, i) => n * fit.Residuals[i]).Sum());
+        Near(0, count.Select((n, i) => n * reading[i] * fit.Residuals[i]).Sum());
+    }
+
+    [Theory]
+    [InlineData("WM WD MD", 1, 9.034742600436367)]
+    [InlineData("WM WD", 2, 9.29218011670562)]
+    [InlineData("WM MD", 2, 10.128171728756334)]
+    [InlineData("WD MD", 2, 9.272998039064522)]
+    [InlineData("WM D", 3, 10.554170557131037)]
+    [InlineData("WD M", 3, 9.568798122222523)]
+    [InlineData("MD W", 3, 10.318741930911209)]
+    [InlineData("W M D", 4, 10.775585965055829)]
+    [InlineData("W M", 5, 11.346346642493806)]
+    [InlineData("W D", 5, 12.212107365920504)]
+    [InlineData("M D", 5, 33.34349176474056)]
+    public void C14EachLogitModelHasOneFitFromTrialsOrFrequencies(string model, int df, double deviance)
+    {
+        // The synthetic table and its deviances are those of TableFitReferenceTests, from a calculation on its margins.
+        ArgumentNullException.ThrowIfNull(model);
+        int[] totals = [34, 26, 39, 41, 32, 37, 29, 38];
+        int[] high = [6, 10, 18, 11, 19, 21, 14, 28];
+        var grouped = Fit(Design(8), Response.Binomial(high, totals));
+        Assert.Equal((8, df), (grouped.ObservationCount, grouped.DegreesOfFreedom));
+        Near(deviance, grouped.Deviance);
+
+        // Rows 0 to 7 are the high counts and rows 8 to 15 the low ones.
+        int[] cells = [.. high, .. totals.Zip(high, (n, y) => n - y)];
+        var outcomes = Response.Bernoulli([.. Enumerable.Range(0, 16).Select(i => i < 8 ? 1 : 0)]);
+        var individual = Fit(Design(16), outcomes, ObservationWeights.Frequency(cells));
+        Near(grouped.Coefficients.AsReadOnlySpan(), individual.Coefficients.AsReadOnlySpan());
+        Near(grouped.Covariance, individual.Covariance);
+        Near(grouped.FittedValues, individual.FittedValues[..8]);
+        Near(grouped.FittedValues, individual.FittedValues[8..]);
+        Assert.Equal(totals.Sum(), individual.ObservationCount);
+
+        // A separate probability for each profile has this deviance from the individual outcomes.
+        var profiles = cells.Select((n, i) => -2 * n * Math.Log((double)n / totals[i % 8])).Sum();
+        Near(deviance, individual.Deviance - profiles);
+
+        DesignMatrix Design(int rows)
+        {
+            var builder = new DesignMatrixBuilder(rows).Intercept();
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var name = "WMD".Substring(axis, 1);
+                if (model.Contains(name, StringComparison.Ordinal))
+                {
+                    builder = builder.Continuous<int>(name, [.. Enumerable.Range(0, rows).Select(i => (i >> (2 - axis)) & 1)]);
+                }
+            }
+
+            foreach (var term in model.Split(' ').Where(term => term.Length == 2))
+            {
+                builder = builder.Interaction(term[..1], term[1..]);
+            }
+
+            return builder.Build();
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1, 1)]
+    [InlineData(0.5, 2, 0.25, 3)]
+    [InlineData(1e-6, 1, 1e6, 10)]
+    public void C33ACommonMeanIsTheWeightedMean(double a, double b, double c, double d)
+    {
+        double[] precisions = [a, b, c, d];
+        double[] y = [1, 2, 4, 5];
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var weights = ObservationWeights.Precision(precisions);
+        var gaussian = Fit(design, Response.Gaussian(y), weights);
+        var poisson = Fit(design, Response.Poisson([1, 2, 4, 5]), weights);
+        var binomial = Fit(design, Response.Binomial([1, 2, 4, 5], 8), weights);
+
+        // The score is a weighted sum of residuals in all three models. It is zero at the weighted mean.
+        var total = precisions.Sum();
+        var mean = precisions.Zip(y, (w, value) => w * value).Sum() / total;
+        Near(mean, gaussian.Coefficients[0]);
+        Near(Math.Log(mean), poisson.Coefficients[0]);
+        Near(Math.Log(mean / (8 - mean)), binomial.Coefficients[0]);
+        foreach (var fit in new[] { gaussian, poisson, binomial })
+        {
+            Near(0, precisions.Select((w, i) => w * fit.Residuals[i]).Sum() / total);
+        }
+
+        // The variance is the inverse of the curvature: the total precision times the variance law at the mean.
+        var squares = precisions.Zip(y, (w, value) => w * (value - mean) * (value - mean)).Sum();
+        Near(squares / 3, gaussian.Dispersion!.Value);
+        Near(squares / 3 / total, gaussian.Covariance[0, 0]);
+        Near(1 / (total * mean), poisson.Covariance[0, 0]);
+        Near(1 / (total * mean * (1 - mean / 8)), binomial.Covariance[0, 0]);
+
+        // Counts with a precision have no likelihood, even if each precision is one.
+        Assert.NotNull(gaussian.LogLikelihood);
+        Assert.Null(poisson.LogLikelihood);
+        Assert.Null(binomial.LogLikelihood);
+    }
+}

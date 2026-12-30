@@ -144,6 +144,7 @@ internal sealed partial class SpecificationInputs
         CategoricalInput<NaValue<bool>> value => Category(variable, value),
         CategoricalInput<NaValue<char>> value => Category(variable, value),
         CategoricalInput<NaValue<decimal>> value => Category(variable, value),
+        CategoricalInput<NaValue<DateOnly>> value => Category(variable, value),
         CategoricalInput<NaValue<DateTime>> value => Category(variable, value),
         CategoricalInput<NaValue<DateTimeOffset>> value => Category(variable, value),
         CategoricalInput<NaInt<DateTime64>> value => Category(variable, value),
@@ -163,11 +164,12 @@ internal sealed partial class SpecificationInputs
             // Preserve the original key and offset. The default timestamp format omits fractional seconds.
             object label = key switch
             {
+                NaValue<DateOnly> day => day.Value,
                 NaValue<DateTime> date => date.Value,
                 NaValue<DateTimeOffset> instant => instant.Value,
                 _ => key
             };
-            var text = label is DateTime or DateTimeOffset
+            var text = label is DateOnly or DateTime or DateTimeOffset
                 ? string.Create(CultureInfo.InvariantCulture, $"{label:O}")
                 : string.Create(CultureInfo.InvariantCulture, $"{label}");
             return new(variable, key, $"{id} = {MessageText.Describe(text)}");

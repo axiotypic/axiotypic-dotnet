@@ -7,12 +7,21 @@ using Axiotypic.Numerics;
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
 /// <summary>
-/// A fitted Gaussian process that averages over its unknown variance and over a list of kernels. Every prediction is a
-/// mixture of Student t distributions, one per kernel, weighted by the probability of the kernel given the data.
+/// Predicts with an unknown overall variance and one or more possible kernels. Each kernel gives
+/// a Student t distribution weighted by its probability given the training data.
 /// </summary>
 /// <remarks>
-/// The model holds one exact fit per kernel, and each keeps a copy of the training data. It cannot be saved yet. Several
-/// threads can predict at once.
+/// <para>
+/// Use <see cref="RegressionModel.Predict"/> for means alone. For intervals at individual query
+/// rows use <see cref="PredictLatent"/> for the underlying function or <see cref="PredictObservations"/>
+/// for new readings. For a difference, sum or maximum across rows, use a joint prediction to
+/// preserve the dependence between them.
+/// </para>
+/// <para>
+/// All queries need the training columns in the same order and units. The model keeps one
+/// exact fit per kernel, including training data. It cannot be saved yet. Several threads can
+/// predict at once. Only the four distribution methods on this class accept a cancellation token.
+/// </para>
 /// </remarks>
 public sealed class UnknownScaleGaussianProcessModel : RegressionModel
 {
@@ -38,46 +47,66 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
     /// <summary>Each kernel with its probability before and after the training data, in the order supplied.</summary>
     public IReadOnlyList<KernelCandidate> Candidates => _candidates.AsReadOnly();
 
-    /// <summary>Degrees of freedom of every predictive distribution, the prior's plus the number of training rows.</summary>
+    /// <summary>Degrees of freedom shared by the Student t components, equal to the prior degrees
+    /// of freedom plus the number of training rows.</summary>
     public double DegreesOfFreedom { get; }
 
     /// <summary>Prior for the common variance scale.</summary>
     public VarianceScalePrior ScalePrior { get; }
 
-    /// <summary>Variance of independent noise in each observation, in units of the common variance scale.</summary>
+    /// <summary>Noise variance in each observation when the common variance is one.</summary>
+    /// <remarks>Given a common variance v, the noise variance is v times this value. For an
+    /// observation prediction, the model averages over v as well as over the kernels.</remarks>
     public double RelativeNoiseVariance { get; }
 
     /// <summary>Prior for a linear trend, or null for a prior mean of zero.</summary>
     public LinearTrend? Trend { get; }
 
-    /// <summary>Natural log probability density of the training responses, averaged over the variance scale and the
-    /// kernels.</summary>
+    /// <summary>Natural logarithm of the training response density after averaging over the common
+    /// variance and the candidate kernels.</summary>
+    /// <remarks>First average the densities using the prior kernel probabilities, then take the
+    /// logarithm. Compare fits on the same training data in the same units.</remarks>
     public double LogMarginalLikelihood { get; }
 
     /// <summary>Returns the distribution of the latent function at each query row.</summary>
-    /// <param name="features">One query per row.</param>
-    /// <param name="cancellationToken">Stops the calculation.</param>
-    /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
-    /// finite.</exception>
-    /// <exception cref="OverflowException">A result is outside the range of a double.</exception>
+    /// <param name="features">A finite matrix with one row per query and one column per training feature.</param>
+    /// <param name="cancellationToken">Requests cancellation during the calculation.</param>
+    /// <returns>One distribution per query in row order, excluding fresh measurement noise.
+    /// Use <see cref="StudentTMarginals.GetInterval"/> for a predictive interval.</returns>
+    /// <exception cref="ArgumentNullException">The feature matrix is null.</exception>
+    /// <exception cref="ArgumentException">The matrix has the wrong shape or a feature is nonfinite.</exception>
+    /// <exception cref="OverflowException">A required covariance or result exceeds the range of a double.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
     public StudentTMarginals PredictLatent(Tensor<double> features, CancellationToken cancellationToken = default) =>
         PredictMarginals(features, noisy: false, cancellationToken);
 
     /// <summary>Returns the distribution of a new noisy observation at each query row.</summary>
+    /// <returns>One distribution per query in row order. Its mean matches the latent mean.
+    /// Even at a training input, a new reading includes a fresh measurement error.</returns>
     /// <inheritdoc cref="PredictLatent"/>
     public StudentTMarginals PredictObservations(Tensor<double> features, CancellationToken cancellationToken = default) =>
         PredictMarginals(features, noisy: true, cancellationToken);
 
     /// <summary>Returns the joint distribution of the latent function at all query rows.</summary>
+    /// <returns>A distribution for the entire vector of function values. Repeating the same
+    /// input refers to the same function value in each draw, up to rounding.</returns>
+    /// <remarks>For q queries, each kernel needs a q × q covariance matrix. Use
+    /// <see cref="PredictLatent"/> if you need only separate intervals.</remarks>
+    /// <exception cref="OverflowException">A prediction matrix is too large for one array or a
+    /// required covariance or result exceeds the range of a double.</exception>
     /// <inheritdoc cref="PredictLatent"/>
     public JointStudentTPrediction PredictJointLatent(Tensor<double> features,
         CancellationToken cancellationToken = default) => PredictJoint(features, noisy: false, null, cancellationToken);
 
     /// <summary>Returns the joint distribution of one new noisy observation at every query row.</summary>
-    /// <remarks>The noise is independent between rows, even at equal inputs. It still shares the unknown variance scale, so
-    /// noise added to latent draws afterwards would lose that link.</remarks>
+    /// <returns>A joint distribution in query order. Two rows with identical inputs represent
+    /// two separate measurements.</returns>
+    /// <remarks>Given the common variance, the new measurement errors are independent, even at
+    /// equal inputs. Each draw shares that variance across rows and with the function. Adding
+    /// noise of a fixed variance to latent draws would lose this dependence.</remarks>
+    /// <exception cref="OverflowException">A prediction matrix is too large for one array or a
+    /// required covariance or result exceeds the range of a double.</exception>
     /// <inheritdoc cref="PredictLatent"/>
     public JointStudentTPrediction PredictJointObservations(Tensor<double> features,
         CancellationToken cancellationToken = default) => PredictJoint(features, noisy: true, null, cancellationToken);

@@ -32,7 +32,7 @@ internal sealed class LocalLevelForecaster : Forecaster
         _initialVariance = initialVariance;
     }
 
-    private static void CheckVariance(double value, string parameter)
+    internal static void CheckVariance(double value, string parameter)
     {
         if (!double.IsFinite(value) || value < 0)
         {

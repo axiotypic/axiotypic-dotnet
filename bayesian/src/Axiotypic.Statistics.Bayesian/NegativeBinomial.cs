@@ -18,7 +18,15 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class NegativeBinomial : CountDistribution
 {
+    private readonly Expr? _log;
+
     /// <summary>Specifies the mean and precision, each common to all rows or one per row.</summary>
+    /// <remarks>
+    /// As with <see cref="Poisson"/>, the likelihood and predictions use the argument of <see cref="Functions.Exp"/>,
+    /// <see cref="Functions.Logistic"/> or <see cref="Functions.Phi"/>, even through <see cref="Functions.Gather"/>.
+    /// The same holds for the complement of either probability.
+    /// Other calculations on the result use the rounded mean.
+    /// </remarks>
     /// <param name="mean">The expected count, zero or more.</param>
     /// <param name="precision">The positive precision. Smaller values give more variation.</param>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
@@ -30,6 +38,7 @@ public sealed class NegativeBinomial : CountDistribution
     {
         DistributionInputs.CheckNotNegative(Inputs[0], nameof(mean));
         DistributionInputs.CheckPositive(Inputs[1], nameof(precision));
+        (Inputs[0], _log) = ResolveMean(Inputs[0]);
     }
 
     internal override string Name => "NegativeBinomial";
@@ -38,8 +47,6 @@ public sealed class NegativeBinomial : CountDistribution
 
     internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null)
     {
-        var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
-        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
         var data = new double[checked(2 * counts.Count)];
         for (var i = 0; i < counts.Count; i++)
         {
@@ -48,8 +55,12 @@ public sealed class NegativeBinomial : CountDistribution
             data[counts.Count + i] = NegativeBinomialKernels.FactorialTerm(k);
         }
 
-        return new Expr(log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
-            counts.Count, log ?? Mean, Inputs[1], data, indices: upper);
+        return new Expr(_log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
+            counts.Count, _log ?? Mean, Inputs[1], data, indices: upper)
+        {
+            Repeated = _log?.Length == counts.Count && Inputs[1].Length == 1 && upper is null
+                ? RepeatedCounts.Find(counts.Counts) : null,
+        };
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0 && inputs[1] > 0;
@@ -150,12 +161,8 @@ internal static partial class NegativeBinomialKernels
         }
     }
 
-    private static double MeanChange(double weight, double logSlope, double mean, bool log)
-    {
-        // For a tiny mean, dividing by it before applying a mixture weight can overflow.
-        var slope = log ? logSlope : logSlope / mean;
-        return log || double.IsFinite(slope) ? weight * slope : weight * logSlope / mean;
-    }
+    private static double MeanChange(double weight, double logSlope, double mean, bool log) =>
+        log ? weight * logSlope : VectorKernels.WeightedRatio(weight, logSlope, mean);
 
     private static (double Excess, double Ratio) Deviations(double k, double m, double logMean, double r, double p)
     {

@@ -13,7 +13,9 @@ public sealed class TypographyException : Exception
         Diagnostics = [diagnostic];
     }
 
-    internal TypographyException(ImmutableArray<TextDiagnostic> diagnostics) : base(diagnostics[0].Message)
+    // A selector warning can precede the error that stopped layout.
+    internal TypographyException(ImmutableArray<TextDiagnostic> diagnostics)
+        : base(diagnostics.First(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation).Message)
     {
         Diagnostics = diagnostics;
     }

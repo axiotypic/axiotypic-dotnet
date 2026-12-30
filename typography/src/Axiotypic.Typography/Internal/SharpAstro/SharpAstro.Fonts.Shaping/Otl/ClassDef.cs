@@ -117,7 +117,7 @@ internal sealed class ClassDef
     /// Parse a ClassDef at <paramref name="offset"/> within <paramref name="table"/>
     /// (subtable-relative offset, per spec). A zero offset yields <see cref="Empty"/>.
     /// </summary>
-    public static ClassDef Parse(ReadOnlySpan<byte> table, int offset)
+    public static ClassDef Parse(ReadOnlySpan<byte> table, int offset, LayoutBudget budget)
     {
         if (offset == 0)
         {
@@ -130,19 +130,12 @@ internal sealed class ClassDef
         if (format == 1)
         {
             var startGlyph = r.ReadUInt16();
-            var count = r.ReadUInt16();
-            var classes = new ushort[count];
-            for (var i = 0; i < count; i++)
-            {
-                classes[i] = r.ReadUInt16();
-            }
-
-            return new ClassDef(startGlyph, classes);
+            return new ClassDef(startGlyph, budget.ReadIndices(ref r));
         }
 
         if (format == 2)
         {
-            var rangeCount = r.ReadUInt16();
+            var rangeCount = budget.ReadCount(ref r, 6);
             var ranges = new (ushort, ushort, ushort)[rangeCount];
             for (var i = 0; i < rangeCount; i++)
             {

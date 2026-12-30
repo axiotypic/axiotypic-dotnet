@@ -57,8 +57,8 @@ jobs:
   build:
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
-    # The slowest build so far took 17 minutes.
-    timeout-minutes: 30
+    # A run of every test has taken 30 minutes on a slow runner.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

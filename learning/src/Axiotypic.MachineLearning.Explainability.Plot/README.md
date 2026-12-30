@@ -7,7 +7,7 @@ Use `Axiotypic.MachineLearning.Explainability.Plot` to draw two views of the sam
 how the contributions add up for one prediction. A **distribution plot** compares each input's contributions across
 all the rows you asked to explain (the queries). Both charts use a completed result and make no further model calls.
 
-Install the package in a C# or F# project. Version 0.25.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Explainability.Plot

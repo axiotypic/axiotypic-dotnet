@@ -403,6 +403,7 @@ must match exactly. Extra columns are ignored. To report every problem with the 
 | A group is unknown or missing | The same |
 | An exposure is not positive, or a number is infinite | The same |
 | A column is missing, appears twice or has another type | `ArgumentException` that names the column |
+| The fit has groups and a [very large offset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
 
 **Expected successes.** A binomial model gives the probability of one success. To multiply it by the trials of each row,
 use `PredictionScale.ExpectedSuccesses`. The predictor must know the column with the number of trials. It takes the name
@@ -1094,6 +1095,33 @@ exposure to predict the rate. Use `Offset.Fixed` for contributions already on th
 
 `LinearPredictor` includes the log exposure once. `InverseLink` exponentiates its argument and can return
 positive infinity on overflow. `PredictMean` checks the result and throws `OverflowException` with the row number.
+
+## Record how often and how precisely each row was observed
+
+`ObservationWeights` holds a frequency, a precision or both for each row. It copies the numbers.
+
+```csharp
+int[] people = [30, 10, 20, 20];
+double[] measurements = [1, 4, 2, 2];
+var frequency = ObservationWeights.Frequency(people);
+var precision = ObservationWeights.Precision(measurements);
+var both = ObservationWeights.Combine(frequency, precision);
+```
+
+```fsharp
+let frequency = ObservationWeights.Frequency(ReadOnlySpan [| 30; 10; 20; 20 |])
+let precision = ObservationWeights.Precision(ReadOnlySpan [| 1.; 4.; 2.; 2. |])
+let both = ObservationWeights.Combine(frequency, precision)
+```
+
+A frequency is the number of observations that had exactly the values of the row. It is a whole number of zero or more.
+A precision divides the variance of the row. It must be finite and positive. For example, the mean of four measurements
+has a precision of 4 beside a single measurement. Neither is the number of trials of a binomial row, which belongs to the
+response, or an exposure, which is an offset.
+
+A `RegressionSpec` holds no weights. Pass them to `GlmSpec` in
+[Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#give-the-rows-weights),
+which also shows how the two change a fit.
 
 ## Name the scale of a prediction
 

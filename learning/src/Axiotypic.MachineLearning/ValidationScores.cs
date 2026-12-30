@@ -7,9 +7,28 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>One primary measure for choosing a plan and optional measures for reporting.</summary>
 /// <remarks>Use the same set for every candidate. Only the primary measure affects the choice.</remarks>
+/// <example>
+/// Give the list of candidates an interface type in F#. Here the primary score favors smaller absolute errors.
+/// The root mean squared error also appears in each report, but it cannot change which penalty wins.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.MachineLearning
+///
+/// let x = Tensor.Create([| 0.; 1.; 2.; 3. |], ReadOnlySpan&lt;nativeint&gt;([| 4n; 1n |]))
+/// let y = [| 1.; 3.; 5.; 7. |]
+/// let plans: IRegressor&lt;_&gt; list = [ Regressors.Ridge 1.; Regressors.Ridge 10. ]
+/// let scores = ValidationScores(ValidationScore.MeanAbsoluteError, ValidationScore.RootMeanSquaredError)
+/// let split = Splits.KFold(2, shuffle = false)
+/// let choice = Validation.SelectBest(scores, plans, x, y, split)
+/// let winner = choice.BestIndex // 0, the plan with penalty 1
+/// </code>
+/// </example>
 public sealed class ValidationScores
 {
     /// <summary>Copies the measures in report order, with the primary measure first.</summary>
+    /// <param name="primary">The first measure in the report and the only one used to choose a plan.</param>
+    /// <param name="additional">Other measures to report in order. They do not affect selection.</param>
     /// <exception cref="ArgumentException">A measure or the array is null, or two names are equal.</exception>
     public ValidationScores(ValidationScore primary, params ValidationScore[] additional)
     {

@@ -184,13 +184,11 @@ internal static class UnicodeLookup
     public static List<ScriptRun> SplitScripts(ReadOnlySpan<char> text)
     {
         List<ScriptRun> runs = [];
-        List<UnicodeScript> found = []; // The script that the package gives each run
-        List<(int Closing, int Run)> open = []; // The brackets that are not closed yet
+        List<OpenBracket> open = [];
         foreach (var run in Meziantou.Framework.Unicode.EnumerateScriptRuns(text))
         {
-            found.Add(run.Script);
             var characters = text.Slice(run.Index, run.Length);
-            var partner = MatchBrackets(characters, open, found);
+            var partner = MatchBrackets(characters, open, runs.Count, run.Script);
 
             // Where several scripts share all the characters, the package names the first one: Cherokee for an accent.
             var script = Has(characters, run.Script) ? UnicodeScripts.GetIso15924Code(run.Script)
@@ -215,11 +213,13 @@ internal static class UnicodeLookup
         return false;
     }
 
-    // Reads the brackets of the last run. Returns the earlier run that gave this one its script, or -1.
-    private static int MatchBrackets(ReadOnlySpan<char> text, List<(int Closing, int Run)> open, List<UnicodeScript> found)
+    // Keep the provider's script for matching, even if the opening run ultimately becomes Common.
+    private readonly record struct OpenBracket(int Closing, int Run, UnicodeScript Script);
+
+    // Returns the earlier run that gave this one its script, or -1.
+    private static int MatchBrackets(ReadOnlySpan<char> text, List<OpenBracket> open, int current, UnicodeScript script)
     {
         const int MaxOpen = 64; // Keeps the time linear. The package also forgets the outermost brackets.
-        var current = found.Count - 1;
         var partner = -1;
         for (var length = 0; !text.IsEmpty; text = text[length..])
         {
@@ -233,16 +233,21 @@ internal static class UnicodeLookup
 
             if (type == UnicodeBidiPairedBracketType.Close)
             {
-                var match = open.FindLastIndex(bracket => bracket.Closing == rune.Value);
-                if (match >= 0)
+                for (var match = open.Count - 1; match >= 0; match--)
                 {
-                    var run = open[match].Run;
-                    if (partner < 0 && run < current && found[run] == found[current])
+                    var bracket = open[match];
+                    if (bracket.Closing != rune.Value)
                     {
-                        partner = run;
+                        continue;
+                    }
+
+                    if (partner < 0 && bracket.Run < current && bracket.Script == script)
+                    {
+                        partner = bracket.Run;
                     }
 
                     open.RemoveRange(match, open.Count - match);
+                    break;
                 }
             }
             else if (UnicodeProperties.TryGetBidiPairedBracket(rune.Value, out var closing))
@@ -252,7 +257,7 @@ internal static class UnicodeLookup
                     open.RemoveAt(0);
                 }
 
-                open.Add((closing, current));
+                open.Add(new(closing, current, script));
             }
         }
 

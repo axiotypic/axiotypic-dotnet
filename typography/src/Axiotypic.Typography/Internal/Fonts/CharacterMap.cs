@@ -6,34 +6,36 @@ namespace Axiotypic.Typography.Internal.Fonts;
 /// <summary>Finds the glyph for a character, from the best Unicode map in the font's 'cmap' table.</summary>
 internal sealed class CharacterMap
 {
-    private readonly FontTables _tables;
+    private readonly ReadOnlyMemory<byte> _table;
+    private readonly ReadOnlyMemory<byte> _map;
     private readonly int _glyphCount;
-    private readonly uint _start;
-    private readonly uint _length;
     private readonly bool _isFull;
     private readonly uint? _variants;
 
     public CharacterMap(FontTables tables, int glyphCount)
     {
-        _tables = tables;
+        _table = tables.ReadMemory("cmap");
         _glyphCount = glyphCount;
 
-        var table = tables.Read("cmap");
+        var table = new FontSpan(_table.Span, "cmap");
         int count = table.UInt16(2);
         var best = 0;
+        uint selected = 0;
         for (var i = 0; i < count; i++)
         {
             // Platform 3 is Windows and platform 0 is Unicode, where encoding 5 lists only variants of characters. Skip
             // the other maps unread, so that damage to them does not matter.
             var row = 4 + (8 * i);
-            if (table.UInt16(row) == 0 && table.UInt16(row + 2) == 5)
+            var platform = table.UInt16(row);
+            var encoding = table.UInt16(row + 2);
+            if (platform == 0 && encoding == 5)
             {
                 _variants ??= table.UInt32(row + 4);
                 continue;
             }
 
-            var isWindows = table.UInt16(row) == 3 && table.UInt16(row + 2) is 1 or 10;
-            if (!isWindows && !(table.UInt16(row) == 0 && table.UInt16(row + 2) != 5))
+            var isWindows = platform == 3 && encoding is 1 or 10;
+            if (!isWindows && platform != 0)
             {
                 continue;
             }
@@ -50,7 +52,7 @@ internal sealed class CharacterMap
             if (rank > best)
             {
                 best = rank;
-                _start = start;
+                selected = start;
                 _isFull = format == 12;
             }
         }
@@ -62,16 +64,16 @@ internal sealed class CharacterMap
 
         // Another map can follow this one, so read no further than the length that the map gives. Check the size here, so
         // that no later lookup can fail.
-        var rest = table.From(_start);
-        _length = _isFull ? rest.UInt32(4) : rest.UInt16(2);
-        var map = rest.Take(_length);
+        var rest = table.From(selected);
+        var map = rest.Take(_isFull ? rest.UInt32(4) : rest.UInt16(2));
         map.Require(_isFull ? 16 + (12L * map.UInt32(12)) : 16 + (4L * map.UInt16(6)));
+        _map = _table.Slice((int)selected, map.Length);
     }
 
     /// <summary>Gets the glyph for a Unicode scalar value, or zero if the font has none.</summary>
     public int GetGlyphId(int scalar)
     {
-        var map = _tables.Read("cmap").From(_start).Take(_length);
+        var map = new FontSpan(_map.Span, "cmap");
         var glyph = _isFull ? FindInGroups(map, (uint)scalar) : FindInSegments(map, (uint)scalar);
         return glyph < _glyphCount ? (int)glyph : 0;
     }
@@ -85,7 +87,7 @@ internal sealed class CharacterMap
             return 0;
         }
 
-        var rest = _tables.Read("cmap").From(start);
+        var rest = new FontSpan(_table.Span, "cmap").From(start);
         if (rest.UInt16(0) != 14)
         {
             return 0;

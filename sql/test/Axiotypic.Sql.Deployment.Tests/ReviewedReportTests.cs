@@ -20,6 +20,21 @@ public sealed class ReviewedReportTests
     }
 
     [Theory]
+    [InlineData("", "select 1;", 1, "", "select 1;")]
+    [InlineData("go", "go\n", 2, null, "")]
+    [InlineData("go\r\n\r\n", "go\n", 3, "", null)]
+    [InlineData("a\r\nb\nc", "a\nB\nC", 2, "b", "B")]
+    [InlineData("a\rb\nc", "a\rb\nd", 2, "c", "d")]
+    public void The_first_difference_distinguishes_an_empty_line_from_the_end_of_a_script(
+        string reviewed, string fresh, int line, string? oldText, string? newText)
+    {
+        var comparison = PublishScripts.Compare(reviewed, fresh);
+
+        Assert.False(comparison.Equal);
+        Assert.Equal(new ScriptDifference(line, oldText, newText), comparison.FirstDifference);
+    }
+
+    [Theory]
     [InlineData("select [", "];")]
     [InlineData("-- comment\u2028\"\nselect \"", "\";")]
     [InlineData("-- comment\f\"\nselect \"", "\";")]

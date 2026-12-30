@@ -8,6 +8,7 @@ Give them a common way to read typed columns, apply rules and explain which obse
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
+The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
@@ -163,6 +164,46 @@ An adapter resolves column positions and types before reading. It may have to re
 when the output columns follow a different order. Read the source once. Validate a record before adding its values
 to the column buffers. A zero-row result still has typed columns.
 
+### Read an SPSS survey
+
+Reference the [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) and import `Axiotypic.DataFrames.Spss`.
+A `.sav` file gives the name and type of each column, so the reader needs no schema. Bind the columns that the analysis
+needs, so that a file without them fails at once. The examples use the
+[survey of the sample](../numerics/samples/SpssSurvey/README.md).
+
+```csharp
+var clinic = Col.Named<string>("clinic");
+var satisfaction = Col.Named<double>("satisfaction");
+
+var survey = await SpssFrames.ReadAsync(stream, ct);
+var columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction));
+var question = survey.Variable(satisfaction).Label; // How satisfied were you with your visit?
+var answered = columns.Column(satisfaction).Count(value => !double.IsNaN(value)); // 4 of 7
+var means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")); // 3 and 3.5
+```
+
+```fsharp
+let clinic = Col.Named<string>("clinic")
+let satisfaction = Col.Named<float>("satisfaction")
+
+let readSurvey (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
+    task {
+        let! survey = SpssFrames.ReadAsync(stream, ct)
+        let columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction))
+        let question = survey.Variable(satisfaction).Label // How satisfied were you with your visit?
+        let answered = columns.Column(satisfaction) |> Seq.filter (System.Double.IsNaN >> not) |> Seq.length // 4 of 7
+        let means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")) // 3 and 3.5
+        return question, answered, means
+    }
+```
+
+A survey can declare that some codes are not answers, such as 98 for "Don't know". The reader makes these missing, so
+they do not change the mean. It puts the reason in a second column, `satisfaction_reason`. The package guide shows how to
+[leave out the reasons or keep the codes](../numerics/src/Axiotypic.DataFrames.Spss/README.md#codes-and-labels).
+
+The questions, codes and measurement levels are in `survey.Variables` and not in the frame. Keep the survey as well as
+the frame if a later step needs them.
+
 ### Records and column buffers
 
 For records from an application or a query, specify selectors. Each selector identifies a source property and
@@ -314,7 +355,8 @@ to get the same selections in an F# pipeline.
 | `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
-| `Join`, `JoinWithPositions` | Choose an inner or left join, two keys of the same type, the relationship and a row limit. Missing keys never match. Keep left order, then right order within a match. |
+| `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
+| `Join`, `JoinWithPositions` | Choose an inner or left join, one or more typed key pairs, the relationship and a row limit. Missing keys never match. Keep left order, then right order within a match. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
 | `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 
@@ -325,6 +367,13 @@ The [C# and F# examples](../numerics/samples/CombineVisits/README.md) combine tw
 visits to a site fee and recover the observations in visit order. See the
 [join and pivot rules](../numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames) for how to
 resolve name collisions, handle gaps and interpret the source positions.
+
+To check coverage first, call `ReconcileKeys` with the same key pairs and relationship. Use
+[`Frame.reconcileKeys` or `Frame.reconcileKeysOn`](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#check-coverage-before-joining)
+in an F# pipeline. A blank fee and an absent fee record differ. The first matches on site. The second leaves
+the visit in `LeftOnly`. Unused fee records appear in `RightOnly`. For exact coverage, require `OneToOne`
+and check that both selections are empty. `PairCount` counts all pairs, but `MatchedLeft` and `MatchedRight`
+each list rows once in their own source order. Use `JoinWithPositions` to identify the pairs.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.

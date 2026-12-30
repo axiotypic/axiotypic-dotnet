@@ -138,6 +138,19 @@ let selected =
         .TakeRows(observations.SelectRows(ageColumn.IsPresent()))
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(selected) |> checkCrossed "selected frame"
 
+let subset = selected.SliceRows(2, 2)
+let byGroup = selected |> Frame.reconcileKeys JoinRelationship.ManyToOne groupColumn groupColumn subset
+require
+    (byGroup.PairCount = 6L && Seq.toList byGroup.LeftOnly.Indices = [ 6; 7; 8 ] && byGroup.MatchedRight.Count = 2)
+    "Only group C is missing from the subset."
+let keys: (ColumnRef * ColumnRef) list = [ ageColumn, ageColumn; groupColumn, groupColumn ]
+let byAgeAndGroup = selected |> Frame.reconcileKeysOn JoinRelationship.OneToOne keys subset
+require
+    (byAgeAndGroup.PairCount = 2L
+     && Seq.toList byAgeAndGroup.MatchedLeft.Indices = [ 2; 3 ]
+     && byAgeAndGroup.RightOnly.Count = 0)
+    "Each age and group in the subset must identify one row."
+
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
 |> checkAdditive "additive frame formula"

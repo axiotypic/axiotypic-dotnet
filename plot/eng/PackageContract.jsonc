@@ -1,5 +1,5 @@
 {
-  "baseline": "v0.25.0",
+  "baseline": "v0.26.0",
   "releaseOrder": ["Axiotypic.Plot", "Axiotypic.Plot.FSharp", "Axiotypic.Plot.Raster"],
   "packages": {
     "Axiotypic.Plot": [

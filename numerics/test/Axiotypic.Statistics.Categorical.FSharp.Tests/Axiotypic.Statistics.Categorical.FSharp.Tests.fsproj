@@ -4,6 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="CategoricalWlsTests.fs" />
     <Compile Include="CorrespondenceAnalysisTests.fs" />
     <Compile Include="CountTableTests.fs" />
     <Compile Include="IpfTests.fs" />

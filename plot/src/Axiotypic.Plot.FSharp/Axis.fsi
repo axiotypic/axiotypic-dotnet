@@ -19,13 +19,13 @@ module Axis =
     /// A base-10 logarithmic axis for positive data.
     val log10: Axis
 
-    /// A base-10 logarithmic axis with fixed positive limits.
+    /// A base-10 logarithmic axis with fixed limits. Preparation checks that both limits and the data are positive.
     val log10Between: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
     /// A square-root axis for nonnegative data.
     val squareRoot: Axis
 
-    /// A square-root axis with fixed nonnegative limits.
+    /// A square-root axis with fixed limits. Preparation checks that both limits and the data are nonnegative.
     val squareRootBetween: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
     /// A UTC time axis for DateTimeOffset, UTC DateTime or DateTime64 observations.
@@ -41,13 +41,33 @@ module Axis =
             and 'End: (new: unit -> 'End)
             and 'End :> System.ValueType
 
-    /// The axis with a title.
+    /// Sets the axis title. Use an empty string to hide a title inferred from the columns.
     val withTitle: title: string -> axis: Axis -> Axis
 
-    /// The axis with this margin at each end of limits that come from the data. It is a share of the distance between the outermost
-    /// values, from 0 to 1, measured along the drawn scale. The default is 0.05, and 0 puts the limits on the outermost values.
-    /// It has no effect on fixed limits or categories. Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
+    /// Sets the margin as a share of the data range on the drawn scale. The default is 0.05 at each end.
+    /// Fixed limits, categories and single values ignore this setting. A baseline at either end gets no margin.
+    /// Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
     val withMargin: margin: float -> axis: Axis -> Axis
+
+    /// Copies increasing numeric positions in the original units. Use an empty array to hide ticks.
+    /// Positions outside the final limits do not appear. The layout culture sets the number labels.
+    val withTicks: values: 'T array -> axis: Axis -> Axis when 'T :> INumber<'T>
+
+    /// Copies the positions and a distinct, nonblank literal label for each one.
+    val withTickLabels: values: 'T array -> labels: string array -> axis: Axis -> Axis when 'T :> INumber<'T>
+
+    /// Copies DateTimeOffset, UTC DateTime or DateTime64 positions. They must increase in UTC.
+    /// The axis shows calendar labels at the visible positions. An empty array hides ticks.
+    val withUtcTicks:
+        values: 'T array -> axis: Axis -> Axis when 'T: struct and 'T: (new: unit -> 'T) and 'T :> System.ValueType
+
+    /// Copies the UTC positions and a distinct, nonblank literal label for each one.
+    val withUtcTickLabels:
+        values: 'T array -> labels: string array -> axis: Axis -> Axis
+            when 'T: struct and 'T: (new: unit -> 'T) and 'T :> System.ValueType
+
+    /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
+    val withAutomaticTicks: axis: Axis -> Axis
 
     /// Makes an axis with one position per category.
     val category: Axis

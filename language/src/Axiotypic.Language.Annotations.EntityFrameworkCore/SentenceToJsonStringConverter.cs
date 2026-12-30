@@ -3,6 +3,7 @@
 
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Axiotypic.Collections.Generic;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -59,34 +60,43 @@ public sealed class SentenceToJsonStringConverter : ValueConverter<Sentence, str
     }
 
     /// <summary>
-    /// Copies the sentence and its nested collections for EF Core change tracking.
+    /// Copies the sentence and its comments for EF Core change tracking. Shares the token list unless a token or
+    /// word has a derived type.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
     public static Sentence Snapshot(Sentence value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return value with
+        var comments = new ReadOnlyValueCollection<string>(value.Comments);
+        if (CanShareTokens(value))
         {
-            Comments = new(value.Comments),
-            Tokens = new(value.Tokens.Select(SnapshotToken))
-        };
+            return value with { Comments = comments };
+        }
+
+        // Derived records can add mutable properties. Keep their record copy semantics.
+        return value with { Comments = comments, Tokens = new(value.Tokens.Select(CopyToken)) };
+
+        static Token CopyToken(Token token) => token with { Words = new(token.Words.Select(word => word with { })) };
     }
 
-    private static Token SnapshotToken(Token token)
+    private static bool CanShareTokens(Sentence sentence)
     {
-        return token with
+        foreach (var token in sentence.Tokens)
         {
-            Attributes = ReadOnlyAttributeValueCollectionToStringConverter.Snapshot(token.Attributes),
-            Words = new(token.Words.Select(SnapshotWord))
-        };
-    }
+            if (token.GetType() != typeof(Token))
+            {
+                return false;
+            }
 
-    private static Word SnapshotWord(Word word)
-    {
-        return word with
-        {
-            Attributes = ReadOnlyAttributeValueCollectionToStringConverter.Snapshot(word.Attributes),
-            Features = ReadOnlyWordFeatureValueCollectionToStringConverter.Snapshot(word.Features)
-        };
+            foreach (var word in token.Words)
+            {
+                if (word.GetType() != typeof(Word))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }

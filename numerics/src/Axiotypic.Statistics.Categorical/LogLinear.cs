@@ -126,8 +126,8 @@ public static class LogLinear
             cancellationToken, restriction, fixedPart);
     }
 
-    // The Poisson fit keeps a fixed total only if a constant for its cells is a combination of the columns.
-    private static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
+    // A fit keeps a fixed total only if a constant for its cells is a combination of the columns.
+    internal static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
     {
         if (sample.Kind == SamplingKind.Poisson)
             return true;

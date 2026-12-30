@@ -36,8 +36,8 @@ public enum ModelDifferenceRule
     PrimaryKey,
 
     /// <summary>
-    /// A foreign key in the model has no constraint that references the same columns of the same table, or one that the
-    /// model excludes from migrations has a constraint.
+    /// A relationship in the model lacks a constraint with the same table and column pairs, or a relationship
+    /// excluded from migrations has such a constraint.
     /// </summary>
     ForeignKey,
 
@@ -61,8 +61,7 @@ public enum ModelDifferenceRule
     DeleteBehavior,
 
     /// <summary>
-    /// The project declares a foreign key between mapped columns that the model does not have. By default this is only
-    /// reported.
+    /// The project declares an extra foreign key whose dependent columns are all mapped. By default this is only reported.
     /// </summary>
     UnmodeledForeignKey,
 

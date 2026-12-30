@@ -17,8 +17,8 @@ public sealed class GlyphOutline
     }
 
     /// <summary>
-    /// The steps of every contour, in the order of the font. Each contour starts with a move and ends with a close. A
-    /// glyph with no contours, such as a space, has no segments.
+    /// The contours in font order. Each starts with a move to a point on the curve and ends with a close.
+    /// A glyph with no contours, such as a space, has no segments.
     /// </summary>
     public ImmutableArray<OutlineSegment> Segments { get; }
 }

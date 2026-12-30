@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.DataFrames.Spss/Axiotypic.DataFrames.Spss.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <Content Include="../../samples/BuildForecasting.fsx;../../samples/ForecastingReferences.fsx"

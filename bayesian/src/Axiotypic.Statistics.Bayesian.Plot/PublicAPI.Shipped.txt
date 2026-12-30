@@ -1,1 +1,12 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.Plot.BayesPlots
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Compare(Axiotypic.Statistics.Bayesian.ModelRanking! ranking) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Densities(Axiotypic.Statistics.Bayesian.PredictiveCheck! check, int count = 50, Axiotypic.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Forest(System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, Axiotypic.Statistics.Bayesian.SummaryOptions? options = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Pit(Axiotypic.Statistics.Bayesian.PredictiveCheck! check, ulong seed) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Pit(System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.LooPitValue>! values, int draws, System.ReadOnlySpan<double> uniforms) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Pit(System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.LooPitValue>! values, int draws, ulong seed) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Rank(System.Collections.Generic.IEnumerable<Axiotypic.Statistics.Bayesian.ElementDraws!>! quantities, Axiotypic.Statistics.RankBand? band = null, ulong seed = 0) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.ScoreDifferences(System.Collections.Generic.IReadOnlyList<(Axiotypic.Statistics.Bayesian.PairedScore! Pair, double Predictor)>! rows, string! predictor, string! unit, string! reference, string! candidate, string? summary = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.ScoreDifferencesByCategory(System.Collections.Generic.IReadOnlyList<(Axiotypic.Statistics.Bayesian.PairedScore! Pair, string! Predictor)>! rows, string! predictor, string! unit, string! reference, string! candidate, string? summary = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Statistics.Bayesian.Plot.BayesPlots.Trace(Axiotypic.Statistics.Bayesian.SamplingTrace! trace) -> Axiotypic.Plot.Figure!

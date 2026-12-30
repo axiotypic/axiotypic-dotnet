@@ -189,6 +189,29 @@ count `1 / sum(w²)` and the largest normalized weight.
 **Done when** the worked example matches exactly, the Nile fit matches [the reference](#reference-values), and a
 committed simulation reproduces the last column of the yearly total table within bounds set in advance.
 
+#### Add a trend and a season
+
+`Forecasters.Structural` takes the variances as known. For a level `μ`, slope `ν`, damping `φ`, seasonal effect `γ` and
+a season of `s` rows, each row has the reading `y = μ + γ + ε`. The next row has `μ + ν + η`, `φν + ζ` and minus the sum
+of the latest `s − 1` effects plus `ω`. The errors are independent and normal. Without a slope and a season this is the
+changing level above, and it uses the same code.
+
+- **State.** Hold one effect for each part of the season and the last `ω`. The next effect is then the one from `s` rows
+  ago, less the last `ω`, plus a new one. This equals the sum above. For a season that never changes, some error
+  variances are exactly zero until each part has a reading, and rounding that sum can make them negative.
+- **Unknown start.** The state is a finite part plus an unknown combination of the columns of a basis. The first reading
+  of each part of the season, and with a slope the first that repeats a part, removes one column. The other readings use
+  the [state-space filter](../numerics/src/Axiotypic.Statistics.Forecasting/README.md#track-several-quantities-at-once),
+  which also carries the finite part from the start.
+- **Likelihood.** A reading that removes a column adds `−(log(2π) + log F)/2`, where `F` is the squared length of its
+  loading on the basis. The basis has a unit column for the level, the slope and each of the latest `s − 1` effects at
+  the first known reading. Rows before that reading add nothing. A program that starts at the first row instead adds
+  `−log φ` for each of them.
+- **History.** Require a known value in each part of the season, and with a slope one more in a part that has one.
+
+Check forecasts, totals and likelihoods within 1e−9, relative above one, against two separate calculations. Check a
+season of three with gaps to 1e−12.
+
 #### Estimate the variances
 
 The best single setting maximizes the exact diffuse likelihood. Let `a` be the steady-state gain and `s` the

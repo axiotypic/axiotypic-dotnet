@@ -6,7 +6,8 @@ same symbols on every computer. It works without installed fonts.
 ## Use the font
 
 `NotoSansMath.Regular` is a `FontFace`, as [Axiotypic.Typography][typography] loads from a file. Add it to the
-`FallbackFaces` of a style. Layout then uses it only for the characters that the first font lacks.
+`FallbackFaces` of a style. Layout can then use it for a whole cluster when the primary font lacks a character
+or a requested variation.
 
 ```csharp
 using Axiotypic.Typography;

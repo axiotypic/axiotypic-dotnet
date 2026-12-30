@@ -95,8 +95,9 @@ from the Unix epoch.
 
 The writer stores the frame name in schema metadata under `axiotypic.name`. Field metadata holds the series type
 label in `axiotypic.type`, an optional `axiotypic.unnamed` flag and the typed JSON value label collection in
-`axiotypic.labels.v1`. Other tools can read the underlying Arrow fields. If they drop this metadata, the adapter loses
-the extra distinctions and labels. It does not carry arbitrary metadata from other tools into a frame.
+`axiotypic.labels.v1`. A null name becomes an empty field name with `axiotypic.unnamed` set to `true`. An empty
+name without the flag stays empty. Remove the flag if you give the field a name in another tool. If a tool drops
+the metadata, the adapter loses the extra distinctions and labels. It discards unrecognized metadata on import.
 
 ## Limits and errors
 

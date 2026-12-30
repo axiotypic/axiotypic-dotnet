@@ -21,6 +21,49 @@ let private visits =
     )
 
 [<Fact>]
+let ABlankFeeStillHasARecord () =
+    let code = Col.Named<string>("code")
+    let visits = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "A"; "B" |], "site"))
+    let fees =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "B"; "C" |], "code"),
+            ReadOnlySeries.Create([| nan; 5. |], "amount")
+        )
+    let check = visits |> Frame.reconcileKeys JoinRelationship.ManyToOne site code fees
+    Assert.Equal(1L, check.PairCount)
+    Assert.Equal<int>([| 0 |], check.LeftOnly.Indices)
+    Assert.Equal<int>([| 1 |], check.MatchedLeft.Indices)
+    Assert.Equal<int>([| 1 |], check.RightOnly.Indices)
+    Assert.Equal<int>([| 0 |], check.MatchedRight.Indices)
+    let needsFee = visits |> Frame.takeRows check.LeftOnly
+    let unusedFees = fees |> Frame.takeRows check.RightOnly
+    Assert.Equal<string>([| "A" |], needsFee.Column(site))
+    Assert.Equal<string>([| "C" |], unusedFees.Column(code))
+
+[<Fact>]
+let MatchedSelectionsKeepTheInputOrderOnEachSide () =
+    let sites (values: string array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "site"))
+    let left = sites [| "A"; "B" |]
+    let right = sites [| "B"; "A" |]
+    let check = left |> Frame.reconcileKeys JoinRelationship.OneToOne site site right
+    Assert.Equal<int>([| 0; 1 |], check.MatchedLeft.Indices)
+    Assert.Equal<int>([| 0; 1 |], check.MatchedRight.Indices)
+    let pairs = left |> Frame.joinWithPositions JoinKind.Inner JoinRelationship.OneToOne 2 site site right
+    Assert.Equal<int>([| 0; 1 |], pairs.LeftRows)
+    Assert.Equal<int>([| 1; 0 |], pairs.RightRows)
+
+[<Fact>]
+let ARepeatedSiteCountsEveryPairButSelectsEachVisitOnce () =
+    let code = Col.Named<string>("code")
+    let fees = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "B"; "B"; "C" |], "code"))
+    let check = visits |> Frame.reconcileKeys JoinRelationship.ManyToMany site code fees
+    Assert.Equal(4L, check.PairCount)
+    Assert.Equal<int>([| 0; 2 |], check.MatchedLeft.Indices)
+    Assert.Equal<int>([| 0; 1 |], check.MatchedRight.Indices)
+    Assert.Equal<int>([| 1 |], check.LeftOnly.Indices)
+    Assert.Equal<int>([| 2 |], check.RightOnly.Indices)
+
+[<Fact>]
 let LeftJoinRetainsPositionsAndFillsOnlyTheUnmatchedFee () =
     let costs =
         ReadOnlyDataFrame.Create(
@@ -99,6 +142,12 @@ let BothSiteAndIdMustMatchForARegion () =
         )
         |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
     let keys: (ColumnRef * ColumnRef) list = [ site, code; id, id ]
+    let check = visits |> Frame.reconcileKeysOn JoinRelationship.ManyToOne keys regions
+    Assert.Equal(1L, check.PairCount)
+    Assert.Equal<int>([| 1; 2 |], check.LeftOnly.Indices)
+    Assert.Equal<int>([| 1 |], check.RightOnly.Indices)
+    Assert.Equal<int>([| 0 |], check.MatchedLeft.Indices)
+    Assert.Equal<int>([| 0 |], check.MatchedRight.Indices)
     let result = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
     Assert.Equal<int>([| 0; -1; -1 |], result.RightRows)
     let region = result.Frame.Column<NaValue<string>>("region")

@@ -2,30 +2,35 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Says which columns hold categories, and how to limit the effect of a rare one.</summary>
+/// <summary>Marks feature columns for splits by category membership and controls the treatment of rare categories.</summary>
 /// <remarks>
-/// <para>Pass it to <see cref="TreeRegressors.RegressionTree"/>. Boosted trees take it with the tree. A category is a
-/// whole number from 0 to <see cref="int.MaxValue"/>, and NaN stands for a missing one. <see cref="CategoryCodes.Encode"/>
-/// makes such numbers from ordered categories. The numbers are only names: their order and their size mean nothing. To split
-/// on an order, leave the column out of this list.</para>
-/// <para>One split sends any set of categories to the left and the others to the right. A model knows only the categories of
-/// its own training rows. It treats a new one as a missing value.</para>
+/// Pass these settings to <see cref="TreeRegressors.RegressionTree"/>. Boosting uses the same settings
+/// through its tree plan. Codes must be whole numbers from zero to <see cref="int.MaxValue"/> or NaN for
+/// missing data. Use <see cref="CategoryCodes.Encode"/> for text.
+/// <para>For example, a split can group codes 0 and 2 together and send 1 the other way. The codes
+/// identify categories. Leave an ordered measurement numeric to split it at a threshold instead.
+/// A code absent from the training rows follows the missing direction.</para>
 /// </remarks>
 public sealed class CategoryColumns
 {
-    /// <summary>Marks columns as categories.</summary>
-    /// <param name="columns">The positions of the columns, from 0, in any order. The list is copied. An empty list marks no
-    /// column.</param>
-    /// <param name="minRows">See <see cref="MinRows"/>.</param>
-    /// <param name="shrinkage">See <see cref="Shrinkage"/>.</param>
+    private readonly int[] _positions;
+
+    /// <summary>Copies and sorts the column positions and sets the limits for categorical splits.</summary>
+    /// <param name="columns">Distinct zero-based feature indices in any order. An empty sequence marks no columns.</param>
+    /// <param name="minRows">Positive minimum size of a category to consider separately at a node.
+    /// Both children of a categorical split must also meet this minimum.</param>
+    /// <param name="shrinkage">Nonnegative strength of the pull toward the parent node's value.
+    /// Zero removes this pull.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is null.</exception>
     /// <exception cref="ArgumentException">A column occurs twice.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A column is negative, the number of rows is not positive, or the shrinkage
-    /// is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A column is negative, the minimum size is not positive
+    /// or shrinkage is negative or nonfinite.</exception>
     public CategoryColumns(IEnumerable<int> columns, int minRows = 10, double shrinkage = 10)
     {
         ArgumentNullException.ThrowIfNull(columns);
@@ -41,30 +46,30 @@ public sealed class CategoryColumns
             }
         }
 
+        _positions = sorted;
         Columns = ImmutableCollectionsMarshal.AsImmutableArray(sorted);
         MinRows = minRows;
         Shrinkage = shrinkage;
     }
 
-    /// <summary>Gets the positions of the columns that hold categories, in increasing order.</summary>
+    /// <summary>Gets the marked feature indices in increasing order, starting the column count at zero.</summary>
     public IReadOnlyList<int> Columns { get; }
 
-    /// <summary>Gets the least number of rows that a category needs in a node to have a say in its split. The default is 10.</summary>
-    /// <remarks>A category with fewer rows goes the same way as the missing values. Each side of a split on categories also needs
-    /// this many rows. In a weighted fit this is a total weight. LightGBM has the same default for the rows of a category, in
-    /// <c>cat_smooth</c>.</remarks>
+    /// <summary>Gets the minimum size for treating a category separately at a node. The default is 10.</summary>
+    /// <remarks>Rarer categories follow the missing direction at this node. Both children must meet this
+    /// minimum and <see cref="RegressionTreeRegressor.MinRowsPerLeaf"/>. Weighted fits use total row weight.
+    /// A code can be rare at one node and common at another.</remarks>
     public int MinRows { get; }
 
-    /// <summary>Gets how hard to pull the two sides of a split on categories toward the value of the node that they come from.
-    /// The default is 10.</summary>
+    /// <summary>Gets how strongly a categorical split pulls each child's prediction toward the parent value.</summary>
     /// <remarks>
-    /// <para>The effect is the same as adding this many rows with that value to each side. It lowers the gain of the split and
-    /// moves the value of each side, which matters most for a side with few rows. A side that splits again on a numeric column
-    /// loses the effect. For the absolute loss it changes only the choice of splits.</para>
-    /// <para>For a classifier the unit is not a row but the sum of weight × p(1 − p), as for
-    /// <see cref="RegressionTreeRegressor.L2Penalty"/>. If p is 0.5, 40 rows add up to 10. If p is 0.001, it takes about 10,000
-    /// rows, so try a lower value for a rare outcome. LightGBM has the same default for <c>cat_l2</c>, but pulls toward
-    /// 0.</para>
+    /// In regression, the default of 10 acts like adding ten observations at the parent's unshrunk value to
+    /// each child. This reduces the gain and has the strongest effect on small groups. A subsequent numeric
+    /// split computes its own leaf values without this pull. With absolute loss, shrinkage affects split
+    /// selection and the leaf corrections still use median errors.
+    /// <para>In classification the units are sums of <c>weight × p × (1 − p)</c>, where <c>p</c> is the
+    /// current probability. At probability 0.5 it takes 40 rows of weight one to reach 10.
+    /// At 0.001 it takes about 10,000. Compare smaller settings for a rare outcome.</para>
     /// </remarks>
     public double Shrinkage { get; }
 
@@ -78,25 +83,63 @@ public sealed class CategoryColumns
                 nameof(features));
         }
 
-        CheckValues(features, Columns);
+        CheckValues(features, _positions);
     }
 
-    internal static void CheckValues(in ReadOnlyTensorSpan<double> features, IReadOnlyList<int> columns)
+    internal static void CheckValues(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> columns)
     {
+        var width = (int)features.Lengths[1];
+        var dense = DenseData.TryGetValues(features, out var values);
+        if (dense && columns.Length == width)
+        {
+            // The positions are distinct and sorted, so every slot is a category.
+            var i = 0;
+            if (Vector.IsHardwareAccelerated)
+            {
+                var maximum = new Vector<double>(int.MaxValue);
+                for (; i <= values.Length - Vector<double>.Count; i += Vector<double>.Count)
+                {
+                    // All three comparisons are false for NaN, the missing value. Recheck a failing
+                    // block one value at a time to report the first offending column.
+                    var block = new Vector<double>(values[i..]);
+                    var invalid = Vector.LessThan(block, Vector<double>.Zero) | Vector.GreaterThan(block, maximum)
+                        | Vector.GreaterThan(block, Vector.Floor(block));
+                    if (invalid != Vector<long>.Zero)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            for (; i < values.Length; i++)
+            {
+                if (!IsCategory(values[i]))
+                {
+                    ThrowInvalidCategory(i % width, values[i]);
+                }
+            }
+
+            return;
+        }
+
         for (nint row = 0; row < features.Lengths[0]; row++)
         {
-            for (var i = 0; i < columns.Count; i++)
+            foreach (var column in columns)
             {
-                var column = columns[i];
-                var value = features[row, column];
-                if (!double.IsNaN(value) && !(value >= 0 && value == (int)value))
+                var value = dense ? values[((int)row * width) + column] : features[row, column];
+                if (!IsCategory(value))
                 {
-                    // A weighted or validated fit can see only some of the rows, so a row number would mislead.
-                    throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                        $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
-                        + $"{int.MaxValue}, or NaN if it is missing."), nameof(features));
+                    ThrowInvalidCategory(column, value);
                 }
             }
         }
+
+        static bool IsCategory(double value) => double.IsNaN(value) || (value >= 0 && value == (int)value);
+
+        // A weighted or validated fit can see only some rows, so a row number would mislead.
+        static void ThrowInvalidCategory(int column, double value) =>
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
+                + $"{int.MaxValue}, or NaN if it is missing."), nameof(features));
     }
 }

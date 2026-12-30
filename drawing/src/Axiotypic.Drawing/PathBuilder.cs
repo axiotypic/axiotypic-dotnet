@@ -82,8 +82,9 @@ public sealed class PathBuilder
 
     /// <summary>Adds a closed ellipse as a contour of its own. Equal radii give a circle.</summary>
     /// <remarks>
-    /// The ellipse is eight curves. The outline of a circle is within 0.0005% of its radius from a true one. It starts
-    /// at the right and runs clockwise on the page, so it adds to another clockwise contour under
+    /// Eight cubic curves approximate the ellipse. For a circle, the approximation error is below 0.0005% of the
+    /// radius before rounding the coordinates. Far from the origin, rounding can hide a small radius.
+    /// The contour starts at the right and runs clockwise on the page, so it adds to another clockwise contour under
     /// <see cref="FillRule.NonZero"/> and cuts a hole under <see cref="FillRule.EvenOdd"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">

@@ -24,9 +24,11 @@ public sealed record BundleSettings
         SqlDeploymentSettings.Require(
             Formats.All(format => !string.IsNullOrWhiteSpace(format?.Name)) && Formats.DistinctBy(format => format.Name, StringComparer.Ordinal).Count() == Formats.Count,
             "each bundle format needs a name of its own.");
-        SqlDeploymentSettings.Require(
-            Formats.All(format => !format.AdditionalDatabaseMembers.Any(string.IsNullOrWhiteSpace)),
-            "each additional database member needs a name.");
+        foreach (var format in Formats)
+        {
+            _ = format.DatabaseMembers();
+        }
+
         SqlDeploymentSettings.Require(!TagPrefix.Any(char.IsWhiteSpace), "a tag prefix holds no spaces.");
     }
 }

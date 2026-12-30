@@ -43,6 +43,33 @@ public sealed class RefactorLogGateTests
     }
 
     [SqlServerTheory]
+    [InlineData("SqlTable", "create table dbo.old_name (id int); create type dbo.new_name from int;")]
+    [InlineData("SqlUserDefinedDataType", "create type dbo.old_name from int; create table dbo.new_name (id int);")]
+    public async Task A_table_and_a_type_with_the_same_name_are_distinct(string type, string setup)
+    {
+        var gate = await GateAsync(setup, $"<Element Type=\"{type}\" Name=\"[dbo].[new_name]\" />",
+            Operation("Rename Refactor", "[dbo].[old_name]", type, "NewName", "new_name"));
+
+        AssertGate(gate, $"{type} [dbo].[old_name] to [dbo].[new_name]");
+    }
+
+    [SqlServerTheory]
+    [InlineData("SqlSimpleColumn", "create table dbo.widget (old_name int); create index new_name on dbo.widget (old_name);", true)]
+    [InlineData("SqlIndex", "create table dbo.widget (new_name int); create index old_name on dbo.widget (new_name);", true)]
+    [InlineData("SqlStatistic", "create table dbo.widget (new_name int); create statistics old_name on dbo.widget (new_name);", true)]
+    [InlineData("SqlSimpleColumn", "create table dbo.widget (id int); create index old_name on dbo.widget (id);", false)]
+    [InlineData("SqlIndex", "create table dbo.widget (old_name int);", false)]
+    public async Task A_pending_rename_looks_for_the_right_kind_of_table_member(string type, string setup, bool pending)
+    {
+        const string OldName = "[dbo].[widget].[old_name]";
+        const string NewName = "[dbo].[widget].[new_name]";
+        var gate = await GateAsync(setup, $"<Element Type=\"{type}\" Name=\"{NewName}\" />",
+            Operation("Rename Refactor", OldName, type, "NewName", "new_name"));
+
+        AssertGate(gate, pending ? $"{type} {OldName} to {NewName}" : null);
+    }
+
+    [SqlServerTheory]
     [InlineData("create table dbo.widget (id int);", null)]
     [InlineData("create table dbo.widget (id int); insert into dbo.widget values (1);", "what neither this database nor the model has")]
     public async Task An_operation_that_names_nothing_is_refused_only_on_a_database_with_rows(string setup, string? expected)

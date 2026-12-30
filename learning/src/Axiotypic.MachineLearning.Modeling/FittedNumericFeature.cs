@@ -15,6 +15,9 @@ public sealed class FittedNumericFeature : FittedFeature
     public double FillValue { get; }
 
     /// <summary>Gets the standardizer fitted to this one column after filling, or null if the branch only fills gaps.</summary>
+    /// <remarks>The center and scale are at index zero in <c>Means</c> and <c>Scales</c>,
+    /// even if this predictor appears later in the plan. Use the fitted encoder to transform
+    /// new rows so that it also applies the stored rounding corrections.</remarks>
     public FittedStandardizer? Standardizer { get; }
 
     internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)

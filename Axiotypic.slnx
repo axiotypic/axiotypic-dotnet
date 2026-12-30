@@ -137,6 +137,7 @@
     <Project Path="numerics/src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
     <Project Path="numerics/src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
     <Project Path="numerics/src/Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
+    <Project Path="numerics/src/Axiotypic.DataFrames.Spss/Axiotypic.DataFrames.Spss.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
@@ -153,6 +154,8 @@
     <Project Path="numerics/test/Axiotypic.DataFrames.Import.FSharp.Tests/Axiotypic.DataFrames.Import.FSharp.Tests.fsproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Import.Providers.Tests/Axiotypic.DataFrames.Import.Providers.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Import.Tests/Axiotypic.DataFrames.Import.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.DataFrames.Spss.FSharp.Tests/Axiotypic.DataFrames.Spss.FSharp.Tests.fsproj" />
+    <Project Path="numerics/test/Axiotypic.DataFrames.Spss.Tests/Axiotypic.DataFrames.Spss.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Tests/Axiotypic.DataFrames.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/Axiotypic.Numerics.AutomaticDifferentiation.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj" />

@@ -60,10 +60,13 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 
-        Compare("utc", figure, Gallery.utc());
+        var (layout, _) = Compare("utc", figure, Gallery.utc());
+        Assert.Equal(["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"],
+            layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
         Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
@@ -106,7 +109,8 @@ public class GalleryTests
     [Fact]
     public void Residuals()
     {
-        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]);
+        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
         Compare("residuals", figure, Gallery.residuals());
@@ -205,6 +209,15 @@ public class GalleryTests
         var layer = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density);
 
         Compare("histogram", Figure.Single(Panel.Create(layer)), Gallery.histogram());
+    }
+
+    [Fact]
+    public void CountHistogram()
+    {
+        var layer = Mark.Histogram([0.5, 1.25, 1.5, 2], Bins.Edges([0, 1, 2, 3]), HistogramScale.Count);
+
+        var (layout, _) = Compare("count-histogram", Figure.Single(Panel.Create(layer)), Gallery.countHistogram());
+        Assert.Equal(["0", "1", "2"], layout.Labels.Where(label => label.Role == LabelRole.YTick).Select(label => label.Text));
     }
 
     [Fact]

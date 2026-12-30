@@ -16,8 +16,8 @@ namespace Axiotypic.Notifications.Text.Json.Serialization;
 /// </remarks>
 public sealed class JsonStringNotificationLevelConverter : JsonConverter<NotificationLevel>
 {
-    // Each of the eleven letters in "information" can use a six-byte JSON escape.
-    private const int MaxEscapedLength = 6 * 11;
+    // The longest level name is "information".
+    private const int MaxEscapedLength = 11 * JsonTokenText.MaxBytesPerCharacter;
     private const string InvalidLevel = $"Could not convert {nameof(NotificationLevel)} value.";
 
     private static readonly (NotificationLevel Level, string Name)[] s_names =
@@ -42,9 +42,7 @@ public sealed class JsonStringNotificationLevelConverter : JsonConverter<Notific
             return (NotificationLevel)number;
         }
 
-        return reader.TokenType == JsonTokenType.String
-            ? ReadName(ref reader)
-            : throw new JsonException(InvalidLevel);
+        return ReadName(ref reader, JsonTokenType.String);
     }
 
     /// <inheritdoc/>
@@ -58,7 +56,7 @@ public sealed class JsonStringNotificationLevelConverter : JsonConverter<Notific
     public override NotificationLevel ReadAsPropertyName(
         ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return ReadName(ref reader);
+        return ReadName(ref reader, JsonTokenType.PropertyName);
     }
 
     /// <inheritdoc/>
@@ -69,16 +67,11 @@ public sealed class JsonStringNotificationLevelConverter : JsonConverter<Notific
         writer.WritePropertyName(GetName(value));
     }
 
-    private static NotificationLevel ReadName(ref Utf8JsonReader reader)
+    private static NotificationLevel ReadName(ref Utf8JsonReader reader, JsonTokenType expected)
     {
-        var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
-        if (length > MaxEscapedLength)
-        {
-            throw new JsonException(InvalidLevel);
-        }
-
         Span<char> buffer = stackalloc char[MaxEscapedLength];
-        ReadOnlySpan<char> text = buffer[..reader.CopyString(buffer)];
+        var written = JsonTokenText.Copy(ref reader, expected, buffer, InvalidLevel);
+        ReadOnlySpan<char> text = buffer[..written];
         foreach (var (level, name) in s_names)
         {
             if (text.Equals(name, StringComparison.OrdinalIgnoreCase))

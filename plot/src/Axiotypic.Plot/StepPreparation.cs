@@ -9,17 +9,11 @@ internal sealed partial class PanelPreparation
         where TX : notnull
         where TY : notnull
     {
-        var runs = CurveRows(layer, data.X, data.Y, "Step", out var sources, out var omitted);
+        var runs = CurveRows(layer, data.X, data.Y, "Step");
         var x = _x.BindContinuous(layer.Key!, data.X, runs);
         var y = _y.BindContinuous(layer.Key!, data.Y, runs);
-        var table = new PreparedTable([
-            KeepRows("x", data.X, runs, sources.Length),
-            KeepRows("y", data.Y, runs, sources.Length),
-        ])
-        {
-            SourceRows = sources,
-            OmittedRows = omitted,
-        };
+        var rows = new CompleteRows(runs, data.X.Values.Length);
+        var table = new PreparedTable([rows.Keep("x", data.X), rows.Keep("y", data.Y)], rows);
 
         return new(layer.Key!, MarkKind.Line, layer.Title, [x, y], runs, new StepSource(data.Position), table);
     }

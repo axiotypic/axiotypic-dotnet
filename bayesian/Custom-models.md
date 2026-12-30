@@ -61,6 +61,11 @@ to every row and differentiates it. Include all constants so that `model.LogLike
 the normalized density. You are responsible for checking the formula, its input domain and the matching generator.
 For example, supply a positive standard deviation above.
 
+**A wrong formula can give a false answer without an error.** The [Diffusion sample][diffusion] fits a model of response
+times with two versions of the density. One version is accurate only for short times. It holds two of the four chains at
+a boundary distance of 0.035, where the true value is 1.3, and reports no divergences. Compare the density with known
+values before you trust a fit. The sample shows [how][diffusion-checks].
+
 Write both the formula and the draw on the original scale. The model chooses the sampler coordinate and adds its
 log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report densities on the original scale.
 
@@ -187,7 +192,7 @@ Simulation and expected responses fail by name because the expression supplies n
 
 ## Calculate with model expressions
 
-The first seven functions below work element by element. Each argument can be a single value or a vector. A single
+The first nine functions below work element by element. Each argument can be a single value or a vector. A single
 value pairs with every element of a vector. Vectors must have the same length.
 
 | Function | Result |
@@ -199,6 +204,8 @@ value pairs with every element of a vector. Vectors must have the same length.
 | `Functions.Softplus(x)` | ln(1 + exp(x)), even when exp(x) would overflow |
 | `Functions.Log1mExp(x)` | ln(1 − exp(x)) for x ≤ 0. A positive value rejects the position |
 | `Functions.Expm1(x)` | exp(x) − 1, even when exp(x) would round to 1 |
+| `Functions.Phi(x)` | The probability that a standard normal value is below x |
+| `Functions.LogPhi(x)` | The logarithm of that probability, even when the probability would round to 0 |
 | `Functions.Concat(x, y, …)` | One vector with all the elements in order. The lengths can differ |
 | `Functions.CumulativeSum(x)` | One total per element, from the first through that element |
 
@@ -228,6 +235,59 @@ infinite. The model uses zero for the gradient there.
 If x is the logarithm of a probability, `-Functions.Expm1(x)` gives the probability of the opposite outcome.
 `Functions.Log1mExp(x)` gives its logarithm. For example, at x = −40 the probability of the opposite outcome
 rounds to 1, but its logarithm is about −4.25 × 10⁻¹⁸. At x = 0 the logarithm is minus infinity.
+
+### Use a normal probability
+
+`Functions.Phi(x)` turns any number into a probability. It is the cumulative distribution function of the standard
+normal distribution, which has mean 0 and standard deviation 1. For example, x = 0 gives 0.5 and x = 1.96 gives about
+0.975.
+
+A signal detection model uses it. On each trial a person says whether a signal was there. The sensitivity d measures how
+well the person tells the two kinds of trial apart. A larger bias b means fewer answers of "yes" to both kinds. This
+person said yes in 60 of 100 trials with a signal and in 11 of 100 trials without one.
+
+```csharp
+var detection = new Model();
+var d = detection.Parameter("d", new Normal(1, 1));
+var b = detection.Parameter("b", new Normal(0, 1));
+detection.Observe("hits", new Binomial(Functions.Phi(d / 2 - b)), Response.Binomial([60], 100));
+detection.Observe("falseAlarms", new Binomial(Functions.Phi(-d / 2 - b)), Response.Binomial([11], 100));
+```
+
+```fsharp
+let detection =
+    bayes {
+        let! d = parameter "d" (Normal(1., 1.))
+        let! b = parameter "b" (Normal(0., 1.))
+        do! observeSuccesses "hits" (Binomial(Functions.Phi(d / 2. - b))) (Response.Binomial([| 60 |], 100))
+        do! observeSuccesses "falseAlarms" (Binomial(Functions.Phi(-d / 2. - b))) (Response.Binomial([| 11 |], 100))
+    }
+    |> build
+```
+
+The posterior means are about 1.47 for d and 0.48 for b.
+
+Use `LogPhi` to add the logarithm of a normal probability to the density. For example, a sensor gives normal readings
+with an unknown mean and a standard deviation of 2. It cannot report more than 10, and shows that limit instead. Two
+readings are at the limit, so all we know is that each is 10 or more.
+
+```csharp
+var sensor = new Model();
+var mean = sensor.Parameter("mean", new Normal(8, 5));
+sensor.Observe("readings", new Normal(mean, 2), [7.9, 9.2, 8.4]);
+sensor.AddLogDensity(2 * Functions.LogPhi((mean - 10) / 2));
+```
+
+```fsharp
+let sensor = Model()
+let mean = sensor.Parameter("mean", Normal(8., 5.))
+sensor.Observe("readings", Normal(mean, 2.), [| 7.9; 9.2; 8.4 |])
+sensor.AddLogDensity(2. * Functions.LogPhi((mean - 10.) / 2.))
+```
+
+**For the probability of a value above x, use `Phi(-x)`.** `1 - Phi(x)` is equal to it, but the subtraction loses digits
+as `Phi(x)` approaches 1, and gives zero for x above about 8.3. For the logarithm, use `LogPhi(-x)`. The sensor example
+does so with x = (10 − mean) / 2.
 
 ## Add up probabilities stored as logarithms
 
@@ -332,16 +392,190 @@ leaves it out without a warning. Never leave the logarithms on the way to a term
 | Wrong | `LogAddExp(Log(0.5 * Exp(x)), y)` | −900, because `0.5 * Exp(x)` rounds to zero |
 | Right | `LogAddExp(Math.Log(0.5) + x, y)` | −800.69 |
 
+## Find the best-fit estimates
+
+The **best-fit estimates** are the parameter values that make the observed data most probable. Their other name is
+maximum likelihood estimates. You need them, for example, to repeat a published analysis. For a linear, logistic or
+Poisson regression, use the [regression library][regression] instead. It also gives tests.
+
+Suppose 60 people try to recall a fact on each of five days. These counts are invented. In the model, a share `start` of
+people recall it at once, and the share then falls at a constant `rate` per day.
+
+`FindBestFit` looks for the highest **log likelihood**, which is the logarithm of the probability of the data. It climbs
+from 32 starting points, which it draws from the priors. A prior also sets the range of its parameter, so `start` stays
+between 0 and 1. The priors have no other effect.
+
+The C# examples also need `using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the namespaces above and
+`Axiotypic.Statistics.Bayesian.FSharp`, and write `open type Axiotypic.Statistics.Bayesian.Functions`.
+
+```csharp
+double[] days = [0, 1, 3, 7, 14];
+int[] recalled = [51, 44, 35, 22, 12]; // Out of 60 people on each day.
+
+var model = new Model();
+var start = model.Parameter("start", new Uniform(0, 1));
+var rate = model.Parameter("rate", new Exponential(1));
+model.Observe("recalled", new Binomial(start * Exp(-rate * days)), Response.Binomial(recalled, 60));
+
+var fit = model.FindBestFit(new BestFitOptions(Seed: 1)).GetFitOrThrow();
+foreach (var estimate in fit.Estimates)
+{
+    Console.WriteLine($"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}");
+}
+
+Console.WriteLine($"Log likelihood: {fit.LogLikelihood:F4}");
+Console.WriteLine($"Searches that agree: {fit.SearchesThatAgree} of {fit.Searches}");
+```
+
+```fsharp
+let days = [| 0.; 1.; 3.; 7.; 14. |]
+let recalled = [| 51; 44; 35; 22; 12 |] // Out of 60 people on each day.
+
+let model =
+    bayes {
+        let! start = parameter "start" (Uniform(0., 1.))
+        let! rate = parameter "rate" (Exponential 1.)
+        let share = start * Exp(-rate * days)
+        do! observeSuccesses "recalled" (Binomial share) (Response.Binomial(recalled, 60))
+    }
+    |> build
+
+let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+
+for estimate in fit.Estimates do
+    printfn $"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}"
+
+printfn $"Log likelihood: {fit.LogLikelihood:F4}"
+printfn $"Searches that agree: {fit.SearchesThatAgree} of {fit.Searches}"
+```
+
+Both print:
+
+```text
+start: 0.834 ± 0.039
+rate: 0.110 ± 0.016
+Log likelihood: -10.9194
+Searches that agree: 32 of 32
+```
+
+The number after ± is the **standard error**. It says roughly how much the estimate would vary if you collected the data
+again in the same way.
+
+Two kinds of model need something else from you:
+
+- **A parameter without a prior.** `FreeParameter` has none, so supply one starting point per search in
+  `initialPositions`.
+- **A model that uses `AddLogDensity`.** `FindBestFit` refuses it, because the library cannot tell whether a term
+  describes the data. Declare the data with `Observe` or [`ObserveLogLikelihoods`](#supply-log-likelihoods-directly) instead.
+
+### When there is no best fit
+
+`GetFitOrThrow` throws an exception if the data give no best fit. To handle that case, match the result.
+
+Two examples follow. In the first, all 20 of 20 tries succeed. In the second, three groups share a mean and a spread.
+
+```csharp
+var certain = new Model();
+var p = certain.Parameter("p", new Uniform(0, 1));
+certain.Observe("hits", new Binomial(p), Response.Binomial([20], 20));
+
+int[] hits = [12, 17, 6]; // Out of 20 tries in each group.
+var groups = new Model();
+var mean = groups.Parameter("mean", new Normal(0, 1.5));
+var spread = groups.Parameter("spread", new HalfNormal(1));
+var z = groups.Parameter("z", new Normal(0, 1), new Dimension("group", 3));
+groups.Observe("hits", new Binomial(Logistic(mean + (spread * z))), Response.Binomial(hits, 20));
+
+static string Describe(Model model) => model.FindBestFit(new BestFitOptions(Seed: 1)) switch
+{
+    BestFit fit => string.Join(", ", fit.Estimates.Select(e => $"{e.Name} = {e.Value} ({e.Position})")),
+    FlatLikelihood => "The data do not settle every parameter.",
+    SeveralBestFits several => $"{several.Fits.Count} different fits are equally good.",
+    SearchStopped => "No search ended at a clear best fit.",
+};
+
+Console.WriteLine(Describe(certain));
+Console.WriteLine(Describe(groups));
+```
+
+```fsharp
+let certain =
+    bayes {
+        let! p = parameter "p" (Uniform(0., 1.))
+        do! observeSuccesses "hits" (Binomial p) (Response.Binomial([| 20 |], 20))
+    }
+    |> build
+
+let groups =
+    bayes {
+        let! mean = parameter "mean" (Normal(0., 1.5))
+        let! spread = parameter "spread" (HalfNormal 1.)
+        let! z = parameterOn "z" (Dimension("group", 3)) (Normal(0., 1.))
+        let logOdds = mean + spread * z
+        do! observeSuccesses "hits" (Binomial(Logistic logOdds)) (Response.Binomial([| 12; 17; 6 |], 20))
+    }
+    |> build
+
+let describe (model: Model) =
+    match model.FindBestFit(BestFitOptions 1UL).Value with
+    | :? BestFit as fit ->
+        fit.Estimates
+        |> Seq.map (fun e -> $"{e.Name} = {e.Value} ({e.Position})")
+        |> String.concat ", "
+    | :? FlatLikelihood -> "The data do not settle every parameter."
+    | :? SeveralBestFits as several -> $"{several.Fits.Count} different fits are equally good."
+    | _ -> "No search ended at a clear best fit."
+
+printfn $"{describe certain}"
+printfn $"{describe groups}"
+```
+
+Both print:
+
+```text
+p = 1 (AtEdge)
+The data do not settle every parameter.
+```
+
+- **The best value is at the edge of the range.** In `certain` the best probability is 1. The log likelihood is still
+  rising there, so its curvature gives no standard error, and `StandardError` is null. Report the probability as 1,
+  without a standard error.
+- **Many values fit equally well.** In `groups` five unknowns describe three shares of hits. If you double the spread and
+  halve the three numbers that it multiplies, every probability stays the same. To estimate a spread between groups,
+  [give the group effects a prior](Groups.md) and sample. For a best fit, use `GeneralizedLinearMixedModel` from the
+  [regression library][regression]. It averages over the group effects, so the spread has a best value.
+
+### Check the estimates
+
+- **A higher peak that no search found.** All the searches can end at the same lower peak, and then they all agree. Repeat
+  the call with other seeds and more `Searches`. This makes a miss less likely, but
+  [no number of searches rules it out](../docs/bayesian-best-fit.md#a-peak-that-no-search-found).
+- **A standard error near an edge.** The position `NearEdge` means that the estimate plus or minus 1.96 standard errors
+  goes past the edge of the range. The standard error [can then mislead](../docs/bayesian-best-fit.md#standard-errors-near-an-edge).
+  Give each unknown a prior that you believe, and [sample the model](src/Axiotypic.Statistics.Bayesian/README.md) instead.
+
+### Compare two models
+
+- **A likelihood ratio test** compares a model with a simpler one that is a special case of it. Fit both to the same
+  data. Twice the difference between their log likelihoods has approximately a chi-squared distribution if the simpler
+  model is right. Its degrees of freedom are the number of extra parameters. The approximation fails if the simpler model
+  puts a parameter at the edge of its range, such as a rate of zero.
+- **AIC** is 2k − 2 × log likelihood, where k is `fit.ParameterCount`. Lower is better. The recall model has
+  2 × 2 + 2 × 10.9194, or 25.84.
+- **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
+  answers, so say which number you use.
+
 ## Execution and validation
 
 [Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
-[functions][functions] for logarithms, exponentials, logistic probabilities, sums, sums of logarithms, gathers,
-design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
+[functions][functions] for logarithms, exponentials, logistic and normal probabilities, sums, sums of logarithms,
+gathers, design columns and fixed matrix products. Match vector lengths exactly except for single values. Keep all
 parameters in the same model and connect each to the target.
 
-Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. The graph also
-recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))` and `Log(Exp(x))` directly. This keeps log values
-and gradients finite even when a separately computed probability would round to zero or one.
+Use `LogLogistic(x)` and `Log1mLogistic(x)` for success and failure log probabilities. With a normal probability, use
+`LogPhi(x)` and `LogPhi(-x)`. The graph also recognizes `Log(Logistic(x))`, `Log(1 - Logistic(x))`, `Log(Phi(x))`,
+`Log(1 - Phi(x))` and `Log(Exp(x))` directly. This keeps log values and gradients finite even when a separately computed
+probability would round to zero or one. A binomial likelihood of `Phi(x)` or `1 - Phi(x)` also uses x itself.
 
 [Compilation][compiled-model] walks the graph iteratively and gives each distinct node one slice of
 storage. It evaluates nodes in dependency order and propagates derivatives in reverse order, as described
@@ -356,7 +590,8 @@ of threads does not change the result. The [measurements][row-block-timings] com
 calculations run as a whole, among them:
 
 - a Gaussian process
-- a binomial likelihood of a probability that is not [converted to log odds](Likelihoods.md#fit-counts-with-any-probability)
+- a binomial likelihood of a probability that is neither
+  [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
 - a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
   element
 - a multivariate normal likelihood
@@ -377,6 +612,9 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [custom-sample]: samples/CustomDistribution/README.md
 [custom-csharp]: samples/CustomDistribution/CustomDistribution.cs
 [custom-fsharp]: samples/CustomDistribution/CustomDistribution.fsx
+[diffusion]: samples/Diffusion/README.md
+[diffusion-checks]: samples/Diffusion/README.md#how-we-checked-it
+[regression]: ../numerics/src/Axiotypic.Statistics.Regression/README.md
 [expr]: src/Axiotypic.Statistics.Bayesian/Expr.cs
 [functions]: src/Axiotypic.Statistics.Bayesian/Functions.cs
 [compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs

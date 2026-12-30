@@ -75,7 +75,7 @@ internal sealed class ExactContributions(int inputs)
         Array.Clear(_totals);
     }
 
-    // Formula and posterior adapters supply a completed table of subset means.
+    // The posterior adapter scores several draws together, then supplies one table per draw.
     internal void Calculate(ReadOnlySpan<double> means, Span<double> contributions, int row, CancellationToken token,
         ReadOnlySpan<double> remainders = default)
     {

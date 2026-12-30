@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.FSharp.Tests.ResamplingTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.Numerics.RandomNumbers
@@ -39,6 +40,30 @@ let ``a seed gives the same result for any number of workers`` () =
     Assert.Equal(interval 1, interval -1)
     Assert.Equal(test 1, test -1)
     Assert.InRange((test 1).PValue, 0.001, 0.5)
+
+[<Fact>]
+let ``blocks take a generator or a seed`` () =
+    let dates = Array.init 8 (fun i -> DateTime(2024, 1, 1).AddMonths i)
+    let months = PeriodSequence.Create(ReadOnlySpan dates, ResamplingFrequency.Monthly)
+
+    let seeded workers =
+        Bootstrap.BlockConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> Stats.Mean<float> sample),
+            months,
+            2,
+            999,
+            seed = 811UL,
+            maxDegreeOfParallelism = workers
+        )
+
+    // This compiles only while F# can tell the two forms apart without the type of the generator.
+    let single rng =
+        Bootstrap.BlockConfidenceInterval(ReadOnlySpan x, (fun sample -> Stats.Mean<float> sample), months, 2, 20, rng)
+
+    Assert.Equal(seeded 1, seeded -1)
+    Assert.Equal(Nullable 2, (seeded 1).BlockLength)
+    Assert.Equal(20, (single (Philox 5)).Iterations)
 
 [<Fact>]
 let ``a helper need not state the type of its generator`` () =
@@ -112,3 +137,61 @@ let ``progress counts draws and exact assignments separately from interval work`
     Assert.Equal(256, assignments.Read().TotalReplicates.Value)
     Assert.Equal(result.Permutations, assignments.Read().CompletedReplicates)
     Assert.False(assignments.Read().IntervalStarted)
+
+[<Fact>]
+let ``Pearson pairings infer the sample and generator types`` () =
+    let x = [| 0.; 1.; 2.; 3.; 4.; 1e6 |]
+    let y = Array.copy x
+    let upper = AlternativeHypothesis.Greater
+    let token = TestContext.Current.CancellationToken
+
+    let run rng = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan y, 720, rng, upper)
+
+    let test =
+        PermutationTest.PearsonPairings(
+            ReadOnlySpan x,
+            ReadOnlySpan y,
+            iterations = 720,
+            seed = 42UL,
+            maxDegreeOfParallelism = 1,
+            alternative = upper
+        )
+
+    Assert.Equal(1. / 720., test.PValue)
+    Assert.Equal(test, run (Philox 42))
+    let progress = ResamplingProgress()
+
+    Assert.Equal(
+        test,
+        PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan y, progress, 720, 42UL, 1, upper, token)
+    )
+
+    let a = Series.Create x
+    let b = Series.Create y
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, 720, Philox 42, upper))
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, 720, 42UL, 1, upper, token))
+    Assert.Equal(test, PermutationTest.PearsonPairings(a, b, ResamplingProgress(), 720, 42UL, 1, upper, token))
+
+    let u = ReadOnlyTensorSpan<float>(x)
+    let v = ReadOnlyTensorSpan<float>(y)
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, Philox 42, upper))
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, 720, 42UL, 1, upper, token))
+    Assert.Equal(test, PermutationTest.PearsonPairings(u, v, ResamplingProgress(), 720, 42UL, 1, upper, token))
+
+[<Fact>]
+let ``Pearson pairings keep integer and decimal measurements in their original units`` () =
+    let rng = Philox 42
+    let upper = AlternativeHypothesis.Greater
+    let x = [| 0; 1; 2 |]
+    let tenths = [| 1; 3; 2 |]
+    let whole = PermutationTest.PearsonPairings(ReadOnlySpan x, ReadOnlySpan tenths, 6, rng, upper)
+    Assert.Equal(3. / 6., whole.PValue)
+
+    let positions = [| 0M; 1M; 2M |]
+    let readings = [| 0.1M; 0.30M; 0.2M |]
+    let measured = PermutationTest.PearsonPairings(ReadOnlySpan positions, ReadOnlySpan readings, 6, rng, upper)
+    Assert.Equal(whole.PValue, measured.PValue)
+
+    let counts = [| 9007199254740992L; 9007199254740993L; 9007199254740994L |]
+    let large = PermutationTest.PearsonPairings<int64>(ReadOnlySpan counts, ReadOnlySpan counts, 6, rng, upper)
+    Assert.Equal(1. / 6., large.PValue)

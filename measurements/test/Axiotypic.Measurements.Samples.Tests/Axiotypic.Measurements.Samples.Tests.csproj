@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
+    <None Update="DecimalComma.fsx" CopyToOutputDirectory="PreserveNewest" />
     <SampleLibrary Include="../../src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
     <SampleLibrary Include="../../../values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />

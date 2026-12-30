@@ -211,7 +211,10 @@ let screening =
 - `Binomial` calculates with the log odds if the expression is a beta value `p`, `Functions.Logistic(x)`,
   `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows.
   `PredictExpectedResponse` and `Simulate` then use them too.
-- This works only if nothing else happens to the probability. `new Binomial(0.9 * Functions.Logistic(x))` calculates with
+- `Binomial` calculates with x if the expression is a [normal probability](Custom-models.md#use-a-normal-probability)
+  `Functions.Phi(x)`, `1 - Functions.Phi(x)` or a lookup of their rows. The log probability then stays finite where the
+  probability rounds to 0 or 1.
+- Both work only if nothing else happens to the probability. `new Binomial(0.9 * Functions.Logistic(x))` calculates with
   the rounded probability.
 - If the expression is `Functions.Exp(x)` or a lookup of its rows, `Binomial` uses x as the log probability of a
   success. A probability too small for a `double` then still has a finite log. Write a product of small probabilities as
@@ -280,12 +283,11 @@ let detector =
 
 - The rate is the expected count of a row. If the rows cover different times, areas or numbers of machines, multiply the
   rate by that exposure, or add the logarithm of the exposure to the logarithm of the rate.
-- **Prefer the logarithm.** Every logarithm up to about 709 gives a positive rate, so no position is left out. It also
-  tells rates apart where they are too small for a `double`. A larger logarithm overflows. A fit then rejects the
-  position, and an update gives the draw a weight of zero.
+- **Prefer the logarithm.** The likelihood tells rates apart even when they round to zero. If the log rate exceeds
+  about 709.78, the exponential overflows. A fit then rejects the position, and an update gives the draw a weight of zero.
 - `Poisson` calculates with the logarithm if the expression is a half-normal, log-normal or beta value,
-  `Functions.Exp(x)`, `Functions.Logistic(x)`, `1 - Functions.Logistic(x)`, `spec.PredictMean(beta)` of a Poisson
-  regression, or a lookup of their rows.
+  `Functions.Exp(x)`, `Functions.Logistic(x)`, `1 - Functions.Logistic(x)`, `Functions.Phi(x)`, `1 - Functions.Phi(x)`,
+  `spec.PredictMean(beta)` of a Poisson regression, or a lookup of their rows.
 - This works only if nothing else happens to the rate. `new Poisson(2 * Functions.Exp(x))` calculates with the rounded
   rate. The gradient then needs the count divided by the rate. If that overflows, a fit rejects the position even though
   the rate fits in a `double`. For a very small exposure, such as 1e-300, add its logarithm inside `Functions.Exp`.
@@ -369,8 +371,11 @@ let visits =
 `Response.Poisson` holds the counts. Use the same rows with `Poisson(mean)` in a second model to
 [compare their leave-one-out scores](Model-comparison.md#compare-predictive-accuracy). A mean of zero allows only zero
 events. If you have the log mean, pass `Functions.Exp` of it. The likelihood keeps the logarithm even if the mean rounds
-to zero. Simulation first draws a gamma rate, then a Poisson count. If the mean, sampled rate or count exceeds
-`int.MaxValue`, simulation throws `OverflowException`.
+to zero. As with `Poisson`, the likelihood and predictions use the log odds in `1 - Functions.Logistic(x)`, even
+through a lookup. For example, at `x = 40` the predicted mean is about 4.25e-18, where direct subtraction gives zero.
+
+Simulation first draws a gamma rate, then a Poisson count. If the mean, sampled rate or count exceeds `int.MaxValue`,
+simulation throws `OverflowException`.
 
 A normal effect on the log mean of each row also lets the variance exceed the mean. It gives each row an estimate of its
 own. The [CatchRates sample](samples/CatchRates/README.md#three-laws-for-the-counts) fits both laws and shows where they

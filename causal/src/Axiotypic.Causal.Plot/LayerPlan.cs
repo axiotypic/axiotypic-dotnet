@@ -89,7 +89,7 @@ internal sealed class LayerPlan
         return SpreadLayers(null) is null ? "Pinned layers overlap or leave too little room between them or before the first one." : null;
     }
 
-    /// <summary>Gives the size of the smallest page that holds these layers. The pins must have no conflict.</summary>
+    /// <summary>Gives the smallest page found for these layers. The pins must have no conflict.</summary>
     internal SizeD SmallestPage() => new(
         _layers.Select(layer => layer.LeastWidth(_em)).DefaultIfEmpty(_em / 2).Max(),
         Math.Max(_em / 2, SpreadLayers(null)!.Value));
@@ -143,6 +143,36 @@ internal sealed class LayerPlan
     }
 
     internal Layer LayerOf(DagVariable variable) => _layers[_ranks[variable]];
+
+    /// <summary>Gives the larger space above or below the visible graph and its center on the page.</summary>
+    internal (double Height, double Center) CaptionSpace(double pageHeight, DiagramDirection direction, DiagramView view)
+    {
+        // A view with a caption has a treatment, so the graph has at least one layer.
+        double top = _layers[0].Top;
+        double bottom = _layers[^1].Bottom;
+        if (direction == DiagramDirection.LeftToRight)
+        {
+            // An arrow that skips a column can run above or below every node.
+            top = _variables.Values.Min(item => item.Left);
+            bottom = _variables.Values.Max(item => item.Right);
+            foreach (var (arrow, steps) in _steps)
+            {
+                if (steps.Length == 0 || view.Hidden.Contains(arrow))
+                {
+                    continue;
+                }
+
+                foreach (var step in steps)
+                {
+                    top = Math.Min(top, step.X);
+                    bottom = Math.Max(bottom, step.X);
+                }
+            }
+        }
+
+        double below = pageHeight - bottom;
+        return below >= top ? (below, pageHeight - below / 2) : (top, top / 2);
+    }
 
     /// <summary>Gives the layers that the arrow skips, and its position in each one.</summary>
     internal IEnumerable<(Layer Layer, double X)> Steps(DagVariable from, DagVariable to) =>

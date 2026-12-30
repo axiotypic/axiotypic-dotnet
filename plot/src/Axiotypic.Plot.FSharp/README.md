@@ -14,8 +14,8 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
-Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a
-[residual plot][residuals] with a horizontal reference at zero.
+Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a [residual plot][residuals]. If at least one
+pair is complete, the panel includes a horizontal reference at zero.
 
 Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
 The layer keeps the values and leaves a gap at each nonfinite result.
@@ -54,9 +54,12 @@ several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` t
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
 `Figure.withSharedLegend true` to show each titled series once below the grid.
 
-`Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
-`Result`, whose error lists every problem. The Plot README has [an example in both
-languages][check-a-figure-before-drawing-it].
+Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
+For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
+UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
+
+`Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
+`Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
 
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot
 README has [an example in both languages][draw-a-figure].
@@ -85,11 +88,17 @@ let distances = [| 0.0<m>; 2.0<m>; 16.0<m> |]
 let panel =
     MeasuredPlot.line times distances
     |> MeasuredPlot.withYLimits 0.0<m> 20.0<m>
+    |> MeasuredPlot.withYTicks [| 0.0<m>; 10.0<m>; 20.0<m> |]
+    |> MeasuredPlot.withXTickLabels [| 0.0<s>; 10.0<s> |] [| "Start"; "Finish" |]
     |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
     |> MeasuredPlot.toPanel
 ```
 
 `MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
+Use `withXTicksDecimal`, `withYTicksDecimal`, `withXTickLabelsDecimal` or `withYTickLabelsDecimal` for decimal ticks.
+The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request with
+`withAutomaticXTicks` or `withAutomaticYTicks`.
+
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
 
@@ -100,6 +109,7 @@ F# removes units when it compiles. The finished panel has none, so nothing check
 See the [API design][plotting-api] for the reasons behind the calls and for those that are still proposals.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category

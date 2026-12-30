@@ -143,6 +143,22 @@ internal sealed class LinearOracle
         return numerator == TotalEffect(treatment, outcome) * denominator;
     }
 
+    /// <summary>Checks the sum of the products of the two regression coefficients, using exact fractions.</summary>
+    public bool GivesFrontDoorEffect(int treatment, int outcome, int set)
+    {
+        var numerator = BigInteger.Zero;
+        var denominator = BigInteger.One;
+        foreach (var member in GraphRecord.Members(set))
+        {
+            var (a, b) = Coefficient(treatment, member, 0);
+            var (c, d) = Coefficient(member, outcome, (set & ~(1 << member)) | (1 << treatment));
+            numerator = numerator * b * d + a * c * denominator;
+            denominator *= b * d;
+        }
+
+        return numerator == TotalEffect(treatment, outcome) * denominator;
+    }
+
     /// <summary>
     /// Gets the variances of the treatment and the outcome given a set, and their covariance given it, all times the
     /// determinant of the covariances of the set.

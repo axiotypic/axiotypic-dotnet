@@ -189,20 +189,37 @@ public sealed class PrecisionTests
         }
     }
 
-    [Fact]
-    public void TheAdviceOnVariablesLeftOutTakesMemoryInProportionToTheGraph()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ModelCode.PrecisionCost)]
+    [InlineData(ModelCode.PrecisionGain)]
+    public void TheAdviceTakesMemoryInProportionToTheGraph(ModelCode? code)
     {
-        // Four times the variables takes about 4 times the memory with one search for all of them, and about 15 times with
-        // one search for each.
-        var (small, large) = (Allocated(500), Allocated(2_000));
-        Assert.True(large < 8 * small, $"500 variables took {small} bytes and 2,000 took {large}.");
+        // Four times as many variables would take about sixteen times the memory with a separate search for each.
+        int count = code is null ? 500 : 100;
+        var (small, large) = (Allocated(count), Allocated(4 * count));
+        Assert.True(large < 8 * small, $"{count} variables took {small} bytes and {4 * count} took {large}.");
 
-        static long Allocated(int count)
+        long Allocated(int count)
         {
-            var question = Ask(Graph(string.Join(' ', Enumerable.Range(0, count - 2).Select(i => $"V{i}").Prepend("Y")
-                .Prepend("T")), "", ("T", "Y")), "T", "Y");
-            var specification = Gaussian("Y", "T");
-            Assert.Empty(question.CheckOutcome(specification).Diagnostics);
+            var builder = new DagBuilder();
+            var t = builder.Observed("T");
+            var y = builder.Observed("Y");
+            var names = Enumerable.Range(0, count).Select(i => $"V{i}").ToArray();
+            foreach (var name in names)
+            {
+                var variable = builder.Observed(name);
+                if (code is not null)
+                {
+                    builder.Arrow(variable, code == ModelCode.PrecisionCost ? t : y);
+                }
+            }
+
+            var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+            var specification = code == ModelCode.PrecisionCost ? Gaussian("Y", ["T", .. names]) : Gaussian("Y", "T");
+            var check = question.CheckOutcome(specification);
+            Assert.Equal(code is null ? 0 : count, check.Diagnostics.Count);
+            Assert.All(check.Diagnostics, finding => Assert.Equal(code, finding.Code));
             return AllocationCounter.Allocated(() => question.CheckOutcome(specification));
         }
     }

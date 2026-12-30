@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Read SPSS data files into typed data frames.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.Globalization" />
+    <Using Include="System.Text" />
+    <ProjectReference Include="../Axiotypic.DataFrames.Import/Axiotypic.DataFrames.Import.csproj" />
+  </ItemGroup>
+</Project>

@@ -3,8 +3,9 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>A threshold for the Huber loss, and how it was found.</summary>
-/// <param name="Value">The threshold, in the units of the targets.</param>
-/// <param name="UsesMeanDeviation">Whether more than half of the targets are equal, so that the threshold comes from
-/// the mean distance to the median and not from the median distance.</param>
+/// <summary>A cutoff suggested by <see cref="RegressionLoss.GetHuberThreshold"/> and the rule used to calculate it.</summary>
+/// <param name="Value">The absolute error where the loss becomes linear, in target units.
+/// Pass this value to <see cref="RegressionLoss.Huber"/>.</param>
+/// <param name="UsesMeanDeviation">True if the median absolute distance from the median was zero
+/// and the calculation used the mean absolute distance from that same median.</param>
 public readonly record struct HuberThreshold(double Value, bool UsesMeanDeviation);

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
@@ -82,7 +83,8 @@ public sealed class PlanDifference
             }
         }
 
-        return found.AsReadOnly();
+        // Study comparisons keep this list. A read-only wrapper exposes its backing list through SyncRoot.
+        return found.ToImmutableArray();
 
         static JsonElement? Get(JsonDocument plan, string name) => plan.RootElement.TryGetProperty(name, out var value) ? value : null;
     }

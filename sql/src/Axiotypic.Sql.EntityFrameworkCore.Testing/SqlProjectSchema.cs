@@ -49,7 +49,9 @@ internal sealed class SqlProjectSchema
         var elements = Single(root.Elements(s_dac + "Model"), "Model element").Elements(s_dac + "Element").ToList();
 
         // A project's collation is case-insensitive unless the model says otherwise.
-        var names = root.Attribute("CollationCaseSensitive")?.Value is "True" ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        var names = DacpacParts.Flag(root.Attribute("CollationCaseSensitive")?.Value, "CollationCaseSensitive")
+            ? StringComparer.Ordinal
+            : StringComparer.OrdinalIgnoreCase;
         var tables = new Dictionary<string, TableBuilder>(names);
         var aliasTypes = new Dictionary<string, XElement>(names);
         foreach (var alias in elements.Where(element => ElementType(element) is "SqlUserDefinedDataType"))
@@ -77,23 +79,18 @@ internal sealed class SqlProjectSchema
                 case "SqlPrimaryKeyConstraint":
                     if (DefiningTable(element, tables, declared) is { } keyed)
                     {
-                        keyed.PrimaryKey = [.. RelatedElements(element, "ColumnSpecifications")
-                            .Select(specification => ColumnName(Single(References(specification, "Column"), "Column reference")))];
+                        if (keyed.PrimaryKey is not null)
+                        {
+                            throw new InvalidDataException("The DACPAC's model.xml declares two primary keys for one table.");
+                        }
+
+                        keyed.PrimaryKey = KeyColumns(RelatedElements(element, "ColumnSpecifications")
+                            .Select(specification => Single(References(specification, "Column"), "Column reference")), names);
                     }
 
                     break;
                 case "SqlForeignKeyConstraint":
-                    DefiningTable(element, tables, declared)?.ForeignKeys.Add(new(
-                        [.. References(element, "Columns").Select(ColumnName)],
-                        ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference")),
-                        [.. References(element, "ForeignColumns").Select(ColumnName)],
-                        Property(element, "OnDeleteAction") switch
-                        {
-                            "1" => ReferentialAction.Cascade,
-                            "2" => ReferentialAction.SetNull,
-                            "3" => ReferentialAction.SetDefault,
-                            _ => ReferentialAction.NoAction,
-                        }));
+                    DefiningTable(element, tables, declared)?.ForeignKeys.Add(ReadForeignKey(element, names));
                     break;
                 case "SqlDefaultConstraint":
                     DefiningTable(element, tables, declared)?.Update(
@@ -114,6 +111,38 @@ internal sealed class SqlProjectSchema
         }
 
         return new(tables.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), names), names);
+    }
+
+    private static SqlForeignKeySchema ReadForeignKey(XElement element, StringComparer names)
+    {
+        var columns = KeyColumns(References(element, "Columns"), names);
+        var principalColumns = KeyColumns(References(element, "ForeignColumns"), names);
+        if (columns.Count != principalColumns.Count)
+        {
+            throw new InvalidDataException("A foreign key in model.xml must name a referenced column for each dependent column.");
+        }
+
+        var principal = ObjectKey(Single(References(element, "ForeignTable"), "ForeignTable reference"));
+        var action = IntProperty(element, "OnDeleteAction") switch
+        {
+            null or 0 => ReferentialAction.NoAction,
+            1 => ReferentialAction.Cascade,
+            2 => ReferentialAction.SetNull,
+            3 => ReferentialAction.SetDefault,
+            _ => throw new InvalidDataException("The DACPAC's model.xml has an unknown OnDeleteAction."),
+        };
+        return new SqlForeignKeySchema(columns, principal, principalColumns, action);
+    }
+
+    private static List<string> KeyColumns(IEnumerable<string> references, StringComparer names)
+    {
+        var columns = references.Select(ColumnName).ToList();
+        if (columns.Count == 0 || (columns.Count > 1 && columns.Distinct(names).Count() != columns.Count))
+        {
+            throw new InvalidDataException("A key in model.xml must name at least one column and cannot repeat a column.");
+        }
+
+        return columns;
     }
 
     private static T Single<T>(IEnumerable<T> values, string description)
@@ -212,8 +241,8 @@ internal sealed class SqlProjectSchema
                 "SqlSimpleColumn" => new SqlColumnSchema(
                     name,
                     ReadType(column, aliasTypes),
-                    IsNullable: Property(column, "IsNullable") != "False",
-                    IsIdentity: Property(column, "IsIdentity") == "True",
+                    IsNullable: BoolProperty(column, "IsNullable", defaultValue: true),
+                    IsIdentity: BoolProperty(column, "IsIdentity"),
                     IsGeneratedAlways: Property(column, "GeneratedAlwaysType") is not (null or "0")),
                 "SqlComputedColumn" => new SqlColumnSchema(name, Type: null, IsNullable: true),
                 // The xml column that stands for a table's sparse columns.
@@ -255,7 +284,7 @@ internal sealed class SqlProjectSchema
         return SqlStoreType.Create(
             typeName,
             IntProperty(specifier, "Length"),
-            Property(specifier, "IsMax") == "True",
+            BoolProperty(specifier, "IsMax"),
             IntProperty(specifier, "Precision"),
             IntProperty(specifier, "Scale") ?? 0);
     }
@@ -293,6 +322,9 @@ internal sealed class SqlProjectSchema
 
         return property?.Attribute("Value")?.Value ?? property?.Element(s_dac + "Value")?.Value;
     }
+
+    private static bool BoolProperty(XElement element, string name, bool defaultValue = false) =>
+        DacpacParts.Flag(Property(element, name), name, defaultValue);
 
     private static int? IntProperty(XElement element, string name)
     {

@@ -28,8 +28,17 @@ internal static class JournalTable
             return $"{dacpac.FileName} declares {table} without the column(s) {string.Join(", ", missing)}, so {recorded} could not be recorded.";
         }
 
+        var generated = columns
+            .Where(column => column.Generated && written.Contains(column.Name, StringComparer.Ordinal))
+            .Select(column => column.Name)
+            .ToList();
+        if (generated.Count > 0)
+        {
+            return $"{dacpac.FileName} declares {table} with generated column(s) {string.Join(", ", generated)}. The journal insert needs to write these columns.";
+        }
+
         var required = columns
-            .Where(column => !written.Contains(column.Name, StringComparer.Ordinal) && !column.Nullable && !column.Identity && !column.Computed &&
+            .Where(column => !written.Contains(column.Name, StringComparer.Ordinal) && !column.Nullable && !column.Generated &&
                 !dacpac.HasDefault($"{table}.{SqlModelName.Bracket(column.Name)}"))
             .Select(column => column.Name)
             .ToList();

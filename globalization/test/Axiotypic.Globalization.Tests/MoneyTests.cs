@@ -4,6 +4,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Axiotypic.Globalization.Text.Json;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Globalization.Tests;
 
@@ -25,10 +26,7 @@ public class MoneyTests
         Assert.Equal(amount, m1.Amount);
     }
 
-    // Use TheoryData (decimal end-to-end) — [InlineData] would compile midpoint
-    // literals like 1.005 as `double` and convert to `decimal` at test time, which
-    // can drift off the exact midpoint and silently mask the rounding behavior
-    // under test.
+    // Keep midpoints such as 1.005 exact. InlineData would pass them through double.
     public static TheoryData<decimal, byte, MidpointRounding, decimal> RoundingModeCases => new()
     {
         { 2.5m, 0, MidpointRounding.AwayFromZero, 3m },
@@ -189,7 +187,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_TwoDecimalCurrency_RoundsToTwoDecimals()
     {
-        // USD has 2 decimal digits; default mode is AwayFromZero.
         var m = new Money(1.005m, CurrencyCode.UsDollar);
         var rounded = m.RoundToCurrencyPrecision();
         Assert.Equal(1.01m, rounded.Amount);
@@ -228,8 +225,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_NoCurrency_NoOp()
     {
-        // CurrencyCode.NoCurrency ("XXX") has no CurrencyInfo registered;
-        // RoundToCurrencyPrecision returns the value unchanged.
         var m = new Money(1.234567m, CurrencyCode.NoCurrency);
         var rounded = m.RoundToCurrencyPrecision();
         Assert.Equal(m.Amount, rounded.Amount);
@@ -239,7 +234,6 @@ public class MoneyTests
     [Fact]
     public void RoundToCurrencyPrecision_DefaultMoney_NoOp()
     {
-        // default(CurrencyCode) has no CurrencyInfo; ensure we don't throw.
         var rounded = default(Money).RoundToCurrencyPrecision();
         Assert.Equal(default, rounded);
     }
@@ -312,8 +306,6 @@ public class MoneyTests
     [Fact]
     public void TryParse_FailureSentinel_IsDefaultMoney()
     {
-        // TryParse returns `default` on failure; documenting via test that callers
-        // can identify the failure sentinel via IsDefault.
         var ok = Money.TryParse("not a money value", null, out var result);
 
         Assert.False(ok);
@@ -366,8 +358,7 @@ public class MoneyTests
         _ = Assert.Throws<CurrencyMismatchException>(() => _ = gbp < usd);
     }
 
-    // Decimal end to end, as RoundingModeCases: .NET 11 converts an [InlineData] double such as
-    // 123.45 to the decimal nearest it, 123.45000000000000284…, rather than back to 123.45.
+    // As in RoundingModeCases, passing these amounts through double can change them.
     public static TheoryData<byte, long, decimal> MinorUnitCases => new()
     {
         { 0, 100L, 100m },
@@ -682,14 +673,11 @@ public class MoneyTests
     [Fact]
     public void ToString_WithNullFormat_ShouldUseFallbackFormat()
     {
-        // Arrange
         var money = new Money(1863.50m, CurrencyCode.UsDollar);
 
-        // Act
         var result = money.ToString(null, null);
         var expected = money.ToString("C", null);
 
-        // Assert
         Assert.Equal(expected, result);
     }
 
@@ -723,15 +711,12 @@ public class MoneyTests
         char format,
         string expected)
     {
-        // Arrange
         var currencyCode = CurrencyCode.Parse(code, CultureInfo.InvariantCulture);
         var money = new Money(amount, currencyCode);
         Span<char> buffer = stackalloc char[32];
 
-        // Act
         var result = money.TryFormat(buffer, out var charsWritten, [format], CultureInfo.InvariantCulture);
 
-        // Assert
         Assert.True(result);
         Assert.Equal(expected, buffer[..charsWritten]);
     }
@@ -739,35 +724,28 @@ public class MoneyTests
     [Fact]
     public void TryFormat_WithGeneralFormatStringWithNoPrecision_ShouldFormatRoundtrippable()
     {
-        // Arrange
         const decimal value = 123456789123456789.123456789m;
         var initialMoney = new Money(value, CurrencyCode.UsDollar);
         Span<char> buffer = stackalloc char[32];
 
-        // Act
         var result = initialMoney.TryFormat(buffer, out var charsWritten, "G", CultureInfo.InvariantCulture);
         Assert.True(result);
         var result2 = Money.TryParse(buffer[..charsWritten], CultureInfo.InvariantCulture, out var parsedMoney);
         Assert.True(result2);
 
-        // Assert
         Assert.Equal(initialMoney, parsedMoney);
     }
 
     [Fact]
     public void TryFormat_WithFormatStringLength3_ShouldFormat()
     {
-        // Arrange
         const string format = "N99";
         var money = new Money(123.45m, CurrencyCode.UsDollar);
         Span<char> buffer = stackalloc char[128];
 
-        // Act
         var result = money.TryFormat(buffer, out var charsWritten, format, CultureInfo.InvariantCulture);
 
-        // Assert
         Assert.True(result);
-        // "XXX 123.0{99}"
         Assert.Equal(3 + 1 + 3 + 1 + 99, charsWritten);
     }
 
@@ -786,14 +764,9 @@ public class MoneyTests
     [InlineData("E2")]
     public void ToString_WithInvalidFormat_ShouldThrowFormatException(string format)
     {
-        // Arrange
         var m1 = new Money(1863.5026m, CurrencyCode.AustralianDollar);
 
-        // Act
-        void Act() => _ = m1.ToString(format, CultureInfo.InvariantCulture);
-
-        // Assert
-        _ = Assert.Throws<FormatException>(Act);
+        _ = Assert.Throws<FormatException>(() => m1.ToString(format, CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -856,6 +829,94 @@ public class MoneyTests
     public void Parse_WithTheUsualSeparators_ReadsThem(string culture, string text)
     {
         Assert.Equal(1250m, Math.Abs(Money.Parse(text, CultureInfo.GetCultureInfo(culture)).Amount));
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\u00A0")]
+    [InlineData("\u202F")]
+    public void Parse_ChecksTheGroupsForEverySpaceThatDecimalAccepts(string separator)
+    {
+        var format = new NumberFormatInfo { NumberGroupSeparator = separator };
+
+        foreach (var space in " \u00A0\u202F")
+        {
+            Assert.Equal(Money.Euro(1250m), Money.Parse($"EUR 1{space}250", format));
+            Assert.False(Money.TryParse($"EUR 12{space}50", format, out var money));
+            Assert.True(money.IsDefault);
+        }
+    }
+
+    [Fact]
+    public void Parse_ExcludesDigitsInTheSignWhenCheckingGroups()
+    {
+        var format = new NumberFormatInfo { NegativeSign = "v2-" };
+
+        Assert.Equal(Money.Euro(-1250m), Money.Parse("EUR v2-1,250", format));
+        Assert.False(Money.TryParse("EUR v2-12,50", format, out _));
+    }
+
+    [Fact]
+    public void TryParse_ReadOnlyGroupSizesAllocateNothingAfterFirstUse()
+    {
+        Check("GBP -1,234,567.89", NumberFormatInfo.InvariantInfo);
+        Check("GBP -12,34,567.89", NumberFormatInfo.ReadOnly(new NumberFormatInfo { NumberGroupSizes = [3, 2] }));
+
+        static void Check(string text, NumberFormatInfo format)
+        {
+            var expected = Money.BritishPound(-1234567.89m);
+            Assert.Equal(expected, Money.Parse(text, format));
+
+            var before = AllocationCounter.Start();
+            var success = Money.TryParse(text, format, out var money);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(success);
+            Assert.Equal(expected, money);
+            Assert.Equal(0, allocated);
+        }
+    }
+
+    [Fact]
+    public void TryParse_UsesTheCurrentGroupSizesAndExcludesDigitsInSeparators()
+    {
+        var format = new NumberFormatInfo { NumberGroupSeparator = "_1", NumberGroupSizes = [3] };
+        const string Uniform = "GBP 1_1234_1567.89";
+        const string Variable = "GBP 12_134_1567.89";
+        var expected = Money.BritishPound(1234567.89m);
+
+        Assert.Equal(expected, Money.Parse(Uniform, format));
+        Assert.False(Money.TryParse(Variable, format, out _));
+
+        format.NumberGroupSizes = [3, 2];
+        Assert.Equal(expected, Money.Parse(Variable, format));
+        Assert.False(Money.TryParse(Uniform, format, out _));
+    }
+
+    [Fact]
+    public void TryParse_ChecksTheGroupsWithTheSameFormatThatReadTheAmount()
+    {
+        // Only the first format takes a comma as a group separator.
+        Assert.False(Money.TryParse("EUR 12,50", new ChangingNumberFormatProvider(), out var money));
+        Assert.True(money.IsDefault);
+    }
+
+    private sealed class ChangingNumberFormatProvider : IFormatProvider
+    {
+        public int Requests { get; private set; }
+
+        public object? GetFormat(Type? formatType)
+        {
+            if (formatType != typeof(NumberFormatInfo))
+            {
+                return null;
+            }
+
+            Requests++;
+            return Requests == 1
+                ? NumberFormatInfo.InvariantInfo
+                : new NumberFormatInfo { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+        }
     }
 
     [Theory]
@@ -1019,13 +1080,27 @@ public class MoneyTests
     }
 
     [Fact]
-    public void TryParse_WithLowercaseCurrencyCode_ShouldReturnTrue()
+    public void TryParse_NormalizesEveryAcceptedCurrencyCode()
     {
-        var result = Money.TryParse("gbp 12.56", CultureInfo.InvariantCulture, out var money);
+        foreach (var code in CurrencyInfoTests.AcceptedCodes)
+        {
+            var text = $"{code.ToLowerInvariant()} 12.56";
+            Assert.True(Money.TryParse(text, CultureInfo.InvariantCulture, out var money), code);
+            Assert.Equal(code, money.CurrencyCode.ToString());
+            Assert.Equal(12.56m, money.Amount);
+        }
+    }
 
-        Assert.True(result);
-        Assert.Equal(12.56m, money.Amount);
-        Assert.Equal(CurrencyCode.BritishPound, money.CurrencyCode);
+    [Theory]
+    [InlineData("ZZZ 1.25")]
+    [InlineData("G\uFF22P 1.25")] // Fullwidth B.
+    [InlineData("U$D 1.25")]
+    [InlineData("gbp $1.25")]
+    [InlineData("xau £1.25")]
+    public void TryParse_RejectsInvalidCodesAndMismatchedSymbols(string text)
+    {
+        Assert.False(Money.TryParse(text, CultureInfo.InvariantCulture, out var money));
+        Assert.True(money.IsDefault);
     }
 
     [Fact]
@@ -1155,6 +1230,29 @@ public class MoneyTests
     }
 
     [Theory]
+    [InlineData("C5000")]
+    [InlineData("F5000")]
+    [InlineData("N5000")]
+    public void TryFormat_WhenTheFractionAloneCannotFit_SkipsFormattingTheAmount(string format)
+    {
+        var provider = new ChangingNumberFormatProvider();
+        Span<char> buffer = stackalloc char[16];
+
+        Assert.False(Money.BritishPound(5m).TryFormat(buffer, out var written, format, provider));
+        Assert.Equal(0, written);
+        Assert.Equal(0, provider.Requests);
+    }
+
+    [Fact]
+    public void TryFormat_WithGeneralFormat_CanUseFewerDigitsThanThePrecision()
+    {
+        Span<char> buffer = stackalloc char[5];
+
+        Assert.True(Money.BritishPound(5m).TryFormat(buffer, out var written, "G5000", CultureInfo.InvariantCulture));
+        Assert.Equal("GBP 5", buffer[..written]);
+    }
+
+    [Theory]
     [InlineData("P")]
     [InlineData("P\0")]
     [InlineData("e3")]
@@ -1229,7 +1327,6 @@ public class MoneyTests
         { decimal.MinValue, CurrencyCode.UsDollar.ToString() },
         { decimal.MaxValue, CurrencyCode.BritishPound.ToString() },
         { decimal.MaxValue, CurrencyCode.UsDollar.ToString() },
-        { decimal.MinValue, CurrencyCode.UsDollar.ToString() },
         { 1648.23m, CurrencyCode.BritishPound.ToString() },
         { 1m, CurrencyCode.UsDollar.ToString() }
     };

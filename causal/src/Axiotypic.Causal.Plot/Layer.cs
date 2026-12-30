@@ -79,7 +79,7 @@ internal sealed class Layer
         yield return new(left, pageWidth - em / 4);
     }
 
-    /// <summary>Gives the least width of a page that holds the items. The pinned items must not overlap.</summary>
+    /// <summary>Gives the least width found by the packing search. The pinned items must not overlap.</summary>
     internal double LeastWidth(double em)
     {
         // Only the last space grows with the page.

@@ -147,6 +147,43 @@ public sealed class SamplingRecordTests
     }
 
     [Fact]
+    public void LoadingChecksEveryGeneratedCoordinateAgainstItsStream()
+    {
+        var options = new NutsOptions(27) { Chains = 2, Warmup = 1, Draws = 1 };
+        var record = NutsSampler.SampleRecorded(new StandardNormalDensity(2), options,
+            cancellationToken: TestContext.Current.CancellationToken).Record;
+        var data = new SamplingData(options, record.WorkerBudget, 2, InferenceStreams.Scheme, InferenceOperation.Fit,
+            0, 0, 2, SamplingData.Generated, [], record.Chains, true);
+        Assert.True(RoundTrip(new SamplingRecord(data)).Succeeded);
+
+        var chain = record.Chains[1];
+        var attempt = Assert.Single(chain.Attempts);
+        var changed = attempt with { Position = [attempt.Position[0], Math.BitIncrement(attempt.Position[1])] };
+        var invalid = data with { Chains = [record.Chains[0], chain with { Attempts = [changed] }] };
+        Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(invalid)));
+    }
+
+    [Fact]
+    public void LoadingRequiresAllStartsBeforeAnyWarmup()
+    {
+        var options = new NutsOptions(10) { Chains = 2, Warmup = 1, Draws = 1 };
+        var warm = new WarmupRecord(1, 1, [1], 0, 0.9, 0, 0, 1);
+        var ready = new SamplingChainRecord([new([0], StartStatus.Accepted)], null);
+        var failed = new SamplingChainRecord([new([0], StartStatus.NonfiniteDensity)], null);
+        var waiting = new SamplingChainRecord([], null);
+        var adapted = ready with { Warmup = warm };
+        var data = new SamplingData(options, 2, 1, InferenceStreams.Scheme, InferenceOperation.Fit,
+            0, 0, 2, SamplingData.Supplied, [[0], [0]], [ready, failed], false);
+
+        // Starts run in order. Once all have succeeded, any subset of chains can finish warm-up before a failure.
+        Assert.False(RoundTrip(new SamplingRecord(data)).Succeeded);
+        Assert.False(RoundTrip(new SamplingRecord(data with { Chains = [ready, adapted] })).Succeeded);
+        Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(data with { Chains = [failed, ready] })));
+        Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(data with { Chains = [waiting, ready] })));
+        Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(data with { Chains = [adapted, failed] })));
+    }
+
+    [Fact]
     public void LoadingRejectsASecondValueInPlaceOfAnOption()
     {
         var token = TestContext.Current.CancellationToken;

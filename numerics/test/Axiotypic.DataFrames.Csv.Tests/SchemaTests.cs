@@ -13,6 +13,27 @@ namespace Axiotypic.DataFrames.Csv;
 public sealed class SchemaTests
 {
     [Fact]
+    public void MissingTokensMatchByExactNameAndDestinationType()
+    {
+        var first = Col.Named<double>("x");
+        var second = Col.Named<double>("X");
+        var schema = FrameSchema.Create(first.NullAs(double.NaN), second.NullAs(double.NaN));
+        var options = CsvOptions.Invariant.WithMissingTokens(second, "2").WithMissingTokens(first, "1");
+        using var input = Text("x,X\n1,1\n2,2");
+        var frame = CsvFrames.ReadFrame(input, schema, options);
+        Assert.Equal([double.NaN, 2], frame.Column(first).ToArray());
+        Assert.Equal([1, double.NaN], frame.Column(second).ToArray());
+
+        foreach (var invalid in new ColumnRef[] { Col.Named<double>("y"), Col.Named<int>("X") })
+        {
+            using var unread = Text("x,X\n1,2");
+            Assert.Throws<ArgumentException>("schema", () =>
+                CsvFrames.ReadFrame(unread, schema, options.WithMissingTokens(invalid, "NA")));
+            Assert.Equal(0, unread.Position);
+        }
+    }
+
+    [Fact]
     public void EverySeriesTypeHasATypedRoundTrip()
     {
         var seen = new HashSet<SeriesDataType>();
@@ -121,6 +142,31 @@ public sealed class SchemaTests
         Assert.Equal(0, result.AcceptedCount);
         Assert.Equal(2, result.Issues.Count);
         Assert.All(result.Issues, issue => Assert.Equal(FrameImportReason.InvalidFormat, issue.Reason));
+    }
+
+    [Fact]
+    public void ConvertersReportBothReservedIntegersAndSkipOnlyTheirRow()
+    {
+        var score = Col.Named<NaInt<int>>("score");
+        var count = Col.Named<NaInt<short>>("count");
+        var schema = FrameSchema.Create(
+            score.Import().ConvertFrom<string>(text => int.Parse(text, CultureInfo.InvariantCulture)),
+            count.Import().ConvertFrom<int>(n => checked((short)n)));
+        using var input = Text("score,count\n5,1\n2147483647,32767\n8,2");
+
+        var result = CsvFrames.ReadWithReport(input, schema);
+
+        Assert.Equal<NaInt<int>>([5, 8], result.Frame.Column(score));
+        Assert.Equal<NaInt<short>>([(short)1, (short)2], result.Frame.Column(count));
+        Assert.Equal([0, 2], result.SourceIndices);
+        Assert.Equal(1, result.RejectedCount);
+        Assert.Equal(["score", "count"], result.Issues.Select(issue => issue.Column));
+        Assert.All(result.Issues, issue =>
+        {
+            Assert.Equal(1, issue.RecordIndex);
+            Assert.Equal(3, issue.StartLine);
+            Assert.Equal(FrameImportReason.OutOfRange, issue.Reason);
+        });
     }
 
     [Fact]
