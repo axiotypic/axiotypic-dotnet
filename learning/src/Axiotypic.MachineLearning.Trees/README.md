@@ -61,8 +61,11 @@ The fitter tries missing rows on both sides of each cut. It can also separate al
 values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
 fit the group sizes use the row weights. Equal sizes favor the left.
 
-For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
-so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+For equal gains, the first column wins, then the lowest numeric cut. If a cut gains the same with the missing rows on
+either side, they go right. Two gains that are equal on paper can differ in their last digits after rounding, so gains
+that agree to about 11 significant digits count as equal. Rounding can still decide a tie now and then, mostly in nodes
+with many thousands of rows. Workers evaluate columns independently, so changing `FitOptions.MaxDegreeOfParallelism`
+leaves the fitted tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
@@ -73,7 +76,9 @@ number of questions on a path, or `minRowsPerLeaf` to require enough rows on bot
 qualifies, an unpenalized tree predicts the training mean.
 
 A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
-decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
+decrease in this total after a split. It must exceed `minGain` by more than rounding could explain. Both penalties and
+the minimum gain default to zero, so a split between two groups with equal means does not count.
+
 For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
 divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
 set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.

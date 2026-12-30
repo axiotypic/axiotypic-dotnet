@@ -187,6 +187,68 @@ public sealed class BoostedTreesTests
         AssertSameModel(weighted, plan.FitWeighted(x, changed, weights, cancellationToken: Token));
     }
 
+    [Fact]
+    public void ASplitThatGainsNothingDoesNotCountWithWeightsEither()
+    {
+        // The first column separates three groups with targets far apart. In each group, both values of the second column have rows
+        // with the same targets and weights, in another order. Weights such as 3.3 make every total inexact.
+        var penalized = TreeRegressors.RegressionTree(l1Penalty: 0.1, l2Penalty: 1e-6);
+        for (var seed = 0UL; seed < 200; seed++)
+        {
+            var random = new Philox(seed);
+            var half = 2 + (int)(20 * random.NextDouble());
+            var (x, y, weights) = (new List<double>(), new List<double>(), new List<double>());
+            for (var group = 0; group < 3; group++)
+            {
+                (double Target, double Weight)[] rows = [.. Enumerable.Range(0, half).Select(row =>
+                    (row == 0 ? 0 : Math.Floor(3 * random.NextDouble()), 1.1 * (1 + Math.Floor(9 * random.NextDouble()))))];
+                for (var side = 0; side < 2; side++)
+                {
+                    foreach (var (target, weight) in side == 0 ? rows : [.. rows.Reverse()])
+                    {
+                        x.AddRange([group, side]);
+                        y.Add((1e6 * group * group) + target);
+                        weights.Add(weight);
+                    }
+                }
+            }
+
+            var features = Tensor.Create<double>([.. x], [y.Count, 2]);
+            foreach (var tree in new[] { TreeRegressors.RegressionTree(), penalized })
+            {
+                var plan = TreeRegressors.BoostedTrees(1, 1, tree: tree);
+                Assert.Equal([2, 0], plan.Fit(features, [.. y], cancellationToken: Token).SplitCounts.ToArray());
+                Assert.Equal([2, 0], plan.FitWeighted(features, [.. y], [.. weights], cancellationToken: Token).SplitCounts.ToArray());
+            }
+        }
+    }
+
+    [Fact]
+    public void APenaltyDoesNotLetASplitThatGainsNothingCount()
+    {
+        // Both values of the feature have the same mean. The errors on each side then add up to zero, except for rounding.
+        var plan = TreeRegressors.BoostedTrees(1, 1, tree: TreeRegressors.RegressionTree(l2Penalty: 1));
+        for (var size = 3; size <= 12; size++)
+        {
+            for (var ones = 1; ones < size; ones++)
+            {
+                var x = Column([.. Enumerable.Range(0, 3 * size).Select(row => row < size ? 0.0 : 1)]);
+                double[] y = [.. Enumerable.Range(0, 3 * size).Select(row => row % size < ones ? 1.0 : 0)];
+                Assert.Equal(0, plan.Fit(x, y, cancellationToken: Token).SplitCounts[0]);
+            }
+        }
+    }
+
+    [Fact]
+    public void ALightRowStillGetsALeafOfItsOwn()
+    {
+        // The last row has so little weight that its split gains far less than rounding could move the errors of the other two.
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+        var model = TreeRegressors.BoostedTrees(1, 1, tree: tree).FitWeighted(Column(1, 1, 2), [0, 10, 20], [1e20, 1e20, 1],
+            cancellationToken: Token);
+        AssertClose([5, 5, 20], model.Predict(Column(1, 1, 2)), 1e-12);
+    }
+
     [Theory]
     [InlineData(1e300)]
     [InlineData(1e-300)]

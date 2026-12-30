@@ -36,7 +36,8 @@ public sealed class RegressionTreeRegressor : Regressor<RegressionTreeModel>
     /// <summary>Gets the minimum row count on each side of a split, or the minimum total row weight in weighted boosting.</summary>
     public int MinRowsPerLeaf { get; }
 
-    /// <summary>Gets the gain a split must strictly exceed. A gain equal to this limit is insufficient.</summary>
+    /// <summary>Gets the gain a split must strictly exceed. A gain equal to this limit is insufficient, and so is one that
+    /// exceeds it by no more than rounding could explain.</summary>
     public double MinGain { get; }
 
     /// <summary>Gets the amount subtracted from the magnitude of a leaf's target sum, down to zero.</summary>

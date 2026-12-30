@@ -304,20 +304,23 @@ public sealed class CategorySplitTests
 
     // The outliers move the center of the node far from the other targets, which differ by 1.
     [Theory]
-    [InlineData(1e3)]
-    [InlineData(1e10)]
-    [InlineData(1e13)]
-    [InlineData(1e14)]
-    [InlineData(-1e14)]
-    public void OutliersDoNotHideTheOtherCategories(double outlier)
+    [InlineData(1e3, 1)]
+    [InlineData(-1e3, 0)]
+    [InlineData(1e10, 1)]
+    [InlineData(-1e10, 0)]
+    [InlineData(1e13, 1)]
+    [InlineData(1e14, 1)]
+    [InlineData(-1e14, 1)]
+    public void OutliersDoNotHideTheOtherCategories(double outlier, int joined)
     {
         double[] x = [.. Enumerable.Range(0, 205).Select(row => row < 5 ? Missing : row % 2)];
         double[] y = [.. Enumerable.Range(0, 205).Select(row => row < 5 ? outlier : row % 2)];
         var tree = TreeRegressors.RegressionTree(maxLeaves: 2, minRowsPerLeaf: 10,
             categories: new CategoryColumns([0], minRows: 10, shrinkage: 0));
 
-        // The five rows cannot have a branch of their own. They join the category whose targets are nearer.
-        double[] expected = outlier > 0 ? [0, ((5 * outlier) + 100) / 105] : [5 * outlier / 105, 1];
+        // The five rows cannot have a branch of their own. They join the category whose targets are nearer. At 1e14 that choice changes
+        // the gain by less than one part in 10¹², which counts as a tie, and then the missing values go right.
+        double[] expected = joined == 1 ? [0, ((5 * outlier) + 100) / 105] : [5 * outlier / 105, 1];
         var models = new IRegressionModel[]
         {
             tree.Fit(Column(x), y, cancellationToken: Token),
@@ -343,6 +346,23 @@ public sealed class CategorySplitTests
             // A small difference is enough for a cut.
             y[0] += 1e-9;
             Assert.Equal(2, tree.Fit(Column(x), y, cancellationToken: Token).LeafCount);
+        }
+    }
+
+    [Fact]
+    public void ACategoryLikeTheMissingRowsGainsNothing()
+    {
+        // The missing rows have the targets of the category in another order.
+        double[] x = [.. Enumerable.Range(0, 20).Select(row => row < 10 ? 0 : Missing)];
+        for (var seed = 0UL; seed < 200; seed++)
+        {
+            var random = new Philox(seed);
+            double[] targets = [.. Enumerable.Range(0, 10).Select(_ => random.NextDouble())];
+            double[] y = [.. targets, .. targets.Reverse()];
+            foreach (var tree in new[] { Tree(maxLeaves: 2), Tree(maxLeaves: 2, shrinkage: 3), Tree(maxLeaves: 2, l2Penalty: 1e-14) })
+            {
+                Assert.Equal(1, tree.Fit(Column(x), y, cancellationToken: Token).LeafCount);
+            }
         }
     }
 
@@ -595,11 +615,12 @@ public sealed class CategorySplitTests
     [Theory]
     [InlineData("squared")]
     [InlineData("huber")]
+    [InlineData("absolute")]
     [InlineData("classifier")]
     public void AWeightActsAsCopies(string loss)
     {
         const int Count = 60;
-        for (var seed = 0UL; seed < 100; seed++)
+        for (var seed = 0UL; seed < 600; seed++)
         {
             var random = new Philox(seed);
             var (values, y, weights) = MakeCategories(ref random, Count, levels: 6);
@@ -618,12 +639,11 @@ public sealed class CategorySplitTests
             }
             else
             {
-                // Regression compares every bit of a gain, so give it targets without ties. The absolute loss has only two slopes, so
-                // its splits often tie, on numbers as well as on categories, and rounding then chooses one.
-                double[] targets = [.. y.Select(value => value + random.NextDouble())];
+                // The targets have few values and the absolute loss has only two slopes, so splits often have equal gains, on numbers
+                // as well as on categories.
                 var plan = TreeRegressors.BoostedTrees(5, 0.3, Loss(loss), tree);
-                expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => targets[row])], cancellationToken: Token).Predict(x);
-                actual = plan.FitWeighted(x, targets, weights, cancellationToken: Token).Predict(x);
+                expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => y[row])], cancellationToken: Token).Predict(x);
+                actual = plan.FitWeighted(x, y, weights, cancellationToken: Token).Predict(x);
             }
 
             AssertClose(expected, actual, 1e-9);
