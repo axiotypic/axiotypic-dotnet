@@ -45,7 +45,7 @@ let ``The recovery example gives the basis and the range in the guide`` () =
 
     Assert.Equal((5., 18., 15), (basis.Center, basis.HalfWidth, basis.Count))
     Assert.Equal((2.4, 6.5), (shortest, longest))
-    // The prior probability is 0.045, and eight ages say little about the length scale.
+    // The prior probability is 0.042, and eight ages say little about the length scale.
     Assert.InRange(outside, 0.005, 0.085)
 
 [<Fact>]
