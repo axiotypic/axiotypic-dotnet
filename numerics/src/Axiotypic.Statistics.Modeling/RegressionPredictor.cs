@@ -20,8 +20,9 @@ namespace Axiotypic.Statistics.Modeling;
 /// names the column and the row. So is an exposure that is not positive.
 /// </para>
 /// <para>
-/// The last digits of a prediction can depend on the processor, the operating system and the version of .NET, as those
-/// of the fit do. A loaded predictor can therefore give other bits on another computer.
+/// The comparison with <c>PredictMean</c> holds within one process, also after a save and a load. In another process,
+/// the last digits can depend on the processor, which of its instructions .NET uses, the operating system and the
+/// version of .NET.
 /// </para>
 /// <para>A predictor never changes, so any number of threads can use it at once.</para>
 /// </remarks>
