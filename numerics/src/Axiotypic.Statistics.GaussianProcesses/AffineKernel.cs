@@ -83,6 +83,8 @@ internal sealed class AffineKernel : Kernel
         return new AffineKernel(default, constant, [.. pairs]);
     }
 
+    internal override bool CanTruncate => false;
+
     internal override double Maximum => CanBeNegative ? double.PositiveInfinity : _constant;
 
     internal override bool CanBeNegative => _exactLinear.Sign != 0 || _pairs.Length != 0;

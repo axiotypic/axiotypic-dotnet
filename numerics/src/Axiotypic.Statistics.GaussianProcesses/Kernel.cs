@@ -41,6 +41,12 @@ internal enum CrossRefinement : byte
 /// The destination must have exactly the required length and share no elements with the inputs.
 /// The methods check the shape, values and storage before writing and retain no buffers after the call.
 /// </para>
+/// <para>
+/// To bound recursion and storage, a kernel can have at most 64 nested levels and 65,536 terms.
+/// Consecutive sums, products or column selections of the same kind count as one level.
+/// Count each use of a shared term separately. Constant and linear kernels added directly combine into one term.
+/// Exceeding either limit throws <see cref="ArgumentException"/> when you build the kernel.
+/// </para>
 /// </remarks>
 /// <example>
 /// For a random intercept with variance 2 and an independent random slope with variance 0.5,
@@ -59,29 +65,45 @@ internal enum CrossRefinement : byte
 /// </example>
 public abstract class Kernel
 {
-    private protected Kernel() { }
+    private protected Kernel(int depth = 0, int termCount = 1, string? parameter = null)
+    {
+        // Bound recursive calls and the expansion of repeated expressions such as k = k + k.
+        if (depth > 64 || termCount > 65_536)
+        {
+            throw new ArgumentException("A kernel can have at most 64 nested levels and 65,536 terms.", parameter);
+        }
+
+        Depth = depth;
+        TermCount = termCount;
+    }
+
+    // Adjacent sums, products or column selections take one level. Count shared terms once per use.
+    internal int Depth { get; }
+    internal int TermCount { get; }
 
     /// <summary>Combines independent contributions to a random function by adding their kernels.</summary>
     /// <param name="left">The first kernel.</param>
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The sum of the two kernels, as given by <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
+    /// composition limits of <see cref="Kernel"/>.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
-    /// <summary>Multiplies two kernels, so that two rows are similar only if both kernels say so.</summary>
+    /// <summary>Multiplies the two covariances for each pair of rows.</summary>
     /// <param name="left">The first kernel.</param>
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The product of the two kernels, as given by <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
+    /// composition limits of <see cref="Kernel"/>.</exception>
     public static Kernel operator *(Kernel left, Kernel right) => Kernels.Product(left, right);
 
     /// <summary>Gets the names of the features, in the column order that every matrix must follow. Empty if the kernel
     /// uses no names.</summary>
     /// <remarks>
-    /// The names come from <see cref="OnColumns(ReadOnlySpan{string}, ReadOnlySpan{string})"/>. The matrix must have
-    /// exactly this many columns. It carries no names itself, so the library cannot check their order.
+    /// The names come from <see cref="OnColumns(ReadOnlySpan{string}, ReadOnlySpan{string})"/>. When this list is nonempty,
+    /// the matrix must have exactly this many columns. The library cannot check their order.
     /// </remarks>
     public virtual IReadOnlyList<string> FeatureNames => [];
 
@@ -112,6 +134,22 @@ public abstract class Kernel
     // No covariance is larger than this in magnitude.
     internal virtual double Maximum => double.PositiveInfinity;
 
+    // Extra bits needed when this covariance multiplies another term. Use a common bound across
+    // rows where possible. For an unbounded linear term, use the exponent at the two given rows.
+    internal int AmplificationPower(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var maximum = Maximum;
+        if (!double.IsFinite(maximum))
+        {
+            return RowPower(x, y);
+        }
+
+        return maximum <= 1 ? 0 : Math.ILogB(maximum) + 1;
+    }
+
+    private protected virtual int RowPower(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        Math.Max(0, EvaluateWide(x, y).Exponent + 1);
+
     // The part of a covariance that a negative term can cancel, and a bound on it for every pair of rows.
     // Both are zero if no term can be negative, or if only products of features cancel. Those keep their digits.
     internal virtual double MaximumCancelable => 0;
@@ -134,7 +172,8 @@ public abstract class Kernel
     /// <returns>A new kernel that adds the two covariances for each pair of rows.
     /// See <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
+    /// composition limits of <see cref="Kernel"/>.</exception>
     public Kernel Add(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -146,7 +185,8 @@ public abstract class Kernel
     /// <returns>A new kernel that multiplies the two covariances for each pair of rows.
     /// See <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible feature names or column counts.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
+    /// composition limits of <see cref="Kernel"/>.</exception>
     public Kernel Multiply(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -164,7 +204,7 @@ public abstract class Kernel
     /// <exception cref="ArgumentOutOfRangeException">A position is negative or equals <see cref="int.MaxValue"/>,
     /// which would require more columns than a matrix can have.</exception>
     /// <exception cref="ArgumentException">There is no column, a column appears twice, or this kernel needs another
-    /// number of columns.</exception>
+    /// number of columns, or the result exceeds the nesting limit of <see cref="Kernel"/>.</exception>
     public Kernel OnColumns(ReadOnlySpan<int> columns)
     {
         CheckCount(columns.Length);
@@ -192,7 +232,7 @@ public abstract class Kernel
     /// name their features, they must use the same names in the same order.
     /// </remarks>
     /// <exception cref="ArgumentException">There is no column, a name is null, unknown or appears twice, or this kernel
-    /// needs other columns.</exception>
+    /// needs other columns, or the result exceeds the nesting limit of <see cref="Kernel"/>.</exception>
     public Kernel OnColumns(ReadOnlySpan<string> columns, ReadOnlySpan<string> featureNames)
     {
         var names = featureNames.ToArray();
@@ -702,6 +742,9 @@ public abstract class Kernel
 
     private protected static double Scale((double Significand, int Exponent) value, int power) =>
         Math.ScaleB(value.Significand, value.Exponent + power);
+
+    // Distance kernels can discard a nonzero value below their precision limit. An affine zero is exact.
+    internal virtual bool CanTruncate => true;
 
     // Whether ExactCovariance gives zero. A sum may answer false when its terms cancel exactly.
     internal virtual bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => ExactCovariance(x, y).Sign == 0;

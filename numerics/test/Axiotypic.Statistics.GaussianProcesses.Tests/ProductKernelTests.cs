@@ -116,6 +116,54 @@ public sealed class ProductKernelTests
     }
 
     [Fact]
+    public void ALinearFactorCanLiftADistantCovarianceAboveTheCutoff()
+    {
+        var large = Math.ScaleB(1, 1000);
+        var distance = Kernels.Exponential(1, 1).OnColumns([0]);
+        var linear = Kernels.Linear(large).OnColumns([1]);
+        double[] x = [0, large];
+        double[] y = [2300, large];
+        // The linear factor is 2^3000. Rounding its logarithm can change the answer by a few parts in 10^13.
+        var expected = Math.Exp(3000 * Ln2 - 2300);
+        var result = new double[1];
+        foreach (var kernel in new[] { distance * linear, linear * distance, (distance + Kernels.Constant(0)) * linear })
+        {
+            kernel.Cross(new(x, [1, 2]), new(y, [1, 2]), result);
+            Assert.Equal(1, result[0] / expected, 1e-12);
+            Assert.Equal(1, Math.ScaleB(kernel.EvaluateScaled(x, y), -512) / expected, 1e-12);
+            Assert.False(kernel.IsZero(x, y));
+        }
+    }
+
+    [Fact]
+    public void ProductsUseUnroundedFactorsAtTheOverflowBoundary()
+    {
+        // The second factor rounds to one. Its contribution exceeds half the gap from MaxValue to 2^1024.
+        var kernel = Kernels.Constant(double.MaxValue) * (Kernels.Constant(1) + Kernels.Constant(Math.ScaleB(1, -53)));
+        Assert.Throws<OverflowException>(() => Symmetric(kernel, [1], 1));
+        Assert.Throws<OverflowException>(() => kernel.Diagonal(new([1], [1, 1]), new double[1]));
+    }
+
+    [Fact]
+    public void ProductsUseUnroundedFactorsAtTheSmallestMidpoint()
+    {
+        var aboveHalf = Kernels.Constant(0.5) + Kernels.Constant(Math.ScaleB(1, -55));
+        var kernel = Kernels.Constant(double.Epsilon) * aboveHalf;
+        Assert.Equal(double.Epsilon, Symmetric(kernel, [1], 1)[0]);
+        Assert.Equal(double.Epsilon, Symmetric(kernel + Kernels.Constant(0), [1], 1)[0]);
+    }
+
+    [Fact]
+    public void AnIntermediateUnderflowCannotLowerTheProductBound()
+    {
+        var small = Kernels.Constant(1e-300);
+        var large = Kernels.Constant(1e300);
+        var product = small * small * large * large;
+        Assert.True(product.Maximum >= product.Evaluate([1], [1]));
+        Assert.Equal(0, (Kernels.Constant(0) * Kernels.Linear(1)).Maximum);
+    }
+
+    [Fact]
     public void FactorsOutsideTheRangeCanGiveAProductInsideIt()
     {
         // 1e400 × 1e-200 × e^-1. The first factor overflows alone.
@@ -196,6 +244,132 @@ public sealed class ProductKernelTests
         int[] reversed = [.. Enumerable.Range(0, 40).Reverse()];
         Assert.Equal(Symmetric(plain, many, 40), Symmetric(plain.OnColumns(reversed), many, 40));
         Assert.Equal(40, plain.OnColumns(reversed).ExactCovariance(many.AsSpan(..40), many.AsSpan(..40)).GetSum() * 40);
+    }
+
+    [Fact]
+    public void ComposingColumnPositionsKeepsTheOuterRequirements()
+    {
+        var first = Kernels.Linear(1).OnColumns([0]);
+        var nested = first.OnColumns([1, 5]);
+        Assert.Throws<ArgumentException>("features", () => Symmetric(nested, [1, 2], 2));
+        Assert.Equal(4, Symmetric(nested, [1, 2, 3, 4, 5, 6], 6)[0]);
+        var named = first.OnColumns(s_space, s_names);
+        Assert.Equal(s_names, named.FeatureNames);
+        Assert.Equal(9, Symmetric(named, [3, 4, 5], 3)[0]);
+    }
+
+    [Fact]
+    public void AnExactZeroNeedsNoExpansionOfTheOtherFactor()
+    {
+        var kernel = Kernels.Exponential(2, 1).OnColumns([0]) * Kernels.Linear(1).OnColumns([1]);
+        double[] x = [0, 0];
+        double[] y = [1, 1];
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Cross(new(x, [1, 2]), new(y, [1, 2]), result);
+            return result;
+        });
+
+        Assert.Equal(0, result[0]);
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
+    public void AColdProductDoesNotCopyEveryPrefix()
+    {
+        var unit = Kernels.Constant(1);
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            var product = unit;
+            for (var i = 1; i < 1024; i++)
+            {
+                product *= unit;
+            }
+
+            product.Cross(new([0], [1, 1]), new([1], [1, 1]), result);
+            return product;
+        });
+
+        Assert.Equal(1, result[0]);
+        // Even 512 bytes per factor leaves room for the expression, the traversal and the final array.
+        Assert.InRange(bytes, 0, 512 * 1024);
+    }
+
+    [Fact]
+    public void WideColumnSelectionsReuseScratchSpaceForEveryPair()
+    {
+        var wide = Kernels.Linear(1).OnColumns([.. Enumerable.Range(0, 17).Reverse()]) + Kernels.Constant(1);
+        var values = Enumerable.Repeat(1.0, 34).ToArray();
+        var result = new double[4];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            wide.Symmetric(new(values, [2, 17]), result);
+            return result;
+        });
+
+        Assert.All(result, value => Assert.Equal(18, value));
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
+    public void SharedSubexpressionsCannotGrowWithoutBound()
+    {
+        var sum = Kernels.Exponential(1, 1);
+        var product = sum;
+        for (var i = 0; i < 16; i++)
+        {
+            sum += sum;
+            product *= product;
+        }
+
+        Assert.Throws<ArgumentException>(() => sum + sum);
+        Assert.Throws<ArgumentException>(() => product * product);
+    }
+
+    [Fact]
+    public void AlternatingOperationsHaveABoundedDepth()
+    {
+        var unit = Kernels.Constant(1);
+        var kernel = Kernels.Exponential(1, 1);
+        for (var i = 0; i < 32; i++)
+        {
+            kernel = (kernel + unit) * unit;
+        }
+
+        Assert.Throws<ArgumentException>(() => kernel + unit);
+        Assert.Throws<ArgumentException>(() => kernel.OnColumns([0]));
+        Assert.Equal(33, Symmetric(kernel, [1], 1)[0]);
+    }
+
+    [Fact]
+    public void ADeepProductCanBoundAnUnboundedSumWithoutReevaluatingIt()
+    {
+        var kernel = Kernels.Exponential(1, 1);
+        var linear = Kernels.Linear(1).OnColumns([0]);
+        for (var i = 0; i < 31; i++)
+        {
+            kernel = (kernel + linear) * Kernels.Constant(1);
+        }
+
+        // The linear terms vanish for these rows. Only the exponential tail remains.
+        Assert.Equal(1, kernel.EvaluateScaled([0], [800]) / Math.Exp(512 * Ln2 - 800), 1e-12);
+    }
+
+    [Fact]
+    public void NestedProductsPreserveTheScaledTail()
+    {
+        var kernel = Kernels.Exponential(1, 1);
+        for (var i = 0; i < 8; i++)
+        {
+            kernel = (kernel + Kernels.Constant(0)) * Kernels.Constant(1);
+        }
+
+        // exp(−800) is below double precision but 2^512 exp(−800) is normal.
+        Assert.Equal(0, kernel.Evaluate([0], [800]));
+        Assert.Equal(1, kernel.EvaluateScaled([0], [800]) / Math.Exp(512 * Ln2 - 800), 1e-12);
+        Assert.Equal(0, kernel.EvaluateScaled([0], [1e4]));
     }
 
     [Fact]

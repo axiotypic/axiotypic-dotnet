@@ -7,31 +7,34 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 
 // A sum in which at least one term is not affine. Combine all constant and linear terms
 // into a single affine kernel so that each pair of rows needs only one dot product.
-internal sealed class SumKernel : Kernel
+internal sealed class SumKernel : CompositeKernel<SumKernel>
 {
-    private readonly Kernel _left;
-    private readonly Kernel _right;
     private readonly Lazy<(AffineKernel Affine, Kernel[] Others)> _terms;
     private readonly Lazy<double> _maximumCancelable;
 
-    internal SumKernel(Kernel left, Kernel right)
+    internal SumKernel(Kernel left, Kernel right) : base(left, right)
     {
-        _left = left;
-        _right = right;
         _terms = new(Flatten);
         _maximumCancelable = new(BoundCancelable);
-        LeastColumns = Math.Max(left.LeastColumns, right.LeastColumns);
-        FeatureNames = CombineNames(left, right);
     }
-
-    public override IReadOnlyList<string> FeatureNames { get; }
-
-    internal override int LeastColumns { get; }
 
     internal override bool CanBeNegative =>
         _terms.Value.Affine.CanBeNegative || Array.Exists(_terms.Value.Others, term => term.CanBeNegative);
 
     internal override double Maximum => _terms.Value.Affine.Maximum + _terms.Value.Others.Sum(term => term.Maximum);
+
+    private protected override int RowPower(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var (affine, others) = _terms.Value;
+        var largest = affine.AmplificationPower(x, y);
+        foreach (var term in others)
+        {
+            largest = Math.Max(largest, term.AmplificationPower(x, y));
+        }
+
+        // Round log2(1 + others.Length) up to account for every term, including the affine one.
+        return largest + int.Log2(others.Length) + 1;
+    }
 
     internal override double MaximumCancelable => _maximumCancelable.Value;
 
@@ -185,16 +188,9 @@ internal sealed class SumKernel : Kernel
     {
         var affine = new AffineKernel(0, 0);
         var others = new List<Kernel>();
-        var pending = new Stack<Kernel>();
-        pending.Push(this);
-        while (pending.TryPop(out var kernel))
+        foreach (var kernel in Terms())
         {
-            if (kernel is SumKernel sum)
-            {
-                pending.Push(sum._right);
-                pending.Push(sum._left);
-            }
-            else if (kernel is AffineKernel term)
+            if (kernel is AffineKernel term)
             {
                 affine = affine.Combine(term);
             }
