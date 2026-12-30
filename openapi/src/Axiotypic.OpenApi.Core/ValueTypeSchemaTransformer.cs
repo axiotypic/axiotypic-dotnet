@@ -239,20 +239,24 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         Mapping? converter,
         bool isConverted)
     {
-        var schema = schemas.CreateSchema(valueType, converter);
+        var (schema, isExplicit) = schemas.CreateSchema(valueType, converter);
 
         if (schema is null && isConverted)
         {
             schema = CreateFallback(valueType, converterType);
         }
 
-        // A list of every value makes the pattern and length limits redundant.
         if (schema is { Enum: null } && schemas.CreateEnum?.Invoke(valueType, converterType, options) is { } values)
         {
             schema.Enum = values;
-            schema.Pattern = null;
-            schema.MinLength = null;
-            schema.MaxLength = null;
+
+            // The list implies the type's default limits. An application can narrow the list further.
+            if (!isExplicit)
+            {
+                schema.Pattern = null;
+                schema.MinLength = null;
+                schema.MaxLength = null;
+            }
         }
 
         return schema;
@@ -374,7 +378,8 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         var keep = CanKeepKeywords(schema, known);
         var defaults = SchemaLimits.Of(known);
         var limits = keep ? defaults.Narrow(known.Type, schema) : defaults;
-        if (limits != defaults)
+        var allOf = keep ? schema.AllOf : null;
+        if (limits != defaults || allOf is { Count: > 0 })
         {
             // A stricter property must not change the shared component.
             WriteInPlace(schema);
@@ -399,7 +404,7 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
         schema.Items = known.Items;
         schema.Properties = known.Properties;
         schema.Required = known.Required;
-        schema.AllOf = limits.Additional is { } additional ? [additional] : null;
+        schema.AllOf = limits.Additional is { } additional ? [.. allOf ?? [], additional] : allOf;
         schema.OneOf = null;
         schema.AnyOf = null;
 

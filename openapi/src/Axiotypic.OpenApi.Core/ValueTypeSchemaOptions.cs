@@ -153,7 +153,7 @@ public sealed class ValueTypeSchemaOptions
         return _types.TryGetValue(type, out var mapping) && mapping.IsExplicit;
     }
 
-    internal OpenApiSchema? CreateSchema(Type type, Mapping? converter)
+    internal (OpenApiSchema? Schema, bool IsExplicit) CreateSchema(Type type, Mapping? converter)
     {
         var schema = converter?.Create(type);
 
@@ -164,11 +164,11 @@ public sealed class ValueTypeSchemaOptions
             var typed = mapping.Create(type);
             if (schema is null || schema.Type == typed.Type)
             {
-                return typed;
+                return (typed, mapping.IsExplicit);
             }
         }
 
-        return schema;
+        return (schema, converter is { IsExplicit: true });
     }
 
     internal Mapping? FindConverter(Type converterType)

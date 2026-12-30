@@ -12,6 +12,46 @@ namespace Axiotypic.OpenApi.Tests;
 public sealed class SchemaConstraintTests
 {
     [Fact]
+    public async Task A_property_keeps_constraints_from_an_earlier_transformer()
+    {
+        var document = await OpenApiDocuments.CreateAsync<Codes>(options =>
+        {
+            options.AddSchemaTransformer((schema, context, _) =>
+            {
+                if (context.JsonPropertyInfo?.Name is "local" or "nonempty")
+                {
+                    schema.AllOf = [new OpenApiSchema { MinLength = 9 }];
+                }
+
+                return Task.CompletedTask;
+            });
+            options.AddValueTypeSchemas();
+        }).ConfigureAwait(true);
+
+        var local = document.GetProperty<Codes>("local");
+        var constraints = Assert.IsType<JsonArray>(local["allOf"]);
+        Assert.Contains(constraints, item => item?["minLength"]?.GetValue<int>() == 9);
+        Assert.Contains(constraints, item => item?["pattern"]?.GetValue<string>() == "^ABC[0-9]{6}$");
+        Assert.Equal(9, document.GetProperty<Codes>("nonempty")["allOf"]?[0]?["minLength"]?.GetValue<int>());
+        Assert.Null(document.Resolve(document.GetProperty<Codes>("code"))["allOf"]);
+    }
+
+    [Fact]
+    public async Task Inferring_enum_values_preserves_explicit_limits()
+    {
+        var document = await OpenApiDocuments.CreateAsync<Signals>(options =>
+            options.AddValueTypeSchemas(schemas => schemas.MapType<TrafficLight>(() => new()
+            {
+                Type = JsonSchemaType.String,
+                MaxLength = 3,
+            }))).ConfigureAwait(true);
+
+        var signal = document.Resolve(document.GetProperty<Signals>("signal"));
+        Assert.NotNull(signal["enum"]);
+        Assert.Equal(3, signal["maxLength"]?.GetValue<int>());
+    }
+
+    [Fact]
     public async Task A_pattern_on_a_property_and_the_type_pattern_both_apply()
     {
         var document = await OpenApiDocuments.CreateAsync<Codes>(options => options.AddValueTypeSchemas()).ConfigureAwait(true);
@@ -59,7 +99,10 @@ public sealed class SchemaConstraintTests
 
     private sealed record Numbers(UInt16Value Value, UInt16Value Other);
 
+    private sealed record Signals(TrafficLight Signal);
+
     private sealed record Codes(
         [property: RegularExpression("^ABC[0-9]{6}$")] DiagnosticCode Local,
+        DiagnosticCode Nonempty,
         DiagnosticCode Code);
 }
