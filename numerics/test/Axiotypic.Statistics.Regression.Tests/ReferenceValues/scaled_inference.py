@@ -1,8 +1,8 @@
 """Writes scaled_inference.json, which ScaledReferenceTests compares with. README.md says how to run this.
 
-The models come from extended_models.py. This adds each estimate of the dispersion, and the tests and intervals that use it,
-to 50 digits. The distributions are integrals of their densities, through the incomplete beta and gamma functions. The data are
-synthetic.
+The models come from extended_models.py. This adds each estimate of the dispersion, and the tests and intervals that use
+it, to 50 digits. The distributions are integrals of their densities, through the incomplete beta and gamma functions.
+The data are synthetic.
 """
 
 import json
@@ -104,7 +104,7 @@ CASES = [
 
 
 def upper(statistic, count, df):
-    """Return the upper probability of an F statistic, or of a chi-squared statistic without denominator degrees of freedom."""
+    """Return the upper probability of an F statistic, or of a chi-squared statistic if there are no df."""
     if df is None:
         return mp.gammainc(mpf(count) / 2, statistic / 2, mp.inf, regularized=True)
     return mp.betainc(mpf(df) / 2, mpf(count) / 2, 0, df / (df + count * statistic), regularized=True)
@@ -166,7 +166,8 @@ def describe(case):
         intervals = []
         for row in rows:
             eta = predict(row, beta)
-            error = mp.sqrt(scale * mp.fsum(row["x"][i] * unit[i, j] * row["x"][j] for i in range(size) for j in range(size)))
+            x = row["x"]
+            error = mp.sqrt(scale * mp.fsum(x[i] * unit[i, j] * x[j] for i in range(size) for j in range(size)))
             low, high = get_limits(case, eta - critical * error, eta + critical * error)
             intervals.append([float(low), None if high is None else float(high)])
         # All coefficients but the first are zero.

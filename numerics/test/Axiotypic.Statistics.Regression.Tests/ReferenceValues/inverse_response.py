@@ -1,8 +1,8 @@
 """Writes inverse_response.json, which InverseReferenceTests compares with. README.md says how to run this.
 
-The ends of each confidence set come from the test itself. The script scans transformed doses from minus to plus infinity for
-those where the test changes its decision, and bisects each to 50 digits. It does not solve the quadratic equation that the
-library uses. The dose data are synthetic.
+The ends of each confidence set come from the test itself. The script scans transformed doses from minus to plus
+infinity for those where the test changes its decision, and bisects each to 50 digits. It does not solve the quadratic
+equation that the library uses. The dose data are synthetic.
 """
 
 import json

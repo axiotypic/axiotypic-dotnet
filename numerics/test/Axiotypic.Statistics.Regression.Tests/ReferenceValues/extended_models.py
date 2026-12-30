@@ -1,7 +1,7 @@
 """Writes extended_models.json, which ExtendedReferenceTests compares with. README.md says how to run this.
 
-mpmath evaluates the links and solves the score equations to 50 digits. Each link and variance law is its definition, with
-no rearrangement for small or large values. The data are synthetic.
+mpmath evaluates the links and solves the score equations to 50 digits. Each link and variance law is its definition,
+with no rearrangement for small or large values. The data are synthetic.
 """
 
 import json
@@ -21,7 +21,11 @@ def normal(eta):
 LINKS = {
     "identity": (lambda m: m, lambda e: e, lambda e: mpf(1)),
     "log": (mp.log, mp.exp, mp.exp),
-    "logit": (lambda m: mp.log(m / (1 - m)), lambda e: 1 / (1 + mp.exp(-e)), lambda e: mp.exp(-e) / (1 + mp.exp(-e)) ** 2),
+    "logit": (
+        lambda m: mp.log(m / (1 - m)),
+        lambda e: 1 / (1 + mp.exp(-e)),
+        lambda e: mp.exp(-e) / (1 + mp.exp(-e)) ** 2,
+    ),
     "probit": (lambda m: mp.sqrt(2) * mp.erfinv(2 * m - 1), normal, mp.npdf),
     "cloglog": (lambda m: mp.log(-mp.log(1 - m)), lambda e: -mp.expm1(-mp.exp(e)), lambda e: mp.exp(e - mp.exp(e))),
     "negative reciprocal": (lambda m: -1 / m, lambda e: -1 / e, lambda e: 1 / e**2),
@@ -325,7 +329,10 @@ def log_likelihood(case, rows, means, deviance):
         return total(mpf(1))
 
     def slope(shape):
-        parts = (r["frequency"] * r["precision"] * (mp.log(shape * r["precision"]) - mp.digamma(shape * r["precision"])) for r, _ in used)
+        parts = (
+            r["frequency"] * r["precision"] * (mp.log(shape * r["precision"]) - mp.digamma(shape * r["precision"]))
+            for r, _ in used
+        )
         return mp.fsum(parts) - deviance / 2
 
     guess = mp.fsum(row["frequency"] for row, _ in used) / deviance
@@ -384,9 +391,11 @@ def describe_link(name):
     if name == "identity":
         means = [-2.5, 0, 4]
     with mp.workdps(700):
-        inverses = [{"mean": mean, "predictor": float(link(mpf(mean)))} for mean in means] if name != "probit" else [
-            {"mean": mean, "predictor": float(find_quantile(mpf(mean)))} for mean in means
-        ]
+        inverses = (
+            [{"mean": mean, "predictor": float(link(mpf(mean)))} for mean in means]
+            if name != "probit"
+            else [{"mean": mean, "predictor": float(find_quantile(mpf(mean)))} for mean in means]
+        )
     return {"name": name, "points": points, "inverses": inverses}
 
 
@@ -403,7 +412,8 @@ def find_quantile(p):
 
 
 def main():
-    document = {"versions": {"mpmath": version("mpmath")}, "links": [describe_link(name) for name in PREDICTORS], "cases": []}
+    links = [describe_link(name) for name in PREDICTORS]
+    document = {"versions": {"mpmath": version("mpmath")}, "links": links, "cases": []}
     for case in CASES:
         data = {key: value for key, value in case.items() if key != "name"}
         document["cases"].append({"name": case["name"], "data": data} | fit(case))

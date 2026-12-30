@@ -515,6 +515,8 @@ two independent readings by key and have another reviewer check the measurements
   extension has no printed target.
 - C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
   of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
+- C19 needs the 12 doses and response counts of Table 4.21, for the fit and its deviance. The Regression tests take the
+  estimates and variances from the worked check, and use invented counts for a fit.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
