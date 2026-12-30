@@ -22,7 +22,7 @@ public sealed class PublicReportTests
 
     // The file of the first study, written out by hand. PLAN is the text of study.plan.json, which the plan has in a file of its own.
     private const string VersionOne = """
-        {"format":"axiotypic.public-report","version":1,"kind":"planned","registration":"doi:10.0000/example",
+        {"format":"axiotypic.public-report","version":1,"kind":"planned","registration":"https://example.org/registration",
         "code":"https://example.org/analysis, commit 4f2a","dataAccess":"Ask the data committee of the example.",
         "remarks":["The counts are made up."],
         "study":{"id":"study","revision":"v1","rows":9},"seed":"4101",
@@ -281,7 +281,7 @@ public sealed class PublicReportTests
     [Fact]
     public void AFileHasTheDocumentedContent()
     {
-        var disclosure = Planned().WithRegistration("doi:10.0000/example").WithRemark("The counts are made up.").WithSignificantDigits(2);
+        var disclosure = Planned().WithRegistration("https://example.org/registration").WithRemark("The counts are made up.").WithSignificantDigits(2);
         AssertContent(VersionOne, PublicReport.Create(Private(), disclosure));
         AssertContent(VersionOneReplication, PublicReport.Create(Changed(), Everything()));
 
