@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.get -> bool
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.init -> void

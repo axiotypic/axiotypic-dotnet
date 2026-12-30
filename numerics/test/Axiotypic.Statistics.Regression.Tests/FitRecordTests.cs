@@ -120,6 +120,30 @@ public sealed class FitRecordTests
     }
 
     [Fact]
+    public void ARecordDoesNotStoreTheChoiceOfSeveralStarts()
+    {
+        var spec = MixedFitExamples.All["binomial"]().Specification;
+        var usual = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
+        var several = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { UseSeveralStarts = true }, Token).Record;
+        Assert.True(several.Mixed!.UseSeveralStarts);
+        Assert.False(RoundTrip(several).Mixed!.UseSeveralStarts);
+        using var first = new MemoryStream();
+        using var second = new MemoryStream();
+        usual.Save(first);
+        several.Save(second);
+        Assert.Equal(first.ToArray(), second.ToArray());
+    }
+
+    [Fact]
+    public void ABootstrapRefitInheritsTheChoiceOfSeveralStarts()
+    {
+        var spec = MixedFitExamples.All["binomial"]().Specification;
+        var fit = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { UseSeveralStarts = true }, Token).GetFitOrThrow();
+        Assert.True(BootstrapRefits.Resolve(fit, RefitPolicy.InheritObserved, options: null, replicates: 1).Mixed!.UseSeveralStarts);
+        Assert.NotEqual(true, BootstrapRefits.Resolve(fit, RefitPolicy.LibraryDefaults, options: null, replicates: 1).Mixed?.UseSeveralStarts);
+    }
+
+    [Fact]
     public void CaptureLeavesTheFitFileUnchangedAndItsControlsUnknownAfterReload()
     {
         var original = FitExamples.All["binomial"]();

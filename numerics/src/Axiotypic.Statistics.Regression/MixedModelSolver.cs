@@ -120,7 +120,7 @@ internal sealed partial class MixedModelSolver
 
     // Pass the iterations of an earlier search for the same fit, so that the limit and the result include them.
     internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null,
-        bool curvature = false, int used = 0)
+        bool curvature = false, int used = 0, bool useSeveralStarts = false)
     {
         if (record is not null)
         {
@@ -217,14 +217,39 @@ internal sealed partial class MixedModelSolver
             }
         }
 
+        var origin = point.ToArray();
         var units = scales.ToArray();
         var best = Climb();
-        if (best.Found && !_counts && MayBeLower(best.Dispersion))
+        if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
+        {
+            var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
+            foreach (var other in _counts ? _design.Extremes() : Rungs())
+            {
+                origin.CopyTo(point, 0);
+                other.CopyTo(point, 0);
+                units.CopyTo(scales, 0);
+                var next = Climb();
+                if (!next.Found)
+                {
+                    failed = failed is null || next.Value < failed.Value ? next : failed;
+                }
+                else if (peak is null || next.Value < peak.Value - LikelihoodTolerance)
+                {
+                    peak = next;
+                }
+            }
+
+            // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
+            best = peak is null || (failed is not null && failed.Value < peak.Value - LikelihoodTolerance) ? failed! : peak;
+        }
+
+        // A climb never ends at a lower likelihood than it starts from. So start from each rung of a ladder with a higher one than
+        // the rungs next to it.
+        IEnumerable<double[]> Rungs()
         {
             // The lowest rung is the same point in every ladder. Evaluate it once, and climb from it at most once.
             double? lowest = null;
             var climbed = false;
-            Peak? failed = null;
             foreach (var ladder in _design.Ladders())
             {
                 units.CopyTo(scales, 0);
@@ -237,30 +262,12 @@ internal sealed partial class MixedModelSolver
 
                 for (var k = climbed ? 1 : 0; k < ladder.Length; k++)
                 {
-                    // A climb never ends at a lower likelihood than it starts from. So start from each rung with a higher one than
-                    // the rungs next to it.
                     if ((k == 0 || values[k] < values[k - 1]) && (k == ladder.Length - 1 || values[k] <= values[k + 1]))
                     {
                         climbed |= k == 0;
-                        ladder[k].CopyTo(point, 0);
-                        units.CopyTo(scales, 0);
-                        var next = Climb();
-                        if (!next.Found)
-                        {
-                            failed = failed is null || next.Value < failed.Value ? next : failed;
-                        }
-                        else if (next.Value < best.Value - LikelihoodTolerance)
-                        {
-                            best = next;
-                        }
+                        yield return ladder[k];
                     }
                 }
-            }
-
-            // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
-            if (failed is not null && failed.Value < best.Value - LikelihoodTolerance)
-            {
-                best = failed;
             }
         }
 
