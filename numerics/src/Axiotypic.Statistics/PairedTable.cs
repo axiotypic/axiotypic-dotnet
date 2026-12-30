@@ -4,6 +4,11 @@
 namespace Axiotypic.Statistics;
 
 /// <summary>Tests for paired observations with the same categories in the same order on both axes.</summary>
+/// <remarks>
+/// See "Tests and Measures of Agreement" in <see href="https://support.sas.com/documentation/onlinedoc/stat/141/freq.pdf">
+/// the FREQ procedure of SAS</see> and "Methods and formulas" in
+/// <see href="https://www.stata.com/manuals/rsymmetry.pdf">the symmetry command of Stata</see>.
+/// </remarks>
 public static class PairedTable
 {
     /// <summary>Tests equal marginal proportions for binary pairs. The optional correction reduces the

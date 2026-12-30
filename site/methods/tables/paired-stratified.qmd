@@ -1,0 +1,121 @@
+---
+title: Paired and stratified tables
+description: Test tables of pairs, or combine the evidence of several tables that should not be added together.
+apis:
+  - Axiotypic.Statistics.PairedTable
+  - Axiotypic.Statistics.StratifiedTable
+---
+
+## Definition
+
+**Pairs.** Each observation is a pair of answers from the same set of $K$ categories, such as the opinions of one person
+before and after an event. The table has the first answer in the rows and the second in the columns. Let $n_{ij}$ be a
+count, and $n_{i \cdot}$ and $n_{\cdot i}$ the totals of row $i$ and column $i$. Two questions are possible.
+
+- **Symmetry.** Is a change from $i$ to $j$ as common as one from $j$ to $i$?
+- **Equal margins.** Is each category as common the second time as the first?
+
+Symmetry implies equal margins. The opposite is true only for $K = 2$.
+
+**Strata.** Several tables have the same rows and columns, but come from different groups, such as hospitals. Adding them
+up can hide an association or even reverse it. The methods here keep the tables apart and add up their evidence.
+
+## Algorithm
+
+Every statistic on this page is compared with a chi-squared distribution.
+
+### Pairs
+
+`McNemar` takes $K = 2$. With $b$ changes one way and $c$ the other [@sas2015d, "McNemar's Test"],
+
+$$ X^2 = \frac{(b - c)^2}{b + c} , \qquad \nu = 1 . $$ {#eq-paired-mcnemar}
+
+The optional correction uses $\max(0, \lvert b - c \rvert - 1)$ in place of $b - c$.
+
+`Symmetry` is Bowker's test [@stata2025, "Methods and formulas"; @sas2015d, "Bowker's Test of Symmetry"]:
+
+$$ X^2 = \sum_{i < j} \frac{(n_{ij} - n_{ji})^2}{n_{ij} + n_{ji}} . $$ {#eq-paired-bowker}
+
+The degrees of freedom are the number of pairs of categories with $n_{ij} + n_{ji} > 0$.
+
+`MarginalHomogeneity` is the Stuart–Maxwell test [@stata2025, "Methods and formulas"]. Let $d$ hold the differences
+$n_{i \cdot} - n_{\cdot i}$ for all categories but the last. Then
+
+$$ X^2 = d^\top V^{-1} d , \qquad \nu = K - 1 , $$ {#eq-paired-stuart}
+
+where $V$ has $n_{i \cdot} + n_{\cdot i} - 2 n_{ii}$ on its diagonal and $-(n_{ij} + n_{ji})$ elsewhere.
+
+### Strata
+
+Let table $h$ have the counts $a_h, b_h, c_h, d_h$, the row totals $r_{1h}$ and $r_{2h}$, the column totals $c_{1h}$ and
+$c_{2h}$, and the total $n_h$.
+
+`MantelHaenszel` takes tables of two rows and two columns. It estimates one odds ratio for all of them [@sas2015d,
+"Adjusted Odds Ratio and Relative Risk Estimates"]:
+
+$$ \mathrm{OR} = \frac{\sum_h a_h d_h / n_h}{\sum_h b_h c_h / n_h} . $$ {#eq-strata-odds}
+
+The test asks whether that ratio is 1. With the totals fixed, $a_h$ has a [hypergeometric](exact-tests.qmd#definition)
+distribution. Its mean $e_h$ and variance $v_h$ are
+
+$$ e_h = \frac{r_{1h} c_{1h}}{n_h} , \qquad v_h = \frac{r_{1h} r_{2h} c_{1h} c_{2h}}{n_h^2 (n_h - 1)} , $$ {#eq-strata-moments}
+
+and the statistic is
+
+$$ X^2 = \frac{ \left[ \sum_h (a_h - e_h) \right]^2 }{ \sum_h v_h } , \qquad \nu = 1 . $$ {#eq-strata-test}
+
+The optional correction makes the size of the sum on top smaller by a half, but not below zero.
+
+`GeneralAssociation` extends this to any number of rows and columns [@sas2015d, "Cochran-Mantel-Haenszel Statistics" and
+"General Association Statistic"]. It adds up the differences between observed and expected counts over the tables, for all
+rows and columns but the last. It adds up their covariance matrices too. The statistic is as in @eq-paired-stuart, with
+$(r - 1)(c - 1)$ degrees of freedom. For two rows and two columns it equals @eq-strata-test without the correction.
+
+A table with one observation says nothing, and the code skips it.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names @mcnemar1947 for McNemar's test, with or without the correction. We could not open that paper, so
+nobody has yet checked whether it has the correction. @sas2015d gives none. The code names no work for the other tests.
+The manuals credit them to Bowker (1948), Stuart (1955), Maxwell (1970), and Mantel and Haenszel (1959). We did not read
+those papers.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @sas2015d always uses $K (K - 1) / 2$ degrees of freedom for Bowker's test. The code leaves out pairs of categories without a change, as @stata2025 does. | Such a pair cannot add to the statistic. |
+| If $V$ cannot be inverted, or only with a large rounding error, the result is NaN. @stata2025 then uses a generalized inverse. | Not recorded in the source code. It happens if a group of categories exchanges no pair with the others. |
+| The code gives no interval for the common odds ratio. @sas2015d does. | Not recorded in the source code. |
+| There is no test that the odds ratio is the same in every table. @sas2015d has the Breslow–Day test. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The tests are approximate.** For few changes and $K = 2$, use the [exact test](exact-tests.qmd).
+- **Opposite associations can cancel.** The tests for strata add up the differences of all the tables, so they can miss
+  effects in different directions.
+- **A small p-value does not show a common direction.** The hypothesis is that rows and columns are independent in every
+  table. For `GeneralAssociation`, the alternative is an association of some kind in at least one of them [@sas2015d,
+  "Cochran-Mantel-Haenszel Statistics" and "General Association Statistic"].
+- **Many small tables are allowed.** The approximation needs a large total over all tables, and not in each one
+  [@sas2015d, "General Association Statistic"].
+- **`GeneralAssociation` accepts up to 1,024 cells** without the last row and column.
+- **With no change at all,** the tests for pairs give NaN.
+- **Empty rows and columns.** If every table has an empty row or column, the variance in @eq-strata-test is zero and the
+  test gives NaN. `GeneralAssociation` gives NaN if a row or column is empty in every table.
+- **The common odds ratio** is infinite if only its denominator is zero, and NaN if both parts are zero.
+
+## Validation
+
+The tests compare each method with a calculation by hand or with a list of all possible tables. The largest difference
+allowed is $10^{-10}$. No test uses other software.
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/MatchedTableTests.cs)
+and the [notes on the calculations](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Tests/TableInference.md).
+
+## References {.unnumbered}
