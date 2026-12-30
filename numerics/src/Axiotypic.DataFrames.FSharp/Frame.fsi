@@ -127,7 +127,8 @@ module Frame =
             KeyReconciliation
 
     /// Check present key uniqueness and limit the row count before copying rows. Missing keys never match.
-    /// Full adds unmatched right rows in input order after the left join and uses their keys in the left key column.
+    /// Full adds unmatched right rows after the left join. Right keeps every right row in place, with matches in
+    /// left input order. Both use the right key for a right-only row and require matching metadata in that case.
     val join:
         kind: JoinKind ->
         relationship: JoinRelationship ->
@@ -139,7 +140,7 @@ module Frame =
             ReadOnlyDataFrame
             when 'T :> IEquatable<'T>
 
-    /// Also return both input positions. The absent side of a pair has position -1.
+    /// Also return positions in the original inputs. The absent side has position -1, even when Right sets the order.
     val joinWithPositions:
         kind: JoinKind ->
         relationship: JoinRelationship ->
@@ -152,7 +153,8 @@ module Frame =
             when 'T :> IEquatable<'T>
 
     /// Match every pair. A key with any missing part never matches or counts as a duplicate.
-    /// Full appends unmatched right rows. When it does, the key metadata must agree as for appendRows.
+    /// Full appends unmatched right rows. Right keeps every right row in place, with matches in left input order.
+    /// If a right-only row supplies key parts, the key metadata must agree as for appendRows.
     val joinOn:
         kind: JoinKind ->
         relationship: JoinRelationship ->
@@ -162,7 +164,7 @@ module Frame =
         left: IReadOnlyDataFrame ->
             ReadOnlyDataFrame
 
-    /// Join on one or more pairs and return both positions. The absent side of a pair has position -1.
+    /// Join on one or more pairs and return positions in the original inputs. The absent side has position -1.
     val joinOnWithPositions:
         kind: JoinKind ->
         relationship: JoinRelationship ->
