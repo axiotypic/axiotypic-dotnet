@@ -35,7 +35,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(28, Directory.GetFiles(folder).Length);
+        Assert.Equal(30, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -80,6 +80,18 @@ public sealed class PipelineExchangeTests
             Assert.All(probabilities, p => Assert.Equal(0.5, p));
             Assert.All(labels, label => Assert.Equal(3, label));
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "threshold.bits")), Bits([.. probabilities, .. labels]));
+        }
+
+        // The search chose this rule. Every probability lies on its threshold, and the plan would give the other label.
+        using (var file = File.OpenRead(Path.Combine(folder, "textThreshold.pipeline")))
+        {
+            var model = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+            Assert.Equal(new LabelRule(3, -2, 0.5, true), model.LabelRule);
+            var probabilities = model.PredictProbabilities(s_newDocuments);
+            var labels = model.PredictLabels(s_newDocuments);
+            Assert.All(probabilities, p => Assert.Equal(0.5, p));
+            Assert.All(labels, label => Assert.Equal(3, label));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "textThreshold.bits")), Bits([.. probabilities, .. labels]));
         }
 
         void CheckClassifier<TModel>(string name, Func<Stream, SavedFileLimits?, TModel> load, Func<TModel, LabelRule> rule,
@@ -158,6 +170,13 @@ public sealed class PipelineExchangeTests
             search, cancellationToken: TestContext.Current.CancellationToken);
         SaveClassifier("threshold", selected.Save,
             [.. selected.ProbabilityModel.PredictProbabilities(NewRows()), .. selected.PredictLabels(NewRows())]);
+
+        // Each document has both labels, so the words say nothing about the label.
+        var textSelected = Validation.SelectThreshold(words.Then(Classifiers.Logistic(0.3, new LabelRule(3, -2, 0.5, false))),
+            ["red apple", "red apple", "caf\u00e9", "caf\u00e9"], [3, -2, 3, -2], Splits.FromAssignments([0, 0, 1, 1]), search,
+            cancellationToken: TestContext.Current.CancellationToken);
+        SaveClassifier("textThreshold", textSelected.Save,
+            [.. textSelected.ProbabilityModel.PredictProbabilities(s_newDocuments), .. textSelected.PredictLabels(s_newDocuments)]);
 
         void SaveClassifier(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
         {

@@ -1107,6 +1107,10 @@ or `positiveShare` step. The word counter has the fields and checks of [a text p
 and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
 the fields and checks of [a classifier](#the-fields-of-a-classifier).
 
+**A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
+documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
+version 1 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
+
 **Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
 Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
 repeated or out of order, and any list of words or numbers whose length is not `features`.

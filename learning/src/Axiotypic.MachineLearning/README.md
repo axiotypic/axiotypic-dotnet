@@ -1607,10 +1607,39 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` on `final`
-itself, because the probability model keeps the threshold of its plan. `final.Save` throws a `NotSupportedException`,
-since a selection made on documents cannot be saved yet. The probability model has
-[its own `Save`](#save-a-classifier-for-documents), but that file holds the threshold of the plan, not the chosen one.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
+on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
+threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+
+```csharp
+using (var file = File.Create("alarms.pipeline"))
+{
+    final.Save(file);
+}
+
+using var savedAlarms = File.OpenRead("alarms.pipeline");
+var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
+double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+```
+
+```fsharp
+open System.IO
+
+let saveAlarms (selection: ThresholdSelection<FittedTextClassificationPipeline<LogisticClassificationModel>>) path =
+    use file = File.Create path
+    selection.Save file
+
+let loadAlarms path =
+    use file = File.OpenRead path
+    TextPipeline.LoadClassifier<LogisticClassificationModel> file
+
+saveAlarms final "alarms.pipeline"
+let loadedAlarms = loadAlarms "alarms.pipeline"
+let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+```
+
+`final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of
+0.5. The first message has a probability of about 0.341, so a model from that file would raise no alarm for it.
 
 To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
 counter rejects fitting weights.
@@ -2041,6 +2070,9 @@ let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
 that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
 the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+
+After [choosing a threshold](#choose-a-text-classifier-and-its-threshold), call `Save` on the selection instead. The same
+method loads that file.
 
 The file holds the words but no training document. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.

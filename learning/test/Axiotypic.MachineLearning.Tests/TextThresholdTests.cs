@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -297,6 +298,65 @@ public sealed class TextThresholdTests
         Assert.Equal(2, report.Outer.PooledScore);
 
         static string Copies(int count) => string.Join(' ', Enumerable.Repeat("late", count));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SavingTheSelectionKeepsTheChosenRuleAndItsDecisionAtATie(bool scale)
+    {
+        // Each word is equally common under both labels in every training set, so each probability is one half.
+        string[] documents = ["late", "late", "broken", "broken", "late", "late", "broken", "broken"];
+        double[] labels = [2, 7, 2, 7, 2, 7, 2, 7];
+        var original = new LabelRule(7, 2, threshold: 0.9, tieIsPositive: false);
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2), FalseAlarm, Miss));
+        var selected = Validation.SelectThreshold(Plan(Classifiers.Logistic(0.3, original), scale), documents, labels,
+            Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]), search, s_options, Token);
+        Assert.Equal(new LabelRule(7, 2, threshold: 0.5, tieIsPositive: true), selected.LabelRule);
+
+        // The empty document and the unknown word have no counts.
+        string[] next = ["Broken, LATE!", "", "unknown"];
+        Assert.Equal([0.5, 0.5, 0.5], selected.ProbabilityModel.PredictProbabilities(next));
+        Assert.Equal([2, 2, 2], selected.ProbabilityModel.PredictLabels(next));
+
+        using var file = new MemoryStream();
+        selected.Save(file);
+        file.Position = 0;
+        var loaded = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+        Assert.Equal(file.Length, file.Position);
+        Assert.Equal(selected.LabelRule, loaded.LabelRule);
+        Assert.Equal([7, 7, 7], loaded.PredictLabels(next));
+
+        // A plan that starts with the chosen rule writes the same file, so the search leaves nothing else in it.
+        using var direct = new MemoryStream();
+        Plan(Classifiers.Logistic(0.3, selected.LabelRule), scale).Fit(documents, labels, cancellationToken: Token).Save(direct);
+        Assert.Equal(direct.ToArray(), file.ToArray());
+
+        // The probability model still saves the rule of its plan.
+        using var modelFile = new MemoryStream();
+        selected.ProbabilityModel.Save(modelFile);
+        modelFile.Position = 0;
+        Assert.Equal(original, TextPipeline.LoadClassifier<LogisticClassificationModel>(modelFile).LabelRule);
+
+        using var tooSmall = new MemoryStream();
+        var error = Assert.Throws<NotSupportedException>(() =>
+            selected.Save(tooSmall, new SavedFileLimits { MaxFileBytes = file.Length - 1 }));
+        Assert.StartsWith("LimitExceeded.", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, tooSmall.Length);
+    }
+
+    [Fact]
+    public void ASelectionOfAnotherClassifierWritesNothing()
+    {
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), FalseAlarm, Miss));
+        var selected = Validation.SelectThreshold(Plan(new CopiesPlan()), ["late", "late", "late", "late"], [0, 0, 1, 1],
+            Splits.FromAssignments([0, 1, 0, 1]), search, s_options, Token);
+        using var file = new MemoryStream();
+        var error = Assert.Throws<NotSupportedException>(() => selected.Save(file));
+        Assert.StartsWith("UnknownStep.", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{nameof(CopiesPlan.Model)}'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, file.Length);
+        Assert.Throws<ArgumentNullException>("destination", () => selected.Save(null!));
     }
 
     [Fact]
