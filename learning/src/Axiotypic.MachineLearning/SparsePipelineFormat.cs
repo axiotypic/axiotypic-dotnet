@@ -11,7 +11,7 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>Each has its own name and version, so a new kind of step does not change the files of the others.</remarks>
 internal static class SparsePipelineFormat
 {
-    private const string WordsKind = "wordCounter";
+    public const string WordsKind = "wordCounter";
     public const string ScalerKind = "sparseScaler";
     private const string RidgeKind = "sparseRidge";
 
@@ -44,7 +44,7 @@ internal static class SparsePipelineFormat
             writer => Write(writer, (SparseRidgeRegressionModel)model));
     }
 
-    private static void Write(StepWriter writer, FittedWordCounter words)
+    public static void Write(StepWriter writer, FittedWordCounter words)
     {
         if (words.IncludesPairs)
         {
@@ -122,7 +122,7 @@ internal static class SparsePipelineFormat
             : $"This library reads one model, or one scaler and then one model, at {steps.Path}.");
     }
 
-    private static FittedWordCounter ReadWords(SavedField step, int features)
+    public static FittedWordCounter ReadWords(SavedField step, int features)
     {
         step.CheckObject("kind", "unicodeVersion", "words");
         var versionField = step.Required("unicodeVersion");

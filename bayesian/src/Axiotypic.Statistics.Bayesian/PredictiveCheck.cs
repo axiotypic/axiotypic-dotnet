@@ -130,9 +130,11 @@ public sealed class PredictiveCheck
         {
             for (var i = 0; i < observations.Length; i++)
             {
-                if (!double.IsInteger(observations[i]) || observations[i] < 0)
+                if (!double.IsInteger(observations[i]) || observations[i] < 0 || observations[i] >= rows.Answers?.Length)
                 {
-                    throw new ArgumentException($"Expected a nonnegative count at row {i}.", nameof(observations));
+                    throw new ArgumentException(rows.Answers is { } answers
+                        ? $"Expected the position of an answer, from 0 to {answers.Length - 1} at row {i}."
+                        : $"Expected a nonnegative count at row {i}.", nameof(observations));
                 }
             }
         }

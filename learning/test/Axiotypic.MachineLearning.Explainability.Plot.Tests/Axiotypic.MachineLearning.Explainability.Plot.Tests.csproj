@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.MachineLearning.Explainability.Plot/Axiotypic.MachineLearning.Explainability.Plot.csproj" />
+    <Compile Include="../../../plot/test/Axiotypic.Plot.Tests/AxisClearance.cs" Link="AxisClearance.cs" />
     <Compile Include="../Axiotypic.MachineLearning.Explainability.Tests/TestRegressor.cs" Link="TestRegressor.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
