@@ -27,12 +27,11 @@ public static class MixedSvgWriter
     /// <para>
     /// The edges of an image lie between pixels of the page, so showing the page at this scale keeps the image sharp. A
     /// nested picture loses this if it is slanted, turned by anything but quarter turns or drawn in several places. Then
-    /// a viewer blends neighboring pixels. A scale of 1, 2 or 4 also suits
-    /// a page that is shown at its own size.
+    /// a viewer blends neighboring pixels. A scale of 1, 2 or 4 also suits a page that is shown at its own size.
     /// </para>
     /// <para>
     /// Copies of a picture share one image, and the largest copy that shows sets its size. With more than 4,096 different
-    /// copies, the image can be larger than any of them needs.
+    /// copies, or 65,536 of all pictures together, the image can be larger than any of them needs.
     /// </para>
     /// </remarks>
     /// <param name="picture">The recorded picture.</param>

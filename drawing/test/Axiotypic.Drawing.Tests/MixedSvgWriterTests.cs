@@ -388,6 +388,26 @@ public class MixedSvgWriterTests
     }
 
     [Fact]
+    public void TheCopyThatReachesTheLimitCountsToo()
+    {
+        // All copies but the last show one corner of the square. The last shows another and is one too many.
+        var square = Square();
+        var page = new PictureBuilder(new(200, 100));
+        for (var i = 0; i < PartImages.MaximumPlaces; i++)
+        {
+            page.DrawPicture(square, Affine2D.Translation(i / 100.0, 0), new(0, 0, 10, 10));
+        }
+
+        page.DrawPicture(square, Affine2D.Identity, new(60, 60, 10, 10));
+        var images = new PartImages(page.Build(), new HashSet<string> { "square" }, 1, Token);
+        images.FindPlaces();
+
+        // One place for the page, and one that stands for all the others.
+        Assert.Equal(2, images.PlaceCount);
+        Assert.Equal([(76, 76)], Sizes(Mixed(page.Build(), ["square"], 1)));
+    }
+
+    [Fact]
     public void APictureInsideTooManyCopiesGetsEnoughPixels()
     {
         // Half of the panels are three times as wide and half are twice as high. The square in them has a quarter turn, so
@@ -429,6 +449,61 @@ public class MixedSvgWriterTests
         page.DrawPart(part.Build(), "all");
 
         Assert.Equal([(width, height)], Sizes(Mixed(page.Build(), ["all"], 1)));
+    }
+
+    [Fact]
+    public void ThePartsWithOneNameInANestedPictureAllShow()
+    {
+        var child = new PictureBuilder(new(100, 100));
+        child.DrawPart(Rectangle(new(5, 5, 20, 20)), "a");
+        child.DrawLine(new(0, 50), new(100, 50), new(Colors.Black, 1));
+        child.DrawPart(Rectangle(new(70, 70, 20, 20)), "a");
+        var page = new PictureBuilder(new(100, 100));
+        page.DrawPicture(child.Build(), Affine2D.Identity);
+
+        var images = Images(Mixed(page.Build(), ["a"], 2), 2);
+
+        // From 10 to 50 pixels and from 140 to 180, a margin of one and then out to multiples of eight.
+        Assert.Equal([(8, 8, 48, 48), (136, 136, 48, 48)], images.Select(i => (i.Left, i.Top, i.Width, i.Height)));
+    }
+
+    [Fact]
+    public void AMarginOfOnePixelStaysWhereARoundedOneIsTooLarge()
+    {
+        var page = new PictureBuilder(new(65_532, 10));
+        var child = new PictureBuilder(new(65_532, 10));
+        child.DrawPart(Rectangle(new(-10, -10, 70_000, 100)), "wide");
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, 0, 65_532, 10));
+
+        Assert.Equal([(65_534, 12)], Sizes(Mixed(page.Build(), ["wide"], 1)));
+    }
+
+    [Fact]
+    public void ManyPicturesInManyCopiesShareALimitedNumberOfPlaces()
+    {
+        // Without a common limit, each of the 200 pictures would keep 4,000 places.
+        var panel = new PictureBuilder(new(200, 10));
+        for (var i = 0; i < 200; i++)
+        {
+            var named = new PictureBuilder(new(200, 10));
+            named.DrawPart(Rectangle(new(i, 1, 0.5, 8)), "bar");
+            panel.DrawPicture(named.Build(), Affine2D.Identity);
+        }
+
+        var child = panel.Build();
+        var page = new PictureBuilder(new(200, 1000));
+        for (var i = 0; i < 4000; i++)
+        {
+            page.DrawPicture(child, Affine2D.Translation(0, i / 5.0));
+        }
+
+        var images = new PartImages(page.Build(), new HashSet<string> { "bar" }, 1, Token);
+        images.FindPlaces();
+
+        Assert.InRange(images.PlaceCount, 4001, PartImages.MaximumPlacesInAll + 201);
+        var file = Mixed(page.Build(), ["bar"], 1);
+        Assert.Equal(200, file.Descendants(s_svg + "image").Count());
+        Assert.All(Sizes(file), size => Assert.True(size.Width <= 8 && size.Height <= 16));
     }
 
     [Fact]
@@ -675,6 +750,13 @@ public class MixedSvgWriterTests
         var named = new PictureBuilder(new(100, 100));
         named.DrawPart(square.Build(), "square");
         return named.Build();
+    }
+
+    private static Picture Rectangle(RectD area)
+    {
+        var builder = new PictureBuilder(new(100, 100));
+        builder.FillRectangle(area, Colors.Blue);
+        return builder.Build();
     }
 
     private static Picture Wrap(Picture picture, int levels)

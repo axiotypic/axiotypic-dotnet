@@ -245,15 +245,15 @@ examples in C# and F#.
   the run into two images.
 * **Extent.** An image covers the ink of its marks where the page and the clips let it show. A mark that sticks out
   over the edge of a plot therefore stays whole. Clips remain vectors around the image. The image has a margin of
-  at least a pixel on every side, unless that alone would make it too large. If it ended on the edge of a clip, a viewer
+  at least a pixel on every side, unless that would make it too large. If it ended on the edge of a clip, a viewer
   could smooth that edge twice and leave a pale line.
 * **Pixels.** The edges of an image lie between pixels of the page, also when a nested picture starts partway across
   one or is mirrored or enlarged. Showing the page at the chosen scale then needs no blending. If four units
   have a whole number of pixels, the edges also lie at multiples of four units. These are whole screen pixels when the
-  page is shown at 100, 125, 150 or 200 percent, which avoids a shift by part of a pixel. This does not hold for
+  page is shown at 100, 125, 150, 175 or 200 percent, which avoids a shift by part of a pixel. This does not hold for
   pictures that are slanted, turned by anything but quarter turns or drawn in several places. An enlarged picture gets
   more pixels, separately across and down. Copies share one image, which has enough for the largest copy that shows. With
-  more than 4,096 different copies, it can have more than any of them needs.
+  more than 4,096 different copies, or 65,536 of all pictures together, it can have more than any of them needs.
 * **Text.** The description of the file keeps the text of labels that become pixels.
 
 The [tests](../drawing/test/Axiotypic.Drawing.Tests/MixedSvgWriterTests.cs) compare the page with a rendering of the

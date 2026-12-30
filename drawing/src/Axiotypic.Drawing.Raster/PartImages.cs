@@ -15,6 +15,9 @@ internal sealed class PartImages
     // pictures that repeat each other could have a number of places that doubles at every level.
     internal const int MaximumPlaces = 4096;
 
+    // Many pictures inside many copies would each reach that limit. Once all of them together had this many places, a
+    // picture that gets another one has its own combined.
+    internal const int MaximumPlacesInAll = 65_536;
 
     private readonly Picture _root;
     private readonly double _scale;
@@ -28,6 +31,8 @@ internal sealed class PartImages
     private readonly Dictionary<Picture, Places> _places = [];
 
     private int _steps;
+    private int _placeCount;
+    private bool _isFull;
 
     internal PartImages(Picture root, IReadOnlySet<string> names, double scale, CancellationToken cancellationToken)
     {
@@ -41,6 +46,9 @@ internal sealed class PartImages
         Select(names);
         MeasureReach();
     }
+
+    /// <summary>Gets how many places are kept for all pictures together.</summary>
+    internal int PlaceCount => _placeCount;
 
     internal Picture Replace()
     {
@@ -248,7 +256,12 @@ internal sealed class PartImages
             _places.Add(picture, places);
         }
 
-        places.Add(place);
+        var before = places.Count;
+        places.Add(place, !_isFull);
+        _placeCount += places.Count - before;
+
+        // Combining places makes room again. Do not use it, or every later picture would fill it just to combine too.
+        _isFull |= _placeCount >= MaximumPlacesInAll;
     }
 
     private Picture Copy(Picture picture, Dictionary<Picture, Picture> copies)
@@ -332,17 +345,19 @@ internal sealed class PartImages
 
         // Put the edges of the image between pixels of the page. Otherwise a viewer that shows the page at this scale
         // would blend neighboring pixels. Add a pixel on every side. An image that ended on the edge of a clip would be
-        // smoothed there twice, once by its own edge and once by the clip, which leaves a pale line. Leave out the margin
-        // if only the wider image is too large.
+        // smoothed there twice, once by its own edge and once by the clip, which leaves a pale line. Leave out as much of
+        // this as it takes if only the wider image is too large.
         var (scaleX, scaleY) = (scale * across, scale * down);
         var (shiftX, shiftY) = Shift(largest.Transform, scale);
-        var unit = Step(scale);
-        var (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, 1, unit);
-        var (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, 1, unit);
-        if (!ImageSize.IsAllowed(width, height))
+        var (left, width, top, height) = (0.0, 0.0, 0.0, 0.0);
+        foreach (var (margin, unit) in new[] { (1, Step(scale)), (1, 1), (0, 1) })
         {
-            (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, 0, 1);
-            (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, 0, 1);
+            (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, margin, unit);
+            (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, margin, unit);
+            if (ImageSize.IsAllowed(width, height))
+            {
+                break;
+            }
         }
 
         if (!ImageSize.IsAllowed(width, height))
@@ -374,8 +389,7 @@ internal sealed class PartImages
     /// </remarks>
     private static double Step(double scale)
     {
-        // With more pixels per unit the margin would become large, and a shift by part of a pixel hardly shows.
-        return scale <= 16 && double.IsInteger(scale * 4) ? scale * 4 : 1;
+        return double.IsInteger(scale * 4) ? scale * 4 : 1;
     }
 
     /// <summary>Finds the first pixel and the number of pixels that hold a range with a margin, in steps of a unit.</summary>
@@ -408,16 +422,24 @@ internal sealed class PartImages
 
         internal IReadOnlyCollection<Place> All => _combined is { } place ? [place] : _all;
 
-        internal void Add(Place place)
+        internal int Count => _combined is null ? _all.Count : 1;
+
+        /// <summary>Adds a place, and combines them all if there is no room for one more.</summary>
+        internal void Add(Place place, bool hasRoom)
         {
             if (_combined is { } combined)
             {
                 _combined = Combine(combined, place);
             }
-            else if (_all.Add(place) && _all.Count > MaximumPlaces)
+            else if (_all.Count == 0 || (hasRoom && _all.Count < MaximumPlaces))
             {
-                _combined = _all.Aggregate(Combine);
+                _all.Add(place);
+            }
+            else if (!_all.Contains(place))
+            {
+                _combined = Combine(_all.Aggregate(Combine), place);
                 _all.Clear();
+                _all.TrimExcess();
             }
         }
 
