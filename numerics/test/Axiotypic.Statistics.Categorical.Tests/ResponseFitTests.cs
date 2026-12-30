@@ -160,6 +160,18 @@ public sealed class ResponseFitTests
     }
 
     [Fact]
+    public void RoundingInTheLossDoesNotStopLargeCountsFromConverging()
+    {
+        // With only an intercept, the fitted proportion is the pooled one, 96 of 3000.
+        var spec = Example([[47, 1453], [49, 1451]]);
+        foreach (var reference in new[] { 0, 1 })
+        {
+            var fit = MultinomialLogit.Fit(spec, reference, cancellationToken: Token).GetFitOrThrow();
+            AllNear([0.032, 0.968, 0.032, 0.968], fit.Predict(spec.Design));
+        }
+    }
+
+    [Fact]
     public void AClassTotalCanExceedInt32WhileAnObservedClassHasJustOneTrial()
     {
         var spec = Example([[1, 1_500_000_000], [0, 1_500_000_000]]);

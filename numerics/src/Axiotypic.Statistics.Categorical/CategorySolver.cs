@@ -16,6 +16,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
     private readonly CategoryRow _row = new(model);
     private readonly double[] _score = new double[model.Rank];
     private readonly double[] _information = new double[model.Rank * model.Rank];
+    private double _rounding;
 
     internal static FitResult<CategoryFit> Fit(CategoryDesign model, CancellationToken token)
     {
@@ -69,6 +70,9 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
     private FitResult<CategoryFit> Solve(double[] beta, int df, double saturated)
     {
         var p = beta.Length;
+        // A cell's loss is a difference of terms about as large as its count.
+        foreach (var n in model.Spec.Response.Trials)
+            _rounding += 1e-15 * n;
         var trial = new double[p];
         var scales = new double[p];
         var normalized = new double[p * p];
@@ -126,7 +130,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 for (var i = 0; i < p; i++)
                     trial[i] = beta[i] + scale * delta[i];
                 var next = Evaluate(trial, derivatives: false);
-                if (next <= loss - 0.0001 * scale * decrease + 1e-13 * Math.Max(1, loss))
+                if (next <= loss - 0.0001 * scale * decrease + 1e-13 * Math.Max(1, loss) + _rounding)
                 {
                     (beta, trial) = (trial, beta);
                     accepted = true;
@@ -203,8 +207,8 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                     // Include the linear term per cell. It sums to zero in a profile
                     // and gives accurate deviances arbitrarily close to saturation.
                     var d = (mean - y) / y;
-                    loss += Math.Abs(d) < 1e-4
-                        ? y * d * d * (0.5 - d / 3 + d * d / 4)
+                    loss += Math.Abs(d) <= 0.1
+                        ? y * RelativeLoss(d)
                         : mean - y + y * (Math.Log((double)y / n) - logP);
                 }
             }
@@ -212,6 +216,19 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 _row.AddDerivatives(counts, n, _score, _information);
         }
         return loss;
+    }
+
+    // The sum of (-d)^k / k from k = 2, which is d - log(1 + d) without the cancellation at a small d.
+    private static double RelativeLoss(double d)
+    {
+        var power = d * d;
+        var sum = power / 2;
+        for (var k = 3; k <= 20; k++)
+        {
+            power *= -d;
+            sum += power / k;
+        }
+        return sum;
     }
 
     private double LargestChange(double[] delta, out bool separated)
