@@ -101,6 +101,17 @@ public class CoverageTests
         Assert.Equal(28f / 64, row[2].W);
         Assert.Equal(Vector4.Zero, row[4]);
     }
+
+    [Theory]
+    [InlineData(200, 64)]
+    [InlineData(8192, 64)]
+    [InlineData(65536, 512)]
+    public void AWideRowNeedsMoreCrossingsBeforeTheyAreCounted(int width, int expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        Assert.Equal(expected, new Scanlines(width, new(token), token).ManyCrossings);
+    }
+
     [Theory]
     [InlineData(FillRule.NonZero)]
     [InlineData(FillRule.EvenOdd)]
@@ -182,5 +193,4 @@ public class CoverageTests
         // No pixel is darker than the pen, however often the line crosses it.
         Assert.Equal(120, Enumerable.Range(0, bitmap.Height).Max(y => bitmap.GetRowSpan(y).ToArray().Where((_, i) => i % 4 == 3).Max()));
     }
-
 }
