@@ -451,7 +451,11 @@ let curve =
 * **A long length scale.** Every function is zero at both ends of the interval, so inputs near them get too little
   variance. Only a wider interval corrects that, and it needs more functions for the same shortest length scale.
 * **An unknown length scale.** Choose the half-width for the longest plausible length scale and the count for the
-  shortest. Then check that the posterior stays within that range.
+  shortest. `HilbertSpaceBasis.ForLengthScales` does this from the smallest and largest input, with the first row of the
+  table, or with the second for `HilbertSpaceAccuracy.Strict`. Then check that the posterior stays within the range that
+  `GetLengthScaleRange` returns. It solves the same two conditions for ℓ: from 2L / m to (L − r) / 2, or from 4L / m to
+  (L − r) / 3. An [inverse gamma prior](../bayesian/Priors.md#use-an-inverse-gamma-prior-for-a-length-scale) keeps the
+  length scale away from zero.
 
 ## Scaling beyond exact fits
 

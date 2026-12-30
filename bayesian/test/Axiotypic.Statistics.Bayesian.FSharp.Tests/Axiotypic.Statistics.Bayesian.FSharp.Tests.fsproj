@@ -17,6 +17,7 @@
     <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />
     <Compile Include="CurveTests.fs" />
+    <Compile Include="CurveGuideTests.fs" />
     <Compile Include="GlobeTests.fs" />
     <Compile Include="HunterTests.fs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />

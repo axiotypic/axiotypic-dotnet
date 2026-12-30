@@ -270,7 +270,7 @@ var smooth = curves.Sample(new NutsOptions(1) { Warmup = 1000 });
 | NetMC | Axiotypic |
 | --- | --- |
 | `new Hsgp(centre, halfWidth, waves)` | `new HilbertSpaceBasis(center, halfWidth, count)` |
-| `Hsgp.ForDomain(from, to, shortest, longest)` | None. Use the rule in the example, or a [stricter one][interval]. |
+| `Hsgp.ForDomain(from, to, shortest, longest)` | `HilbertSpaceBasis.ForLengthScales(from, to, shortest, longest)`, which follows a [stricter rule][interval]. For the same rule, use the example. |
 | `Centre`, `HalfWidth`, `Waves` | `Center`, `HalfWidth`, `Count` |
 | `model.GaussianProcess(name, approximation, lengthScale, amplitude)` | `model.ApproximateGaussianProcess(name, inputs, basis, lengthScale, amplitude * amplitude)` |
 | `curve.At(inputs)` | `curve.Values` for the inputs of the declaration, `curve.At(others)` for others |
