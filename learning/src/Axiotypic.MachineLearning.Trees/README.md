@@ -144,9 +144,9 @@ Boosted trees and classifiers take the marks with their tree, as in `BoostedTree
   most rows, or the most weight. The others count as missing. `Categories` lists all of them, and those that count as
   missing. The latter are pooled codes. They still count as known when you call `CountNewCategories`.
 
-Only boosted regression models without marked columns support `Save`. `TreeShap.Exact` accepts single trees
-and boosted regressions without marked columns. For regression models with categories, use the general
-`Shap.Exact` or `Shap.Permutation` methods.
+A boosted regression with categories can be [saved](#save-a-model). A single tree and a classifier cannot.
+`TreeShap.Exact` accepts single trees and boosted regressions without marked columns. For regression models with
+categories, use the general `Shap.Exact` or `Shap.Permutation` methods.
 
 ### Limit rare categories
 
@@ -421,14 +421,19 @@ wins ties. Neither measure establishes cause and effect.
 
 [Run the SavedTrees sample](../../samples/SavedTrees/README.md) to exchange a model between C# and F#.
 
-For a boosted regression model without categorical columns, `Save` writes a file for prediction and
-`BoostedTreesRegressionModel.Load` reads it. The loaded model gives the same predictions. The file omits the
-training rows but stores numbers derived from them.
+For a boosted regression model, `Save` writes a file for prediction and `BoostedTreesRegressionModel.Load` reads it. The
+loaded model gives the same predictions. The file omits the training rows but stores numbers derived from them.
 
 - **Cuts.** Each comes from the training values of a column. It lies halfway between two of them, equals one, or is the
   next double below one. A split that only separates missing values stores the largest double.
 - **Leaf values.** A leaf with few rows can reveal their targets.
 - **Starting value.** It is the mean or median of the training targets, taking row weights into account.
+- **Categories.** The file lists every code in the training rows of a marked column, including the pooled ones.
+
+The file has the codes of the categories, not their names. If you used `CategoryCodes.Encode`, keep the ordered set
+with the file. Another order would give other predictions without an error. A model with a marked column needs [version
+2](../../../docs/saved-files.md#columns-of-categories) of the format. An older build of the library refuses it with
+`UnknownVersion`. It can still read a file of a model without one.
 
 The [training data](../../../docs/saved-files.md#training-data) field and `TrainingData` report `derived` when the model
 has trees. If early stopping kept no trees, they report `none`, but the file still holds the starting value. Protect

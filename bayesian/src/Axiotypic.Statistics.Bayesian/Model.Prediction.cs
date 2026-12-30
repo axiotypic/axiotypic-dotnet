@@ -6,19 +6,31 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>How to draw the rows of a response.</summary>
-/// <remarks>Category counts use one output per cell and get their means directly from the shapes.</remarks>
+/// <remarks>
+/// Category counts use one output per cell and get their means directly from the probabilities or shapes.
+/// Ordered answers have one simulated value per row, and one probability per answer in place of a mean.
+/// </remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
-    bool ScoresOnly = false, Offset? Offset = null)
+    bool ScoresOnly = false, Offset? Offset = null, Multinomial? Multinomial = null, OrderedLogistic? Answers = null)
 {
-    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
+    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs
+        ?? Answers?.Inputs ?? [];
 
     // An observation with several values has one cell for each.
-    private int Columns => Categories?.Inputs.Length ?? Multivariate?.Columns ?? 1;
+    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns ?? 1;
 
     internal Dimension Dimension => Columns == 1 ? new("observation", Length)
         : new("cell", Length) { RowLength = Columns };
+
+    /// <summary>Gets the dimension of simulated values or, if not simulated, of expected responses.</summary>
+    internal Dimension DimensionOf(bool simulated) => simulated || Answers is not { } answers ? Dimension
+        : new("cell", checked(Length * answers.AnswerCount))
+        {
+            RowLength = answers.AnswerCount,
+            CellNames = answers.Thresholds.LabelArray,
+        };
 }
 
 public sealed partial class Model
@@ -109,6 +121,27 @@ public sealed partial class Model
         SuccessOutcome(name, distribution, trials, useDrawStream: false);
     }
 
+    /// <summary>Declares future multinomial counts and copies the trial total for each row.</summary>
+    /// <remarks>Predictions list all categories of the first row in order, then those of the next row.</remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, no totals were supplied, a total is negative or the probabilities refer to another model.
+    /// </exception>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        CheckTrials(trials);
+        distribution.Validate(_owner, nameof(distribution));
+        MultinomialOutcome(name, distribution, trials.ToArray());
+    }
+
+    private void MultinomialOutcome(string name, Multinomial distribution, int[] trials)
+    {
+        var length = checked(trials.Length * distribution.Categories);
+        Reserve(name);
+        _outcomes.Add(new(name, length, null, Trials: trials, Multinomial: distribution));
+    }
+
     /// <summary>Declares future counts divided among categories, without adding evidence.</summary>
     /// <param name="name">The name of the outcome.</param>
     /// <param name="distribution">One shape per category, each common to all rows or with one value per row.</param>
@@ -142,6 +175,34 @@ public sealed partial class Model
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         distribution.Validate(_owner, count, nameof(distribution));
         CountOutcome(name, distribution, count, useDrawStream: false);
+    }
+
+    /// <summary>Declares future ordered answers, without adding evidence to the model.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="distribution">The distribution. The predictor is common to all rows or has one value per row.</param>
+    /// <param name="count">The positive number of rows.</param>
+    /// <remarks>
+    /// <see cref="PredictExpectedResponse"/> gives the probability of every answer in the first row, from the lowest to the
+    /// highest, then those of the next row. <see cref="Simulate"/> gives one position per row in the list of labels, where
+    /// 0 is the lowest answer.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of rows is not positive.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or the distribution does not fit the rows or this model.
+    /// </exception>
+    public void Outcome(string name, OrderedLogistic distribution, int count)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        distribution.Validate(_owner, count, nameof(distribution));
+        AnswerOutcome(name, distribution, count);
+    }
+
+    private void AnswerOutcome(string name, OrderedLogistic distribution, int count)
+    {
+        Reserve(name);
+        _outcomes.Add(new(name, count, null, Answers: distribution));
     }
 
     private void SuccessOutcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials, bool useDrawStream)

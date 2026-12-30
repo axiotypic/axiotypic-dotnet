@@ -1,0 +1,332 @@
+# NUTS compared with PyMC
+
+How fast is NUTS in Axiotypic next to PyMC on models that people fit, and do the two give the same answers?
+
+PyMC can sample in two ways. It has its own NUTS, written in Python with a compiled gradient. It can also call
+[nutpie](https://github.com/pymc-devs/nutpie), a sampler written in Rust. Since version 6, `pm.sample` picks nutpie when
+it is installed. This comparison times both.
+
+## Results
+
+With the same settings on this machine:
+
+- **PyMC's own NUTS.** Axiotypic gave more effective draws per second on six models, by 1.5 to 35 times. It gave fewer
+  on `growth` and `volatility`, where it reached 72% and 52% of PyMC's rate.
+- **nutpie.** Axiotypic was ahead on `schools`, `logistic`, `items`, `visits` and `curve`, by 1.3 to 2.3 times. It was
+  behind on `radon` and `volatility`, where it reached 28% and 25% of nutpie's rate. On `growth` the order is not clear.
+- **The answers agree.** No difference between the posteriors was larger than chance explains.
+
+The table divides the effective draws per second of Axiotypic by those of the other engine. Above 1, Axiotypic is
+faster. A `~` marks a pair whose five repeats overlap, so the order is not clear. In every table, PyMC means its own
+NUTS.
+
+| Model | nutpie, same settings | PyMC, same settings | nutpie, defaults | PyMC, defaults |
+| --- | ---: | ---: | ---: | ---: |
+| `schools` | 2.3 | 35 | 2.7 | 47 |
+| `radon` | 0.28 | 4.1 | 0.15 | 4.5 |
+| `logistic` | 2.0 | 3.5 | ~1.2 | 3.6 |
+| `items` | 2.1 | 1.5 | ~0.78 | ~1.1 |
+| `visits` | 2.3 | 5.3 | 1.6 | 4.1 |
+| `growth` | ~0.76 | 0.72 | ~0.48 | ~0.71 |
+| `curve` | 1.3 | 1.8 | ~1.1 | 2.0 |
+| `volatility` | 0.25 | 0.52 | 0.17 | ~0.50 |
+
+Two of these figures need care. PyMC's own NUTS spends most of its time on `schools` starting its processes. And on
+`items` and `visits`, each engine had fits with an effective sample size below 400, so 1,000 draws from each chain are
+too few for those models.
+
+### Time and effective draws
+
+These are medians over five fits with the same settings.
+
+| Model | Axiotypic ESS/s | nutpie ESS/s | PyMC ESS/s | Axiotypic seconds | nutpie seconds | PyMC seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `schools` | 38,655 | 17,133 | 1,114 | 0.0630 | 0.122 | 2.19 |
+| `radon` | 735 | 2,613 | 180 | 0.856 | 0.176 | 3.69 |
+| `logistic` | 683 | 342 | 194 | 6.53 | 12.1 | 24.2 |
+| `items` | 22.0 | 10.4 | 14.7 | 18.7 | 11.8 | 31.6 |
+| `visits` | 107 | 47.6 | 20.1 | 2.22 | 5.85 | 12.3 |
+| `growth` | 109 | 144 | 152 | 19.4 | 4.38 | 17.7 |
+| `curve` | 67.8 | 51.0 | 37.1 | 23.6 | 33.5 | 45.3 |
+| `volatility` | 23.6 | 93.5 | 45.0 | 81.0 | 15.7 | 38.0 |
+
+### Where the time goes
+
+The rate depends on three things: the time for one gradient, the number of steps that warmup takes, and how much a kept
+step adds to the effective sample size. Each step needs one gradient.
+
+Microseconds for one gradient on one thread:
+
+| Model | Axiotypic | nutpie | PyMC |
+| --- | ---: | ---: | ---: |
+| `schools` | 1.11 | 1.18 | 3.84 |
+| `radon` | 8.46 | 3.78 | 6.46 |
+| `logistic` | 207 | 390 | 395 |
+| `items` | 183 | 248 | 255 |
+| `visits` | 36.9 | 129 | 130 |
+| `growth` | 86.6 | 42.2 | 45.4 |
+| `curve` | 1,082 | 2,138 | 2,195 |
+| `volatility` | 81.3 | 20.9 | 22.4 |
+
+These are medians of three measurements, which differ by at most 19%. A second run of `radon`, `growth` and `volatility`
+came within 6% of the medians. The gradients have a file of their own, `xeon-2.1ghz-4vcpu-gradients.jsonl`, because they
+were timed after the fits, with a longer warmup and a later commit of the library.
+
+Thousands of steps, summed over four chains, during warmup and for the kept draws:
+
+| Model | Axiotypic warmup | nutpie warmup | PyMC warmup | Axiotypic kept | nutpie kept | PyMC kept |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `schools` | 48 | 35 | 43 | 52 | 29 | 40 |
+| `radon` | 165 | 64 | 154 | 108 | 60 | 67 |
+| `logistic` | 51 | 49 | 61 | 54 | 48 | 53 |
+| `items` | 171 | 73 | 155 | 124 | 61 | 124 |
+| `visits` | 106 | 56 | 101 | 92 | 56 | 63 |
+| `growth` | 347 | 171 | 293 | 285 | 145 | 251 |
+| `curve` | 31 | 24 | 29 | 30 | 22 | 25 |
+| `volatility` | 1,401 | 1,091 | 1,065 | 1,532 | 1,018 | 1,020 |
+
+- **The gradient explains most of it.** Axiotypic's gradient takes 29% of the time of nutpie's on `visits`, and 51% to
+  74% of it on `logistic`, `curve` and `items`. It takes 2.1 times as long on `growth`, 2.2 times on `radon` and 3.9 times
+  on `volatility`.
+- **Warmup explains part of the rest.** Axiotypic takes about twice as many warmup steps as nutpie on `visits`, `growth`
+  and `items`, and 2.6 times as many on `radon`.
+
+### From start to end
+
+These are the median seconds from the start of a program to its end, over three runs. They include loading packages,
+compiling the model and sampling with the same settings. They leave out the build of the .NET program.
+
+| Model | Axiotypic | nutpie | PyMC |
+| --- | ---: | ---: | ---: |
+| `schools` | 0.930 | 5.76 | 5.58 |
+| `radon` | 1.64 | 6.26 | 6.81 |
+| `logistic` | 7.56 | 16.6 | 23.0 |
+| `items` | 14.6 | 14.4 | 27.0 |
+| `visits` | 3.26 | 10.1 | 13.3 |
+| `growth` | 17.2 | 9.80 | 15.0 |
+| `curve` | 20.8 | 32.6 | 42.6 |
+| `volatility` | 67.1 | 19.3 | 34.1 |
+
+PyTensor keeps compiled code on disk, and earlier parts of the run had filled that cache. In a separate test with an
+empty cache, on the machine of the older file below, both PyMC engines took 1 to 3 seconds longer on `radon` and 13 to
+20 seconds longer on `curve`.
+
+### Warnings and agreement
+
+With the same settings, the 40 fits of each engine had no divergence for Axiotypic, 67 for nutpie and 35 for PyMC's own
+NUTS. All but one of nutpie's were on `volatility`. With the defaults the counts are 1, 730 and 850. Part of that gap
+comes from the settings, because Axiotypic's default target is 0.9 and the others use 0.8. The report lists every model
+with a warning.
+
+The report compares the mean of every coordinate and of its square with those from Axiotypic, 13,760 comparisons in all.
+The largest difference is 4.1 standard errors. If the comparisons were independent, chance alone would give one that
+large in about half of such studies. In units of the posterior standard deviation, no difference is larger than 0.077.
+
+### Limits
+
+- This is one shared virtual machine. The repeats of one fit often differ by a factor of about 1.5, so read a ratio near
+  1 as no difference.
+- These eight models are a selection, and five of them use simulated data. Another model can give another order.
+- The effective sample size is for the worst coordinate. It is itself an estimate.
+- PyMC can also use samplers that run on JAX or a graphics processor. This comparison leaves them out.
+
+For the other tables, including the ranges and the fits with default settings, run this command from this directory:
+
+```bash
+dotnet run --file Compare.cs -c Release -- report results/xeon-2.1ghz-4vcpu.jsonl
+```
+
+The `results` folder has an older file too, `xeon-2.3ghz-4vcpu.jsonl`, from another machine. It measures the library
+before the gradients for normal and negative binomial data became faster. There, with the same settings, Axiotypic
+reached 11% of nutpie's rate on `radon` and 19% on `visits`. Both the machine and the library differ, so do not read the
+difference between the files as the effect of either one.
+
+## The models
+
+Radon and the stock returns are real data. Eight schools uses the published estimates. The other data are simulated from
+fixed seeds.
+
+| Model | What it describes | Observations | Coordinates |
+| --- | --- | ---: | ---: |
+| `schools` | Effects of coaching in eight schools, with known standard errors | 8 | 10 |
+| `radon` | Radon in Minnesota houses, with an intercept and a floor effect for each county | 919 | 175 |
+| `logistic` | A yes or no outcome with 20 correlated predictors | 10,000 | 21 |
+| `items` | Answers of 400 pupils to 25 test items (a Rasch model) | 10,000 | 428 |
+| `visits` | Monthly visits to 40 clinics, as negative binomial counts | 2,000 | 47 |
+| `growth` | Vocabulary scores by age, as beta-binomial counts around an approximate Gaussian process | 300 | 33 |
+| `curve` | A Gaussian process with the curve integrated out, which factors a 200 by 200 matrix | 200 | 3 |
+| `volatility` | Daily S&P 500 returns whose spread follows a random walk, with Student t errors | 1,000 | 1,003 |
+
+A coordinate is one number that the sampler explores. [Models.cs](Models.cs) and [models.py](models.py) declare the same
+models with the same priors. Both libraries read their data from one file.
+
+Each run first tests that the models are the same. It evaluates the log density and its gradient in both libraries
+at ten points for each model, and stops if they differ.
+
+## How the fits were timed
+
+- **Work.** Each fit runs four chains on four processors and keeps 1,000 draws from each chain.
+- **Matched settings.** Every engine uses 1,000 warmup steps and a target acceptance of 0.9.
+- **Default settings.** Axiotypic uses 500 warmup steps and a target of 0.9. PyMC's own NUTS uses 1,000 and 0.8.
+  `pm.sample` leaves both to nutpie, which uses 400 and 0.8.
+- **Same target, different work.** Each engine adapts to the shape of the posterior in its own way during warmup. So the
+  same target can lead to a different step size and a different number of steps.
+- **Compilation is left out.** Each engine first fits the model without being recorded: three times for Axiotypic,
+  because the .NET compiler keeps improving code over the first few fits, and once for the others. The launch times
+  below include compilation.
+- **Gradients.** The engines take turns with timings of about 0.05 seconds, until none of them is still getting faster.
+  Then each measurement is the lower quartile of 24 more timings. Other work on the machine can only add time, so the
+  lower quartile varies less than the median.
+- **Order.** The engines take turns, and the order rotates. No build or test ran at the same time.
+- **The clock.** The time to sample ends when the draws are in memory. The time to convert them into the result that a
+  user works with is separate. PyMC and nutpie put each draw on the scale of its parameter while they sample, and
+  Axiotypic does so in the conversion. That took 0.5 to 85 ms, which is at most 3.2% of the time to sample.
+- **PyMC's own NUTS.** It compiles again in every call, so the table uses the sampling time that PyMC reports. That
+  leaves out compilation, but it includes about 1 to 2 seconds to start four worker processes, which dominates the small
+  models.
+- **Threads.** Each chain gets one thread for matrix routines, because four chains share four processors. PyMC intends
+  this for its own chains, but on Linux with Python 3.14 its limit came too early to take effect. For the Gaussian
+  process, that made PyMC's own NUTS about 60 times slower: 176 seconds instead of 3 for the same short run. So the
+  harness sets `OPENBLAS_NUM_THREADS=1`, and you may want to do the same. By default PyMC allows each chain of nutpie
+  four threads.
+
+The main measure is the effective sample size per second (ESS/s). Draws from NUTS are correlated, so 4,000 draws carry
+the information of fewer independent ones. The effective sample size estimates that smaller number. The tables give it
+for the worst coordinate of the model, because a fit is only as good as its worst estimate. The same Axiotypic code
+scores the draws of all three engines. On the same draws, it matched ArviZ to at least five digits.
+
+A fast fit can still be a poor one. The report marks fits with divergences, draws at the depth limit, an R-hat above
+1.01 or an effective sample size below 400. The last two are the limits that [Vehtari and others
+(2021)](https://doi.org/10.1214/20-BA1221) recommend. A divergence means that the sampler could not follow the shape of
+the posterior at some point. An R-hat well above 1 means that the chains do not agree yet.
+
+The machine is a shared virtual machine with four processors of an Intel Xeon at 2.1 GHz, 17 GB of memory and Linux. The
+versions are .NET SDK 11.0.101, Python 3.14.11, PyMC 6.5.1, nutpie 0.16.11 and numba 0.68.1. The runs are from
+30 December 2026.
+
+## Run it on your machine
+
+You need the .NET SDK that `global.json` names and [uv](https://docs.astral.sh/uv/), which also installs the right
+Python. The path of your checkout must not go through a symbolic link, because the build then fails. From this directory,
+run the comparison and name the file after the machine:
+
+```bash
+dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl
+```
+
+The command installs the locked Python packages, checks that the models match, times everything and adds the rows to the
+file. If you stop it, run it again to continue. It repeats only the part that it had not finished. A full run takes
+about two hours on the machine above.
+
+You can name parts and models to run less. This shows whether everything works, and took a minute and a half after the
+build on a machine with four 2.3 GHz processors:
+
+```bash
+dotnet run --file Compare.cs -c Release -- run try.jsonl check matched gradients launch schools radon --repeats 1
+```
+
+To time Axiotypic alone, add `--no-python`. The run then needs only the .NET SDK, so it works wherever .NET does. It
+leaves out the check that the models match, which needs PyMC. Fits and launches of Axiotypic took 42 of the 100 minutes
+that those of all three engines took.
+
+```bash
+dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl --no-python
+```
+
+Then compare the files of two or more machines:
+
+```bash
+dotnet run --file Compare.cs -c Release -- report results/xeon-2.1ghz-4vcpu.jsonl results/my-machine.jsonl
+```
+
+For a fair comparison between machines:
+
+- Close other programs, and plug in a laptop. Four chains need four free processors.
+- Start with the first tables of the report. They divide the speed of Axiotypic by that of the other engines on the same
+  machine, so the speed of the machine cancels.
+- Compare machines by the time per step, not by ESS/s. The chains differ from machine to machine because the last digits
+  of the arithmetic differ, and that changes the effective sample size by chance.
+- Read the warning under the first table. It names the versions, inputs, settings and code that differ between the
+  files. A change to the source of a library counts as a different version.
+- Read the table of sampler warnings before you rely on a ratio with a `!`.
+
+Each file starts with a row about the machine: its processor, operating system, versions and library commit. It holds no
+computer name or user name, so you can add the file to `results` in a pull request.
+
+The locked packages have ready-made builds for Linux x64, Windows x64 and Macs with Apple silicon. Elsewhere, some must
+be compiled first, which can fail: PyTensor on Linux arm64, nutpie and others on Windows arm64, and numba on Macs with
+an Intel processor. Linux x64 and Windows x64 have been tested.
+
+## Check a change for slowdowns
+
+This command times an older commit against your checkout, including edits that you have not committed. It needs no
+Python.
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main
+```
+
+It builds the library of that commit with the models and timing code of your checkout. If the older library lacks
+something that they use, the build fails. If `main` has moved on since your branch left it, compare with
+`$(git merge-base origin/main HEAD)`, or the changes on `main` count too.
+
+For each model it starts one process for each version and times them in turn, nine times over. Each pair of processes
+gives a ratio, new divided by old, for three measures:
+
+- **Time per gradient** is the cost of the model itself on one thread.
+- **Time per step of a fit** adds the work of the sampler and of four chains at once.
+- **Steps per effective draw** says how much work the sampler needs for the same information. It does not depend on the
+  speed of the machine. When a change leaves the draws the same, it is exactly 1. Otherwise it also varies by chance.
+
+With the library from before a change that sped up two of these models, the check found the difference:
+
+| Model | Time per gradient | Time per step of a fit | Steps per effective draw |
+| --- | --- | --- | --- |
+| schools | 1.43 (1.41 to 1.46) **slower** | 1.24 (1.15 to 1.29) **slower** | 0.98 (0.90 to 1.00) |
+| radon | 2.44 (2.40 to 2.46) **slower** | 2.18 (2.03 to 2.34) **slower** | 0.93 (0.85 to 1.25) *unclear* |
+| growth | 1.00 (0.99 to 1.02) | 0.97 (0.90 to 1.15) *unclear* | 1.11 (0.76 to 1.19) *unclear* |
+
+The table gives the median ratio and an interval around it. The interval runs from the second smallest of the nine
+ratios to the second largest. It misses the true median at most 4% of the time if the pairs are independent, whatever
+the shape of the noise. The verdict comes from the whole interval:
+
+- **Slower.** The whole interval is above the limit, which is 1.1 unless you set `--limit`. The command exits with 1.
+- **Unclear.** The interval contains the limit. Run it again on a quieter machine or with more `--pairs`.
+- **Faster.** The whole interval is below 1 divided by the limit.
+- **No mark.** The whole interval is at or below the limit. A smaller slowdown can still be there.
+
+The command also exits with 1 if the two versions give different gradients, because their speeds then do not compare, or
+if a sampler never moves, because its draws then have no effective sample size.
+
+Do not compare new timings with a saved file to find a slowdown. The speed of a shared machine changes from hour to
+hour, and here that once made the gradient of `growth` look 1.9 times as slow when the code was not slower at all.
+
+Name parts or models to run less. This checks the gradients alone:
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main gradients
+```
+
+## Run it on the GitHub runners
+
+The [benchmark workflow](../../../.github/workflows/benchmarks.yml) runs Axiotypic alone on Linux and Windows, each on
+x64 and Arm64, and on a Mac with Apple silicon. Start it from the Actions page, or with the GitHub CLI:
+
+```bash
+gh workflow run benchmarks.yml -f baseline=v0.26.0
+```
+
+With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when a model is
+slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
+`benchmarks` artifact, so you can add them to a report with your own machines.
+
+To add a runner, such as a larger one, put its label in the list in the workflow. To try one once, pass the labels:
+
+```bash
+gh workflow run benchmarks.yml -f runners='["ubuntu-26.04", "my-larger-runner"]'
+```
+
+In a first trial with the same code on both sides, the gradients of `schools` and `radon` gave median ratios of 0.98 to
+1.01 on the Linux and Windows runners. The timings of a whole fit vary more. Compare the results of one runner over time
+only through a baseline, because GitHub can give a label to machines with different processors. The runner with macOS has
+three processors for the four chains, so do not compare the time of its fits with the others.

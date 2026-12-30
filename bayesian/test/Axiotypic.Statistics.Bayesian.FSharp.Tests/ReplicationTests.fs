@@ -15,9 +15,9 @@ open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Sampling
 open Xunit
 
-type private Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
+type internal Cell = { Id: string; Group: string; Age: float; Successes: int; Trials: int }
 
-let private observed replication =
+let internal observed replication =
     let groups = if replication then [| "C"; "B"; "A" |] else [| "A"; "B"; "C" |]
     let ages = if replication then [| 10.; 12.; 14. |] else [| 8.; 10.; 12. |]
     let first = [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |]
@@ -56,7 +56,7 @@ let private check (ages: float list, trials: int) (rows: Cell array) =
 
     if pending.Count <> 0 then invalidOp "Missing cell"
 
-let private frame (rows: Cell array) =
+let internal frame (rows: Cell array) =
     let data = DataFrame()
     data.Add(Series.Create(Array.map (fun c -> c.Id) rows, name = "cell"))
     data.Add(Series.Create(Array.map (fun c -> c.Group) rows, name = "group"))
@@ -78,7 +78,7 @@ let private bind grid rows =
     let design = spec.Design.Schema.Transform(profiles)
     spec, Contrast.Difference(design, 0, 1, "B-A-at-12")
 
-let private reference key =
+let internal reference key =
     let path = Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "replication.csv")
     let row = File.ReadAllLines(path) |> Array.map (fun s -> s.Split(',')) |> Array.find (fun r -> r[0] = key)
     row[1..] |> Array.map (fun s -> Double.Parse(s, CultureInfo.InvariantCulture))
@@ -197,6 +197,22 @@ let ``The product uses adjacent order statistics and includes zero in the denomi
     Assert.Equal(9.85, quantile 0.975, 1e-12)
     let positive = values |> Array.filter (fun x -> x > 0.) |> Array.length
     Assert.Equal(0.5, float positive / float values.Length)
+
+/// TheFourDifferencesOfTheDesignUseTheElementThatWasAskedFor in the C# test project has the same draws.
+[<Fact>]
+let ``The four differences of the design come from the draws of two studies`` () =
+    let study (values: float list) =
+        let draws = VariableDraws(1, values.Length, "estimands", 1, null, null, true)
+        values
+        |> List.iteri (fun i value -> draws.Store(0, i, ReadOnlySpan<float> [| value |], ParameterTransform.Identity))
+        draws
+
+    // 0 and 2 against 0 and 10 give -2, 0, 8 and 10. Pairs of equal position would give only 0 and 8.
+    let change = ProductPrecision.Measure(study [ 0.; 2. ], study [ 0.; 10. ], 0, 0.025)
+    Assert.Equal(4., change.Mean)
+    Assert.Equal(0.5, change.Positive.Value)
+    Assert.Equal(-1.85, change.Lower.Value, 1e-12)
+    Assert.Equal(9.85, change.Upper.Value, 1e-12)
 
 let private analyze sample replication (seed: uint64) (parent: uint64 option) =
     let spec, delta = bind (expected replication) (observed replication)

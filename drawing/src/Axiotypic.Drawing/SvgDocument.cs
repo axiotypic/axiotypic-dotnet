@@ -18,7 +18,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
     // Long paths go to the XML writer in pieces. Only the first _length characters belong to this piece.
     private int _length;
 
-    internal void Write(Picture picture, SvgOptions options)
+    internal void Write(Picture picture, Picture labels, SvgOptions options)
     {
         var width = PageLength(picture.Size.Width);
         var height = PageLength(picture.Size.Height);
@@ -35,7 +35,7 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
             xml.WriteElementString("title", Svg, options.Title);
         }
 
-        WriteDescription(picture, options.Description);
+        WriteDescription(labels, ReferenceEquals(picture, labels), options.Description);
         WriteDefinitions();
         WriteMarks(picture);
         xml.WriteEndElement();
@@ -47,9 +47,12 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
         }
     }
 
-    private void WriteDescription(Picture picture, string? description)
+    private void WriteDescription(Picture labels, bool isComplete, string? description)
     {
-        if (description is null && !plan.HasText)
+        List<string> texts = plan.HasText || !isComplete
+            ? [.. SvgPlan.TextsOf(labels).Select(SvgText.ToXml).Distinct(StringComparer.Ordinal)]
+            : [];
+        if (description is null && texts.Count == 0)
         {
             return;
         }
@@ -61,19 +64,16 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
             xml.WriteString(description);
         }
 
-        if (plan.HasText)
+        var separate = description is not null;
+        foreach (var text in texts)
         {
-            var separate = description is not null;
-            foreach (var text in SvgPlan.TextsOf(picture).Select(SvgText.ToXml).Distinct(StringComparer.Ordinal))
+            if (separate)
             {
-                if (separate)
-                {
-                    xml.WriteString("\n");
-                }
-
-                xml.WriteString(text);
-                separate = true;
+                xml.WriteString("\n");
             }
+
+            xml.WriteString(text);
+            separate = true;
         }
 
         xml.WriteEndElement();
@@ -224,6 +224,9 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
             case PictureCommand.Symbols symbols:
                 WriteSymbols(symbols, origin, scale);
                 break;
+            case PictureCommand.Image image:
+                WriteImage(image, origin, scale);
+                break;
             default:
                 throw new InvalidOperationException($"Unknown step {command.GetType().Name}.");
         }
@@ -258,6 +261,26 @@ internal sealed class SvgDocument(XmlWriter xml, SvgPlan plan, char[] buffer)
             xml.WriteEndElement();
         }
 
+        xml.WriteEndElement();
+    }
+
+    private void WriteImage(PictureCommand.Image image, PointD origin, double scale)
+    {
+        // The edges lie between pixels of the page. Three more decimals than a mark needs keep them there, so that a
+        // viewer need not blend neighboring pixels.
+        var decimals = SvgNumber.PositionDecimals(scale) + 3;
+        xml.WriteStartElement("image", Svg);
+        WriteNumber("x", image.Area.X - origin.X, decimals);
+        WriteNumber("y", image.Area.Y - origin.Y, decimals);
+        WriteNumber("width", image.Area.Width, SvgNumber.LengthDecimals(image.Area.Width, decimals));
+        WriteNumber("height", image.Area.Height, SvgNumber.LengthDecimals(image.Area.Height, decimals));
+
+        // Rounding the two lengths can change their ratio. The image has to fill the rectangle all the same.
+        xml.WriteAttributeString("preserveAspectRatio", "none");
+        xml.WriteStartAttribute("xlink", "href", XLink);
+        xml.WriteString("data:image/png;base64,");
+        xml.WriteBase64(image.Png.Array!, image.Png.Offset, image.Png.Count);
+        xml.WriteEndAttribute();
         xml.WriteEndElement();
     }
 

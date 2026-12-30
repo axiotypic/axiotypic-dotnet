@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Text;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
 
@@ -32,6 +33,15 @@ var png = direct.ToArray();
 if (!png.AsSpan().StartsWith(signature) || !png.AsSpan().SequenceEqual(copy.ToArray()))
 {
     throw new InvalidOperationException("Expected the same PNG from the picture and the bitmap.");
+}
+
+var mixedPage = new PictureBuilder(new SizeD(2, 1));
+mixedPage.DrawPart(picture, "square");
+using var svg = new MemoryStream();
+MixedSvgWriter.Write(mixedPage.Build(), svg, ["square"], scale: 1);
+if (!Encoding.UTF8.GetString(svg.ToArray()).Contains("data:image/png;base64,iVBORw0KGgo", StringComparison.Ordinal))
+{
+    throw new InvalidOperationException("Expected an embedded PNG.");
 }
 
 Console.WriteLine(Convert.ToHexString(pixels));

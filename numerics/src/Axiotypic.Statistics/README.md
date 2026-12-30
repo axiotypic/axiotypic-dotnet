@@ -856,6 +856,45 @@ no result could count against the hypothesis. `Support` gives the possible count
 column leaves only one possible count. In McNemar's test, that happens only if no pair differs. The p-value is then 1.
 Fisher's test takes at most `int.MaxValue` observations. McNemar's test takes at most `int.MaxValue` pairs that differ.
 
+### Exact test of one proportion
+
+`BinomialTest.Exact` tests whether a count of successes in independent trials agrees with a stated probability. It suits
+small numbers, where a normal approximation can be poor. Suppose a supplier says that 1 part in 4 needs rework, and 3
+of the first 4 parts do:
+
+```csharp
+using Axiotypic.Statistics;
+
+var parts = BinomialTest.Exact(successes: 3, trials: 4, nullProbability: 0.25, ExactTail.ProbabilityOrder);
+var proportion = parts.Proportion;                                    // 0.75
+var either = parts.PValue;                                            // 13/256, about 0.051
+var more = BinomialTest.Exact(3, 4, 0.25, ExactTail.Upper).PValue;    // Also 13/256
+var twice = BinomialTest.Exact(3, 4, 0.25, ExactTail.Doubled).PValue; // 26/256, about 0.102
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let parts = BinomialTest.Exact(3, 4, 0.25, ExactTail.ProbabilityOrder)
+let proportion = parts.Proportion                                    // 0.75
+let either = parts.PValue                                            // 13/256, about 0.051
+let more = BinomialTest.Exact(3, 4, 0.25, ExactTail.Upper).PValue    // Also 13/256
+let twice = BinomialTest.Exact(3, 4, 0.25, ExactTail.Doubled).PValue // 26/256, about 0.102
+```
+
+If the supplier is right, zero to four such parts have probabilities of 81, 108, 54, 12 and 1 over 256. Only four parts
+are less likely than three, so `ProbabilityOrder` adds nothing from the lower side here. Doubling adds as much again.
+SciPy's `binomtest` uses the probability order for a two-sided test.
+
+A `double` cannot hold most probabilities exactly. With two trials and a probability of 1/3, zero and one success are
+equally likely, but the nearest `double` makes one success slightly less likely. So `BinomialTest` treats a count as
+equally likely if its probability is at most 1 + 10⁻⁷ times the observed one, as SciPy does. `FisherExact` and
+`McNemar.Exact` need no such allowance, because they can compare exactly.
+
+If the stated probability is 0 or 1, only one count is possible, and its p-value is 1. Any other count has a two-sided
+p-value of 0. For limits on the probability itself, see
+[proportion intervals](#proportion-intervals-and-count-mixtures).
+
 ## Pairwise distances and hierarchical clustering
 
 Use a rank-two `ReadOnlyTensorSpan<T>` with one observation per row and one feature per column.
@@ -1141,6 +1180,7 @@ number before you see the data.
 | `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
 | `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
 | `ExponentialDistribution` | The wait for the next event when events occur independently at a constant average rate | `rate`, which is one over the mean |
+| `WeibullDistribution` | A lifetime when the failure rate can rise or fall with age | `shape` and `scale`, both positive and finite |
 | `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
 | `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
 | `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
@@ -1172,6 +1212,26 @@ let expected = cost.Mean                    // 110, which is above the most like
 let overBudget = cost.UpperProbability 120. // 0.257
 let ninetieth = cost.Quantile 0.9           // 131.3
 let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+For a Weibull lifetime with shape k and scale s, the probability of surviving past time x is `exp(-(x/s)^k)` for x ≥ 0.
+The failure rate falls with age for k below 1 and rises for k above 1. At k = 1 the lifetime is exponential with rate
+1/s. The density at zero is infinite, 1/s or zero for k below, equal to or above 1, respectively. In SciPy use
+[`stats.weibull_min(c=k, loc=0, scale=s)`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.weibull_min.html).
+
+For example, suppose a part wears out faster as it ages. With a shape of 2 and a scale of 10 years, about 78% of the
+parts last more than five years.
+
+```csharp
+var lifetime = new WeibullDistribution(shape: 2, scale: 10);
+var pastFiveYears = lifetime.UpperProbability(5); // 0.779
+var medianYears = lifetime.Quantile(0.5);        // 8.33
+```
+
+```fsharp
+let lifetime = WeibullDistribution(shape = 2., scale = 10.)
+let pastFiveYears = lifetime.UpperProbability 5. // 0.779
+let medianYears = lifetime.Quantile 0.5          // 8.33
 ```
 
 You can look at a prior before you use it in a model. Here `Beta(2, 8)` is the prior for the rate of an event:
@@ -1248,9 +1308,9 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 #### Accuracy
 
 The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
-up. The largest found in a mean, variance or standard deviation is 2e-15, apart from the noncentral t distribution. The
-errors are measured against exact values and are not guarantees. `ProbabilityBetween` can lose more digits when its ends
-are close together.
+up. For the distributions in the table, the largest found in a mean, variance or standard deviation is 2e-15, apart from
+the noncentral t distribution. The errors are measured against exact values and are not guarantees. `ProbabilityBetween`
+can lose more digits when its ends are close together.
 
 | Distribution | Probabilities from 1e-8 | Down to 1e-300 |
 | --- | ---: | ---: |
@@ -1505,6 +1565,7 @@ counts. A large index suggests overdispersion. With all counts zero, the index, 
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
+| [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
 
 ```csharp
 using Axiotypic.Statistics;
@@ -1549,6 +1610,7 @@ the chance that the test is significant if the true effect is the one that you a
 that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
 proportions](#two-proportions) too. For a regression, or for groups of different sizes, see [planned tests of a
 term](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#plan-a-test-of-a-term).
+For any other plan, use [simulated studies](#simulated-studies).
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
 
@@ -1725,6 +1787,168 @@ let falsePositives = trial.GetPower(13, 0.5, 0.5)    // 0.076, although the leve
 
 `GetResult` gives the chance of a wrong sign and the exaggeration, as it does for a t-test. There is no probability of
 success for an uncertain effect yet, because that needs a one-sided test.
+
+### Simulated studies
+
+The calculations above cover a few common tests. `StudySimulation` covers any study that you can describe in code. It
+makes up the data of a study from your assumptions, analyzes them as you will analyze the real data, and repeats this
+many times. The power is the share of these studies that reach your goal.
+
+Suppose that a new lesson adds 5 points on average, but that its scores vary more than those of the usual lesson. On
+average, one pupil in ten leaves the new lesson before the final test.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+
+var usual = new NormalDistribution(50, 10);
+var lesson = new NormalDistribution(55, 15);
+var reports = StudySimulation.Run(
+    sizes: [80, 100, 120],
+    replicates: 10_000,
+    seed: 42,
+    generate: (size, random) =>
+    {
+        int stayed = random.NextBinomial(size, 0.9);
+        return new SimulatedStudy<(double[] Usual, double[] Lesson)>(
+            (usual.Sample(size, random), lesson.Sample(stayed, random)), Truth: 5);
+    },
+    analyze: (data, study, cancellationToken) => TTest.TwoSample<double, double>(data.Lesson, data.Usual));
+
+foreach (var report in reports)
+{
+    SimulatedRate power = report.GetRate(result => result.PValue <= 0.05);
+    Console.WriteLine($"{report.Size}: {power.Rate:P1}, from {power.Lower:P1} to {power.Upper:P1}");
+}
+
+// 80: 66.5%, from 65.6% to 67.5%
+// 100: 76.1%, from 75.2% to 76.9%
+// 120: 82.4%, from 81.7% to 83.2%
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
+
+let usual = NormalDistribution(50.0, 10.0)
+let lesson = NormalDistribution(55.0, 15.0)
+
+let reports =
+    StudySimulation.Run(
+        [| 80; 100; 120 |],
+        10_000,
+        42UL,
+        (fun size random ->
+            let stayed = random.NextBinomial(size, 0.9)
+            let scores = struct (usual.Sample(size, random), lesson.Sample(stayed, random))
+            SimulatedStudy(scores, 5.0)),
+        fun (struct (usual, lesson)) _ _ -> TTest.TwoSample(ReadOnlySpan<float> lesson, ReadOnlySpan<float> usual)
+    )
+
+for report in reports do
+    let power = report.GetRate(fun result -> result.PValue <= 0.05)
+    printfn $"{report.Size}: {power.Rate:P1}, from {power.Lower:P1} to {power.Upper:P1}"
+```
+
+You decide what a size means. Here it is the number of pupils who start in each group. Each report covers one size.
+
+- **Ask about any number of goals after the run.** `GetRate` reads the stored results, so it runs no study again. The
+  goal can be a narrow interval, for example. A goal with two parameters also gets the true effect of the study, which
+  the analysis never sees. Use it if `generate` draws the effect at random. The [probability of
+  success](#an-uncertain-effect) is then the share of studies that claim a gain where there is one:
+  `report.GetRate((result, gain) => result.PValue <= 0.05 && result.Statistic > 0 && gain > 0)`.
+- **Run enough studies.** The rate has a random error. `Lower` and `Upper` give a 95% interval for it. For a rate near
+  80%, the interval reaches about 2.5 points to each side with 1,000 studies and 0.8 points with 10,000. The interval
+  says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
+  give wider advice on simulation studies.
+- **Compare plans with the same seed.** Each study has random numbers of its own, which depend on the seed, the size
+  and the number of the study. Other sizes and the number of workers change nothing. If you change only the effect, a
+  second run with the same seed draws the same people. The difference between the two plans then has a smaller random
+  error. Use another seed to check a result independently.
+- **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
+  change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
+  sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
+- **Plan a Bayesian study in the same way.** A goal can be a high enough probability of a gain. The
+  [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
+  shows how, and keeps what you expect apart from the prior of the analysis.
+
+A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
+again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the
+same reason, `Rate` is NaN if any study has no result. Report the range instead:
+
+```csharp
+SimulatedRate rate = reports[0].GetRate(result => result.PValue <= 0.05);
+if (rate.Missing > 0)
+{
+    Console.WriteLine($"{rate.Missing} of {rate.Studies} studies have no result. "
+        + $"The power in this run is between {rate.LowestRate:P1} and {rate.HighestRate:P1}.");
+}
+```
+
+`LowestRate` counts every missing study as a miss, and `HighestRate` counts each one as a success. `Lower` and `Upper` then
+allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
+only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
+not pass its checks.
+
+If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
+fresh `StudySimulationProgress` to follow a long run from another thread.
+
+### Check the analysis with simulated studies
+
+Power says how often a study finds an effect. The same simulated studies can also show how good the analysis is, because
+you know the true effect behind each one. This example uses the report for 80 pupils in each group from above.
+
+```csharp
+var smallest = reports[0];
+bool IsClaim(TTestResult result) => result.PValue <= 0.05;
+
+SimulatedMean bias = smallest.GetBias(result => result.Estimate);
+// 0.03 points, from −0.01 to 0.07.
+SimulatedRate coverage = smallest.GetCoverage(result => result.GetConfidenceInterval());
+// 94.9%, from 94.5% to 95.3%.
+SimulatedMean width = smallest.GetMeanWidth(result => result.GetConfidenceInterval());
+// 8.26 points.
+SimulatedRate wrongSign = smallest.GetWrongSignRate(result => result.Estimate, IsClaim);
+// None of 6,655 claims.
+SimulatedMean exaggeration = smallest.GetExaggeration(result => result.Estimate, IsClaim);
+// 1.23 times the true effect.
+```
+
+```fsharp
+let smallest = reports[0]
+let isClaim (result: TTestResult) = result.PValue <= 0.05
+
+let bias = smallest.GetBias(fun result -> result.Estimate)
+let coverage = smallest.GetCoverage(fun result -> result.GetConfidenceInterval())
+let width = smallest.GetMeanWidth(fun result -> result.GetConfidenceInterval())
+let wrongSign = smallest.GetWrongSignRate((fun result -> result.Estimate), isClaim)
+let exaggeration = smallest.GetExaggeration((fun result -> result.Estimate), isClaim)
+```
+
+| Method | Question |
+| --- | --- |
+| `GetBias(estimate)` | Is the estimate right on average, or does it tend to be too high or too low? |
+| `GetCoverage(interval)` | How often does the interval contain the true effect? |
+| `GetMeanWidth(interval)` | How wide is the interval on average? |
+| `GetWrongSignRate(estimate, claim)` | If a study claims an effect, how often does the estimate have the wrong sign? |
+| `GetExaggeration(estimate, claim)` | If a study claims an effect, how many times the true effect is the estimate on average? |
+
+You say what counts as a claim. The last two methods look only at the studies that make one, as [the exact
+calculation](#what-a-small-study-can-get-wrong) does. Each result has an interval for the random error of the simulation.
+
+- **Compare the coverage with the level of the interval.** A 95% interval should contain the true effect in 95% of the
+  studies. Suppose that half of the pupils leave the new lesson. The smaller group is then also the one that varies
+  more. If the t-test assumes equal variances, its 95% interval contains the true effect in only about 91% of the
+  studies. The default, Welch's test, keeps about 95%.
+- **Use one effect for the exaggeration.** It is a multiple of the true effect, so `GetExaggeration` throws an exception
+  if the studies have different ones. The other methods allow different effects.
+- **An effect of zero has no sign.** A claim is then a false positive. The wrong-sign rate leaves such studies out, and
+  the exaggeration is NaN. `GetRate((result, truth) => IsClaim(result) && truth == 0)` counts the false positives.
+- **Missing studies leave no average.** A missing study could have had any estimate, so the bias, the width and the
+  exaggeration are NaN if any study has no result. The two rates have bounds, as above.
 
 ## Simple linear regression
 

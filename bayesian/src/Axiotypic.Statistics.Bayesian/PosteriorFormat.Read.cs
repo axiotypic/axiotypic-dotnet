@@ -534,36 +534,47 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
-        private static ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
+        private ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
         {
             Identity => ParameterTransform.Identity,
             Log => ParameterTransform.Log,
             Logit => ParameterTransform.Logit,
             ScaledLogit => ParameterTransform.ScaledLogit,
+            LowerLog when version >= 5 => ParameterTransform.LowerLog,
+            UpperLog when version >= 5 => ParameterTransform.UpperLog,
             _ => throw Unknown(transform, "transform"),
         };
 
-        private static Interval ReadBounds(SavedField item)
+        private static bool HasBounds(ParameterTransform transform) =>
+            transform is ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog;
+
+        private static Interval ReadBounds(SavedField item, ParameterTransform transform)
         {
-            var lower = item.Required("lower").FiniteNumber();
-            var upper = item.Required("upper").FiniteNumber();
+            if ((transform == ParameterTransform.UpperLog && item.Optional("lower") is not null) ||
+                (transform == ParameterTransform.LowerLog && item.Optional("upper") is not null))
+            {
+                throw item.Invalid("a single bound for a one-sided transform");
+            }
+
+            var lower = transform == ParameterTransform.UpperLog ? double.NegativeInfinity : item.Required("lower").FiniteNumber();
+            var upper = transform == ParameterTransform.LowerLog ? double.PositiveInfinity : item.Required("upper").FiniteNumber();
             return lower < upper ? new Interval(lower, upper)
                 : throw item.Invalid("an upper bound greater than the lower bound");
         }
 
-        private static Support ReadColumnSupport(SavedField column)
+        private Support ReadColumnSupport(SavedField column)
         {
             if (column.Value.ValueKind == JsonValueKind.Object)
             {
                 column.CheckObject("transform", "lower", "upper");
                 var transform = ReadTransform(column.Required("transform"));
-                return transform == ParameterTransform.ScaledLogit ? new Support(transform, ReadBounds(column))
-                    : throw column.Invalid("bounds only for the transform 'scaledLogit'");
+                return HasBounds(transform) ? new Support(transform, ReadBounds(column, transform))
+                    : throw column.Invalid("bounds only for a transform with explicit limits");
             }
 
             var name = ReadTransform(column);
-            return name != ParameterTransform.ScaledLogit ? new Support(name)
-                : throw column.Invalid("bounds for the transform 'scaledLogit'");
+            return !HasBounds(name) ? new Support(name)
+                : throw column.Invalid("bounds for a transform with explicit limits");
         }
 
         private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
@@ -577,19 +588,27 @@ internal static partial class PosteriorFormat
                 item.CheckObject(["name", "length", "dimension", "schema", "transform", .. added]);
                 var transform = item.Required("transform");
                 var mixed = version >= 2 && transform.Value.ValueKind == JsonValueKind.Array;
-                var block = ReadShape(item, dimensions, mixed ? ParameterTransform.Mixed : ReadTransform(transform));
-                if (version < 2 && block.Transform == ParameterTransform.ScaledLogit)
+                var kind = mixed ? ParameterTransform.Mixed
+                    : version >= 4 && transform.Text() == StickBreaking ? ParameterTransform.StickBreaking
+                    : ReadTransform(transform);
+                var block = ReadShape(item, dimensions, kind);
+                if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
+                {
+                    throw item.Invalid("a vector of proportions without a design");
+                }
+
+                if (version < 2 && HasBounds(block.Transform))
                 {
                     throw Unknown(transform, "transform");
                 }
 
-                if (block.Transform == ParameterTransform.ScaledLogit)
+                if (HasBounds(block.Transform))
                 {
-                    block = block with { Bounds = ReadBounds(item) };
+                    block = block with { Bounds = ReadBounds(item, block.Transform) };
                 }
                 else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
                 {
-                    throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                    throw item.Invalid("bounds only for a transform with explicit limits");
                 }
 
                 // A model calculates the coefficients of a curve, and never samples them.
@@ -607,9 +626,9 @@ internal static partial class PosteriorFormat
 
                 if (mixed)
                 {
-                    if (block.Schema is null || transform.Value.GetArrayLength() != block.Length)
+                    if ((version < 5 && block.Schema is null) || transform.Value.GetArrayLength() != block.Length)
                     {
-                        throw transform.Invalid("one transform per design column");
+                        throw transform.Invalid("one transform per element");
                     }
 
                     var columns = transform.Items(ReadColumnSupport);
@@ -677,7 +696,7 @@ internal static partial class PosteriorFormat
                     block = Position(item.Required("parameter"), parameters);
                 }
 
-                int[] shape = [_chains, _draws, block.Length];
+                int[] shape = [_chains, _draws, block.ValueCount];
                 var valuesField = item.Required("values");
                 var values = file.Values<double>(valuesField, shape).Span;
                 CheckDraws(valuesField, values, block);
@@ -694,6 +713,7 @@ internal static partial class PosteriorFormat
                 }
 
                 var coordinatesField = item.Required("coordinates");
+                shape[2] = block.Length;
                 var coordinates = file.Values<double>(coordinatesField, shape).Span;
                 CheckDraws(coordinatesField, coordinates);
                 return new VariableDraws(_chains, _draws, block, deterministic, values, coordinates);
@@ -768,6 +788,7 @@ internal static partial class PosteriorFormat
                 {
                     Probability => LikelihoodKind.Probability,
                     Density => LikelihoodKind.Density,
+                    Censored when version >= 5 => LikelihoodKind.Censored,
                     _ => throw Unknown(kindField, "kind of likelihood"),
                 };
                 var length = Whole(item.Required("length"), 1);
@@ -823,6 +844,21 @@ internal static partial class PosteriorFormat
             }
 
             var length = values.Length / _chains / _draws;
+            if (block?.Transform == ParameterTransform.StickBreaking)
+            {
+                for (var i = 0; i < values.Length; i += length)
+                {
+                    var row = values.Slice(i, length);
+                    if (_excluded?[i / length] == true ? row.ContainsAny(double.PositiveInfinity, double.NegativeInfinity)
+                        : !Multinomial.Valid(row, false))
+                    {
+                        throw field.Invalid("proportions that sum to one");
+                    }
+                }
+
+                return;
+            }
+
             for (var i = 0; i < values.Length; i++)
             {
                 var value = values[i];
@@ -1025,7 +1061,10 @@ internal static partial class PosteriorFormat
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
-            return dimension is null || dimension.Length == length
+            var valid = transform == ParameterTransform.StickBreaking
+                ? dimension is not null && dimension.Length - 1 == length
+                : dimension is null || dimension.Length == length;
+            return valid
                 ? new ModelParameter(name, 0, length, dimension, transform, null)
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
         }

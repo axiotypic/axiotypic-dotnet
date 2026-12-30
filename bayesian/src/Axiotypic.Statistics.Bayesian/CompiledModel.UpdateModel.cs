@@ -63,7 +63,7 @@ public sealed partial class CompiledModel
 
                 foreach (var (variable, offset) in plan.Inputs)
                 {
-                    variable.CopyFittedInput(c, parent, position.AsSpan(offset, variable.Length));
+                    variable.CopyFittedInput(c, parent, position.AsSpan(offset, variable.CoordinateCount));
                 }
 
                 for (var i = 0; i < laws.Length; i++)

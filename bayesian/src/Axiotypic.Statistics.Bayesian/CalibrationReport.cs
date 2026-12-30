@@ -16,6 +16,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </para>
 /// The test is approximate. Values that move together can cause false alarms. A posterior check reuses the training
 /// data. Even a leave-one-out check can be unreliable when <see cref="ParetoWarnings"/> is nonempty.
+/// See <see href="https://arxiv.org/abs/2603.02928">Tesso and Vehtari (2026)</see>, section 4, for the test.
 /// </remarks>
 public sealed class CalibrationReport : IContentSource
 {

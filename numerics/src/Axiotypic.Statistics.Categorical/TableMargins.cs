@@ -9,9 +9,10 @@ namespace Axiotypic.Statistics.Categorical;
 
 internal static class TableMargins
 {
-    // Compare actual margin levels, not coded scores. Include reference levels and lower margins.
-    internal static (double Absolute, double Scaled) Errors(LogLinearSpec spec, double[] means, CancellationToken token)
+    // Include reference levels and lower margins for the categorical part of the design.
+    internal static (double Absolute, double Scaled) Errors(TableBasis basis, double[] means, CancellationToken token)
     {
+        var spec = basis.Design.Spec;
         var axes = spec.Table.Axes;
         var strides = new int[axes.Count];
         var stride = 1;
@@ -59,6 +60,22 @@ internal static class TableMargins
             }
         }
 
+        // Check every supplied score equation, even if the numerical rank decision dropped its column.
+        for (var j = spec.CandidateColumnCount; j < basis.CandidateToBasis.Length; j++)
+        {
+            token.ThrowIfCancellationRequested();
+            var column = basis.GetColumn(j, centered: true);
+            var error = new WeightedError();
+            for (var row = 0; row < column.Length; row++)
+            {
+                var cell = basis.Design.RowToCell[row];
+                error.Add(column[row], means[cell], basis.Design.Counts[row]);
+            }
+
+            absolute = Math.Max(absolute, error.Absolute);
+            scaled = Math.Max(scaled, error.Scaled);
+        }
+
         return (absolute, scaled);
     }
 
@@ -66,8 +83,7 @@ internal static class TableMargins
     internal static (double Absolute, double Scaled) Errors(TableSample sample, DesignMatrix columns, double[] means,
         CancellationToken token)
     {
-        var differences = new double[columns.ColumnCount];
-        var sizes = new double[columns.ColumnCount];
+        var errors = new WeightedError[columns.ColumnCount];
         var totals = new double[sample.FixedTotals.Length];
         for (var row = 0; row < columns.RowCount; row++)
         {
@@ -76,27 +92,54 @@ internal static class TableMargins
             var count = sample.Table.Counts[cell];
             var values = columns.RowSpan(row);
             for (var j = 0; j < values.Length; j++)
-            {
-                differences[j] += values[j] * (means[cell] - count);
-                sizes[j] += Math.Abs(values[j]) * count;
-            }
+                errors[j].Add(values[j], means[cell], count);
 
             if (totals.Length > 0)
                 totals[sample.StratumByCell[cell]] += means[cell] - count;
         }
 
         double absolute = 0, scaled = 0;
-        for (var j = 0; j < sizes.Length; j++)
-            Include(differences[j], sizes[j]);
+        foreach (var error in errors)
+        {
+            absolute = Math.Max(absolute, error.Absolute);
+            scaled = Math.Max(scaled, error.Scaled);
+        }
+
         for (var i = 0; i < totals.Length; i++)
-            Include(totals[i], sample.FixedTotals[i]);
+        {
+            var error = Math.Abs(totals[i]);
+            absolute = Math.Max(absolute, error);
+            scaled = Math.Max(scaled, error / Math.Max(1L, sample.FixedTotals[i]));
+        }
 
         return (absolute, scaled);
+    }
 
-        void Include(double difference, double size)
+    // Keep both sums in units of the same power of two. The absolute weighted count can
+    // overflow even when the discrepancy and its ratio to the count are both finite.
+    private struct WeightedError
+    {
+        private int _exponent;
+        private double _difference;
+        private double _size;
+
+        internal readonly double Absolute => Math.ScaleB(Math.Abs(_difference), _exponent);
+
+        internal readonly double Scaled => Math.Abs(_difference) / Math.Max(Math.ScaleB(1, -_exponent), _size);
+
+        internal void Add(double weight, double mean, long count)
         {
-            absolute = Math.Max(absolute, Math.Abs(difference));
-            scaled = Math.Max(scaled, Math.Abs(difference) / Math.Max(1, size));
+            var exponent = Math.ILogB(weight);
+            if (exponent > _exponent)
+            {
+                _difference = Math.ScaleB(_difference, _exponent - exponent);
+                _size = Math.ScaleB(_size, _exponent - exponent);
+                _exponent = exponent;
+            }
+
+            var scaled = Math.ScaleB(weight, -_exponent);
+            _difference += scaled * (mean - count);
+            _size += Math.Abs(scaled) * count;
         }
     }
 

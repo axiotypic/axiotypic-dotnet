@@ -59,6 +59,14 @@ module Mark =
 
     let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width
 
+    let withDashes (dashes: LineDashes) (layer: Layer) : Layer = layer.WithDashes dashes
+
+    let withMarker (shape: MarkerShape) (layer: Layer) : Layer = layer.WithMarker shape
+
+    let withMarkerSize (diameter: float) (layer: Layer) : Layer = layer.WithMarkerSize diameter
+
+    let withFillPattern (pattern: FillPattern) (layer: Layer) : Layer = layer.WithFillPattern pattern
+
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer =
@@ -77,6 +85,26 @@ module Mark =
 
     let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
         Mark.BoxPlot(categories, values, missing)
+
+    let violin (values: 'T array) : Layer = Mark.Violin values
+
+    let violinWith (options: ViolinOptions) (values: 'T array) : Layer = Mark.Violin(values, options)
+
+    let violinColumn (options: ViolinOptions) (missing: MissingValues) (values: Column<'T>) : Layer =
+        Mark.Violin(values, missing, options)
+
+    let violinBy (categories: 'Key array) (values: 'T array) : Layer = Mark.Violin(categories, values)
+
+    let violinByWith (options: ViolinOptions) (categories: 'Key array) (values: 'T array) : Layer =
+        Mark.Violin(categories, values, options)
+
+    let violinByColumns
+        (options: ViolinOptions)
+        (missing: MissingValues)
+        (categories: Column<'Key>)
+        (values: Column<'T>)
+        : Layer =
+        Mark.Violin(categories, values, missing, options)
 
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
 
