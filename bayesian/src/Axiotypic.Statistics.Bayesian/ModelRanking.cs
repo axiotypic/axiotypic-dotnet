@@ -60,7 +60,8 @@ public sealed partial class ModelRanking : IContentSource
             }
         }
 
-        // Each check asks whether two things are equal, so comparing every score with the first covers every pair.
+        // Each check asks whether two things are equal, or whether the draws of both scores passed their own check. Comparing
+        // every score with the first therefore covers every pair.
         var first = models[0];
         foreach (var (name, score) in models.AsSpan(1))
         {

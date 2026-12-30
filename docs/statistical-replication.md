@@ -1007,6 +1007,8 @@ declares neither a success threshold nor a margin. Never infer one from the obse
 paired LOO or WAIC differences on the same held-out units. Require matching observed responses, denominators, likelihood
 kind and grouping, plus aligned observation identity for verified comparisons. Different predictor matrices are allowed.
 Keep the existing refusal on unverifiable reloads. Independently recruited cohorts must not enter this paired API.
+[Compare two models of one study](../bayesian/Analysis-plans.md#compare-two-models-of-one-study) shows how to do this
+for two plans.
 
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Refit with independent
 Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example, while retaining the same profiles. Report every estimate

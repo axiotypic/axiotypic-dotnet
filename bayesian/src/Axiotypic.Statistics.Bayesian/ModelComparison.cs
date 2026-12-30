@@ -15,8 +15,16 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     internal object? FitId { get; init; }
     internal ulong FitSeed { get; init; }
 
+    // Null if only the caller says which study the rows are from.
+    internal ScoredStudy? Study { get; init; }
+
     internal string? Mismatch(ScoringTarget other)
     {
+        if (ScoredStudy.FindMismatch(Study, other.Study) is { } difference)
+        {
+            return difference;
+        }
+
         if (Name != other.Name)
         {
             return "The response names differ.";
@@ -191,7 +199,14 @@ public sealed class ModelComparison : IContentSource
     /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
     /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.
+    /// <para>
+    /// A score from <see cref="BayesianLogitResult.LogLikelihood"/> also has the study that its plan was bound to. Compare it only
+    /// with another such score. Both must have the same study, version and column of row keys, and both sets of draws must have
+    /// passed the check in their plan.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException">The scores differ in something that must be the same, or one of them is not reliable
+    /// enough to compare. The message says which.</exception>
     /// <exception cref="InvalidOperationException">
     /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
     /// </exception>
