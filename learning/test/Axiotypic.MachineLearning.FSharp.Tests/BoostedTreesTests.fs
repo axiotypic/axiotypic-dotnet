@@ -43,6 +43,30 @@ let TreeShapUsesTheSameReferenceForBothModels () =
     Assert.Equal(-5., single.GetValues(0)[0])
 
 [<Fact>]
+let TreeShapSharesAnEffectBetweenTwoInputsThatOnlyActTogether () =
+    // The example in the package guide.
+    let x = matrix 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
+    let model = TreeRegressors.RegressionTree().Fit(x, [| 0.; 0.; 0.; 1. |])
+    let reference = matrix 2 [| 0.; 0. |]
+    let rows = matrix 2 [| 1.; 1. |]
+    let result = TreeShap.Interactions(model, reference, rows)
+    Assert.Equal(0., result.GetValues(0, 0)[0])
+    Assert.Equal(0.5, result.GetValues(0, 0)[1])
+    Assert.Equal(0.5, result.GetValues(0, 1)[0])
+    Assert.Equal(0., result.GetValues(0, 1)[1])
+    Assert.Equal(TreeShapPair(0, 1, 1.), result.RankPairs()[0])
+    Assert.Contains("Mean absolute interaction", string result)
+
+    // One input leaves its whole SHAP value on the diagonal.
+    let second = TreeShap.Interactions(model, reference, rows, inputs = [| 1 |])
+    Assert.Equal(0.5, second.GetValues(0, 0)[0])
+    Assert.Equal(0.5, second.OtherContributions[0])
+
+    Assert.Throws<NotSupportedException>(fun () ->
+        TreeShap.Interactions(model, reference, rows, limits = TreeShapLimits(MaxNodeVisits = 1)) |> ignore)
+    |> ignore
+
+[<Fact>]
 let OneSplitSeparatesAnySetOfCategories () =
     let order = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
 
