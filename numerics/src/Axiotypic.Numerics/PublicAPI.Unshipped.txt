@@ -1,1 +1,14 @@
 #nullable enable
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquares
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.Coefficients.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.Converged.get -> bool
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.Iterations.get -> int
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.NormalResidualNorm.get -> double
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.ResidualNorm.get -> double
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.Status.get -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus.IterationLimit = 2 -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus.NormalResidualTolerance = 1 -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus
+Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus.ResidualTolerance = 0 -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresStatus
+static Axiotypic.Numerics.LinearAlgebra.SparseLeastSquares.Solve(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! design, System.ReadOnlySpan<double> response, double designTolerance = 1E-10, double responseTolerance = 1E-10, int maxIterations = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult!

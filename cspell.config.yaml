@@ -125,6 +125,7 @@ words:
   - brms
   - Brodlie
   - broyden
+  - btol
   - Butland
   - Bürkner
   - Businger
@@ -150,6 +151,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - conlim
   - corrcoef
   - Correia
   - Correll
