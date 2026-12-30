@@ -75,6 +75,38 @@ public sealed class ValueCollectionSchemaTests
         Assert.True(JsonNode.DeepEquals(array, map));
     }
 
+    [Fact]
+    public async Task APropertyConverterCanWriteACollectionAsText()
+    {
+        var document = await OpenApiDocuments.CreateAsync<Features>(options => options.AddValueTypeSchemas()).ConfigureAwait(true);
+        var empty = ReadOnlyWordFeatureValueCollection.Empty;
+        var written = JsonSerializer.SerializeToNode(new Features(empty, empty), JsonSerializerOptions.Web);
+
+        Assert.IsType<JsonArray>(written?["items"]);
+        Assert.Equal("array", document.GetProperty<Features>("items")["type"]?.GetValue<string>());
+        Assert.Equal(JsonValueKind.String, written?["text"]?.GetValueKind());
+        var text = document.GetProperty<Features>("text");
+        Assert.Null(text["items"]);
+        Assert.Null(text["type"]);
+    }
+
+    private sealed record Features(
+        ReadOnlyWordFeatureValueCollection Items,
+        [property: JsonConverter(typeof(FeatureTextConverter))] ReadOnlyWordFeatureValueCollection Text);
+
+    private sealed class FeatureTextConverter : JsonConverter<ReadOnlyWordFeatureValueCollection>
+    {
+        public override ReadOnlyWordFeatureValueCollection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, ReadOnlyWordFeatureValueCollection value, JsonSerializerOptions options)
+        {
+            writer.WriteStringValue(value.ToString());
+        }
+    }
+
     private sealed record Nested(
         ReadOnlyWordFeatureValueCollection[] Groups,
         Dictionary<string, ReadOnlyWordFeatureValueCollection> Map);

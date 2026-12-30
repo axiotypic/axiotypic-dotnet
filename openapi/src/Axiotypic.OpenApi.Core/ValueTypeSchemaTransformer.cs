@@ -77,7 +77,7 @@ internal sealed class ValueTypeSchemaTransformer(ValueTypeSchemaOptions schemas)
 
             Apply(schema, known, isNullable);
         }
-        else if (!TryApplyConvertedCollection(schema, context))
+        else if (propertyConverter is null && !TryApplyConvertedCollection(schema, context))
         {
             AddMissingElement(schema, typeInfo);
         }
