@@ -1,0 +1,287 @@
+{
+  "format": "axiotypic.public-report",
+  "version": 1,
+  "kind": "planned",
+  "code": "https://github.com/axiotypic/axiotypic-dotnet/tree/v0.26.0/bayesian/samples/Replication",
+  "dataAccess": "The rows are in replication.csv, beside this report.",
+  "remarks": [
+    "The rows are synthetic. The statements about planning and access are examples."
+  ],
+  "study": {
+    "id": "replication",
+    "revision": "v1",
+    "rows": 9
+  },
+  "seed": "9203",
+  "grid": {
+    "groups": [
+      "A",
+      "B",
+      "C"
+    ],
+    "values": [
+      10,
+      12,
+      14
+    ],
+    "trialsPerCell": 20
+  },
+  "parent": {
+    "study": "original",
+    "revision": "v1",
+    "seed": "4101",
+    "startedMethods": [
+      "wald",
+      "nuts"
+    ],
+    "evidence": "Synthetic studies with separate trials in each cell"
+  },
+  "environment": {
+    "library": "0.25.0+d62c2711d43875a0f86e28ceb5d594650f8740879a5b5db1d768622f889df9f7",
+    "runtime": ".NET 11.0.1",
+    "operatingSystem": "macOS 26.6.2",
+    "architecture": "arm64",
+    "vectorBits": 128
+  },
+  "notes": [],
+  "significantDigits": 17,
+  "outcomes": [
+    {
+      "method": "wald",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "maximumLikelihood",
+          "estimate": 1.135956914654828,
+          "level": 0.95,
+          "lower": 0.3450589790194665,
+          "upper": 1.9268548502901897,
+          "details": [
+            {
+              "name": "standardError",
+              "value": 0.4035267698150902
+            }
+          ]
+        }
+      ],
+      "details": [
+        {
+          "name": "fitStatus",
+          "value": "Success"
+        },
+        {
+          "name": "iterations",
+          "value": 4
+        }
+      ],
+      "withheldDetails": 0
+    },
+    {
+      "method": "nuts",
+      "status": "succeeded",
+      "effects": [
+        {
+          "estimand": "B-A-at-12",
+          "kind": "posteriorMean",
+          "estimate": 1.0163598724891993,
+          "level": 0.95,
+          "lower": 0.26638452658641665,
+          "upper": 1.7846973895281242,
+          "details": [
+            {
+              "name": "bulkEss",
+              "value": 6882.234510779417
+            },
+            {
+              "name": "estimateSimulationError",
+              "value": 0.004663255133523575
+            },
+            {
+              "name": "impliedPriorMean",
+              "value": 0
+            },
+            {
+              "name": "impliedPriorStandardDeviation",
+              "value": 2.23606797749979
+            },
+            {
+              "name": "lowerSimulationError",
+              "value": 0.014806605267151024
+            },
+            {
+              "name": "posteriorStandardDeviation",
+              "value": 0.38678441651879053
+            },
+            {
+              "name": "probabilityPositive",
+              "value": 0.99625
+            },
+            {
+              "name": "probabilitySimulationError",
+              "value": 0.0007460765038123435
+            },
+            {
+              "name": "rHat",
+              "value": 1.0003583604508566
+            },
+            {
+              "name": "tailEss",
+              "value": 6022.794029223447
+            },
+            {
+              "name": "upperSimulationError",
+              "value": 0.01061542788700387
+            }
+          ]
+        }
+      ],
+      "details": [
+        {
+          "name": "divergences",
+          "value": 0
+        },
+        {
+          "name": "maximumDepthHits",
+          "value": 0
+        },
+        {
+          "name": "orderedDrawsSha256",
+          "value": "41CB846F28B187994536E657DF465AE4FAB2A398242F531739FDA4AAAFDAB11A"
+        },
+        {
+          "name": "samplingCheck",
+          "value": "passed"
+        }
+      ],
+      "withheldDetails": 0
+    }
+  ],
+  "plan": {
+    "format": "axiotypic.analysis-plan",
+    "version": 2,
+    "id": "task-success",
+    "response": {
+      "family": "binomial",
+      "link": "logit",
+      "successes": {
+        "name": "successes",
+        "type": "int32"
+      },
+      "trials": {
+        "name": "trials",
+        "type": "int32"
+      }
+    },
+    "intercept": true,
+    "inputs": [
+      {
+        "name": "age",
+        "kind": "continuous",
+        "type": "float64",
+        "center": 10,
+        "divisor": 1
+      },
+      {
+        "name": "group",
+        "kind": "categorical",
+        "type": "string",
+        "comparer": "ordinal",
+        "keys": [
+          "A",
+          "B",
+          "C"
+        ],
+        "coding": "treatment",
+        "reference": 0
+      }
+    ],
+    "terms": [
+      [
+        "age"
+      ],
+      [
+        "group"
+      ],
+      [
+        "age",
+        "group"
+      ]
+    ],
+    "units": [
+      {
+        "column": "age",
+        "unit": "year"
+      }
+    ],
+    "sample": {
+      "key": "cell",
+      "grid": {
+        "group": "group",
+        "value": "age",
+        "trials": "trials"
+      }
+    },
+    "estimands": [
+      {
+        "id": "B-A-at-12",
+        "kind": "logOddsRatio",
+        "first": {
+          "age": 12,
+          "group": "B"
+        },
+        "second": {
+          "age": 12,
+          "group": "A"
+        },
+        "allowExtrapolation": false
+      }
+    ],
+    "methods": [
+      {
+        "id": "wald",
+        "kind": "wald-logit",
+        "version": 1,
+        "estimands": [
+          "B-A-at-12"
+        ],
+        "settings": {
+          "level": 0.95,
+          "maxIterations": 50,
+          "tolerance": 1E-09
+        }
+      },
+      {
+        "id": "nuts",
+        "kind": "nuts-logit",
+        "version": 1,
+        "estimands": [
+          "B-A-at-12"
+        ],
+        "settings": {
+          "adaptMass": true,
+          "chains": 4,
+          "draws": 2000,
+          "level": 0.95,
+          "maxDepth": 10,
+          "maxDepthHitsPerChain": 0,
+          "maxDivergencesPerChain": 0,
+          "maxEnergyIncrease": 1000,
+          "maxRHat": 1.01,
+          "minEbfmi": 0.3,
+          "minEssPerChain": 100,
+          "priorMean": 0,
+          "priorStandardDeviation": 1,
+          "start": "uniform-minus2-plus2-v1",
+          "targetAcceptance": 0.9,
+          "warmup": 1000
+        },
+        "streams": {
+          "scheme": "philox4x64-10-v1",
+          "operation": "bayesianFit",
+          "count": 4
+        }
+      }
+    ]
+  }
+}
