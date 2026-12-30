@@ -308,13 +308,15 @@ public sealed class FrameThresholdTests
         FrameLogisticPlan[] plans = [Features.Combine(Hours.ImputeMean()).Then(Classifiers.Logistic(100)), Plan(0.1)];
         var data = Frame(s_hours, s_sites, s_labels);
         var split = Splits.GroupKFold(4, s_people);
-        var selected = FrameValidation.SelectThreshold(plans, data, Outcome, split, s_cost, splitKey: Person,
-            cancellationToken: Token);
+
+        // The winner depends on how the seed shuffles the people. With this seed the costs are 12 and 7.
+        var options = new FitOptions { Seed = 3 };
+        var selected = FrameValidation.SelectThreshold(plans, data, Outcome, split, s_cost, options, Person, Token);
+        Assert.Equal(options.Seed, selected.Seed);
         Assert.Equal(1, selected.BestIndex);
         Assert.True(selected.Scores[1].PooledScore < selected.Scores[0].PooledScore);
         Assert.Equal(["hours", "site"], selected.ProbabilityModel.Inputs.Select(input => input.Name));
 
-        var options = new FitOptions { Seed = selected.Seed };
         for (var i = 0; i < plans.Length; i++)
         {
             var report = FrameValidation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), plans[i], data,
@@ -333,6 +335,22 @@ public sealed class FrameThresholdTests
 
         var same = FrameValidation.SelectThreshold([plans[1], plans[1]], data, Outcome, split, s_cost, options, Person, Token);
         Assert.Equal(0, same.BestIndex);
+    }
+
+    [Fact]
+    public void ASearchWithoutASeedCanBeReplayedFromTheSeedItReports()
+    {
+        FrameLogisticPlan[] plans = [Plan(0.1), Plan(10)];
+        var data = Frame(s_hours, s_sites, s_labels);
+        var split = Splits.GroupKFold(4, s_people);
+        var first = FrameValidation.SelectThreshold(plans, data, Outcome, split, s_cost, splitKey: Person,
+            cancellationToken: Token);
+        var replay = FrameValidation.SelectThreshold(plans, data, Outcome, split, s_cost,
+            new FitOptions { Seed = first.Seed }, Person, Token);
+        Assert.Equal(first.FoldAssignments, replay.FoldAssignments);
+        Assert.Equal(first.Probabilities, replay.Probabilities);
+        Assert.Equal(first.BestIndex, replay.BestIndex);
+        Assert.Equal(first.LabelRule, replay.LabelRule);
     }
 
     [Fact]

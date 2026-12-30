@@ -9,8 +9,8 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// <remarks>
 /// Each outer fold makes its own choice from its training rows. Count the false alarms and misses by passing
 /// <see cref="Decisions"/> to <c>Metrics.DecisionsFromLabels</c>. If some rows were used only for training,
-/// leave them out first. The inner scores keep one point per distinct held-out probability, so memory grows
-/// with the rows, plans and outer folds.
+/// leave them out first. The inner scores keep one point per threshold tried, so memory grows with the rows,
+/// plans and outer folds.
 /// </remarks>
 public sealed class FrameThresholdResult : IContentSource
 {

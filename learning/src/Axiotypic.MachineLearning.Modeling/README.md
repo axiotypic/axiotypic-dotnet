@@ -362,7 +362,8 @@ Choosing both on the rows used to score them makes the cost look too low. Pass a
 `FrameValidation.EvaluateThreshold`. The outer split sets some people aside in turn. For each group set aside:
 
 1. An inner split of the other people gives held-out probabilities for every plan.
-2. The search tries each of those probabilities as the threshold. It keeps the plan and threshold with the lowest cost.
+2. The search tries each of those probabilities as the threshold. It also tries calling nobody and calling everybody.
+   It keeps the plan and rule with the lowest cost.
 3. The winning plan learns again from all the other people.
 4. The chosen rule makes one decision for each visit by the people set aside.
 

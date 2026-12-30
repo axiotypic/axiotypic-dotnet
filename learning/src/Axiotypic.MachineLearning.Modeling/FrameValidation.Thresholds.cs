@@ -11,9 +11,15 @@ public static partial class FrameValidation
     /// <remarks>
     /// <para>
     /// Every plan uses the same split. Each fit learns the fill values, scales, inferred levels and coefficients
-    /// from its own training rows. The search pools a plan's held-out probabilities and tries each distinct one as
-    /// the threshold, so another threshold needs no new fit. The first plan with the best pooled score wins, then
-    /// the first best threshold within it. The objective decides whether a tie is positive.
+    /// from its own training rows. The search pools a plan's held-out probabilities and scores the thresholds in the
+    /// order that <see cref="ThresholdSearch"/> describes. Another threshold needs no new fit. The first plan with
+    /// the best pooled score wins, then the first best threshold within it.
+    /// </para>
+    /// <para>
+    /// The objective decides ties at a threshold taken from the held-out probabilities. The search leaves out
+    /// probabilities of rows with zero scoring weight. It also tries two rules that ignore the objective's tie rule.
+    /// One flags no row, with threshold 1 and ties negative. The other flags every row, with threshold 0 and ties
+    /// positive. The chosen rule can be either of these.
     /// </para>
     /// <para>
     /// The winning score is optimistic because the same rows chose it. Use <see cref="EvaluateThreshold"/> to
