@@ -943,8 +943,8 @@ p-value. The tables that it found so far say nothing about the rest. If the toke
 
 `EnumerationError` also covers problems that no budget can solve. `NoTable` means that the margins contradict each
 other, or that only fractions satisfy them. `InfiniteSupport` means that the fixed sums allow counts of any size.
-`UnprovenSupport` means that the check for this gave up, which can happen with more than 256 cells that no single sum
-limits.
+`UnprovenSupport` means that the check for this gave up. That can happen if no single sum limits more than 256 of the
+cells, or if there are more than 128 independent sums.
 
 Without an offset, the weights are whole numbers, so every tie is found and each probability is rounded only once. With
 an offset, the weights are rounded. The test then counts a table as a tie if rounding could hide one, and

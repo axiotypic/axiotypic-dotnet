@@ -146,6 +146,27 @@ public sealed class ExactConditionalFailureTests
     }
 
     [Fact]
+    public void SumsThatNarrowSlowlyGiveNoWrongTable()
+    {
+        // The second cell equals the third, and exceeds it by the first. So the first is zero. For any other count there, the
+        // two sums push the limits of the others up by a few counts at a time, and the search stops waiting for the end. The
+        // fourth cell takes the rest of the total.
+        for (var total = 1; total <= 400; total++)
+        {
+            var table = CountTable.Create(Axes(4), [0, 0, 0, total]);
+            foreach (var weights in new long[][] { [-1, 1, -1, 0, 0, 1, -1, 0, 1, 1, 1, 1], [0, 1, -1, 0, -1, 1, -1, 0, 1, 1, 1, 1] })
+            {
+                var result = ExactConditional.Enumerate(ConditionalProblem.Create(table, IntegerStatistics.Create(4, weights)),
+                    cancellationToken: Token);
+                var law = Assert.IsType<EnumerationResult.Complete>(result).Distribution;
+                Assert.Equal((total / 2) + 1, law.Count);
+                for (var i = 0; i < law.Count; i++)
+                    Assert.Equal([0, i, i, total - (2 * i)], law.Outcome(i).ToArray());
+            }
+        }
+    }
+
+    [Fact]
     public void TheNumberOfTablesMustBeFinite()
     {
         // Adding one to both cells keeps their difference.
@@ -159,6 +180,12 @@ public sealed class ExactConditionalFailureTests
         long[] signs = [.. Enumerable.Range(0, 257).Select(cell => cell % 2 == 0 ? 1L : -1)];
         Fail(EnumerationError.UnprovenSupport, CountTable.Create(Axes(257), new long[257]), signs);
         Fail(EnumerationError.InfiniteSupport, CountTable.Create(Axes(256), new long[256]), signs[1..]);
+        // It also takes at most 128 independent sums. Here each cell equals the next, so all can grow together.
+        Fail(EnumerationError.InfiniteSupport, CountTable.Create(Axes(129), new long[129]), Differences(129));
+        Fail(EnumerationError.UnprovenSupport, CountTable.Create(Axes(130), new long[130]), Differences(130));
+
+        static long[] Differences(int cells) => [.. Enumerable.Range(0, (cells - 1) * cells)
+            .Select(i => ((i % cells) - (i / cells)) switch { 0 => 1L, 1 => -1, _ => 0 })];
 
         static void Fail(EnumerationError error, CountTable table, long[] weights)
         {
