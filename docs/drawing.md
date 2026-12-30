@@ -267,8 +267,9 @@ Discard partial output after an error or cancellation.
    error is at most 0.01 pixel, subject to a depth limit. It expands strokes in path coordinates before applying the
    transform so a nonuniform scale also changes the caps and joins. Copies of a symbol share the prepared edges.
 2. **Generate coverage.** Each pixel has eight scanlines with eight samples across. On each scanline, the renderer
-   intersects the clips, sorts edge crossings and applies the path's nonzero or even-odd fill rule. It clamps
-   intersections to the visible range before converting them to integer indices.
+   intersects the clips, puts the edge crossings in order and applies the path's nonzero or even-odd fill rule. It sorts
+   a few crossings. For many, as in a dense line, it adds up the crossings at each sample, which gives the same spans in
+   less time. It clamps intersections to the visible range before converting them to integer indices.
 3. **Composite.** The renderer multiplies opacity by coverage and blends premultiplied colors in paint order using
    [source-over](https://www.w3.org/TR/compositing-1/) in encoded sRGB. A half-covered black edge on white gives 128.
    Linear light gives 188 for the same edge, as the [reference check](drawing-typography-reference.fsx) shows.
@@ -299,7 +300,8 @@ cancellation and failures while writing.
 | Software rendering | Compare coverage and decoded channels independently. Check overlaps, band boundaries, off-screen geometry, padded rows and cancellation. |
 
 The [scatter benchmark](../drawing/benchmarks/Scatter.cs) checks all 960,000 pixels and measures recording, rendering
-and PNG encoding separately. The SVG benchmarks measure writing a
+and PNG encoding separately. The [line benchmark](../drawing/benchmarks/DenseLines.cs) times jagged lines with up to
+100,000 values. The SVG benchmarks measure writing a
 [path with up to one million points](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
 and a [rectangle on its own or repeated 10,000 times](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/SvgPictureBenchmarks.cs).
 

@@ -101,4 +101,86 @@ public class CoverageTests
         Assert.Equal(28f / 64, row[2].W);
         Assert.Equal(Vector4.Zero, row[4]);
     }
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void CountingCrossingsCoversTheSameSamplesAsSortingThem(FillRule rule)
+    {
+        const int width = 97;
+        const int height = 24;
+        var token = TestContext.Current.CancellationToken;
+        var random = new GeneratedNumbers(rule == FillRule.NonZero ? 5UL : 6UL);
+        var different = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            // Contours run both ways, cross themselves, share corners on sample centers and leave the page.
+            var path = new PathBuilder(rule);
+            for (var contour = 0; contour < 1 + (i % 4); contour++)
+            {
+                path.MoveTo(Point());
+                for (var corner = 0; corner < 2 + (3 * (i % 7)); corner++)
+                {
+                    path.LineTo(Point());
+                }
+
+                path.Close();
+            }
+
+            var pen = i % 3 == 0 ? new Pen(Colors.Black, 0.2 + random.Next(0, 5)) { Join = LineJoin.Round, Cap = LineCap.Round } : null;
+            var shape = Shape.Create(path.Build(), Affine2D.Identity, pen, new(token));
+            Assert.True(Affine2D.RotationDegrees(i).TryInvert(out var inverse));
+            var clip = i % 2 == 0 ? null : new Clip(new(10, -20, 60, 40), inverse, null);
+            var offset = new PointD(i % 5 == 0 ? random.Next(-5, 5) : 0, 0);
+            var sorted = Paint(int.MaxValue);
+            var counted = Paint(0);
+
+            Assert.Equal(sorted, counted);
+            different += sorted.Distinct().Count() > 2 ? 1 : 0;
+
+            // Paint twice with one instance, so that anything left over from the first time would show.
+            Vector4[] Paint(int many)
+            {
+                var pixels = new Vector4[width * height];
+                var scanner = new Scanlines(width, new(token), token) { ManyCrossings = many };
+                scanner.Paint(pixels, 0, shape, offset, clip, new(0.1f, 0.2f, 0.3f, 0.4f));
+                scanner.Paint(pixels, 0, shape, default, null, new(0.3f, 0, 0.1f, 0.5f));
+                return pixels;
+            }
+        }
+
+        // The comparison means something only if most of the pictures have marks and edges.
+        Assert.InRange(different, 45, 60);
+
+        PointD Point() => new(Math.Round(random.Next(-30, width + 30) * 16) / 16, Math.Round(random.Next(-6, height + 6) * 16) / 16);
+    }
+
+    [Fact]
+    public void ADenseLineAgreesWithIndependentSamples()
+    {
+        // Every scanline has far more crossings than the limit for counting. The line is translucent and crosses itself.
+        var random = new GeneratedNumbers(7);
+        var points = new PointD[400];
+        for (var i = 0; i < points.Length; i++)
+        {
+            points[i] = new(2 + (i * 0.09), random.Next(2, 22));
+        }
+
+        var page = new PictureBuilder(new(40, 24));
+        page.DrawPolyline(points, new Pen(new(0, 90, 180, 120), 0.6) { Join = LineJoin.Bevel });
+        var picture = page.Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: TestContext.Current.CancellationToken);
+
+        var expected = PixelImage.Render(picture, 1);
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                Assert.Equal(expected[x, y].W * 255, bitmap.GetRowSpan(y)[(x * 4) + 3], 0.51);
+            }
+        }
+
+        // No pixel is darker than the pen, however often the line crosses it.
+        Assert.Equal(120, Enumerable.Range(0, bitmap.Height).Max(y => bitmap.GetRowSpan(y).ToArray().Where((_, i) => i % 4 == 3).Max()));
+    }
+
 }
