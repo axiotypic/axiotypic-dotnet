@@ -104,6 +104,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void ASecondAverageRepeatsTheFirst()
     {
         var estimation = Create(ReferenceFile.Find(s_cases, "two_years"));
@@ -116,6 +117,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AStableAverageKeepsTheLimitsOverAllRounds()
     {
         // An early round has a setting with too much weight for the whole.
@@ -168,6 +170,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
@@ -253,6 +256,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AChangeOfUnitAndOriginChangesOnlyTheUnitOfTheResult()
     {
         var expected = ReferenceFile.Find(s_cases, "season_quarters");
@@ -318,6 +322,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TheSearchFollowsAThinRidge()
     {
         // The best damping moves with the other settings by far more than the width of the peak. A search with 150 digits gives the
@@ -331,6 +336,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TheSearchFindsTheHigherPeakOfAThinRidge()
     {
         // SciPy's method of Nelder and Mead, with the damping fitted at each trial, gives the value. Eight starts all lead to a peak
@@ -342,6 +348,7 @@ public sealed class StructuralEstimationTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TheSearchFindsANarrowPeakInTheDamping()
     {
         // The exact filter at this damping and measurement variance alone. The peak is about a millionth of the range wide.
