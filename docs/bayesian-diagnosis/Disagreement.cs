@@ -41,7 +41,7 @@ Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, jobs.Length), Enumerable
     var fit = NutsSampler.Sample(compiled, Names.Options(i), starts?.Invoke(new Philox((ulong)(77_000_000 + i)))).ToPosterior();
     var found = compiled.CompareChains(fit);
     var name = found.RHat > ChainComparison.MaxRHat ? right(fit) : ChainDisagreement.None;
-    var order = found.Advice.Contains("put the parts in order", StringComparison.Ordinal);
+    var order = found.Advice.Contains("fix a sign", StringComparison.Ordinal);
     lines[index] = $"{c.Name},{i},{compiled.CoordinateCount},{fit.CheckSampling().Passed},{found.RHat:G4},{found.Disagreement},{name},"
         + $"{found.LogDensityGap:G4},{found.LogDensityGapLimit:G4},{found.RowRHat:G4},{found.ExpectedRHat:G4},"
         + $"{found.SeparatedQuantity is not null},{found.ChainsSettled},{order},{fit.Divergences}";

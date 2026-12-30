@@ -306,7 +306,8 @@ In 57 fits the largest R-hat was above 1.1.
 R-hat over the expected value of each row. The [plan for its test][chain-plan] fixed the limits, the models, the right
 names and the pass mark before any of these fits ran. We did not change the limits afterwards.
 
-**Result.** The method met three of the four parts of the pass mark. It missed the second.
+**Result.** The method met three of the four parts of the pass mark. It missed the second. We then changed the rule, and
+the new one has [not been tested](#the-rule-after-a-review) on new models.
 
 | Pass mark | Result | |
 | --- | --- | --- |
@@ -352,22 +353,42 @@ the posterior density.
 So a better plan would not have saved the result. With the names from this second look, 9 of 87 would be wrong, and the
 method would have found 14 of 23 stuck fits.
 
+#### The rule after a review
+
+A review of the pull request then found four cases where the method claimed more than its evidence supports. We
+reproduced each one, and each is now a test.
+
+| Case | Before | Now |
+| --- | --- | --- |
+| Two measurements whose means are always zero, and a covariance of either sign | *Rows agree*, with advice to fix a sign | *Rows agree*. The advice says that equal means do not show an equal meaning |
+| Chains that never moved | No reason | *Unknown*. The advice says that they never moved |
+| One parameter with two settled peaks, and another that drifts and alone explains the row | *Rows differ* | *Unknown* |
+| 400 rows that each barely favor one region, and together favor it by odds of about exp(127) | *Rows agree*, with advice to fix a sign | *Unknown* |
+
+Three parts of the rule changed. The limits did not.
+
+- A gap above 10 rules out *rows agree* and *rows differ*. The result is then *stuck* or *unknown*.
+- The chains must have settled for the row that they disagree about most. Before, any quantity was enough.
+- *Stuck* also needs a row R-hat of at least 1.05, if the model has rows.
+
+On the same 200 fits, the new rule changes 8 names. All 8 are item-response fits that move from *rows differ* to
+*unknown*. They include 7 of the 8 with an improbable region. By the names in the plan, 12 of 87 are still wrong. By the
+names from the second look, 2 of 87 are wrong and 8 are missing. **These counts do not test the new rule**, because the
+same fits and the review shaped it.
+
 We conclude the following.
 
-- The method separates the reasons in models with one to five parameters.
-- It gave no reason to a slow hierarchy, in 14 fits with up to 175 parameters.
-- It can miss a stuck chain in a larger model. The limit for the gap grows with the variation within a chain. That is
-  what keeps slow hierarchies from the name. The advice for *rows differ* now warns about this. We changed that text
-  after the test.
-- No test fit shows that it can find a stuck chain in a model with more than three parameters.
+- The first rule failed its test, and the new rule has not had one. It needs new models, and a plan set in advance.
+- Until then `CheckSampling` does not point to `CompareChains`.
+- The method gave no reason to a slow hierarchy, in 14 fits with up to 175 parameters. That holds for both rules.
+- It can miss a stuck chain in a larger model, because the limit for *stuck* grows with the variation within a chain. No
+  fit that the plan names *stuck* has more than three parameters.
 
-A lower limit for chains that have settled may help. None of the 14 slow hierarchies had settled. With a limit of 10, 6
-of the 8 item-response fits with an improbable region would count as stuck, and none of the other 12 would. We chose
-that number after seeing the fits, so it needs new models.
-
-[disagreement.csv](disagreement.csv) holds every fit and [peaks.csv](peaks.csv) the second look. The program needs four
-files from [posteriordb][posteriordb], which this folder does not copy: `radon_mn.json`, `low_dim_gauss_mix.json`,
-`rats_data.json` and `eight_schools.json`.
+[disagreement.csv](disagreement.csv) holds every fit with the first rule, from commit `04ea85be`.
+[disagreement-revised.csv](disagreement-revised.csv) holds the same fits with the new rule, and [peaks.csv](peaks.csv)
+the second look. In the first file, `suggestsOrder` marks advice to set an order or a sign without a condition. In the
+second it marks any mention of it. The program needs four files from [posteriordb][posteriordb], which this folder does
+not copy: `radon_mn.json`, `low_dim_gauss_mix.json`, `rats_data.json` and `eight_schools.json`.
 
 ```shell
 dotnet run --file docs/bayesian-diagnosis/Disagreement.cs -c Release -- folder-with-the-data
