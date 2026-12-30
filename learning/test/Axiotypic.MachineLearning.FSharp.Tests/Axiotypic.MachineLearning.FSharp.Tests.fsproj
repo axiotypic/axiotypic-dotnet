@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="BoostedTreesTests.fs" />
     <Compile Include="ClassifierTests.fs" />
+    <Compile Include="ElasticNetTests.fs" />
     <Compile Include="LearningTests.fs" />
     <Compile Include="OutcomePermutationTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />

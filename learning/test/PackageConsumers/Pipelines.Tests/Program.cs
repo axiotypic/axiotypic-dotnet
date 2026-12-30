@@ -33,6 +33,13 @@ var large = Math.ScaleB(1, 100);
 Check("ridge with cancellation", start.Then(Regressors.Ridge(penalty: 4)).Fit(factorial, [-3, -1, 3, 5, -3, -1, 3, 5]),
     Matrix([large, -3 * large], 2), 1, SavedTrainingData.Derived);
 
+// Both columns have Σx² = 4 and mean 0, and Σxy is 12 and 4. So the lasso slopes are (12 − 6) / 4 and 0. With a ratio of
+// 0.5, they are (12 − 6) / (4 + 6) and 0. The mean of the targets is 5.
+var factors = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1], 2);
+var corner = Matrix([1d, 1], 2);
+Near("lasso", 6.5, Regressors.Lasso(penalty: 6).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
+Near("elastic net", 5.6, Regressors.ElasticNet(penalty: 12, l1Ratio: 0.5).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
+
 // Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
 // rule. A new row of ones gives 1 + 45.
 const int Rows = 40;
