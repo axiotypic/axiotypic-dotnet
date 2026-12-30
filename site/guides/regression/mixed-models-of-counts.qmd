@@ -107,3 +107,55 @@ derivatives of the log likelihood for all parameters together. `CovarianceMethod
   `KnownVariances`, and `CovarianceMethod` and the printed table say so.
 - **Gaussian fits** always have `KnownVariances`. Use the [small-sample tests](test-a-mixed-model.qmd) for them. A
   request for `Curvature` throws `ArgumentException`.
+
+## Search from several starting points
+
+**This needs a version later than 0.27.0.**
+
+A likelihood can have several maxima. One search can stop at a lower one, and the estimates can then be far from those
+at the highest. With `UseSeveralStarts`, the solver also searches from other starting points. It keeps the usual result
+unless the log likelihood of another is more than 0.01 higher.
+
+Here each of four schools has two groups of students. Each group answered 20 questions after some hours of practice.
+
+::: {.panel-tabset}
+
+### C# program for several starts
+
+```csharp
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.cs >}}
+```
+
+### F# script for several starts
+
+```fsharp
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.txt >}}
+```
+
+In the usual fit, practice explains all differences between the schools, and the variance between them is zero. In the
+other fit, the schools differ, with a standard deviation of 1.96, and practice has almost no effect. The log likelihoods
+differ by only 1.1, so these few data do not rule out either explanation.
+
+- **When to use it.** Lower maxima are most common if a slope varies between a few groups, or if a predictor differs more
+  between the groups than within them. In 4,427 simulated sets of counts with varying slopes or two groupings, the usual
+  fit was at a lower maximum in 71. With this setting, 6 were. The largest error in the log likelihood fell from 6.8 to
+  1.6. We compared each fit with searches from 31 other points, and many of the sets were difficult on purpose.
+- **Time.** These fits took about six times as long.
+- **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
+  be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
+  answers. Do not trust a result with a very large variance. If the model has one deviation for each group, use
+  [adaptive quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
+- **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
+  Increase `MaxIterations`.
+- **Gaussian fits** already search again if the residuals suggest a higher maximum. With this setting, they always do.
+- **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
+  `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
+- **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.

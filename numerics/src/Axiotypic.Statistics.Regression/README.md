@@ -57,7 +57,8 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Control and cancel a fit][control-a-fit] records the settings of a fit and stops a long one.
 - [Save and load a fit][save-a-fit] also makes a small file for predictions.
 - [Fit a mixed-effects model][fit-a-mixed-model] lets intercepts and slopes vary by group.
-- [Mixed models of counts][mixed-models-of-counts] covers adaptive quadrature and standard errors.
+- [Mixed models of counts][mixed-models-of-counts] covers adaptive quadrature, standard errors and searches from several
+  starting points.
 - [Test a mixed-effects model][test-a-mixed-model] covers the Satterthwaite and Kenward-Roger tests, and the bootstrap.
 - [Save and load a mixed-effects fit][save-a-mixed-model] says what the file keeps and reveals.
 - [Estimation and limits of mixed models][limits-of-mixed-models] covers very large offsets, the solver and sparse

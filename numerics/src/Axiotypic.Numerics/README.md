@@ -409,6 +409,60 @@ the same uniforms. Floating-point quantiles can differ slightly across platforms
 The NumPy sequence checks do not cover `NextBinomial` or `NextPoisson`. Both can consume a variable number of words.
 Zero trials, probabilities of zero or one and a Poisson mean of zero consume none.
 
+### Sobol points for integration and simulation
+
+Use `SobolSequence` to spread points over a unit cube of 1 to 64 dimensions. For example, estimate the integral of
+`x * y` over the unit square by averaging its values at 1,024 points. The estimate is about 0.249516. The exact integral
+is 1/4.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
+var sequence = new SobolSequence(2);
+var points = new double[1024 * sequence.Dimension];
+sequence.FillBlock(points);
+
+double sum = 0;
+for (var row = 0; row < 1024; row++)
+{
+    sum += points[2 * row] * points[2 * row + 1];
+}
+
+double estimate = sum / 1024;
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+
+let sequence = SobolSequence(2)
+let points = Array.zeroCreate<float>(1024 * sequence.Dimension)
+sequence.FillBlock(Span<float>(points))
+
+let estimate =
+    seq { 0 .. 1023 }
+    |> Seq.averageBy (fun row -> points[2 * row] * points[2 * row + 1])
+```
+
+Each row is one point. Row `i`, coordinate `j` is at `i * Dimension + j`, counting both from zero. `Fill` accepts any
+number of complete rows, including one point at a time. Both calls continue at `NextIndex`. To resume elsewhere, pass
+that index as `startIndex` to a new sequence of the same dimension.
+
+`FillBlock` requires a power of two rows and a starting index divisible by that row count. For example, blocks of
+1,024 points can start at 0, 1,024 or 2,048. In each coordinate, exactly one point falls in each of the 1,024 equal
+half-open intervals of [0, 1). This samples the full range of each variable, which can reduce integration error. Keep
+the origin and all intermediate points to preserve balance. The points are deterministic, so the usual standard error
+for independent draws does not apply.
+
+The sequence starts at the origin in Gray code order and uses 53 bits per coordinate. All values are exact multiples
+of 2⁻⁵³ below one. Indices run from 0 through 2⁵³ − 1. A request past the end throws `InvalidOperationException` before
+writing any points. At exhaustion, `NextIndex` equals `SobolSequence.PointCount`.
+
+The coordinates match the first 64 dimensions of unscrambled
+[SciPy Sobol](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.qmc.Sobol.html) with `bits=53`.
+Both use [Joe and Kuo's direction numbers](https://web.maths.unsw.edu.au/~fkuo/sobol/) from `new-joe-kuo-6.21201`.
+The package includes the authors' BSD license in `THIRD-PARTY-NOTICES.txt`.
+
 ## Optimization and root finding
 
 Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` seeks a local minimum of a smooth

@@ -117,11 +117,19 @@ To search again, it evaluates the likelihood for group deviations of 12 sizes, f
 deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
 terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
 its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
-the search from each point, and `Iterations` counts the steps from the point that gave the result.
+the search from each point, and `Iterations` counts the steps from the point that gave the result. With
+[`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does this for a
+Gaussian model.
 
 This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
 difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
 largest error in the log likelihood fell from 920 to 15.
+
+The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
+one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search
+from there ends. The solver therefore searches once, unless you set `UseSeveralStarts`. It then adds one start with
+standard deviations of 0.03 for all columns. It also adds two for each varying column, with 10 and 30 for that column and
+0.03 for the others. All searches start from the coefficients of the fit without groups.
 
 A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
 grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
