@@ -112,7 +112,8 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
   noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
-  a calculation, such as the probability of at least one hit. Neither operation adds evidence.
+  a calculation, such as the probability of at least one hit. Neither operation adds evidence. Use
+  [`Calculate`][calculate] for a quantity that you think of after the fit.
 
 Run the [Globe sample in C# or F#][globe]. See the [F# version with predictions][fsharp-globe],
 [how to read the table][table] and the [checks against exact results][globe-tests].
@@ -665,6 +666,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table
 [precision]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-the-precision-of-a-reported-statistic
 [new-rows]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#predict-at-new-rows
+[calculate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#calculate-another-quantity
 [checks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#check-each-observed-response
 [ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md#rank-several-models
 [new-group]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md#score-an-entire-new-group
