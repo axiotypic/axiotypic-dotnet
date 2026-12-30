@@ -37,6 +37,15 @@ public sealed class PrincipalComponentsTests
         var components = fitted.Transform(Matrix(points, 2));
         AssertClose([-Math.Sqrt(2), 0, Math.Sqrt(2)], Values(components), Tolerance);
         AssertClose(points, Values(fitted.Reconstruct(components)), Tolerance);
+
+        // These points are far away on the line through (0, 0) at right angles to the axis, so they project to the same
+        // place. Subtracting a mean of 1 from 1e17 rounds back to 1e17.
+        foreach (var distance in new[] { 1e17, 1e40, 1e300 })
+        {
+            var far = fitted.Transform(Matrix([distance, -distance], 2));
+            AssertClose([-Math.Sqrt(2)], Values(far), Tolerance);
+            AssertClose([0, 0], Values(fitted.Reconstruct(far)), Tolerance);
+        }
     }
 
     [Theory]
@@ -360,6 +369,92 @@ public sealed class PrincipalComponentsTests
         AssertClose([Large, Large, Large, -Large], row, 0, relative: 1e-14);
         Assert.Throws<OverflowException>(() => square.Reconstruct(Matrix([Large, Large, Large, Large], 4)));
         Assert.Throws<OverflowException>(() => square.Transform(Matrix([Large, Large, Large, Large], 4)));
+    }
+
+    [Fact]
+    public void AnOverflowInOneColumnKeepsSmallValuesInTheOthers()
+    {
+        // The second column was constant, so its axis entry is 0, and the first value is the whole result.
+        const double Large = 1.5e308;
+        const double Small = 1e-305;
+        var fitted = Transforms.PrincipalComponents(1).Fit(Matrix([-1, -Large, 1, -Large], 2), Token);
+        Assert.Equal([1, 0], fitted.GetAxis(0));
+        double[] rows = [Small, -Large, Small, Large];
+        Assert.Equal([Small, Small], Values(fitted.Transform(Matrix(rows, 2))));
+        var destination = new double[2];
+        fitted.TransformInto(Matrix(rows, 2).AsReadOnlyTensorSpan(), destination);
+        Assert.Equal([Small, Small], destination);
+
+        // The first three terms of each sum overflow in the other direction. The last column is constant.
+        double[] signs = [1, 1, 1, 1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, 1];
+        double[] data = [.. Enumerable.Range(0, 8).SelectMany(row => signs.AsSpan(row % 4 * 4, 4).ToArray()
+            .Select(sign => (row < 4 ? 4 - row : row - 8) * sign).Append(Small))];
+        var square = Transforms.PrincipalComponents(4).Fit(Matrix(data, 5), Token);
+        var row = Values(square.Reconstruct(Matrix([Large, Large, Large, -Large], 4)));
+        AssertClose([Large, Large, Large, -Large, Small], row, 0, relative: 1e-14);
+    }
+
+    [Fact]
+    public void LargeTermsThatCancelLeaveTheSmallOnes()
+    {
+        // The rows are ±2(1, 1) and ±(1, -1), moved by (3, 5). The axes are (1, 1)/√2 and (1, -1)/√2, up to rounding.
+        double[] data = [5, 7, 1, 3, 4, 4, 2, 6];
+        var fitted = Transforms.PrincipalComponents(2).Fit(Matrix(data, 2), Token);
+        var (first, second) = (fitted.GetAxis(0).ToArray(), fitted.GetAxis(1).ToArray());
+
+        // Neighboring doubles near 1e17 are 16 apart, and near half of that 8. So the products round by more than the
+        // means. The difference of two similar axis entries is exact, so these forms of the sums do not lose digits.
+        const double Far = 1e17;
+        const double Gap = 48;
+        var scores = Values(fitted.Transform(Matrix([Far, Gap - Far], 2)));
+        AssertClose([(Far * (first[0] - first[1])) + (Gap * first[1]) - (3 * first[0]) - (5 * first[1])], scores.AsSpan(0, 1),
+            0, relative: 1e-14);
+        var restored = Values(fitted.Reconstruct(Matrix([Far, Gap - Far], 2)));
+        AssertClose([3 + (Far * (first[0] - second[0])) + (Gap * second[0])], restored.AsSpan(0, 1), 0, relative: 1e-14);
+    }
+
+    [Fact]
+    public void CancelingTermsKeepTheDigitsThatRoundingTheMeanDrops()
+    {
+        // The mean of each column is 2^53 + 1, which is not a double. The rows are ±3(1, 1) and ±(1, -1) from it.
+        var large = Math.ScaleB(1, 53);
+        double[] data = [large + 4, large + 4, large - 2, large - 2, large + 2, large, large, large + 2];
+        var fitted = Transforms.PrincipalComponents(2).Fit(Matrix(data, 2), Token);
+        var (first, second) = (fitted.GetAxis(0).ToArray(), fitted.GetAxis(1).ToArray());
+        Assert.NotEqual(1, fitted.Means[0] - large);
+
+        // The two values add up to 2^54 plus an extra part, and the two means add up to 2^54 + 2. A compensated sum has a
+        // relative error of at most 2^-26. The larger distance needs an exact sum.
+        foreach (var (exponent, extra, tolerance) in new[] { (70, Math.ScaleB(1, 20), Math.ScaleB(1, -26)), (100, 0, 1e-14) })
+        {
+            var far = Math.ScaleB(1, exponent);
+            var scores = Values(fitted.Transform(Matrix([far, (2 * large) + extra - far], 2)));
+            var rest = ((far - large) * (first[0] - first[1])) + (extra * first[1]);
+            AssertClose([rest - first[0] - first[1]], scores.AsSpan(0, 1), 0, relative: tolerance);
+        }
+
+        // The components nearly cancel each other, and then the mean. One fused step gives what is left of the mean.
+        var distance = Math.ScaleB(1, 80);
+        var gap = Math.ScaleB(Math.Round(Math.ScaleB(-large * Math.Sqrt(2), -28)), 28);
+        var restored = Values(fitted.Reconstruct(Matrix([distance, gap - distance], 2)));
+        var left = Math.FusedMultiplyAdd(gap, second[0], large) + 1 + (distance * (first[0] - second[0]));
+        AssertClose([left], restored.AsSpan(0, 1), 0, relative: Math.ScaleB(1, -26));
+    }
+
+    [Fact]
+    public void FitsThatKeepAWholeTieReconstructTheSameRows()
+    {
+        // Both nonzero variances are 1. The order of the rows can turn the axes in their plane.
+        double[] data = [1, -1, 0, 0, 0, 1, -1, 0, -1, 0, 1, 0];
+        double[] moved = [0, 1, -1, 0, -1, 0, 1, 0, 1, -1, 0, 0];
+        var row = Matrix([3, 1, 5, 2], 4);
+        foreach (var rows in new[] { data, moved })
+        {
+            var fitted = Transforms.PrincipalComponents(2).Fit(Matrix(rows, 4), Token);
+            AssertClose([1, 1], fitted.ExplainedVariances, 1e-14);
+            // The plane holds the rows that add up to 0, so the projection subtracts the mean of the first three values.
+            AssertClose([0, -2, 2, 0], Values(fitted.Reconstruct(fitted.Transform(row))), 1e-14);
+        }
     }
 
     [Fact]

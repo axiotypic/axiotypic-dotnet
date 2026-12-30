@@ -4,7 +4,8 @@ Every number in the data is a double, which mpmath holds exactly. The script for
 and finds its eigenvectors. The library decomposes the centered rows instead, so the two share no method.
 
 An axis can point either way, and equal variances allow any axes in their plane. So the file holds the matrix that
-projects a centered row onto the kept axes, which is the same for each choice, and the rows that it gives.
+projects a centered row onto the kept axes, and the rows that it gives. Both are the same for each choice, because the
+problem with equal variances keeps both of those components.
 """
 
 import json

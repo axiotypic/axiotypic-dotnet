@@ -189,8 +189,15 @@ direction. Neither does a column that is a multiple of another. A component with
 the target, so compare [held-out predictions](#validate-a-plan) with and without the reduction.
 
 **Signs and ties.** An axis and its opposite are equally good. The fit makes the largest entry of each axis positive.
-If two components have equal variances, any pair of axes in their plane is equally good. Then compare two fits by their
-reconstructions, not by their axes.
+If two components have equal variances, any pair of axes in their plane is equally good, and the order of the training
+rows can change the choice. If both fits keep every component with that variance, compare their reconstructions, not
+their axes. If `count` keeps only some of them, the reconstructions can differ too. So keep all of the tied components
+or none. To check, fit one more component. If its variance equals the last one you keep, up to rounding, `count` splits
+a tie.
+
+**Large values that cancel.** A new row can be far from the training rows and still have a small component, because large
+terms cancel. The model then adds the terms again with more digits. The axes are themselves rounded to about 16 digits,
+so such a component is still uncertain by about 10⁻¹⁶ of the row's distance from the means.
 
 **Validation.** The means and axes depend on the rows, so each fold must learn its own. `Pipeline` does not accept
 principal components yet. Until it does, fit them inside a regressor of your own that derives from `Regressor<TModel>`.

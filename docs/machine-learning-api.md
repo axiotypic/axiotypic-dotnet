@@ -327,8 +327,16 @@ variances below about 10⁻¹⁶ of the largest.
   columns.
 * **Signs.** Make the largest entry of each axis positive. Entries within a relative 10⁻⁸ of the largest count as tied,
   and the first of them decides. Without that rule, rounding could flip an axis such as `(1, −1)/√2`.
-* **Range.** Reject a kept variance that is not a normal double. If a step of a projection or reconstruction overflows,
-  repeat the row in units of 2⁶⁴. Throw only if the result itself does not fit.
+* **Ties.** If components have equal variances, only the space that they span is determined. Reconstructions are the same
+  for every valid choice of axes only if the fit keeps all of them. A fit does not report a tie that `count` splits.
+* **Canceling terms.** Add the products for a component or a reconstructed value in up to three ways. Keep the plain sum
+  if it is more than 2⁻²⁶ of the sum of the magnitudes, as least squares does. Otherwise start again from the original
+  values, the means and their remainders. Use a compensated sum if its error bound is below 2⁻²⁶ of the result, and an
+  exact sum if not. The compensated sum avoids slow exact sums for columns that agree to many digits, where every row
+  cancels.
+* **Range.** Reject a kept variance that is not a normal double. If a step overflows, use the exact sum of the original
+  values. Do not rescale the row, because that can round its small values to zero. Throw only if the result does not
+  fit.
 
 The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
 token, so a fit checks its token before and after it.

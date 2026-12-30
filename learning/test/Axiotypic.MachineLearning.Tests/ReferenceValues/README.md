@@ -116,7 +116,8 @@ no method. The script then checks its values against scikit-learn's
 [`PCA`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html).
 
 An axis can point either way, and equal variances allow any axes in their plane. So the file holds the matrix that
-projects a centered row onto the kept axes, which is the same for every choice.
+projects a centered row onto the kept axes. It is the same for every choice, because the problem with equal variances
+keeps both of those components.
 
 The example data is made up, from a fixed seed. The six problems have:
 

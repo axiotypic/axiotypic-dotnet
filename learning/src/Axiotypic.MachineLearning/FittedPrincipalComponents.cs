@@ -10,13 +10,11 @@ namespace Axiotypic.MachineLearning;
 /// <summary>Projects rows onto the axes that <see cref="PrincipalComponents"/> learned from the training rows.</summary>
 /// <remarks>
 /// A row's value for a component is the sum over the columns of the value minus the training mean, times the column's
-/// entry in the axis. New rows never change the means or the axes, and calls can run at the same time.
+/// entry in the axis. If large terms cancel, the sum is computed again with more digits, which takes longer. New rows never
+/// change the means or the axes, and calls can run at the same time.
 /// </remarks>
 public sealed class FittedPrincipalComponents
 {
-    // The unit for a second attempt after an overflow. A sum of 2^31 terms cannot overflow in it.
-    private static readonly double s_smallUnit = Math.ScaleB(1, -64);
-
     private readonly double[] _means;
     private readonly double[] _meanRemainders;
     private readonly double[] _axes;
@@ -66,7 +64,9 @@ public sealed class FittedPrincipalComponents
     /// <para>The squares of the entries add up to 1. A column that was constant in training has the entry 0. The largest
     /// entry is positive. If several are largest, up to rounding, the first of them is positive.</para>
     /// <para>If two components have equal variances, any two directions at right angles in their plane are equally good,
-    /// and the fit returns one such pair. Compare such fits by their reconstructions.</para>
+    /// and the fit returns one such pair. The order of the training rows can change the choice. Reconstructions do not
+    /// depend on it if the fit keeps every component with that variance. If the fit keeps only some of them,
+    /// reconstructions depend on the choice too.</para>
     /// </remarks>
     /// <param name="component">Zero-based position of the component.</param>
     /// <exception cref="ArgumentOutOfRangeException">There is no such component.</exception>
@@ -141,7 +141,8 @@ public sealed class FittedPrincipalComponents
             }
 
             var destination = output.AsSpan(row * FeatureCount, FeatureCount);
-            if (!TryReconstruct(values, 1, destination) && !TryReconstruct(values, s_smallUnit, destination))
+            ReconstructRow(values, destination);
+            if (!TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)destination))
             {
                 throw new OverflowException($"The reconstruction of row {row} is outside the finite double range.");
             }
@@ -150,13 +151,11 @@ public sealed class FittedPrincipalComponents
         return Tensor.Create(output, [rows, FeatureCount]);
     }
 
-    // Subtracts the means from a row that is measured in a new unit, a power of two. The input can be the output.
-    internal static void Center(ReadOnlySpan<double> row, double[] means, double[] meanRemainders, double unit,
-        Span<double> output)
+    // The input can be the output.
+    internal static void Center(ReadOnlySpan<double> row, double[] means, double[] meanRemainders, Span<double> output)
     {
-        PinnedPrimitives.Multiply(row, unit, output);
-        PinnedPrimitives.MultiplyAdd(means, -unit, output, output);
-        PinnedPrimitives.MultiplyAdd(meanRemainders, -unit, output, output);
+        PinnedPrimitives.Subtract(row, means, output);
+        PinnedPrimitives.Subtract(output, meanRemainders, output);
     }
 
     private void TransformValidated(in ReadOnlyTensorSpan<double> features, Span<double> destination)
@@ -167,9 +166,17 @@ public sealed class FittedPrincipalComponents
             var centered = buffer.AsSpan(0, FeatureCount);
             for (var row = 0; row < features.Lengths[0]; row++)
             {
+                Center(DenseData.ReadRow(features, row, centered), _means, _meanRemainders, centered);
+                var limit = SmallestReliableSum(centered);
                 var output = destination.Slice(row * ComponentCount, ComponentCount);
-                if (!TryProject(DenseData.ReadRow(features, row, centered), 1, centered, output)
-                    && !TryProject(DenseData.ReadRow(features, row, centered), s_smallUnit, centered, output))
+                for (var k = 0; k < output.Length; k++)
+                {
+                    var axis = _axes.AsSpan(k * FeatureCount, FeatureCount);
+                    var sum = PinnedPrimitives.Dot(centered, axis);
+                    output[k] = Math.Abs(sum) > limit && double.IsFinite(sum) ? sum : ProjectAgain(features, row, axis);
+                }
+
+                if (!TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
                 {
                     throw new OverflowException($"The projection of row {row} is outside the finite double range.");
                 }
@@ -181,31 +188,111 @@ public sealed class FittedPrincipalComponents
         }
     }
 
-    // Returns false if a step overflows. That can happen although the result fits, for example when a value and its mean
-    // have opposite signs.
-    private bool TryProject(ReadOnlySpan<double> row, double unit, Span<double> centered, Span<double> output)
-    {
-        Center(row, _means, _meanRemainders, unit, centered);
-        for (var k = 0; k < output.Length; k++)
-        {
-            output[k] = PinnedPrimitives.Dot(centered, _axes.AsSpan(k * FeatureCount, FeatureCount)) / unit;
-        }
-
-        return TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output);
-    }
-
-    private bool TryReconstruct(ReadOnlySpan<double> components, double unit, Span<double> output)
+    private void ReconstructRow(ReadOnlySpan<double> components, Span<double> output)
     {
         output.Clear();
         for (var k = 0; k < components.Length; k++)
         {
-            PinnedPrimitives.MultiplyAdd(_axes.AsSpan(k * FeatureCount, FeatureCount), components[k] * unit, output, output);
+            PinnedPrimitives.MultiplyAdd(_axes.AsSpan(k * FeatureCount, FeatureCount), components[k], output, output);
         }
 
-        // Add the means last, because they can be much larger than the rest.
-        PinnedPrimitives.MultiplyAdd(_meanRemainders, unit, output, output);
-        PinnedPrimitives.MultiplyAdd(_means, unit, output, output);
-        PinnedPrimitives.Divide(output, unit, output);
-        return TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output);
+        var limit = SmallestReliableSum(components);
+        for (var j = 0; j < output.Length; j++)
+        {
+            // Add the mean last, because it can be much larger than the rest.
+            var value = output[j] + _meanRemainders[j] + _means[j];
+            output[j] = Math.Abs(output[j]) > limit && double.IsFinite(value) ? value : ReconstructAgain(components, j);
+        }
+    }
+
+    // The values are multiplied by axis entries, which are at most 1, and added. If the sum is tiny next to the values, large
+    // terms may have canceled, and what remains can be their rounding errors. This limit keeps about half of the digits.
+    private static double SmallestReliableSum(ReadOnlySpan<double> values) =>
+        PinnedPrimitives.SumOfMagnitudes(values) / (1 << 26);
+
+    // Starts from the original row, because centering rounds too.
+    private double ProjectAgain(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<double> axis)
+    {
+        var sum = new CompensatedSum();
+        for (var j = 0; j < axis.Length; j++)
+        {
+            var (value, mean) = (features[row, j], _means[j]);
+            var difference = value - mean;
+            sum.AddProduct(difference, axis[j]);
+            sum.AddProduct(FloatingPointSummation<double>.RoundingError(value, -mean, difference), axis[j]);
+            sum.AddProduct(-_meanRemainders[j], axis[j]);
+        }
+
+        if (sum.TryGetSum(out var result))
+        {
+            return result;
+        }
+
+        var exact = new ExactProductSum();
+        for (var j = 0; j < axis.Length; j++)
+        {
+            exact.AddProduct(features[row, j], axis[j]);
+            exact.AddProduct(-_means[j], axis[j]);
+            exact.AddProduct(-_meanRemainders[j], axis[j]);
+        }
+
+        return exact.GetSum();
+    }
+
+    private double ReconstructAgain(ReadOnlySpan<double> components, int column)
+    {
+        var sum = new CompensatedSum();
+        sum.AddProduct(_means[column], 1);
+        sum.AddProduct(_meanRemainders[column], 1);
+        for (var k = 0; k < components.Length; k++)
+        {
+            sum.AddProduct(components[k], _axes[(k * FeatureCount) + column]);
+        }
+
+        if (sum.TryGetSum(out var result))
+        {
+            return result;
+        }
+
+        var exact = new ExactProductSum();
+        exact.AddProduct(_means[column], 1);
+        exact.AddProduct(_meanRemainders[column], 1);
+        for (var k = 0; k < components.Length; k++)
+        {
+            exact.AddProduct(components[k], _axes[(k * FeatureCount) + column]);
+        }
+
+        return exact.GetSum();
+    }
+
+    // Adds up products together with what each step loses to rounding, as in algorithm Dot2 of Ogita, Rump and Oishi
+    // (https://doi.org/10.1137/030601818). For n products and u = 2⁻⁵³, the error is at most u times the result, plus about
+    // (nu)² times the sum of the products' magnitudes.
+    private struct CompensatedSum
+    {
+        private double _sum;
+        private double _lost;
+        private double _magnitude;
+        private long _count;
+
+        internal void AddProduct(double x, double y)
+        {
+            var product = x * y;
+            _lost += Math.FusedMultiplyAdd(x, y, -product);
+            var next = _sum + product;
+            var back = next - _sum;
+            _lost += _sum - (next - back) + (product - back);
+            _sum = next;
+            _magnitude += Math.Abs(product);
+            _count++;
+        }
+
+        // Accepts the sum if the second part of the error is at most 2⁻²⁶ of it, or if every product is zero.
+        internal readonly bool TryGetSum(out double result)
+        {
+            result = _sum + _lost;
+            return _magnitude == 0 || (double.IsFinite(result)
+                && Math.Abs(result) > Math.ScaleB((double)_count * _count, -80) * _magnitude);
+        }
     }
 }

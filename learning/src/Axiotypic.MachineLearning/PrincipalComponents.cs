@@ -118,7 +118,7 @@ public sealed class PrincipalComponents
         {
             cancellationToken.ThrowIfCancellationRequested();
             var output = centered.AsSpan(row * columns, columns);
-            FittedPrincipalComponents.Center(DenseData.ReadRow(features, row, output), means, remainders, 1, output);
+            FittedPrincipalComponents.Center(DenseData.ReadRow(features, row, output), means, remainders, output);
             if (!TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
             {
                 throw new OverflowException($"Row {row} is too far from the training means. Use smaller units.");
