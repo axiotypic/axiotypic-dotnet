@@ -35,10 +35,17 @@ internal readonly record struct StructuralEvidence(double LogDeterminant, double
 /// 1e-8 of the filter for up to 480 months. At a fixed scale that does not suit the series, the log likelihood can be near
 /// −1e6, and the error can then reach about 2.8e-8. Nothing here uses such a scale.
 /// </para>
+/// <para>
+/// A long gap after the first readings can leave almost nothing of the starting slope. If its effect can then hardly be told
+/// from that of the season, <see cref="Evaluate"/> throws an <see cref="ArithmeticException"/>, as the filter does.
+/// </para>
 /// </remarks>
 internal sealed class StructuralRegression
 {
     internal const int YearLength = 12;
+
+    // If this little of the effect of a starting value is its own, the log likelihood can lose more than 1e-8.
+    private const double SmallestShare = 1e-7;
 
     private readonly bool _hasSlope;
     private readonly int _season;
@@ -224,42 +231,65 @@ internal sealed class StructuralRegression
                 }
             }
 
-            var solved = Array.ConvertAll(starts, start => factor.Solve(start));
-            var information = new double[starts.Length * starts.Length];
-            for (var i = 0; i < starts.Length; i++)
+            // Remove the covariance from the starting values and factor what is left. Forming their normal equations instead would
+            // double the digits lost when two of them have nearly the same effect, as after a long gap.
+            var size = starts.Length;
+            var whitened = new double[_count * size];
+            var column = new double[_count];
+            var lengths = new double[size];
+            for (var start = 0; start < size; start++)
             {
-                for (var j = 0; j <= i; j++)
+                factor.SolveLower(starts[start], column);
+                lengths[start] = TensorPrimitives.Norm<double>(column);
+                for (var i = 0; i < _count; i++)
                 {
-                    information[i * starts.Length + j] = information[j * starts.Length + i] =
-                        TensorPrimitives.Dot<double>(starts[i], solved[j]);
+                    whitened[i * size + start] = column[i];
                 }
             }
 
-            var startFactor = CholeskyFactorization.Create<double>(
-                new ReadOnlyTensorSpan<double>(information, [starts.Length, starts.Length]));
+            var orthogonal = QrFactorization.Create<double>(new ReadOnlyTensorSpan<double>(whitened, [_count, size]));
+            var triangle = orthogonal.CopyR();
+            var logDeterminant = factor.LogDeterminant();
+            for (var start = 0; start < size; start++)
+            {
+                var pivot = Math.Abs(triangle[start * size + start]);
+                if (!(pivot > SmallestShare * lengths[start]))
+                {
+                    throw new ArithmeticException(
+                        "The history says too little about the starting slope to separate it from the season.");
+                }
+
+                logDeterminant += 2 * Math.Log(pivot);
+            }
 
             // Subtract the fitted starting values and fit the rest again, so that no large sums of squares cancel.
             var residuals = (double[])_differences.Clone();
-            var coefficients = new double[starts.Length];
-            double[] weights = [];
+            var coefficients = new double[size];
             for (var pass = 0; pass < 2; pass++)
             {
-                var step = startFactor.Solve(Array.ConvertAll(solved, start => TensorPrimitives.Dot<double>(start, residuals)));
-                for (var start = 0; start < starts.Length; start++)
+                Rotate(residuals);
+                var step = column[..size];
+                SolveTriangle(triangle, step, transpose: false);
+                for (var start = 0; start < size; start++)
                 {
                     coefficients[start] += step[start];
                     TensorPrimitives.MultiplyAdd(starts[start], -step[start], residuals, residuals);
                 }
-
-                weights = factor.Solve(residuals);
             }
 
-            // What is left of the starting values after two passes is far below the rounding of the sum.
-            var squares = TensorPrimitives.Dot<double>(residuals, weights);
+            // The first entries belong to the starting values. The squares of the others are what those leave.
+            Rotate(residuals);
+            var rest = column[size..];
+            var squares = TensorPrimitives.SumOfSquares<double>(rest);
             var (month, monthVariance) = Predict(0, variances, fading);
             var (year, yearVariance) = Predict(1, variances, fading);
-            return new StructuralEvidence(factor.LogDeterminant() + startFactor.LogDeterminant(), squares, month,
-                monthVariance, year, yearVariance);
+            return new StructuralEvidence(logDeterminant, squares, month, monthVariance, year, yearVariance);
+
+            void Rotate(double[] vector)
+            {
+                factor.SolveLower(vector, column);
+                orthogonal.ApplyQ(column, column, transpose: true);
+            }
 
             (double Mean, double Variance) Predict(int target, StructuralVariances at, Fading slope)
             {
@@ -270,16 +300,34 @@ internal sealed class StructuralRegression
                     loading[0] = slopeStart;
                 }
 
-                var mean = TensorPrimitives.Dot<double>(loading, coefficients) + TensorPrimitives.Dot<double>(covariance, weights);
-                var gain = factor.Solve(covariance);
-                for (var start = 0; start < loading.Length; start++)
+                var mean = TensorPrimitives.Dot<double>(loading, coefficients);
+                Rotate(covariance);
+                mean += TensorPrimitives.Dot<double>(column.AsSpan(size), rest);
+                variance -= TensorPrimitives.SumOfSquares<double>(column);
+                SolveTriangle(triangle, loading, transpose: true);
+                for (var start = 0; start < size; start++)
                 {
-                    loading[start] -= TensorPrimitives.Dot<double>(starts[start], gain);
+                    var error = loading[start] - column[start];
+                    variance += error * error;
                 }
 
-                variance += TensorPrimitives.Dot<double>(loading, startFactor.Solve(loading))
-                    - TensorPrimitives.Dot<double>(covariance, gain);
                 return ((target == 0 ? 1 : YearLength) * _referenceValue + mean, variance);
+            }
+        }
+
+        // Solve Rx = b, or its transpose, in place. R holds its rows one after the other.
+        private static void SolveTriangle(double[] triangle, double[] vector, bool transpose)
+        {
+            var size = vector.Length;
+            for (var step = 0; step < size; step++)
+            {
+                var i = transpose ? step : size - 1 - step;
+                for (var j = transpose ? 0 : i + 1; j < (transpose ? i : size); j++)
+                {
+                    vector[i] -= (transpose ? triangle[j * size + i] : triangle[i * size + j]) * vector[j];
+                }
+
+                vector[i] /= triangle[i * size + i];
             }
         }
 
