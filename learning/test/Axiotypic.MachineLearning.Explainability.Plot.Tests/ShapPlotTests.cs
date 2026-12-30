@@ -8,6 +8,7 @@ using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Plot.Tests;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
@@ -167,6 +168,38 @@ public sealed class ShapPlotTests
         Assert.Equal([-5d, 2, 0], tail.Members.Select(member => member.Value));
         Assert.Contains("Other 3 inputs   -3.00", Svg(waterfall), StringComparison.Ordinal);
         Assert.Equal(5, Assert.Single(plots.Waterfall(0, maxInputs: 1).Steps).Change);
+    }
+
+    [Fact]
+    public void AWaterfallHasTheDefaultMarginOfPlot()
+    {
+        // The running total goes from 0 to 8, 3 and then 5.
+        var waterfall = ShapPlot.FromDense(Sum(8, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Waterfall(0);
+        Assert.Contains(" from -0.4 to 8.4.", waterfall.Figure.Prepare().Summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(waterfall));
+    }
+
+    [Fact]
+    public void ADistributionKeepsZeroInTheMiddleWithTheSameMargin()
+    {
+        // The largest contribution is -5, so the points could span 10. A twentieth of that is 0.5.
+        var distribution = ShapPlot.FromDense(Sum(4, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Distribution();
+        Assert.Contains(" from -5.5 to 5.5.", distribution.Figure.Prepare().Summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(distribution));
+        AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(double.Epsilon), ["a"], "Controls").Distribution()));
+    }
+
+    [Theory]
+    [InlineData(ShapOutput.Probability, " from 47.5 to 52.5.")]
+    [InlineData(ShapOutput.LogOdds, " from -1 to 1.")]
+    public void AnUnchangedPredictionShowsAtLeastOneUnitAtEachSide(ShapOutput scale, string limits)
+    {
+        var row = Tensor.Create<double>([0], [1, 1]);
+        var plots = ShapPlot.FromDense(Shap.ExactBinary(new Classifier(), row, row, scale, cancellationToken: Token), ["dose"], "Untreated rows");
+        Assert.Contains(limits, plots.Waterfall(0).Figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -1 to 1.", plots.Distribution().Figure.Prepare().Summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(plots.Waterfall(0)));
+        AxisClearance.Check(Svg(plots.Distribution()));
     }
 
     [Fact]

@@ -2,8 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 using Axiotypic.Numerics;
+using Axiotypic.Plot.Tests;
 
 namespace Axiotypic.MachineLearning.Samples;
 
@@ -142,6 +144,7 @@ public sealed class ShapSampleTests
                 var token = TestContext.Current.CancellationToken;
                 var bytes = await File.ReadAllBytesAsync(Path.Combine(root.FullName, "cs", name), token);
                 Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(root.FullName, "fsx", name), token));
+                AxisClearance.Check(Encoding.UTF8.GetString(bytes));
                 using var stream = new MemoryStream(bytes);
                 var chart = XElement.Load(stream);
                 Assert.Equal(svg + "svg", chart.Name);

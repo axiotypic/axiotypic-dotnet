@@ -56,6 +56,20 @@ public sealed class ShapDistribution : ShapChart
         return Panel.Create(
             Mark.RuleX(0d).WithColor(new(105, 121, 138, 255)).WithLineWidth(1),
             Mark.Points(Column.Copy(x), Column.Copy(y)).WithColor(new(0, 96, 134, 255)).WithOpacity(0.65).WithKey("changes"))
-            .WithX(Horizontal(-extent, extent, axis));
+            .WithX(SymmetricAxis(extent).WithTitle(axis));
+    }
+
+    // Keep zero in the middle, so that losses and gains have equal space. Plot cannot center automatic limits, so fix them
+    // here with its default margin, a twentieth of the range at each end.
+    private static Axis SymmetricAxis(double extent)
+    {
+        if (extent == 0)
+        {
+            return Axis.Linear();
+        }
+
+        // The product can round back to the smallest numbers and overflow for the largest.
+        var limit = Math.Min(double.MaxValue, Math.Max(extent * 1.1, Math.BitIncrement(extent)));
+        return Axis.Linear(new Range<double>(-limit, limit));
     }
 }

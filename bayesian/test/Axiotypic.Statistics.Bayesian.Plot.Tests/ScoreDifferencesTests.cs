@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
+using Axiotypic.Plot.Tests;
 
 namespace Axiotypic.Statistics.Bayesian.Plot;
 
@@ -42,6 +43,31 @@ public sealed class ScoreDifferencesTests
         Assert.Contains("Above zero favors second", description, StringComparison.Ordinal);
         Assert.Contains("nats per visit", description, StringComparison.Ordinal);
         Assert.Contains("Above zero favors first", Text(reversed).Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BothAxesHaveTheDefaultMarginOfPlotAndIncludeZero()
+    {
+        var first = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var second = Terms([-1, -1, -1, -3, -1, -1, -1, -3]).Loo(Token);
+        var rows = ModelComparison.Compare(first, second).ByUnit(Predictors);
+        Assert.Equal([1d, 1, 2, 1], rows.Select(row => row.Pair.ElpdDifference));
+
+        // The ages go from 2 to 8. Every difference is positive, so the smallest value on the vertical axis is zero.
+        var figure = Draw(rows);
+        Assert.StartsWith("Age (years) from 1.7 to 8.3. ELPD difference (nats per visit) from -0.1 to 2.1.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
+        AxisClearance.Check(FigureText.Svg(figure));
+    }
+
+    [Fact]
+    public void NeighboringPredictorsAreClearOfTheAxisLines()
+    {
+        var score = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var pairs = ModelComparison.Compare(score, score).ByUnit(Predictors);
+
+        // A twentieth of this range is less than half the gap between two doubles.
+        AxisClearance.Check(FigureText.Svg(Draw([(pairs[0].Pair, 1), (pairs[1].Pair, double.BitIncrement(1))])));
     }
 
     [Fact]

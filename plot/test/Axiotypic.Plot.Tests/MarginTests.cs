@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Plot.Tests;
@@ -64,6 +65,25 @@ public class MarginTests
         // The rows keep the values that the caller gave.
         Assert.Equal([1, 2, 3], Assert.IsType<PreparedColumn<int>>(prepared.Panels[0].Layers[0].Channels[0]).Values.Values);
         Assert.Equal([2, 5, 3], Assert.IsType<PreparedColumn<int>>(prepared.Panels[0].Layers[0].Channels[1]).Values.Values);
+    }
+
+    [Fact]
+    public void AMarkIsClearOfTheAxisLinesOnlyWithAMargin()
+    {
+        // The galleries of other packages use the same check, so show that it finds each kind of mark.
+        Panel[] panels =
+        [
+            Plots.Points([1, 2, 3], [2, 5, 3]),
+            Plots.Line([1, 2, 3], [2, 5, 3]),
+            Panel.Create(Mark.RangeY([1, 3], [2, 3], [5, 4], caps: true)),
+            Panel.Create(Mark.RangeX([1, 3], [2, 3], [5, 4], caps: true)),
+            Panel.Create(Mark.RuleY(0), Mark.Points(Column.Copy([1, 2]), Column.Copy([0, 5]))),
+        ];
+        foreach (var panel in panels)
+        {
+            AxisClearance.Check(Svg(Figure.Grid(1, 2, panel, panel)));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AxisClearance.Check(Svg(Figure.Single(panel.WithoutMargins()))));
+        }
     }
 
     [Fact]
@@ -412,6 +432,13 @@ public class MarginTests
         using var stream = new MemoryStream();
         figure.WriteSvg(stream);
         return Convert.ToHexString(SHA256.HashData(stream.ToArray()));
+    }
+
+    private static string Svg(Figure figure)
+    {
+        using var stream = new MemoryStream();
+        figure.WriteSvg(stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static ImmutableArray<PreparedPanel> Share(params Panel[] panels) =>
