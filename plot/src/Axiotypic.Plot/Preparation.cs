@@ -224,6 +224,7 @@ internal sealed partial class ScalePreparation(
     private bool _hasOnlyIntegers = true;
     private bool _hasCounts;
     private bool _hasOtherLayers;
+    private string? _title = axis?.Title;
     private string? _columnName;
     private bool _hasSeveralNames;
 
@@ -392,14 +393,14 @@ internal sealed partial class ScalePreparation(
 
     public PreparedScale Finish()
     {
-        var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
+        var columnTitle = _title is null && !_hasSeveralNames ? _columnName : null;
         var domain = _limits ?? FindTypedLimits();
         if (_categories.Length > 0)
         {
             domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
         }
 
-        return new(_kind, axis?.Title ?? columnTitle, domain)
+        return new(_kind, _title ?? columnTitle, domain)
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,

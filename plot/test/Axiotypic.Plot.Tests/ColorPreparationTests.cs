@@ -8,7 +8,7 @@ namespace Axiotypic.Plot.Tests;
 
 public class ColorPreparationTests
 {
-    private static readonly ExactNumber _zero = ExactNumber.FromInteger(0);
+    private static readonly ColorMiddle _zero = ColorMiddle.Create(0);
 
     [Theory]
     [InlineData(false)]
@@ -70,8 +70,8 @@ public class ColorPreparationTests
         Assert.Equal(256, levels[1] + levels[3]);
 
         // The level of a short side's limit follows the same rule.
-        var below = new Colors(Axis.Linear(new Range<double>(-inner, outer)), _zero);
-        var above = new Colors(Axis.Linear(new Range<double>(-outer, inner)), _zero);
+        var below = new Colors(Domain.Create(new Range<double>(-inner, outer), "limits"), _zero);
+        var above = new Colors(Domain.Create(new Range<double>(-outer, inner), "limits"), _zero);
         Assert.Equal((levels[1], levels[3]), (below.Scale!.LowestLevel, above.Scale!.HighestLevel));
     }
 
@@ -79,8 +79,7 @@ public class ColorPreparationTests
     public void EveryLevelIsTheExactShareRoundedAwayFromTheMiddle()
     {
         // The middle and the values have no short binary form, and the steps include exact halves of a level.
-        var middle = ExactNumber.FromDecimal(0.1m);
-        var colors = new Colors(middle: middle);
+        var colors = new Colors(middle: ColorMiddle.Create(0.1m));
         decimal[] values = [.. Enumerable.Range(-256, 513).Select(half => 0.1m + (half * 0.7m))];
         var levels = colors.Levels(colors.Add(Column.Copy(values)));
 
@@ -95,7 +94,7 @@ public class ColorPreparationTests
     public void PanelsThatShareARangeNeedTheSameMiddle(int? other)
     {
         var first = new Colors(middle: _zero, panel: "left");
-        var second = new Colors(middle: other is { } value ? ExactNumber.FromInteger(value) : null, panel: "right");
+        var second = new Colors(middle: other is { } value ? ColorMiddle.Create(value) : null, panel: "right");
         first.Add(Column.Copy([-10, 0, 5, 10]));
         second.Add(Column.Copy([-10, 0, 5, 10]));
 
@@ -114,7 +113,7 @@ public class ColorPreparationTests
     [InlineData(-10, 0, 0)]
     public void FixedLimitsMustNotLeaveOutTheMiddle(int start, int end, int problems)
     {
-        var colors = new Colors(Axis.Linear(new Range<int>(start, end)), _zero);
+        var colors = new Colors(Domain.Create(new Range<int>(start, end), "limits"), _zero);
 
         Assert.Equal(problems, colors.Faults.Count);
         Assert.All(colors.Faults, problem =>
@@ -127,20 +126,102 @@ public class ColorPreparationTests
     [Fact]
     public void APanelReportsInheritedLimitsThatLeaveOutItsMiddle()
     {
-        var first = new Colors(Axis.Linear(new Range<int>(500, 501)), panel: "left");
+        var first = new Colors(Domain.Create(new Range<int>(500, 501), "limits"), _zero, "left");
         var second = new Colors(middle: _zero, panel: "right");
-        second.Add(Column.Copy([-10, 10]));
 
         ColorPreparation.Share([first.Preparation, second.Preparation]);
 
-        // The panels also disagree about the middle.
-        Assert.Empty(first.Faults);
         Assert.Equal(
-            [
-                "Panels 'left' and 'right' need the same middle value to share the color scale.",
-                "The limits 500 to 501 of the color scale of panel 'right' leave out its middle value 0.",
-            ],
-            second.Faults.Select(problem => problem.Message));
+            "The limits 500 to 501 of the color scale of panel 'right' leave out its middle value 0.",
+            Assert.Single(second.Faults).Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TwoMiddlesGiveOneReportEvenWhenTheLimitsLeaveOneOut(bool exchanged)
+    {
+        var limited = new Colors(Domain.Create(new Range<int>(500, 501), "limits"), panel: "limited");
+        var centered = new Colors(middle: _zero, panel: "centered");
+
+        ColorPreparation.Share(exchanged
+            ? [centered.Preparation, limited.Preparation]
+            : [limited.Preparation, centered.Preparation]);
+
+        Assert.Contains("the same middle value", Assert.Single([.. limited.Faults, .. centered.Faults]).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PanelsThatShareARangeNeedOneTitle()
+    {
+        var first = new Colors(panel: "left", title: "Residual, mm");
+        var second = new Colors(panel: "right", title: "Pressure, kPa");
+        ColorPreparation.Share([first.Preparation, second.Preparation]);
+
+        Assert.Empty(first.Faults);
+        var problem = Assert.Single(second.Faults);
+        Assert.Equal((PlotDiagnosticCode.InvalidData, "right", "color"), (problem.Code, problem.Panel, problem.Channel));
+        Assert.Equal("Panels 'left' and 'right' need the same title to share the color scale.", problem.Message);
+    }
+
+    [Theory]
+    [InlineData(null, "Residual", null, "dose", "Residual")]
+    [InlineData("Residual", null, "dose", null, "Residual")]
+    [InlineData("Residual", "Residual", "dose", "speed", "Residual")]
+    [InlineData(null, null, "dose", "dose", "dose")]
+    [InlineData(null, null, null, "dose", "dose")]
+    [InlineData(null, null, "dose", "speed", null)]
+    [InlineData(null, null, null, null, null)]
+    public void PanelsThatShareARangeHaveTheSameTitle(
+        string? firstTitle, string? secondTitle, string? firstName, string? secondName, string? expected)
+    {
+        var first = new Colors(title: firstTitle);
+        var second = new Colors(title: secondTitle);
+        first.Add(new Column<int>([1, 2], firstName));
+        second.Add(new Column<int>([1, 2], secondName));
+
+        ColorPreparation.Share([first.Preparation, second.Preparation]);
+
+        Assert.Empty(first.Faults);
+        Assert.Empty(second.Faults);
+        Assert.Equal(expected, first.Scale!.Title);
+        Assert.Equal(expected, second.Scale!.Title);
+    }
+
+    [Fact]
+    public void AMiddleFromADoubleReadsAsItsShortestText()
+    {
+        var colors = new Colors(middle: ColorMiddle.Create(0.1));
+        colors.Add(Column.Copy([0.2, 0.5]));
+        Assert.Equal("0.1 to 0.5", colors.Scale!.Limits.Describe());
+
+        var outside = new Colors(Domain.Create(new Range<int>(1, 2), "limits"), ColorMiddle.Create(0.1));
+        Assert.EndsWith("leave out its middle value 0.1.", Assert.Single(outside.Faults).Message, StringComparison.Ordinal);
+
+        // The double is a little above the decimal limit, so its shortest text would seem to lie on it.
+        var near = new Colors(Domain.Create(new Range<decimal>(0, 0.1m), "limits"), ColorMiddle.Create(0.1));
+        Assert.EndsWith(
+            "The limits 0 to 0.1 of the color scale of panel 'panel' leave out its middle value "
+                + "0.1000000000000000055511151231257827021181583404541015625.",
+            Assert.Single(near.Faults).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMiddleMustBeAFiniteNumber()
+    {
+        Assert.Throws<ArgumentException>("value", () => ColorMiddle.Create(double.NaN));
+        Assert.Throws<ArgumentException>("value", () => ColorMiddle.Create(double.PositiveInfinity));
+        Assert.Throws<ArgumentException>("value", () => ColorMiddle.Create("0"));
+    }
+
+    [Fact]
+    public void ADecimalWithoutAShortFormKeepsItsShare()
+    {
+        // A third of the way is 85.33 levels. Neither a double nor a count of trillionths holds this decimal.
+        var colors = new Colors();
+
+        Assert.Equal([0, 85, 256], colors.Levels(colors.Add(Column.Copy([0m, 1m / 3m, 1m]))));
     }
 
     [Fact]
@@ -185,7 +266,7 @@ public class ColorPreparationTests
         empty.Add(Column.Copy(Array.Empty<int>()));
         Assert.Null(empty.Scale);
 
-        var fixedLimits = new Colors(Axis.Linear(new Range<int>(0, 10)));
+        var fixedLimits = new Colors(Domain.Create(new Range<int>(0, 10), "limits"));
         fixedLimits.Add(Column.Copy([double.NaN]));
         Assert.Equal("0 to 10", fixedLimits.Scale!.Limits.Describe());
     }
@@ -193,7 +274,7 @@ public class ColorPreparationTests
     [Fact]
     public void AValueOutsideFixedLimitsTakesTheColorOfTheNearerLimit()
     {
-        var colors = new Colors(Axis.Linear(new Range<int>(0, 10)));
+        var colors = new Colors(Domain.Create(new Range<int>(0, 10), "limits"));
         var values = colors.Add(Column.Copy([-3.0, 0, 5, 10, 12]));
 
         Assert.Equal([0, 0, 128, 256, 256], colors.Levels(values));
@@ -204,7 +285,7 @@ public class ColorPreparationTests
         }));
 
         // The shorter side ends before the last color, so a value below it stops at the same place.
-        var centered = new Colors(Axis.Linear(new Range<int>(-5, 10)), _zero);
+        var centered = new Colors(Domain.Create(new Range<int>(-5, 10), "limits"), _zero);
         Assert.Equal([64, 64], centered.Levels(centered.Add(Column.Copy([-100, -5]))));
     }
 
@@ -262,7 +343,7 @@ public class ColorPreparationTests
                 + "A color scale takes only number types, such as Int32, Double and Decimal.",
             problem.Message);
 
-        var equal = new Colors(Axis.Linear(new Range<int>(3, 3)));
+        var equal = new Colors(Domain.Create(new Range<int>(3, 3), "limits"));
         AssertProblem(equal, PlotDiagnosticCode.InvalidData, null, null);
 
         static PlotDiagnostic AssertProblem(Colors colors, PlotDiagnosticCode code, string? layer, int? row)
@@ -288,10 +369,10 @@ public class ColorPreparationTests
     {
         private readonly bool _hasMiddle;
 
-        public Colors(Axis? axis = null, ExactNumber? middle = null, string panel = "panel")
+        public Colors(Domain? limits = null, ColorMiddle? middle = null, string panel = "panel", string? title = null)
         {
             _hasMiddle = middle is not null;
-            Preparation = new(panel, axis ?? Axis.Linear(), middle, Faults);
+            Preparation = new(panel, title, limits, middle, Faults);
             Preparation.CheckLimits();
         }
 

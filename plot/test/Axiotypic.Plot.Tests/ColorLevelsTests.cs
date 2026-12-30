@@ -36,6 +36,32 @@ public class ColorLevelsTests
         }
     }
 
+    [Fact]
+    public void TheTableInTheNotesHasTheMeasurements()
+    {
+        // A separate Python program, with the color differences of scikit-image, gave the same differences and contrasts. An error in
+        // a matrix can still meet the limits, but it changes one of these numbers.
+        var measures = new[] { (false, false), (false, true), (true, false), (true, true) }
+            .Select(scale => ColorScaleMeasures.Measure(Stops(scale.Item1, scale.Item2), Page(scale.Item2), scale.Item1)).ToArray();
+        string[] expected =
+        [
+            Row(measure => $"{100 * measure.UnevenStep:F1}%"),
+            .. Enum.GetValues<Vision>().Select(vision => Row(measure => $"{measure.Neighbors[(int)vision]:F2}")),
+            Row(measure => $"{measure.Contrast:F2}"),
+            "||" + Row(measure => $"{measure.Mirror:F2}", 2),
+            "||" + Row(measure => $"{measure.Sides:F1}", 2),
+        ];
+
+        var rows = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Color-scales.md"))
+            .Where(line => line.StartsWith('|', StringComparison.Ordinal)).Skip(2)
+            .Select(line => string.Join('|', line.Split('|')[3..7].Select(cell => cell.Trim())));
+
+        Assert.Equal(expected, rows);
+
+        string Row(Func<ColorScaleMeasures, FormattableString> write, int skip = 0) =>
+            string.Join('|', measures.Skip(skip).Select(measure => FormattableString.Invariant(write(measure))));
+    }
+
     [Theory]
     [MemberData(nameof(Scales))]
     public void LightnessMovesAwayFromThePageAtEveryLevel(bool hasMiddle, bool dark)

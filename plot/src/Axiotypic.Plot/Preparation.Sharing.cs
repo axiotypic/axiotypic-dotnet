@@ -129,6 +129,32 @@ internal sealed partial class ScalePreparation
         }
     }
 
+    /// <summary>Gives a group one title, for a guide that is drawn once. Panels with a shared axis each draw their own title.</summary>
+    /// <remarks>
+    /// A title that the caller set comes before the name of a column. Without one, the columns of the whole group follow the rule
+    /// for a single axis, so different names give no title.
+    /// </remarks>
+    public static void ShareTitle(ScalePreparation[] group)
+    {
+        var titled = group.FirstOrDefault(scale => scale._title is not null);
+        foreach (var scale in group.Where(scale => scale._title is not null && scale._title != titled!._title))
+        {
+            scale.Conflict(titled!, PlotDiagnosticCode.InvalidData, "the same title");
+        }
+
+        var first = group[0];
+        foreach (var scale in group)
+        {
+            first.AddName(scale._columnName);
+            first._hasSeveralNames |= scale._hasSeveralNames;
+        }
+
+        foreach (var scale in group)
+        {
+            (scale._title, scale._columnName, scale._hasSeveralNames) = (titled?._title, first._columnName, first._hasSeveralNames);
+        }
+    }
+
     private bool Matches(ScalePreparation other)
     {
         if (_matchesKeys is not null)

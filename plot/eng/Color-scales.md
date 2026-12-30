@@ -38,7 +38,7 @@ every second one. Contrast is checked on all 17. The limits were set before the 
 [WCAG success criterion 1.4.11](https://github.com/w3c/wcag/blob/main/guidelines/sc/21/non-text-contrast.html). The
 limits of 25%, 3.0, 2 and 10 are judgments. No standard or study sets them.
 
-The scale from low to high is the best of six pairs of hues, all measured against the same limits.
+The scale from low to high was chosen from six pairs of hues by the same limits. The recipes hold only the chosen pair.
 
 ## What the measurements rest on
 

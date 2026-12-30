@@ -2,41 +2,51 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Axiotypic.Plot;
 
 /// <summary>Finds the range of the numbers that give the points of a panel their colors.</summary>
 /// <param name="panel">The key of the panel.</param>
-/// <param name="axis">The title, and the limits if the caller fixed them. Colors never add a margin.</param>
+/// <param name="title">The caller's title for the color bar, or null to use the name of the columns.</param>
+/// <param name="fixedLimits">The limits that the caller fixed, or null to find them from the numbers.</param>
 /// <param name="middle">The value with the neutral color, or null for a scale from low to high.</param>
 /// <param name="faults">Receives each problem with the values or the limits.</param>
 internal sealed class ColorPreparation(
-    string panel, Axis axis, ExactNumber? middle, ImmutableArray<PlotDiagnostic>.Builder faults)
+    string panel, string? title, Domain? fixedLimits, ColorMiddle? middle, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
     /// <summary>The name of the channel in a diagnostic and of the column in a table.</summary>
     public const string Channel = "color";
 
     // The limits, their type checks and their ticks follow a linear axis.
-    private readonly ScalePreparation _scale = new(Channel, axis.WithMargin(0), panel, faults);
+    private readonly ScalePreparation _scale = new(Channel, Axis.ForColors(title, fixedLimits), panel, faults);
 
-    private ExactNumber? MiddleValue => middle;
+    private ExactNumber? MiddleValue => middle?.Value;
 
     /// <summary>Uses the range of all the panels together for each of them, and reports settings that one color bar cannot show.</summary>
     public static void Share(ImmutableArray<ColorPreparation> group)
     {
         // Two middles would give one number two colors, and so would a scale from low to high beside one with a middle.
         var first = group[0];
-        foreach (var other in group.Where(color => color.MiddleValue != first.MiddleValue))
+        ImmutableArray<ColorPreparation> others = [.. group.Where(color => color.MiddleValue != first.MiddleValue)];
+        foreach (var other in others)
         {
             other._scale.Conflict(first._scale, PlotDiagnosticCode.InvalidData, "the same middle value");
         }
 
         // A panel with limits of its own has checked them already.
         ImmutableArray<ColorPreparation> inheriting = [.. group.Where(color => color._scale.FixedLimits is null)];
-        ScalePreparation.Share([.. group.Select(color => color._scale)]);
-        foreach (var color in inheriting)
+        ScalePreparation[] scales = [.. group.Select(color => color._scale)];
+        ScalePreparation.ShareTitle(scales);
+        ScalePreparation.Share(scales);
+
+        // Limits can leave out a middle only because the panels disagree about it, which already has a report.
+        if (others.IsEmpty)
         {
-            color.CheckMiddle();
+            foreach (var color in inheriting)
+            {
+                color.CheckMiddle();
+            }
         }
     }
 
@@ -56,7 +66,7 @@ internal sealed class ColorPreparation(
         if (any && middle is { } value)
         {
             // A range that leaves out the middle would not show which side the values are on.
-            _scale.Include(value);
+            _scale.Include(value.Value, value.FromDouble);
         }
 
         return column;
@@ -66,11 +76,11 @@ internal sealed class ColorPreparation(
     private void CheckMiddle()
     {
         if (middle is { } value && _scale.FixedLimits is { } limits
-            && (value.CompareTo(limits.Start) < 0 || value.CompareTo(limits.End) > 0))
+            && (value.Value.CompareTo(limits.Start) < 0 || value.Value.CompareTo(limits.End) > 0))
         {
             faults.Add(new(
                 PlotDiagnosticCode.InvalidData,
-                $"The limits {limits.Describe()} of the color scale of panel '{panel}' leave out its middle value {value}.",
+                $"The limits {limits.Describe()} of the color scale of panel '{panel}' leave out its middle value {value.Describe(limits)}.",
                 panel,
                 channel: Channel));
         }
@@ -80,7 +90,44 @@ internal sealed class ColorPreparation(
     public PreparedColorScale? Finish()
     {
         var scale = _scale.Finish();
-        return scale.Domain is { } limits ? new(limits, middle, scale.Title) : null;
+        return scale.Domain is { } limits ? new(limits, middle?.Value, scale.Title) : null;
+    }
+}
+
+/// <summary>The value with the neutral color.</summary>
+/// <param name="Value">The exact value.</param>
+/// <param name="FromDouble">Whether the caller gave a binary floating-point number, which reads best as its shortest text.</param>
+/// <remarks>
+/// The numbers are compared exactly, as on an axis. A <see cref="float"/> of 0.1 is not the <see cref="double"/> 0.1, so in a
+/// column where nothing else differs from that middle it lies furthest from it and gets the strongest color. Give the middle
+/// the type of the numbers.
+/// </remarks>
+internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
+{
+    /// <summary>Takes a finite number of a type that a linear axis can place.</summary>
+    /// <exception cref="ArgumentException">The number is missing or infinite, or an axis cannot place its type.</exception>
+    public static ColorMiddle Create<T>(T value)
+        where T : notnull
+    {
+        return NumberReader.Find<T>() is { } reader && reader.IsFinite(value)
+            ? new(reader.ToExact(value), reader.IsBinaryFloat)
+            : throw new ArgumentException("The middle value must be a finite number.", nameof(value));
+    }
+
+    /// <summary>Writes the value beside limits that leave it out.</summary>
+    /// <remarks>The shortest text of a double can stand for a number inside the limits. It would then contradict the message.</remarks>
+    public string Describe(PreparedDomain limits)
+    {
+        if (!FromDouble)
+        {
+            return Value.ToString();
+        }
+
+        var rounded = Value.ToDouble();
+        var shown = ExactNumber.FromShortestText(rounded);
+        return shown.CompareTo(limits.Start) >= 0 && shown.CompareTo(limits.End) <= 0
+            ? Value.ToString()
+            : rounded.ToString("R", CultureInfo.InvariantCulture);
     }
 }
 

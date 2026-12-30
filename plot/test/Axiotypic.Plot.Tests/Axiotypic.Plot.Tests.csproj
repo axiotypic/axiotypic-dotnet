@@ -7,6 +7,7 @@
     <Compile Include="../../eng/ColorMath.cs" LinkBase="Scripts" />
     <Compile Include="../../eng/ColorScales.cs" LinkBase="Scripts" />
     <Content Include="ExpectedText/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../eng/Color-scales.md" Link="Color-scales.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
