@@ -4,6 +4,7 @@
 module Axiotypic.MachineLearning.FSharp.Tests.TextThresholdTests
 
 open System
+open System.IO
 open System.Numerics.Tensors
 open System.Threading
 open Axiotypic.MachineLearning
@@ -105,6 +106,17 @@ let ``one plan gives the same search as a list of one`` () =
     Assert.Throws<OperationCanceledException>(fun () ->
         Validation.SelectThreshold(plan, messages, labels, outer, search, options, source.Token) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``a saved selection keeps the threshold that the search chose`` () =
+    let final = Validation.SelectThreshold(plans, messages, labels, outer, search)
+    use file = new MemoryStream()
+    final.Save file
+    file.Position <- 0L
+    let loaded = TextPipeline.LoadClassifier<LogisticClassificationModel> file
+    Assert.NotEqual(final.ProbabilityModel.LabelRule, final.LabelRule)
+    Assert.Equal(final.LabelRule, loaded.LabelRule)
+    Assert.Equal<float>(final.PredictLabels messages, loaded.PredictLabels messages)
 
 [<Fact>]
 let ``existing threshold helpers still infer their plans`` () =
