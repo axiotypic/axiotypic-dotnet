@@ -45,7 +45,7 @@ public sealed class Panel : IContentSource
     /// <exception cref="ArgumentException">A layer is null, or two layers have the same key.</exception>
     public static Panel Create(params ReadOnlySpan<Layer> layers)
     {
-        // Plots makes one layer. There is no earlier key to check in that case.
+        // A single layer has no earlier key to check.
         if (layers.Length == 1 && layers[0] is { } single)
         {
             return new([single.HasOwnKey ? single : single.WithDefaultKey("layer-1")], null, null);

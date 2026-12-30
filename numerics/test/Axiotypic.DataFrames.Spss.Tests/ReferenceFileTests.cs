@@ -114,6 +114,7 @@ public class ReferenceFileTests
         var error = Assert.Throws<FrameImportException>(() => Sav.Read(Sav.Fixture("haven/datetime.sav"),
             new() { Limits = new() { Source = "visits" } }));
         Assert.Equal("date.posix", error.Issue.Column);
+        Assert.Equal(0, error.Issue.RecordIndex);
         Assert.Equal("visits", error.Issue.Source);
         Assert.Equal(typeof(DateTime), error.Issue.ExpectedType);
         Assert.Equal(FrameImportReason.OutOfRange, error.Issue.Reason);

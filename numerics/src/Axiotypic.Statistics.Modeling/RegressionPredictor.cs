@@ -106,6 +106,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="data">The frame.</param>
     /// <exception cref="ArgumentException">A column is missing, appears twice or has the wrong type. Or a value is not finite, or is
     /// an unknown category, a missing or unknown group, or an exposure that is not positive.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data) => Predict(data, DefaultScale);
 
@@ -119,6 +121,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The model does not have the scale, or <see cref="Predict(IReadOnlyDataFrame)"/> would
     /// refuse the frame. For expected successes, a number of trials can also be negative or have a fraction.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data, PredictionScale scale)
     {
@@ -132,6 +136,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="destination">One element for each row.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or <see cref="Predict(IReadOnlyDataFrame)"/>
     /// would refuse the frame.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination) => PredictInto(data, destination, DefaultScale);
 
@@ -141,6 +147,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or
     /// <see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame or the scale.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
+    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination, PredictionScale scale)
     {
@@ -205,15 +213,12 @@ public sealed class RegressionPredictor : IFramePredictor
         var results = new double[frame.RowCount];
         var row = new double[_population.ColumnCount];
         var sharedColumns = FindSharedColumns(groups, [(_population, row), .. blocks.Select(block => (block.Design, block.Row))]);
+        var residualScale = _state is { Effects.Count: > 0, ResidualScale: { } deviation } ? deviation : double.PositiveInfinity;
         for (var i = 0; i < results.Length; i++)
         {
             _population.WriteRow(i, inputs, row, null);
-            var predictor = Evaluate(row);
-            if (offsets is not null)
-            {
-                predictor += offsets[i];
-            }
-
+            var predictor = Evaluate(row, offsets?[i]);
+            var loses = offsets is not null && RegressionSpec.LosesDigits(row, _state.Coefficients.Span, predictor, residualScale);
             foreach (var block in blocks)
             {
                 predictor = block.Add(i, predictor);
@@ -234,6 +239,11 @@ public sealed class RegressionPredictor : IFramePredictor
 
                 results[i] = double.NaN;
                 continue;
+            }
+
+            if (loses)
+            {
+                throw RegressionSpec.LostDigits(i);
             }
 
             results[i] = Restore(predictor, scale, trials, i);
@@ -277,15 +287,23 @@ public sealed class RegressionPredictor : IFramePredictor
     }
 
     // Each kind of fit adds its products in its own way, and the last bit can depend on it. See PredictMean of the fits.
-    private double Evaluate(ReadOnlySpan<double> row)
+    private double Evaluate(ReadOnlySpan<double> row, double? offset)
     {
         if (_state.Solver is { } solver)
         {
-            return row.Contains(double.NaN) ? double.NaN : solver.Predict(solver.HasIntercept ? row[1..] : row);
+            if (row.Contains(double.NaN))
+            {
+                return double.NaN;
+            }
+
+            var predictors = solver.HasIntercept ? row[1..] : row;
+            var prediction = solver.Predict(predictors);
+            return offset is { } number ? solver.AddOffset(prediction, predictors, number) : prediction;
         }
 
-        return _state.Effects.Count == 0 ? NumericInput.Dot(row, _state.Coefficients.Span)
+        var sum = _state.Effects.Count == 0 ? NumericInput.Dot(row, _state.Coefficients.Span)
             : PinnedPrimitives.Dot(row, _state.Coefficients.Span);
+        return offset is { } added ? sum + added : sum;
     }
 
     private double Restore(double predictor, PredictionScale scale, Counts? trials, int row)

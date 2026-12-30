@@ -208,7 +208,8 @@ uses new streams for fitting and breaking ties. Keep the original failure in the
 
 ## When to change the computation or the model
 
-The paper's two case studies suggest different next steps.
+The paper's two case studies suggest different next steps. A later [trial][published] ran both. The putting example
+needed a model that suits the data or better starting points, and the planet needed better starting points.
 
 Run the [four-site example](../bayesian/samples/Troubleshooting/README.md) in C# or F#. Both versions trace
 the first site's expected response to the retained transition that selected it. They keep a failed start,
@@ -331,5 +332,6 @@ comparing. A list of keys supplied after a reload cannot recover the original co
 [learn]: ../learning/src/Axiotypic.MachineLearning/README.md#validate-a-plan
 [tests]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs
 [order]: bayesian-exploration.md#respect-weights-and-the-order-of-the-draws
+[published]: bayesian-diagnosis/README.md#examples-from-bayesian-workflow
 [gp]: ../bayesian/Curves.md#integrate-out-a-gaussian-curve
 [rates]: ../bayesian/Groups.md#average-over-a-reference-population

@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
@@ -651,14 +650,23 @@ public sealed class NetMCImportTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void TheTimeToReadManyChainsIsInProportionToTheFile()
     {
-        // Finding each chain from the start of the list takes a minute. Reading the list once takes less than a second.
-        const int Chains = 75_000;
-        var bytes = ManyChains(Chains, 1, weights: null);
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(Chains, Read(bytes).Chains);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        // One long file and many short ones hold the same number of chains. If the reader goes through each list once,
+        // both take about as long. A reader that found each chain from the start of one of its two lists took at least
+        // 12 times as long for the long file.
+        const int Files = 120;
+        const int Chains = 500;
+        var shortFile = ManyChains(Chains, 1, weights: null);
+        var longFile = ManyChains(Files * Chains, 1, weights: null);
+        TimeRatio.AssertAtMost(4, () => Assert.Equal(Files * Chains, Read(longFile).Chains), () =>
+        {
+            for (var i = 0; i < Files; i++)
+            {
+                Assert.Equal(Chains, Read(shortFile).Chains);
+            }
+        });
     }
 
     [Fact]

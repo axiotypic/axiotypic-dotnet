@@ -1,8 +1,8 @@
 # Axiotypic.Notifications.OpenApi
 
-A `DiagnosticCode` is a string. The schema accepts the empty string for `DiagnosticCode.Empty`, but requires a nonempty
-code in a `Notification`. For `NotificationLevel`, the schema lists the six strings the converter writes. This adapter
-has no dependency on Values or Globalization.
+The `DiagnosticCode` schema accepts the empty string that the JSON converter writes for `DiagnosticCode.Empty`.
+`Notification.Code` requires a nonempty code. The `NotificationLevel` schema lists the six lowercase names
+the converter writes. This adapter has no dependency on Values or Globalization.
 
 In ASP.NET Core, register the schemas for each document. In C# use
 

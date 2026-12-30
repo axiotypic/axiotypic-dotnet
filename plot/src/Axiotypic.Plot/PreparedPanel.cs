@@ -41,6 +41,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Gets whether every tick must be a whole number, because every layer on the axis shows counts.</summary>
+    public bool WholeNumbers { get; init; }
+
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
 }
@@ -61,20 +64,32 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 
     /// <summary>Writes the limits for a reader, such as "1.2 to 3".</summary>
     /// <remarks>
-    /// A limit from a double is rounded to the nearest one, and has the shortest text that reads back as the same double.
-    /// Any other limit is exact.
+    /// Shorten a double only when the two numbers still read in increasing order.
     /// </remarks>
     public string Describe()
     {
-        var (start, end) = (Write(Start, StartFromDouble), Write(End, EndFromDouble));
-        // Limits calculated around a subnormal value can round to the same double.
-        return start == end ? $"{Start} to {End}" : $"{start} to {end}";
-
-        static string Write(ExactNumber limit, bool fromDouble)
+        if (!StartFromDouble && !EndFromDouble)
         {
-            var rounded = fromDouble ? limit.ToDouble() : double.NaN;
+            return $"{Start} to {End}";
+        }
+
+        var (start, end) = (Start.ToDouble(), End.ToDouble());
+        if (start == end && double.IsFinite(start))
+        {
+            // The shortest decimal can lie on the other side of an exact limit that rounds to the same double.
+            var shown = ExactNumber.FromShortestText(start);
+            if ((StartFromDouble ? shown : Start).CompareTo(EndFromDouble ? shown : End) >= 0)
+            {
+                return $"{Start} to {End}";
+            }
+        }
+
+        return $"{Write(Start, start, StartFromDouble)} to {Write(End, end, EndFromDouble)}";
+
+        static string Write(ExactNumber limit, double rounded, bool fromDouble)
+        {
             // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
-            return double.IsFinite(rounded) && (rounded != 0 || limit.IsZero)
+            return fromDouble && double.IsFinite(rounded) && (rounded != 0 || limit.IsZero)
                 ? rounded.ToString("R", CultureInfo.InvariantCulture)
                 : limit.ToString();
         }
@@ -124,6 +139,9 @@ internal sealed record PreparedLayer(
 
     public bool IsStacked { get; init; }
 
+    /// <summary>Gets whether the rectangles are the bins of a histogram, from left to right.</summary>
+    public bool IsHistogram => Kind == MarkKind.Rectangles && Source is GroupSource;
+
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;
@@ -168,6 +186,8 @@ internal abstract record PreparedColumn(string Name)
 {
     public abstract bool IsNumeric { get; }
 
+    public virtual bool IsBinaryFloat => false;
+
     public abstract int Length { get; }
 
     /// <summary>Gets whether the values are the keys of categories, which can be numbers.</summary>
@@ -187,17 +207,24 @@ internal abstract record PreparedColumn(string Name)
 internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : PreparedColumn(Name)
     where T : notnull
 {
-    private readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+    private static readonly NumberReader<T>? _reader = NumberReader.Find<T>();
 
     public override int Length => Values.Values.Length;
 
     public override bool IsNumeric => _reader is not null;
 
+    public override bool IsBinaryFloat => _reader?.IsBinaryFloat == true;
+
     /// <inheritdoc/>
     public override object Display(int row)
     {
         var value = Values.Values[row];
-        return IsCategory ? Values.Label(value) : (object)value switch
+        return IsCategory ? Values.Label(value) : DisplayValue(value);
+    }
+
+    internal static object DisplayValue(T value)
+    {
+        return (object)value switch
         {
             // A writer does not know that these types are numbers.
             BFloat16 number => (float)number,

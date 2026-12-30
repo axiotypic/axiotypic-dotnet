@@ -18,8 +18,14 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
-An axis that takes its limits from the data has a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data)
-of 5% of the data's range at each end. Set it to zero to start and end the axis at the outermost values.
+By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
+the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
+ignore the margin setting.
+
+An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
+is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
+[left out](src/Axiotypic.Plot/README.md#tell-neighboring-bins-apart) beside a bin that is less than 5 units wide on the
+page.
 
 ## Test the gallery
 
@@ -35,10 +41,12 @@ They check the SVG page size, title and description and compare the file byte fo
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
+| `Residuals` | `residuals` | Signed errors against fitted values and a reference line at zero | [Text](test/Axiotypic.Plot.Tests/ExpectedText/residuals.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `GroupedBars` | `groupedBars` | Morning and evening orders side by side for each day | [Text](test/Axiotypic.Plot.Tests/ExpectedText/groupedBars.txt) |
 | `StackedBars` | `stackedBars` | Gains and losses at two warehouses | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stackedBars.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `CountHistogram` | `countHistogram` | Whole-number ticks and a line between neighboring bins | [Text](test/Axiotypic.Plot.Tests/ExpectedText/count-histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
@@ -48,14 +56,17 @@ They check the SVG page size, title and description and compare the file byte fo
 | `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
+| `UncertaintyBand` | `uncertainty` | Mean estimates with pointwise confidence limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/uncertainty.txt) |
+| `FilledArea` | `area` | A curve that crosses the baseline twice | [Text](test/Axiotypic.Plot.Tests/ExpectedText/area.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
 | `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
-| `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
+| `MaskAndOption` | `gap` | A missing row leaves two points with no line between them | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |
 | `NoCompleteRows` | `empty` | A null and an absent value option give no limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/empty.txt) |
 | `MeasuredLimits` | `measured` | Set titles and limits with F# units in either order | [Text](test/Axiotypic.Plot.Tests/ExpectedText/measured.txt) |
 | `FrameAndTensor` | `frame` | A named frame column and a strided tensor | [Text](test/Axiotypic.Plot.Tests/ExpectedText/frame.txt) |
+| `StepLine` | `step` | Stock levels that change at the end of each interval | [Text](test/Axiotypic.Plot.Tests/ExpectedText/step.txt) |
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
@@ -65,6 +76,9 @@ codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` er
 
 [Margin tests](test/Axiotypic.Plot.Tests/MarginTests.cs) check the limits on each kind of axis. They also check that a
 margin of zero and fixed limits give the same SVG bytes as before margins were added.
+
+[Count axis tests](test/Axiotypic.Plot.Tests/CountAxisTests.cs) check which axes have whole-number ticks.
+[Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs) read the pixels at the edges of the bins.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)
