@@ -27,12 +27,16 @@ double[] usualBefore = [46, 58, 39, 51, 62, 44, 55, 48, 35, 53, 60, 47];
 double[] lessonBefore = [57, 49, 66, 52, 71, 45, 60, 55, 40, 63, 58, 54];
 var earlier = Analysis(usualBefore, lessonBefore).Sample(new NutsOptions(1701) { Draws = 2000 });
 page.WriteHeading(1, "What the earlier study says");
-page.WriteLine($"Every check passed: {earlier.CheckSampling().Passed}");
-string[] quantities = ["center", "gain", "noise"];
-page.WriteTable(quantities.Select(name => (Name: name, Summary: earlier[name].Summary())),
-    new("Quantity", row => row.Name),
-    new("Mean", row => row.Summary.Mean) { Format = "F1" },
-    new("SD", row => row.Summary.StandardDeviation) { Format = "F1" });
+var check = earlier.CheckSampling();
+page.Write(check);
+if (check.Passed)
+{
+    string[] quantities = ["center", "gain", "noise"];
+    page.WriteTable(quantities.Select(name => (Name: name, Summary: earlier[name].Summary())),
+        new("Quantity", row => row.Name),
+        new("Mean", row => row.Summary.Mean) { Format = "F1" },
+        new("SD", row => row.Summary.StandardDeviation) { Format = "F1" });
+}
 
 // Plan with four ideas of what is true. The analysis sees none of them.
 page.WriteHeading(1, "The goals");
@@ -46,13 +50,22 @@ Plan("If the gain is 5 points", _ => (50, 5, 10));
 var belief = new NormalDistribution(mean: 5, standardDeviation: 3);
 Plan("If the gain is uncertain", random => (50, belief.Sample(random), 10));
 
-// Take all three values from the same draw, because the fit may link them.
-double[] centers = earlier["center"].Draws(), gains = earlier["gain"].Draws(), noises = earlier["noise"].Draws();
-Plan("If the earlier study is the guide", random =>
+const string Guide = "If the earlier study is the guide";
+if (check.Passed)
 {
-    var draw = random.NextInt32(gains.Length);
-    return (centers[draw], gains[draw], noises[draw]);
-});
+    // Take all three values from the same draw, because the fit may link them.
+    double[] centers = earlier["center"].Draws(), gains = earlier["gain"].Draws(), noises = earlier["noise"].Draws();
+    Plan(Guide, random =>
+    {
+        var draw = random.NextInt32(gains.Length);
+        return (centers[draw], gains[draw], noises[draw]);
+    });
+}
+else
+{
+    page.WriteHeading(1, Guide);
+    page.WriteLine("There is no plan, because the fit of the earlier study did not pass its checks.");
+}
 
 void Plan(string heading, Func<IRandomSource, (double Center, double Gain, double Noise)> drawTruth)
 {
@@ -83,28 +96,33 @@ void Plan(string heading, Func<IRandomSource, (double Center, double Gain, doubl
 
     Goal[] goals =
     [
-        new("Claim a gain", (answer, _) => Claims(answer)),
-        new("Claim a gain that is there", (answer, gain) => Claims(answer) && gain > 0),
-        new("Narrow interval", (answer, _) => answer.Width <= Narrow),
-        new("Claim and narrow interval", (answer, _) => Claims(answer) && answer.Width <= Narrow),
+        new("Claim a gain", Claims),
+        new("Claim a gain that is there", Claims, NeedsGain: true),
+        new("Narrow interval", answer => answer.Width <= Narrow),
+        new("Claim and narrow interval", answer => Claims(answer) && answer.Width <= Narrow),
     ];
     page.WriteHeading(1, heading);
     page.WriteTable(goals,
         [new("Goal", goal => goal.Name), .. reports.Select(report =>
-            new ContentColumn<Goal>($"{report.Size} in each group", goal => Describe(report.GetRate(goal.Met))))]);
+            new ContentColumn<Goal>($"{report.Size} in each group", goal => Describe(report, goal)))]);
     page.WriteLine($"Studies without an answer: {reports.Sum(report => report.Failed)} of {sizes.Length * studies}");
 }
 
 static bool Claims(Answer answer) => answer.ProbabilityOfGain > SureEnough;
 
-// If some studies have no answer, give the lowest and highest share that they allow instead of one number.
-static string Describe(SimulatedRate share)
+// A study without an answer could have met the goal, unless its true gain rules that out. If any could have, give the
+// lowest and the highest share that are possible instead of one number.
+static string Describe(StudySimulationReport<Answer> report, Goal goal)
 {
+    var share = report.GetRate((answer, gain) => goal.Allows(gain) && goal.Met(answer));
+    var ruledOut = report.Outcomes.Count(outcome =>
+        outcome.Status != StudyStatus.Completed && outcome.Truth is { } gain && !goal.Allows(gain));
+    var most = share.Met + share.Missing - ruledOut;
+    var upper = ProportionInterval.Wilson(most, share.Studies).Upper;
     var culture = CultureInfo.InvariantCulture;
-    var percent = share.Missing == 0
-        ? string.Create(culture, $"{100 * share.Rate:F1}%")
-        : string.Create(culture, $"{100 * share.LowestRate:F1}-{100 * share.HighestRate:F1}%");
-    return string.Create(culture, $"{percent} ({100 * share.Lower:F1} to {100 * share.Upper:F1})");
+    var lowest = string.Create(culture, $"{100 * share.LowestRate:F1}");
+    var percent = most == share.Met ? lowest : string.Create(culture, $"{lowest}-{100.0 * most / share.Studies:F1}");
+    return string.Create(culture, $"{percent}% ({100 * share.Lower:F1} to {100 * upper:F1})");
 }
 
 // The analysis that we plan to use. Its priors state what a reader should accept, not what we hope for.
@@ -124,5 +142,8 @@ static Model Analysis(double[] usual, double[] lesson)
 // What we keep from the analysis of one study.
 internal readonly record struct Answer(double ProbabilityOfGain, double Width);
 
-// Met takes the answer of a study and its true gain.
-internal sealed record Goal(string Name, Func<Answer, double, bool> Met);
+// Met looks at the answer of a study. A goal can also need a true gain, which the analysis does not know.
+internal sealed record Goal(string Name, Func<Answer, bool> Met, bool NeedsGain = false)
+{
+    public bool Allows(double gain) => !NeedsGain || gain > 0;
+}

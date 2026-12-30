@@ -21,8 +21,15 @@ open Axiotypic.Statistics.Distributions
 // What we keep from the analysis of one study.
 type Answer = { ProbabilityOfGain: float; Width: float }
 
-// Met takes the answer of a study and its true gain.
-type Goal = { Name: string; Met: Answer -> float -> bool }
+// Met looks at the answer of a study. A goal can also need a true gain, which the analysis does not know.
+type Goal =
+    {
+        Name: string
+        Met: Answer -> bool
+        NeedsGain: bool
+    }
+
+    member goal.Allows gain = not goal.NeedsGain || gain > 0.
 
 let sureEnough = 0.975 // Claim a gain if its probability is above this.
 let narrow = 7. // An interval no wider than this, in points, would tell us enough about the gain.
@@ -46,21 +53,31 @@ let analysis (usual: float array) (lesson: float array) =
 
 let claims answer = answer.ProbabilityOfGain > sureEnough
 
-// If some studies have no answer, give the lowest and highest share that they allow instead of one number.
-let describe (share: SimulatedRate) =
-    let percent =
-        if share.Missing = 0 then
-            $"{100. * share.Rate:F1}%%"
-        else
-            $"{100. * share.LowestRate:F1}-{100. * share.HighestRate:F1}%%"
-    $"{percent} ({100. * share.Lower:F1} to {100. * share.Upper:F1})"
+// A study without an answer could have met the goal, unless its true gain rules that out. If any could have, give the
+// lowest and the highest share that are possible instead of one number.
+let describe (report: StudySimulationReport<Answer>) (goal: Goal) =
+    let share = report.GetRate(fun answer gain -> goal.Allows gain && goal.Met answer)
+    let ruledOut =
+        report.Outcomes
+        |> Seq.filter (fun outcome ->
+            outcome.Status <> StudyStatus.Completed && outcome.Truth.HasValue && not (goal.Allows outcome.Truth.Value))
+        |> Seq.length
+    let most = share.Met + share.Missing - ruledOut
+    let struct (_, upper) = ProportionInterval.Wilson(most, share.Studies)
+    let lowest = $"{100. * share.LowestRate:F1}"
+    let percent = if most = share.Met then lowest else $"{lowest}-{100. * float most / float share.Studies:F1}"
+    $"{percent}%% ({100. * share.Lower:F1} to {100. * upper:F1})"
 
 let goals =
     [|
-        { Name = "Claim a gain"; Met = fun answer _ -> claims answer }
-        { Name = "Claim a gain that is there"; Met = fun answer gain -> claims answer && gain > 0. }
-        { Name = "Narrow interval"; Met = fun answer _ -> answer.Width <= narrow }
-        { Name = "Claim and narrow interval"; Met = fun answer _ -> claims answer && answer.Width <= narrow }
+        { Name = "Claim a gain"; Met = claims; NeedsGain = false }
+        { Name = "Claim a gain that is there"; Met = claims; NeedsGain = true }
+        { Name = "Narrow interval"; Met = (fun answer -> answer.Width <= narrow); NeedsGain = false }
+        {
+            Name = "Claim and narrow interval"
+            Met = fun answer -> claims answer && answer.Width <= narrow
+            NeedsGain = false
+        }
     |]
 
 let plan (page: ConsoleContentWriter) (heading: string) (drawTruth: IRandomSource -> struct (float * float * float)) =
@@ -92,10 +109,7 @@ let plan (page: ConsoleContentWriter) (heading: string) (drawTruth: IRandomSourc
         [|
             ContentColumn("Goal", _.Name)
             for report in reports do
-                ContentColumn(
-                    $"{report.Size} in each group",
-                    (fun goal -> describe (report.GetRate(fun answer gain -> goal.Met answer gain)))
-                )
+                ContentColumn($"{report.Size} in each group", (fun goal -> describe report goal))
         |]
     )
     page.WriteLineFormat $"Studies without an answer: {reports |> Seq.sumBy _.Failed} of {sizes.Length * studies}"
@@ -108,13 +122,15 @@ do
     let lessonBefore = [| 57.; 49.; 66.; 52.; 71.; 45.; 60.; 55.; 40.; 63.; 58.; 54. |]
     let earlier = (analysis usualBefore lessonBefore).Sample(NutsOptions(1701UL, Draws = 2000))
     page.WriteHeading(1, "What the earlier study says")
-    page.WriteLineFormat $"Every check passed: {earlier.CheckSampling().Passed}"
-    page.WriteTable(
-        [ "center"; "gain"; "noise" ] |> List.map (fun name -> name, earlier[name].Summary()),
-        ContentColumn("Quantity", (fun (name, _) -> name)),
-        ContentColumn("Mean", (fun (_, summary) -> summary.Mean), Format = "F1"),
-        ContentColumn("SD", (fun (_, summary) -> summary.StandardDeviation), Format = "F1")
-    )
+    let check = earlier.CheckSampling()
+    page.Write check
+    if check.Passed then
+        page.WriteTable(
+            [ "center"; "gain"; "noise" ] |> List.map (fun name -> name, earlier[name].Summary()),
+            ContentColumn("Quantity", (fun (name, _) -> name)),
+            ContentColumn("Mean", (fun (_, summary) -> summary.Mean), Format = "F1"),
+            ContentColumn("SD", (fun (_, summary) -> summary.StandardDeviation), Format = "F1")
+        )
 
     // Plan with four ideas of what is true. The analysis sees none of them.
     page.WriteHeading(1, "The goals")
@@ -128,8 +144,13 @@ do
     let belief = NormalDistribution(mean = 5., standardDeviation = 3.)
     plan page "If the gain is uncertain" (fun random -> 50., belief.Sample random, 10.)
 
-    // Take all three values from the same draw, because the fit may link them.
-    let centers, gains, noises = earlier["center"].Draws(), earlier["gain"].Draws(), earlier["noise"].Draws()
-    plan page "If the earlier study is the guide" (fun random ->
-        let draw = random.NextInt32 gains.Length
-        centers[draw], gains[draw], noises[draw])
+    let guide = "If the earlier study is the guide"
+    if check.Passed then
+        // Take all three values from the same draw, because the fit may link them.
+        let centers, gains, noises = earlier["center"].Draws(), earlier["gain"].Draws(), earlier["noise"].Draws()
+        plan page guide (fun random ->
+            let draw = random.NextInt32 gains.Length
+            centers[draw], gains[draw], noises[draw])
+    else
+        page.WriteHeading(1, guide)
+        page.WriteLine "There is no plan, because the fit of the earlier study did not pass its checks."

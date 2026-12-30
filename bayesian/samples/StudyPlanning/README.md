@@ -97,6 +97,12 @@ draw new data, because the data that are hard to fit may differ from the rest. I
 lowest and the highest share that are possible, such as `62.0-62.5%`. The interval in brackets then allows for the
 missing studies as well as the random error.
 
+A study without a true gain cannot claim a gain that is there, even if we never see its answer. `GetRate` cannot know
+this, so its highest share counts every missing study. The program takes such studies out again for that goal.
+
+The fourth plan depends on the fit of the earlier study. If that fit does not pass its checks, the program prints the
+warnings and leaves the plan out.
+
 A few missing studies hardly matter. If there are many, fit longer chains or write the model in another way. The real
 study could fail too.
 

@@ -26,7 +26,8 @@ public sealed class StudyPlanningTests
         var limit = TimeSpan.FromMinutes(10);
         var lines = await SampleProgram.OutputAsync("StudyPlanning.cs", limit);
         Assert.Equal(lines, await SampleProgram.OutputAsync("StudyPlanning.fsx", limit));
-        Assert.Contains("Every check passed: True", lines);
+        Assert.Contains(SampleTable.Section(lines, "What the earlier study says"),
+            line => line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal));
 
         CheckEarlierStudy(new SampleTable(lines, "Quantity"));
         Check(lines, "If there is no gain", _ => 0);
@@ -35,7 +36,9 @@ public sealed class StudyPlanningTests
         Check(lines, "If the gain is uncertain", belief.Sample);
 
         // The last plan draws from the earlier fit, which this test does not repeat. Check what must hold.
-        var guided = new SampleTable(SampleTable.Section(lines, "If the earlier study is the guide"), "Goal");
+        var section = SampleTable.Section(lines, "If the earlier study is the guide");
+        CheckMissing(section);
+        var guided = new SampleTable(section, "Goal");
         Assert.All(s_sizes, size =>
         {
             var (claims, narrow) = (Share(guided, "Claim a gain", size).Highest, Share(guided, "Narrow interval", size).Highest);
@@ -58,10 +61,7 @@ public sealed class StudyPlanningTests
     private static void Check(string[] lines, string heading, Func<IRandomSource, double> drawGain)
     {
         var section = SampleTable.Section(lines, heading);
-
-        // Another processor can give slightly different draws, so allow for a fit that does not pass its checks.
-        var missing = Assert.Single(section, line => line.StartsWith("Studies without an answer: ", StringComparison.Ordinal));
-        Assert.InRange(int.Parse(missing.Split(' ')[4], CultureInfo.InvariantCulture), 0, 4);
+        CheckMissing(section);
         var table = new SampleTable(section, "Goal");
         foreach (var report in StudySimulation.Run(s_sizes, Studies, seed: 1702,
             generate: (size, random) =>
@@ -88,6 +88,14 @@ public sealed class StudyPlanningTests
                 Assert.InRange(all.Sum(), (lowest * Studies) - limit, (highest * Studies) + limit);
             }
         }
+    }
+
+    // Another processor can give slightly different draws, so allow for a few fits that do not pass their checks. If most
+    // studies had no answer, a cell could hold any share and the other checks would mean little.
+    private static void CheckMissing(string[] section)
+    {
+        var missing = Assert.Single(section, line => line.StartsWith("Studies without an answer: ", StringComparison.Ordinal));
+        Assert.InRange(int.Parse(missing.Split(' ')[4], CultureInfo.InvariantCulture), 0, 4);
     }
 
     // Reads a cell such as "62.5% (55.6 to 68.9)", or "62.0-62.5% (55.1 to 68.9)" if one study has no answer.
