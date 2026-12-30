@@ -170,6 +170,7 @@ public static partial class LevenbergMarquardt
             }
 
             double radius = 0;
+            var pendingConvergence = false;
             while (norm > 0)
             {
                 if (_numerical is not null)
@@ -186,10 +187,18 @@ public static partial class LevenbergMarquardt
                 // A zero scale excludes a blocked parameter or one whose column has always
                 // been zero. An arbitrary positive scale would mix parameter and residual units.
                 PinnedPrimitives.Divide(residuals, -norm, _scratch);
-                var cosine = ScaleColumns(point, _scratch);
-                if (cosine <= _options.GradientTolerance)
+                var (cosine, blocked, released) = ScaleColumns(point, _scratch);
+                if (cosine <= _options.GradientTolerance || (pendingConvergence && !released))
                 {
                     return SolverStatus.Converged;
+                }
+
+                if (pendingConvergence)
+                {
+                    // The previous radius reflects a nearly stationary face. Give the newly
+                    // free columns the same initial room as at a zero start in scaled units.
+                    radius = Math.Max(radius, 1);
+                    pendingConvergence = false;
                 }
 
                 if (Iterations == _options.MaxIterations)
@@ -265,7 +274,8 @@ public static partial class LevenbergMarquardt
                     var relative = next / norm;
                     var actual = (1 - relative) * (1 + relative);
                     var gain = predicted > 0 ? actual / predicted : 0;
-                    if (gain >= 1e-4)
+                    var accepted = gain >= 1e-4;
+                    if (accepted)
                     {
                         _trial.CopyTo(point);
                         _values.CopyTo(residuals);
@@ -276,7 +286,14 @@ public static partial class LevenbergMarquardt
                     if (!clipped && (tiny || (_options.FunctionTolerance > 0 && predicted <= _options.FunctionTolerance &&
                         Math.Abs(actual) <= _options.FunctionTolerance && gain <= 2)))
                     {
-                        return SolverStatus.Converged;
+                        // A small accepted step can reverse the gradient at a bound. Check those
+                        // directions in the new linearization before accepting this stopping test.
+                        if (!blocked || !accepted)
+                        {
+                            return SolverStatus.Converged;
+                        }
+
+                        pendingConvergence = true;
                     }
 
                     if (gain < 0.25)
@@ -289,7 +306,7 @@ public static partial class LevenbergMarquardt
                         radius = 2 * length;
                     }
 
-                    if (gain >= 1e-4)
+                    if (accepted)
                     {
                         radius /= relative;
                         norm = next;
@@ -388,6 +405,7 @@ public static partial class LevenbergMarquardt
             }
 
             var oneSided = false;
+            var opposite = x;
             if (!_lower.IsEmpty && (left < _lower[column] || right > _upper[column]))
             {
                 left = Math.Max(left, _lower[column]);
@@ -398,6 +416,7 @@ public static partial class LevenbergMarquardt
                 var near = x + 0.5 * (far - x);
                 if (double.IsFinite(near) && near != far && near != x)
                 {
+                    opposite = far == left ? right : left;
                     left = near;
                     right = far;
                     oneSided = true;
@@ -418,6 +437,19 @@ public static partial class LevenbergMarquardt
 
             _trial[column] = right;
             var second = right != x && double.IsFinite(right) && Evaluate(_trial, _values);
+            if (!first && !second && opposite != x && double.IsFinite(opposite))
+            {
+                // Both probes on the roomier side failed. The shorter side can still give a secant.
+                if (Evaluations == _options.MaxEvaluations)
+                {
+                    return SolverStatus.EvaluationLimit;
+                }
+
+                left = opposite;
+                _trial[column] = left;
+                first = Evaluate(_trial, _scratch);
+            }
+
             if (!first && !second)
             {
                 // Leave an earlier finite estimate untouched if this was a retry.
@@ -457,10 +489,13 @@ public static partial class LevenbergMarquardt
                 ? change / width : ExactProductSum.Slope(start, end, low, high);
         }
 
-        private double ScaleColumns(ReadOnlySpan<double> point, ReadOnlySpan<double> rhs)
+        private (double Cosine, bool Blocked, bool Released) ScaleColumns(ReadOnlySpan<double> point,
+            ReadOnlySpan<double> rhs)
         {
             var n = _scales.Length;
             double cosine = 0;
+            var blocked = false;
+            var released = false;
             for (var j = 0; j < n; j++)
             {
                 for (var i = 0; i < rhs.Length; i++)
@@ -468,9 +503,17 @@ public static partial class LevenbergMarquardt
                     _values[i] = _jacobian[i * n + j];
                 }
 
+                var atBound = !_lower.IsEmpty && (point[j] == _lower[j] || point[j] == _upper[j]);
+                var wasBlocked = atBound && _scales[j] == 0;
                 var length = DenseMatrix.Norm(_values);
                 if (length == 0)
                 {
+                    if (atBound)
+                    {
+                        _scales[j] = 0;
+                        blocked |= _lower[j] != _upper[j];
+                    }
+
                     continue;
                 }
 
@@ -493,18 +536,20 @@ public static partial class LevenbergMarquardt
 
                 // rhs = -r / ||r||, so the projection has the sign of the descent direction.
                 // Reconsider every column at the next linearization, even if it was blocked here.
-                if (!_lower.IsEmpty && ((point[j] == _lower[j] && projection <= 0) ||
+                if (atBound && ((point[j] == _lower[j] && projection <= 0) ||
                     (point[j] == _upper[j] && projection >= 0)))
                 {
                     ClearColumn(j, rhs.Length);
                     _scales[j] = 0;
+                    blocked |= _lower[j] != _upper[j];
                     continue;
                 }
 
+                released |= wasBlocked && Math.Abs(projection) > _options.GradientTolerance;
                 cosine = Math.Max(cosine, Math.Abs(projection));
             }
 
-            return cosine;
+            return (cosine, blocked, released);
         }
     }
 

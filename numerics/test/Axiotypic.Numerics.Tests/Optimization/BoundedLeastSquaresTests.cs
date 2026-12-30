@@ -131,6 +131,96 @@ public sealed class BoundedLeastSquaresTests
     }
 
     [Fact]
+    public void AClippedStepCanSpanMoreThanTheLargestFiniteDouble()
+    {
+        // The displacement overflows, but its Jacobian-scaled value is only 20.
+        var fit = LevenbergMarquardt.MinimizeBounded((x, r, j) =>
+        {
+            Assert.InRange(x[0], -1e308, 1e308);
+            r[0] = 1e-307 * x[0] - 10000;
+            j[0] = 1e-307;
+        }, [-1e308], 1, [-1e308], [1e308], new() { MaxEvaluations = 2 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(1e308, fit.Point.Span[0]);
+        Assert.Equal(ActiveBound.Upper, fit.ActiveBounds.Span[0]);
+        Assert.Equal(-9990, fit.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void AProjectedGradientStepCanSpanMoreThanTheLargestFiniteDouble()
+    {
+        // The Newton step clips to (1e308, 200), increasing the cost. The gradient step
+        // crosses the same interval but increases y. On the upper face, 1.01 (y - 300) = 79.
+        var fit = LevenbergMarquardt.MinimizeBounded((x, r, j) =>
+        {
+            Assert.InRange(x[0], -1e308, 1e308);
+            r[0] = 1e-307 * x[0] + (x[1] - 300) - 90;
+            r[1] = 0.1 * (x[1] - 200);
+            j[0] = 1e-307;
+            j[1] = 1;
+            j[2] = 0;
+            j[3] = 0.1;
+        }, [-1e308, 300], 2, [-1e308, double.NegativeInfinity], [1e308, double.PositiveInfinity],
+            new() { MaxEvaluations = 4 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(1e308, fit.Point.Span[0]);
+        Assert.Equal(300 + 79 / 1.01, fit.Point.Span[1], 1e-9);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACostChangeBelowToleranceCanReleaseABlockedParameter(bool analytic)
+    {
+        // At (0, -1) descent in x is blocked. Moving y to 1 reduces the squared norm by
+        // only 4e-14, but now increasing x to 1 eliminates the entire remaining residual.
+        static void Model(ReadOnlySpan<double> x, Span<double> r)
+        {
+            r[0] = x[0] * x[1] - 1;
+            r[1] = 1e-7 * (x[1] - 1);
+        }
+
+        var fit = analytic
+            ? LevenbergMarquardt.MinimizeBounded((x, r, j) =>
+            {
+                Model(x, r);
+                j[0] = x[1];
+                j[1] = x[0];
+                j[2] = 0;
+                j[3] = 1e-7;
+            }, [0, -1], 2, [0, -2], [2, 2])
+            : LevenbergMarquardt.MinimizeBounded(Model, [0, -1], 2, [0, -2], [2, 2]);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(ActiveBound.None, fit.ActiveBounds.Span[0]);
+        Assert.Equal(1, fit.Point.Span[0], 1e-6);
+        Assert.Equal(1, fit.Point.Span[1], 1e-6);
+        Assert.InRange(fit.Cost, 0, 1e-20);
+    }
+
+    [Fact]
+    public void AStepBelowToleranceRechecksBlockedDirectionsBeforeTheIterationLimit()
+    {
+        // A large third coordinate makes the first step tiny in scaled space.
+        var fit = LevenbergMarquardt.MinimizeBounded((x, r, j) =>
+        {
+            r[0] = x[0] * x[1] - 1;
+            r[1] = x[1] - 1;
+            r[2] = x[2] - 1e13;
+            j.Clear();
+            j[0] = x[1];
+            j[1] = x[0];
+            j[4] = j[8] = 1;
+        }, [0, -1, 1e13], 3, [0, -2, 0], [2, 2, double.PositiveInfinity],
+            new() { MaxIterations = 1 }, TestContext.Current.CancellationToken);
+        Assert.Equal(SolverStatus.IterationLimit, fit.Status);
+        Assert.Equal(1, fit.Iterations);
+        Assert.Equal(1, fit.Point.Span[1], 1e-10);
+    }
+
+    [Fact]
     public void ABlockedParameterCanMoveAfterAnotherParameterChanges()
     {
         // At (0, 4) the gradient in x is positive. Once y falls below 3, x must leave its bound.
@@ -315,6 +405,44 @@ public sealed class BoundedLeastSquaresTests
         Assert.Equal(0, fit.Iterations);
         Assert.Equal(ActiveBound.Lower, fit.ActiveBounds.Span[0]);
         Assert.Equal(-3, fit.Residuals.Span[0]);
+    }
+
+    [Fact]
+    public void AnExhaustedBudgetPreventsTheOppositeProbe()
+    {
+        var calls = 0;
+        var fit = LevenbergMarquardt.MinimizeBounded((x, r) =>
+        {
+            calls++;
+            r[0] = x[0] <= 1.000001 ? x[0] - 0.999999 : double.NaN;
+        }, [1], 1, [0.999999], [2], new() { MaxEvaluations = 3 }, TestContext.Current.CancellationToken);
+        Assert.Equal(SolverStatus.EvaluationLimit, fit.Status);
+        Assert.Equal(3, calls);
+        Assert.Equal(calls, fit.Evaluations);
+        Assert.Equal(1, fit.Point.Span[0]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void TwoNonfiniteProbesLeaveAUsableSecantOnTheOtherSide(int sign)
+    {
+        var lower = sign > 0 ? 0.999999 : -2;
+        var upper = sign > 0 ? 2 : -0.999999;
+        var calls = 0;
+        var fit = LevenbergMarquardt.MinimizeBounded((x, r) =>
+        {
+            Assert.InRange(x[0], lower, upper);
+            calls++;
+            var value = sign * x[0];
+            r[0] = value <= 1.000001 ? value - 0.999999 : double.NaN;
+        }, [sign], 1, [lower], [upper]);
+
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+        Assert.Equal(sign * 0.999999, fit.Point.Span[0]);
+        Assert.Equal(0, fit.Cost);
+        Assert.Equal(5, calls);
+        Assert.Equal(calls, fit.Evaluations);
     }
 
     [Fact]

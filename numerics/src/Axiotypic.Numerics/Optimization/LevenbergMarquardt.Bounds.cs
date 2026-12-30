@@ -124,7 +124,7 @@ public static partial class LevenbergMarquardt
                 if (value != _trial[j])
                 {
                     _trial[j] = value;
-                    _step[k] = ProductRatio(value - point[j], _scales[j], norm);
+                    _step[k] = ScaledDifference(value, point[j], _scales[j], norm);
                     clipped = true;
                 }
             }
@@ -156,7 +156,7 @@ public static partial class LevenbergMarquardt
                 var j = permutation[k];
                 var move = _scales[j] == 0 ? 0 : ProductRatio(factor * _work[k], norm, _scales[j]);
                 candidate[j] = Math.Clamp(point[j] + move, _lower[j], _upper[j]);
-                _work[k] = ProductRatio(candidate[j] - point[j], _scales[j], norm);
+                _work[k] = ScaledDifference(candidate[j], point[j], _scales[j], norm);
             }
 
             var reduction = Reduction(r, _work);
@@ -168,6 +168,16 @@ public static partial class LevenbergMarquardt
             }
 
             return true;
+        }
+
+        private static double ScaledDifference(double end, double start, double scale, double norm)
+        {
+            // Subtract first to preserve small steps. If finite endpoints overflow the
+            // difference they have opposite signs, so scaling first cannot cause cancellation.
+            var difference = end - start;
+            return double.IsFinite(difference)
+                ? ProductRatio(difference, scale, norm)
+                : ProductRatio(end, scale, norm) - ProductRatio(start, scale, norm);
         }
 
         // ||b||² - ||b - R z||² without subtracting nearly equal costs.

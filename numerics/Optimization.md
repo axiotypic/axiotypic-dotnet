@@ -414,14 +414,19 @@ Supply one lower and one upper bound per parameter. Use negative infinity for a 
 infinity for a missing upper bound. Equal finite endpoints fix a parameter. The solver copies the bounds and moves
 each finite starting value into its interval before the first callback. Every trial and difference probe stays inside
 the box. Numerical derivatives skip fixed coordinates. Near a limit, the solver fits a quadratic through the current
-value and two probes on the side with more room. If only one distinct finite probe is available it uses a secant.
-An analytic callback must fill every Jacobian column, including fixed columns.
+value and two probes on the side with more room. If both probes give non-finite residuals, the solver tries the other
+side when it has room and the evaluation budget permits. A single finite probe gives a secant. An analytic callback
+must fill every Jacobian column, including fixed columns.
 
 For the cost gradient `g = Jᵀr`, a positive component at a lower bound or a negative one at an upper bound points to
 descent outside the box. The solver leaves those parameters and fixed parameters out of the scaled gradient test and
-step. It checks again at every accepted point, so a parameter can leave a bound. The free columns use the same scaling
-as the unconstrained fit. When a step crosses a bound, the solver compares the predicted cost decrease of the clipped
-step with that of a projected gradient step. This is a local method for individual bounds.
+step. Before stopping on a small accepted step or cost change, the solver rechecks blocked directions at the new
+point. If a parameter can now leave its bound and its scaled gradient exceeds the tolerance, the fit continues.
+With numerical derivatives the extra probes count toward the evaluation budget.
+
+The free columns use the same scaling as the unconstrained fit. When a step crosses a bound, the solver compares the
+predicted cost decrease of the clipped step with that of a projected gradient step. This is a local method for
+individual bounds.
 
 Check `Status` before interpreting `Point`. Each entry of `ActiveBounds` reports exact equality with a limit as
 `Lower`, `Upper` or `Fixed`, and `None` otherwise. The array is empty for `Minimize`. Twice `Cost` gives the residual
