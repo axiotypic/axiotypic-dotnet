@@ -62,7 +62,8 @@ public sealed class Pipeline
     /// <remarks>The new pipeline predicts from exactly the same numbers as the original. The last digits of a
     /// prediction can still depend on the processor and the version of .NET, as they do without a file. The new
     /// pipeline cannot continue training. Use <see cref="LoadClassifier{TModel}"/> for a pipeline that ends in a
-    /// classifier.</remarks>
+    /// classifier for two labels, and <see cref="LoadMulticlassClassifier{TModel}"/> for one that ends in a classifier
+    /// for several classes.</remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="IRegressionModel"/> to accept any of them.</typeparam>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
@@ -90,4 +91,21 @@ public sealed class Pipeline
     public static FittedClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source, SavedFileLimits? limits = null)
         where TModel : IBinaryClassificationModel =>
         BinaryClassifierFormat.LoadPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved pipeline that ends in a classifier for several declared classes, and leaves the stream
+    /// open.</summary>
+    /// <remarks>
+    /// It reads to the end of the stream. The new pipeline has the same classes in the same order, and gives exactly the
+    /// predictions of the original. It cannot continue training. Use
+    /// <see cref="MultinomialLogisticClassificationModel.Load"/> for a model that was saved alone.
+    /// </remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="IMulticlassClassificationModel"/> to accept any
+    /// of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, repeats a label, exceeds a
+    /// limit, holds a model of another type, or does not hold a standardizer and a classifier.</exception>
+    public static FittedMulticlassClassificationPipeline<TModel> LoadMulticlassClassifier<TModel>(Stream source,
+        SavedFileLimits? limits = null) where TModel : IMulticlassClassificationModel =>
+        MulticlassClassifierFormat.LoadPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 }
