@@ -64,7 +64,7 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.Categorical:
                     Node.Categorical!.Forward(x, Node.Indices, output);
-                    return;
+                    break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
                     return;

@@ -217,7 +217,9 @@ internal static class ElementDependencies
     {
         foreach (var (operand, reading, start) in Operands(node))
         {
-            var values = Values(node, operand, left, right);
+            var values = node.Operation == Operation.Categorical
+                ? left.Slice(start, operand.Length)
+                : Values(node, operand, left, right);
             var found = reading switch
             {
                 Reading.Element => double.IsInfinity(values[element]),
@@ -531,9 +533,11 @@ internal static class ElementDependencies
                 yield break;
             case Operation.Categorical:
                 // The left operand joins predictors of different lengths. Each one supplies a scalar or a row.
+                var offset = 0;
                 foreach (var predictor in node.Categorical!.Inputs)
                 {
-                    yield return Row(predictor.Unnamed);
+                    yield return Row(predictor.Unnamed, offset);
+                    offset += predictor.Length;
                 }
 
                 yield break;
@@ -604,7 +608,7 @@ internal static class ElementDependencies
                 throw new InvalidOperationException("Unknown graph operation.");
         }
 
-        (Expr, Reading, int) Row(Expr operand) =>
-            (operand, operand.Length == node.Length ? Reading.Element : Reading.Whole, 0);
+        (Expr, Reading, int) Row(Expr operand, int start = 0) =>
+            (operand, operand.Length == node.Length ? Reading.Element : Reading.Whole, start);
     }
 }
