@@ -545,6 +545,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
