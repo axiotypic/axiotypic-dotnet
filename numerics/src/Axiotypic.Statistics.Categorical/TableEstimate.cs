@@ -57,6 +57,14 @@ public sealed class TableEstimate
         }
     }
 
+    // A contrast fixed at zero has no sampling directions.
+    internal TableEstimate(int count)
+    {
+        _values = new double[count];
+        _errors = new double[count];
+        _covariance = new double[checked(count * count)];
+    }
+
     /// <summary>Gets the estimates in the order of the request.</summary>
     public ReadOnlySpan<double> Values => _values;
 
