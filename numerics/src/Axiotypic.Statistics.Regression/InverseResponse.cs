@@ -71,7 +71,8 @@ public static class InverseResponse
     /// <summary>Calculates an interval of the same length on each side of the estimate.</summary>
     /// <remarks>
     /// This is the delta method. It treats the estimate as normally distributed, on the scale that you choose. The set
-    /// is an interval even if the slope is close to zero, where it can be far too short. It is
+    /// is one range even if the slope is close to zero, where it can be far too short. A range that goes past one end of
+    /// the possible doses stops there, and is a <see cref="ConfidenceSetKind.HalfLine"/>. The set is
     /// <see cref="ConfidenceSetKind.Unidentified"/> if there is no estimate.
     /// </remarks>
     /// <param name="estimates">The line.</param>

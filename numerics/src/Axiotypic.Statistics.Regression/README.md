@@ -1303,9 +1303,10 @@ The dose is a ratio, the distance to the target divided by the slope. There are 
 - **`Fieller`** keeps each dose at which a test does not reject the target. If the slope could be zero, the ratio could
   be almost any number, and the set shows that. It can have two separate ranges, or a limit on one side only, or contain
   every dose. **Look at `Kind` before you report an interval.**
-- **`Delta`** puts the same distance on each side of the estimate. It is always an interval, even if the slope could be
-  zero, and is then misleading. You must say on which scale the distances are equal, because
-  `DoseScale.Transformed` and `DoseScale.Original` give different limits. Here they are 1.65 to 2.81 and 1.58 to 2.73.
+- **`Delta`** puts the same distance on each side of the estimate. It is one range even if the slope could be zero, and
+  is then misleading. You must say on which scale the distances are equal, because `DoseScale.Transformed` and
+  `DoseScale.Original` give different limits. Here they are 1.65 to 2.81 and 1.58 to 2.73. On the original scale, a range
+  that would go below the lowest possible dose stops there, and `Kind` is `HalfLine`.
 
 Four things to check:
 
