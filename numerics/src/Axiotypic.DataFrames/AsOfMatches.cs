@@ -75,20 +75,21 @@ internal static class AsOfMatches
             ends[group + 1] += ends[group];
         }
 
-        // Filling the list moves each start to the end of its group, which is the start of the next one.
-        var starts = ends.AsSpan(0, groups).ToArray();
+        // A group starts where the one before it ends.
+        var starts = ends.AsSpan(0, groups);
+        var positions = starts.ToArray();
         var members = new int[ends[groups]];
-        var fill = starts.AsSpan().ToArray();
         for (int row = 0; row < rightTimes.Length; row++)
         {
             if (CanMatch(rightTimes, rightGroups, row))
             {
-                members[fill[(int)rightGroups[row]]++] = row;
+                members[positions[(int)rightGroups[row]]++] = row;
             }
         }
 
-        // Every right row of a group before its position is early enough for the current left row.
-        var positions = starts.AsSpan().ToArray();
+        // Go back to the starts. From here, every right row of a group before its position is early enough for the current
+        // left row.
+        starts.CopyTo(positions);
         var result = new int[leftTimes.Length];
         for (int row = 0; row < result.Length; row++)
         {

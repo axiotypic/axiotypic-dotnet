@@ -38,7 +38,8 @@ public static partial class DataFrameExtensions
     /// back within a group.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="exactTimes"/> is undefined, or
     /// <paramref name="maxAge"/> or <paramref name="maxRows"/> is negative.</exception>
-    /// <exception cref="InvalidOperationException">The left frame has more than <paramref name="maxRows"/> rows.</exception>
+    /// <exception cref="InvalidOperationException">The left frame has more rows than <paramref name="maxRows"/> or
+    /// the maximum array length.</exception>
     public static FrameJoin JoinAsOf(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
         (ColumnRef Left, ColumnRef Right) times, (ColumnRef Left, ColumnRef Right)[] keys, ExactTimes exactTimes,
         TimeSpan maxAge, int maxRows)
@@ -64,9 +65,11 @@ public static partial class DataFrameExtensions
         }
 
         RequireDistinctNames(bound, nameof(right));
-        if (bound.Left.RowCount > maxRows)
+        // Each left row needs a position in an array.
+        int limit = Math.Min(maxRows, Array.MaxLength);
+        if (bound.Left.RowCount > limit)
         {
-            throw new InvalidOperationException($"Join would exceed {maxRows} rows at left row {maxRows}.");
+            throw new InvalidOperationException($"Join would exceed {limit} rows at left row {limit}.");
         }
 
         var (leftGroups, rightGroups) = bound.Encode();

@@ -888,11 +888,10 @@ let readings =
         ReadOnlySeries.Create([| at 1; at 4; at 6; at 6 |], "measured"),
         ReadOnlySeries.Create([| 98.; 85.; 97.; 96. |], "pressure")
     )
-    |> Frame.withColumn (measured.AllowMissing())
 
 let latest =
     clinic.JoinAsOf(
-        readings,
+        readings |> Frame.withColumn (measured.AllowMissing()),
         (visited, Col.Named<NaValue<DateTimeOffset>>("measured")),
         [| participant, participant |],
         ExactTimes.Include,
@@ -913,8 +912,8 @@ let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
   throws `ArgumentException` and names the side and both rows.
 - **Groups.** Give one pair of columns for each part of the key. An empty array puts all rows on one timeline. A row
   with a missing time or key part never matches.
-- **Gaps.** If any visit has no reading, every column from the readings must be able to store a gap, including the time.
-  Call `AllowMissing()` first, as above.
+- **Gaps.** If any visit has no reading, every non-key column from the readings must be able to store a gap, including
+  the time. Call `AllowMissing()` first, as above.
 - **Missing measurements.** The latest reading matches even if its measurement is missing. Its position tells it apart
   from a visit with no reading. To use an earlier reading instead, drop those rows before joining.
 - **The row limit.** The result has one row for each visit, so `maxRows` must be at least the number of visits.

@@ -561,6 +561,22 @@ public sealed class FrameBindingTests
         static void Custom(MetadataOnly series) => new CountingFrame(series).Snapshot();
     }
 
+    [Fact]
+    public void AJoinByTimeThatCannotFitInAnArrayStopsBeforeReadingAnyValue()
+    {
+        var visited = Col.Named<DateTimeOffset>("visited");
+        var left = new CountingFrame(new MetadataOnly<DateTimeOffset>
+        {
+            Name = "visited",
+            Length = int.MaxValue,
+            DataType = SeriesDataType.DateTimeOffset,
+        });
+        ReadOnlyDataFrame right = [ReadOnlySeries.Create([DateTimeOffset.UnixEpoch], "measured")];
+        var error = Assert.Throws<InvalidOperationException>(() => left.JoinAsOf(right, (visited, Col.Named<DateTimeOffset>("measured")), [],
+            ExactTimes.Include, TimeSpan.MaxValue, int.MaxValue));
+        Assert.Contains($"exceed {Array.MaxLength} rows", error.Message, StringComparison.Ordinal);
+    }
+
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }
@@ -580,28 +596,30 @@ public sealed class FrameBindingTests
         public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
     }
 
-    private sealed class MetadataOnly : IReadOnlySeries<double>
+    private sealed class MetadataOnly : MetadataOnly<double>;
+
+    private class MetadataOnly<T> : IReadOnlySeries<T> where T : IEquatable<T>
     {
         public string Name { get; init; } = "hours";
-        public int Length => 1;
+        public int Length { get; init; } = 1;
         public int Count => Length;
         public bool IsEmpty => false;
         public bool IsCategorical { get; init; }
         public bool IsNullable => false;
         public bool IsNumeric => true;
         public bool HasValueLabels => false;
-        public SeriesDataType DataType => SeriesDataType.Float64;
-        public Type ItemType { get; init; } = typeof(double);
-        public IReadOnlyCategorySet Categories { get; init; } = new ReadOnlyCategorySet<double>();
-        public IReadOnlyValueLabelCollection<double> ValueLabels => throw new NotSupportedException();
+        public SeriesDataType DataType { get; init; } = SeriesDataType.Float64;
+        public Type ItemType { get; init; } = typeof(T);
+        public IReadOnlyCategorySet Categories { get; init; } = new ReadOnlyCategorySet<T>();
+        public IReadOnlyValueLabelCollection<T> ValueLabels => throw new NotSupportedException();
         IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
-        public double this[int index] => throw new NotSupportedException();
+        public T this[int index] => throw new NotSupportedException();
         public SeriesValue GetValue(int index) => throw new NotSupportedException();
-        internal double[]? Values { get; init; }
-        public ReadOnlySpan<double> AsReadOnlySpan() => Values ?? throw new NotSupportedException();
-        public IReadOnlySeries<double> Slice(int start, int length) => throw new NotSupportedException();
-        public IEnumerator<double> GetEnumerator() => throw new NotSupportedException();
+        internal T[]? Values { get; init; }
+        public ReadOnlySpan<T> AsReadOnlySpan() => Values ?? throw new NotSupportedException();
+        public IReadOnlySeries<T> Slice(int start, int length) => throw new NotSupportedException();
+        public IEnumerator<T> GetEnumerator() => throw new NotSupportedException();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-        public bool Equals(IReadOnlySeries<double>? other) => ReferenceEquals(this, other);
+        public bool Equals(IReadOnlySeries<T>? other) => ReferenceEquals(this, other);
     }
 }
