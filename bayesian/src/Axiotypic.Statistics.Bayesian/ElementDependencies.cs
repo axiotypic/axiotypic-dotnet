@@ -14,7 +14,9 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part, Set }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Set, Earlier }
+
+    internal static bool IsLogSum(Expr node) => node.Operation is Operation.LogSumExp or Operation.LogAddExp;
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -92,7 +94,7 @@ internal static class ElementDependencies
                         {
                             for (var i = 0; i < own.Length; i++)
                             {
-                                if (node.Data![(j * own.Length) + i] != 0)
+                                if (HasWeight(node, j, i))
                                 {
                                     own[i] = Combine(own[i], read[j]);
                                 }
@@ -104,6 +106,15 @@ internal static class ElementDependencies
                         for (var i = 0; i < read.Length; i++)
                         {
                             own[start + i] = Combine(own[start + i], read[i]);
+                        }
+
+                        break;
+                    case Reading.Earlier:
+                        var earlier = None;
+                        for (var i = 0; i < own.Length; i++)
+                        {
+                            earlier = Combine(earlier, read[i]);
+                            own[i] = Combine(own[i], earlier);
                         }
 
                         break;
@@ -127,6 +138,119 @@ internal static class ElementDependencies
     internal static Dictionary<Expr, int[]> Users(List<Expr> order, Expr result, int[] groups)
     {
         var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance) { [result] = groups };
+        AddUsers(order, labels, static (_, own) => own);
+        return labels;
+    }
+
+    /// <summary>Finds the elements that the results depend on through a log-sum.</summary>
+    /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
+    /// <param name="results">The nodes with the results.</param>
+    /// <returns>
+    /// Whether each element of a node reaches a result through a log-sum. A node without such an element is missing.
+    /// </returns>
+    internal static Dictionary<Expr, bool[]> LogSumInputs(List<Expr> order, Expr[] results)
+    {
+        const int Direct = 0;
+        const int LogSum = 1;
+        var inputs = new Dictionary<Expr, bool[]>(ReferenceEqualityComparer.Instance);
+        if (!order.Exists(IsLogSum))
+        {
+            return inputs;
+        }
+
+        var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance);
+        foreach (var result in results)
+        {
+            labels.TryAdd(result, [.. Enumerable.Repeat(Direct, result.Length)]);
+        }
+
+        // An element of a log-sum that no result uses passes nothing on.
+        AddUsers(order, labels, static (node, own) =>
+            IsLogSum(node) ? Array.ConvertAll(own, label => label == None ? None : LogSum) : own);
+        foreach (var (node, own) in labels)
+        {
+            var isInput = Array.ConvertAll(own, label => label is LogSum or Several);
+            if (isInput.Contains(true))
+            {
+                inputs.Add(node, isInput);
+            }
+        }
+
+        return inputs;
+    }
+
+    /// <summary>Returns whether an element of a node depends on an infinite element of an operand.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="element">The position of the element.</param>
+    /// <param name="left">All values of the left operand.</param>
+    /// <param name="right">All values of the right operand, which can join several inputs.</param>
+    internal static bool ReadsInfinity(Expr node, int element, ReadOnlySpan<double> left, ReadOnlySpan<double> right)
+    {
+        foreach (var (operand, reading, start) in Operands(node))
+        {
+            var values = Values(node, operand, left, right);
+            var found = reading switch
+            {
+                Reading.Element => double.IsInfinity(values[element]),
+                Reading.Whole => HasInfinity(values),
+                Reading.Lookup => node.Indices![start + element] is >= 0 and var index && double.IsInfinity(values[index]),
+                Reading.Product => HasInfinityInProduct(node, element, values),
+                Reading.Part => element >= start && element - start < values.Length
+                    && double.IsInfinity(values[element - start]),
+                Reading.Set => HasInfinity(Part(values, element / (node.Length / start), start)),
+                Reading.Earlier => HasInfinity(values[..(element + 1)]),
+                _ => throw new InvalidOperationException("Unknown reading of an operand."),
+            };
+            if (found)
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool HasInfinity(ReadOnlySpan<double> values) =>
+            values.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
+
+        static bool HasInfinityInProduct(Expr node, int element, ReadOnlySpan<double> values)
+        {
+            for (var j = 0; j < values.Length; j++)
+            {
+                if (HasWeight(node, j, element) && double.IsInfinity(values[j]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // Finds the values of an operand. Some operations join their inputs in the right operand, one inside the next.
+    private static ReadOnlySpan<double> Values(Expr node, Expr operand, ReadOnlySpan<double> left, ReadOnlySpan<double> right)
+    {
+        if (ReferenceEquals(operand, node.Left))
+        {
+            return left;
+        }
+
+        for (var joined = node.Right!; !ReferenceEquals(operand, joined); joined = joined.Right!)
+        {
+            if (ReferenceEquals(operand, joined.Left))
+            {
+                return right[..operand.Length];
+            }
+
+            right = right[joined.Left!.Length..];
+        }
+
+        return right;
+    }
+
+    // Adds the labels of the elements that each node with labels uses. The function gives the labels that a node passes to
+    // its operands.
+    private static void AddUsers(List<Expr> order, Dictionary<Expr, int[]> labels, Func<Expr, int[], int[]> pass)
+    {
         for (var n = order.Count - 1; n >= 0; n--)
         {
             var node = order[n];
@@ -135,6 +259,7 @@ internal static class ElementDependencies
                 continue;
             }
 
+            own = pass(node, own);
             foreach (var (operand, reading, start) in Operands(node))
             {
                 if (!labels.TryGetValue(operand, out var read))
@@ -186,7 +311,7 @@ internal static class ElementDependencies
                         {
                             for (var i = 0; i < own.Length; i++)
                             {
-                                if (node.Data![(j * own.Length) + i] != 0)
+                                if (HasWeight(node, j, i))
                                 {
                                     read[j] = Combine(read[j], own[i]);
                                 }
@@ -201,12 +326,25 @@ internal static class ElementDependencies
                         }
 
                         break;
+                    case Reading.Earlier:
+                        var later = None;
+                        for (var i = read.Length - 1; i >= 0; i--)
+                        {
+                            later = Combine(later, own[i]);
+                            read[i] = Combine(read[i], later);
+                        }
+
+                        break;
                 }
             }
         }
-
-        return labels;
     }
+
+    // Whether a product multiplies an element of the vector by a weight other than zero. A matrix is stored by columns, and
+    // a table of counts by rows.
+    private static bool HasWeight(Expr node, int source, int element) => node.Operation == Operation.Dot
+        ? node.Data![(source * node.Length) + element] != 0
+        : node.Indices![(element * node.Left!.Length) + source] != 0;
 
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
@@ -225,6 +363,9 @@ internal static class ElementDependencies
     // Several sets of equal size are side by side.
     private static Span<int> Part(int[] labels, int set, int sets) =>
         labels.AsSpan(set * (labels.Length / sets), labels.Length / sets);
+
+    private static ReadOnlySpan<double> Part(ReadOnlySpan<double> values, int set, int sets) =>
+        values.Slice(set * (values.Length / sets), values.Length / sets);
 
     // Lists the operands with the way in which the operation reads them. The number is the first element that a part
     // fills, the first index of a lookup or the number of sets. Name every operation here, so that a new one
@@ -257,9 +398,24 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
-                Operation.MultivariateNormal or Operation.SpectralWeights or Operation.LogProportions or
-                Operation.Multinomial or Operation.MultinomialOfLog:
+            case Operation.CumulativeSum:
+                yield return (node.Left!, Reading.Earlier, 0);
+                yield break;
+            // Each row reads the means of its own measurements. All rows share the covariance.
+            case Operation.MultivariateNormal:
+                for (var start = 0; start < node.Indices!.Length; start += node.Length)
+                {
+                    yield return (node.Left!, Reading.Lookup, start);
+                }
+
+                yield return (node.Right!, Reading.Whole, 0);
+                yield break;
+            // Each row multiplies the logarithms by its counts. An invalid probability in any category gives NaN.
+            case Operation.Multinomial or Operation.MultinomialOfLog:
+                yield return (node.Left!, Reading.Product, 0);
+                yield break;
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                Operation.LogProportions:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
