@@ -1106,8 +1106,8 @@ and follows the same rules for a file from another version of Unicode. The label
 the fields and checks of [a classifier](#the-fields-of-a-classifier).
 
 **Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
-The reader rejects a word that is repeated or out of order, and any list of words or numbers whose length is not
-`features`.
+Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
+repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words are in the list, so the file leaves it out.
@@ -1714,7 +1714,7 @@ A changed plan adds this to `parent`:
 | Element types | None | `float64`, `int32` for exponents, `float32` for a posterior | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, factor and schema. Group effects and keys. | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline or a text classifier use UTF-16 code units. Other features are positions. |
+| Keys and comparers | Saved here | From the schema | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
 | NaN and infinity | Not allowed | Not allowed, except infinity in the residual scale and in R-hat | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
 | Registered names | Input kinds, codings, key types | Families, links, sources, kinds of offset, numeric types | Families, links, methods | Transforms, links, kinds of offset, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
