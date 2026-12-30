@@ -328,8 +328,9 @@ Our own writer would give smaller files and need no browser. It would also be a 
 viewers. It needs no package, because .NET has the compression. The trial leaves out checks for extreme scales, streaming,
 document properties for accessibility, color profiles and real text.
 
-Existing libraries do not avoid that work. In December 2026, PDFsharp 6.5.1 listed the AGPL as its license and SkiaSharp
-4.159.0 brought native libraries. This family [allows no native packages](drawing-typography-plan.md).
+Existing libraries do not avoid that work. In December 2026, PDFsharp 6.5.1 listed the AGPL as its license. Its versions
+up to 6.2.4 list the MIT license, and we did not try them. SkiaSharp 4.159.0 brought native libraries. This family
+[allows no native packages](drawing-typography-plan.md).
 
 ## Delivery and verification
 
