@@ -57,6 +57,7 @@ overrides:
       - /\{[#.\w][^}\n]*\}/g
 words:
   - Abril
+  - ADATE
   - addoption
   - Adrain
   - Aitkin
@@ -86,6 +87,7 @@ words:
   - backtesting
   - backtests
   - Bakirov
+  - Balakrishnan
   - barycenters
   - Bateman
   - baydin
@@ -101,6 +103,7 @@ words:
   - bidi
   - bidirected
   - binom
+  - binomtest
   - Biometrika
   - biserial
   - bitgen
@@ -112,6 +115,7 @@ words:
   - blazor
   - bluestein
   - bobyqa
+  - Boeck
   - bogacki
   - Bolin
   - Bowdler
@@ -125,12 +129,14 @@ words:
   - Businger
   - bvls
   - byref
+  - causaleffect
   - cdist
   - Chandrupatla
   - chebyfit
   - chisquare
   - chordality
   - chordless
+  - chunksize
   - chwirut
   - Cinelli
   - citeproc
@@ -179,6 +185,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - docfx
   - dois
   - Dongarra
@@ -209,8 +216,10 @@ words:
   - Enright
   - enso
   - entrywise
+  - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -226,6 +235,7 @@ words:
   - exponentiates
   - exponentiating
   - fantomas
+  - fatol
   - fcluster
   - feedz
   - Fellingham
@@ -253,6 +263,8 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaln
+  - gammaprod
   - Garbow
   - gdef
   - gelman
@@ -271,6 +283,7 @@ words:
   - Gneiting
   - golay
   - goldfarb
+  - Gorinova
   - Golub
   - Gosset
   - gough
@@ -292,6 +305,8 @@ words:
   - hazen
   - hbopen
   - Heisey
+  - Henckel
+  - hermegauss
   - hermeval
   - hermitenorm
   - Hernán
@@ -306,6 +321,7 @@ words:
   - Hoenig
   - Hotelling
   - hybr
+  - hypergeom
   - hypergeometric
   - højsgaard
   - hsgp
@@ -331,6 +347,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -342,9 +359,11 @@ words:
   - IVXLCDM
   - jacobians
   - Jarratt
+  - Jiang
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kachergis
   - Kackar
   - kahan
   - Kallioinen
@@ -361,6 +380,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kotz
   - Kreiner
   - Kristensen
   - krmodcomp
@@ -369,6 +389,7 @@ words:
   - Kruschke
   - Kunzmann
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -412,8 +433,10 @@ words:
   - lstsq
   - Lundberg
   - LXXVI
+  - Maathuis
   - mackinnon
   - majumdar
+  - Makransky
   - Mandel
   - marginaleffects
   - Margossian
@@ -426,6 +449,7 @@ words:
   - mathrm
   - matérn
   - mavro
+  - maxfev
   - Mayol
   - maxclust
   - maxdegree
@@ -446,16 +470,19 @@ words:
   - minibatch
   - minibatches
   - minqa
+  - mirt
   - misalign
   - misra
   - missingness
   - mlemodel
   - mnorm
   - Modrák
+  - Molenaar
   - Moler
   - momiq
   - monic
   - Moré
+  - MOYR
   - msbuild
   - msbuilddisablenodereuse
   - multicharacter
@@ -470,6 +497,7 @@ words:
   - nbinom
   - ncdf
   - ndraws
+  - ndtr
   - nedev
   - Nelder
   - Nesterov
@@ -488,8 +516,10 @@ words:
   - nonadditivity
   - nonbinary
   - nonblank
+  - noncenter
   - noncentered
   - noncentering
+  - noncentrality
   - noncolor
   - nonconstant
   - nonconvergence
@@ -499,6 +529,7 @@ words:
   - nonestimable
   - nonfinite
   - nonhorizontal
+  - nonid
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -546,9 +577,12 @@ words:
   - pathspecs
   - pbkrtest
   - pchip
+  - pdag
   - pdist
+  - pdtr
   - pearsonr
   - Pereyra
+  - Perković
   - philox
   - phipson
   - pinheiro
@@ -596,9 +630,11 @@ words:
   - Raftery
   - ranef
   - rankdata
+  - Rasch
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -632,6 +668,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -647,9 +684,11 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
@@ -665,12 +704,14 @@ words:
   - savitzky
   - sblrc
   - scanline
+  - scanlines
   - Schaalje
   - Schittkowski
   - Schreiber
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt
@@ -711,6 +752,7 @@ words:
   - subsetted
   - substeps
   - subtable
+  - subtables
   - subtags
   - supersampled
   - supersets
@@ -785,6 +827,7 @@ words:
   - Wermuth
   - wilk
   - winkler
+  - WKYR
   - workdps
   - workplan
   - workstream
@@ -795,6 +838,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - YMDHMS
   - zammitmangion
   - Zeger
   - Zeileis

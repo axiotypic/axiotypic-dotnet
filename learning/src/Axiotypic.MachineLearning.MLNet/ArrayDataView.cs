@@ -9,7 +9,7 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// <summary>Writes the value at a row into a buffer that the caller owns.</summary>
 internal delegate void RowGetter<TValue>(int row, ref TValue value);
 
-/// <summary>A column of an <see cref="ArrayDataView"/>.</summary>
+/// <summary>Describes a column and creates a getter tied to the current position of each cursor.</summary>
 internal sealed record ArrayColumn(string Name, DataViewType Type, DataViewSchema.Annotations? Annotations,
     Func<Func<int>, Delegate> CreateGetter)
 {
@@ -18,7 +18,9 @@ internal sealed record ArrayColumn(string Name, DataViewType Type, DataViewSchem
         new(name, type, annotations, row => (ValueGetter<TValue>)((ref TValue value) => getter(row(), ref value)));
 }
 
-/// <summary>A view of rows in memory, in a fixed order.</summary>
+/// <summary>Exposes data held by the column getters as one fixed sequence of rows.</summary>
+/// <remarks>Each cursor has its own position. Its row identifier is the zero-based row index, so independent
+/// passes over the view identify the same observations.</remarks>
 internal sealed class ArrayDataView : IDataView
 {
     private readonly int _rows;

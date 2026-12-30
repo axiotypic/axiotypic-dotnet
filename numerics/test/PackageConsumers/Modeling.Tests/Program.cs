@@ -13,6 +13,9 @@ using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 // Allow rounding in the linear predictors and the predicted means.
 const double Tolerance = 1e-12;
 
+// The fits in the saved predictors stopped this close to the exact estimates.
+const double FitTolerance = 1e-7;
+
 int[] successCounts = [2, 3, 4, 3, 5, 7, 4, 6, 8];
 int[] trialCounts = [10, 10, 10, 10, 10, 10, 10, 10, 10];
 var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
@@ -95,6 +98,18 @@ Check("additive frame formula", counts.On(Formula.Intercept + ageTerm + groupTer
 Check("interaction removed", crossed.Without(crossed.Design.Schema.Interaction("age", "group")),
     4, additiveBeta, additiveLogOdds);
 
+// Another program fitted these models and saved them. This one has no package that fits.
+// The mean of the line is 3 + 1.5 x + shift.
+CheckSaved("saved line", "line", [6, 1.5],
+    [ReadOnlySeries.Create([3, -3], name: "shift"), ReadOnlySeries.Create([0d, 1], name: "x")]);
+
+// Site a had two visits in 4 hours, and b had nine in 3 hours.
+CheckSaved("saved visits", "visits", [6, 5],
+    [ReadOnlySeries.Create(["b", "a"], name: "site"), ReadOnlySeries.Create([2, 10], name: "hours")]);
+
+// The means of the four schools are 1, 3, 5 and 7. Each moves 5% of its distance to their mean, 4.
+CheckSaved("saved schools", "schools", [6.85, 1.15], [ReadOnlySeries.Create(["West", "North"], name: "school")]);
+
 RegressionSpec Build(bool interaction)
 {
     var builder = new DesignMatrixBuilder().Intercept().Continuous(age).Categorical(group);
@@ -136,6 +151,23 @@ void Check(string label, RegressionSpec spec, int columns, double[] beta, double
     }
 
     Console.WriteLine($"{label}: {string.Join(", ", means.Select(Text))}");
+}
+
+static void CheckSaved(string label, string resource, double[] expected, ReadOnlyDataFrame frame)
+{
+    using var file = typeof(Program).Assembly.GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException($"{label}: the program has no file with this name.");
+    var predictor = RegressionPredictor.Load(file);
+    Require(frame.Check(FrameSchema.Create([.. predictor.Inputs])).Issues.Count == 0, $"{label}: the frame has other columns.");
+    var means = predictor.Predict(frame);
+    Require(means.Length == expected.Length, $"{label}: found {means.Length} predictions.");
+    for (var row = 0; row < means.Length; row++)
+    {
+        Require(Math.Abs(means[row] - expected[row]) <= FitTolerance,
+            $"{label}: expected the prediction {expected[row]:R} in row {row}, found {means[row]:R}.");
+    }
+
+    Console.WriteLine($"{label} on the scale {predictor.DefaultScale}: {string.Join(", ", means.Select(Text))}");
 }
 
 static string Text(double value) => value.ToString("F6", CultureInfo.InvariantCulture);

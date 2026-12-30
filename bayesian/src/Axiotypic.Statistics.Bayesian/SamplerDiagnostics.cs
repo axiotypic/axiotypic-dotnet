@@ -18,6 +18,7 @@ public sealed class SamplerDiagnostics
         (Options, _chains) = (options, chains);
 
     /// <summary>Gets the sampling settings.</summary>
+    /// <remarks>Saved draws omit the worker limit. After a reload, <see cref="NutsOptions.MaxDegreeOfParallelism"/> is −1.</remarks>
     public NutsOptions Options { get; }
 
     internal SamplingRecord? Record { get; init; }

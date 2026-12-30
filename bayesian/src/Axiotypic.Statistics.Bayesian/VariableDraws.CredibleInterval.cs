@@ -19,6 +19,29 @@ public sealed partial class VariableDraws
     /// <exception cref="ArgumentOutOfRangeException">
     /// The level is outside (0, 1) or the element is out of range.
     /// </exception>
+    /// <example>
+    /// An exponential waiting time with rate one has most of its probability near zero.
+    /// Its shortest 90% interval runs from zero to ln(10), about 2.30. A central 90%
+    /// interval starts near 0.05 and ends near 3.00. Finite samples approximate these limits.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("wait", new Exponential(1));
+    /// var wait = model.SamplePrior(20_000, 42)["wait"];
+    /// var central = wait.Summary(level: 0.9);
+    /// var shortest = wait.ShortestInterval(0.9);
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("wait", Exponential 1.) |&gt; ignore
+    /// let wait = model.SamplePrior(20_000, 42UL).["wait"]
+    /// let central = wait.Summary(level = 0.9)
+    /// let shortest = wait.ShortestInterval(0.9)
+    /// </code>
+    /// </example>
     public CredibleInterval ShortestInterval(double level = 0.9, int element = 0)
     {
         SummaryOptions.CheckLevel(level);

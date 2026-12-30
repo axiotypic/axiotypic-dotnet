@@ -10,7 +10,14 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
 /// <summary>Private NUTS settings, stream assignments, initial positions and adaptation in chain order.</summary>
-/// <remarks>Contains sensitive coordinates. Save separately from a posterior. Requires the same target for replay.</remarks>
+/// <remarks>
+/// <para>
+/// A record describes how to start and tune the chains. It can contain parameter values
+/// even when a run fails. Keep it private. To reuse the results without sampling again,
+/// save the posterior draws instead.
+/// </para>
+/// Replay requires the same target density. Save the record separately from the posterior.
+/// </remarks>
 public sealed class SamplingRecord
 {
     private static readonly SavedFormat s_format = new("axiotypic.sampling-record", 1);
@@ -64,6 +71,8 @@ public sealed class SamplingRecord
         }, [], limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads the complete private record, leaving the stream open.</summary>
+    /// <remarks>Checks the order of initialization and each generated position against its stream.
+    /// Loading cannot verify the target or the result of evaluating it.</remarks>
     /// <exception cref="FormatException">The file is damaged, unsupported or exceeds a limit.</exception>
     public static SamplingRecord Load(Stream source, SavedFileLimits? limits = null)
     {
@@ -110,21 +119,28 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
 
         // A transition attempts at least one step. Reaching the depth limit requires every doubling.
         var fullTree = (1L << Options.MaxDepth) - 1;
+        var allStarted = true;
+        var anyWarmup = false;
         for (var i = 0; i < Chains.Length; i++)
         {
             var chain = Chains[i];
             if (chain is null || chain.Attempts.IsDefault
                 || chain.Attempts.Length > (Initialization == Supplied ? 1 : NutsSampler.StartTries)
+                || (!allStarted && !chain.Attempts.IsEmpty)
                 || (Initialization == Supplied && !ValidPosition(SuppliedPositions[i])))
             {
                 return false;
             }
 
+            // Each chain consumes the prefix of its own stream, including every rejected attempt.
+            var stream = Initialization == Generated && !chain.Attempts.IsEmpty
+                ? InferenceStreams.Create(Options.Seed, Operation, Run, i) : null;
             var accepted = false;
             foreach (var attempt in chain.Attempts)
             {
                 if (accepted || attempt is null || !Enum.IsDefined(attempt.Status) || !ValidPosition(attempt.Position)
-                    || (Initialization == Supplied && !attempt.Position.SequenceEqual(SuppliedPositions[i])))
+                    || (stream is null ? !attempt.Position.SequenceEqual(SuppliedPositions[i])
+                        : !MatchesStream(attempt.Position, stream)))
                 {
                     return false;
                 }
@@ -132,6 +148,7 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
                 accepted = attempt.Status == StartStatus.Accepted;
             }
 
+            allStarted &= accepted;
             if (chain.Warmup is not { } warm)
             {
                 if (Succeeded)
@@ -142,7 +159,8 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
                 continue;
             }
 
-            if (!accepted || !NutsTrajectory.IsValidStepSize(warm.StepSize) || !NutsTrajectory.IsValidStepSize(warm.InitialStepSize)
+            anyWarmup = true;
+            if (!NutsTrajectory.IsValidStepSize(warm.StepSize) || !NutsTrajectory.IsValidStepSize(warm.InitialStepSize)
                 || (Options.InitialStepSize is double initial && warm.InitialStepSize != initial)
                 || warm.InverseMass.IsDefault || warm.InverseMass.Length != Coordinates || !warm.InverseMass.All(Positive)
                 || warm.MeanAcceptance is not (>= 0 and <= 1) || warm.MassUpdates < 0 || warm.MassUpdates > Options.Warmup
@@ -156,10 +174,24 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             }
         }
 
-        return true;
+        // Starts are serial. Warm-up can finish in any order, but only after all starts succeeded.
+        return !anyWarmup || allStarted;
 
         bool ValidPosition(ImmutableArray<double> values) =>
             !values.IsDefault && values.Length == Coordinates && values.All(double.IsFinite);
+
+        static bool MatchesStream(ImmutableArray<double> position, Philox stream)
+        {
+            foreach (var value in position)
+            {
+                if (value != NutsSampler.DrawStartCoordinate(stream))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         static bool Positive(double value) => double.IsFinite(value) && value > 0;
     }

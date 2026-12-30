@@ -14,23 +14,31 @@ dotnet run --file learning/samples/Emulator/Emulator.cs -c Release --
 dotnet fsi learning/samples/Emulator/Emulator.fsx
 ```
 
-Both print the same lines.
+Both print the same text.
 
 ```text
-45 runs: 9 settings at 5 times
-Held-out settings: error 0.1136, interval width 0.6977, missed 0 of 45
-Held-out times, 4 to 8: error 0.0073, interval width 0.0529, missed 0 of 27
-Held-out times, 2 and 10: error 0.0470, interval width 0.1142, missed 2 of 18
-Mean of the other settings: error 0.4569
+The design has 45 rows from 9 settings at 5 times.
+
+Test                          RMSE  Interval width  Missed  Predictions
+--------------------------  ------  --------------  ------  -----------
+Held-out settings           0.1136          0.6977       0           45
+Held-out times, 4 to 8      0.0073          0.0529       0           27
+Held-out times, 2 and 10    0.0470          0.1142       2           18
+Mean of the other settings  0.4569                                   45
+
 Rejected: Group 1 is on both sides of the split.
 Rejected: The scales use rows other than the training rows.
-Simulator: interval width 0.033, missed 1 of 200
-Emulator, mean only: interval width 0.033, missed 72 of 200
-Emulator, separate times: interval width 0.062, missed 24 of 200
-Emulator, joint times: interval width 0.090, missed 11 of 200
+
+Method                    Interval width  Missed  Plants
+------------------------  --------------  ------  ------
+Simulator                          0.033       1     200
+Emulator, mean only                0.033      72     200
+Emulator, separate times           0.062      24     200
+Emulator, joint times              0.090      11     200
 ```
 
-The errors and the first widths are in log size. An error of 0.1 is about 10% of the size.
+The first table reports root mean squared error (RMSE) and mean width of the 95% prediction intervals, both in log size.
+An error of 0.1 is about 10% of the size. The mean of the other settings gives no interval, so two cells are empty.
 
 ## Choose the runs
 
@@ -41,7 +49,7 @@ Its inputs are the six settings and the day.
 | --- | --- | --- |
 | Start | 0.5 to 1.5 g | The size when growth begins |
 | Rate | 0.2 to 0.5 per day | How fast a small plant grows |
-| Capacity | 8 to 12 g | The size at which growth stops |
+| Capacity | 8 to 12 g | The size the plant approaches in the absence of loss |
 | Lag | 0 to 2 days | The time before growth begins |
 | Temperature | 15 to 25 °C | Growth is fastest at 20 °C |
 | Loss | 0 to 0.03 per day | A steady loss of size |
@@ -82,9 +90,10 @@ both.
 
 ## Use the emulator to learn a growth rate
 
-The last part uses the emulator for a task. We measure 40 plants on the five days in each of five new fields. The error
-of a measurement is 5%. We know everything about a plant except its growth rate. For each of 31 rates, how well does the
-curve fit the measurements? This gives an interval for the rate, which we compare with the true one.
+We measure 40 plants on the five days in each of five new fields. Independent measurement errors have a standard
+deviation of 0.05 in log size, about 5% of the size. We know everything about each plant except its growth rate.
+For each of 31 equally likely rates, how well does the curve fit the measurements? We compare the resulting interval
+with the true rate.
 
 | How the curve is used | Mean width | Missed | Missed in each field |
 | --- | ---: | ---: | --- |

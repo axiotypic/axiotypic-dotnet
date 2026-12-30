@@ -84,7 +84,8 @@ public sealed class ModelCheck : IContentSource
 
     /// <summary>
     /// Returns a new report for an observation that also uses an input outside the specification.
-    /// It keeps all findings and adds an unverified diagnostic. The original check is unchanged.
+    /// It adds an unverified diagnostic and keeps the other findings, except for advice on precision, which needs to know
+    /// every input. The original check is unchanged.
     /// </summary>
     /// <param name="sourceName">The name of the additional input whose sources cannot be checked.</param>
     /// <exception cref="ArgumentException">The name is null or blank.</exception>
@@ -95,6 +96,6 @@ public sealed class ModelCheck : IContentSource
             "The additional predictor has unknown sources. Include them in the formula and check again.",
             [], ModelSeverity.Unverified, sourceName);
         return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
-            [.. Diagnostics, diagnostic], null);
+            [.. Diagnostics.Where(d => d.Code is not (ModelCode.PrecisionCost or ModelCode.PrecisionGain)), diagnostic], null);
     }
 }

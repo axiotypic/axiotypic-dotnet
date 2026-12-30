@@ -6,6 +6,11 @@ using Axiotypic.Content;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Checked changes to a named posterior mean after leaving out selected rows.</summary>
+/// <remarks>
+/// For each selected observation, compare the mean from the fit without that observation
+/// with the full-data mean. A large change makes the observation worth inspecting.
+/// It does not establish that the observation is erroneous.
+/// </remarks>
 public sealed class InfluenceReport : IContentSource
 {
     internal InfluenceReport(InfluenceTarget target, PredictiveScore original, ElementSummary full, RefitAttempt[] attempts)

@@ -181,6 +181,40 @@ public sealed partial class PageTests
     }
 
     [Fact]
+    public void ACaptionClearsAnArrowThatSkipsAColumn()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var layout = DagLayout.Layered(graph).WithDirection(DiagramDirection.LeftToRight)
+            .Pin(a, 45, 30).Pin(b, 175, 30).Pin(c, 305, 30);
+        var original = CausalPlot.Diagram(graph).WithLayout(layout);
+        var diagram = original.Intervene(a, value: 1);
+
+        // The direct arrow passes below b, in the wider of the two spaces beside the nodes.
+        var chosen = diagram.Layout(Style);
+        var page = new SizeD(350, 65);
+        var fixedPage = diagram.Layout(page, Style);
+        foreach (var view in new[] { chosen, fixedPage })
+        {
+            var caption = DrawnText.Read(view).Single(text => text.Text == view.Caption);
+            var direct = Assert.Single(view.Arrows, arrow => arrow.From == a && arrow.To == c);
+            Assert.True(caption.Ink.Bottom < direct.Points.Min(point => point.Y)
+                || caption.Ink.Y > direct.Points.Max(point => point.Y));
+            CheckInside(view);
+        }
+
+        Assert.Equal(0.85 * Em, DrawnText.Read(chosen).Single(text => text.Text == chosen.Caption).Size, 6);
+
+        // Hiding the direct arrow frees the space below the nodes without moving them.
+        var hidden = original.Intervene(c, value: 1).Layout(page, Style);
+        Assert.Equal(fixedPage.Positions, hidden.Positions);
+        Assert.Equal(0.85 * Em, DrawnText.Read(hidden).Single(text => text.Text == hidden.Caption).Size, 6);
+    }
+
+    [Fact]
     public void AChainFromLeftToRightIsWiderThanItIsHighAndEveryArrowPointsRight()
     {
         var builder = new DagBuilder();
@@ -224,6 +258,50 @@ public sealed partial class PageTests
             Assert.All(right.Arrows, arrow => Assert.True(right.Positions[arrow.From.Id].X < right.Positions[arrow.To.Id].X));
             Assert.Equal(down.Summary, right.Summary);
         }
+    }
+
+    [Fact]
+    public void ACaptionReportsWhenThePageCannotGrowAtTheChosenScale()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var graph = builder.Arrow(a, b).Build();
+        var layout = DagLayout.Layered(graph).Pin(a, 50, 25).Pin(b, 50, 1e18);
+        var diagram = CausalPlot.Diagram(graph).WithLayout(layout).Intervene(a, value: 1);
+        var error = Assert.Throws<InvalidOperationException>(() => diagram.Layout(Style));
+        Assert.Contains("caption", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AWideLayerKeepsItsPinAndFitsBeforeTheCrossingSearch()
+    {
+        var builder = new DagBuilder();
+        var pin = builder.Observed("x");
+        var first = builder.Observed("a");
+        var second = builder.Observed("b");
+        for (int i = 0; i < 5_000; i++)
+        {
+            builder.Observed($"v{i}");
+        }
+
+        var left = builder.Observed("left");
+        var right = builder.Observed("right");
+        var graph = builder.Arrow(first, right).Arrow(second, left).Build();
+        var layout = DagLayout.Layered(graph).Pin(pin, 3_000, 40);
+        var view = CausalPlot.Diagram(graph).WithLayout(layout).Layout(Style);
+        Assert.Equal(new PointD(3_000, 40), view.Positions[pin.Id]);
+        Assert.Equal(graph.Variables.Count, view.Nodes.Length);
+        Assert.Equal(2, view.Arrows.Length);
+
+        // The first order fits. Reducing crossings would swap one of these pairs.
+        Assert.True(view.Positions[first.Id].X < view.Positions[second.Id].X);
+        Assert.True(view.Positions[left.Id].X < view.Positions[right.Id].X);
+        var top = view.Nodes.Where(node => node.Center.Y == 40).OrderBy(node => node.Center.X).ToArray();
+        Assert.Equal(5_003, top.Length);
+        Assert.All(top.Zip(top.Skip(1)), pair => Assert.True(pair.First.Bounds.Right < pair.Second.Bounds.X));
+        CheckInside(view);
     }
 
     [Fact]

@@ -284,6 +284,59 @@ public sealed class ComparisonTests
         Assert.InRange(Math.Abs(rows[2].Value / 2.5e-18 - 1), 0, 1e-13);
     }
 
+    [Fact]
+    public void ASharedInterceptCannotHideSmallTreatmentAndInteractionTerms()
+    {
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1], name: "t"),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([0, 1, 0, 1], name: "y")
+        ];
+        var terms = Formula.Continuous<int>("t") * Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([Math.Log(3), 1e-18, 0, 2e-18]);
+        // Both strata start at probability 3/4. Their logit changes average 2e-18, so the
+        // first-order probability change is (3/4)(1/4) times that, with error below 1e-35.
+        var rows = plan.Compare(1, 0).Predict(beta);
+        Assert.Equal(rows[0].Value, rows[1].Value);
+        Assert.Equal(3.75e-19, rows[2].Value, 1e-32);
+        Assert.Equal(-rows[2].Value, plan.Compare(0, 1).Predict(beta)[2].Value);
+    }
+
+    [Fact]
+    public void OpposingGaussianInteractionsPreserveTheMiddleStratum()
+    {
+        const long Large = 100_000_000_000_000_000;
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1, 0, 1], name: "t"),
+            Series.Create([Large, Large, 1, 1, -Large, -Large], name: "s"),
+            Series.Create([0, 1, 1, 0, 1, 0], name: "y")
+        ];
+        var terms = Formula.Continuous<int>("t") * Formula.Continuous<long>("s");
+        var plan = Question().BindOutcome(Formula.Gaussian<int>("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 0, 0, 1]);
+        var rows = plan.Compare(1, 0).Predict(beta);
+        Assert.Equal(0, rows[0].Value);
+        Assert.Equal(1d / 3, rows[1].Value);
+        Assert.Equal(1d / 3, rows[2].Value);
+    }
+
+    [Fact]
+    public void ExtremeTreatmentLevelsCanGiveFiniteLogits()
+    {
+        DataFrame frame = [
+            Series.Create([-double.MaxValue, double.MaxValue], name: "t"),
+            Series.Create([0, 0], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") + Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, Math.Log(3) / double.MaxValue, 0]);
+        var rows = plan.Compare(double.MaxValue, -double.MaxValue).Predict(beta);
+        // The two logits are log(3) and -log(3), even though the treatment difference overflows.
+        Assert.Equal(0.5, rows[2].Value, 1e-14);
+    }
+
     private static OutcomePlan LogitPlan()
     {
         DataFrame frame = [

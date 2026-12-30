@@ -19,6 +19,11 @@ open Axiotypic.Statistics.GaussianProcesses
 /// when created, which happens at build time inside <c>bayes</c>. Each input array must contain at least one finite
 /// point and no missing or infinite values. Use scalar expressions for the length scale and variances.
 /// </para>
+/// <para>
+/// For example, a temperature curve varies smoothly with time. Two thermometer readings at the same
+/// time share the underlying temperature. If each has independent noise with standard deviation 0.2,
+/// their difference has variance 0.2² + 0.2² = 0.08, regardless of the uncertainty in the temperature.
+/// </para>
 /// </remarks>
 [<AutoOpen>]
 module CurveProgram =
@@ -35,6 +40,11 @@ module CurveProgram =
     /// The model adds nonnegative <c>jitter</c> to the diagonal of the covariance matrix once per distinct input. A
     /// small amount can help when nearby points make the matrix nearly singular, meaning that small rounding errors can
     /// affect the result. Repeated inputs still share one curve value. Model independent measurement errors separately.
+    /// </para>
+    /// <para>
+    /// A zero prior mean describes the average over possible curves before any observations. A fitted
+    /// curve can have a nonzero mean at each input. Add a baseline to <c>Values</c> if the prior should
+    /// describe departures from a known level.
     /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentOutOfRangeException">
@@ -96,10 +106,19 @@ module CurveProgram =
     /// jitter. Since the observations share a curve, <c>LogLikelihood</c> reports one score for the entire vector. Use
     /// <c>Model.PredictGaussianProcess</c> to predict at new inputs given the observations.
     /// </para>
+    /// <para>
+    /// When predicting, <c>latentVariance</c> describes uncertainty in the curve at a given parameter draw.
+    /// <c>observationVariance</c> adds the independent measurement noise. The adjustment <c>jitter</c>
+    /// is used for the training calculation only.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
     /// The arrays have different lengths, the mean does not fit the rows, or repeated inputs have both zero jitter and
     /// a fixed zero noise variance.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// The kernel is unknown, jitter is negative or nonfinite, a fixed length scale or curve variance is not positive,
+    /// or a fixed noise variance is negative.
     /// </exception>
     val observeGaussianProcessWith:
         name: string ->
@@ -124,7 +143,8 @@ module CurveProgram =
     /// </remarks>
     /// <example>
     /// Estimate the length scale with curve variance 1 and measurement standard deviation 0.2. The two readings at time
-    /// 1 share the same underlying curve value.
+    /// 1 share the same underlying curve value. At time 1.5 the variance of a new reading exceeds that
+    /// of the underlying curve by the measurement variance at every draw.
     /// <code lang="fsharp">
     /// open Axiotypic.Statistics.Bayesian
     /// open Axiotypic.Statistics.Bayesian.FSharp
@@ -139,6 +159,12 @@ module CurveProgram =
     ///         do! observeGaussianProcess "y" times readings length variance (noise * noise)
     ///     }
     ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let prediction = model.PredictGaussianProcess("y", fit, System.ReadOnlySpan [| 1.5 |])
+    /// let latent = prediction["latentVariance"].Draws()
+    /// let reading = prediction["observationVariance"].Draws()
+    /// let extra = reading[0] - latent[0]  // 0.04
     /// </code>
     /// </example>
     val observeGaussianProcess:
@@ -163,6 +189,11 @@ module CurveProgram =
     /// <c>Values</c> gives one value per input in row order. <c>At</c> evaluates the same curve anywhere in the
     /// interval. For a curve called <c>trend</c>, the model saves the coefficients as <c>trend.coefficients</c>. Use
     /// <c>deterministic</c> to save particular curve values or <c>PredictCurve</c> on the draws to evaluate them later.
+    /// </para>
+    /// <para>
+    /// For example, a center of 1 and a half-width of 4 give endpoints −3 and 5. Check the approximation
+    /// by increasing the number of waves and comparing the fitted curves and predictions. A wider interval
+    /// may need more waves to represent the same short length scales.
     /// </para>
     /// </remarks>
     /// <example>

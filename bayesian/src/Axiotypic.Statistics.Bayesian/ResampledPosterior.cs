@@ -9,6 +9,11 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Equally weighted particles after resampling and optional conditional MCMC sweeps.</summary>
 /// <remarks>
+/// <para>
+/// A particle is one complete set of parameter values. Selecting a particle copies
+/// all of its variables together, preserving relationships among them. A larger number
+/// of copies alone cannot improve coverage of the original distribution.
+/// </para>
 /// The draws of a chain are not consecutive Markov transitions, so the effective sample size is undefined. R-hat is
 /// defined only if <see cref="HasSeparateChains"/> is true.
 /// </remarks>

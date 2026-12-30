@@ -58,6 +58,56 @@ public sealed class FitResultTests
     }
 
     [Fact]
+    public void AnEstimableFitPrintsItsContentAloneAndInAResult()
+    {
+        var result = GeneralizedLinearModel.FitEstimable(Gaussian([1, 4, 4]));
+        Assert.StartsWith("The design has 2 columns and rank 2.\n", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(result.ToString(), result.GetFitOrThrow().ToString());
+        Assert.Equal(MarkdownContentWriter.Render(result), MarkdownContentWriter.Render(result.GetFitOrThrow()));
+    }
+
+    [Fact]
+    public void ARecordedFitPrintsItsResultAndNotItsRecord()
+    {
+        const string Name = "a|b\n\u202Ec";
+        double[] x = [-2, -1, 0, 1, 2];
+        var spec = Binomial(x, [1, 2, 4, 3, 5]);
+        var run = GeneralizedLinearModel.FitBinomial(spec, new CountFitOptions(), Token);
+        Same(run, Assert.IsType<BinomialFit>(run.Result.Value).ToString());
+        Assert.Contains(@"a|b\n\u202Ec", run.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(run), StringComparison.Ordinal);
+        Assert.Contains(@"a|b\n\u202Ec", HtmlContentWriter.Render(run), StringComparison.Ordinal);
+
+        Same(GeneralizedLinearModel.FitBinomial(Binomial([-2, double.NaN, 0, 1, 2], [1, 2, 4, 3, 5]), new CountFitOptions(), Token),
+            "Missing input values: 1.");
+        Same(GeneralizedLinearModel.FitBinomial(Binomial([1, 1, 1, 1, 1], [1, 2, 4, 3, 5]), new CountFitOptions(), Token),
+            "The columns are linearly dependent");
+        Same(GeneralizedLinearModel.FitBinomial(Binomial(x, [0, 0, 0, 6, 6]), new CountFitOptions(), Token), "no finite maximum");
+        Same(GeneralizedLinearModel.FitBinomial(spec, new CountFitOptions { MaxIterations = 1, Tolerance = 1e-12 }, Token),
+            "did not converge. Iterations: 1.");
+        var mixed = GeneralizedLinearMixedModel.Fit(MixedFitExamples.Balanced().Specification, new MixedFitOptions(), Token);
+        Same(mixed, mixed.GetFitOrThrow().ToString());
+
+        // A formatter for the fit, or for the result, also applies to a recorded fit.
+        var summary = RichContent.Create(new ParagraphBlock("Short summary"));
+        Assert.Same(summary, run.ToContent(new() { Formatters = ContentFormatters.Empty.With<BinomialFit>((_, _) => summary) }));
+        Assert.Same(summary, run.ToContent(new() { Formatters = ContentFormatters.Empty.With<FitResult<BinomialFit>>((_, _) => summary) }));
+        Assert.Throws<ArgumentNullException>("options", () => run.ToContent(null!));
+
+        static RegressionSpec Binomial(double[] x, int[] successes) => new(
+            new DesignMatrixBuilder().Intercept().Continuous(Name, x).Build(), Response.Binomial(successes, 6), Link.Logit);
+
+        static void Same<TFit>(RecordedFit<TFit> run, string part) where TFit : class
+        {
+            Assert.Contains(part, run.ToString(), StringComparison.Ordinal);
+            Assert.Equal(run.Result.ToString(), run.ToString());
+            Assert.Equal(TextContentWriter.Render(run), run.ToString());
+            Assert.Equal(MarkdownContentWriter.Render(run.Result), MarkdownContentWriter.Render(run));
+            Assert.Equal(HtmlContentWriter.Render(run.Result), HtmlContentWriter.Render(run));
+        }
+    }
+
+    [Fact]
     public void TheWriterEscapesTheWholeAliasedNameOnce()
     {
         var name = new string('a', 250) + "x|y\n\u202Ez";

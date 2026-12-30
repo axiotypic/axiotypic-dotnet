@@ -12,6 +12,7 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <summary>Predictions and Shapley contributions for every query and coefficient draw.</summary>
 /// <remarks>
 /// <para>
+/// A query is a row to explain. A draw contains a complete set of regression coefficients.
 /// For one query and draw, start with <see cref="BaseValues"/> (the mean prediction for the reference
 /// rows). Add the signed contributions in <see cref="Values"/> for that query and draw to recover
 /// <see cref="Predictions"/> up to rounding. For example, starting at 0.50 and adding 0.12 for age
@@ -27,9 +28,48 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// The result owns its arrays. All indices start at zero. The read-only views preserve the source's
 /// chain and draw order, including draws with zero weight. If a zero-weight draw had a nonfinite
 /// coefficient, its prediction, starting value and contributions are <see cref="double.NaN"/>.
-/// All summaries ignore zero weights.
+/// All summaries ignore zero weights. When doing your own calculations, skip zero weights before
+/// reading values. Multiplying a missing value by zero still gives <see cref="double.NaN"/>.
 /// </para>
 /// </remarks>
+/// <example>
+/// Compare a rate per hour with a count over several hours. Suppose one draw gives a rate of
+/// 2^x events per hour. The reference rates at x = 0 and 1 average 1.5. At x = 2 the rate is 4,
+/// so x adds 2.5 events per hour. For three hours the corresponding expected counts are 4.5 and
+/// 12, a change of 7.5. The query exposure applies to the reference rows too.
+/// <code language="csharp">
+/// using System;
+/// using System.Numerics.Tensors;
+/// using Axiotypic.DataFrames;
+/// using Axiotypic.MachineLearning.Bayesian;
+/// using Axiotypic.Statistics.Modeling;
+///
+/// ReadOnlyDataFrame reference =
+/// [
+///     ReadOnlySeries.Create([0d, 1], name: "x"),
+///     ReadOnlySeries.Create([1d, 1], name: "hours"),
+///     ReadOnlySeries.Create([1, 2], name: "events"),
+/// ];
+/// var x = Formula.Continuous&lt;double&gt;("x");
+/// var spec = Formula.Poisson("events")
+///     .On(Formula.Intercept + x, offset: Formula.LogExposure("hours")).Bind(reference);
+/// ReadOnlyDataFrame queries = [ReadOnlySeries.Create([2d, 2], name: "x")];
+///
+/// // A slope of ln(2) on the log scale doubles the rate for each unit increase in x.
+/// var beta = Tensor.Create&lt;double&gt;([0, Math.Log(2)], [1, 1, 2]);
+/// double[] hours = [1, 3];
+/// var rates = PosteriorShap.ExactFromCoefficients(
+///     spec, beta, reference, queries, PredictionScale.Rate, exposure: hours);
+/// var counts = PosteriorShap.ExactFromCoefficients(
+///     spec, beta, reference, queries, PredictionScale.ExpectedCount, exposure: hours);
+///
+/// for (var row = 0; row &lt; counts.QueryCount; row++)
+/// {
+///     Console.WriteLine($"Hours {hours[row]}, rate change {rates.Values[0, 0, row, 0]:F1}, " +
+///         $"count change {counts.Values[0, 0, row, 0]:F1}");
+/// }
+/// </code>
+/// </example>
 public sealed class PosteriorShapResult : IContentSource
 {
     private readonly string[] _names;
@@ -67,6 +107,11 @@ public sealed class PosteriorShapResult : IContentSource
     /// <see cref="Values"/> follows this order. A categorical input has one contribution even when
     /// several design columns encode its levels. The formula rebuilds interactions from their inputs.
     /// Interactions and the intercept have no separate entries here.</summary>
+    /// <remarks>
+    /// Query columns can arrive in any order. Use <c>result.InputNames.IndexOf("age")</c> to find
+    /// the input called age. Check for −1 (name absent) before using the index. Names match exactly,
+    /// including case.
+    /// </remarks>
     public ReadOnlySpan<string> InputNames => _names;
 
     /// <summary>Number of chains (sequences of coefficient draws) in the source.</summary>
@@ -86,14 +131,21 @@ public sealed class PosteriorShapResult : IContentSource
     /// <remarks>
     /// For one query with two inputs and nine reference rows, each scored draw needs 28 predictions.
     /// The starting value and each of the two single-input comparisons use nine rows apiece. The query
-    /// itself needs one prediction. Other queries can reuse the starting value when no query measurements
-    /// are needed or when predicting a rate. Finite draws count even with zero weight. Draws skipped
-    /// for nonfinite coefficients do not count.
+    /// itself needs one prediction. A second query adds only 19 predictions if the starting value
+    /// can be reused. This happens when no offset, exposure or trial count is supplied, or when
+    /// predicting a rate. With no inputs, each query needs just one prediction per scored draw.
+    /// Finite draws count even with zero weight. Draws skipped for nonfinite coefficients do not
+    /// count, although the evaluation limit reserves room for them.
     /// </remarks>
     public long EvaluationCount { get; }
 
     /// <summary>Read-only weights indexed by [chain, draw]. The weights sum to one across
     /// all chains together, up to rounding. They apply to every query and input in a draw.</summary>
+    /// <remarks>
+    /// These weights describe how much each draw contributes to a summary. Within a draw the
+    /// reference rows always have equal weight. A normalized draw weight of 0.2 gives that draw
+    /// one fifth of the weight in each summary, regardless of the number of reference rows.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> Weights => _weights.AsReadOnlyTensorSpan([Chains, Draws]);
 
     /// <summary>Starting values indexed by [chain, draw, query]. Each is the mean of the
@@ -104,6 +156,10 @@ public sealed class PosteriorShapResult : IContentSource
     /// <summary>Model predictions indexed by [chain, draw, query]. Each uses that draw's
     /// coefficients and all the original inputs of the query. With an intercept alone, each prediction
     /// equals its starting value and <see cref="InputNames"/> is empty.</summary>
+    /// <remarks>
+    /// Each entry is a model output on <see cref="Scale"/>. For example, the expected number of
+    /// successes in ten trials might be 6.4 even though the observed count must be a whole number.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> Predictions => _predictions.AsReadOnlyTensorSpan([Chains, Draws, QueryCount]);
 
     /// <summary>Signed changes indexed by [chain, draw, query, input]. For example,
@@ -111,13 +167,40 @@ public sealed class PosteriorShapResult : IContentSource
     /// the second draw of the first chain.</summary>
     /// <example>
     /// How likely is an increase of more than five percentage points? On the probability scale,
-    /// call <c>probabilityAbove result 0 0 0.05</c> for the first query and first input. Sum the weights
-    /// of draws above the threshold. With equal weights this is the fraction of draws above it.
+    /// use a threshold of 0.05. Add the weights of draws above it. With equal weights this is the
+    /// fraction of draws above the threshold.
     /// For a threshold of zero, <see cref="SummarizeContribution"/> already returns this probability
     /// as <see cref="PosteriorShapSummary.ProbabilityPositive"/>.
     /// <para>
-    /// In F#, supply the indices together as one span. The first two select a weight, and all four
-    /// select the contribution for the same draw. Skip zero weights before reading the contribution.
+    /// In C#, call <c>Changes.ProbabilityAbove(result, 0, 0, 0.05)</c> for the first query and first input.
+    /// </para>
+    /// <code language="csharp">
+    /// using Axiotypic.MachineLearning.Bayesian;
+    ///
+    /// public static class Changes
+    /// {
+    ///     public static double ProbabilityAbove(PosteriorShapResult result, int row, int input, double threshold)
+    ///     {
+    ///         double probability = 0;
+    ///         for (var chain = 0; chain &lt; result.Chains; chain++)
+    ///         {
+    ///             for (var draw = 0; draw &lt; result.Draws; draw++)
+    ///             {
+    ///                 var weight = result.Weights[chain, draw];
+    ///                 if (weight &gt; 0 &amp;&amp; result.Values[chain, draw, row, input] &gt; threshold)
+    ///                 {
+    ///                     probability += weight;
+    ///                 }
+    ///             }
+    ///         }
+    ///
+    ///         return probability;
+    ///     }
+    /// }
+    /// </code>
+    /// <para>
+    /// In F#, call <c>probabilityAbove result 0 0 0.05</c>. Supply the indices together as one span.
+    /// The first two select a weight, and all four select the contribution for the same draw.
     /// </para>
     /// <code language="fsharp">
     /// open System
@@ -146,7 +229,8 @@ public sealed class PosteriorShapResult : IContentSource
     /// is positive.</returns>
     /// <remarks>First average the predictions of the reference rows equally within each draw.
     /// Then summarize those averages using the draw weights. The interval describes uncertainty in
-    /// the average. It does not describe the spread of predictions among the reference rows.</remarks>
+    /// the average. For example, if two reference predictions are always 2 and 8, the average is
+    /// always 5. Both interval endpoints are 5 even though the rows differ by 6.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The query index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizeBaseValue(int row, double level = 0.95)
@@ -163,7 +247,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// is positive.</returns>
     /// <remarks>For example, on the probability scale the interval describes uncertainty about the
     /// chance of success in one trial. The mean estimates that chance. The interval excludes the random
-    /// variation in outcomes of future trials.</remarks>
+    /// variation in outcomes of future trials. Use this method directly for the interval. Adding
+    /// the lower endpoints for the starting value and contributions can combine values from
+    /// different draws.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The query index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizePrediction(int row, double level = 0.95)
@@ -185,9 +271,28 @@ public sealed class PosteriorShapResult : IContentSource
     /// input raised the prediction carry 75% of the weight. The remaining draws may lower the prediction
     /// or leave it unchanged.</remarks>
     /// <example>
-    /// Pair each input name with its mean contribution and central 90% interval in F#. Copy the
-    /// names to an array so <c>Array.mapi</c> supplies each input's index in the correct order, even
-    /// when the query columns are in a different order. The endpoints are the 5th and 95th percentiles.
+    /// Pair each input name with its mean contribution and central 90% interval. The endpoints are
+    /// the 5th and 95th percentiles. Read names from the result so they match the contributions even
+    /// when the query columns are in a different order. In C#, call <c>Contributions.Print(result, 0)</c>
+    /// for the first query.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.MachineLearning.Bayesian;
+    ///
+    /// public static class Contributions
+    /// {
+    ///     public static void Print(PosteriorShapResult result, int row)
+    ///     {
+    ///         for (var i = 0; i &lt; result.InputNames.Length; i++)
+    ///         {
+    ///             var change = result.SummarizeContribution(row, i, level: 0.90);
+    ///             Console.WriteLine($"{result.InputNames[i]} on the {result.Scale} scale " +
+    ///                 $"{change.Mean:G4} ({change.Lower:G4} to {change.Upper:G4})");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// In F#, copy the names to an array so <c>Array.mapi</c> supplies each input's index.
     /// <code language="fsharp">
     /// open Axiotypic.MachineLearning.Bayesian
     ///
@@ -218,6 +323,8 @@ public sealed class PosteriorShapResult : IContentSource
     /// For each draw, average the absolute contributions over all queries, giving each query equal
     /// weight. Then summarize these averages using the posterior weights. For example, changes of
     /// −2 and +2 on two queries have mean magnitude 2 even though their signed mean is zero.
+    /// Even for one query, taking the absolute value before averaging draws matters. Contributions
+    /// of −2 and +2 in two equally weighted draws still give a mean magnitude of 2.
     /// Use <see cref="SummarizeContribution"/> to check direction for a particular query.
     /// The interval describes uncertainty in the mean magnitude for this set of queries. It does
     /// not measure how much the contributions vary from query to query. Limiting the displayed rows
@@ -266,7 +373,7 @@ public sealed class PosteriorShapResult : IContentSource
 
     /// <summary>Formats the input ranking from <see cref="ToContent"/> as plain text.</summary>
     /// <returns>The table of mean absolute contributions with 95% intervals, using the invariant
-    /// culture and the display limits in <see cref="ContentOptions.Default"/>.</returns>
+    /// culture and the display limits in <see cref="ContentOptions.Default"/> (up to 20 inputs).</returns>
     public override string ToString() => TextContentWriter.Render(this);
 
     private void CheckRow(int row)

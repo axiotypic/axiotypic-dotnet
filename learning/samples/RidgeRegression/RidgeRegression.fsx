@@ -8,15 +8,18 @@
 
 #load "../RegressionStudy.fs"
 
-open System.Globalization
+open System
+open Axiotypic.Content
 open Axiotypic.MachineLearning
 
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let leastSquares = Regressors.OrdinaryLeastSquares().Fit(RegressionStudy.inputs, RegressionStudy.targets)
 let ridge = RegressionStudy.fitRidge ()
 
 // Both models take the original input. The pipeline applies its training scale to the new row.
 let query = RegressionStudy.query
-printfn $"Input scale = {ridge.Standardizer.Scales[0]:R}"
-printfn $"Least squares at 2 = {leastSquares.Predict(query)[0]:R}"
-printfn $"Ridge at 2 = {ridge.Predict(query)[0]:R}"
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The input scale is {ridge.Standardizer.Scales[0]}."
+    page.WriteLineFormat $"The least squares prediction at input 2 is {leastSquares.Predict(query)[0]}."
+    page.WriteLineFormat $"The ridge prediction at input 2 is {ridge.Predict(query)[0]}."

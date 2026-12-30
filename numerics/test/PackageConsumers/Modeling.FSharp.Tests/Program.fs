@@ -16,6 +16,9 @@ open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 // Allow rounding in the linear predictors and the predicted means.
 let tolerance = 1e-12
 
+// The fits in the saved predictors stopped this close to the exact estimates.
+let fitTolerance = 1e-7
+
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
 let decimals (value: float) = value.ToString("F6", CultureInfo.InvariantCulture)
 let list (format: float -> string) (values: float array) = String.Join(", ", Array.map format values)
@@ -145,3 +148,38 @@ let readGroup =
 Intercept + Cross(readAge, readGroup) |> specFor |> checkCrossed "read-only series"
 
 spec.Without(spec.Design.Schema.Interaction("age", "group")) |> checkAdditive "interaction removed"
+
+let checkSaved label (resource: string) (expected: float array) (frame: ReadOnlyDataFrame) =
+    use file =
+        match Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream resource with
+        | null -> failwith (label + ": the program has no file with this name.")
+        | stream -> stream
+
+    let predictor = RegressionPredictor.Load file
+    let means = predictor.Predict frame
+
+    require
+        (means.Length = expected.Length
+         && Array.forall2 (fun mean value -> abs (mean - value) <= fitTolerance) means expected)
+        (label + ": expected the predictions " + list text expected + ", found " + list text means + ".")
+
+    Console.WriteLine(label + " on the scale " + predictor.DefaultScale.ToString() + ": " + list decimals means)
+
+// Another program fitted these models and saved them. This one has no package that fits.
+// The mean of the line is 3 + 1.5 x + shift.
+ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([| 3; -3 |], name = "shift"),
+    ReadOnlySeries.Create([| 0.0; 1.0 |], name = "x")
+)
+|> checkSaved "saved line" "line" [| 6.0; 1.5 |]
+
+// Site a had two visits in 4 hours, and b had nine in 3 hours.
+ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([| "b"; "a" |], name = "site"),
+    ReadOnlySeries.Create([| 2; 10 |], name = "hours")
+)
+|> checkSaved "saved visits" "visits" [| 6.0; 5.0 |]
+
+// The means of the four schools are 1, 3, 5 and 7. Each moves 5% of its distance to their mean, 4.
+ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "West"; "North" |], name = "school"))
+|> checkSaved "saved schools" "schools" [| 6.85; 1.15 |]

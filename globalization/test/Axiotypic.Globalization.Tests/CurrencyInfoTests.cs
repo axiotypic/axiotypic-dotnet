@@ -32,11 +32,11 @@ public class CurrencyInfoTests
     [Fact]
     public void Every_listed_code_has_its_numeric_code_and_minor_units()
     {
-        var actual = Iso4217Entries.Select(code => (Code: code, Info: CurrencyCode.ParseInvariant(code).TryGetCurrencyInfo()));
-
-        foreach (var (code, info) in actual)
+        foreach (var entry in ListOne.Split(' '))
         {
-            var parts = ListOne.Split(' ').Single(entry => entry.StartsWith(code, StringComparison.Ordinal)).Split(':');
+            var parts = entry.Split(':');
+            var code = parts[0];
+            var info = CurrencyCode.ParseInvariant(code).TryGetCurrencyInfo();
 
             Assert.Equal(parts[2], info?.DecimalDigits.ToString(CultureInfo.InvariantCulture) ?? "-");
 
@@ -124,7 +124,6 @@ public class CurrencyInfoTests
         Assert.Contains(text, error.Message, StringComparison.Ordinal);
     }
 
-    internal static IEnumerable<string> AcceptedCodes => Iso4217Entries.Concat(s_withdrawn).Order(StringComparer.Ordinal);
-
-    private static IEnumerable<string> Iso4217Entries => ListOne.Split(' ').Select(entry => entry[..CurrencyCode.Length]);
+    internal static IEnumerable<string> AcceptedCodes =>
+        ListOne.Split(' ').Select(entry => entry[..CurrencyCode.Length]).Concat(s_withdrawn).Order(StringComparer.Ordinal);
 }

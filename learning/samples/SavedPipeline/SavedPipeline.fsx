@@ -8,11 +8,10 @@
 
 #load "../RegressionStudy.fs"
 
-open System.Globalization
+open System
 open System.IO
+open Axiotypic.Content
 open Axiotypic.MachineLearning
-
-CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let ridge =
     match fsi.CommandLineArgs[1..] with
@@ -31,5 +30,7 @@ let ridge =
         Pipeline.Load<RidgeRegressionModel>(stream)
     | _ -> invalidArg "args" "Use save PATH, load PATH or no arguments."
 
-printfn $"Input scale = {ridge.Standardizer.Scales[0]:R}"
-printfn $"Ridge at 2 = {ridge.Predict(RegressionStudy.query)[0]:R}"
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"The input scale is {ridge.Standardizer.Scales[0]}."
+    page.WriteLineFormat $"The ridge prediction at input 2 is {ridge.Predict(RegressionStudy.query)[0]}."

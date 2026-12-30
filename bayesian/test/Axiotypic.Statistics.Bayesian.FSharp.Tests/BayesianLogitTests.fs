@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BayesianLogitTests
 
 open System.IO
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
@@ -174,6 +175,10 @@ let ``The change of a replication comes from its saved record and draws`` () =
             Assert.InRange(change.Estimate, expected - 5.0 * error, expected + 5.0 * error)
         | _ -> failwith "the simulation error is missing"
 
+    Assert.StartsWith($"Estimand '{effect}', method 'nuts'\n", string comparison)
+    Assert.Contains("The probability that the change is above zero is 0.", $"%O{comparison}")
+    Assert.Contains("Why the studies are independent: Other schools", MarkdownContentWriter.Render comparison)
+
     // A replay uses the streams of the record again, so its draws are those of the record.
     let replay, again =
         bind "original" (RunRequest.Replay first) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10 |> fit
@@ -186,3 +191,5 @@ let ``The change of a replication comes from its saved record and draws`` () =
     Assert.Null missing.Change
     Assert.Equal(RunIssueCode.DrawsUnavailable, (Assert.Single missing.Issues).Code)
     Assert.NotNull missing.OriginalEffect
+    Assert.DoesNotContain("probability", string missing)
+    Assert.Contains("DrawsUnavailable", HtmlContentWriter.Render missing)

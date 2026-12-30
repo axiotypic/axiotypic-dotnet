@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="GaussianTests.fs" />
+    <Compile Include="NamespaceTests.fs" />
     <Compile Include="TutoringTests.fs" />
   </ItemGroup>
   <ItemGroup>

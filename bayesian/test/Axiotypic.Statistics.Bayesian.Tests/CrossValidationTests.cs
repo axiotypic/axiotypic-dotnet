@@ -87,6 +87,33 @@ public sealed class CrossValidationTests
         Assert.Equal(Math.Log(draws.Average(v => (1 - v) * (1 - v))), report.Pointwise[1].Elpd!.Value, 1e-12);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ValidationRejectsRowsOfCategoryCountsBeforeSplitting(bool forecast)
+    {
+        var model = new Model();
+        model.Observe("counts", new DirichletMultinomial(1, 2), Response.Multinomial([[1, 2], [3, 0]]));
+        model.IdentifyObservations(new("counts", ["first", "second"], "counts", "past rows"));
+        if (forecast)
+        {
+            Assert.Throws<InvalidOperationException>(() => model.ValidateForecasts("counts", 1, 1, Short,
+                rebuild: Rebuild, cancellationToken: Token));
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => model.CrossValidate("counts", [1, 2], Short,
+                rebuild: Rebuild, cancellationToken: Token));
+        }
+
+        static ValidationModel Rebuild(ValidationSplit split)
+        {
+            var training = new Model();
+            var law = new Binomial(training.Parameter("p", new Beta(1, 1)));
+            return split.Prepare(training, law, law);
+        }
+    }
+
     [Fact]
     public void ASharedEffectKeepsSmallDifferencesOnALargeBaseline()
     {

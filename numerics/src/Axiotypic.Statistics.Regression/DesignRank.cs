@@ -99,7 +99,12 @@ public sealed class DesignRank
     /// </param>
     /// <exception cref="ArgumentException">The design has missing values.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The tolerance is not between 0 and 1.</exception>
-    public static DesignRank Find(DesignMatrix design, double tolerance = DefaultTolerance)
+    public static DesignRank Find(DesignMatrix design, double tolerance = DefaultTolerance) =>
+        FindWithRoots(design, tolerance, []);
+
+    // Multiplies each row by its root. With the root of its frequency, a row has the same part in every length and angle as its
+    // copies would have.
+    internal static DesignRank FindWithRoots(DesignMatrix design, double tolerance, ReadOnlySpan<double> roots)
     {
         ArgumentNullException.ThrowIfNull(design);
         if (tolerance is not (> 0 and < 1))
@@ -126,6 +131,11 @@ public sealed class DesignRank
         for (var j = 0; j < exponents.Length; j++)
         {
             ReadColumn(design, j, basis.Next, out exponents[j]);
+            if (!roots.IsEmpty)
+            {
+                PinnedPrimitives.Multiply(basis.Next, roots, basis.Next);
+            }
+
             var count = basis.Count;
             if (basis.TryKeep(weights, out sizes[j], out var size, out var left))
             {

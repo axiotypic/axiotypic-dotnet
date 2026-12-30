@@ -78,8 +78,10 @@ public sealed class OutcomeExchange
         (KeepsGroups ? "Whole groups exchange outcomes" : "Rows exchange outcomes") + (HasBlocks ? " within blocks" : "");
 
     // Checks the rule against the outcomes.
-    internal ExchangeUnits Resolve(double[] outcomes, string outcomesParameter, string exchangeParameter)
+    internal ExchangeUnits Resolve(double[] outcomes, string outcomesParameter, string exchangeParameter,
+        OutcomeCancellation cancellation)
     {
+        cancellation.Check();
         var rows = outcomes.Length;
         if ((_groups ?? _blocks) is { } labels && labels.Codes.Length != rows)
         {
@@ -87,33 +89,84 @@ public sealed class OutcomeExchange
                 exchangeParameter);
         }
 
-        int[] unitOfRow = _groups?.Codes ?? [.. Enumerable.Range(0, rows)];
-        var firstRows = _groups is null ? unitOfRow : FirstRows(_groups);
-        for (var row = 0; row < rows; row++)
+        var firstRows = _groups is null ? Sequence(rows, cancellation) : FirstRows(_groups, cancellation);
+        var unitOfRow = _groups?.Codes ?? firstRows;
+        if (_groups is not null)
         {
-            var first = firstRows[unitOfRow[row]];
-            if (outcomes[row] != outcomes[first])
+            for (var row = 0; row < rows; row++)
             {
-                throw new ArgumentException($"Rows {first} and {row} are in the same group but have different outcomes. "
-                    + "Only groups with a single outcome can exchange outcomes.", outcomesParameter);
+                cancellation.Visit(OutcomeStep.CheckGroup, row);
+                var first = firstRows[unitOfRow[row]];
+                if (outcomes[row] != outcomes[first])
+                {
+                    throw new ArgumentException($"Rows {first} and {row} are in the same group but have different outcomes. "
+                        + "Only groups with a single outcome can exchange outcomes.", outcomesParameter);
+                }
             }
         }
 
-        // Units and blocks follow the order in which they first appear. Seeds rely on that order.
-        int[][] blocks = [.. Enumerable.Range(0, firstRows.Length)
-            .GroupBy(unit => _blocks?.Codes[firstRows[unit]] ?? 0)
-            .Select(block => block.ToArray())
-            .Where(block => block.Length > 1)];
-        return blocks.Length > 0 ? new ExchangeUnits(unitOfRow, firstRows, blocks)
-            : throw new ArgumentException("No outcome can exchange places with another one. Supply two or more "
+        cancellation.Check();
+        if (firstRows.Length <= (_blocks?.Sizes.Length ?? 1))
+        {
+            throw new ArgumentException("No outcome can exchange places with another one. Supply two or more "
                 + (KeepsGroups ? "groups" : "rows") + (HasBlocks ? " in at least one block." : "."), exchangeParameter);
+        }
+
+        if (_blocks is null)
+        {
+            var order = _groups is null ? firstRows : Sequence(firstRows.Length, cancellation);
+            return new ExchangeUnits(unitOfRow, firstRows, order, [order.Length]);
+        }
+
+        // Codes follow first appearance. Count units rather than rows, since a group can span several rows.
+        var offsets = new int[_blocks.Sizes.Length];
+        for (var unit = 0; unit < firstRows.Length; unit++)
+        {
+            cancellation.Visit(OutcomeStep.CountUnits, unit);
+            offsets[_blocks.Codes[firstRows[unit]]]++;
+        }
+
+        // Start each block at its offset. Filling in unit order preserves the order within each block and
+        // advances each offset to the end of that block.
+        var start = 0;
+        for (var block = 0; block < offsets.Length; block++)
+        {
+            cancellation.Visit(OutcomeStep.StartBlock, block);
+            var size = offsets[block];
+            offsets[block] = start;
+            start += size;
+        }
+
+        cancellation.Check();
+        var units = new int[firstRows.Length];
+        for (var unit = 0; unit < units.Length; unit++)
+        {
+            cancellation.Visit(OutcomeStep.PlaceUnit, unit);
+            var block = _blocks.Codes[firstRows[unit]];
+            units[offsets[block]++] = unit;
+        }
+
+        return new ExchangeUnits(unitOfRow, firstRows, units, offsets);
     }
 
-    private static int[] FirstRows(RowLabels labels)
+    private static int[] Sequence(int length, OutcomeCancellation cancellation)
+    {
+        var units = new int[length];
+        for (var i = 0; i < units.Length; i++)
+        {
+            cancellation.Visit(OutcomeStep.PlaceUnit, i);
+            units[i] = i;
+        }
+
+        return units;
+    }
+
+    private static int[] FirstRows(RowLabels labels, OutcomeCancellation cancellation = default)
     {
         var first = new int[labels.Sizes.Length];
         for (var row = labels.Codes.Length - 1; row >= 0; row--)
         {
+            cancellation.Visit(OutcomeStep.FindFirstRow, labels.Codes.Length - 1 - row);
             first[labels.Codes[row]] = row;
         }
 

@@ -229,7 +229,7 @@ public class CatalogJsonTests
 
         public VariableMetadata Metadata => source.Metadata;
 
-        public DomainKind DomainKind => source.DomainKind;
+        public DomainKind DomainKind => throw new InvalidOperationException("Unexpected inspection of a foreign definition.");
 
         public DomainDescription DescribeDomain() => source.DescribeDomain();
     }

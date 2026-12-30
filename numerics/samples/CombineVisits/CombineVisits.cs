@@ -3,11 +3,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
-
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 // Each visit has two scores. The second batch arrives in a different order.
 ReadOnlyDataFrame before =
@@ -38,20 +36,13 @@ var site = Col.Named<string>("site");
 var code = Col.Named<string>("code");
 var joined = visits.JoinWithPositions(fees, site, code, JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
 var matched = visits.Join(fees, site, code, JoinKind.Inner, JoinRelationship.ManyToOne, maxRows: 3);
-Console.WriteLine($"Visits with a fee {matched.RowCount} of {joined.Frame.RowCount}");
-
 var rows = joined.Frame.PivotLonger("stage", "score", Col.Named<double>("before"), Col.Named<double>("after"));
-var ids = rows.Column<int>("visit");
-var stages = rows.Column(stage);
-var scores = rows.Column(score);
-var charges = rows.Column<double>("fee");
-for (int i = 0; i < rows.RowCount; i++)
-{
-    var fee = double.IsNaN(charges[i]) ? "unknown" : charges[i].ToString("F2", CultureInfo.InvariantCulture);
-    Console.WriteLine($"{ids[i]} {stages[i]} {scores[i]} fee {fee}");
-}
 
-Console.WriteLine($"Fee source rows {string.Join(", ", joined.RightRows)}");
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"{matched.RowCount} of the {joined.Frame.RowCount} visits have a fee.");
+page.Write(rows);
+var source = joined.RightRows;
+page.WriteLine($"The rows of the fee table for visits 101, 102 and 103 are {source[0]}, {source[1]} and {source[2]}.");
 
 // Each site numbers its own visits. The report for visit 102 at A does not belong to visit 102 at B.
 ReadOnlyDataFrame reports =

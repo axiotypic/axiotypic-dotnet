@@ -4,16 +4,16 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var rows = TreeStudy.Column(TreeStudy.Inputs);
 var first = TreeStudy.FitBoosted(trees: 1).Predict(rows);
 var model = TreeStudy.FitBoosted(trees: 2);
 var second = model.Predict(rows);
 
-Console.WriteLine($"Starting value {model.StartingValue:R}");
-for (var i = 0; i < first.Length; i++)
-{
-    Console.WriteLine($"Input {TreeStudy.Inputs[i]} after one tree {first[i]:R}, after two trees {second[i]:R}");
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"The starting value is {model.StartingValue}.");
+page.WriteTable(Enumerable.Range(0, first.Length),
+    new("Input", i => TreeStudy.Inputs[i]),
+    new("After one tree", i => first[i]),
+    new("After two trees", i => second[i]));

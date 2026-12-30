@@ -3,17 +3,18 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Reports the latest completed round of a single boosted tree fit.</summary>
-/// <remarks>
-/// Pass a fresh monitor to FitWithProgress. Any number of readers can poll it without taking part in training.
-/// The monitor keeps no history, inputs or model. The last publication remains available after cancellation or failure.
-/// </remarks>
+/// <summary>Lets one or more readers follow a single boosted tree fit.</summary>
+/// <remarks>Pass a fresh instance to <c>FitWithProgress</c> for each call. The monitor keeps only the
+/// latest snapshot and retains no inputs or model. After cancellation or failure the last snapshot
+/// remains available. Check the training call itself for completion or errors.</remarks>
 public sealed class BoostingProgress
 {
     private static readonly BoostingSnapshot s_waiting = new(BoostingPhase.Waiting, 0, 0);
     private BoostingSnapshot _latest = s_waiting;
 
-    /// <summary>Returns the latest immutable snapshot. A reader can skip intermediate rounds.</summary>
+    /// <summary>Reads the latest progress without waiting for the fit to finish.</summary>
+    /// <returns>An immutable snapshot. Before training begins its phase is <see cref="BoostingPhase.Waiting"/>.
+    /// Consecutive reads can return the same snapshot or skip rounds.</returns>
     public BoostingSnapshot Read() => Volatile.Read(ref _latest);
 
     internal void Begin(int treeLimit)

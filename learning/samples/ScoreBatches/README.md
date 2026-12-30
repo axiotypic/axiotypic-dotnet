@@ -11,14 +11,21 @@ dotnet run --file learning/samples/ScoreBatches/ScoreBatches.cs -c Release --
 dotnet fsi learning/samples/ScoreBatches/ScoreBatches.fsx
 ```
 
-The default batch size is two. Add `3` after `--` in the C# command or after the script name in the F# command
-to read all three visits together. Both sizes give these scores.
+The default batch size is two. Each batch has a table of its own, so the program prints two.
 
 ```text
-Case 006 predicted score 6.181818181818182
-Case 007 predicted score 7.5606060606060606
-Case 008 predicted score 6.181818181818182
+Case     Predicted score
+----  ------------------
+006    6.181818181818182
+007   7.5606060606060606
+
+Case    Predicted score
+----  -----------------
+008   6.181818181818182
 ```
+
+Add `3` after `--` in the C# command or after the script name in the F# command to read all three visits together.
+The program then prints the same scores in one table.
 
 ## Why cases 006 and 008 agree
 

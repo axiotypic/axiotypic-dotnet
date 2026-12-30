@@ -7,6 +7,12 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>A prediction-only local design with a mix of fitted and previously unseen group keys.</summary>
+/// <remarks>
+/// For a school already in the fit, prediction uses its fitted deviations. For a
+/// new school, each joint draw supplies fresh deviations from the group distribution.
+/// Two future pupils at that same new school share those deviations within a draw.
+/// Use distinct keys for different schools.
+/// </remarks>
 public abstract class PredictiveGroup
 {
     private protected PredictiveGroup(GroupEffect effect, DesignMatrix design, GroupIndex groups)

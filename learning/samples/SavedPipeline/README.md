@@ -37,8 +37,8 @@ The writer prints the scale and prediction from the original fit. The reader loa
 without fitting it again. Both print enough digits to recover the exact values.
 
 ```text
-Input scale = 0.816496580927726
-Ridge at 2 = 4.5
+The input scale is 0.816496580927726.
+The ridge prediction at input 2 is 4.5.
 ```
 
 The [file](../../../docs/saved-files.md#the-fields-of-a-pipeline) contains quantities derived from the training

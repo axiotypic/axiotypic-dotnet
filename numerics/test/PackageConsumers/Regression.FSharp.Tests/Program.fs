@@ -89,6 +89,23 @@ match GeneralizedLinearModel.Fit(RegressionSpec(aliased, Response.Gaussian(y), L
 | :? RankDeficient -> Console.WriteLine "aliased design: rank deficient"
 | other -> failwith ("aliased design: expected a rank-deficient result, found " + string other + ".")
 
+// The row at zero stands for two observations. The mean of the predictor stays zero, and the mean response is 13/4.
+let weights = ObservationWeights.Frequency(ReadOnlySpan<int>([| 1; 2; 1 |]))
+
+let weighted =
+    let response = Response.Gaussian(y)
+    let model = GlmSpec.Create(design, response, MeanLink.Identity, VarianceLaw.Constant, weights = weights)
+    Glm.Fit(model).GetFitOrThrow()
+
+near "weighted fit" "intercept" 3.25 weighted.Coefficients[0]
+near "weighted fit" "slope" 1.5 weighted.Coefficients[1]
+near "weighted fit" "slope variance" 0.5625 (weighted.Covariance[ReadOnlySpan<nativeint>([| 1n; 1n |])])
+
+match Glm.Fit(GlmSpec.From(RegressionSpec(aliased, Response.Gaussian(y), Link.Identity), weights)) with
+| :? ExtendedGlmResult.Failure as failure when failure.Error = ExtendedGlmError.RankDeficient ->
+    Console.WriteLine "weighted aliased design: rank deficient"
+| other -> failwith ("weighted aliased design: expected a rank-deficient result, found " + string other + ".")
+
 // Fit takes one argument, so it also works as a function value.
 let fits = [ spec ] |> List.map GeneralizedLinearModel.Fit
 near "Fit as a function" "slope" 1.5 (fits.Head.GetFitOrThrow().Coefficients[1])

@@ -75,7 +75,8 @@ public sealed record CsvOptions
         Limits.Validate(schema?.Fields.Count ?? 1);
         foreach (var (name, rule) in Missing)
         {
-            if (schema is not null && !schema.Fields.Any(field => field.Name == name && field.ItemType == rule.Type))
+            if (schema is not null &&
+                (!schema.TryGetPosition(name, out var position) || schema.Fields[position].ItemType != rule.Type))
             {
                 throw new ArgumentException(
                     $"Missing tokens refer to an unknown or mistyped column '{MessageText.Describe(name)}'.",

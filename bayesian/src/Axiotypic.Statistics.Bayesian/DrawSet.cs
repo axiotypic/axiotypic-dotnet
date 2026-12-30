@@ -20,6 +20,12 @@ internal enum RowOrder
 }
 
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
+/// <remarks>
+/// A draw is one set of values for all variables. A chain is a sequence of draws.
+/// With four chains of 1,000 draws, <see cref="Draws"/> is 1,000 and there are
+/// 4,000 joint draws. Use <see cref="GetDraw"/> to keep related quantities
+/// together, or look up one variable by name to summarize it across draws.
+/// </remarks>
 public closed class DrawSet
 {
     private readonly Dictionary<string, VariableDraws> _lookup;
@@ -98,6 +104,35 @@ public closed class DrawSet
     }
 
     /// <summary>Estimates the probability of a joint event without losing within-draw dependence.</summary>
+    /// <remarks>
+    /// For ordinary draws this is the fraction for which the predicate is true.
+    /// For weighted draws it adds their normalized weights, skipping zero-weight rows.
+    /// Sorting each variable separately before comparing them would break the pairing.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <example>
+    /// Suppose two groups have independent uniform priors. The probability that B exceeds
+    /// A by more than 0.2 is the area of a triangle with legs 0.8 in the unit square.
+    /// The estimate should be near 0.8 × 0.8 / 2 = 0.32.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("A", new Beta(1, 1));
+    /// model.Parameter("B", new Beta(1, 1));
+    /// var draws = model.SamplePrior(10_000, 42);
+    /// double chance = draws.Probability(row =&gt; row["B"] - row["A"] &gt; 0.2);
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("A", Beta(1., 1.)) |&gt; ignore
+    /// model.Parameter("B", Beta(1., 1.)) |&gt; ignore
+    /// let draws = model.SamplePrior(10_000, 42UL)
+    /// let chance = draws.Probability(fun row -&gt; row["B"] - row["A"] &gt; 0.2)
+    /// </code>
+    /// </example>
     public double Probability(Func<JointDraw, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);

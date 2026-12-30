@@ -390,6 +390,17 @@ public sealed class RowWeightTests
         AssertClose([-Math.Sqrt(3), 1 / Math.Sqrt(3)], scaler.Transform(Matrix(1, 1, next)).ToArray());
     }
 
+    [Fact]
+    public void ALightOutlierDoesNotEraseTheCenterBetweenAdjacentValues()
+    {
+        // The two heavy rows have mean 1 + 2^-53 and variance 2^-106. The outlier changes each by less than 2^-199.
+        var next = Math.BitIncrement(1);
+        var scaler = Transforms.Standardize().FitWeighted(Matrix(1, 1, next, 0), [1, 1, Math.ScaleB(1, -200)]);
+        Assert.Equal(1, scaler.Means[0]);
+        Assert.Equal(Math.ScaleB(1, -53), scaler.Scales[0]);
+        Assert.Equal([-1, 1], scaler.Transform(Matrix(1, 1, next)).ToArray());
+    }
+
     public static TheoryData<double, string> BadWeights => new()
     {
         { -1, "The weight at row 2 must be finite and not negative." },

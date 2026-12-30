@@ -17,8 +17,12 @@ public sealed class CoefficientPrior
 
     /// <summary>Gives every coefficient the same normal prior, independent of the others. This includes the intercept.</summary>
     /// <remarks>
-    /// A coefficient has the scale of its column. The same prior therefore says more about a slope per year than about a slope
-    /// per month. The intercept is the log odds where each number is at its center and each category at its reference.
+    /// In a logistic regression, a slope measures the change in log odds for a one-unit
+    /// increase in its design column, holding the other columns fixed. With no scaling,
+    /// a slope per year is twelve times the slope per month. Switching to months calls
+    /// for dividing that slope's prior mean and standard deviation by twelve to keep the
+    /// same prior on the yearly change. This method applies one prior to every column.
+    /// Use <see cref="Model.CoefficientsByColumn"/> to change just one slope's prior.
     /// </remarks>
     /// <param name="mean">The mean, on the log odds scale.</param>
     /// <param name="standardDeviation">The standard deviation, which is positive.</param>

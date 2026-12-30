@@ -272,6 +272,9 @@ public static class NutsSampler
             (rejection.Process?.FailureMessage ?? "The log density and its gradient must be finite there."), nameof(initialPositions));
     }
 
+    // SamplingRecord.Load checks this versioned sequence without evaluating the target.
+    internal static double DrawStartCoordinate(Philox rng) => StartRadius * ((2 * rng.NextDouble()) - 1);
+
     internal static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
         SamplingCapture? capture, CancellationToken cancellationToken)
     {
@@ -285,7 +288,7 @@ public static class NutsSampler
             cancellationToken.ThrowIfCancellationRequested();
             for (var j = 0; j < position.Length; j++)
             {
-                position[j] = StartRadius * ((2 * rng.NextDouble()) - 1);
+                position[j] = DrawStartCoordinate(rng);
             }
 
             var accepted = integrator.TryStart(state, position, momentum, out var rejection);

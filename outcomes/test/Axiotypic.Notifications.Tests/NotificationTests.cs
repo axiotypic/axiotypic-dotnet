@@ -58,6 +58,17 @@ public class NotificationTests
     }
 
     [Fact]
+    public void Named_arguments_select_the_application_constructor()
+    {
+        var code = DiagnosticCode.FromString("CODE123456");
+
+        Assert.Equal(Notification.Error(code, "Message"),
+            new Notification(code: code, level: NotificationLevel.Error, message: "Message"));
+        _ = Assert.Throws<ArgumentException>("code", () =>
+            new Notification(level: NotificationLevel.Error, message: "Message", code: DiagnosticCode.Empty));
+    }
+
+    [Fact]
     public void The_constructor_for_JSON_reports_missing_and_invalid_values_as_invalid_JSON()
     {
         const NotificationLevel level = NotificationLevel.Error;
@@ -203,16 +214,22 @@ public class NotificationTests
     }
 
     [Fact]
-    public void Reads_a_fully_escaped_level_across_segments_as_a_name_or_value()
+    public void Reads_fully_escaped_codes_and_levels_across_segments_as_names_and_values()
     {
-        var escaped = EscapeEveryCharacter("Information");
-        var json = $$"""{"{{escaped}}":"{{escaped}}"}""";
-        // Split inside a Unicode escape at each end of the document.
-        var reader = CreateSplitReader(json, 5, json.Length - 5);
+        Check("Information", NotificationLevel.Information);
+        Check("ABCD12345678", DiagnosticCode.FromString("ABCD12345678"));
 
-        var result = JsonSerializer.Deserialize<Dictionary<NotificationLevel, NotificationLevel>>(ref reader);
+        static void Check<T>(string text, T expected) where T : struct
+        {
+            var escaped = EscapeEveryCharacter(text);
+            var json = $$"""{"{{escaped}}":"{{escaped}}"}""";
+            // Split inside a Unicode escape at each end of the document.
+            var reader = CreateSplitReader(json, 5, json.Length - 5);
 
-        Assert.Equal(NotificationLevel.Information, result![NotificationLevel.Information]);
+            var result = JsonSerializer.Deserialize<Dictionary<T, T>>(ref reader);
+
+            Assert.Equal(expected, result![expected]);
+        }
     }
 
     // The reader gives even a number of one digit as a sequence if a segment ends after it.
@@ -293,6 +310,16 @@ public class NotificationTests
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NotificationLevel>($"\"{name}\""));
         _ = Assert.Throws<JsonException>(() =>
             JsonSerializer.Deserialize<Dictionary<NotificationLevel, int>>($$"""{"{{name}}":0}"""));
+    }
+
+    [Fact]
+    public void Level_keys_require_names_even_when_values_allow_numbers()
+    {
+        var levels = JsonSerializer.Deserialize<Dictionary<NotificationLevel, NotificationLevel>>("""{"WARNING":4}""");
+
+        Assert.Equal(NotificationLevel.Error, levels![NotificationLevel.Warning]);
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<Dictionary<NotificationLevel, int>>("""{"3":1}"""));
     }
 
     [Fact]

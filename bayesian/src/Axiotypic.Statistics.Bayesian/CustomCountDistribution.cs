@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <example>
 /// On some days nobody works, so the count is zero. On other days the count has a Poisson distribution. A zero can
 /// come from either kind of day, so the formula adds the two probabilities.
-/// <code>
+/// <code language="csharp">
 /// using System.Linq;
 /// using Axiotypic.Numerics.RandomNumbers;
 /// using Axiotypic.Statistics.Bayesian;
@@ -31,6 +31,30 @@ namespace Axiotypic.Statistics.Bayesian;
 ///     draw: (p, rng) =&gt; rng.NextDouble() &lt; p[0] ? 0 : new PoissonDistribution(p[1]).Sample(rng),
 ///     mean: (1 - idle) * rate);
 /// model.Observe("finished", finished, Response.Poisson([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]));
+/// </code>
+/// <code language="fsharp">
+/// open System
+/// open Axiotypic.Numerics.RandomNumbers
+/// open Axiotypic.Statistics.Bayesian
+/// open Axiotypic.Statistics.Distributions
+/// open Axiotypic.Statistics.Modeling
+/// open type Axiotypic.Statistics.Bayesian.Functions
+///
+/// let model = Model()
+/// let idle = model.Parameter("idle", Beta(2., 6.))
+/// let rate = model.Parameter("rate", Exponential(1.))
+/// let finished =
+///     CustomCountDistribution(
+///         "Zero-inflated Poisson", [| idle; rate |],
+///         (fun counts p -&gt;
+///             let isZero = counts.Counts.ToArray() |&gt; Array.map (fun n -&gt; if n = 0 then 1. else 0.)
+///             let noWork = Log p[0] + Log(Expr.Constant isZero)
+///             let work = Log(1. - p[0]) + Poisson(p[1]).LogProbabilities(counts)
+///             LogAddExp(noWork, work)),
+///         draw = (fun p rng -&gt; if rng.NextDouble() &lt; p[0] then 0 else PoissonDistribution(p[1]).Sample rng),
+///         mean = (1. - idle) * rate)
+/// let counts = Response.Poisson(ReadOnlySpan [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |])
+/// model.Observe("finished", finished, counts)
 /// </code>
 /// </example>
 /// <remarks>

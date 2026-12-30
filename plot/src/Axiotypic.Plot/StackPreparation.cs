@@ -9,8 +9,8 @@ internal sealed partial class PanelPreparation
 {
     private void StackBars()
     {
-        var positive = new Dictionary<int, ExactNumber>();
-        var negative = new Dictionary<int, ExactNumber>();
+        var positive = new Dictionary<int, (ExactNumber Value, bool FromDouble)>();
+        var negative = new Dictionary<int, (ExactNumber Value, bool FromDouble)>();
         _layers = ImmutableArray.CreateRange(_layers, layer => layer.Kind == MarkKind.Bars ? Stack(layer) : layer);
 
         PreparedLayer Stack(PreparedLayer layer)
@@ -19,14 +19,15 @@ internal sealed partial class PanelPreparation
             var indices = ((PreparedColumn<int>)layer.Channels[0]).Values.Values;
             var heights = layer.Channels[1];
             var zero = ExactNumber.FromInteger(0);
+            var fromDouble = heights.IsBinaryFloat;
             var starts = ImmutableArray.CreateBuilder<ExactNumber>(indices.Length);
             var ends = ImmutableArray.CreateBuilder<ExactNumber>(indices.Length);
             var table = layer.Table!;
             // Keep the original row indices across gaps. Counts have one row per level even without observations.
             for (var row = 0; row < indices.Length; row++)
             {
-                var empty = layer.Source is GroupSource && layer.Runs.IsEmpty
-                    ? positive.GetValueOrDefault(indices[row], zero)
+                var empty = layer.Source is GroupSource && layer.Runs.IsEmpty && positive.TryGetValue(indices[row], out var total)
+                    ? total.Value
                     : zero;
                 starts.Add(empty);
                 ends.Add(empty);
@@ -39,12 +40,13 @@ internal sealed partial class PanelPreparation
                     var value = heights.ReadExact(row);
                     var totals = value.Sign < 0 ? negative : positive;
                     var category = indices[row];
-                    var start = totals.GetValueOrDefault(category, zero);
+                    var (start, earlierFloat) = totals.GetValueOrDefault(category, (zero, false));
                     var end = start + value;
                     starts[row] = start;
                     ends[row] = end;
-                    totals[category] = end;
-                    _y.Include(end);
+                    var endFromDouble = earlierFloat || fromDouble;
+                    totals[category] = (end, endFromDouble);
+                    _y.Include(end, endFromDouble);
                 }
             }
 

@@ -146,6 +146,7 @@ public class PngWriterTests
         Assert.Equal<byte>([137, 80, 78, 71, 13, 10, 26, 10], Read(8));
         chunks = 0;
         var header = false;
+        var srgb = false;
         while (true)
         {
             var length = BinaryPrimitives.ReadInt32BigEndian(Read(4));
@@ -177,21 +178,25 @@ public class PngWriterTests
             }
             else if (type.SequenceEqual("IDAT"u8))
             {
-                Assert.True(header);
+                Assert.True(srgb);
                 Assert.InRange(length, 1, 32 * 1024);
                 compressed.Write(data);
                 chunks++;
             }
             else if (type.SequenceEqual("IEND"u8))
             {
+                Assert.True(chunks > 0);
                 Assert.Equal(0, length);
                 Assert.Equal(input.Length, input.Position);
                 break;
             }
             else
             {
+                Assert.True(header);
+                Assert.False(srgb);
                 Assert.True(type.SequenceEqual("sRGB"u8));
                 Assert.Equal<byte>([0], data);
+                srgb = true;
             }
         }
 

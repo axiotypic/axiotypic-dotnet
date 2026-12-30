@@ -64,6 +64,8 @@ public sealed class BinomialDistribution : DiscreteDistribution
 
     private protected override double Lean => 1.0 - (2.0 * SuccessProbability);
 
+    private bool IsFair => SuccessProbability == 0.5;
+
     // This is exact from a half up. Below, it can round, and a large number of trials would magnify what it loses.
     private double FailureProbability => 1.0 - SuccessProbability;
 
@@ -119,25 +121,28 @@ public sealed class BinomialDistribution : DiscreteDistribution
         return exponent + function.LogScale - Math.Log(k * (failures / Trials));
     }
 
-    private protected override (double Lower, double Upper) GetTails(int k)
+    private protected override (double Lower, double Upper) GetScaledTails(int k)
     {
         if (_power > 0)
         {
             var (_, lowerTail, upperTail) = GetExact(k);
-            return (lowerTail, upperTail);
+            return (TailScale * lowerTail, TailScale * upperTail);
         }
 
-        // At each end one tail is a single probability.
+        // At each end one tail is a single probability. For fair trials it is a power of two, which the scale keeps
+        // exact when it is too small for a double. An exact test doubles it.
         if (k == 0)
         {
             var none = GetProbabilityOfNone();
-            return (none, Trials == 1 ? SuccessProbability : GetComplement(none, GetRateOfNone()));
+            var some = Trials == 1 ? SuccessProbability : GetComplement(none, GetRateOfNone());
+            return (IsFair ? Math.ScaleB(TailScale, -Trials) : TailScale * none, TailScale * some);
         }
 
         if (k == Trials - 1)
         {
             var all = Math.Pow(SuccessProbability, Trials);
-            return (GetComplement(all, GetRateOfAll()), all);
+            var fewer = GetComplement(all, GetRateOfAll());
+            return (TailScale * fewer, IsFair ? Math.ScaleB(TailScale, -Trials) : TailScale * all);
         }
 
         // With as many counts up to k as above it, fair trials give two halves. Near there, calculate the difference from
@@ -151,7 +156,7 @@ public sealed class BinomialDistribution : DiscreteDistribution
         // when draw k + 1 in order of size is below it, and that draw has a beta distribution.
         var (upper, lower) = new BetaFunction(k + 1.0, Trials - k).Tails(
             SuccessProbability, FailureProbability, GetExcess(Trials + 1.0, k + 1.0), TailScale);
-        return (lower / TailScale, upper / TailScale);
+        return (lower, upper);
     }
 
     /// <summary>
@@ -208,7 +213,10 @@ public sealed class BinomialDistribution : DiscreteDistribution
         }
     }
 
-    /// <summary>Gets the two tails at the middle count of an odd number of trials.</summary>
+    /// <summary>
+    /// Gets <see cref="DiscreteDistribution.TailScale"/> times the two tails at the middle count of an odd number of
+    /// trials.
+    /// </summary>
     /// <param name="half">The number of counts on each side, which is also both shapes of the beta distribution.</param>
     private (double Lower, double Upper) GetMiddleTails(double half)
     {
@@ -221,8 +229,8 @@ public sealed class BinomialDistribution : DiscreteDistribution
             square, rest, (half * square) - (0.5 * rest), TailScale);
 
         // Halving after removing the scale would round a subnormal tail twice and could move a quantile.
-        var small = smaller / (2.0 * TailScale);
-        var large = 0.5 + (difference / (2.0 * TailScale));
+        var small = 0.5 * smaller;
+        var large = (0.5 * TailScale) + (0.5 * difference);
         return lean <= 0.0 ? (large, small) : (small, large);
     }
 
