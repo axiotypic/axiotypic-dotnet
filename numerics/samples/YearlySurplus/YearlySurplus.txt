@@ -1,0 +1,16 @@
+Amount                Mean  Standard deviation
+------------------  ------  ------------------
+Income              5438.6               131.4
+Running costs       5066.7               124.7
+Repairs              218.6                96.4
+Surplus, exact       153.3               205.2
+Surplus, simulated   153.1               205.0
+
+Case                      Mean  Lower  Upper  Deficits
+------------------------  ----  -----  -----  --------
+As planned                 153   -195    477      22 %
+Income 5% lower           -119   -460    198      71 %
+Running costs up to 5800    20   -455    432      45 %
+Repairs twice as high      -65   -524    329      57 %
+
+90% of the simulated years are between Lower and Upper. Deficits is the share of years below zero.

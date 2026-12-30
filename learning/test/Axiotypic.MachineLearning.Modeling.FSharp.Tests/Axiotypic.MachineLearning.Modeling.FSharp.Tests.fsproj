@@ -7,6 +7,7 @@
     <Compile Include="FeaturePlanTests.fs" />
     <Compile Include="FrameLogisticTests.fs" />
     <Compile Include="FrameClassificationValidationTests.fs" />
+    <Compile Include="FrameThresholdTests.fs" />
     <Compile Include="FrameRidgeTests.fs" />
     <Compile Include="SavedFrameLogisticTests.fs" />
     <Compile Include="SavedFrameRidgeTests.fs" />
