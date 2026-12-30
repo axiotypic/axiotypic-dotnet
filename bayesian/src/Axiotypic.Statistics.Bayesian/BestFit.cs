@@ -12,9 +12,10 @@ public sealed class BestFit
 {
     private readonly Dictionary<string, BestFitEstimate> _byName = new(StringComparer.Ordinal);
 
-    internal BestFit(BestFitEstimate[] estimates, double logLikelihood, int searches, int searchesThatAgree)
+    internal BestFit(BestFitEstimate[] estimates, int parameterCount, double logLikelihood, int searches, int searchesThatAgree)
     {
         Estimates = Array.AsReadOnly(estimates);
+        ParameterCount = parameterCount;
         LogLikelihood = logLikelihood;
         Searches = searches;
         SearchesThatAgree = searchesThatAgree;
@@ -33,8 +34,9 @@ public sealed class BestFit
     /// <remarks>It includes every constant, and no prior.</remarks>
     public double LogLikelihood { get; }
 
-    /// <summary>Gets the number of estimates, counting each element of a vector.</summary>
-    public int ParameterCount => Estimates.Count;
+    /// <summary>Gets the number of free parameters in the model, including those estimated at an edge.</summary>
+    /// <remarks>K proportions that sum to one contribute K − 1 parameters and K estimates.</remarks>
+    public int ParameterCount { get; }
 
     /// <summary>Gets the number of searches.</summary>
     public int Searches { get; }

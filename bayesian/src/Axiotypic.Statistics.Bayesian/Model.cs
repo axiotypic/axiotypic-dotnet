@@ -128,8 +128,9 @@ public sealed partial class Model
     {
         ArgumentNullException.ThrowIfNull(prior);
         prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
-        var coordinates = Declare(name, dimension, prior.Support, schema);
-        var values = prior.Support.Values(coordinates);
+        var supports = (prior as Truncated)?.ElementSupports;
+        var coordinates = Declare(name, dimension, prior.Support, schema, supports);
+        var values = supports is null ? prior.Support.Values(coordinates) : FittedColumns(coordinates, supports);
         var (target, density) = prior.PriorTerms(coordinates, values);
         _priors.Add(new(density, prior));
         AddPrior(target);
@@ -186,10 +187,31 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(distribution);
         var data = distribution.Observations(observed, _owner, nameof(distribution));
         var terms = distribution.ObservedTerms(data);
+        AddMeasurements(name, distribution, terms, data.Data!, null);
+    }
+
+    /// <summary>Copies continuous observations and adds a log density for each exact value and a log probability for each range.</summary>
+    /// <remarks>
+    /// Simulations and expected responses describe the measurement before censoring. Use <see cref="ValueRange.Contains"/>
+    /// to check whether a simulated value would have fallen in a reported range. Comparisons require the same reports.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentException">The name is invalid or in use, or the reports are empty, impossible or unsupported.</exception>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        var (terms, data, ranges) = distribution.Reports(observed, _owner, nameof(distribution));
+        AddMeasurements(name, distribution, terms, data, ranges);
+    }
+
+    private void AddMeasurements(string name, RealDistribution distribution, Expr terms, double[] data, ValueRange[]? ranges)
+    {
+        var kind = ranges is null ? LikelihoodKind.Density : LikelihoodKind.Censored;
+        var mean = distribution.Mean;
         Reserve(name);
-        _outcomes.Add(new(name, observed.Length, distribution.Mean, Distribution: distribution));
-        _observations.Add(new(name, distribution.Name, LikelihoodKind.Density, terms, data.Data!, null,
-            Continuous: distribution));
+        _outcomes.Add(new(name, data.Length, mean, Distribution: distribution));
+        _observations.Add(new(name, distribution.Name, kind, terms, data, null, Continuous: distribution, Ranges: ranges));
         AddFactor(Functions.Sum(terms));
     }
 
@@ -250,6 +272,19 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(distribution);
         distribution.ValidateCounts(counts, _owner, nameof(distribution));
         AddSuccesses(name, distribution, counts);
+    }
+
+    /// <summary>Adds one joint multinomial log probability per row, including all constants.</summary>
+    /// <remarks>Counts follow the order of the probabilities. A row without trials contributes zero.</remarks>
+    /// <exception cref="ArgumentNullException">The distribution or counts are null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or in use, or the probabilities do not fit the model or counts.</exception>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        var terms = distribution.LogProbabilities(counts, _owner, nameof(distribution));
+        var trials = counts.Trials.ToArray();
+        MultinomialOutcome(name, distribution, trials);
+        AddProbabilities(name, nameof(Multinomial), terms, counts.Counts, trials);
     }
 
     /// <summary>Adds one log probability per row of category counts, including all constants.</summary>
@@ -570,11 +605,12 @@ public sealed partial class Model
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
         Support[]? columnSupports = null)
     {
-        var length = dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
-        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
+        var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count,
+            dimension: length == dimension?.Length ? dimension : null);
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
         {
             Bounds = support.Bounds,
