@@ -1,6 +1,6 @@
 {
   // Compare each package's API with this release. Advance it once a release is on the feed.
-  "baseline": "v0.25.0",
+  "baseline": "v0.26.0",
 
   // Each package comes after those that it depends on. The graph and the checks never depend on an adapter.
   "releaseOrder": [

@@ -189,10 +189,11 @@ public class IntervalTests
             [(0.2, 0.25, 0.4, 0.75), (0, 0, 0.1, 1), (0.9, 0, 1, 0.25)]);
 
         // The second of three bins has the density 2 / 4 / 2, and the axis stops at 0.5. The first bin has no height.
+        // A line at each inner edge follows the boxes.
         Check(
             Panel.Create(Mark.Histogram([1, 2, 3, 4], Bins.Edges([-1, 1, 3, 5]), HistogramScale.Density))
                 .WithX(Numeric(-1, 5)).WithY(Axis.Linear(new Range<double>(0, 0.5))),
-            [(1 / 3.0, 0.5, 2 / 3.0, 1), (2 / 3.0, 0.5, 1, 1)]);
+            [(1 / 3.0, 0.5, 2 / 3.0, 1), (2 / 3.0, 0.5, 1, 1), (1 / 3.0, 0.5, 1 / 3.0, 1), (2 / 3.0, 0.5, 2 / 3.0, 1)]);
 
         // A bar fills four fifths of its half of the axis, and starts from zero.
         var categories = reverse ? Axis.Category().Reverse() : Axis.Category();

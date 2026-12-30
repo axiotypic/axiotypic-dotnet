@@ -18,6 +18,10 @@ public sealed class RegressionStreamTests
             [0xC150813F630B991BUL, 0x7A235ADFABA5EDDDUL, 0x915FC855C01143A7UL, 0x63BDD6806D51125BUL]);
         Check(RandomStreamOperation.RegressionPermutation, 0x5045524D,
             [0x846A111F6243A6CEUL, 0x347DEAFC25FEB6D2UL, 0x599E57D3254BA54CUL, 0x7E7A738721AA71F9UL]);
+        // These words come from NumPy, which also gives the words above:
+        // Philox(SeedSequence((0x424C4F4B << 96) | 4101, spawn_key=(7,))).random_raw(4).
+        Check(RandomStreamOperation.RegressionBlockBootstrap, 0x424C4F4B,
+            [0xAB29B52AB1868DE3UL, 0xC396D93914F79FDAUL, 0xDAF55CCFF6F24F0FUL, 0x429EBEBA231B9F4FUL]);
         Check(RandomStreamOperation.RegressionMixedBootstrap, 0x4D495842,
             [0x88211FB37C250534UL, 0x38C71647CB8481CFUL, 0x3700AB92148D7A85UL, 0x9AD66EA87E5FA35AUL]);
     }
