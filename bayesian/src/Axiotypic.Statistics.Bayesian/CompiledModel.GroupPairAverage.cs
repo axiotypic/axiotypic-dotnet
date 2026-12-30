@@ -240,8 +240,8 @@ public sealed partial class CompiledModel
                     found.Add(node);
                 }
 
-                Use(node.Left, split && node.Left is { } left && RowBlocks.ReadsRows(node, left));
-                Use(node.Right, split && node.Right is { } right && RowBlocks.ReadsRows(node, right));
+                Use(node.Left, split && node.Left is { } left && RowBlocks.ReadsRows(node, left, isRight: false));
+                Use(node.Right, split && node.Right is { } right && RowBlocks.ReadsRows(node, right, isRight: true));
             }
 
             return found;
@@ -287,8 +287,8 @@ public sealed partial class CompiledModel
                 var count = Math.Min(BlockRows, _plan.Map.Length - first);
                 foreach (var step in _byRow)
                 {
-                    var left = Operand(step.Node, step.Node.Left, step.Left, workspace);
-                    var right = Operand(step.Node, step.Node.Right, step.Right, workspace);
+                    var left = Operand(step.Node, step.Node.Left, step.Left, workspace, isRight: false);
+                    var right = Operand(step.Node, step.Node.Right, step.Right, workspace, isRight: true);
                     var output = workspace.Slice(step.Start + first, count);
                     Step.ForwardRows(step.Node, first, left, right, output);
                     if (step.AllowsLogOfZero)
@@ -297,9 +297,9 @@ public sealed partial class CompiledModel
                     }
                 }
 
-                ReadOnlySpan<double> Operand(Expr node, Expr? operand, int start, ReadOnlySpan<double> values) =>
+                ReadOnlySpan<double> Operand(Expr node, Expr? operand, int start, ReadOnlySpan<double> values, bool isRight) =>
                     operand is null ? default
-                    : RowBlocks.ReadsRows(node, operand) ? values.Slice(start + first, count)
+                    : RowBlocks.ReadsRows(node, operand, isRight) ? values.Slice(start + first, count)
                     : values.Slice(start, operand.Length);
             }
         }

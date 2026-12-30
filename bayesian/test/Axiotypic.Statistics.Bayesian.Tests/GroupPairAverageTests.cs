@@ -286,6 +286,63 @@ public sealed class GroupPairAverageTests
         return probability;
     }
 
+    // With 30 questions there are as many thresholds and gaps as rows, and with 50 as many thresholds. They must not look
+    // like one for each row, because the calculation runs the rows in blocks. People share questions. Otherwise a new person
+    // would need new thresholds too.
+    [Theory]
+    [InlineData(30)]
+    [InlineData(50)]
+    public void OrderedAnswersMatchADenseGrid(int questionCount)
+    {
+        const int Rows = 150;
+        const int PeopleCount = 25;
+        string[] labels = ["never", "sometimes", "often", "always"];
+        int[] person = [.. Enumerable.Range(0, Rows).Select(row => row % PeopleCount)];
+        int[] question = [.. Enumerable.Range(0, Rows).Select(row => (row + (row / PeopleCount)) * 7 % questionCount)];
+        double[] x = [.. Enumerable.Range(0, Rows).Select(row => (row / PeopleCount / 2.5) - 1)];
+        int[] answer = [.. Enumerable.Range(0, Rows).Select(row => row * row % 11 % 4)];
+        var people = People(person, PeopleCount);
+        var questions = GroupIndex.Create(Series.Create(question, name: "question"), [.. Enumerable.Range(0, questionCount)]);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 0.9), people);
+        var slope = model.ParameterBy("slope", new Normal(-0.3 * level, 0.6), people);
+        var cut = model.Thresholds("cut", labels, new Normal(-1, 1), new HalfNormal(1), questions);
+        model.Observe("y", new OrderedLogistic(level[people] + (x * slope[people]), cut[questions]),
+            new OrderedAnswers(labels, [.. answer.Select(i => labels[i])]));
+        var fit = model.Sample(new NutsOptions(1610) { Chains = 1, Warmup = 100, Draws = 2 }, cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", ["level", "slope"], workers: 2, Token));
+        for (var draw = 0; draw < fit.Draws; draw++)
+        {
+            double[] cuts = [.. Enumerable.Range(0, 3 * questionCount).Select(k => fit["cut"].Draws(k)[draw])];
+            for (var g = 0; g < PeopleCount; g++)
+            {
+                const double Step = 0.1;
+                var sum = 0.0;
+                for (var i = -70; i <= 70; i++)
+                {
+                    for (var j = -70; j <= 70; j++)
+                    {
+                        var (a, b) = (Step * i, Step * j);
+                        var product = Math.Exp(-0.5 * ((a * a) + (b * b))) / (2 * Math.PI) * Step * Step;
+                        for (var row = g; row < Rows; row += PeopleCount)
+                        {
+                            var center = (0.9 * a) + (x[row] * ((-0.27 * a) + (0.6 * b)));
+                            product *= AtMost(row, answer[row], center) - AtMost(row, answer[row] - 1, center);
+                        }
+
+                        sum += product;
+                    }
+                }
+
+                Assert.Equal(Math.Log(sum), values[(draw * PeopleCount) + g], 1e-6);
+            }
+
+            // The chance of this answer or a lower one.
+            double AtMost(int row, int position, double center) => position < 0 ? 0 : position == 3 ? 1
+                : 1 / (1 + Math.Exp(center - cuts[(3 * question[row]) + position]));
+        }
+    }
+
     // A person answers yes where a normal value with standard deviation 1 falls below the row's input. With one row per
     // person, the input is normal too.
     [Theory]
