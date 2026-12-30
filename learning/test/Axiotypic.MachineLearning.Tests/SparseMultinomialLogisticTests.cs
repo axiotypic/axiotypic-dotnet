@@ -130,7 +130,8 @@ public sealed class SparseMultinomialLogisticTests
         var random = new Pcg64Dxsm(7);
         double[] values = [.. Enumerable.Range(0, Rows * Columns).Select(i => (i / Columns, i % Columns) switch
         {
-            // The first two rows are empty, and so is the third column. The solver fills in the one other zero of the last.
+            // The first row and the third column are empty. The last column is far from zero, so the solver subtracts its mean
+            // and fills in its one zero.
             (0 or 1, not 4) or (_, 2) or (0, 4) => 0,
             (_, 4) => 50 + random.NextDouble(),
             _ => random.NextDouble() < 0.6 ? 0 : 3 * random.NextDouble(),
