@@ -9,9 +9,10 @@ namespace Axiotypic.Statistics.Categorical;
 
 internal static class TableMargins
 {
-    // Compare actual margin levels, not coded scores. Include reference levels and lower margins.
-    internal static (double Absolute, double Scaled) Errors(LogLinearSpec spec, double[] means, CancellationToken token)
+    // Include reference levels and lower margins for the categorical part of the design.
+    internal static (double Absolute, double Scaled) Errors(TableBasis basis, double[] means, CancellationToken token)
     {
+        var spec = basis.Design.Spec;
         var axes = spec.Table.Axes;
         var strides = new int[axes.Count];
         var stride = 1;
@@ -57,6 +58,24 @@ internal static class TableMargins
                 absolute = Math.Max(absolute, error);
                 scaled = Math.Max(scaled, error / Math.Max(1L, observed[i]));
             }
+        }
+
+        // Check every supplied score equation, even if the numerical rank decision dropped its column.
+        for (var j = spec.CandidateColumnCount; j < basis.CandidateToBasis.Length; j++)
+        {
+            token.ThrowIfCancellationRequested();
+            var column = basis.GetColumn(j);
+            double difference = 0, size = 0;
+            for (var row = 0; row < column.Length; row++)
+            {
+                var cell = basis.Design.RowToCell[row];
+                var count = basis.Design.Counts[row];
+                difference += column[row] * (means[cell] - count);
+                size += Math.Abs(column[row]) * count;
+            }
+
+            absolute = Math.Max(absolute, Math.Abs(difference));
+            scaled = Math.Max(scaled, Math.Abs(difference) / Math.Max(1, size));
         }
 
         return (absolute, scaled);

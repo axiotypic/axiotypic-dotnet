@@ -36,6 +36,35 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic tables. Check ranks, degrees of freedom and design columns
+exactly. For estimates, fitted counts, deviances and likelihoods allow 10⁻¹⁰ plus 10⁻⁸ times the absolute reference.
+Require scaled errors at most 10⁻⁹ for both the ordinary margins and the score equations. The F# check uses absolute
+10⁻⁹ for counts and 10⁻⁸ for the deviance difference.
+
+- **C26, two axes.** Number rows and columns from zero. The means 16 × 2^((i−1)(j−1)) have the observed margins and
+  the observed sum of ij times count. For independence take the product of the margins divided by 584. For separate
+  row slopes start all means at one. Scale each column to its observed total. Within each row multiply cell j by
+  exp(bj), bisecting b between −10 and 10 for 60 steps to match the observed mean of j. Scale the row to its total.
+  Repeat until no cell changes by more than 10⁻¹². For column slopes transpose the counts first. The two deviances are
+  7.423734626359 and 6.945133991342. In the layered example, swapping the counts in the second layer makes the pooled
+  cross product balance at a common coefficient of zero, while the separate odds ratios are 9 and 1/9.
+- **C26, age and opinion.** The four groups have identical totals for each opinion. Sum over groups and fit the three
+  proportions within each age. Relative to the first opinion use two logits with intercepts and age minus 3.5. For
+  degree two also use squared centered age minus 35/12. For the categorical fit take the observed proportions by age.
+  Divide the resulting counts by four for each group. The deviances on the original 72 cells are 33.19604605248,
+  33.07894484812 and 25.79639455107. Degree five spans the six age levels with the intercept.
+- **C16, decided votes.** Use 40 trials for each of 24 profiles. Fit a binary logit with four group intercepts and
+  either five age indicators or age minus 3.5. To tie the first two groups, use one intercept for both. Keep all
+  trials and residuals separate. In the smaller example two groups share odds of 1/2 because their combined yes count
+  is 30 out of 90. Their fitted yes counts are 10 and 20, including a group with no observed yes votes.
+
+For both logit references start the coefficients at zero. For each coefficient in turn solve for zero weighted
+residual sum by bisection on a change between −10 and 10, using the predictor as the weight. Stop when every change
+in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
+binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
