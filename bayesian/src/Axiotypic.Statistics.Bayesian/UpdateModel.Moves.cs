@@ -76,8 +76,8 @@ public sealed partial class UpdateModel
             var offset = 0;
             foreach (var variable in fresh)
             {
-                variable.RestorePosition(chain, row, position.AsSpan(offset, variable.Length));
-                offset += variable.Length;
+                variable.RestorePosition(chain, row, position.AsSpan(offset, variable.CoordinateCount));
+                offset += variable.CoordinateCount;
             }
 
             var parent = index / copies;
@@ -245,7 +245,7 @@ public sealed partial class UpdateModel
             var (chain, row) = Math.DivRem(index, draws);
             foreach (var (variable, offset) in plan.Inputs)
             {
-                variable.CopyFittedInput(chain, row, _position.AsSpan(offset, variable.Length));
+                variable.CopyFittedInput(chain, row, _position.AsSpan(offset, variable.CoordinateCount));
             }
         }
 

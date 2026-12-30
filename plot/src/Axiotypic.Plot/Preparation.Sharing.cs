@@ -9,7 +9,7 @@ namespace Axiotypic.Plot;
 /// <summary>Assigns colors, patterns and marker shapes in first appearance order, before drawing any panel.</summary>
 internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
-    private readonly Dictionary<(bool Explicit, string Key), (int Index, string Panel, Layer Layer)> _entries = [];
+    private readonly Dictionary<(bool Explicit, string Key), Series> _entries = [];
     private int _next;
 
     /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
@@ -23,20 +23,55 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         // Generated keys identify positions within a panel. They say nothing about the identity of a series.
         var byKey = shared && layer.HasOwnKey;
         var key = byKey ? layer.Key! : layer.Title;
-        if (!_entries.TryGetValue((byKey, key), out var first))
+        if (!_entries.TryGetValue((byKey, key), out var series))
         {
-            _entries.Add((byKey, key), (_next, panel, layer));
-            return _next++;
+            _entries.Add((byKey, key), series = new(_next++));
         }
 
-        if (shared && (layer.Title != first.Layer.Title || layer.Style != first.Layer.Style))
+        if (shared && series.Add(panel, layer) is { } other)
         {
             faults.Add(new(PlotDiagnosticCode.InvalidData,
-                $"Series '{MessageText.Describe(key)}' in panels '{first.Panel}' and '{panel}' needs the same title and style for a shared legend.",
+                $"Series '{MessageText.Describe(key)}' in panels '{other}' and '{panel}' needs the same title and style for a shared legend.",
                 panel, layer.Key, "legend"));
         }
 
-        return first.Index;
+        return series.Index;
+    }
+
+    /// <summary>One series, with the first of its layers that can use each setting.</summary>
+    private sealed class Series(int index)
+    {
+        private (string Panel, Layer Layer)? _first;
+        private (string Panel, Layer Layer)? _marked;
+        private (string Panel, Layer Layer)? _dashed;
+        private (string Panel, Layer Layer)? _patterned;
+
+        public int Index => index;
+
+        /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
+        /// <remarks>
+        /// A line has no marker and points have no dashes, so those settings count only between two layers that can use them. They are
+        /// compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
+        /// </remarks>
+        public string? Add(string panel, Layer layer)
+        {
+            var data = layer.Data;
+            return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
+                ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => PanelPainter.Dashes(layer.Style, index))
+                ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
+
+            string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
+            {
+                if (!applies)
+                {
+                    return null;
+                }
+
+                first ??= (panel, layer);
+                return EqualityComparer<T>.Default.Equals(read(first.Value.Layer), read(layer)) ? null : first.Value.Panel;
+            }
+        }
     }
 }
 

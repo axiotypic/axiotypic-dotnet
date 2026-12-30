@@ -94,6 +94,12 @@ book:
         - methods/bayesian-model-comparison/psis-loo.qmd
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
+        - methods/bayesian-model-comparison/stacking.qmd
+        - methods/bayesian-model-comparison/leave-future-out.qmd
+    - part: Bayesian model checking
+      chapters:
+        - methods/bayesian-checking/calibration.qmd
+        - methods/bayesian-checking/sensitivity.qmd
     - part: Interpolation
       chapters:
         - methods/interpolation/cubic-splines.qmd

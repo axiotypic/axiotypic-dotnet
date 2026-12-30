@@ -10,6 +10,7 @@
     <ProjectReference Include="../Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <!-- Regression and Bayesian embed a saved schema in their own files. -->
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Categorical" />
     <!-- Feature plans reuse the schema without building a dense training matrix. -->
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.FSharp.Tests" />
