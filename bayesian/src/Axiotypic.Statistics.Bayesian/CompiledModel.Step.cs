@@ -187,6 +187,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.FromLogit(x, y, output);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.BetaShape(node.Operation, x, y, output);
+                    return;
                 case Operation.ScaledLogistic:
                     var interval = new Interval(node.Data![0], node.Data[1]);
                     for (var i = 0; i < output.Length; i++)
@@ -207,6 +211,7 @@ public sealed partial class CompiledModel
                 case Operation.InverseCloglog:
                 case Operation.LogInverseCloglog:
                 case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
                     CloglogKernels.Evaluate(node.Operation, x, output);
                     return;
                 case Operation.LogGamma:
@@ -450,6 +455,10 @@ public sealed partial class CompiledModel
                 case Operation.BetaShapeFromLogit:
                     BetaShapes.AccumulateDerivatives(upstream, x, output, dx, dy);
                     return;
+                case Operation.BetaShapeFromCloglog:
+                case Operation.BetaShapeFromCloglogSurvival:
+                    CloglogKernels.AccumulateShapeDerivatives(node.Operation, x, y, upstream, dx, dy);
+                    return;
                 case Operation.Max:
                 case Operation.Min:
                     VectorKernels.AccumulateExtremumDerivatives(upstream, x, y, output, dx, dy);
@@ -603,6 +612,7 @@ public sealed partial class CompiledModel
                 case Operation.InverseCloglog:
                 case Operation.LogInverseCloglog:
                 case Operation.CloglogSurvival:
+                case Operation.LogCloglogSurvival:
                     CloglogKernels.AccumulateDerivatives(node.Operation, x, upstream, dx);
                     return;
                 case Operation.Logistic:

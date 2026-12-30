@@ -53,8 +53,49 @@ public sealed class CloglogTests
         // At −1000 the slope and exp(x) agree to far more than double precision.
         const double Expected = 5.075958897549457e-135;
         Check(x => 1e300 * InverseCloglog(x), -1000, 0, Expected);
+        Check(x => 1e300 * Log(1 - InverseCloglog(x)), -1000, 0, -Expected);
         Check(x => 1e300 * new Binomial(InverseCloglog(x)).LogProbabilities(Response.Binomial([0], 1)),
             -1000, 0, -Expected);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void TheCountTimesTheWeightCanOverflowWhenTheSlopeIsFinite(int hits)
+    {
+        // The negative log probability is 10 exp(−710) to double precision in either tail.
+        // Its reciprocal fits, but ten times that reciprocal overflows.
+        var counts = Response.Binomial([hits], 10);
+        Check(x => Log(-new Binomial(InverseCloglog(x)).LogProbabilities(counts)),
+            hits == 0 ? -710 : Math.Log(710), Math.Log(10) - 710, hits == 0 ? 1 : -710);
+    }
+
+    [Fact]
+    public void ACountCanOverflowTheWeightAtAModerateRate()
+    {
+        const double Weight = 2e307;
+        var counts = Response.Binomial([10], 10);
+        Check(x => Weight * new Binomial(InverseCloglog(x)).LogProbabilities(counts), Math.Log(4),
+            Weight * (10 * Math.Log(1 - Math.Exp(-4))), Weight * (40 / (Math.Exp(4) - 1)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public void ConcentrationCanRestoreEitherBetaShapeWhenTheProbabilityRoundsToZero(int hits)
+    {
+        var model = new Model();
+        var mean = InverseCloglog(model.FreeParameter("x"));
+        var size = model.FreeParameter("size");
+        model.Observe("hit", BetaBinomial.FromMeanAndConcentration(mean, size), Response.Binomial([hits], 1));
+        // One trial has the link probability regardless of concentration. Only the predictor has a nonzero slope.
+        var x = hits == 1 ? -800 : Math.Log(800);
+        var gradient = new double[2];
+        var target = model.Compile();
+        Assert.Equal(-800, target.Evaluate([x, 1e100], gradient), 1e-10);
+        Assert.Equal(hits == 1 ? 1 : -800, gradient[0], 1e-10);
+        Assert.InRange(Math.Abs(gradient[1]), 0, 1e-112);
+        Assert.Equal(double.NegativeInfinity, target.Evaluate([x, 1], gradient));
     }
 
     [Fact]
@@ -83,6 +124,8 @@ public sealed class CloglogTests
         Assert.Equal(Tail, means["miss"].Draws()[0], 1e-37);
         Assert.Equal(2 * Tail, means["miss"].Draws(1)[0], 2e-37);
         Check(x => BetaShapes.FromMeanAndConcentration(InverseCloglog(x), 2)[1], 4, 2 * Tail, -2 * s_cases[4].Density);
+        Check(x => BetaShapes.FromMeanAndConcentration(Gather(1 - InverseCloglog(x), [0]), 2)[0],
+            4, 2 * Tail, -2 * s_cases[4].Density);
     }
 
     private static void Check(Func<Expr, Expr> function, double x, double value, double slope, double? scale = null)

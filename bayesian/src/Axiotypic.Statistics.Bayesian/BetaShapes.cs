@@ -30,7 +30,14 @@ internal static class BetaShapes
                 Expr.Binary(Operation.BetaShapeFromLogit, -logit, concentration)];
         }
 
-        if (resolved.Operation is Operation.Phi or Operation.InverseCloglog or Operation.CloglogSurvival)
+        if (resolved.Operation is Operation.InverseCloglog or Operation.CloglogSurvival)
+        {
+            var success = Expr.Binary(Operation.BetaShapeFromCloglog, resolved.Left!, concentration);
+            var failure = Expr.Binary(Operation.BetaShapeFromCloglogSurvival, resolved.Left!, concentration);
+            return resolved.Operation == Operation.InverseCloglog ? [success, failure] : [failure, success];
+        }
+
+        if (resolved.Operation == Operation.Phi)
         {
             return [resolved * concentration, Functions.ResolveProbability(1 - mean) * concentration];
         }

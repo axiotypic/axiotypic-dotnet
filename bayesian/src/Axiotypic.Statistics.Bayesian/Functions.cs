@@ -97,7 +97,7 @@ public static class Functions
             Operation.Logistic => LogLogistic(resolved.Left!),
             Operation.Phi => LogPhi(resolved.Left!),
             Operation.InverseCloglog => LogInverseCloglog(resolved.Left!),
-            Operation.CloglogSurvival => -Exp(resolved.Left!),
+            Operation.CloglogSurvival => Expr.Unary(Operation.LogCloglogSurvival, resolved.Left!),
             _ => null,
         };
     }
