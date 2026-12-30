@@ -17,10 +17,10 @@ public static class NotificationsOpenApiExtensions
     private static readonly string[] s_notificationLevels = ["trace", "debug", "information", "warning", "error", "critical"];
 
     /// <summary>
-    /// Describes non-empty diagnostic codes and the lowercase level names that notifications use in JSON.
+    /// Describes diagnostic codes and the lowercase names of notification levels in JSON.
     /// </summary>
     /// <remarks>
-    /// The code schema excludes the empty string that <see cref="DiagnosticCode.Empty"/> writes on its own.
+    /// The schema allows an empty string for <see cref="DiagnosticCode.Empty"/> except on <see cref="Notification.Code"/>.
     /// Set <see cref="OpenApiOptions.CreateSchemaReferenceId"/> before registering the first family.
     /// All families in a document share the same mappings.
     /// </remarks>
@@ -38,9 +38,15 @@ public static class NotificationsOpenApiExtensions
             Type = JsonSchemaType.String,
             Format = "diagnostic-code",
             Examples = ["ABC123456"],
-            Pattern = "^[A-Z]{3,4}[0-9]{6,8}$",
-            MinLength = DiagnosticCode.MinLength,
+            Pattern = "^([A-Z]{3,4}[0-9]{6,8})?$",
             MaxLength = DiagnosticCode.MaxLength,
+        }, static (property, schema) =>
+        {
+            // The converter round-trips an empty code, but a notification requires a nonempty one.
+            if (property.DeclaringType == typeof(Notification) && property.Name == "code")
+            {
+                schema.MinLength = Math.Max(schema.MinLength ?? 0, DiagnosticCode.MinLength);
+            }
         });
 
         // The framework lists an enum's values only for its own string converter. A test checks this list.
