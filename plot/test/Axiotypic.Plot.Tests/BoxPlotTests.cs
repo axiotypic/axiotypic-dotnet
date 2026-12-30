@@ -188,9 +188,9 @@ public class BoxPlotTests
         var second = Mark.BoxPlot([1, 2, 3, 4, 15]).WithTitle("Second").WithLineWidth(4);
         var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
         var entries = LegendEntry.Group(prepared.Panels[0].Layers);
-        Assert.All(entries, entry => Assert.True(entry.Lines));
-        Assert.False(entries[0].Points);
-        Assert.True(entries[1].Points);
+        Assert.All(entries, entry => Assert.NotNull(entry.Lined));
+        Assert.Null(entries[0].Pointed);
+        Assert.NotNull(entries[1].Pointed);
         var layout = FixedTextLayout.Create(prepared);
         Assert.Equal(["First", "Second"], layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => label.Text));
     }

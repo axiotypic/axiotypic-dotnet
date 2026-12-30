@@ -1,0 +1,7 @@
+Issues: 0
+Columns: Intercept, age, group[B], group[C], age:group[B], age:group[C]
+Contrast: 0, 0, 1, 0, 2, 0
+Variance before any data: 5
+MissingCell: No row has 'group' = 'A' and 'age' = 16.
+MissingCell: No row has 'group' = 'B' and 'age' = 16.
+MissingCell: No row has 'group' = 'C' and 'age' = 16.

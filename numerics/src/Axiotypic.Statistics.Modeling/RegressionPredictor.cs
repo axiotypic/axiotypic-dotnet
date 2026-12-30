@@ -19,6 +19,11 @@ namespace Axiotypic.Statistics.Modeling;
 /// A row with a missing number or category gives NaN. An unknown category, and a missing or unknown group, is an error that
 /// names the column and the row. So is an exposure that is not positive.
 /// </para>
+/// <para>
+/// The comparison with <c>PredictMean</c> holds within one process, also after a save and a load. In another process,
+/// the last digits can depend on the processor, which of its instructions .NET uses, the operating system and the
+/// version of .NET.
+/// </para>
 /// <para>A predictor never changes, so any number of threads can use it at once.</para>
 /// </remarks>
 public sealed class RegressionPredictor : IFramePredictor

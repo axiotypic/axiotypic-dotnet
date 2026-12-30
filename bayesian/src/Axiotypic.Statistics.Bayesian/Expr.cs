@@ -15,11 +15,14 @@ internal enum Operation
     LogGamma, BetaLogit, BetaData, BetaBinomial, Binomial, BinomialOfLog, BinomialOfLogit, Poisson, SpectralWeights, LogSumExp, LogAddExp,
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
     Phi, LogPhi, BinomialOfProbit,
+    InverseCloglog, LogInverseCloglog, CloglogSurvival, LogCloglogSurvival, BinomialOfCloglog,
+    BetaShapeFromCloglog, BetaShapeFromCloglogSurvival,
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
     Thresholds, OrderedLogistic,
+    LogProportions, Multinomial, MultinomialOfLog,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -158,7 +161,9 @@ public sealed class Expr
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
         Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
-        Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi
+        Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.InverseCloglog or
+        Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.LogCloglogSurvival or
+        Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival
         ? new Expr?[] { _left, _right } : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
