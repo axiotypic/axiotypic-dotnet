@@ -355,6 +355,7 @@ to get the same selections in an F# pipeline.
 | `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
+| `RunningTotal` | Total each group up to and including each row, in input order. Use the result types and checks of the grouped sum. After a gap, stay missing or resume at the next present value, as the caller chooses. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
 | `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |

@@ -1064,6 +1064,55 @@ The series rules for result types apply within groups too. For a decimal fee, us
 for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
 even one without a score. If no score is present, the mean stays missing.
 
+### Total the readings so far
+
+`RunningTotal` adds up each participant's readings from their first visit to the current one. Here the visits of three
+participants alternate, and some have no recorded hours.
+
+```csharp
+using Axiotypic.DataFrames;
+
+const double Gap = double.NaN;
+var participant = Col.Named<string>("participant");
+var hours = Col.Named<double>("hours");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create(["A", "B", "A", "C", "B", "A", "A", "B", "C"], "participant"),
+    ReadOnlySeries.Create([2, Gap, Gap, Gap, 10, Gap, 5, Gap, Gap], "hours"));
+
+var groups = visits.GroupByColumns(participant);
+var strict = groups.RunningTotal(hours);              // 2, then NaN on every other row
+var known = groups.RunningTotal(hours, Missing.Omit); // 2, NaN, NaN, NaN, 10, NaN, 7, NaN, NaN
+var report = visits.WithColumn(known);                // adds hours_running_total
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+        ReadOnlySeries.Create([| 2.; nan; nan; nan; 10.; nan; 5.; nan; nan |], "hours")
+    )
+
+let groups = visits |> Frame.groupByColumns [ participant ]
+let strict = groups.RunningTotal(hours) // 2, then nan on every other row
+let known = groups.RunningTotal(hours, Missing.Omit) // 2, nan, nan, nan, 10, nan, 7, nan, nan
+let report = visits |> Frame.withSeries known // adds hours_running_total
+```
+
+- **Missing values.** By default, the first gap makes the participant's total missing from then on. With `Missing.Omit`,
+  only the row of the gap is missing, and the total resumes at the next recorded value. A recorded zero is not a gap.
+- **Result types.** They are those of the [grouped sum](#summarize-a-column-by-group), with the same checks. Categorical
+  columns are rejected.
+- **Overflow.** An integer or decimal total that does not fit throws `OverflowException`. The grouped sum gives a missing
+  result if the group also has a gap. A running total throws if the overflow comes before the gap, because those rows need
+  a total. A floating-point total becomes infinite instead.
+- **Missing participants.** Rows with a missing key form one group, so their total can mix readings from different people.
+  Call `visits.DropMissing(participant)` before grouping to leave those rows out.
+
 ## Resampling
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one date or
