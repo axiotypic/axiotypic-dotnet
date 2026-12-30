@@ -243,6 +243,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var atStart = index % 2 == 0;
         var run = new List<Vertex> { _vertices[0] };
         var sides = closed ? Count : Count - 1;
+        var correction = 0.0;
         for (var i = 0; i < sides; i++)
         {
             var start = _vertices[i].Point;
@@ -251,23 +252,17 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             var length = Finite.Result(delta.Length);
             var along = Unit(delta);
             var done = 0.0;
-            var spacing = length - Math.BitDecrement(length);
-            var roundoff = 0.0;
             while (done < length)
             {
-                var remaining = length - done;
-                if (left > 0 && left < remaining && done + left == done)
+                var next = AddDistance(done, left);
+                if (left > 0 && next <= done)
                 {
                     throw new InvalidOperationException("The dash is too short to advance along the path.");
                 }
 
-                // A gap ending just short of the vertex through rounding can add a whole cap. Allow one
-                // representable step per addition, without moving a boundary by a visible distance.
-                roundoff = Math.Min(roundoff + spacing, _sliver);
-                var difference = remaining - left;
-                var boundary = difference >= -roundoff;
-                var atEnd = difference <= roundoff;
-                var at = atEnd ? end : new Vertex(start + (along * (done + left)), true);
+                var boundary = next <= length;
+                var atEnd = next >= length;
+                var at = atEnd ? end : new Vertex(start + (along * next), true);
                 if (index % 2 == 0 && at.Point != run[^1].Point)
                 {
                     run.Add(at);
@@ -311,7 +306,12 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
                 if (boundary)
                 {
-                    done = atEnd ? length : done + left;
+                    done = next;
+                    if (atEnd)
+                    {
+                        correction = 0;
+                    }
+
                     Advance();
                     atStart = false;
                     run.Clear();
@@ -319,7 +319,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                 }
                 else
                 {
-                    left -= remaining;
+                    // The boundary can lie beyond the largest double even though the part left fits.
+                    left = double.IsFinite(next) ? AddDistance(next, -length) : AddDistance(left, done - length);
                     break;
                 }
             }
@@ -328,6 +329,26 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         if (first is not null)
         {
             Draw(first, false, Unit(_vertices[1].Point - _vertices[0].Point));
+        }
+
+        // A gap ending even one step short of the vertex can add a whole cap. Carry the rounding error
+        // both when adding dashes along a segment and when subtracting segments from a long dash or gap.
+        double AddDistance(double first, double second)
+        {
+            var sum = first + second;
+            if (!double.IsFinite(sum))
+            {
+                return sum;
+            }
+
+            var lost = correction + Outward.LostInSum(first, second, sum);
+            var result = sum + lost;
+            if (double.IsFinite(result))
+            {
+                correction = lost - (result - sum);
+            }
+
+            return result;
         }
 
         void Advance()

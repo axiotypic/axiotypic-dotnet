@@ -90,6 +90,19 @@ public class RasterizerTests
     }
 
     [Fact]
+    public void ADashCanCrossACornerWhenTheTotalDistanceOverflows()
+    {
+        // In pixels the second dash starts at 14, turns at 15 and ends at 22, seven pixels down the second side.
+        // Its distance from the start in path units would overflow.
+        var page = new PictureBuilder(new(1.7e308, 1.4e308));
+        page.DrawPolyline([new(0, 1e307), new(1.5e308, 1e307), new(1.5e308, 1.3e308)],
+            new(Colors.Black, 2e307) { Dashes = [8e307, 6e307], Join = LineJoin.Bevel });
+        using var image = Rasterizer.Render(page.Build(), scale: 1e-307, cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(7)[(15 * 4) + 3]);
+        Assert.Equal(0, image.GetRowSpan(8)[(15 * 4) + 3]);
+    }
+
+    [Fact]
     public void ARoundDotCanBeEnlargedFromSubnormalCoordinates()
     {
         var page = new PictureBuilder(new(3e-308, 3e-308));
@@ -134,6 +147,7 @@ public class RasterizerTests
 
     [Theory]
     [InlineData(1, 0)]
+    [InlineData(1.0000000000000002, 255)]
     [InlineData(1.000000000001, 255)]
     public void RoundingAGapDoesNotAddADotAtTheEndOfTheLine(double end, int alpha)
     {
@@ -143,6 +157,27 @@ public class RasterizerTests
             new(Colors.Black, 0.04) { Dashes = [0, 0.1], Cap = LineCap.Square });
         using var image = Rasterizer.Render(page.Build(), scale: 100, cancellationToken: Token);
         Assert.Equal(255, image.GetRowSpan(5)[(90 * 4) + 3]);
+        Assert.Equal(alpha, image.GetRowSpan(5)[(100 * 4) + 3]);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1.0000000000000002, 255)]
+    public void SplittingALineInsideAGapKeepsTheLastDotInPlace(double end, int alpha)
+    {
+        // The gap runs from 0 to 1, across eight intermediate vertices.
+        var path = new PathBuilder();
+        path.MoveTo(new(0, 0.05));
+        for (var i = 1; i < 9; i++)
+        {
+            path.LineTo(new(i / 9.0, 0.05));
+        }
+
+        path.LineTo(new(end, 0.05));
+        var page = new PictureBuilder(new(1.1, 0.1));
+        page.DrawPath(path.Build(), new(Colors.Black, 0.04) { Dashes = [0, 1], Cap = LineCap.Square });
+        using var image = Rasterizer.Render(page.Build(), scale: 100, cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(5)[3]);
         Assert.Equal(alpha, image.GetRowSpan(5)[(100 * 4) + 3]);
     }
 

@@ -299,8 +299,9 @@ cancellation and failures while writing.
 | Software rendering | Compare coverage and decoded channels independently. Check overlaps, band boundaries, off-screen geometry, padded rows and cancellation. |
 
 The [scatter benchmark](../drawing/benchmarks/Scatter.cs) checks all 960,000 pixels and measures recording, rendering
-and PNG encoding separately. The [SVG benchmark](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
-times writing a recorded path with up to one million points.
+and PNG encoding separately. The SVG benchmarks measure writing a
+[path with up to one million points](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/DrawingBenchmarks.cs)
+and a [rectangle on its own or repeated 10,000 times](../drawing/benchmarks/Axiotypic.Drawing.Benchmarks/SvgPictureBenchmarks.cs).
 
 Gradients, isolated groups, bitmap placement, mixed SVG, image resampling and path operations remain possible extensions.
 Each needs a concrete use, a precision policy and a cost measurement.
