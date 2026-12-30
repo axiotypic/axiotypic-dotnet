@@ -20,8 +20,9 @@ public class ProcessResult
     public string Program { get; }
 
     /// <summary>
-    /// The program's exit code. If the run killed the program, it is 137 on Linux and macOS and -1 on Windows. It is also -1
-    /// if the program had to be stopped and could not be.
+    /// The program's exit code. If the run killed the program, it is 137 on Linux and macOS and -1 on Windows. If the program
+    /// ended when the run asked it to, it is the program's own code, or 143 if the program does not handle the request. It is
+    /// -1 if the program had to be stopped and could not be.
     /// </summary>
     public int ExitCode { get; }
 

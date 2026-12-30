@@ -396,7 +396,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var blocked, out var starved);
         var progress = new SlowProgress { [blocked] = (StopProgress.Blocked, Timeout.InfiniteTimeSpan), [starved] = (StopProgress.Running, TimeSpan.FromMilliseconds(500)) };
 
-        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromSeconds(20));
+        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromSeconds(20));
 
         Assert.True(isInReach);
         Assert.Contains(starved, progress.AtRest);
@@ -409,7 +409,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var blocked, out var other);
         var checks = 0;
 
-        var isInReach = LinuxProcessTree.Kill(program, Progress, limit: TimeSpan.FromSeconds(20));
+        var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
 
         Assert.True(isInReach);
         Assert.Equal(3, checks);
@@ -436,7 +436,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var first, out var second);
         var denied = denyParent ? program.Id : first;
 
-        var isInReach = LinuxProcessTree.Kill(program, Inspect, limit: TimeSpan.FromSeconds(20));
+        var isInReach = LinuxProcessTree.Kill(program, [], Inspect, limit: TimeSpan.FromSeconds(20));
 
         Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(program.Id, first, second);
@@ -450,7 +450,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var running, out var other);
         var progress = new SlowProgress { [running] = (StopProgress.Running, Timeout.InfiniteTimeSpan) };
 
-        var isInReach = LinuxProcessTree.Kill(program, progress.Get, limit: TimeSpan.FromMilliseconds(50));
+        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromMilliseconds(50));
 
         Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(program.Id, running, other);
@@ -464,7 +464,7 @@ public sealed class ProcessEndingTests
 
         // The caller has a thread of its own, so what runs on a thread of the pool does not hold it up.
         _ = await Task.Factory.StartNew(
-            () => ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, s_longStop, clock),
+            () => ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, gracePeriod: TimeSpan.Zero, s_longStop, clock),
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default).Unwrap().InTime();
@@ -479,7 +479,8 @@ public sealed class ProcessEndingTests
         using var program = RunningProgram.Start(TestProgram.FullPath, TestProgram.Command("wait"), isCaptured: true);
         var clock = new StopClock(program.Process);
 
-        var (isStopped, _) = await ProcessRunner.StopAsync(program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, TimeSpan.FromSeconds(20), clock).InTime();
+        var (isStopped, _, _) = await ProcessRunner.StopAsync(
+            program, reading: Task.CompletedTask, readingEnd: Task.CompletedTask, gracePeriod: TimeSpan.Zero, TimeSpan.FromSeconds(20), clock).InTime();
 
         Assert.True(clock.HadEnded);
         Assert.True(isStopped);

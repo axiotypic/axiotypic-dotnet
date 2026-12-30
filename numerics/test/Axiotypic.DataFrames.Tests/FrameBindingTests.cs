@@ -439,6 +439,23 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void AComparerMismatchNamesTheKeyPairBeforeReadingAnyValues()
+    {
+        var id = Col.Named<double>("id");
+        var site = Col.Named<string>("site");
+        var code = Col.Named<string>("code");
+        var ignoreCase = CategorySet.Create(new HashSet<string>(["A"], StringComparer.OrdinalIgnoreCase));
+        var ordinal = CategorySet.Create(new HashSet<string>(["A"], StringComparer.Ordinal));
+        var left = new CountingFrame(new MetadataOnly { Name = "id" }, Series.Create(["A"], "site", ignoreCase));
+        var right = new CountingFrame(new MetadataOnly { Name = "id" }, Series.Create(["A"], "code", ordinal));
+
+        var error = Assert.Throws<ArgumentException>("right", () =>
+            left.Join(right, [(id, id), (site, code)], JoinKind.Full, JoinRelationship.OneToOne, 1));
+        Assert.Contains("Key pair 1 ('site', 'code')", error.Message, StringComparison.Ordinal);
+        Assert.Contains("comparison rules", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReconciliationReadsOnlyKeyValuesButChecksAllColumnNamesAndLengths()
     {
         var id = Col.Named<int>("id");
