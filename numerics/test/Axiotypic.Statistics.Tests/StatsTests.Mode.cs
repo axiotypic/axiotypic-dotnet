@@ -20,21 +20,28 @@ public partial class StatsTests
     public void Mode_OfValuesThatShareAHash_TakesLinearTime()
     {
         // The default hash of a double is its high half XOR its low half.
-        var values = new double[60_000];
-        for (var i = 0; i < values.Length; i++)
+        var shared = new double[30_000];
+        var separate = new double[shared.Length];
+        for (var i = 0; i < shared.Length; i++)
         {
             var high = 0x3FF00000 + i;
-            values[i] = BitConverter.Int64BitsToDouble(((long)high << 32) | (uint)(high ^ 12345));
+            shared[i] = BitConverter.Int64BitsToDouble(((long)high << 32) | (uint)(high ^ 12345));
+            separate[i] = BitConverter.Int64BitsToDouble((long)high << 32);
         }
 
-        Assert.Single(values.Select(value => value.GetHashCode()).Distinct());
-        values[^1] = values[2_000];
+        Assert.Single(shared.Select(value => value.GetHashCode()).Distinct());
+        Assert.Equal(separate.Length, separate.Select(value => value.GetHashCode()).Distinct().Count());
+        shared[^1] = shared[2_000];
+        separate[^1] = separate[2_000];
 
-        // Comparing each value with all those before it takes many seconds, and a hash with a key takes milliseconds.
-        var start = TimeProvider.System.GetTimestamp();
-        Assert.Equal(values[2_000], Stats.Mode<double>(values));
-        Assert.Equal(values[2_000], Sequence.Mode(values.Select(value => value)));
-        Assert.InRange(TimeProvider.System.GetElapsedTime(start), TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        // With the default hash, each value is compared with all those before it, which takes hundreds of times as long.
+        TimeRatio.AssertAtMost(4, () => AssertMode(shared), () => AssertMode(separate), referenceRuns: 10);
+
+        static void AssertMode(double[] values)
+        {
+            Assert.Equal(values[2_000], Stats.Mode<double>(values));
+            Assert.Equal(values[2_000], Sequence.Mode(values.Select(value => value)));
+        }
     }
 
     [Theory]

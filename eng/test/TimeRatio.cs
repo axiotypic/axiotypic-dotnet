@@ -24,7 +24,12 @@ internal static class TimeRatio
     /// <param name="limit">The largest ratio that passes. Check that the slow code gives a much larger one.</param>
     /// <param name="call">The code to check.</param>
     /// <param name="reference">The code to compare it with.</param>
-    public static void AssertAtMost(double limit, Action call, Action reference)
+    /// <param name="referenceRuns">
+    /// How many times the reference runs. The ratio is to the time of all the runs. If a correct call takes only a few
+    /// milliseconds, use enough runs to take tens of milliseconds. One wait for the processor, or the time to compile the
+    /// code, can be longer than such a call.
+    /// </param>
+    public static void AssertAtMost(double limit, Action call, Action reference, int referenceRuns = 1)
     {
         // The load can change between the two times, so a high ratio counts only if it happens every time.
         var ratio = double.PositiveInfinity;
@@ -35,7 +40,11 @@ internal static class TimeRatio
             call();
             var time = watch.Elapsed;
             watch.Restart();
-            reference();
+            for (var run = 0; run < referenceRuns; run++)
+            {
+                reference();
+            }
+
             ratio = Math.Min(ratio, time / watch.Elapsed);
         }
 
