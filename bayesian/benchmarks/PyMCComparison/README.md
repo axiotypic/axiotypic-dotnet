@@ -135,10 +135,10 @@ For the other tables, including the ranges and the fits with default settings, r
 dotnet run --file Compare.cs -c Release -- report results/xeon-2.1ghz-4vcpu.jsonl
 ```
 
-The `results` folder has an older file too, `xeon-2.3ghz-4vcpu.jsonl`, from another machine. It measures the library before the
-gradients for normal and negative binomial data became faster. There, with the same settings, Axiotypic reached 11% of
-nutpie's rate on `radon` and 19% on `visits`. Both the machine and the library differ, so do not read the difference
-between the files as the effect of either one.
+The `results` folder has an older file too, `xeon-2.3ghz-4vcpu.jsonl`, from another machine. It measures the library
+before the gradients for normal and negative binomial data became faster. There, with the same settings, Axiotypic
+reached 11% of nutpie's rate on `radon` and 19% on `visits`. Both the machine and the library differ, so do not read the
+difference between the files as the effect of either one.
 
 ## The models
 
