@@ -417,6 +417,41 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
+## Boundary fits
+
+[BoundaryFitTests](BoundaryFitTests.cs) and [BoundaryFailureTests](BoundaryFailureTests.cs) fit tables with forced
+zeros. Compare the forced zeros, the ranks, both degrees of freedom and every status exactly. For means, likelihoods and
+statistics use absolute 10⁻¹⁰ plus relative 10⁻⁸, and require a scaled margin error of at most 10⁻⁹. All the data are
+synthetic. The tests for C29 and C31, and the test of every pattern, also fit the margins with `Ipf`. The counts, ranks
+and degrees of freedom must agree.
+
+| Case | Independent reference |
+| --- | --- |
+| C29 | With the table of two impossible cells, the policy changes nothing. Its observed zeros keep a mean of five, with 2 degrees of freedom for all pairs and 7 for `[SA][H]`. A 2 × 3 × 2 × 3 table then has three impossible cells, six forced zeros and one observed zero with a mean of 20/26. The exact rank is 19 for its 33 active cells and 17 for the 27 with positive means. Each mean is a product of two totals over a third. The test copies the mask and the forced zeros to separate arrays, and each one restores its own part. |
+| C31 | The tables are those of the support search. The nominal degrees of freedom are 36, 24 and 4. With the forced zeros left out they are 30, 18 and 0. The 61-cell model has a closed form. The 63-cell model has none, so its values come from 50-digit decimals, with and without an offset. For the 53 separated cases, compare every probability, the deviance and the likelihood with a logistic regression on the profiles where both outcomes can occur. |
+| C32 | Six parameters fit six cells, so each mean is its own count and the deviance is zero. The nominal degrees of freedom are 1, and those without the two corners are 0. With one observation in a corner the fit is regular, with 1 degree of freedom. |
+| Finite and divergent values | In the C32 table, the ratio of the two zero corners is (9 × 14 × 11) / (6 × 8 × 5) by hand. Put one observation in each corner and multiply the others by 10³ to 10⁶. The regular fits approach the finite values, and the divergent one moves by log(10) each time. |
+| Every pattern of zeros | For four models and 255 tables each, the log mean of a cell must be finite exactly if the search proved its support. |
+
+The exact ranks come from Gaussian elimination in fractions on indicator columns, one for each total. The decimals come
+from proportional fitting on the 63 cells until no total changes by more than 10⁻⁴⁰. The deviance is 97.441371113589614
+without an offset and 140.60058530833396 with the log of 1 + (cell mod 5).
+
+In a separate run, `LogLinear.Fit` and `Ipf.Fit` took the same 11,270 random tables of up to 120 cells, half of them with
+impossible cells. Both gave a regular fit for 5,056 tables, a boundary fit for 6,055 and no fit for 159 with only zeros.
+For a fitted count m, the two answers differed by at most 1.4 × 10⁻¹⁰ × (m + 0.01). That run is not part of the test suite.
+
+## Split categories
+
+[SplitCategoriesTests](SplitCategoriesTests.cs) uses the same tolerances. Counts, positions and support must match
+exactly.
+
+| Case | Independent reference |
+| --- | --- |
+| C30 | Four profiles with fixed totals have four answers. One answer stands alone, and three share a group. Under independence, both forms of the table have the means of row total times column total over the grand total, and 9 degrees of freedom. G² is 14.641828205841906. It splits into 1.0991340979879067 on 3 degrees of freedom for the groups and 13.542694107853999 on 6 within them. These values come from 50-digit decimals of the closed form. |
+| Forced zeros | Leave one answer without observations, then a whole group. The parts must equal the deviances of regular fits to the smaller tables. |
+| Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -444,6 +479,8 @@ two independent readings by key and have another reviewer check the measurements
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
+- C30 needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6. The test has the same degrees of
+  freedom, with other counts. The model for the paired comparisons is separate work.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
 - C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.
@@ -454,4 +491,4 @@ two independent readings by key and have another reviewer check the measurements
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).
 
-Boundary estimates remain separate from the regular fit.
+A boundary fit has its own result type. No comparison above uses it as a regular fit.

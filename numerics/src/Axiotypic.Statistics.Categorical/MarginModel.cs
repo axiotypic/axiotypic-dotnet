@@ -79,6 +79,10 @@ internal sealed class MarginModel
         return bytes + TableWorkspace.Estimate(_problem.Support.Length, _problem.PossibleCells, ColumnCount, _axes.Length);
     }
 
+    /// <summary>Finds the number of independent parameters.</summary>
+    internal int FindRank(CancellationToken cancellationToken) =>
+        IsComplete ? ColumnCount : FindBasis(cancellationToken).ColumnRank.Rank;
+
     /// <summary>Finds the rank and how strongly an error in a margin can change a cell.</summary>
     /// <returns>
     /// The rank, and a factor. If no total has an absolute error above e, then changing each cell by at most the factor times e
@@ -95,17 +99,7 @@ internal sealed class MarginModel
             return (ColumnCount, _signedTerms * _largestMargin / _problem.Support.Length);
         }
 
-        // Every term of the model is a term of this specification. It needs a table, but no counts.
-        var support = new bool[_problem.Support.Length];
-        for (var cell = 0; cell < support.Length; cell++)
-            support[cell] = _problem.Support[cell];
-        var table = CountTable.Create(_axes, new long[support.Length], CellMask.Create(support, support.Length), support.Length);
-        var generators = _problem.Margins.Select(margin => margin.Axes.Where(axis => axis.LevelCount > 1).ToArray())
-            .Where(axes => axes.Length > 0).Select(axes => Generator.Of(axes)).ToArray();
-        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(generators), SamplingPlan.Poisson,
-            maxTerms: Array.MaxLength, maxColumns: Array.MaxLength);
-        var basis = new TableBasis(spec.Compile(), DesignRank.DefaultTolerance, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        var basis = FindBasis(cancellationToken);
 
         // For independent columns X and errors r in the products of X with the counts, the smallest change is X (XᵀX)⁻¹ r. No
         // cell of it exceeds its length, which is at most the length of r divided by the smallest singular value of X. With
@@ -117,5 +111,21 @@ internal sealed class MarginModel
         var singular = SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(values, [rows, rank]));
         cancellationToken.ThrowIfCancellationRequested();
         return (rank, Math.Sqrt(rank) * _largestMargin / TensorPrimitives.Min<double>(singular));
+    }
+
+    private TableBasis FindBasis(CancellationToken cancellationToken)
+    {
+        // Every term of the model is a term of this specification. It needs a table, but no counts.
+        var support = new bool[_problem.Support.Length];
+        for (var cell = 0; cell < support.Length; cell++)
+            support[cell] = _problem.Support[cell];
+        var table = CountTable.Create(_axes, new long[support.Length], CellMask.Create(support, support.Length), support.Length);
+        var generators = _problem.Margins.Select(margin => margin.Axes.Where(axis => axis.LevelCount > 1).ToArray())
+            .Where(axes => axes.Length > 0).Select(axes => Generator.Of(axes)).ToArray();
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(generators), SamplingPlan.Poisson,
+            maxTerms: Array.MaxLength, maxColumns: Array.MaxLength);
+        var basis = new TableBasis(spec.Compile(), DesignRank.DefaultTolerance, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return basis;
     }
 }

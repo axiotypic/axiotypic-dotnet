@@ -8,7 +8,8 @@ public enum TableFitError
 {
     /// <summary>The estimated buffers exceed the request or an array length limit.</summary>
     WorkspaceLimit,
-    /// <summary>No active cell remains after applying the support and conditioning.</summary>
+    /// <summary>No active cell remains after applying the support and conditioning, or every active cell is a forced zero.
+    /// </summary>
     EmptySupport,
     /// <summary>An active count exceeds the range of the Poisson response.</summary>
     CountOverflow,
@@ -22,4 +23,7 @@ public enum TableFitError
     NotConverged,
     /// <summary>The fitted values or the generating margins failed the numerical checks.</summary>
     InvalidSolution,
+    /// <summary>The search for forced zeros stopped before it settled every cell, so there is no proof of which cells to fit.
+    /// </summary>
+    SupportIndeterminate,
 }

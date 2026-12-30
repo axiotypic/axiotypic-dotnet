@@ -9,12 +9,30 @@ using Axiotypic.Statistics.Regression;
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Fits a hierarchical table on its active cells with a log link and a Poisson solver.</summary>
+/// <remarks>
+/// Zeros in the data can force some fitted counts to zero. The largest likelihood then has no finite coefficients. By default
+/// that is a failure. With <see cref="BoundaryPolicy.Extend"/> the fit first proves which cells those are, leaves them out,
+/// and fits the model to the others. Fienberg and Rinaldo (2012) call the result the extended maximum likelihood estimate.
+/// https://doi.org/10.1214/12-AOS986
+/// </remarks>
 public static class LogLinear
 {
     /// <summary>Fits the regular model with treatment coding and the default solver and workspace controls.</summary>
     public static TableFitResult Fit(LogLinearSpec spec) => Fit(spec, new LogLinearOptions());
 
-    /// <summary>Fits a regular model. A separating direction is a failure and never requests a boundary estimate.</summary>
+    /// <summary>Fits the model with the given controls.</summary>
+    /// <param name="spec">The table, the model and the sampling plan.</param>
+    /// <param name="options">The controls. <see cref="LogLinearOptions.Boundary"/> decides whether a fitted count of zero is a
+    /// failure.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <returns>A finite fit, a boundary fit if the options ask for one and the data need it, or the reason why there is neither.
+    /// </returns>
+    /// <remarks>
+    /// With <see cref="BoundaryPolicy.Extend"/>, a table with a count of zero in an active cell first needs a complete answer
+    /// from <see cref="SupportAnalysis"/>. If a limit stops the search, the result is a failure, even if a finite fit exists.
+    /// A table with no such zero always has a finite fit, so it needs no search.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A control is out of range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
     public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default)
     {
@@ -29,22 +47,65 @@ public static class LogLinear
         if (spec.Sample.ActiveCells.IsEmpty)
             return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
 
+        var hasZero = false;
         foreach (var cell in spec.Sample.ActiveCells)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            hasZero |= spec.Table.Counts[cell] == 0;
             if (spec.Table.Counts[cell] > int.MaxValue)
                 return new TableFitResult.Failure(TableFitError.CountOverflow, spec, options, bytes, cell: cell);
         }
 
+        if (options.Boundary == BoundaryPolicy.Reject || !hasZero)
+            return FitActive(spec, options, bytes.Value, cancellationToken);
+
+        var support = SupportAnalysis.Find(spec, options.Support.Within(options.MaxWorkspaceBytes), cancellationToken);
+        if (support is not SupportResult.Found found)
+            return new TableFitResult.Failure(TableFitError.SupportIndeterminate, spec, options, bytes, support: support);
+
+        var result = found.ForcedZeros.IsEmpty ? FitActive(spec, options, bytes.Value, cancellationToken)
+            : FitFace(spec, options, found, bytes.Value, cancellationToken);
+        return result is TableFitResult.Failure failure ? new TableFitResult.Failure(failure, spec, found) : result;
+    }
+
+    // Leaves out the forced zeros. The other cells have a table of positive numbers with the same margins, so their fit is
+    // finite.
+    private static TableFitResult FitFace(LogLinearSpec spec, LogLinearOptions options, SupportResult.Found support, long bytes,
+        CancellationToken cancellationToken)
+    {
+        if (support.ForcedZeros.Length == spec.Sample.ActiveCells.Length)
+            return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
+
+        // The full design stays in memory during the fit.
+        var face = TableModels.WithoutCells(spec, support.ForcedZeros);
+        var total = bytes + TableWorkspace.Estimate(face);
+        if (total is null || total > options.MaxWorkspaceBytes)
+            return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, total);
+
+        var nominal = FindBasis(spec, options, cancellationToken);
+        var result = FitActive(face, options, total.Value, cancellationToken);
+        return result is TableFitResult.Regular { Fit: var fit }
+            ? new TableFitResult.Extended(new ExtendedTableFit(nominal, support, fit)) : result;
+    }
+
+    private static TableBasis FindBasis(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken)
+    {
         var design = spec.Compile(options.Coding);
         cancellationToken.ThrowIfCancellationRequested();
         var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        return basis;
+    }
+
+    private static TableFitResult FitActive(LogLinearSpec spec, LogLinearOptions options, long bytes,
+        CancellationToken cancellationToken)
+    {
+        var basis = FindBasis(spec, options, cancellationToken);
         // Offsets are already on the log scale, including when constructed from exposures.
-        var offset = spec.Offset is null ? null : Offset.Fixed(design.Offsets);
-        var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
+        var offset = spec.Offset is null ? null : Offset.Fixed(basis.Design.Offsets);
+        var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(basis.Design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
-        return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
+        return Complete(basis, options, bytes, recorded.Result, recorded.Record, cancellationToken);
     }
 
     /// <summary>Fits the model again so that its coefficients satisfy a linear hypothesis.</summary>

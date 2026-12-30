@@ -26,7 +26,7 @@ public static class CategoricalWls
     /// <summary>Fits a log-linear model to the logs of the observed counts.</summary>
     /// <param name="spec">The table, the model and the sampling plan.</param>
     /// <param name="options">The coding, the workspace limit and the rank tolerance. There is no iteration for the other
-    /// controls to govern.</param>
+    /// controls to govern, and no count of zero that could force a fitted count to zero.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <remarks>
     /// The variance of the log of a count is close to the reciprocal of its mean, so the observed count is the weight. The sum
