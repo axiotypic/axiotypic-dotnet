@@ -43,6 +43,9 @@ var mapping = FrameRows.For<Attendance>()
 // The table has its columns in another order and calls the fee a cost.
 var schema = FrameSchema.Create(caseId, site, hours.NullAs(double.NaN), fee.From("cost"), score);
 
+// A frame that is presented as a reader keeps its own names and order.
+var savedSchema = FrameSchema.Create(caseId, site, hours.NullAs(double.NaN), fee, score);
+
 foreach (var (label, rows, recordedAtB) in new[] { ("all hours", visits, 2), ("no hours at B", withoutHoursAtB, 0) })
 {
     var expected = mapping.Read(rows);
@@ -50,12 +53,14 @@ foreach (var (label, rows, recordedAtB) in new[] { ("all hours", visits, 2), ("n
     using var table = Table(rows);
     using var reader = table.CreateDataReader();
     using var asyncReader = table.CreateDataReader();
+    using var frameReader = expected.AsDataReader();
     foreach (var (source, frame) in new[]
     {
         ("records", expected),
         ("async records", await mapping.ReadAsync(rows.ToAsyncEnumerable(), ct)),
         ("reader", reader.ReadFrame(schema)),
         ("async reader", await asyncReader.ReadFrameAsync(schema, ct)),
+        ("frame reader", frameReader.ReadFrame(savedSchema)),
     })
     {
         RequireSame(expected, frame, $"{source}, {label}");
@@ -63,6 +68,22 @@ foreach (var (label, rows, recordedAtB) in new[] { ("all hours", visits, 2), ("n
     }
 
     Require(!reader.IsClosed && !asyncReader.IsClosed, "The caller owns the reader.");
+}
+
+// A table loads the frame as a database would. Case 003 has no fee, and case 005 has no hours.
+using (var table = new DataTable { Locale = CultureInfo.InvariantCulture })
+using (var rows = mapping.Read(visits).AsDataReader())
+{
+    table.Load(rows);
+    Require(table.Rows.Count == 5 && table.Rows[2].IsNull("fee") && table.Rows[4].IsNull("hours")
+        && table.Rows[1]["fee"] is 12.50m && table.Rows[0]["hours"] is 0.0, "The table differs from the frame.");
+}
+
+// SQL Server and SQLite cannot store NaN, so a reader gives it only if the caller asks for it.
+using (var rows = mapping.Read(visits[4..]).AsDataReader(keepNaN: true))
+{
+    var column = rows.GetOrdinal("hours");
+    Require(rows.Read() && !rows.IsDBNull(column) && double.IsNaN(rows.GetDouble(column)), "The reader must keep NaN.");
 }
 
 // Leaving out case 006 moves no other row, and case 003 stays although its fee is missing.

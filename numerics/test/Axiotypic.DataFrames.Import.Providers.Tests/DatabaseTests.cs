@@ -3,13 +3,15 @@
 
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Import.Providers;
 
 /// <summary>
 /// The checks that every database must pass. Each one holds the five visits of docs/data-frames-plan.md in its own column
-/// types and reads them with the recipe for it in docs/data-frames-sources.md, so all of them must give the same frame.
+/// types and reads them with the recipe for it in docs/data-frames-sources.md, so all of them must give the same frame. The
+/// recipe that saves a frame must bring the same visits back.
 /// </summary>
 public abstract class DatabaseTests
 {
@@ -41,6 +43,18 @@ public abstract class DatabaseTests
 
     /// <summary>Puts the visits in a table that only this connection sees.</summary>
     private protected abstract Task CreateVisitsAsync(DbConnection connection);
+
+    /// <summary>
+    /// The table that the guide saves the visits in, which only this connection sees. A frame has no unique identifiers, so it
+    /// holds them as text.
+    /// </summary>
+    private protected abstract string SavedVisits { get; }
+
+    /// <summary>How the guide reads the saved visits back.</summary>
+    private protected abstract FrameSchema SavedSchema { get; }
+
+    /// <summary>Saves a frame with the recipe of the guide.</summary>
+    private protected abstract Task SaveAsync(DbConnection connection, string table, ReadOnlyDataFrame frame);
 
     [Fact]
     public async Task TheVisitsGiveTheGroupedSummaryOfThePlan()
@@ -83,6 +97,106 @@ public abstract class DatabaseTests
         AssertVisits(batches);
     }
 
+    [Fact]
+    public async Task ASavedFrameComesBackUnchanged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await ConnectAsync();
+        await CreateVisitsAsync(connection);
+        await ExecuteAsync(connection, $"create {SavedVisits}");
+        ReadOnlyDataFrame visits;
+        await using (var original = Command(connection, Query))
+        await using (var reader = await original.ExecuteReaderAsync(ct))
+        {
+            visits = await reader.ReadFrameAsync(Schema, ct);
+        }
+
+        await SaveAsync(connection, NameIn(SavedVisits), visits);
+        await using var command = Command(connection, $"select * from {NameIn(SavedVisits)} order by case_id");
+        await using var saved = await command.ExecuteReaderAsync(ct);
+        AssertVisits([await saved.ReadFrameAsync(SavedSchema, ct)]);
+        await saved.CloseAsync();
+
+        // Null leaves case 005 out of the average. NaN would make it NaN.
+        await using var average = Command(connection, $"select avg(hours), count(hours) from {NameIn(SavedVisits)}");
+        await using var summary = await average.ExecuteReaderAsync(ct);
+        Assert.True(await summary.ReadAsync(ct));
+        Assert.Equal((1.0, 4L), (summary.GetDouble(0), Convert.ToInt64(summary.GetValue(1), CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public async Task ASaveThatFailsLeavesNoRows()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await ConnectAsync();
+        await ExecuteAsync(connection, $"create {SavedVisits}");
+
+        // The last row repeats the primary key of the first.
+        var frame = ReadOnlyDataFrame.Create(
+            new ReadOnlySeries<string>(["001", "002", "001"], "case_id"),
+            new ReadOnlySeries<string>(["A", "B", "A"], "site"),
+            new ReadOnlySeries<double>([0, 2, 0], "hours"),
+            new ReadOnlySeries<decimal>([0, 12.50m, 0], "fee"),
+            new ReadOnlySeries<int>([5, 8, 5], "score"),
+            new ReadOnlySeries<DateOnly>([new(2024, 1, 10), new(2024, 2, 29), new(2024, 1, 10)], "visited"),
+            new ReadOnlySeries<string>(["a", "b", "a"], "person"));
+        await Assert.ThrowsAnyAsync<DbException>(() => SaveAsync(connection, NameIn(SavedVisits), frame));
+
+        await using var command = Command(connection, $"select count(*) from {NameIn(SavedVisits)}");
+        Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Saves a present and a missing value of one type, and checks what the driver then reads.</summary>
+    private protected async Task CheckSavedAsync(string table, string columnType, SeriesDataType dataType, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await ConnectAsync();
+        await ExecuteAsync(connection, $"create {table} (x {columnType})");
+        await SaveAsync(connection, NameIn(table), ReadOnlyDataFrame.Create(Sample(dataType)));
+
+        await using var command = Command(connection, $"select x from {NameIn(table)}");
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        Assert.True(await reader.ReadAsync(ct));
+        Assert.Equal(expected, Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture));
+        Assert.True(await reader.ReadAsync(ct));
+        Assert.True(await reader.IsDBNullAsync(0, ct));
+        Assert.False(await reader.ReadAsync(ct));
+    }
+
+    // The largest number of each integer type, because that is the one that a narrower column would lose.
+    private static ReadOnlySeries Sample(SeriesDataType dataType)
+    {
+        var time = new DateTime(2024, 2, 29, 10, 30, 0);
+        return dataType switch
+        {
+            SeriesDataType.NaInt8 => Column(NaInt<sbyte>.MaxValue, NaInt<sbyte>.Na),
+            SeriesDataType.NaUInt8 => Column(NaInt<byte>.MaxValue, NaInt<byte>.Na),
+            SeriesDataType.NaInt16 => Column(NaInt<short>.MaxValue, NaInt<short>.Na),
+            SeriesDataType.NaUInt16 => Column(NaInt<ushort>.MaxValue, NaInt<ushort>.Na),
+            SeriesDataType.NaInt32 => Column(NaInt<int>.MaxValue, NaInt<int>.Na),
+            SeriesDataType.NaUInt32 => Column(NaInt<uint>.MaxValue, NaInt<uint>.Na),
+            SeriesDataType.NaInt64 => Column(NaInt<long>.MaxValue, NaInt<long>.Na),
+            SeriesDataType.NaUInt64 => Column(NaInt<ulong>.MaxValue, NaInt<ulong>.Na),
+            SeriesDataType.Float16 => Column((Half)1.5, Half.NaN),
+            SeriesDataType.Float32 => Column(1.5f, float.NaN),
+            SeriesDataType.Float64 => Column(1.5, double.NaN),
+            SeriesDataType.NaDecimal => Column(12.50m, NaValue<decimal>.Na),
+            SeriesDataType.NaBool => Column(true, NaValue<bool>.Na),
+            SeriesDataType.NaChar => Column('x', NaValue<char>.Na),
+            SeriesDataType.NaString => Column("x", NaValue<string>.Na),
+            SeriesDataType.NaDateOnly => Column(DateOnly.FromDateTime(time), NaValue<DateOnly>.Na),
+            SeriesDataType.NaDateTime => Column(time, NaValue<DateTime>.Na),
+            SeriesDataType.NaDateTimeOffset => Column(new DateTimeOffset(time, TimeSpan.Zero), NaValue<DateTimeOffset>.Na),
+            SeriesDataType.NaDateTime64 => Column(new DateTime64(new DateTimeOffset(time, TimeSpan.Zero)), NaInt<DateTime64>.Na),
+            _ => throw new ArgumentOutOfRangeException(nameof(dataType)),
+        };
+
+        static ReadOnlySeries<T> Column<T>(T present, T missing) where T : IEquatable<T> => new([present, missing], "x");
+    }
+
+    // "temporary table visits (...)" is the table "visits".
+    private static string NameIn(string table) => table.Split('(')[0].Trim().Split(' ')[^1];
+
     /// <summary>
     /// States the .NET type of one column. If a series can hold that type, Import must read it without a converter. If not,
     /// Import must name the type and leave the first row unread, so that the caller can add a converter and try again.
@@ -92,9 +206,8 @@ public abstract class DatabaseTests
         var ct = TestContext.Current.CancellationToken;
         await using var connection = await ConnectAsync();
         await ExecuteAsync(connection, $"create {table} (x {columnType})");
-        var name = table.Split(' ')[^1];
-        await ExecuteAsync(connection, $"insert into {name} values ({value})");
-        await using var command = Command(connection, $"select x from {name}");
+        await ExecuteAsync(connection, $"insert into {NameIn(table)} values ({value})");
+        await using var command = Command(connection, $"select x from {NameIn(table)}");
         await using var reader = await command.ExecuteReaderAsync(ct);
 
         Assert.Equal(expected, reader.GetFieldType(0));

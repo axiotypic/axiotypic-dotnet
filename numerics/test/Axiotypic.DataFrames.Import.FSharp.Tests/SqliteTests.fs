@@ -8,6 +8,7 @@ open System.Globalization
 open Axiotypic
 open Axiotypic.DataFrames
 open Axiotypic.DataFrames.Import
+open Axiotypic.Numerics
 open Microsoft.Data.Sqlite
 open Xunit
 
@@ -56,3 +57,53 @@ let ``a SQLite query gives the grouped results of the worked example`` hoursAtB 
         let fees = clean.DropMissing(fee).Column(fee) |> Seq.map _.Value
         Assert.Equal(5.00M, Seq.average fees)
     }
+
+[<Fact>]
+let ``a frame saved to SQLite comes back unchanged`` () =
+    task {
+        let ct = TestContext.Current.CancellationToken
+        let site = Col.Named<string>("site")
+        let hours = Col.Named<float>("hours")
+        let visits = Col.Named<NaInt<int>>("visits")
+        let frame =
+            ReadOnlyDataFrame.Create(
+                ReadOnlySeries<string>([| "A"; "B"; "B" |], "site"),
+                ReadOnlySeries<float>([| 0.; 2.5; nan |], "hours"),
+                ReadOnlySeries<NaInt<int>>([| NaInt<int>.Na; NaInt<int> 3; NaInt<int> 0 |], "visits")
+            )
+        use connection = new SqliteConnection("Data Source=:memory:")
+        connection.Open()
+        execute connection "create table saved (site text not null, hours real, visits integer) strict"
+
+        use rows = frame.AsDataReader()
+        use insert = connection.CreateCommand(CommandText = "insert into saved values ($site, $hours, $visits)")
+
+        for i in 0 .. rows.FieldCount - 1 do
+            insert.Parameters.AddWithValue("$" + rows.GetName(i), DBNull.Value) |> ignore
+
+        while! rows.ReadAsync(ct) do
+            for i in 0 .. rows.FieldCount - 1 do
+                insert.Parameters[i].Value <- rows.GetValue(i)
+
+            let! count = insert.ExecuteNonQueryAsync(ct)
+            Assert.Equal(1, count)
+
+        // SQLite returns each whole number as a long.
+        let narrow (value: int64) = NaInt<int>(Checked.int value)
+        let schema = FrameSchema.Create(site, hours.NullAs(nan), visits.Import().ConvertFrom<int64>(narrow))
+        use query = connection.CreateCommand(CommandText = "select * from saved")
+        use! reader = query.ExecuteReaderAsync(ct)
+        let! saved = reader.ReadFrameAsync(schema, ct)
+        Assert.Equal<string>(frame.Column(site), saved.Column(site))
+        Assert.Equal<float>(frame.Column(hours), saved.Column(hours))
+        Assert.Equal<NaInt<int>>(frame.Column(visits), saved.Column(visits))
+    }
+
+[<Fact>]
+let ``a reader gives NaN only if the caller asks for it`` () =
+    let frame = ReadOnlyDataFrame.Create(ReadOnlySeries<float>([| nan |], "hours"))
+    use standard = frame.AsDataReader()
+    use keeping = frame.AsDataReader(keepNaN = true)
+    Assert.True(standard.Read() && standard.IsDBNull(0))
+    Assert.True(keeping.Read() && not (keeping.IsDBNull(0)))
+    Assert.Equal(nan, keeping.GetDouble(0))
