@@ -2034,7 +2034,7 @@ has the larger share. If several gaps are equally large, `Location` is the small
   makes its share larger, so `TTest` uses the names the other way round.
 - **What a small one-sided p-value means.** It does not show that the first sample tends to have smaller values. If one
   sample holds 1 to 10 and 31 to 40, and the other 11 to 30, both have a mean of 20.5. Half of the first lies below all
-  of the second and half above, so `Greater` and `Less` both give 0.0062.
+  of the second and half above, so `Greater` and `Less` both give 0.0061.
 - **Ties.** The exact p-value supposes that every way to share out the observed values between the samples is equally
   likely. So it is right for rounded or discrete values too. SciPy's exact p-value ignores ties, and can be much larger.
 - **Exact or approximate.** `PValueMethod.Automatic` is exact if the product of the sample sizes is at most 100 million,
