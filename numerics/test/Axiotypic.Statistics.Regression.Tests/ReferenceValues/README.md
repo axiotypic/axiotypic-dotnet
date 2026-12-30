@@ -20,7 +20,7 @@ to check the C# and F# output for logistic and Poisson regression.
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
 | `weighted_models.py` | `weighted_models.json` | Seven fits with [frequencies and precisions](#weighted-models) that mpmath makes to 50 digits. |
-| `known_covariance.py` | `known_covariance.json` | Eight fits with a [known covariance of the errors](#known-covariance) that mpmath makes to 60 digits. |
+| `known_covariance.py` | `known_covariance.json` | Nine fits with a [known covariance of the errors](#known-covariance) that mpmath makes to 60 digits. |
 
 The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` are synthetic, and each script makes its
 own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or

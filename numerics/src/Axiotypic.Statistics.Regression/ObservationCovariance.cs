@@ -56,18 +56,16 @@ public sealed class ObservationCovariance
     // See the remarks on the class.
     private const double SmallestReciprocalCondition = 1e-10;
 
-    // The standard deviations of the errors, divided by 2^Exponent. The largest is in [1, 2).
-    private readonly double[] _deviations;
+    // The standard deviations of the errors.
+    private readonly WidePair[] _deviations;
 
-    // The factor of the correlations, or null if the errors are independent.
-    private readonly CholeskyFactorization? _factor;
+    // The lower triangular factor of the correlations by rows, or null if the errors are independent.
+    private readonly double[]? _lower;
 
     private ObservationCovariance(double[] variances, CholeskyFactorization? factor)
     {
-        _factor = factor;
-        _deviations = Array.ConvertAll(variances, Math.Sqrt);
-        Exponent = Math.ILogB(TensorPrimitives.Max<double>(_deviations));
-        PinnedPrimitives.ScaleB(_deviations, -Exponent, _deviations);
+        _deviations = Array.ConvertAll(variances, WidePair.Sqrt);
+        _lower = factor?.CopyL();
         var sum = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         foreach (var variance in variances)
         {
@@ -80,14 +78,15 @@ public sealed class ObservationCovariance
     /// <summary>Gets the number of observations.</summary>
     public int RowCount => _deviations.Length;
 
-    /// <summary>Gets the power of two that <see cref="Whiten"/> leaves out.</summary>
-    internal int Exponent { get; }
-
     /// <summary>Gets the natural logarithm of the determinant of the matrix.</summary>
     internal double LogDeterminant { get; }
 
-    /// <summary>Gets the standard deviations of the errors, divided by two to the power of <see cref="Exponent"/>.</summary>
-    internal ReadOnlySpan<double> Deviations => _deviations;
+    /// <summary>Gets a power of two that limits how much <see cref="RemoveCorrelations"/> can lengthen a vector.</summary>
+    /// <remarks>The limit for a nearly singular matrix allows about 1e5.</remarks>
+    internal int GrowthBits => _lower is null ? 0 : 17;
+
+    /// <summary>Gets the standard deviation of one error.</summary>
+    internal WidePair GetDeviation(int row) => _deviations[row];
 
     /// <summary>Reads the covariance matrix of the errors.</summary>
     /// <param name="matrix">
@@ -154,38 +153,18 @@ public sealed class ObservationCovariance
         return new ObservationCovariance(variances.ToArray(), null);
     }
 
-    /// <summary>Turns errors with this covariance into independent ones of equal variance.</summary>
+    /// <summary>Makes errors with the correlations of this matrix and a variance of one independent.</summary>
     /// <remarks>
-    /// For the covariance D L Lᵀ D, where D holds the standard deviations and L Lᵀ the correlations, this multiplies by
-    /// L⁻¹ D⁻¹. It leaves out the factor 2^-<see cref="Exponent"/>, which could overflow.
+    /// For the covariance D L Lᵀ D, where D holds the standard deviations and L Lᵀ the correlations, whitening multiplies by
+    /// L⁻¹ D⁻¹. This multiplies by L⁻¹. Its about 32 digits take L as exact, so every column has the same L. Rounding in L then
+    /// acts like a tiny change of the covariance, however close the columns are to each other.
     /// </remarks>
-    /// <param name="values">A matrix by rows, with one row for each observation. The result replaces it.</param>
-    internal void Whiten(double[] values)
+    /// <param name="values">Columns with one row for each observation, already divided by its standard deviation.</param>
+    internal void RemoveCorrelations(PairColumns values)
     {
-        var n = RowCount;
-        var columns = values.Length / n;
-        for (var i = 0; i < n; i++)
+        if (_lower is not null)
         {
-            foreach (ref var value in values.AsSpan(i * columns, columns))
-            {
-                value /= _deviations[i];
-            }
-        }
-
-        // The factor refuses values that are not finite, and the caller has a better error for them.
-        if (_factor is null || !VectorKernels.AllFinite(values))
-        {
-            return;
-        }
-
-        if (columns == 1)
-        {
-            _factor.SolveLower(values, values);
-        }
-        else
-        {
-            _factor.SolveLowerMany(new ReadOnlyTensorSpan<double>(values, [n, columns]),
-                new TensorSpan<double>(values, [n, columns]));
+            values.SolveLower(_lower);
         }
     }
 

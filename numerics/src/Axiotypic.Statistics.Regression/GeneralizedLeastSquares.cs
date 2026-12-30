@@ -1,9 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
-using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -25,11 +23,18 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public static class GeneralizedLeastSquares
 {
-    // The largest last step, relative to the residuals. Most fits meet it in two or three steps.
+    // The largest last step, relative to the residuals and also in standard deviations of the errors.
     private const double LargestRest = 1e-12;
 
-    // If the steps no longer get shorter, the last one must be at most this share of the first.
-    private const double LargestLastStep = 1e-9;
+    // The sum of the terms of a row is right to about this many bits of the largest one.
+    private const int DigitBits = 100;
+
+    // A residual can be only rounding if it is smaller than the largest term of its row by this many bits. Rounding in the
+    // coefficients adds to that in the sum.
+    private const int RoundingBits = 94;
+
+    // Rounding in a coefficient does not matter if it changes a mean by less than the largest response by this many bits.
+    private const int SmallBits = 40;
 
     private const int LargestCount = 50;
 
@@ -41,18 +46,26 @@ public static class GeneralizedLeastSquares
     /// <param name="cancellationToken">Stops the fit between its steps.</param>
     /// <returns>
     /// The fit, <see cref="MissingData"/> or <see cref="RankDeficient"/>. No row and no column is dropped. The result is
-    /// <see cref="NotConverged"/> if rounding prevents a reliable fit.
+    /// <see cref="NotConverged"/> if rounding prevents a reliable fit. That takes a residual or a term of the model that is
+    /// more than about 1e24 standard deviations of its error, or a column whose values differ as much in size.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// The calculation has about 32 digits. If the coefficients give every response exactly, all residuals are zero. That is
+    /// proved with whole numbers, and not with a limit that could hide a small residual. If a coefficient such as 1/3 has no
+    /// exact double, every row must instead agree to about 28 digits.
+    /// </para>
+    /// <para>
     /// The covariance does not change which columns are combinations of others. So <see cref="RankDeficient.AliasedColumn"/>
     /// follows the rule of <see cref="DesignRank.Find"/>, as in <see cref="GeneralizedLinearModel.FitGaussian"/>. If the
     /// variances are so unequal that rounding hides a column, no column is named.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The response is not Gaussian, a coefficient varies by group, or the covariance has
     /// another number of rows than the design.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a named value.</exception>
     /// <exception cref="OverflowException">An adjusted response, a coefficient or a fitted mean is outside the range of a
-    /// double, or the variances are too unequal for one.</exception>
+    /// double.</exception>
     /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
     /// <example>
     /// The errors of neighboring rows are correlated. Ordinary least squares gives a slope of 1.46 for these data.
@@ -124,165 +137,225 @@ public static class GeneralizedLeastSquares
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var columns = CenteredColumns.Create(spec.Design, covariance.Deviations);
-        var whitened = columns.Whiten(covariance, out var exponents);
-        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(whitened, [columns.RowCount, columns.Count]),
-            pivotColumns: true);
-        if (!qr.HasFullRank())
+        var columns = CenteredColumns.Create(spec.Design, covariance);
+        if (PairQr.Create(columns.Whiten(covariance)) is not { } qr)
         {
             return new RankDeficient();
         }
 
-        return Solve(spec, response, covariance, columns, whitened, exponents, qr, cancellationToken)
-            .Then<GeneralizedLeastSquaresFit>(solution =>
-                new GeneralizedLeastSquaresFit(spec, covariance, scale, solution, GetFactor(qr, columns, exponents)));
+        cancellationToken.ThrowIfCancellationRequested();
+        var factor = qr.Invert();
+        columns.Restore(factor);
+        var result = Solve(spec, response, covariance, scale, columns, qr, factor, false, cancellationToken) ??
+            Solve(spec, response, covariance, scale, columns, qr, factor, true, cancellationToken)!.Value;
+        return result.Then<GeneralizedLeastSquaresFit>(solution =>
+            new GeneralizedLeastSquaresFit(spec, covariance, scale, solution, factor));
     }
 
-    // Each step fits the residuals of the coefficients so far. The residuals come from the original rows with about 32 digits,
-    // and only then are they whitened. So the digits that the first step lost come back, and the solution does not depend on
-    // the size of the response or of a predictor. See section 7 of Golub and Wilkinson (1966),
+    // Each step fits the residuals of the coefficients so far. The residuals come from the original rows, and only then are they
+    // whitened. So a row that is far more precise than the others keeps its digits. See section 7 of Golub and Wilkinson (1966),
     // https://doi.org/10.1007/BF02166032.
-    private static FitResult<GlsSolution> Solve(RegressionSpec spec, GaussianResponse response,
-        ObservationCovariance covariance, CenteredColumns columns, double[] whitened, int[] exponents, QrFactorization qr,
-        CancellationToken cancellationToken)
+    //
+    // The terms of a row can be so large, in standard deviations of its error, that even their rounding could matter. The result
+    // is then null, unless the caller asks for residuals that round only the sum of the terms. Those take far longer.
+    private static FitResult<GlsSolution>? Solve(RegressionSpec spec, GaussianResponse response,
+        ObservationCovariance covariance, CovarianceScale scale, CenteredColumns columns, PairQr qr,
+        WidePair[] factor, bool exactly, CancellationToken cancellationToken)
     {
         var (n, p) = (columns.RowCount, columns.Count);
-        var adjusted = new DoublePair[n];
+        var adjusted = new WidePair[n];
         for (var i = 0; i < n; i++)
         {
             var (difference, removed) = GeneralizedLinearModel.SubtractOffset(response.Values[i], spec.OffsetAt(i));
-            adjusted[i] = double.IsFinite(difference) ? new DoublePair(difference, removed)
+            adjusted[i] = double.IsFinite(difference) ? WidePair.From(new DoublePair(difference, removed))
                 : throw new OverflowException($"The adjusted response overflowed at row {i}.");
         }
 
-        // The unit of the response, a power of two. All these numbers are divided by it.
-        var unit = GetExponent(adjusted);
-        for (var i = 0; i < n; i++)
+        var coefficients = new WidePair[p];
+        var residuals = (WidePair[])adjusted.Clone();
+        var sizes = new WidePair[n];
+
+        // The change of each coefficient for an error of one standard deviation is at most its standard error.
+        var errors = new WidePair[p];
+        for (var j = 0; j < p; j++)
         {
-            adjusted[i] = adjusted[i].Scale(-unit);
+            var norm = new ScaledNorm();
+            foreach (var value in factor.AsSpan(j * p, p))
+            {
+                norm.Add(new Scaled(value.Value.High, value.Exponent));
+            }
+
+            errors[j] = WidePair.From(new DoublePair(norm.Length.Value), norm.Length.Exponent);
         }
 
-        var coefficients = new DoublePair[p];
-        var residuals = (DoublePair[])adjusted.Clone();
-        var means = new DoublePair[n];
-        var white = WhitenResiduals(residuals, covariance, out var exponent);
-        var (first, secondLast, last) = (default(Scaled), default(Scaled), default(Scaled));
+        var white = Whiten(residuals, covariance);
+        var (secondLast, last) = (default(Scaled), default(Scaled));
         for (var iteration = 1; iteration <= LargestCount; iteration++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var before = white.Copy();
             var step = qr.Solve(white);
-            var length = GetLength(whitened, step, exponent);
+            var length = before.MeasureDifference(white);
             for (var j = 0; j < p; j++)
             {
-                coefficients[j] += new DoublePair(step[j]).Scale(exponent - exponents[j]);
+                coefficients[j] += step[j];
             }
 
             for (var i = 0; i < n; i++)
             {
-                means[i] = columns.Evaluate(i, coefficients);
-                residuals[i] = adjusted[i] - means[i];
+                if (exactly)
+                {
+                    residuals[i] = sizes[i] =
+                        columns.SubtractExactly(i, coefficients, response.Values[i], spec.OffsetAt(i));
+                }
+                else
+                {
+                    residuals[i] = adjusted[i] - columns.Evaluate(i, coefficients, out sizes[i]);
+                }
             }
 
-            white = WhitenResiduals(residuals, covariance, out exponent);
-            var size = new Scaled(DenseMatrix.Norm(white), exponent);
-            var isDone = length.Value == 0 || size.Value == 0 || (iteration > 1 && length.Ratio(size) <= LargestRest);
-
-            // In an exact fit the residuals are only rounding, so the steps stop getting shorter and never meet that test.
-            // Compare each step with the second last one, because rounding can move the coefficients back and forth.
-            if (!isDone && iteration > 2 && !(length.Ratio(secondLast) <= 0.5))
+            var restored = (WidePair[])coefficients.Clone();
+            columns.Restore(restored);
+            var rounding = MeasureRounding(sizes, covariance);
+            if (FindExact(spec, response, adjusted, restored, Array.ConvertAll(errors, error => error * rounding)) is { } exact)
             {
-                if (!(length.Ratio(first) <= LargestLastStep))
+                Array.Clear(residuals);
+                return new GlsSolution(iteration, exact, adjusted, residuals, Whiten(residuals, covariance));
+            }
+
+            white = Whiten(residuals, covariance);
+            var whole = white.Measure(0);
+            var isDone = length.Value == 0 ||
+                (iteration > 1 && length.Ratio(whole) <= LargestRest && length.Restore() <= LargestRest);
+
+            // The steps stop getting shorter if the residuals are many orders of magnitude larger than the errors should be.
+            if (isDone || (iteration > 2 && !(length.Ratio(secondLast) <= 0.5)))
+            {
+                // The last step and the rounding of the rows show how far an estimate can still be from the solution. The unit is
+                // the standard deviation of an error. An estimate then moves by at most as many of its standard errors.
+                var unit = scale == CovarianceScale.Known ? new Scaled(1, 0)
+                    : whole with { Value = whole.Value / Math.Sqrt(Math.Max(1, n - p)) };
+                if (!(new Scaled(rounding.Value.High, rounding.Exponent).Ratio(unit) <= RegressionRounding.Unfinished))
                 {
-                    return new NotConverged(iteration);
+                    if (exactly)
+                    {
+                        return new NotConverged(iteration);
+                    }
+
+                    return null;
                 }
 
-                isDone = true;
+                return length.Ratio(unit) <= RegressionRounding.Unfinished
+                    ? new GlsSolution(iteration, Round(restored), adjusted, residuals, white) : new NotConverged(iteration);
             }
 
-            if (isDone)
-            {
-                return new GlsSolution(iteration)
-                {
-                    Coefficients = columns.Restore(coefficients, unit),
-                    Means = means,
-                    Residuals = residuals,
-                    White = white,
-                    Unit = unit,
-                    WhiteExponent = unit + exponent - covariance.Exponent,
-                };
-            }
-
-            first = iteration == 1 ? length : first;
             (secondLast, last) = (last, length);
         }
 
         return new NotConverged(LargestCount);
     }
 
-    // The length of the change in the whitened fitted values.
-    private static Scaled GetLength(double[] whitened, double[] step, int exponent)
+    // Gets the length of the rounding errors of the residuals, in standard deviations. A term can be far larger than the
+    // residual, for example if a column has values of 1e60 and of 1.
+    private static WidePair MeasureRounding(WidePair[] sizes, ObservationCovariance covariance)
     {
-        var changes = new double[whitened.Length / step.Length];
-        for (var i = 0; i < changes.Length; i++)
+        var norm = new ScaledNorm();
+        for (var i = 0; i < sizes.Length; i++)
         {
-            changes[i] = PinnedPrimitives.Dot<double>(whitened.AsSpan(i * step.Length, step.Length), step);
+            var size = sizes[i] / covariance.GetDeviation(i);
+            norm.Add(new Scaled(size.Value.High, size.Exponent - DigitBits + covariance.GrowthBits));
         }
 
-        return new Scaled(DenseMatrix.Norm(changes), exponent);
+        return WidePair.From(new DoublePair(norm.Length.Value), norm.Length.Exponent);
     }
 
-    // Returns the whitened residuals, divided by two to the power of the exponent.
-    private static double[] WhitenResiduals(DoublePair[] residuals, ObservationCovariance covariance, out int exponent)
+    // The solution is unique, so coefficients that give every row exactly are the solution. This returns them, or null if there
+    // are none. No fixed limit can replace this, because a real residual can be far smaller than any rounding of the response.
+    private static double[]? FindExact(RegressionSpec spec, GaussianResponse response, WidePair[] adjusted,
+        WidePair[] coefficients, WidePair[] rounding)
     {
-        exponent = GetExponent(residuals);
-        var values = new double[residuals.Length];
-        for (var i = 0; i < values.Length; i++)
+        // Rounding leaves a tiny number in place of a zero.
+        var candidates = new WidePair[coefficients.Length];
+        for (var j = 0; j < candidates.Length; j++)
         {
-            values[i] = residuals[i].Scale(-exponent).High;
+            candidates[j] = coefficients[j].CompareMagnitude(rounding[j]) <= 0 ? default : coefficients[j];
         }
 
-        covariance.Whiten(values);
-        CheckRange(values);
-        return values;
+        var rounded = Array.ConvertAll(candidates, value => value.Restore());
+        return VectorKernels.AllFinite(rounded) &&
+            (IsExact(spec, response, rounded) || HasOnlyRounding(spec.Design, adjusted, candidates, rounding)) ? rounded : null;
     }
 
-    internal static void CheckRange(double[] whitened)
+    // Uses whole numbers of any size, so no digit is lost. Most fits fail at the first row.
+    private static bool IsExact(RegressionSpec spec, GaussianResponse response, double[] coefficients)
     {
-        if (!VectorKernels.AllFinite(whitened))
+        for (var i = 0; i < response.Values.Length; i++)
         {
-            throw new OverflowException("The variances of the errors are too unequal for the range of a double.");
-        }
-    }
-
-    private static int GetExponent(DoublePair[] values)
-    {
-        var largest = 0.0;
-        foreach (var value in values)
-        {
-            largest = Math.Max(largest, Math.Abs(value.High));
-        }
-
-        return largest == 0 ? 0 : Math.ILogB(largest);
-    }
-
-    // For the whitened design A P = Q R, the matrix P R⁻¹ is a square root of the inverse of Aᵀ A. Its rows belong to the
-    // coefficients of the scaled and centered columns. Change them to those of the original columns.
-    private static Scaled[] GetFactor(QrFactorization qr, CenteredColumns columns, int[] exponents)
-    {
-        var p = columns.Count;
-        var factor = new double[checked(p * p)];
-        var solution = new double[p];
-        for (var j = 0; j < p; j++)
-        {
-            Array.Clear(solution);
-            solution[j] = 1;
-            qr.SolveR(solution);
-            for (var k = 0; k < p; k++)
+            var sum = default(ExactProductSum);
+            sum.AddProduct(response.Values[i], 1);
+            sum.AddProduct(-spec.OffsetAt(i), 1);
+            var row = spec.Design.RowSpan(i);
+            for (var j = 0; j < row.Length; j++)
             {
-                factor[qr.ColumnPermutation[k] * p + j] = solution[k];
+                sum.AddProduct(-row[j], coefficients[j]);
+            }
+
+            if (sum.Sign != 0)
+            {
+                return false;
             }
         }
 
-        return columns.RestoreFactor(factor, exponents);
+        return true;
+    }
+
+    // An exact slope such as 1/3 is not a double. Then every row must agree to about 28 digits of its own largest term, and
+    // rounding in a coefficient must not matter next to the responses.
+    private static bool HasOnlyRounding(DesignMatrix design, WidePair[] adjusted, WidePair[] coefficients, WidePair[] rounding)
+    {
+        var (response, change) = (default(WidePair), default(WidePair));
+        for (var i = 0; i < adjusted.Length; i++)
+        {
+            var row = design.RowSpan(i);
+            var (sum, size) = (adjusted[i], adjusted[i]);
+            for (var j = 0; j < row.Length; j++)
+            {
+                var term = WidePair.From(row[j]) * coefficients[j];
+                sum -= term;
+                size = size.GetLarger(term);
+                change = change.GetLarger(WidePair.From(row[j]) * rounding[j]);
+            }
+
+            if (!sum.IsZero && sum.Exponent > size.Exponent - RoundingBits)
+            {
+                return false;
+            }
+
+            response = response.GetLarger(adjusted[i]);
+        }
+
+        return response.IsZero || change.IsZero || change.Exponent <= response.Exponent - SmallBits;
+    }
+
+    private static PairColumns Whiten(WidePair[] residuals, ObservationCovariance covariance)
+    {
+        // Divide each row by its standard deviation before the rows share an exponent. A response that is far smaller than the
+        // others can still be many standard deviations long.
+        var values = new WidePair[residuals.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = residuals[i] / covariance.GetDeviation(i);
+        }
+
+        var result = new PairColumns(values.Length, 1);
+        result.Set(0, values);
+        covariance.RemoveCorrelations(result);
+        return result;
+    }
+
+    private static double[] Round(WidePair[] coefficients)
+    {
+        var result = Array.ConvertAll(coefficients, value => value.Restore());
+        return VectorKernels.AllFinite(result) ? result : throw new OverflowException("A coefficient overflowed.");
     }
 }

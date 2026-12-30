@@ -21,7 +21,7 @@ NIST = HERE / "../../Axiotypic.Numerics.Tests/ReferenceValues/nist_least_squares
 def decaying(size, correlation, deviations=None):
     """Return a covariance whose correlation falls by the same factor for each row between two errors."""
     d = deviations or [1.0] * size
-    return [[correlation ** abs(i - j) * d[i] * d[j] for j in range(size)] for i in range(size)]
+    return [[correlation ** abs(i - j) * (d[i] * d[j]) for j in range(size)] for i in range(size)]
 
 
 def diagonal(variances):
@@ -94,6 +94,13 @@ def cases():
         "predictors": [[0, 1, 3], [1, 0, 2]],
         "response": [2, 5, 4],
         "covariance": [[2, 1, 0.5], [1, 3, 1], [0.5, 1, 4]],
+    }
+    first = [0.3, 1.1, 2.4, 2.9, 4.2, 5.3, 6.1]
+    yield {
+        "name": "nearly repeated predictors",
+        "predictors": [first, [v + 1e-10 * e for v, e in zip(first, NOISE, strict=False)]],
+        "response": [1.2, 3.4, 2.2, 5.1, 4.8, 7.7, 6.3],
+        "covariance": decaying(7, 0.6, [0.3, 1.7, 0.9, 2.3, 0.1, 1.3, 0.7]),
     }
     full = time_stamps()
     yield {"name": "time stamps"} | full

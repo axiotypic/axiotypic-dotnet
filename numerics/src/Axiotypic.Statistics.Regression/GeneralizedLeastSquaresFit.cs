@@ -30,39 +30,35 @@ public sealed class GeneralizedLeastSquaresFit
     /// <param name="covariance">The covariance of the errors.</param>
     /// <param name="scale">What the caller said about its scale.</param>
     /// <param name="solution">The solution.</param>
-    /// <param name="factor">A matrix B by rows, for which B Bᵀ times 4 to the power of the exponent of the covariance is
-    /// (Xᵀ Σ⁻¹ X)⁻¹.</param>
+    /// <param name="factor">A matrix B by rows, for which B Bᵀ is (Xᵀ Σ⁻¹ X)⁻¹.</param>
     internal GeneralizedLeastSquaresFit(RegressionSpec specification, ObservationCovariance covariance, CovarianceScale scale,
-        GlsSolution solution, Scaled[] factor)
+        GlsSolution solution, WidePair[] factor)
     {
         (Specification, ErrorCovariance, CovarianceScale) = (specification, covariance, scale);
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         Iterations = solution.Iterations;
         var n = ObservationCount;
         _means = new double[n];
-        _residuals = new double[n];
         for (var i = 0; i < n; i++)
         {
             // A large offset can cancel most of the mean, so round only the sum.
-            var offset = specification.OffsetAt(i);
-            var scaled = Math.ScaleB(offset, -solution.Unit);
-            _means[i] = double.IsFinite(scaled)
-                ? Math.ScaleB((new DoublePair(scaled) + solution.Means[i]).High, solution.Unit)
-                : offset + Math.ScaleB(solution.Means[i].High, solution.Unit);
-            _residuals[i] = Math.ScaleB(solution.Residuals[i].High, solution.Unit);
+            var mean = solution.Response[i] - solution.Residuals[i] + WidePair.From(specification.OffsetAt(i));
+            _means[i] = mean.Restore();
             if (!double.IsFinite(_means[i]))
             {
                 throw new OverflowException($"The fitted mean overflowed at row {i}.");
             }
         }
 
-        _whitened = Array.ConvertAll(solution.White, value => Math.ScaleB(value, solution.WhiteExponent));
-        var length = new Scaled(DenseMatrix.Norm(solution.White), solution.WhiteExponent).Normalize();
+        _residuals = Array.ConvertAll(solution.Residuals, value => value.Restore());
+        var exponent = solution.White.Exponent(0);
+        _whitened = Array.ConvertAll(solution.White.Round(0), value => Math.ScaleB(value, exponent));
+        var length = solution.White.Measure(0).Normalize();
         SumOfSquares = Math.ScaleB(length.Value * length.Value, 2 * length.Exponent);
         LogLikelihood = GetLogLikelihood(length);
 
-        // The square root of the scale, times that of the power of four in the covariance.
-        var root = new Scaled(1, covariance.Exponent);
+        // The square root of the scale.
+        var root = new Scaled(1, 0);
         if (scale == CovarianceScale.Known)
         {
             Scale = 1;
@@ -70,11 +66,11 @@ public sealed class GeneralizedLeastSquaresFit
         else if (DegreesOfFreedom > 0)
         {
             Scale = Math.ScaleB(length.Value * length.Value / DegreesOfFreedom, 2 * length.Exponent);
-            root = new Scaled(length.Value / Math.Sqrt(DegreesOfFreedom), length.Exponent + covariance.Exponent);
+            root = new Scaled(length.Value / Math.Sqrt(DegreesOfFreedom), length.Exponent);
         }
 
         var p = Rank;
-        var rows = Array.ConvertAll(factor, value => Math.ScaleB(value.Value * root.Value, value.Exponent + root.Exponent));
+        var rows = Array.ConvertAll(factor, value => Math.ScaleB(value.Value.High * root.Value, value.Exponent + root.Exponent));
         _covariance = CoefficientFactor.GetCovariance(rows, p);
         _errors = new double[p];
         for (var j = 0; j < p; j++)

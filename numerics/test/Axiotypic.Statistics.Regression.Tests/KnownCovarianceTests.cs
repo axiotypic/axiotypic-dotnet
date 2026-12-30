@@ -442,6 +442,171 @@ public sealed class KnownCovarianceTests
         Near(expected.LogLikelihood - (Rows - 1) * Math.Log(root), fit.LogLikelihood);
     }
 
+    [Theory]
+    [InlineData(5, 4, 9)]
+    [InlineData(7, 1, 1)]
+    public void AnExactFitHasNoResiduals(double last, double second, double third)
+    {
+        // The last line has a slope that no double equals, so the rounded line misses the points by a little.
+        CheckExact([0, 1, last], [1, 2, last + 1], [0, 0, 0], [1, 1]);
+        CheckExact([0, 3, last], [1, 4, last + 1], [0, 0, 0], [1, 1]);
+        CheckExact([0, 3, last], [1.5, 3, last + 4], [0.5, -1, 3], [1, 1]);
+        CheckExact([0, 3, 3 * last], [0, 1, last], [0, 0, 0], [0, 1 / 3d]);
+
+        void CheckExact(double[] x, double[] y, double[] offset, double[] line)
+        {
+            foreach (var (spec, covariance, _) in Arrange([Ones(3), x], y, [1, second, third], offset))
+            {
+                foreach (var scale in Enum.GetValues<CovarianceScale>())
+                {
+                    var fit = Fit(spec, covariance, scale);
+                    Near(line, fit.Coefficients.AsReadOnlySpan());
+                    Assert.Equal(0, fit.SumOfSquares);
+                    Assert.Equal<double>([0, 0, 0], fit.Residuals.ToArray());
+                    Assert.Equal<double>([0, 0, 0], fit.WhitenedResiduals.ToArray());
+                    Assert.Equal(scale == CovarianceScale.Estimated, double.IsPositiveInfinity(fit.LogLikelihood));
+                    Assert.Equal(scale == CovarianceScale.Estimated ? 0 : 1, fit.Scale);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AColumnWithValuesOfVeryDifferentSizeGivesNoWrongEstimate()
+    {
+        // The second column is minus the response, so the coefficients are 0 and -1. The rounding of one row hides the first
+        // coefficient unless zero is tried.
+        double[] x = [-3.2e66, -2.2e82, 1.2e55];
+        foreach (var (spec, covariance, _) in Arrange([[1, 1.75, 0], x], [3.2e66, 2.2e82, -1.2e55], [1, 4, 9]))
+        {
+            Assert.Equal<double>([0, -1], Fit(spec, covariance).Coefficients.AsReadOnlySpan().ToArray());
+        }
+
+        // Here the first coefficient is 1/3, which cannot be found next to a response of 1e82.
+        foreach (var (spec, covariance, _) in Arrange([[3, 3, 0], x], [3.2e66, 2.2e82, 1], [1, 4, 9]))
+        {
+            Assert.IsType<NotConverged>(GeneralizedLeastSquares.Fit(spec, covariance, CovarianceScale.Known, Token).Value);
+        }
+    }
+
+    [Fact]
+    public void AnExactFitWithNearlyRepeatedColumnsHasNoResiduals()
+    {
+        // The columns differ by about 1e-10 and the response is their sum. Their coefficients lose ten digits in the solver, so
+        // only the whole numbers 0, 1 and 1 show that the fit is exact.
+        double[] x = [0, 1, 2, 5];
+        double[] z = [.. x.Select((value, i) => value + Math.ScaleB(new double[] { 1, 0, 3, 1 }[i], -33))];
+        double[] y = [.. x.Select((value, i) => value + z[i])];
+        foreach (var (spec, covariance, _) in Arrange([Ones(4), x, z], y, [1, 4, 9, 2]))
+        {
+            var fit = Fit(spec, covariance);
+            Assert.Equal<double>([0, 1, 1], fit.Coefficients.AsReadOnlySpan().ToArray());
+            Assert.Equal(0, fit.SumOfSquares);
+        }
+    }
+
+    [Fact]
+    public void ASmallResidualIsNotTakenForRounding()
+    {
+        // The last response is one rounding step above the line. The residuals are 1/6, -1/3 and 1/6 of that step.
+        var step = Math.BitIncrement(3d) - 3;
+        foreach (var (spec, covariance, _) in Arrange([Ones(3), [0, 1, 2]], [1, 2, 3 + step], [1, 1, 1]))
+        {
+            Relative(step * step / 6, Fit(spec, covariance, CovarianceScale.Estimated).SumOfSquares, 1e-10);
+        }
+    }
+
+    [Fact]
+    public void ARowThatAloneSeparatesTwoColumnsKeepsItsDigits()
+    {
+        // The other two rows are far more precise and say nothing about the difference between the columns. So the second
+        // coefficient is y[0] / 1e-11, with a standard error of 1e11, and the two coefficients add up to the mean of the
+        // others, which is zero.
+        foreach (var (spec, covariance, _) in Arrange([[0, 1, 1], [1e-11, 1, 1]], [0, 1e-4, -1e-4], [1, 1e-8, 1e-8]))
+        {
+            var fit = Fit(spec, covariance);
+            Relative(1 / 1e-11, fit.StandardErrors[0], 1e-10);
+            Relative(1 / 1e-11, fit.StandardErrors[1], 1e-10);
+            Assert.InRange(Math.Abs(fit.Coefficients[0]) / 1e11, 0, 1e-10);
+            Assert.InRange(Math.Abs(fit.Coefficients[1]) / 1e11, 0, 1e-10);
+            Near(2, fit.SumOfSquares);
+        }
+    }
+
+    [Fact]
+    public void ALargeResidualDoesNotMoveTheEstimates()
+    {
+        // The two rows at 1 miss their mean by 5e17 standard deviations. The line still goes through 0 and that mean.
+        foreach (var (spec, covariance, _) in Arrange([Ones(3), [0, 1, 1]], [0, 1, 2], [1, 1e-36, 1e-36]))
+        {
+            foreach (var scale in Enum.GetValues<CovarianceScale>())
+            {
+                var fit = Fit(spec, covariance, scale);
+                Near([0, 1.5], fit.Coefficients.AsReadOnlySpan());
+                Relative(5e35, fit.SumOfSquares, 1e-10);
+            }
+
+            Near([1, 1], Fit(spec, covariance).StandardErrors);
+        }
+    }
+
+    [Fact]
+    public void ASmallResponseCountsIfItIsPrecise()
+    {
+        // The rows are 1e330 apart, but each response less its offset is 1e30 or 1 standard deviations. Only the first has a predictor.
+        foreach (var (spec, covariance, order) in Arrange([[1, 0]], [1e180, 2e-150], [1e300, 1e-300],
+            [0, 1e-150]))
+        {
+            var fit = Fit(spec, covariance, CovarianceScale.Estimated);
+            Relative(1e180, fit.Coefficients[0], 1e-10);
+            Relative(1e150, fit.StandardErrors[0], 1e-10);
+            Near(1, fit.SumOfSquares);
+            Near(1, fit.Scale!.Value);
+            Relative(1e-150, fit.Residuals[Array.IndexOf(order, 1)], 1e-10);
+            Near(1, fit.WhitenedResiduals[Array.IndexOf(order, 1)]);
+        }
+    }
+
+    [Fact]
+    public void ASmallPredictorCountsIfItsRowIsPrecise()
+    {
+        // In standard deviations, the rows are x = 1, y = 1 and x = 1, y = 3. So the slope is 2 and the sum of squares is 2.
+        foreach (var (spec, covariance, _) in Arrange([[1e150, 1e-160]], [1e150, 3e-160], [1e300, 1e-320]))
+        {
+            // The last variance is so small that it has only a few digits.
+            var fit = Fit(spec, covariance);
+            Assert.Equal(2, fit.Coefficients[0], 1e-3);
+            Assert.Equal(2, fit.SumOfSquares, 1e-3);
+        }
+    }
+
+    private static double[] Ones(int count) => [.. Enumerable.Repeat(1d, count)];
+
+    // Gives the same data in every order of the rows, with the variances as a list and as a matrix.
+    private static IEnumerable<(RegressionSpec Spec, ObservationCovariance Covariance, int[] Order)> Arrange(
+        double[][] columns, double[] response, double[] variances, double[]? offset = null)
+    {
+        foreach (var order in Permute([.. Enumerable.Range(0, response.Length)]))
+        {
+            double[] Pick(double[] values) => [.. order.Select(i => values[i])];
+            var hasIntercept = columns[0].AsSpan().IndexOfAnyExcept(1) < 0;
+            var builder = hasIntercept ? new DesignMatrixBuilder().Intercept() : new DesignMatrixBuilder();
+            for (var j = hasIntercept ? 1 : 0; j < columns.Length; j++)
+            {
+                builder = builder.Continuous($"x{j}", Pick(columns[j]));
+            }
+
+            var spec = new RegressionSpec(builder.Build(), Response.Gaussian(Pick(response)), Link.Identity,
+                offset is null ? null : Offset.Fixed(Pick(offset)));
+            var picked = Pick(variances);
+            yield return (spec, ObservationCovariance.Diagonal(picked), order);
+            yield return (spec, Full([.. picked.Select((v, i) => picked.Select((_, j) => i == j ? v : 0).ToArray())]), order);
+        }
+    }
+
+    private static IEnumerable<int[]> Permute(int[] items) => items.Length < 2 ? [items]
+        : items.SelectMany((item, i) => Permute([.. items[..i], .. items[(i + 1)..]]).Select(rest => (int[])[item, .. rest]));
+
     [Fact]
     public void ProblemsWithTheDataGiveAReason()
     {

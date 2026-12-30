@@ -6,195 +6,168 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
-/// <summary>The solution of a <see cref="GeneralizedLeastSquares"/> problem. It keeps powers of two apart from numbers that
-/// they could overflow.</summary>
-internal sealed record GlsSolution(int Iterations)
-{
-    // In the units of the original columns and response.
-    internal required double[] Coefficients { get; init; }
-
-    // Without the offset. Multiply these by two to the power of Unit.
-    internal required DoublePair[] Means { get; init; }
-    internal required DoublePair[] Residuals { get; init; }
-    internal required int Unit { get; init; }
-
-    // Multiply these by two to the power of WhiteExponent.
-    internal required double[] White { get; init; }
-    internal required int WhiteExponent { get; init; }
-}
-
-/// <summary>The columns of a design, each divided by a power of two and, if there is an intercept, less an origin.</summary>
+/// <summary>The columns of a design, each less an origin if there is an intercept.</summary>
 /// <remarks>
 /// An intercept takes up any number that is subtracted from the other columns. That must happen before the rows are whitened,
-/// because the column of ones is not constant afterward. A column such as a time stamp is far from zero for its spread. It
-/// would nearly repeat the intercept, and rounding would take most of its digits.
+/// because the column of ones is not constant afterward. A column such as a time stamp is far from zero for its spread, so it
+/// would nearly repeat the intercept.
 /// </remarks>
 internal sealed class CenteredColumns
 {
     private readonly DesignMatrix _design;
     private readonly bool _hasIntercept;
 
-    // Column j is x / 2^_exponents[j] - _origins[j].
-    private readonly int[] _exponents;
+    // Column j is x / 2^_shifts[j] - _origins[j]. The power is one unless the difference could overflow.
+    private readonly int[] _shifts;
     private readonly double[] _origins;
 
     private CenteredColumns(DesignMatrix design)
     {
         _design = design;
         _hasIntercept = design.Schema.Terms[0].Kind == TermKind.Intercept;
-        _exponents = new int[design.ColumnCount];
+        _shifts = new int[design.ColumnCount];
         _origins = new double[design.ColumnCount];
     }
 
     internal int RowCount => _design.RowCount;
     internal int Count => _design.ColumnCount;
 
-    /// <summary>Chooses the scales and origins.</summary>
+    /// <summary>Chooses the origins.</summary>
     /// <param name="design">A complete design without a column of zeros.</param>
-    /// <param name="deviations">The standard deviation of each error, in any unit.</param>
-    internal static CenteredColumns Create(DesignMatrix design, ReadOnlySpan<double> deviations)
+    /// <param name="covariance">The covariance of the errors.</param>
+    internal static CenteredColumns Create(DesignMatrix design, ObservationCovariance covariance)
     {
         var columns = new CenteredColumns(design);
-        var smallest = double.PositiveInfinity;
-        foreach (var deviation in deviations)
+        if (!columns._hasIntercept)
         {
-            smallest = Math.Min(smallest, deviation);
+            return columns;
         }
 
-        for (var j = 0; j < columns.Count; j++)
+        // Any origin gives the same solution. The precise rows matter most, so use one that is near them.
+        var weights = new double[design.RowCount];
+        var smallest = covariance.GetDeviation(0);
+        for (var i = 1; i < weights.Length; i++)
+        {
+            smallest = (covariance.GetDeviation(i) - smallest).Value.High < 0 ? covariance.GetDeviation(i) : smallest;
+        }
+
+        var total = 0.0;
+        for (var i = 0; i < weights.Length; i++)
+        {
+            var ratio = (smallest / covariance.GetDeviation(i)).Restore();
+            total += weights[i] = ratio * ratio;
+        }
+
+        for (var j = 1; j < columns.Count; j++)
         {
             var largest = 0.0;
-            for (var i = 0; i < columns.RowCount; i++)
+            for (var i = 0; i < weights.Length; i++)
             {
                 largest = Math.Max(largest, Math.Abs(design[i, j]));
             }
 
-            columns._exponents[j] = Math.ILogB(largest);
-            if (j == 0 || !columns._hasIntercept)
+            var exponent = Math.ILogB(largest);
+            var sum = 0.0;
+            for (var i = 0; i < weights.Length; i++)
             {
-                continue;
+                sum += weights[i] * Math.ScaleB(design[i, j], -exponent);
             }
 
-            // Any origin gives the same solution. The precise rows matter most, so use one that is near them.
-            var (sum, total) = (0.0, 0.0);
-            for (var i = 0; i < columns.RowCount; i++)
-            {
-                var weight = smallest / deviations[i] * (smallest / deviations[i]);
-                sum += weight * Math.ScaleB(design[i, j], -columns._exponents[j]);
-                total += weight;
-            }
-
-            columns._origins[j] = sum / total;
+            columns._shifts[j] = Math.Max(0, exponent - 1000);
+            columns._origins[j] = Math.ScaleB(sum / total, exponent - columns._shifts[j]);
         }
 
         return columns;
     }
 
     // The difference is exact, because the second number holds what the first one rounds away.
-    private DoublePair Read(ReadOnlySpan<double> row, int j)
+    private WidePair Read(ReadOnlySpan<double> row, int j)
     {
-        var (difference, removed) = GeneralizedLinearModel.SubtractOffset(Math.ScaleB(row[j], -_exponents[j]), _origins[j]);
-        return new DoublePair(difference, removed);
+        var (difference, removed) = GeneralizedLinearModel.SubtractOffset(Math.ScaleB(row[j], -_shifts[j]), _origins[j]);
+        return WidePair.From(new DoublePair(difference, removed), _shifts[j]);
     }
 
-    /// <summary>Gets the whitened columns by rows, with each column divided by one more power of two.</summary>
-    /// <param name="covariance">The covariance of the errors.</param>
-    /// <param name="exponents">Receives those powers.</param>
-    internal double[] Whiten(ObservationCovariance covariance, out int[] exponents)
+    /// <summary>Gets the whitened columns.</summary>
+    internal PairColumns Whiten(ObservationCovariance covariance)
     {
-        var p = Count;
-        var values = new double[checked(RowCount * p)];
-        for (var i = 0; i < RowCount; i++)
+        var result = new PairColumns(RowCount, Count);
+        var values = new WidePair[RowCount];
+        for (var j = 0; j < Count; j++)
         {
-            var row = _design.RowSpan(i);
-            for (var j = 0; j < p; j++)
+            for (var i = 0; i < values.Length; i++)
             {
-                values[i * p + j] = Read(row, j).High;
+                values[i] = Read(_design.RowSpan(i), j) / covariance.GetDeviation(i);
             }
+
+            result.Set(j, values);
         }
 
-        covariance.Whiten(values);
-        GeneralizedLeastSquares.CheckRange(values);
-        exponents = new int[p];
-        for (var j = 0; j < p; j++)
-        {
-            var largest = 0.0;
-            for (var i = 0; i < RowCount; i++)
-            {
-                largest = Math.Max(largest, Math.Abs(values[i * p + j]));
-            }
-
-            exponents[j] = largest == 0 ? 0 : Math.ILogB(largest);
-            for (var i = 0; i < RowCount; i++)
-            {
-                values[i * p + j] = Math.ScaleB(values[i * p + j], -exponents[j]);
-            }
-        }
-
-        return values;
+        covariance.RemoveCorrelations(result);
+        return result;
     }
 
     /// <summary>Multiplies one row of these columns by their coefficients.</summary>
-    internal DoublePair Evaluate(int index, DoublePair[] coefficients)
+    /// <param name="index">The row.</param>
+    /// <param name="coefficients">The coefficients.</param>
+    /// <param name="size">Receives the largest term.</param>
+    internal WidePair Evaluate(int index, WidePair[] coefficients, out WidePair size)
     {
+        size = default;
         var row = _design.RowSpan(index);
-        var sum = default(DoublePair);
+        var sum = default(WidePair);
         for (var j = 0; j < coefficients.Length; j++)
         {
-            var entry = Read(row, j);
-            sum += entry.High * coefficients[j] + new DoublePair(entry.Low * coefficients[j].High);
+            var term = Read(row, j) * coefficients[j];
+            size = size.GetLarger(term);
+            sum += term;
         }
 
         return sum;
     }
 
-    /// <summary>Changes the coefficients of these columns to those of the original ones.</summary>
-    /// <param name="coefficients">The coefficients, divided by two to the power of the unit.</param>
-    /// <param name="unit">The unit of the response.</param>
-    /// <exception cref="OverflowException">A coefficient is outside the range of a double.</exception>
-    internal double[] Restore(DoublePair[] coefficients, int unit)
+    /// <summary>Subtracts one row of these columns times their coefficients from a response, and rounds only the result.</summary>
+    /// <param name="index">The row.</param>
+    /// <param name="coefficients">The coefficients.</param>
+    /// <param name="response">The response.</param>
+    /// <param name="offset">The offset, which is also subtracted.</param>
+    internal WidePair SubtractExactly(int index, WidePair[] coefficients, double response, double offset)
     {
-        var result = new double[Count];
-        var intercept = coefficients[0];
-        for (var j = 0; j < result.Length; j++)
+        var row = _design.RowSpan(index);
+        var sum = default(ExactProductSum);
+        sum.AddProduct(response, 1);
+        sum.AddProduct(-offset, 1);
+        for (var j = 0; j < coefficients.Length; j++)
         {
-            intercept -= _origins[j] * coefficients[j];
-            result[j] = Math.ScaleB(coefficients[j].High, unit - _exponents[j]);
+            var (value, exponent) = coefficients[j];
+            sum.AddProduct(-row[j], value.High, exponent);
+            sum.AddProduct(-row[j], value.Low, exponent);
+            sum.AddProduct(_origins[j], value.High, exponent + _shifts[j]);
+            sum.AddProduct(_origins[j], value.Low, exponent + _shifts[j]);
         }
 
-        if (_hasIntercept)
+        if (sum.Sign == 0)
         {
-            result[0] = Math.ScaleB(intercept.High, unit);
+            return default;
         }
 
-        return VectorKernels.AllFinite(result) ? result : throw new OverflowException("A coefficient overflowed.");
+        var (high, first) = sum.GetNormalizedSum();
+        sum.AddProduct(-high, 1, first);
+        var (low, second) = sum.Sign == 0 ? default : sum.GetNormalizedSum();
+        return WidePair.From(new DoublePair(high), first) + WidePair.From(new DoublePair(low), second);
     }
 
-    /// <summary>Changes a square root of a covariance of coefficients in the same way.</summary>
-    /// <param name="factor">A matrix with one row for each whitened column.</param>
-    /// <param name="exponents">The powers from <see cref="Whiten"/>.</param>
-    internal Scaled[] RestoreFactor(double[] factor, int[] exponents)
+    /// <summary>Changes numbers that belong to the coefficients of these columns to those of the original columns.</summary>
+    /// <param name="values">A matrix by rows, with a row for each column of the design. The result replaces it.</param>
+    internal void Restore(WidePair[] values)
     {
-        var p = Count;
-        var result = new Scaled[factor.Length];
-        for (var k = 0; k < p; k++)
+        var width = values.Length / Count;
+        for (var j = 1; _hasIntercept && j < Count; j++)
         {
-            var intercept = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
-            for (var j = 0; j < p; j++)
+            var origin = WidePair.From(new DoublePair(_origins[j]), _shifts[j]);
+            for (var k = 0; k < width; k++)
             {
-                var value = Math.ScaleB(factor[j * p + k], -exponents[j]);
-                result[j * p + k] = new Scaled(value, -_exponents[j]);
-                var product = _origins[j] * value;
-                intercept.Add(j == 0 ? value : -product);
-                intercept.Add(j == 0 ? 0 : Math.FusedMultiplyAdd(-_origins[j], value, product));
-            }
-
-            if (_hasIntercept)
-            {
-                result[k] = new Scaled(intercept.GetSum(), 0);
+                values[k] -= origin * values[j * width + k];
             }
         }
-
-        return result;
     }
 }
