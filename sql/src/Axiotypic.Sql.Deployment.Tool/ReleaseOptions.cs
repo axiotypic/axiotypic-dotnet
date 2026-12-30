@@ -19,6 +19,7 @@ internal sealed class ReleaseOptions(Option<string?>? dacpac = null)
         Option<string?>[] options = [_bundle, _repository, _release, _commit, _returnedFrom];
         foreach (var option in options)
         {
+            RequireValue(option);
             command.Options.Add(option);
         }
 
@@ -27,6 +28,7 @@ internal sealed class ReleaseOptions(Option<string?>? dacpac = null)
             return;
         }
 
+        RequireValue(dacpac);
         command.Validators.Add(result =>
         {
             // Check presence alone. An option with a missing or repeated value reports its own error.
@@ -45,6 +47,15 @@ internal sealed class ReleaseOptions(Option<string?>? dacpac = null)
             }
         });
     }
+
+    // A quoted empty argument counts as a token. Reject it before a run can replace an earlier report.
+    private static void RequireValue(Option<string?> option) => option.Validators.Add(result =>
+    {
+        if (result.Tokens is [{ Value: var value }] && string.IsNullOrWhiteSpace(value))
+        {
+            result.AddError($"{option.Name} needs a nonblank value.");
+        }
+    });
 
     public ReleaseRequest? Read(ParseResult parsed) => parsed.GetValue(_bundle) is not { } bundle ? null : new ReleaseRequest
     {
