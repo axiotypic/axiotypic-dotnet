@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Statistics;
 
@@ -84,23 +85,26 @@ internal sealed class MultinomialLogisticSolver
 
     internal MultinomialLogisticSolver(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> labels, int classes,
         double penalty, CancellationToken cancellationToken)
+        : this(new DenseLogisticDesign(features, Math.Sqrt(penalty),
+            CurvatureRoot(labels, classes, features.Lengths[1], nameof(features)), cancellationToken), labels, classes, cancellationToken)
     {
-        (_rows, _columns, _classes) = (labels.Length, checked((int)features.Lengths[1]), classes);
-        if ((long)classes * Math.Max(_rows, _columns) > Array.MaxLength)
-        {
-            throw new ArgumentException("The classes times the rows or columns exceed the maximum array length.",
-                nameof(features));
-        }
+    }
 
+    internal MultinomialLogisticSolver(SparseMatrix<double> features, ReadOnlySpan<int> labels, int classes, double penalty,
+        CancellationToken cancellationToken)
+        : this(new SparseLogisticDesign(features, Math.Sqrt(penalty),
+            CurvatureRoot(labels, classes, features.ColumnCount, nameof(features)), cancellationToken), labels, classes, cancellationToken)
+    {
+    }
+
+    private MultinomialLogisticSolver(LogisticDesign design, ReadOnlySpan<int> labels, int classes,
+        CancellationToken cancellationToken)
+    {
+        (_rows, _columns, _classes) = (design.Rows, design.Columns, classes);
         _cancellationToken = cancellationToken;
         _labels = labels.ToArray();
-        _counts = new int[classes];
-        foreach (var label in labels)
-        {
-            _counts[label]++;
-        }
-
-        _design = new DenseLogisticDesign(features, Math.Sqrt(penalty), Math.Sqrt(_counts.Max()), cancellationToken);
+        _counts = CountRows(labels, classes);
+        _design = design;
         var (parameters, cells) = (classes * _columns, classes * _rows);
         _ratios = new double[parameters];
         _boundFactors = new double[parameters];
@@ -124,6 +128,29 @@ internal sealed class MultinomialLogisticSolver
             // With slopes of zero, the best probabilities are the shares of the classes.
             _baseIntercepts[k] = Math.Log(_counts[k]);
         }
+    }
+
+    // The square root of the most rows of any class. This runs before the design copies the features, so it also checks that
+    // the arrays with one element per class and row, or class and column, are not too long.
+    private static double CurvatureRoot(ReadOnlySpan<int> labels, int classes, nint columns, string parameter)
+    {
+        if ((long)classes * Math.Max(labels.Length, columns) > Array.MaxLength)
+        {
+            throw new ArgumentException("The classes times the rows or columns exceed the maximum array length.", parameter);
+        }
+
+        return Math.Sqrt(CountRows(labels, classes).Max());
+    }
+
+    private static int[] CountRows(ReadOnlySpan<int> labels, int classes)
+    {
+        var counts = new int[classes];
+        foreach (var label in labels)
+        {
+            counts[label]++;
+        }
+
+        return counts;
     }
 
     // The factor of a column is 1 / √(m s² + λ) in the design, for the standard deviation s and the most rows m of any
