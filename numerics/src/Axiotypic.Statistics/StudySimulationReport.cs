@@ -21,14 +21,18 @@ namespace Axiotypic.Statistics;
 /// <typeparam name="TResult">The type that the analysis returns.</typeparam>
 public sealed class StudySimulationReport<TResult>
 {
-    internal StudySimulationReport(int size, ulong seed, StudyOutcome<TResult>[] outcomes)
+    // Null stands for a study that never started. Outcomes would make a random stream for each of those.
+    private readonly StudyOutcome<TResult>?[] _outcomes;
+
+    internal StudySimulationReport(int size, ulong seed, StudyOutcome<TResult>?[] outcomes)
     {
         Size = size;
         Seed = seed;
-        Outcomes = ImmutableCollectionsMarshal.AsImmutableArray(outcomes);
-        Completed = outcomes.Count(outcome => outcome.Status == StudyStatus.Completed);
-        Failed = outcomes.Count(outcome => outcome.Status == StudyStatus.Failed);
-        Canceled = outcomes.Count(outcome => outcome.Status == StudyStatus.Canceled);
+        _outcomes = outcomes;
+        Outcomes = new StudyOutcomeList<TResult>(size, seed, outcomes);
+        Completed = outcomes.Count(outcome => outcome?.Status == StudyStatus.Completed);
+        Failed = outcomes.Count(outcome => outcome?.Status == StudyStatus.Failed);
+        Canceled = outcomes.Count(outcome => outcome?.Status == StudyStatus.Canceled);
     }
 
     /// <summary>Gets the size of each study, such as the number of people in each group.</summary>
@@ -48,7 +52,7 @@ public sealed class StudySimulationReport<TResult>
     public IReadOnlyList<StudyOutcome<TResult>> Outcomes { get; }
 
     /// <summary>Gets the number of studies that the simulation was asked for.</summary>
-    public int Scheduled => Outcomes.Count;
+    public int Scheduled => _outcomes.Length;
 
     /// <summary>Gets the number of studies with a result.</summary>
     public int Completed { get; }
@@ -104,7 +108,7 @@ public sealed class StudySimulationReport<TResult>
     public SimulatedMean GetBias(Func<TResult, double> estimate, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(estimate);
-        return new(Select((result, truth) => estimate(result) - truth), Scheduled - Completed, level);
+        return Average((result, truth) => estimate(result) - truth, level);
     }
 
     /// <summary>Calculates how often an interval contains the true effect.</summary>
@@ -133,11 +137,11 @@ public sealed class StudySimulationReport<TResult>
     public SimulatedMean GetMeanWidth(Func<TResult, (double Lower, double Upper)> interval, double level = 0.95)
     {
         ArgumentNullException.ThrowIfNull(interval);
-        return new(Select((result, _) =>
+        return Average((result, _) =>
         {
             var (lower, upper) = interval(result);
             return upper - lower;
-        }), Scheduled - Completed, level);
+        }, level);
     }
 
     /// <summary>Calculates how often the estimate has the wrong sign in a study that claims an effect.</summary>
@@ -163,15 +167,16 @@ public sealed class StudySimulationReport<TResult>
     {
         ArgumentNullException.ThrowIfNull(estimate);
         ArgumentNullException.ThrowIfNull(claim);
+        StudentTInference.ValidateLevel(level);
         var (wrong, claims, missing) = (0, 0, 0);
-        foreach (var outcome in Outcomes)
+        foreach (var outcome in _outcomes)
         {
-            if (outcome.Truth is 0.0)
+            if (outcome?.Truth is 0.0)
             {
                 continue;
             }
 
-            if (!outcome.TryGetResult(out var result))
+            if (outcome is null || !outcome.TryGetResult(out var result))
             {
                 missing++;
             }
@@ -209,11 +214,12 @@ public sealed class StudySimulationReport<TResult>
     {
         ArgumentNullException.ThrowIfNull(estimate);
         ArgumentNullException.ThrowIfNull(claim);
+        StudentTInference.ValidateLevel(level);
         double? effect = null;
         var ratios = new List<double>();
-        foreach (var outcome in Outcomes)
+        foreach (var outcome in _outcomes)
         {
-            if (outcome.Truth is not { } truth)
+            if (outcome?.Truth is not { } truth)
             {
                 continue;
             }
@@ -234,22 +240,35 @@ public sealed class StudySimulationReport<TResult>
         return new(CollectionsMarshal.AsSpan(ratios), Scheduled - Completed, level);
     }
 
-    /// <summary>Gives the size, the counts and the first failure, if there is one.</summary>
+    /// <summary>Gives the size, the counts and the type of the first failure, if there is one.</summary>
+    /// <remarks>
+    /// The message of the exception is left out, because it can hold data of the caller. <see cref="StudyOutcome{TResult}.Failure"/>
+    /// has it.
+    /// </remarks>
     public override string ToString()
     {
         var text = string.Create(CultureInfo.InvariantCulture,
             $"Size {Size}, seed {Seed}: {Scheduled} studies, {Completed} completed, {Failed} failed, {Canceled + NotStarted} canceled");
-        return Outcomes.FirstOrDefault(outcome => outcome.Failure is not null && outcome.Status == StudyStatus.Failed) is { } first
+        return _outcomes.FirstOrDefault(outcome => outcome?.Status == StudyStatus.Failed) is { Failure: { } failure } first
             ? string.Create(CultureInfo.InvariantCulture,
-                $"{text}. Study {first.Study.Index} failed first: {first.Failure!.GetType().Name}: {first.Failure.Message}")
+                $"{text}. Study {first.Study.Index} failed first with {failure.GetType().Name}.")
             : text;
     }
 
-    private double[] Select(Func<TResult, double, double> value) =>
-        [.. Outcomes.Where(outcome => outcome.Status == StudyStatus.Completed)
+    private SimulatedMean Average(Func<TResult, double, double> value, double level)
+    {
+        // As in Count, check this before the function of the caller runs.
+        StudentTInference.ValidateLevel(level);
+        double[] values = [.. _outcomes.OfType<StudyOutcome<TResult>>().Where(outcome => outcome.Status == StudyStatus.Completed)
             .Select(outcome => value(outcome.Result, outcome.Truth.GetValueOrDefault()))];
+        return new(values, Scheduled - Completed, level);
+    }
 
-    private SimulatedRate Count(Func<StudyOutcome<TResult>, bool> goal, double level) =>
-        new(Outcomes.Count(outcome => outcome.Status == StudyStatus.Completed && goal(outcome)), Scheduled - Completed,
-            Scheduled, level);
+    private SimulatedRate Count(Func<StudyOutcome<TResult>, bool> goal, double level)
+    {
+        // Check this before the goal runs. A goal that throws would hide the wrong level.
+        StudentTInference.ValidateLevel(level);
+        var met = _outcomes.Count(outcome => outcome is { Status: StudyStatus.Completed } && goal(outcome));
+        return new(met, Scheduled - Completed, Scheduled, level);
+    }
 }

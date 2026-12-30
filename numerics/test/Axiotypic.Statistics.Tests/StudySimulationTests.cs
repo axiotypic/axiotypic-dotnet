@@ -166,7 +166,7 @@ public sealed class StudySimulationTests
             (report.Scheduled, report.Completed, report.Failed, report.Canceled, report.NotStarted));
         AssertBounds(full.GetRate(result => result.PValue <= 0.05), report.GetRate(result => result.PValue <= 0.05), failed);
         Assert.Equal($"Size 20, seed 42: 300 studies, {300 - failed} completed, {failed} failed, 0 canceled. "
-            + "Study 2 failed first: NotSupportedException: Study 2 did not converge.", report.ToString());
+            + "Study 2 failed first with NotSupportedException.", report.ToString());
         Assert.Equal("Size 20, seed 42: 300 studies, 300 completed, 0 failed, 0 canceled", full.ToString());
 
         StudySimulationReport<(double First, double PValue)> Run(bool fail) => StudySimulation.Run([20], 300, seed: 42,
@@ -254,6 +254,60 @@ public sealed class StudySimulationTests
         var rate = report.GetRate(_ => true);
         Assert.Equal((0, 40, double.NaN, 0.0, 1.0, 0.0, 1.0),
             (rate.Met, rate.Missing, rate.Rate, rate.LowestRate, rate.HighestRate, rate.Lower, rate.Upper));
+    }
+
+    [Fact]
+    public void StudiesThatNeverStartedCostNoWorkUntilSomeoneReadsThem()
+    {
+        const int Studies = 100_000;
+        StudySimulationReport<int> Run() => StudySimulation.Run([6], Studies, seed: 1, (_, _) => new SimulatedStudy<int>(0, 0),
+            (data, _, _) => data, maxDegreeOfParallelism: 1, cancellationToken: new CancellationToken(canceled: true))[0];
+
+        // An array of references needs 8 bytes for each study. A random stream and an outcome need about 200 more.
+        Run();
+        var before = AllocationCounter.Start();
+        var report = Run();
+        var rate = report.GetRate(_ => true);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10 * Studies);
+        Assert.Equal((Studies, Studies, 0.0, 1.0), (rate.Missing, report.NotStarted, rate.LowestRate, rate.HighestRate));
+
+        // An outcome that is made later still names the study and the seed that a full run uses.
+        var outcomes = report.Outcomes;
+        Assert.Equal(Studies, outcomes.Count);
+        foreach (var index in new[] { 0, 1, Studies - 1 })
+        {
+            var random = PhiloxStreams.Create(1, RandomStreamOperation.NumericsStudySimulation, 6, index);
+            Assert.Equal((new StudyReplicate(6, index, random.NextUInt64()), StudyStatus.NotStarted, null, null),
+                (outcomes[index].Study, outcomes[index].Status, outcomes[index].Truth, outcomes[index].Failure));
+        }
+
+        Assert.Equal([0, 1, 2], outcomes.Take(3).Select(outcome => outcome.Study.Index));
+        Assert.Throws<ArgumentOutOfRangeException>(() => outcomes[-1]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => outcomes[Studies]);
+    }
+
+    [Fact]
+    public void TheTextOfAReportLeavesOutTheMessageOfAFailure()
+    {
+        // The message can hold data of the caller, or characters that change a log.
+        const string Message = "name=Ann\n\u001b[31mA line of its own";
+        var report = StudySimulation.Run([6], replicates: 2, seed: 1, (_, _) => new SimulatedStudy<int>(0, 0),
+            int (_, _, _) => throw new FormatException(Message), cancellationToken: Token)[0];
+        Assert.Equal("Size 6, seed 1: 2 studies, 0 completed, 2 failed, 0 canceled. Study 0 failed first with FormatException.",
+            report.ToString());
+        Assert.Equal(Message, report.Outcomes[0].Failure?.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(double.NaN)]
+    public void AWrongLevelIsRefusedBeforeTheGoalIsCalled(double level)
+    {
+        var report = StudySimulation.Run([1], replicates: 3, seed: 0, (_, _) => new SimulatedStudy<int>(0, 0), (data, _, _) => data,
+            cancellationToken: Token)[0];
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => report.GetRate(bool (_) => throw new FormatException(), level));
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => report.GetRate(bool (_, _) => throw new FormatException(), level));
     }
 
     [Fact]

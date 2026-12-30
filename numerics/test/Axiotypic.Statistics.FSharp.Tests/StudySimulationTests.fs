@@ -52,7 +52,7 @@ let ``a goal can read the truth, and a failed study leaves bounds`` () =
     Assert.True(Double.IsNaN rate.Rate)
     Assert.Equal(0.39, rate.LowestRate, 1e-12)
     Assert.Equal(0.40, rate.HighestRate, 1e-12)
-    Assert.Contains("The fit did not converge.", report.ToString())
+    Assert.Contains("Study 3 failed first with Exception.", report.ToString())
 
 [<Fact>]
 let ``a report compares the results with the truth`` () =

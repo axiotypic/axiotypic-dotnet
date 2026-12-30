@@ -225,6 +225,22 @@ public sealed class SimulatedAccuracyTests
     }
 
     [Fact]
+    public void StudiesThatNeverStartedCostNoWork()
+    {
+        const int Studies = 20_000;
+        var report = StudySimulation.Run([1], Studies, seed: 0, (_, _) => new SimulatedStudy<double>(1, 1), (data, _, _) => data,
+            maxDegreeOfParallelism: 1, cancellationToken: new CancellationToken(canceled: true))[0];
+        var before = AllocationCounter.Start();
+        var missing = report.GetBias(value => value).Missing + report.GetCoverage(value => (value, value)).Missing
+            + report.GetMeanWidth(value => (value, value)).Missing + report.GetWrongSignRate(value => value, _ => true).Missing
+            + report.GetExaggeration(value => value, _ => true).Missing;
+
+        // One random stream for each study would need about 200 bytes, for each of the five methods.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, Studies);
+        Assert.Equal(5 * Studies, missing);
+    }
+
+    [Fact]
     public void InvalidArgumentsAreRefused()
     {
         var report = Tabulate([1, 2], truth: 1);
@@ -236,9 +252,18 @@ public sealed class SimulatedAccuracyTests
         Assert.Throws<ArgumentNullException>("estimate", () => report.GetExaggeration(null!, _ => true));
         Assert.Throws<ArgumentNullException>("claim", () => report.GetExaggeration(value => value, null!));
 
-        // The level is checked even if there is nothing to average.
+        // The level is checked even if there is nothing to average, and before any function of the caller runs.
         foreach (var level in new[] { 0, 1, double.NaN })
         {
+            Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetBias(double (_) => throw new FormatException(), level));
+            Assert.Throws<ArgumentOutOfRangeException>("level",
+                () => report.GetMeanWidth((double, double) (_) => throw new FormatException(), level));
+            Assert.Throws<ArgumentOutOfRangeException>("level",
+                () => report.GetCoverage((double, double) (_) => throw new FormatException(), level));
+            Assert.Throws<ArgumentOutOfRangeException>("level",
+                () => report.GetWrongSignRate(value => value, bool (_) => throw new FormatException(), level));
+            Assert.Throws<ArgumentOutOfRangeException>("level",
+                () => report.GetExaggeration(value => value, bool (_) => throw new FormatException(), level));
             Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetBias(value => value, level));
             Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetMeanWidth(value => (0, value), level));
             Assert.Throws<ArgumentOutOfRangeException>("level", () => report.GetCoverage(value => (0, value), level));
