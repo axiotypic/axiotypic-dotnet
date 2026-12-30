@@ -13,6 +13,7 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="NormalProbabilityTests.fs" />
+    <Compile Include="BinaryLinkTests.fs" />
     <Compile Include="OrderedLogisticTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />
