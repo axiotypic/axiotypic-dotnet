@@ -42,6 +42,9 @@ let withoutHoursAtB =
 // The table below has its columns in another order and calls the fee a cost.
 let schema = Frame.schema [ caseId; site; hours.NullAs(nan); fee.From("cost"); score ]
 
+// A frame that is presented as a reader keeps its own names and order.
+let savedSchema = Frame.schema [ caseId; site; hours.NullAs(nan); fee; score ]
+
 let mapping =
     FrameRows
         .For<struct (string * string * float option * decimal option * float)>()
@@ -131,10 +134,17 @@ let run () =
             let expected = mapping.Read(rows)
             let! records = mapping.ReadAsync(rows.ToAsyncEnumerable(), ct)
             let! result = reader.ReadFrameAsync(schema, ct)
+            use frameReader = expected.AsDataReader()
+            let! saved = frameReader.ReadFrameAsync(savedSchema, ct)
             require (not reader.IsClosed) "The caller owns the reader."
 
             for struct (source: string, frame) in
-                [ struct ("records", expected); struct ("async records", records); struct ("reader", result) ] do
+                [
+                    struct ("records", expected)
+                    struct ("async records", records)
+                    struct ("reader", result)
+                    struct ("frame reader", saved)
+                ] do
                 requireSame source expected frame
                 checkSummary (source + ", " + label) recordedAtB frame
 

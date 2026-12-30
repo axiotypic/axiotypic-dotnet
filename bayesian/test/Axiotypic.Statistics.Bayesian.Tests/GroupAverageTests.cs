@@ -489,6 +489,21 @@ public sealed class GroupAverageTests
     }
 
     [Fact]
+    public void EachSplitAffectsOnlyItsOwnAndLaterSharesOfOneGroup()
+    {
+        var splits = new Expr(Operation.Parameter, 4);
+        var shares = new Expr(Operation.LogProportions, 6, splits);
+        var order = CompiledModel.Order([shares]);
+        const int many = ElementDependencies.Several;
+        const int none = ElementDependencies.None;
+        Assert.Equal([0, many, many, 2, many, many], ElementDependencies.Sources(order, 0)[shares]);
+
+        // Group 0 uses its first share. Group 1 uses its second share, which also depends on its first split.
+        var users = ElementDependencies.Users(order, shares, [0, none, none, none, 1, none]);
+        Assert.Equal([0, none, 1, 1], users[splits]);
+    }
+
+    [Fact]
     public void EveryOperationSaysHowItReadsItsOperands()
     {
         var parameter = new Expr(Operation.Parameter, 1);
@@ -504,7 +519,7 @@ public sealed class GroupAverageTests
             };
             var node = operation is Operation.Parameter or Operation.Fitted or Operation.Constant or Operation.PredictiveNormal
                 ? new Expr(operation, 1, offset: 5)
-                : new Expr(operation, length, parameter, right, data: [1], indices: [0]);
+                : new Expr(operation, length, parameter, right, data: [1], indices: [0, 0, 0]);
             var sources = ElementDependencies.Sources(CompiledModel.Order([node]), 0);
             Assert.Equal(node.Left is not null, sources.TryGetValue(node, out var elements));
             Assert.Equal(node.Left is null ? ElementDependencies.None : 0, elements?[0] ?? ElementDependencies.None);

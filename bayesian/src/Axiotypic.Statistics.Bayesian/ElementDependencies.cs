@@ -14,7 +14,7 @@ internal static class ElementDependencies
     internal const int None = -1;
     internal const int Several = -2;
 
-    private enum Reading { Element, Whole, Lookup, Product, Part, Splits, Rows }
+    private enum Reading { Element, Whole, Lookup, Product, Part, Set, Splits }
 
     /// <summary>Returns the element of a parameter that each element of each node depends on.</summary>
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
@@ -67,20 +67,40 @@ internal static class ElementDependencies
 
                         break;
                     case Reading.Splits:
-                        SplitSources(read, own);
-                        break;
-                    case Reading.Rows:
-                        var width = read.Length / own.Length;
-                        for (var i = 0; i < own.Length; i++)
+                        // Each share reads its split and all earlier splits in the same group.
+                        for (var set = 0; set < start; set++)
                         {
-                            own[i] = Combine(read.AsSpan(i * width, width));
+                            var splits = Part(read, set, start);
+                            var shares = Part(own, set, start);
+                            var source = None;
+                            for (var i = 0; i < splits.Length; i++)
+                            {
+                                source = Combine(source, splits[i]);
+                                shares[i] = source;
+                            }
+
+                            shares[^1] = source;
                         }
 
                         break;
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
-                            own[i] = Combine(own[i], read[node.Indices![i]]);
+                            if (node.Indices![start + i] is >= 0 and var index)
+                            {
+                                own[i] = Combine(own[i], read[index]);
+                            }
+                        }
+
+                        break;
+                    case Reading.Set:
+                        for (var set = 0; set < start; set++)
+                        {
+                            var used = Combine(Part(read, set, start));
+                            foreach (ref var label in Part(own, set, start))
+                            {
+                                label = Combine(label, used);
+                            }
                         }
 
                         break;
@@ -158,21 +178,38 @@ internal static class ElementDependencies
 
                         break;
                     case Reading.Splits:
-                        SplitUsers(own, read);
-                        break;
-                    case Reading.Rows:
-                        var width = read.Length / own.Length;
-                        for (var i = 0; i < read.Length; i++)
+                        // A split affects its share, the later shares and the remainder in its group.
+                        for (var set = 0; set < start; set++)
                         {
-                            read[i] = Combine(read[i], own[i / width]);
+                            var splits = Part(read, set, start);
+                            var shares = Part(own, set, start);
+                            var user = shares[^1];
+                            for (var i = splits.Length - 1; i >= 0; i--)
+                            {
+                                user = Combine(user, shares[i]);
+                                splits[i] = Combine(splits[i], user);
+                            }
                         }
 
                         break;
                     case Reading.Lookup:
                         for (var i = 0; i < own.Length; i++)
                         {
-                            ref var target = ref read[node.Indices![i]];
-                            target = Combine(target, own[i]);
+                            if (node.Indices![start + i] is >= 0 and var index)
+                            {
+                                read[index] = Combine(read[index], own[i]);
+                            }
+                        }
+
+                        break;
+                    case Reading.Set:
+                        for (var set = 0; set < start; set++)
+                        {
+                            var users = Combine(Part(own, set, start));
+                            foreach (ref var label in Part(read, set, start))
+                            {
+                                label = Combine(label, users);
+                            }
                         }
 
                         break;
@@ -203,41 +240,6 @@ internal static class ElementDependencies
         return labels;
     }
 
-    // A share reads its own split and all earlier splits in the same group. The last share takes the remainder.
-    private static void SplitSources(ReadOnlySpan<int> splits, Span<int> shares)
-    {
-        var groups = shares.Length - splits.Length;
-        var width = splits.Length / groups;
-        for (var g = 0; g < groups; g++)
-        {
-            var label = None;
-            for (var j = 0; j < width; j++)
-            {
-                label = Combine(label, splits[(g * width) + j]);
-                shares[(g * (width + 1)) + j] = label;
-            }
-
-            shares[(g * (width + 1)) + width] = label;
-        }
-    }
-
-    // In the reverse direction, each split affects its own share and all later shares in the same group.
-    private static void SplitUsers(ReadOnlySpan<int> shares, Span<int> splits)
-    {
-        var groups = shares.Length - splits.Length;
-        var width = splits.Length / groups;
-        for (var g = 0; g < groups; g++)
-        {
-            var label = shares[(g * (width + 1)) + width];
-            for (var j = width - 1; j >= 0; j--)
-            {
-                label = Combine(label, shares[(g * (width + 1)) + j]);
-                ref var split = ref splits[(g * width) + j];
-                split = Combine(split, label);
-            }
-        }
-    }
-
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;
 
@@ -252,7 +254,12 @@ internal static class ElementDependencies
         return all;
     }
 
-    // Lists the operands with the way in which the operation reads them. Name every operation here, so that a new one
+    // Several sets of equal size are side by side.
+    private static Span<int> Part(int[] labels, int set, int sets) =>
+        labels.AsSpan(set * (labels.Length / sets), labels.Length / sets);
+
+    // Lists the operands with the way in which the operation reads them. The number is the first element that a part
+    // fills, the first index of a lookup or the number of sets. Name every operation here, so that a new one
     // cannot get a default that is wrong for it. GroupAverageTests checks that none is missing.
     private static IEnumerable<(Expr Operand, Reading Reading, int Start)> Operands(Expr node)
     {
@@ -266,16 +273,29 @@ internal static class ElementDependencies
             case Operation.Dot:
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
+            // Each set of thresholds has one first threshold and its own gaps.
+            case Operation.Thresholds:
+                yield return (node.Left!, Reading.Set, node.Left!.Length);
+                yield return (node.Right!, Reading.Set, node.Left.Length);
+                yield break;
+            // Each answer reads the threshold below it, the one above it and the gap between them.
+            case Operation.OrderedLogistic:
+                yield return Row(node.Left!);
+                yield return (node.Right!, Reading.Lookup, 0);
+                yield return (node.Right!, Reading.Lookup, node.Length);
+                yield return (node.Right!, Reading.Lookup, 2 * node.Length);
+                yield break;
             case Operation.Concat:
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
                 yield break;
             case Operation.LogProportions:
-                yield return (node.Left!, Reading.Splits, 0);
+                // Each group has one more share than it has splits.
+                yield return (node.Left!, Reading.Splits, node.Length - node.Left!.Length);
                 yield break;
             case Operation.Multinomial or Operation.MultinomialOfLog:
                 // A shared vector feeds every row. Otherwise the input has one vector per row.
-                yield return (node.Left!, node.Left!.Length == node.Indices!.Length ? Reading.Rows : Reading.Whole, 0);
+                yield return (node.Left!, Reading.Set, node.Left!.Length == node.Indices!.Length ? node.Length : 1);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
                 Operation.MultivariateNormal or Operation.SpectralWeights:

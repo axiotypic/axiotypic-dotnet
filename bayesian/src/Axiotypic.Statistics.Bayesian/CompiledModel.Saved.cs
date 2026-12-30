@@ -181,15 +181,15 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The parameters alone do not show how a varying block encodes its rows, where a latent curve has its points, or
-    // how an approximate curve calculates its length scale and variance.
+    // The parameters alone do not show how a varying block encodes its rows, which answers a threshold separates, where a
+    // latent curve has its points, or how an approximate curve calculates its length scale and variance.
     private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, VariableDraws Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
-            if (output.EffectColumn is null && !output.IsCurve)
+            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds)
             {
                 continue;
             }
@@ -201,8 +201,8 @@ public sealed partial class CompiledModel
             {
                 curves.Add((i, saved));
             }
-            else if (saved.EffectColumn is not { } column || column.Index != output.EffectColumn!.Index ||
-                !SameSchema(output.EffectColumn.Owner, saved.EffectSchema))
+            else if (output.EffectColumn is not null && (saved.EffectColumn is not { } column || column.Index != output.EffectColumn.Index ||
+                !SameSchema(output.EffectColumn.Owner, saved.EffectSchema)))
             {
                 throw Mismatch($"The varying block of '{output.Name}' has other columns, centers or scales in the file. " +
                     "Build it from the training rows, or use the schema in the file.");
