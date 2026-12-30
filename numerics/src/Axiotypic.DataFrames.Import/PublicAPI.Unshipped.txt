@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.DataFrames.Import.FrameExportExtensions
+static Axiotypic.DataFrames.Import.FrameExportExtensions.AsDataReader(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, bool keepNaN = false) -> System.Data.Common.DbDataReader!
