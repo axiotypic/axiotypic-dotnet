@@ -83,15 +83,24 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     // Runs the forward plan of calculations that a user named. The caller checks that the results are finite.
     private static void RunOutputs(Step[] plan, ReadOnlySpan<double> position, Span<double> workspace, int chain, int draw)
     {
+        var isFinite = true;
         foreach (var step in plan)
         {
             var result = workspace.Slice(step.Start, step.Node.Length);
-            step.Forward(position, workspace, result);
-            if (step.Node.Process is { } process && !Numerics.VectorKernels.AllFinite(result))
+            WithRule(step).Forward(position, workspace, result);
+            if (s_rule != "1" || step.Node.Process is not null)
             {
-                throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
+                if (Numerics.VectorKernels.AllFinite(result)) continue;
+                isFinite = false;
+                if (step.Node.Process is { } process)
+                {
+                    throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
+                }
             }
         }
+
+        if (!isFinite && s_rule == "2") RefuseSumsAndProducts(plan, workspace);
+        if (!isFinite && s_rule == "4") RefuseUnsettled(plan, workspace);
     }
 
     /// <summary>Draws parameters and named calculations from this snapshot of the model.</summary>

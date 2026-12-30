@@ -13,7 +13,7 @@ public sealed partial class CompiledModel
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
-    private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
+    private readonly partial record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
         RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
@@ -109,7 +109,7 @@ public sealed partial class CompiledModel
         }
 
         // Whether a value that the row depends on is infinite.
-        private static bool ReadsInfinity(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, int row, int rows)
+        internal static bool ReadsInfinity(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, int row, int rows)
         {
             // The right operand of these joins the inputs of the distribution, each with one value or one per row.
             var joined = node.Operation switch
