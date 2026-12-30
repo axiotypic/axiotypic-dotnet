@@ -139,5 +139,5 @@ internal sealed partial class ScalePreparation
     }
 
     private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
-        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {name} axis.");
+        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {Place}.");
 }

@@ -138,6 +138,8 @@ words:
   - chordless
   - chunksize
   - chwirut
+  - CIEDE
+  - CIELAB
   - Cinelli
   - citeproc
   - cityblock
@@ -179,6 +181,7 @@ words:
   - dendrograms
   - densification
   - derivs
+  - deutan
   - dgecon
   - dgetrf
   - diag
@@ -444,6 +447,7 @@ words:
   - Lundberg
   - LXXVI
   - Maathuis
+  - Machado
   - mackinnon
   - majumdar
   - Makransky
@@ -625,6 +629,7 @@ words:
   - printfn
   - proba
   - probit
+  - protan
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -794,6 +799,7 @@ words:
   - tridiagonal
   - tril
   - trimmable
+  - tritan
   - triu
   - trixie
   - Trogdon
@@ -841,6 +847,7 @@ words:
   - warmups
   - warnaserror
   - watanabe
+  - WCAG
   - webassembly
   - Wedderburn
   - weibull

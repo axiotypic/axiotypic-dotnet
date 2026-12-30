@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../eng/ColorMath.cs" LinkBase="Scripts" />
+    <Compile Include="../../eng/ColorScales.cs" LinkBase="Scripts" />
     <Content Include="ExpectedText/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

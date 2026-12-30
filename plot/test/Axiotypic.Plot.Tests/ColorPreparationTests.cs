@@ -1,0 +1,229 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Axiotypic.Drawing;
+
+namespace Axiotypic.Plot.Tests;
+
+public class ColorPreparationTests
+{
+    private static readonly ExactNumber _zero = ExactNumber.FromInteger(0);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PanelsThatShareARangeGiveOneNumberOneColor(bool exchanged)
+    {
+        var (first, second) = (new Colors(), new Colors());
+        var wide = first.Add(Column.Copy([-10, 0, 10]));
+        var narrow = second.Add(Column.Copy([0, 10]));
+        ColorPreparation.Share(exchanged ? [second.Preparation, first.Preparation] : [first.Preparation, second.Preparation]);
+
+        Assert.Equal(["af8d44", "4f5d5e", "00294c"], first.Paint(wide));
+        Assert.Equal(["4f5d5e", "00294c"], second.Paint(narrow));
+        Assert.Equal("-10 to 10", second.Scale!.Limits.Describe());
+    }
+
+    [Fact]
+    public void WithoutSharingTheSecondZeroHasTheLowestColor()
+    {
+        // This shows that the test above can fail. With a middle of zero both panels would reach 10, and share by accident.
+        var second = new Colors();
+        Assert.Equal(["af8d44", "00294c"], second.Paint(second.Add(Column.Copy([0, 10]))));
+
+        var centered = new Colors(middle: _zero);
+        Assert.Equal(["919191", "602900"], centered.Paint(centered.Add(Column.Copy([0, 10]))));
+    }
+
+    [Fact]
+    public void BothSidesOfTheMiddleChangeColorAtTheSameRate()
+    {
+        var colors = new Colors(middle: _zero);
+        var values = colors.Add(Column.Copy([-5, 0, 5, 10]));
+
+        Assert.Equal([64, 128, 192, 256], colors.Levels(values));
+        Assert.Equal(["1966a8", "919191", "9e4c10", "602900"], colors.Paint(values));
+        Assert.Equal("-5 to 10", colors.Scale!.Limits.Describe());
+        Assert.Equal((64, 256), (colors.Scale.LowestLevel, colors.Scale.HighestLevel));
+    }
+
+    [Fact]
+    public void OppositeValuesAreEquallyFarFromTheMiddleEvenWhenTheyRound()
+    {
+        // 3 of 256 is 1.5 levels.
+        var colors = new Colors(middle: _zero);
+
+        Assert.Equal([0, 126, 128, 130, 256], colors.Levels(colors.Add(Column.Copy([-256, -3, 0, 3, 256]))));
+    }
+
+    [Fact]
+    public void AConstantTakesTheMiddleColorUnlessTheScaleHasAnotherMiddle()
+    {
+        var constant = new Colors();
+        Assert.Equal(["4f5d5e", "4f5d5e"], constant.Paint(constant.Add(Column.Copy([7, 7]))));
+        Assert.Equal("6 to 8", constant.Scale!.Limits.Describe());
+
+        var centered = new Colors(middle: _zero);
+        Assert.Equal([256], centered.Levels(centered.Add(Column.Copy([7]))));
+        Assert.Equal("0 to 7", centered.Scale!.Limits.Describe());
+
+        var neutral = new Colors(middle: _zero);
+        Assert.Equal(["919191"], neutral.Paint(neutral.Add(Column.Copy([0]))));
+        Assert.Equal("-1 to 1", neutral.Scale!.Limits.Describe());
+    }
+
+    [Fact]
+    public void AMissingValueHasNoColorAndDoesNotCountForTheRange()
+    {
+        // The caller stored a zero in place of the missing value. It would otherwise take the neutral color.
+        var colors = new Colors(middle: _zero);
+        var values = colors.Add(Column.Copy([5, 0, 10], [true, false, true]));
+
+        Assert.Equal([192, null, 256], colors.Levels(values));
+
+        var high = new Colors();
+        high.Add(Column.Copy([5, 0, 10], [true, false, true]));
+        Assert.Equal("5 to 10", high.Scale!.Limits.Describe());
+    }
+
+    [Fact]
+    public void NoNumbersGiveNoRange()
+    {
+        var missing = new Colors(middle: _zero);
+        var values = missing.Add(Column.Copy([double.NaN, double.NaN]));
+        Assert.Null(missing.Scale);
+        Assert.False(values.IsPresent(0));
+
+        var empty = new Colors();
+        empty.Add(Column.Copy(Array.Empty<int>()));
+        Assert.Null(empty.Scale);
+
+        var fixedLimits = new Colors(Axis.Linear(new Range<int>(0, 10)));
+        fixedLimits.Add(Column.Copy([double.NaN]));
+        Assert.Equal("0 to 10", fixedLimits.Scale!.Limits.Describe());
+    }
+
+    [Fact]
+    public void AValueOutsideFixedLimitsTakesTheColorOfTheNearerLimit()
+    {
+        var colors = new Colors(Axis.Linear(new Range<int>(0, 10)));
+        var values = colors.Add(Column.Copy([-3.0, 0, 5, 10, 12]));
+
+        Assert.Equal([0, 0, 128, 256, 256], colors.Levels(values));
+        Assert.Equal([-1, 0, 0, 0, 1], Enumerable.Range(0, 5).Select(row =>
+        {
+            colors.Scale!.LevelOf(values, row, out var side);
+            return side;
+        }));
+
+        // The shorter side ends before the last color, so a value below it stops at the same place.
+        var centered = new Colors(Axis.Linear(new Range<int>(-5, 10)), _zero);
+        Assert.Equal([64, 64], centered.Levels(centered.Add(Column.Copy([-100, -5]))));
+    }
+
+    [Fact]
+    public void ARowKeepsItsOwnColorWhenAnEarlierRowHasNoPosition()
+    {
+        // Row 1 has no x. Row 2 has a position and no color, with a zero stored in its place.
+        double[] x = [0, double.NaN, 2, 3];
+        ImmutableArray<RowRun> runs = [new(0, 1), new(2, 2)];
+        var color = RowValues.Create(Column.Copy([10, 99, 0, 40], [true, true, false, true]));
+        var colors = new Colors();
+
+        var values = colors.Preparation.Bind("layer", color, runs);
+
+        // Row 1 is not drawn, so its 99 neither widens the range nor moves to row 2.
+        Assert.Equal([0, null, 256], runs.SelectMany(run => Enumerable.Range(run.Start, run.Length))
+            .Select(row => colors.Scale!.LevelOf(values, row, out _)));
+        Assert.Equal("10 to 40", colors.Scale!.Limits.Describe());
+
+        var rows = new CompleteRows(runs, color.Length);
+        var table = new PreparedTable([rows.Keep("x", Column.Copy(x)), color.Keep("color", rows)], rows);
+        Assert.Equal([0, 2, 3], table.Values<double>("x"));
+        Assert.Equal([true, false, true], table.Present("color"));
+        Assert.Equal(["10", "NaN", "40"], table.ExactValues("color"));
+        Assert.Equal(double.NaN, table.Columns[1].Display(1));
+        Assert.Equal([0, 2, 3], table.SourceRows.Select(row => Assert.Single(row)));
+        Assert.Equal([1], table.OmittedRows);
+    }
+
+    [Fact]
+    public void ChangingTheCallersArrayChangesNoColor()
+    {
+        int[] source = [-10, 0, 10];
+        var color = RowValues.Create(Column.Copy(source));
+        source[1] = 10;
+        var colors = new Colors();
+
+        Assert.Equal([0, 128, 256], colors.Levels(colors.Preparation.Bind("layer", color, [new(0, 3)])));
+        Assert.Equal(color, RowValues.Create(Column.Copy([-10, 0, 10])));
+        Assert.NotEqual(color, RowValues.Create(Column.Copy(source)));
+    }
+
+    [Fact]
+    public void EachProblemNamesTheColorChannel()
+    {
+        var infinite = new Colors();
+        infinite.Add(Column.Copy([1, double.PositiveInfinity]));
+        AssertProblem(infinite, PlotDiagnosticCode.InvalidData, "layer", 1);
+
+        var text = new Colors();
+        text.Add(Column.Copy(["a"]));
+        var problem = AssertProblem(text, PlotDiagnosticCode.AxisTypeMismatch, "layer", null);
+        Assert.Equal(
+            "The color scale of panel 'panel' is linear, but layer 'layer' has String values in its color channel. "
+                + "A color scale takes only number types, such as Int32, Double and Decimal.",
+            problem.Message);
+
+        var equal = new Colors(Axis.Linear(new Range<int>(3, 3)));
+        AssertProblem(equal, PlotDiagnosticCode.InvalidData, null, null);
+
+        static PlotDiagnostic AssertProblem(Colors colors, PlotDiagnosticCode code, string? layer, int? row)
+        {
+            var problem = Assert.Single(colors.Faults);
+            Assert.Equal((code, "panel", layer, "color", row), (problem.Code, problem.Panel, problem.Layer, problem.Channel, problem.Row));
+            return problem;
+        }
+    }
+
+    [Fact]
+    public void NeighboringLargeIntegersKeepTheirOwnColors()
+    {
+        // No double can tell the two apart.
+        const long large = 1L << 53;
+        var colors = new Colors();
+
+        Assert.Equal([0, 256], colors.Levels(colors.Add(Column.Copy([large, large + 1]))));
+    }
+
+    /// <summary>Prepares the colors of one panel whose rows all have a position.</summary>
+    private sealed class Colors
+    {
+        private readonly bool _hasMiddle;
+
+        public Colors(Axis? axis = null, ExactNumber? middle = null)
+        {
+            _hasMiddle = middle is not null;
+            Preparation = new("panel", axis ?? Axis.Linear(), middle, Faults);
+            Preparation.CheckLimits();
+        }
+
+        public ImmutableArray<PlotDiagnostic>.Builder Faults { get; } = ImmutableArray.CreateBuilder<PlotDiagnostic>();
+
+        public ColorPreparation Preparation { get; }
+
+        public PreparedColorScale? Scale => Preparation.Finish();
+
+        public PreparedColumn Add<T>(Column<T> values)
+            where T : notnull => Preparation.Bind("layer", RowValues.Create(values), values.Values.IsEmpty ? [] : [new(0, values.Values.Length)]);
+
+        public int?[] Levels(PreparedColumn values) =>
+            [.. Enumerable.Range(0, values.Length).Select(row => Scale!.LevelOf(values, row, out _))];
+
+        public string[] Paint(PreparedColumn values) =>
+            [.. Levels(values).Select(level => Hex(ColorLevels.Get(_hasMiddle, PlotTheme.Light)[level!.Value]))];
+
+        private static string Hex(Rgba32 color) => $"{color.R:x2}{color.G:x2}{color.B:x2}";
+    }
+}

@@ -206,7 +206,14 @@ internal sealed partial class ScalePreparation(
         _ => "linear",
     };
 
-    private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
+    // Colors have the same limits and ticks as a linear axis, but a reader does not call their scale an axis.
+    private bool IsColor => name == ColorPreparation.Channel;
+
+    private string Place => IsColor ? "color scale" : $"{name} axis";
+
+    private string KindOfPlace => IsColor ? Place : $"{AxisKind} axis";
+
+    private string NumbersOnly => $"A {KindOfPlace} takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
     private TickRequest? _ticks = axis?.Ticks;
@@ -248,13 +255,13 @@ internal sealed partial class ScalePreparation(
         {
             Report(
                 PlotDiagnosticCode.AxisTypeMismatch,
-                $"The {name} axis of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
+                $"The {Place} of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
         }
         else if (limits.Start == limits.End)
         {
             Report(
                 PlotDiagnosticCode.InvalidData,
-                $"The {name} axis of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
+                $"The {Place} of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
         }
         else
         {
@@ -350,7 +357,7 @@ internal sealed partial class ScalePreparation(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
+                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {KindOfPlace} needs finite values."),
                         layer,
                         row);
                     continue;
@@ -466,11 +473,11 @@ internal sealed partial class ScalePreparation(
         var limits = _kind != ScaleKind.Utc && axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
         var kind = axis is null ? "is not set, so it is linear" : $"is {AxisKind}{limits}";
         var advice = hasCategories
-            ? $"A category is not an amount, so a {AxisKind} axis cannot place it."
+            ? $"A category is not an amount, so a {KindOfPlace} cannot place it."
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,
-            $"The {name} axis of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
+            $"The {Place} of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
             $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
             $"in its {name} channel. {advice}",
             layer);
