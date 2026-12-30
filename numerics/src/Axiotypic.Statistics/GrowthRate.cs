@@ -30,7 +30,7 @@ public static class GrowthRate
     /// The method assumes that the gains are independent, that the rate stays the same, and that the variance of a gain is a
     /// fixed multiple of its mean. That multiple is the dispersion. For n gains k in times t and a rate r, it is the sum of
     /// (k − r t)² / (r t), divided by n − 1. It is held at 1 or more, because a few gains can look steadier than they are
-    /// by chance. A dispersion of 1 is that of a Poisson count, where events happen independently at a constant rate.
+    /// by chance. A Poisson count has a dispersion of 1, because its variance equals its mean.
     /// </para>
     /// <para>
     /// Apart from the lower limit on the dispersion, this is a Poisson regression with only an intercept, the log of time as
@@ -96,31 +96,38 @@ public static class GrowthRate
         }
 
         var scaledRate = total / durations.GetSum();
-        var rate = Math.ScaleB(scaledRate, -exponent);
-        var dispersion = total == 0 ? double.NaN : GetDispersion(gains, times, exponent, scaledRate);
+        var spread = total == 0 ? new Scaled(double.NaN, 0) : GetSpread(gains, times, exponent, scaledRate);
 
         return new GrowthRateResult
         {
-            Rate = rate,
-            // This is √(dispersion × rate / time), without a product that can overflow.
-            StandardError = rate * Math.Sqrt(dispersion / total),
-            Dispersion = dispersion,
+            Rate = Math.ScaleB(scaledRate, -exponent),
+            // This is √(dispersion × rate / time). The dispersion and its root can be too large for a double when the standard
+            // error is not, so restore the power of two last.
+            StandardError = new Scaled(
+                scaledRate * spread.Value / Math.Sqrt(total), spread.Exponent - exponent).Restore(),
+            Dispersion = new Scaled(spread.Value * spread.Value, 2 * spread.Exponent).Restore(),
             DegreesOfFreedom = gains.Length - 1,
         };
     }
 
-    private static double GetDispersion(ReadOnlySpan<int> gains, ReadOnlySpan<double> times, int exponent, double scaledRate)
+    /// <summary>Gets the square root of the dispersion, which is at least one.</summary>
+    private static Scaled GetSpread(ReadOnlySpan<int> gains, ReadOnlySpan<double> times, int exponent, double scaledRate)
     {
-        var sum = 0.0;
+        var norm = new ScaledNorm();
         for (var i = 0; i < gains.Length; i++)
         {
-            var expected = scaledRate * Math.ScaleB(times[i], -exponent);
-            var difference = gains[i] - expected;
+            // The expected gain can be too small for a double, but its root cannot. An even power of two can be halved.
+            var time = new Scaled(times[i], -exponent).Normalize();
+            var odd = time.Exponent & 1;
+            var root = new Scaled(Math.Sqrt(scaledRate * Math.ScaleB(time.Value, odd)), (time.Exponent - odd) / 2);
 
-            // Without a gain, the term equals the expected gain. If that rounds to zero, the division would give NaN.
-            sum += gains[i] == 0 ? expected : difference * difference / expected;
+            // Without a gain, the residual is the root of the expected gain.
+            norm.Add(gains[i] == 0
+                ? root
+                : new Scaled((gains[i] - scaledRate * time.Restore()) / root.Value, -root.Exponent));
         }
 
-        return Math.Max(1.0, sum / (gains.Length - 1));
+        var spread = new Scaled(norm.Length.Value / Math.Sqrt(gains.Length - 1), norm.Length.Exponent);
+        return spread.Restore() < 1.0 ? new Scaled(1.0, 0) : spread;
     }
 }

@@ -19,8 +19,10 @@ public readonly record struct GrowthRateResult
     /// Gets the estimated ratio of the variance of a gain to its mean, and no less than 1. It is NaN if every gain is zero.
     /// </summary>
     /// <remarks>
-    /// A value of 1 means that the gains vary no more than independent events at a constant rate would. A value of 3 makes
-    /// the standard error √3 times as large.
+    /// A value of 1 means that the observed spread was at or below that of Poisson counts, whose variance equals their mean. It
+    /// does not show that the gains are independent or that the rate is constant, which the method assumes. A value of 3 makes
+    /// the standard error √3 times as large. A value that is too large for a <see cref="double"/> is infinite, but the standard
+    /// error can still be finite.
     /// </remarks>
     public required double Dispersion { get; init; }
 

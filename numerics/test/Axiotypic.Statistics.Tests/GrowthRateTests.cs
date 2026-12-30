@@ -128,8 +128,7 @@ public sealed class GrowthRateTests
         Assert.Equal(expected.Dispersion, actual.Dispersion);
         Assert.Equal(expected.DegreesOfFreedom, actual.DegreesOfFreedom);
         Assert.Equal(Math.ScaleB(expected.Rate, -exponent), actual.Rate);
-        Assert.Equal(double.IsInfinity(actual.Rate) ? double.PositiveInfinity
-            : Math.ScaleB(expected.StandardError, -exponent), actual.StandardError);
+        Assert.Equal(Math.ScaleB(expected.StandardError, -exponent), actual.StandardError);
     }
 
     [Fact]
@@ -143,6 +142,34 @@ public sealed class GrowthRateTests
         growth = GrowthRate.Estimate([0, 9], [double.Epsilon, double.MaxValue]);
         Assert.Equal(1.0, growth.Dispersion);
         Assert.True(growth.Rate > 0.0);
+    }
+
+    [Theory]
+    [InlineData(1e-300, 1e8, 2, 1e308, 5e145)]
+    [InlineData(1e-200, 1e200, 1, double.PositiveInfinity, 1.0)]
+    [InlineData(double.Epsilon, double.MaxValue, 1, double.PositiveInfinity, 33554432.0)]
+    public void AStandardErrorThatFitsSurvivesADispersionThatDoesNot(
+        double shortTime, double longTime, int longTimes, double dispersion, double standardError)
+    {
+        // The only gain comes in a period that is almost nothing beside the others. Then the terms of the dispersion add up to
+        // (the long times) / (the short time), so the dispersion is one long time over the short time. In turn, a term, the
+        // dispersion and its square root are too large for a double.
+        int[] gains = [1, .. Enumerable.Repeat(0, longTimes)];
+        double[] times = [shortTime, .. Enumerable.Repeat(longTime, longTimes)];
+        var growth = GrowthRate.Estimate(gains, times);
+
+        // The rate is one gain in all the long times, and the standard error is the rate times the root of the dispersion.
+        Assert.Equal(1.0 / longTime / longTimes, growth.Rate);
+        AssertClose(dispersion, growth.Dispersion);
+        AssertClose(standardError, growth.StandardError);
+
+        // With two degrees of freedom, the quantile for a level c is c √(2 / (1 − c²)).
+        var quantile = longTimes == 1 ? OneDegreeQuantile : 0.95 * Math.Sqrt(2.0 / (1.0 - 0.95 * 0.95));
+        Assert.Equal(0.0, growth.GetConfidenceInterval().Lower);
+        AssertClose(quantile * standardError, growth.GetConfidenceInterval().Upper);
+
+        static void AssertClose(double expected, double actual) =>
+            Assert.True(expected == actual || Math.Abs(actual / expected - 1.0) < 1e-13, $"Expected {expected}, and got {actual}.");
     }
 
     [Fact]

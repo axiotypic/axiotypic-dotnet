@@ -1549,9 +1549,11 @@ times its mean. The line goes through the total after each gain.
 ### What the interval allows for
 
 The method assumes that the gains are independent, that the true rate stays the same, and that the variance of a gain is
-a fixed multiple of its mean. It estimates that multiple from the gains and returns it as `Dispersion`. A value of 1
-means that new words come independently of each other at a constant rate. A few gains can look steadier than that by
-chance, so `Dispersion` is never less than 1.
+a fixed multiple of its mean. It estimates that multiple from the gains and returns it as `Dispersion`. Poisson counts
+have a multiple of 1. A few gains can look steadier than that by chance, so `Dispersion` is never less than 1.
+
+A reported dispersion of 1 means that the observed spread was at or below that of Poisson counts. It does not show that
+the gains are independent or that the rate is constant. Those are assumptions of the method.
 
 **The interval is approximate, and too narrow when growth is both slow and uneven.** In the same simulation with one new
 word a month and 12 uneven gains, it held the true rate 88% of the time. Nearly every interval that missed was too low.
