@@ -613,6 +613,7 @@ words:
   - pbkrtest
   - pchip
   - pdag
+  - PDFium
   - pdist
   - pdtr
   - pearsonr
@@ -630,6 +631,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - Poppler
   - posdef
   - posteriordb
   - posteriori
