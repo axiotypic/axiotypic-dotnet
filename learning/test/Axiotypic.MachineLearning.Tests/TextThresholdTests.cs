@@ -67,6 +67,14 @@ public sealed class TextThresholdTests
             }
 
             Assert.Equal(Count(test, decisions).Cost, report.Outer.FoldScores[fold]);
+
+            // A search on this fold's training rows, with its seed and their weights, gives back its fitted pipeline.
+            var own = weighted ? search.WithWeights([.. train.Select(row => s_weights[row])], WeightUse.ScoreOnly) : search;
+            var alone = Validation.SelectThreshold(plans, Documents(train), Labels(train),
+                Splits.FromAssignments([.. train.Select(row => s_authors[row] / 3)]), own,
+                new FitOptions { Seed = choice.Seed }, Token);
+            Assert.Equal((choice.BestIndex, choice.LabelRule), (alone.BestIndex, alone.LabelRule));
+            Assert.Equal(estimates, alone.ProbabilityModel.PredictProbabilities(Documents(test)));
         }
 
         // The folds disagree, so a run that always used one plan or one cutoff would fail.

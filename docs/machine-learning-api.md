@@ -1040,13 +1040,20 @@ and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityM
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
 
-Both calls also take
+`SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. The outer report keeps no fitted models. To see the words behind outer fold
-`i`, pass the documents and labels of its training rows to `SelectThreshold` with the same plans, search and inner
-split. Set `FitOptions.Seed` to `report.Selections[i].Seed`. The result has the same rule and the same fitted pipeline
-as that fold.
+scales from its own training documents. Call `PredictLabels` on the selection with documents to use the chosen rule.
+`Save` throws a `NotSupportedException`, since a selection made on documents cannot be saved yet.
+
+The outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
+`SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and
+labels of those rows, the same plans, the split `innerSplit(train)` and a `FitOptions.Seed` of
+`report.Selections[i].Seed`. The result has the same rule and the same fitted pipeline as that fold.
+
+If the search has weights, it holds one for each source row. Give the repeated search only the weights of `train`, in
+the same order. In C#, pass `search.WithWeights(train.Select(row => weights[row]).ToArray(), WeightUse.ScoreOnly)`. In
+F#, pass `search.WithWeights(train |> Array.map (fun row -> weights[row]), WeightUse.ScoreOnly)`.
 
 ## Extending the first pipeline
 
