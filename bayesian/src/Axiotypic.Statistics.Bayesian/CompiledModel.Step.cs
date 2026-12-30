@@ -13,7 +13,7 @@ public sealed partial class CompiledModel
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool IsLogSumTerm)
+        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool RefusesOverflow)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -28,14 +28,14 @@ public sealed partial class CompiledModel
                 case Operation.GaussianProcess:
                     var process = Node.Process!;
                     process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
-                    return;
+                    break;
                 case Operation.MultivariateNormal:
                     var normal = Node.Multivariate!;
                     normal.Forward(x, y, values[(Start - normal.WorkspaceLength)..Start], output);
-                    return;
+                    break;
                 case Operation.SpectralWeights:
                     Node.Weights!.Forward(x, output);
-                    return;
+                    break;
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
@@ -48,7 +48,7 @@ public sealed partial class CompiledModel
                         output[i] = total.Value;
                     }
 
-                    return;
+                    break;
                 case Operation.Sum:
                     output[0] = InterleavedSums.Sum(x);
                     break;
@@ -60,40 +60,43 @@ public sealed partial class CompiledModel
                     break;
             }
 
-            if (IsLogSumTerm)
+            if (RefusesOverflow)
             {
                 RefuseOverflow(Node, x, y, output);
             }
         }
 
-        // Replaces each minus infinity that no log of zero caused with NaN. A finite calculation that overflows has a
-        // logarithm too small for a double, and a log-sum must not take it for a probability of zero. An operand with one
-        // value per row holds the same rows as the output.
+        // Replaces each infinity that no log of zero caused with NaN. A finite calculation that overflows or divides by
+        // zero has no value to pass on, and a log-sum must not take what follows from it for a probability of zero. The
+        // steps before this one had the same check, so an infinite operand comes from a log of zero. That includes plus
+        // infinity, as in −(−ln(0)). NaN goes through every later step.
         internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
         {
-            if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Sum or Operation.BinomialOfLog)
+            var isLogBinomial = node.Operation == Operation.BinomialOfLog;
+            // A lookup only copies its operand.
+            if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation == Operation.Gather
                 || Numerics.VectorKernels.AllFinite(output))
             {
                 return;
             }
 
+            // An operand with one value per row holds the same rows as the output. Any other can reach every row.
+            var leftHasRows = x.Length == output.Length && node.Operation != Operation.Dot;
+            var rightHasRows = y.Length == output.Length;
+            var isLeftInfinite = x.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
+            var isRightInfinite = y.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
             for (var i = 0; i < output.Length; i++)
             {
-                if (output[i] != double.NegativeInfinity)
+                if (!double.IsInfinity(output[i]))
                 {
                     continue;
                 }
 
-                var left = x[x.Length == 1 ? 0 : i];
-                var isLogOfZero = node.Operation switch
-                {
-                    Operation.Add => double.IsNegativeInfinity(left) || double.IsNegativeInfinity(y[y.Length == 1 ? 0 : i]),
-                    Operation.Subtract => double.IsNegativeInfinity(left),
-                    Operation.Sum => x.Contains(double.NegativeInfinity),
-                    // The operand is the log of a probability. Below 0 the log probability of every count is finite.
-                    Operation.BinomialOfLog => !(double.IsFinite(left) && left < 0),
-                    _ => true,
-                };
+                // The operand is the log of a probability. Below 0 the log probability of every count is finite.
+                var isLogOfZero = isLogBinomial
+                    ? x[x.Length == 1 ? 0 : i] is not (< 0 and > double.NegativeInfinity)
+                    : (leftHasRows ? double.IsInfinity(x[i]) : isLeftInfinite)
+                        || (rightHasRows ? double.IsInfinity(y[i]) : isRightInfinite);
                 if (!isLogOfZero)
                 {
                     output[i] = double.NaN;

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.GaussianProcesses;
@@ -19,11 +20,57 @@ public sealed class LogSumExpTests
 
     private static readonly JsonElement s_data = ReferenceFile.Load("log_sum_exp.json");
 
+    // Each total depends on a step that overflows. The parameter is close to 1, so 1e308 times it fits in a double, and
+    // twice that does not. The comments give the exact total. Without a check, each calculation gives another number.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_overflows = new(StringComparer.Ordinal)
+    {
+        // The terms cancel to 0, so each total is ln(2).
+        ["product"] = x => LogAddExp((-2 * Large(x)) + Large(x) + Large(x), 0),
+        ["quotient"] = x => LogAddExp((-Large(x) / 0.5) + Large(x) + Large(x), 0),
+        ["negated product"] = x => LogAddExp(-(2 * Large(x)) + Large(x) + Large(x), 0),
+        ["matrix product"] = x =>
+            LogAddExp(Dot(Matrix(2, 1, 1, 1, 1), Concat(-Large(x), -Large(x))) + Large(x) + Large(x), 0)[0],
+        ["larger of two"] = x => LogAddExp(Max(-2 * Large(x), -3 * Large(x)) + Large(x) + Large(x), 0),
+        ["smaller of two"] = x => LogAddExp(Min(-2 * Large(x), 0) + Large(x) + Large(x), 0),
+        ["another log-sum"] = x => LogAddExp(-LogAddExp(2 * Large(x), 0) + Large(x) + Large(x), 0),
+        ["row beside a log of zero"] = x =>
+            LogAddExp((-2 * Concat(Log(0 * x), Large(x))) + Large(x) + Large(x), 0)[1],
+        // A later step turns each infinity into a finite number, and some of those into a probability of zero.
+        ["exponential"] = x => LogAddExp(Log(0.5 * Exp((-2 * Large(x)) + Large(x) + Large(x))), 0), // ln(1.5)
+        ["inverse logit"] = x => LogAddExp(Log(0.5 * Logistic((-2 * Large(x)) + Large(x) + Large(x))), 0), // ln(1.25)
+        ["reciprocal"] = x => LogAddExp(Log(1 / (1 + Exp(710 * x))), -712), // About -709.87, and not -712
+        // The remaining steps overflow on their own scale.
+        ["small factor"] = x => LogAddExp(-(1e-308 * Exp(710 * x)), 0), // About 0.10, and not 0
+        ["normal tail"] = x => LogAddExp(1e-308 * LogPhi(-2e154 * x), 0), // About 0.13, and not 0
+        ["logarithm"] = x => LogAddExp(-Log(10 * Large(x)), -711), // About -710.53, and not -711
+        ["division by zero"] = x => LogAddExp(-1 / (0 * x), 0), // No value
+    };
+
+    // Each total has an impossible term, so it is the other term, which is 0.
+    private static readonly Dictionary<string, Func<Expr, Expr>> s_zeros = new(StringComparer.Ordinal)
+    {
+        ["product"] = x => LogAddExp(2 * Log(0 * x), 0),
+        ["quotient"] = x => LogAddExp(Log(0 * x) / 2, 0),
+        ["matrix product"] = x => Sum(LogAddExp(Dot(Matrix(2, 1, 2, 3, 4), Concat(Log(0 * x), x)), 0)),
+        ["one value for two rows"] = x => Sum(LogAddExp(Log(0 * x) * Expr.Constant([1, 2]), 0)),
+        ["larger of two"] = x => LogAddExp(Max(Log(0 * x), 2 * Log(0 * x)), 0),
+        ["complement"] = x => LogAddExp(3 * Log1mExp(0 * x), 0),
+        ["count of successes"] = x => LogAddExp(2 * new Binomial(0 * x).LogProbabilities(Response.Binomial([1], 2)), 0),
+        ["count"] = x => LogAddExp(2 * new Poisson(0 * x).LogProbabilities(Response.Poisson([1])), 0),
+        ["exponential"] = x => LogAddExp(Log(0.5 * Exp(2 * Log(0 * x))), 0),
+        // The operand is plus infinity in these. It is -ln(0), and not a number that is too large for a double.
+        ["product of negatives"] = x => LogAddExp(-1 * (-1 * Log(0 * x)), 0),
+        ["negated twice"] = x => LogAddExp(-(-Log(0 * x)), 0),
+        ["subtracted"] = x => LogAddExp(5 - (-Log(0 * x)), 0),
+    };
+
     public static TheoryData<string> Vectors => ReferenceFile.Names(s_data.GetProperty("vectors"));
     public static TheoryData<string> Pairs => ReferenceFile.Names(s_data.GetProperty("pairs"));
     public static TheoryData<string> Ties => ReferenceFile.Names(s_data.GetProperty("ties"));
     public static TheoryData<string> Scales => ReferenceFile.Names(s_data.GetProperty("scales"));
     public static TheoryData<string> Spreads => ReferenceFile.Names(s_data.GetProperty("spreads"));
+    public static TheoryData<string> Overflows => [.. s_overflows.Keys];
+    public static TheoryData<string> Zeros => [.. s_zeros.Keys];
 
     [Theory]
     [MemberData(nameof(Vectors))]
@@ -379,8 +426,10 @@ public sealed class LogSumExpTests
         }
     }
 
-    [Fact]
-    public void AnOverflowStopsOutputsPredictionsAndUpdates()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOverflowStopsOutputsPredictionsAndUpdates(bool isProduct)
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -401,7 +450,33 @@ public sealed class LogSumExpTests
         update.AddLogLikelihood(Overflow(update.Retain("x")));
         Assert.Throws<ArithmeticException>(() => update.Update(cancellationToken: token));
 
-        static Expr Overflow(Expr value) => LogAddExp((1e308 * value) + (1e308 * value), 0);
+        Expr Overflow(Expr value) => LogAddExp(isProduct ? 2 * (1e308 * value) : (1e308 * value) + (1e308 * value), 0);
+    }
+
+    // A log-sum leaves out minus infinity, so without a check these totals are finite and wrong.
+    [Theory]
+    [MemberData(nameof(Overflows))]
+    public void AnOverflowBeforeALogSumStopsACalculation(string name)
+    {
+        Assert.Throws<ArithmeticException>(() => Calculate(s_overflows[name]));
+        Assert.Throws<ArithmeticException>(() => Declare(s_overflows[name]));
+    }
+
+    // The first total is 0 to the last digit, but the check cannot tell. bayesian/Custom-models.md shows the limit.
+    [Fact]
+    public void ALimitBeforeAnExponentialAvoidsItsOverflow()
+    {
+        Assert.Throws<ArithmeticException>(() => Calculate(x => LogAddExp(-Exp(800 * x), 0)));
+        Assert.Throws<ArithmeticException>(() => Calculate(x => LogAddExp(-Min(Exp(800 * x), 1e300), 0)));
+        Assert.All(Calculate(x => LogAddExp(-Exp(Min(800 * x, 700)), 0)), total => Assert.Equal(0, total));
+    }
+
+    [Theory]
+    [MemberData(nameof(Zeros))]
+    public void ACalculationCanChangeTheLogOfZeroBeforeALogSum(string name)
+    {
+        Assert.All(Calculate(s_zeros[name]), total => Assert.Equal(0, total));
+        Assert.All(Declare(s_zeros[name]), total => Assert.Equal(0, total));
     }
 
     // At −800 the exponential rounds to zero, so its logarithm is minus infinity.
@@ -653,6 +728,27 @@ public sealed class LogSumExpTests
         var before = AllocationCounter.Start();
         target.Evaluate(position, gradient, workspace);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private static Expr Large(Expr x) => 1e308 * x;
+
+    private static ReadOnlyTensorSpan<double> Matrix(int rows, params double[] values) =>
+        new(values, [rows, values.Length / rows]);
+
+    private static double[] Calculate(Func<Expr, Expr> calculation)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 1.0001));
+        var draws = model.SamplePrior(2, 42, token);
+        return model.Calculate(draws, "total", calculation(x), cancellationToken: token).Draws();
+    }
+
+    private static double[] Declare(Func<Expr, Expr> calculation)
+    {
+        var model = new Model();
+        model.Deterministic("total", calculation(model.Parameter("x", new Uniform(1, 1.0001))));
+        return model.SamplePrior(2, 42, TestContext.Current.CancellationToken)["total"].Draws();
     }
 
     // The logarithm of half of each exponential. The product keeps the graph from joining the two functions.

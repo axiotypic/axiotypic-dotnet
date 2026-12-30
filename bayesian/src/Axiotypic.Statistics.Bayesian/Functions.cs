@@ -343,6 +343,13 @@ public static class Functions
     /// instead.
     /// </para>
     /// <para>
+    /// In an output, in <see cref="Model.Calculate"/> and in the likelihood of an update, the logarithm of zero can
+    /// also pass through other operations, such as a product or a quotient. An overflow cannot, because the total could
+    /// then leave out a term that matters. If any step on the way to this function overflows or divides by zero, the
+    /// method that calculates the values throws <see cref="ArithmeticException"/>, even where the total would have been
+    /// right.
+    /// </para>
+    /// <para>
     /// A probability that rounds to zero counts as impossible too, even if its true logarithm is the largest term. The
     /// total then leaves it out without a warning. Add the logarithms of small factors instead of taking
     /// <see cref="Log"/> of their product. The derivative through a term of minus infinity is zero. Where a probability

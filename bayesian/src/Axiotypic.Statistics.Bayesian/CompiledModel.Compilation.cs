@@ -107,15 +107,15 @@ public sealed partial class CompiledModel
     // Finds the nodes that can be minus infinity, the log of zero, without rejecting the position. Every use of such a
     // node ends in a log-sum, which gives it no weight and so a derivative of exactly zero. The operations are the ones
     // whose reverse pass keeps that zero. The order lists every operand before the nodes that use it.
-    // Also finds the terms, which are all the nodes that reach a log-sum through sums and lookups, whatever else uses them.
-    // A log-sum ignores minus infinity, so an overflow in a term would go unseen.
-    private static (HashSet<Expr> Allowed, HashSet<Expr> Terms) LogsOfZero(List<Expr> order, Expr[] roots)
+    // Also finds the inputs, which are all the nodes that a log-sum depends on, whatever else uses them. A log-sum
+    // ignores minus infinity, so an overflow in any of them could go unseen.
+    private static (HashSet<Expr> Allowed, HashSet<Expr> Inputs) LogsOfZero(List<Expr> order, Expr[] roots)
     {
         var allowed = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var terms = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var inputs = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         if (!order.Exists(node => node.Operation is Operation.LogSumExp or Operation.LogAddExp))
         {
-            return (allowed, terms);
+            return (allowed, inputs);
         }
 
         var refused = new HashSet<Expr>(roots, ReferenceEqualityComparer.Instance);
@@ -125,20 +125,15 @@ public sealed partial class CompiledModel
             var isLogSum = node.Operation is Operation.LogSumExp or Operation.LogAddExp;
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
                 or Operation.Concat;
-            if (!refused.Contains(node)
-                && (isLogSum || passesOn || node.Operation is Operation.Log or Operation.Log1mExp
-                    or Operation.Binomial or Operation.BinomialOfLog
-                    // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
-                    || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null }
-                        or { Operation: Operation.NegativeBinomial }))
+            if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
             }
 
             ReadOnlySpan<Expr?> operands = [node.Left, node.Right];
-            if (isLogSum || (passesOn && terms.Contains(node)))
+            if (isLogSum || inputs.Contains(node))
             {
-                AddTo(terms, operands);
+                AddTo(inputs, operands);
             }
 
             if (isLogSum || (passesOn && allowed.Contains(node)))
@@ -150,7 +145,7 @@ public sealed partial class CompiledModel
             AddTo(refused, operands);
         }
 
-        return (allowed, terms);
+        return (allowed, inputs);
 
         static void AddTo(HashSet<Expr> nodes, ReadOnlySpan<Expr?> operands)
         {
@@ -164,7 +159,15 @@ public sealed partial class CompiledModel
         }
     }
 
-    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks.
+    // Whether finite operands can give minus infinity as the log of a probability of zero, and not from an overflow.
+    private static bool GivesLogOfZero(Expr node) =>
+        node.Operation is Operation.Log or Operation.Log1mExp or Operation.Binomial or Operation.BinomialOfLog
+            or Operation.NegativeBinomial
+        // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
+        || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
+
+    // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks. Only
+    // the density uses them.
     private static Step[] CompileSteps(Expr[] roots, out int size, out int connected, out int[] offsets,
         bool useBlocks = false)
     {
@@ -176,7 +179,9 @@ public sealed partial class CompiledModel
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var (zeros, terms) = LogsOfZero(order, roots);
+        var (zeros, inputs) = LogsOfZero(order, roots);
+        // The density rejects any other infinity, so there only the steps that can keep one need the check.
+        var checkedForOverflow = useBlocks ? zeros : inputs;
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -219,7 +224,7 @@ public sealed partial class CompiledModel
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? 0));
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
-                zeros.Contains(node), terms.Contains(node)));
+                zeros.Contains(node), checkedForOverflow.Contains(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
             if (node.Operation == Operation.Parameter)
