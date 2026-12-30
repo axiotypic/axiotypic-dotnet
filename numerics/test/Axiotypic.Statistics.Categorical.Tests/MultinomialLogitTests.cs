@@ -291,6 +291,21 @@ public sealed class MultinomialLogitTests
     }
 
     [Fact]
+    public void ManyEqualProfilesDoNotAddUpTheirRounding()
+    {
+        const int Trials = 10;
+        const int Events = 0;
+        const int Profiles = 60_000;
+        // Four of the first eight profiles have one more event.
+        int[][] rows = [.. Enumerable.Range(0, Profiles).Select(i => i < 8 ? Events + (i % 2) : Events)
+            .Select(count => new[] { count, Trials - count })];
+        var spec = CategoricalResponseSpec.Create(Classes(2), Response.Multinomial(rows),
+            new DesignMatrixBuilder(Profiles).Intercept().Build());
+        var fit = Regular(MultinomialLogit.Fit(spec));
+        Near((Events + (4.0 / Profiles)) / Trials, fit.Probabilities[0]);
+    }
+
+    [Fact]
     public void ADistantProfileDoesNotDisturbTheOthers()
     {
         // The fitted probability of the last profile is one from the first distance on, so its distance does not matter.
