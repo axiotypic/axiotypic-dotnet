@@ -61,9 +61,9 @@ let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types. Figure equality compares the title, description, theme, grid, sharing settings,
-axes and layers in paint order. For each layer it includes the data, style, title, key and whether the caller chose
-the key. For Q–Q plots the comparison includes the distribution.
+Both languages use the same types. Figure equality compares the title, description, theme, legend position, grid,
+sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and whether the
+caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -231,10 +231,11 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
-an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
-in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
-have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
+`WithSharedLegend` puts one legend below the grid, or [to its right](#put-the-legend-at-the-right). Titled layers match
+by explicit key, or by title when neither has an explicit key. The first occurrence sets the order, color and noncolor
+cues. A series can combine lines and points in one sample. The title, color override, opacity and line width must agree.
+Untitled layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false`
+to restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -1132,6 +1133,44 @@ Different settings get separate samples under the same title. Line dashes, point
 distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
 the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers other than rules count toward
 the six but are not checked.
+
+### Put the legend at the right
+
+A legend is below the plot area unless you move it. Many entries there leave a low plot area, so put them at the right.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] regions = ["North", "South", "East", "West", "Every other region together"];
+var lines = regions.Select((region, i) => Mark.Line(Column.Copy([1, 2]), Column.Copy([i, i + 2])).WithTitle(region));
+var figure = Figure.Single(Panel.Create([.. lines])).WithLegendPosition(LegendPosition.Right);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let regions = [ "North"; "South"; "East"; "West"; "Every other region together" ]
+
+let line i region =
+    Mark.lineColumns (Column.ofArray [| 1; 2 |]) (Column.ofArray [| i; i + 2 |])
+    |> Mark.withTitle region
+
+let figure =
+    regions
+    |> List.mapi line
+    |> Panel.create
+    |> Figure.single
+    |> Figure.withLegendPosition LegendPosition.Right
+```
+
+The legend starts level with the top of the plot area, or higher if it is tall. It has one column, and more only if the
+height runs out. If it would take more than a third of the width, its entries break at spaces into two or three lines.
+A long word can still make it wider than that.
+
+The setting applies to the whole figure. In a grid, each panel has its legend beside it, and panels that share a
+horizontal axis keep the same room for one. With `WithSharedLegend` there is one legend to the right of the grid. If the
+rest does not fit, `NotEnoughSpace` quotes the entry that makes the legend wide.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses

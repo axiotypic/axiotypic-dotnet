@@ -12,7 +12,7 @@ internal sealed partial class FigureLayout
     private const double CellGap = 8;
 
     private static PlotLayout? CreateGrid(
-        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> diagnostics,
+        PreparedFigure figure, SizeD size, TextMeasurer text, LegendTrial? trial, out ImmutableArray<PlotDiagnostic> diagnostics,
         CancellationToken cancellationToken)
     {
         var shape = figure.Shape;
@@ -66,24 +66,37 @@ internal sealed partial class FigureLayout
 
         // Each occupied cell has the same budget. Give even an undersized cell a chance to identify its failing axes.
         var bottom = size.Height;
-        if (shape.Sharing.Legend)
+        var right = size.Width;
+        SideLegend? sideLegend = null;
+        var side = SideStrip.Empty;
+        var sideText = text.ForPanel();
+        if (shape.Sharing.Legend && trial is not null)
         {
-            valid &= DrawLegend(figure, size, top, text.ForPanel(), page, labels, problems, out bottom);
+            valid &= ArrangeSideLegend(figure, size, top, sideText, trial, problems, out sideLegend);
+            if (sideLegend is not null)
+            {
+                side = new([sideLegend]);
+                right -= side.Width;
+            }
+        }
+        else if (shape.Sharing.Legend)
+        {
+            valid &= DrawLegend(figure, size, top, sideText, page, labels, problems, out bottom);
         }
 
-        var width = Math.Max(0, (size.Width - ((shape.Columns - 1) * CellGap)) / shape.Columns);
+        var width = Math.Max(0, (right - ((shape.Columns - 1) * CellGap)) / shape.Columns);
         var cellHeight = Math.Max(0, (bottom - top - ((shape.Rows - 1) * CellGap)) / shape.Rows);
         var clip = new RectD(0, 0, width, cellHeight);
         var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
         var common = aligned ? text.ForPanel() : null;
-        var placements = common is null ? null : Align(figure, new(width, cellHeight), common, cancellationToken);
+        var placements = common is null ? null : Align(figure, new(width, cellHeight), common, trial, cancellationToken);
         for (var i = 0; i < figure.Panels.Length; i++)
         {
             var cell = shape.Cells[i];
             var left = (cell % shape.Columns) * (width + CellGap);
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
-            var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
+            var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, trial, out var faults,
                 cancellationToken, shape.Sharing.Legend, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
@@ -103,6 +116,23 @@ internal sealed partial class FigureLayout
             RectD Move(RectD rect) => new(rect.X + left, rect.Y + down, rect.Width, rect.Height);
         }
 
+        if (sideLegend is not null && problems.Any(problem => problem is { Code: PlotDiagnosticCode.NotEnoughSpace, Channel: "x" }))
+        {
+            problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, side.Explain("the panels"), channel: "legend"));
+        }
+
+        if (valid && sideLegend is not null)
+        {
+            var origin = PlaceSide(sideLegend, side, side.Width, panels.Min(panel => panel.PlotArea.Y), size);
+            foreach (var label in sideLegend.PlaceLabels(origin, sideText))
+            {
+                labels.Add(label);
+                sideText.Draw(page, label, PanelPainter.Ink(figure.Theme));
+            }
+
+            sideLegend.DrawSamples(page, origin, figure.Theme);
+        }
+
         diagnostics = problems.DrainToImmutable();
         return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics, figure) : null;
     }
@@ -111,7 +141,7 @@ internal sealed partial class FigureLayout
 
     /// <summary>Reserve the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
     private static (FigureLayout Layout, Margins Margins)[] Align(
-        PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken)
+        PreparedFigure figure, SizeD size, TextMeasurer text, LegendTrial? trial, CancellationToken cancellationToken)
     {
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
@@ -134,7 +164,20 @@ internal sealed partial class FigureLayout
         while (true)
         {
             var height = text.Ascent + text.Descent;
-            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i])).ToArray();
+            var layouts = figure.Panels.Select((panel, i) => Make(panel, i)).ToArray();
+            if (trial is not null)
+            {
+                // The room at the right shortens the horizontal axis and its title, so each x group must agree on it first.
+                foreach (var group in shape.Groups(shape.Sharing.X))
+                {
+                    var side = group.Select(i => layouts[i]._side).MaxBy(strip => strip.Width)!;
+                    foreach (var i in group)
+                    {
+                        layouts[i] = Make(figure.Panels[i], i, side);
+                    }
+                }
+            }
+
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -175,6 +218,9 @@ internal sealed partial class FigureLayout
             narrow = true;
         }
 
+        FigureLayout Make(PreparedPanel panel, int i, SideStrip? side = null) =>
+            new("panel", null, panel, size, text, new(legends[i], trial), side);
+
         void Measure(string? content)
         {
             if (!string.IsNullOrWhiteSpace(content))
@@ -195,29 +241,18 @@ internal sealed partial class FigureLayout
             return true;
         }
 
-        var owners = new Dictionary<int, string>();
-        foreach (var panel in figure.Panels)
-        {
-            foreach (var layer in panel.Layers)
-            {
-                if (layer.Series is { } series)
-                {
-                    owners.TryAdd(series, panel.Key);
-                }
-            }
-        }
-
+        var ownerOf = FindOwners(figure);
         var valid = true;
         var left = Padding + SampleWidth + Gap;
         foreach (var entry in legend)
         {
             var layer = entry.Layer;
             var title = layer.Title!;
-            valid &= text.Check(title, OwnerOf(layer), "legend", problems);
+            valid &= text.Check(title, ownerOf(layer), "legend", problems);
             if (text.Measure(title) > size.Width - left - Padding)
             {
                 problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, "The shared legend entry is too wide. Use a wider page or shorter title.",
-                    OwnerOf(layer), layer.Key, "legend"));
+                    ownerOf(layer), layer.Key, "legend"));
                 valid = false;
             }
         }
@@ -236,7 +271,7 @@ internal sealed partial class FigureLayout
             return false;
         }
 
-        CheckStyles(legend, OwnerOf, problems);
+        CheckStyles(legend, ownerOf, problems);
         var y = bottom + Gap + ((height - line) / 2);
         foreach (var entry in legend)
         {
@@ -249,8 +284,55 @@ internal sealed partial class FigureLayout
         }
 
         return true;
+    }
+
+    /// <summary>Checks a shared legend for the right of the grid and measures it, before the grid is divided into cells.</summary>
+    private static bool ArrangeSideLegend(
+        PreparedFigure figure, SizeD size, double top, TextMeasurer text, LegendTrial trial,
+        ImmutableArray<PlotDiagnostic>.Builder problems, out SideLegend? legend)
+    {
+        var entries = LegendEntry.Group([.. figure.Panels.SelectMany(panel => panel.Layers)]);
+        var ownerOf = FindOwners(figure);
+        var valid = true;
+        foreach (var entry in entries)
+        {
+            valid &= text.Check(entry.Layer.Title!, ownerOf(entry.Layer), "legend", problems);
+        }
+
+        var height = size.Height - top - (2 * Padding);
+        legend = trial.Arrange(entries, height, size.Width, text);
+        if (legend is { Fits: false })
+        {
+            problems.Add(new(
+                PlotDiagnosticCode.NotEnoughSpace,
+                DescribeNeed($"One column of {legend.Description}", legend.Height, "height", "page", size, height), channel: "legend"));
+            return false;
+        }
+
+        if (valid)
+        {
+            CheckStyles(entries, ownerOf, problems);
+        }
+
+        return valid;
+    }
+
+    /// <summary>Finds the first panel of each series, to say where a problem in a shared legend comes from.</summary>
+    private static Func<PreparedLayer, string> FindOwners(PreparedFigure figure)
+    {
+        var owners = new Dictionary<int, string>();
+        foreach (var panel in figure.Panels)
+        {
+            foreach (var layer in panel.Layers)
+            {
+                if (layer.Series is { } series)
+                {
+                    owners.TryAdd(series, panel.Key);
+                }
+            }
+        }
 
         // Every layer in a legend has a title, and so a series.
-        string OwnerOf(PreparedLayer layer) => owners[layer.Series!.Value];
+        return layer => owners[layer.Series!.Value];
     }
 }

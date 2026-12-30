@@ -4,3 +4,7 @@ Axiotypic.Plot.Axis.WithTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithUtcTicks<T>(T[]! values, string![]! labels) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Figure.WithLegendPosition(Axiotypic.Plot.LegendPosition position) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.LegendPosition
+Axiotypic.Plot.LegendPosition.Bottom = 0 -> Axiotypic.Plot.LegendPosition
+Axiotypic.Plot.LegendPosition.Right = 1 -> Axiotypic.Plot.LegendPosition

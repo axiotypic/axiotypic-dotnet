@@ -53,6 +53,7 @@ The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-
 several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
 `Figure.withSharedLegend true` to show each titled series once below the grid.
+Use `Figure.withLegendPosition LegendPosition.Right` to put the legends at the right instead.
 
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing

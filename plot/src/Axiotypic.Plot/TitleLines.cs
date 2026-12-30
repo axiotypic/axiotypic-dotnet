@@ -39,11 +39,8 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
             return whole;
         }
 
-        // Do not measure the parts of a title that is far too long, because the cost of that grows faster than the title.
-        // Three lines leave out the spaces at both ends and in two gaps, so only the rest has to be far too long.
         var words = FindWords(title);
-        var limit = 2 * MaxLines * room;
-        if (!(length <= limit) && !(text.Measure(RemoveWidestGaps(title, words)) <= limit))
+        if (IsFarTooLong(title, words, length, room, text))
         {
             return whole;
         }
@@ -69,6 +66,63 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
 
         // One line keeps a title that fails from causing other faults.
         return tried with { Lines = whole.Lines };
+    }
+
+    /// <summary>Returns the length of the longest line when a text takes at most this many lines and is as narrow as it can be.</summary>
+    /// <param name="text">The text, which is not blank.</param>
+    /// <param name="maxLines">The most lines.</param>
+    /// <param name="pageWidth">The width of the page. A text that is far longer counts as one line.</param>
+    /// <param name="measurer">Measures each line.</param>
+    public static double MeasureNarrowest(string text, int maxLines, double pageWidth, TextMeasurer measurer)
+    {
+        var length = measurer.Measure(text);
+        var words = FindWords(text);
+        if (IsFarTooLong(text, words, length, pageWidth, measurer))
+        {
+            return length;
+        }
+
+        var search = new Search(text, words, measurer);
+        for (var count = 1; count <= Math.Min(maxLines, words.Length); count++)
+        {
+            length = Math.Min(length, search.Split(count).Longest);
+        }
+
+        return length;
+    }
+
+    /// <summary>Breaks a text into the fewest lines that fit a width from <see cref="MeasureNarrowest"/>.</summary>
+    public static ImmutableArray<string> BreakToFit(string text, double width, TextMeasurer measurer)
+    {
+        if (measurer.Measure(text) > width)
+        {
+            var words = FindWords(text);
+            var search = new Search(text, words, measurer);
+            for (var count = 1; count <= Math.Min(MaxLines, words.Length); count++)
+            {
+                var (lines, longest) = search.Split(count);
+                if (longest <= width)
+                {
+                    return lines;
+                }
+            }
+        }
+
+        return [text];
+    }
+
+    /// <summary>Returns the largest number of lines that can change the width of a text.</summary>
+    public static int CountUsefulLines(string text) => Math.Min(MaxLines, FindWords(text).Length);
+
+    /// <summary>Returns whether no breaks can make a text fit, by a margin that is safe for kerning.</summary>
+    /// <remarks>
+    /// The parts of such a text are not measured, because the cost of that grows faster than the text. Three lines leave out the
+    /// spaces at both ends and in two gaps, so only the rest counts.
+    /// </remarks>
+    private static bool IsFarTooLong(string title, Range[] words, double length, double room, TextMeasurer text)
+    {
+        var limit = 2 * MaxLines * room;
+        return !(length <= limit) && !(text.Measure(RemoveWidestGaps(title, words)) <= limit);
     }
 
     /// <summary>Returns the title without the spaces at its ends and in its two widest gaps.</summary>

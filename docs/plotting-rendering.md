@@ -338,6 +338,14 @@ horizontal group. Equal axis lengths and common limits give matching ticks. A sh
 once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
 noncolor cues.
 
+**Items at the right.** Keep one strip for everything beside the plot area. Working outward, a color bar comes first and
+then the legend. Each item reports its width, and the layout adds the widths and the gaps. Reserve the strip before
+choosing horizontal ticks and before breaking the horizontal title. Panels that share a horizontal axis reserve the
+widest strip of their group, and each starts its own items at the inner edge. Reserve the strip for items that the
+panels share before dividing the page into cells. The width of an item must not depend on the width of the plot area.
+Otherwise the two could change each other without end. For the legend, try entries on one line, then on up to two and
+three. Use the first that fits in a third of the width. If none does, use the narrowest that fits.
+
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 

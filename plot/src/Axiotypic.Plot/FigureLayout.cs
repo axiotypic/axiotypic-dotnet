@@ -48,10 +48,15 @@ internal sealed partial class FigureLayout
     private readonly SizeD _size;
     private readonly TextMeasurer _text;
     private readonly double _lineHeight;
+    private readonly ImmutableArray<LegendEntry> _entries;
     private readonly ImmutableArray<LegendEntry> _legend;
     private readonly double _legendHeight;
     private readonly double _legendStrip;
     private const double SampleWidth = 24;
+
+    // The legend of this panel at the right, and the room kept there. Panels that share a horizontal axis keep the same room.
+    private readonly SideLegend? _sideLegend;
+    private readonly SideStrip _side;
 
     private readonly TitleLines _titleLines;
     private readonly TitleLines _xTitleLines;
@@ -63,21 +68,24 @@ internal sealed partial class FigureLayout
     private readonly double _yTitleStrip;
 
     private FigureLayout(
-        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
+        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, PanelLegend legend, SideStrip? side = null)
     {
         _place = place;
         _title = title;
         _panel = panel;
         _size = size;
         _text = text;
-        _legend = legend;
+        _entries = legend.Entries;
+        _legend = legend.Trial is null ? legend.Entries : [];
         _lineHeight = text.Ascent + text.Descent;
-        _legendHeight = legend.IsEmpty ? 0 : Math.Max(_lineHeight, legend.Max(entry => entry.MinimumHeight));
-        _legendStrip = legend.Length * (_legendHeight + Gap);
+        _legendHeight = _legend.IsEmpty ? 0 : Math.Max(_lineHeight, _legend.Max(entry => entry.MinimumHeight));
+        _legendStrip = _legend.Length * (_legendHeight + Gap);
 
         // The strip of each title shortens the room for the next.
         _titleLines = TitleLines.Break(title, TitleRow.Length, text);
         _titleStrip = Strip(_titleLines);
+        _sideLegend = legend.Trial?.Arrange(legend.Entries, SideColumn.Length, size.Width, text);
+        _side = side ?? (_sideLegend is null ? SideStrip.Empty : new([_sideLegend]));
         _yTitleLines = TitleLines.Break(panel.Y.Title, YTitleColumn.Length, text);
         _yTitleStrip = Strip(_yTitleLines);
         _xTitleLines = TitleLines.Break(panel.X.Title, XTitleRow.Length, text);
@@ -94,12 +102,75 @@ internal sealed partial class FigureLayout
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults,
         CancellationToken cancellationToken = default)
     {
-        if (figure.Shape != GridShape.Single)
+        if (figure.LegendPosition == LegendPosition.Bottom)
         {
-            return CreateGrid(figure, size, text, out faults, cancellationToken);
+            return CreateOnce(figure, size, text, null, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
+        // Prefer few lines, but not a legend that fills the page. If every fitting legend is wide, take the narrowest.
+        PlotLayout? best = null;
+        var narrowest = double.PositiveInfinity;
+        var mostLines = figure.Panels.SelectMany(panel => panel.Layers)
+            .Where(layer => !string.IsNullOrWhiteSpace(layer.Title)).Select(layer => TitleLines.CountUsefulLines(layer.Title!)).DefaultIfEmpty(1).Max();
+        faults = [];
+        for (var lines = 1; lines <= mostLines; lines++)
+        {
+            var trial = new LegendTrial(lines);
+            var layout = CreateOnce(figure, size, text.ForPanel(), trial, out var found, cancellationToken);
+            if (layout is not null && trial.Share < narrowest)
+            {
+                (best, narrowest) = (layout, trial.Share);
+            }
+
+            if (best is null)
+            {
+                faults = found;
+            }
+            else if (narrowest <= MaxLegendShare)
+            {
+                break;
+            }
+        }
+
+        faults = best?.Diagnostics ?? faults;
+        return best;
+    }
+
+    // A wider legend at the right breaks its entries into more lines, if that helps.
+    private const double MaxLegendShare = 1.0 / 3;
+
+    /// <summary>One way to break the entries of the legends at the right. It records how much of the width they take.</summary>
+    private sealed class LegendTrial(int maxLines)
+    {
+        /// <summary>Gets the largest share of the width of a page or cell that a legend takes.</summary>
+        public double Share { get; private set; }
+
+        public SideLegend? Arrange(ImmutableArray<LegendEntry> entries, double height, double width, TextMeasurer text)
+        {
+            if (entries.IsEmpty)
+            {
+                return null;
+            }
+
+            var legend = new SideLegend(entries, height, width, maxLines, SampleWidth, text);
+            Share = Math.Max(Share, legend.Width / width);
+            return legend;
+        }
+    }
+
+    /// <summary>The legend entries of a panel. They go at the bottom unless there is a trial.</summary>
+    private readonly record struct PanelLegend(ImmutableArray<LegendEntry> Entries, LegendTrial? Trial);
+
+    private static PlotLayout? CreateOnce(
+        PreparedFigure figure, SizeD size, TextMeasurer text, LegendTrial? trial, out ImmutableArray<PlotDiagnostic> faults,
+        CancellationToken cancellationToken)
+    {
+        if (figure.Shape != GridShape.Single)
+        {
+            return CreateGrid(figure, size, text, trial, out faults, cancellationToken);
+        }
+
+        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, trial, out faults,
             cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
@@ -108,7 +179,7 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme,
+        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, LegendTrial? trial,
         out ImmutableArray<PlotDiagnostic> faults,
         CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
@@ -117,8 +188,8 @@ internal sealed partial class FigureLayout
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        var legend = aligned?.Layout._legend ?? (sharedLegend ? [] : LegendEntry.Group(panel.Layers));
-        foreach (var entry in legend)
+        var legend = new PanelLegend(sharedLegend ? [] : LegendEntry.Group(panel.Layers), trial);
+        foreach (var entry in legend.Entries)
         {
             valid &= Check(entry.Layer.Title, "legend");
         }
@@ -219,7 +290,7 @@ internal sealed partial class FigureLayout
 
     private AxisFit FitX(double first, double left, ImmutableArray<Tick>? retry = null)
     {
-        var right = _size.Width - Padding;
+        var right = _size.Width - Padding - _side.Width;
         if (retry is { } ticks)
         {
             // A retry can change automatic ticks only.
@@ -465,9 +536,14 @@ internal sealed partial class FigureLayout
             }
         }
 
+        if (_sideLegend is { Fits: false })
+        {
+            Report("legend", $"One column of {_sideLegend.Description}", _sideLegend.Height, "height", SideColumn.Length);
+        }
+
         // If the vertical labels alone fill the page, check whether x would still fail without them.
         var x = margins.X;
-        var labelRoom = TitleRow.Length - _yTitleStrip - TickLength - Gap - 1;
+        var labelRoom = TitleRow.Length - _side.Width - _yTitleStrip - TickLength - Gap - 1;
         if (!x.Fits && _panel.Y.RequestedTicks is { IsEmpty: false } && WidthY(margins.Y.Ticks) > labelRoom + Slack)
         {
             Report("y", $"The y tick labels of panel '{_panel.Key}'", WidthY(margins.Y.Ticks), "width", labelRoom);
@@ -475,6 +551,12 @@ internal sealed partial class FigureLayout
         }
 
         CheckAxis("x", "width", x);
+        if (!x.Fits && !_side.Items.IsEmpty)
+        {
+            faults.Add(new(
+                PlotDiagnosticCode.NotEnoughSpace, _side.Explain($"the x axis of panel '{_panel.Key}'"), _panel.Key, null, "legend"));
+        }
+
         CheckAxis("y", "height", margins.Y);
         return faults.DrainToImmutable();
 
@@ -533,10 +615,13 @@ internal sealed partial class FigureLayout
     private (double Start, double Length) TitleRow => (Padding, _size.Width - (2 * Padding));
 
     private (double Start, double Length) XTitleRow =>
-        (Padding + _yTitleStrip, _size.Width - (2 * Padding) - _yTitleStrip);
+        (Padding + _yTitleStrip, _size.Width - (2 * Padding) - _yTitleStrip - _side.Width);
 
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
+
+    private (double Start, double Length) SideColumn =>
+        (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip);
 
     private DrawnPanel Draw(
         Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics, CancellationToken cancellationToken)
@@ -550,7 +635,7 @@ internal sealed partial class FigureLayout
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
         var pageY = bounds.Y == 0 ? y : Scale(_panel.Y, placed.Bottom, placed.Y);
         CheckPositions(_panel, pageX, pageY, diagnostics, cancellationToken);
-        CheckStyles(_legend, _ => _panel.Key, diagnostics);
+        CheckStyles(_entries, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme, cancellationToken);
         foreach (var label in labels)
@@ -565,6 +650,19 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
         }
 
+        if (_sideLegend is not null)
+        {
+            var origin = PlaceSide(_sideLegend, new([_sideLegend]), _side.Width, area.Y, _size);
+            var entries = _sideLegend.PlaceLabels(origin, _text).ToArray();
+            foreach (var label in entries)
+            {
+                _text.Draw(builder, label, PanelPainter.Ink(theme));
+            }
+
+            _sideLegend.DrawSamples(builder, origin, theme);
+            labels = labels.AddRange(entries);
+        }
+
         return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
@@ -577,6 +675,15 @@ internal sealed partial class FigureLayout
             return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
         }
     }
+
+    /// <summary>Puts a legend level with the top of the plot area, or higher if it would reach below the page.</summary>
+    /// <param name="legend">The legend.</param>
+    /// <param name="own">The items of this page or panel, which can be narrower than the room for them.</param>
+    /// <param name="room">The width that the layout keeps at the right.</param>
+    /// <param name="top">The top of the plot area.</param>
+    /// <param name="size">The size of the page or cell.</param>
+    private static PointD PlaceSide(SideLegend legend, SideStrip own, double room, double top, SizeD size) => new(
+        size.Width - Padding - room + own.OffsetOf(legend), Math.Min(top, size.Height - Padding - legend.Height));
 
     // Two series look alike without color when they have the same style and the same kinds of marks. Report the first such pair.
     private static void CheckStyles(

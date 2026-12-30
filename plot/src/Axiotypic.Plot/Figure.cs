@@ -16,18 +16,20 @@ namespace Axiotypic.Plot;
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
-/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
+/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description, theme and legend position.
 /// Comparing them can read every value.
 /// </remarks>
 public sealed class Figure : IContentSource
 {
-    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, PlotTheme theme = PlotTheme.Light)
+    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, PlotTheme theme = PlotTheme.Light,
+        LegendPosition legendPosition = LegendPosition.Bottom)
     {
         Panels = panels;
         Shape = shape;
         Title = title;
         Description = description;
         Theme = theme;
+        LegendPosition = legendPosition;
     }
 
     /// <summary>Gets the occupied panels from left to right, then top to bottom, skipping blank cells.</summary>
@@ -49,6 +51,8 @@ public sealed class Figure : IContentSource
     internal string? Description { get; }
 
     internal PlotTheme Theme { get; }
+
+    internal LegendPosition LegendPosition { get; }
 
     /// <summary>Makes a figure with one panel.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="panel"/> is null.</exception>
@@ -111,17 +115,30 @@ public sealed class Figure : IContentSource
     /// Layers of the same series must have the same title and style.</remarks>
     public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
 
+    /// <summary>Puts each legend below its plot area or to the right of it. A shared legend goes below or to the right of the grid.</summary>
+    /// <remarks>
+    /// The default is <see cref="LegendPosition.Bottom"/>. At the right, long entries can take up to three lines. A legend that is too
+    /// tall for one column takes more.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The position is unknown.</exception>
+    public Figure WithLegendPosition(LegendPosition position)
+    {
+        return Enum.IsDefined(position)
+            ? new(Panels, Shape, Title, Description, Theme, position)
+            : throw new ArgumentOutOfRangeException(nameof(position));
+    }
+
     private Figure WithSharing(GridSharing sharing) =>
         Shape == GridShape.Single || Shape.Sharing == sharing
             ? this
-            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Theme);
+            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Theme, LegendPosition);
 
     /// <summary>Returns a figure with this title and the same panels.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, Shape, title, Description, Theme);
+        return new(Panels, Shape, title, Description, Theme, LegendPosition);
     }
 
     /// <summary>Returns a figure with a description for a screen reader. By default it uses the summary of the data.</summary>
@@ -138,7 +155,7 @@ public sealed class Figure : IContentSource
             throw new ArgumentException("Use only characters that XML can represent.", nameof(description), error);
         }
 
-        return new(Panels, Shape, Title, description, Theme);
+        return new(Panels, Shape, Title, description, Theme, LegendPosition);
     }
 
     /// <summary>Returns the same figure in the light or dark theme.</summary>
@@ -146,7 +163,7 @@ public sealed class Figure : IContentSource
     public Figure WithTheme(PlotTheme theme)
     {
         return Enum.IsDefined(theme)
-            ? new(Panels, Shape, Title, Description, theme)
+            ? new(Panels, Shape, Title, Description, theme, LegendPosition)
             : throw new ArgumentOutOfRangeException(nameof(theme));
     }
 
@@ -181,7 +198,7 @@ public sealed class Figure : IContentSource
     public Figure ReplaceLayer(string panelKey, string key, Layer layer)
     {
         var index = Shape.IndexOf(panelKey);
-        return new(Panels.SetItem(index, Panels[index].ReplaceLayer(key, layer)), Shape, Title, Description, Theme);
+        return new(Panels.SetItem(index, Panels[index].ReplaceLayer(key, layer)), Shape, Title, Description, Theme, LegendPosition);
     }
 
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
@@ -342,12 +359,12 @@ public sealed class Figure : IContentSource
         ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
         : FigureContent.Text(Title, problems);
 
-    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>
+    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description, theme and legend position.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
-                && Theme == other.Theme && Rows == other.Rows && Columns == other.Columns
+                && Theme == other.Theme && LegendPosition == other.LegendPosition && Rows == other.Rows && Columns == other.Columns
                 && Shape.Sharing == other.Shape.Sharing
                 && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
                 && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
@@ -360,6 +377,7 @@ public sealed class Figure : IContentSource
         hash.Add(Title);
         hash.Add(Description);
         hash.Add(Theme);
+        hash.Add(LegendPosition);
         hash.Add(Rows);
         hash.Add(Columns);
         hash.Add(Shape.Sharing);

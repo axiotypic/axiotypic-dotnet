@@ -28,6 +28,10 @@ module Figure =
     /// Uses one legend for the grid. Set false to restore per-panel legends.
     val withSharedLegend: shared: bool -> figure: Figure -> Figure
 
+    /// Puts each legend below its plot area or to the right of it. A shared legend goes below or to the right of the grid.
+    /// Raises ArgumentOutOfRangeException for an unknown position.
+    val withLegendPosition: position: LegendPosition -> figure: Figure -> Figure
+
     /// The figure with a title.
     val withTitle: title: string -> figure: Figure -> Figure
 
