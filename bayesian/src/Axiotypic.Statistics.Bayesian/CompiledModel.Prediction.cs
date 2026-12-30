@@ -643,9 +643,16 @@ public sealed partial class CompiledModel
 
                 if (!IsAccepted(output, step.AllowsLogOfZero))
                 {
-                    throw new ArithmeticException(step.Node.Process is { } processNode
-                        ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
-                        : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                    if (step.Node.Process is { } processNode)
+                    {
+                        throw new ArithmeticException($"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}.");
+                    }
+
+                    // The mean follows the inputs of the distribution, and only when the caller asks for it.
+                    var condition = _roots.Length > _spec.Inputs.Length && step.Start == _offsets[^1]
+                        ? _spec.Distribution?.MeanCondition : null;
+                    throw new ArithmeticException($"Invalid '{_spec.Name}' at chain {chain}, draw {draw}." +
+                        (condition is null ? "" : $" {condition}"));
                 }
             }
 

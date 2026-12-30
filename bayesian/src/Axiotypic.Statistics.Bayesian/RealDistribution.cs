@@ -76,6 +76,9 @@ public abstract class RealDistribution
     /// <summary>Gets the expected value, common to all elements or one for each, when supplied.</summary>
     internal abstract Expr? Mean { get; }
 
+    /// <summary>Gets a sentence for an error that says when the mean exists, if some inputs give none.</summary>
+    internal virtual string? MeanCondition => null;
+
     internal virtual bool CanDraw => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>

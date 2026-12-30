@@ -95,9 +95,11 @@ public sealed class RowBlockTests
     [InlineData("negative binomial ranges, precision by row")]
     [InlineData("negative binomial ranges, log mean by row")]
     [InlineData("gamma data")]
+    [InlineData("inverse gamma data")]
     [InlineData("student data")]
     [InlineData("half student prior")]
     [InlineData("gamma prior")]
+    [InlineData("inverse gamma prior")]
     [InlineData("ranges, common rate")]
     [InlineData("ranges, logarithm by row")]
     [InlineData("beta, common shapes")]
@@ -156,9 +158,11 @@ public sealed class RowBlockTests
                 "negative binomial ranges, log mean by row" =>
                     new NegativeBinomial(positive, Exp(a)).LogTerms(events, upper),
                 "gamma data" => new Gamma(Exp(a), 2).ObservedTerms(shares),
+                "inverse gamma data" => new InverseGamma(Exp(a), positive).ObservedTerms(shares),
                 "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
                 "half student prior" => new HalfStudentT(3, Exp(a)).PriorTerms(row, positive).Target.Left!,
                 "gamma prior" => new Gamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
+                "inverse gamma prior" => new InverseGamma(Exp(a), 2).PriorTerms(row, positive).Target.Left!,
                 "ranges, common rate" => new Poisson(Exp(a) + 1).LogTerms(events, [.. counts.Trials]),
                 "ranges, logarithm by row" => new Poisson(Exp(row)).LogTerms(events, [.. counts.Trials]),
                 "beta, common shapes" => new Expr(Operation.BetaLogit, Rows, row, new Expr(Operation.Concat, 2, Exp(a), 2)),

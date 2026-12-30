@@ -46,6 +46,8 @@ Axiotypic.Statistics.Bayesian.FlatLikelihood.FlatLikelihood() -> void
 Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.GroupMeans = 1 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
 Axiotypic.Statistics.Bayesian.GroupCoordinates.StandardNormal = 0 -> Axiotypic.Statistics.Bayesian.GroupCoordinates
+Axiotypic.Statistics.Bayesian.InverseGamma
+Axiotypic.Statistics.Bayesian.InverseGamma.InverseGamma(Axiotypic.Statistics.Bayesian.DistributionInput shape, Axiotypic.Statistics.Bayesian.DistributionInput scale) -> void
 Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.Model.GroupEffects(string! name, Axiotypic.Statistics.Modeling.VaryingBlock! block, Axiotypic.Statistics.Bayesian.GaussianGroupPrior! prior, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.GroupCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.GroupEffect!
 Axiotypic.Statistics.Bayesian.Model.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!

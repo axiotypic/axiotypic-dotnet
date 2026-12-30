@@ -57,6 +57,7 @@ change. The message gives the index of a finite value.
 | `StudentT` | Any finite value | |
 | `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
 | `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `InverseGamma` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Exponential` | 0 or more | At 0 the density equals the rate |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
 | `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |

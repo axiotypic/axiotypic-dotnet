@@ -43,7 +43,7 @@ public sealed class Gamma : RealDistribution
 
     internal override Expr ObservedTerms(Expr observed) => Terms(observed, Operation.GammaData);
 
-    private Expr Terms(Expr x, Operation operation) =>
+    internal Expr Terms(Expr x, Operation operation) =>
         new(operation, x.Length, x, Expr.Join(Inputs[0], Inputs[1]));
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;

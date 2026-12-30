@@ -592,8 +592,8 @@ calculations run as a whole, among them:
 - a Gaussian process
 - a binomial likelihood of a probability that is neither
   [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
-- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
-  element
+- a beta prior, or a gamma, inverse gamma, exponential, Student t or half-Student t distribution, with an input that has
+  one value per element
 - a multivariate normal likelihood
 - a vector of rows that two sums use, before the blocks of each sum read it
 
