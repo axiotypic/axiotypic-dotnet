@@ -21,10 +21,13 @@ public closed class TableFitResult
         public TableFit Fit { get; }
     }
 
-    /// <summary>Reserved for a certified fit on a smaller face. The regular solver cannot produce this case.</summary>
+    /// <summary>A certified fit on a smaller face, only with explicit support reduction.</summary>
     public sealed class Extended : TableFitResult
     {
-        private Extended() { }
+        internal Extended(ExtendedTableFit fit) => Fit = fit;
+
+        /// <summary>Gets the fit and its support certificate.</summary>
+        public ExtendedTableFit Fit { get; }
     }
 
     /// <summary>A rejected request. No estimates or inference are available.</summary>
@@ -32,8 +35,9 @@ public closed class TableFitResult
     {
         internal Failure(TableFitError error, LogLinearSpec spec, LogLinearOptions options, long? bytes,
             TableBasis? basis = null, FitRecord? record = null, FitResult<PoissonFit>? rejection = null,
-            int? cell = null, double? marginError = null)
+            int? cell = null, double? marginError = null, SupportResult.Indeterminate? supportFailure = null)
         {
+            SupportFailure = supportFailure;
             Error = error;
             Spec = spec;
             Options = options;
@@ -47,6 +51,9 @@ public closed class TableFitResult
 
         /// <summary>Gets the reason that stopped the fit.</summary>
         public TableFitError Error { get; }
+
+        /// <summary>Gets the reason a requested certificate was unavailable, or null for other failures.</summary>
+        public SupportResult.Indeterminate? SupportFailure { get; }
 
         /// <summary>Gets the original experiment, including the active row to cell map.</summary>
         public LogLinearSpec Spec { get; }

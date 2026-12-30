@@ -29,7 +29,19 @@ public static class PngWriter
     {
         var size = ImageSize.Measure(picture, scale);
         Validate(stream);
-        var plan = new RenderPlan(picture, size, scale, background, cancellationToken);
+        Write(picture, stream, size, Affine2D.Scaling(scale), background, cancellationToken);
+    }
+
+    /// <summary>Writes the part of a picture that a transform puts inside an image of the given size.</summary>
+    internal static void Write(
+        Picture picture,
+        Stream stream,
+        ImageSize size,
+        Affine2D transform,
+        Rgba32 background,
+        CancellationToken cancellationToken)
+    {
+        var plan = new RenderPlan(picture, size, transform, background, cancellationToken);
         PngEncoder.Write(stream, size, row => plan.Render(new byte[size.RowBytes], 0, row), cancellationToken);
     }
 

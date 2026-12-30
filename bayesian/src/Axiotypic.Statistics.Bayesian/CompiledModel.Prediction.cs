@@ -763,8 +763,27 @@ public sealed partial class CompiledModel
             var hasNoMean = _mean is { } mean
                 && !Numerics.VectorKernels.AllFinite(workspace.Slice(_offsets[mean], _roots[mean].Length));
             return new(hasNoMean
-                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}."
+                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}.{WhyNoMean(workspace)}"
                 : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+        }
+
+        // Some distributions know which inputs give no mean. A mean can also exist and overflow, so this reads the first row
+        // that failed.
+        private string WhyNoMean(ReadOnlySpan<double> workspace)
+        {
+            if (_spec.Distribution is not { } distribution || _mean is not { } mean)
+            {
+                return "";
+            }
+
+            var row = 0;
+            while (double.IsFinite(workspace[_offsets[mean] + row]))
+            {
+                row++;
+            }
+
+            ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, row);
+            return distribution.WhyNoMean(_inputs) is { } reason ? $" {reason}" : "";
         }
 
         // The plan has refused any predictor that is not finite and any thresholds that do not increase.

@@ -95,6 +95,7 @@ public sealed class SelectedRowsTests
             .LogProbabilities(s_counts),
         ["negative binomial ranges"] = v => new NegativeBinomial(v.PositiveRow, v.PositiveShared).LogProbabilities(s_ranges),
         ["gamma"] = v => new Gamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
+        ["inverse gamma"] = v => new InverseGamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
         ["gamma from logs"] = v => new Expr(Operation.GammaLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
         ["Student t"] = v => new StudentT(1 + v.PositiveRow, v.Row, v.PositiveShared).LogDensities(s_continuous),
         ["half Student t from logs"] = v => new Expr(Operation.HalfStudentTLog, Rows, v.Row,

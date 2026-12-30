@@ -23,9 +23,10 @@ internal ref struct TreeShapWalk
     private readonly Frame[] _stack;
     private readonly sbyte[] _source;
     private readonly CompensatedTotal[] _totals;
+    private readonly PairTotals? _pairs;
 
     internal TreeShapWalk(IRegressionModel model, ReadOnlyTensorSpan<double> reference, ReadOnlyTensorSpan<double> rows,
-        int depth, int limit, CancellationToken token)
+        int depth, int limit, CancellationToken token, PairTotals? pairs = null)
     {
         if (model is RegressionTreeModel tree)
         {
@@ -46,6 +47,7 @@ internal ref struct TreeShapWalk
         _stack = new Frame[depth];
         _source = new sbyte[model.FeatureCount];
         _totals = new CompensatedTotal[model.FeatureCount];
+        _pairs = pairs;
     }
 
     internal static long WorkspaceBytes(int width, int depth) =>
@@ -157,6 +159,7 @@ internal ref struct TreeShapWalk
                 var weight = probability / (depth + 1);
                 _stack[depth++] = new Frame(column, reference, weight, exponent);
                 _source[column] = 1;
+                _pairs?.Enter(column);
                 queries++;
                 probability = weight * queries;
                 index = query;
@@ -165,6 +168,7 @@ internal ref struct TreeShapWalk
 
             var included = new Mean(node.Number, 0);
             var excluded = included;
+            _pairs?.Reach(included);
             while (true)
             {
                 if (depth == 0)
@@ -184,6 +188,7 @@ internal ref struct TreeShapWalk
                     frame.Included = included;
                     frame.Excluded = excluded;
                     _source[frame.Column] = -1;
+                    _pairs?.Turn(frame.Column, depth - 1);
                     queries--;
                     probability = frame.Weight * (depth - queries);
                     exponent = frame.Exponent;
@@ -193,6 +198,7 @@ internal ref struct TreeShapWalk
 
                 _source[frame.Column] = 0;
                 frame.Accumulate(ref _totals[frame.Column], excluded);
+                _pairs?.Leave(frame.Column, depth - 1, queries, frame.Weight * depth, frame.Exponent);
 
                 // For a query ancestor, q of the d possible positions for this column place it
                 // before that ancestor. For a reference ancestor there is one more such position.
@@ -230,7 +236,7 @@ internal ref struct TreeShapWalk
 
     // Retain the rounding error when a branch mean lies between adjacent representable levels.
     // Centering the whole tree on a single leaf could erase differences on a distant branch.
-    private readonly record struct Mean(double Value, double Remainder)
+    internal readonly record struct Mean(double Value, double Remainder)
     {
         internal static Mean Combine(Mean left, Mean right, int countLeft, int count)
         {

@@ -118,6 +118,10 @@ optionally scales the columns before fitting a sparse regressor. A separate clas
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
   few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
+* **Pairs of words.** `Transforms.CountWordsAndPairs(minDocuments)` also counts
+  [adjacent pairs](../learning/src/Axiotypic.MachineLearning/README.md#count-pairs-of-adjacent-words). It has no default
+  minimum, because keeping every pair costs much more memory. During a fit, a pair is the numbers of its two words. Only
+  the pairs that the fit keeps get a text. A saved file has no form for pairs yet.
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -285,8 +289,8 @@ Standardization learns each training column's mean and **population** standard d
 regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
 of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. A saved transform keeps the rounding remainder
 of the mean and uses scale one for a constant feature. The standardizer rejects missing values and infinities. For a
-data frame, `ImputeMean()` fills missing values before standardization. It uses the observed training values and
-rejects an all-missing column.
+data frame, `ImputeMean()` or `ImputeMedian()` fills missing values before scaling. Both use the observed training
+values and reject an all-missing column.
 
 With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
 ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
@@ -381,6 +385,8 @@ scaling, apply the fitted design schema directly. Reject two scaling requests fo
 | Owner | Spread | Constant column |
 | --- | --- | --- |
 | MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning.Modeling `ScaleByRange` | Maximum minus minimum | As for `Standardize` |
+| MachineLearning.Modeling `ScaleByInterquartileRange` | Upper minus lower quartile, interpolated with `QuantileMethod.Linear` | As for `Standardize`. If the values differ but the quartiles are equal, reject the column. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
@@ -1125,7 +1131,7 @@ Each addition needs something that ridge does not.
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
 | PCA | Center inside each fold, reuse a thin SVD and retain means, loadings and explained variance. Align the transform with the fitted feature order. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
-| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words from the training documents of each fold. Next, add a deterministic hashing recipe, or factors from the document frequency in each fold. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
+| Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
 
