@@ -521,6 +521,28 @@ public sealed class LogSumExpTests
         }
     }
 
+    [Fact]
+    public void AnOverflowInOrderedAnswersStopsEveryRow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        string[] labels = ["low", "middle", "high"];
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(1, 1.0001));
+        var thresholds = model.Thresholds("thresholds", labels, new Normal(0, 1), new HalfNormal(1));
+        var draws = model.SamplePrior(2, 42, token);
+        for (var row = 0; row < labels.Length; row++)
+        {
+            Assert.All(Total(x, row), total => Assert.InRange(total, 0, Math.Log(2)));
+            Assert.Throws<ArithmeticException>(() => Total((-2 * Large(x)) + Large(x) + Large(x), row));
+        }
+
+        double[] Total(Expr predictor, int row)
+        {
+            var terms = new OrderedLogistic(predictor, thresholds).LogProbabilities(new OrderedAnswers(labels, labels));
+            return model.Calculate(draws, "total", LogAddExp(terms[row], 0), cancellationToken: token).Draws();
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Shared))]
     public void AnOverflowThatNoLogSumUsesLeavesTheOutputsAlone(string name)
