@@ -200,6 +200,15 @@ A missing score makes that participant's total missing from then on. Pass `Missi
 only that row missing. See [running totals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#total-the-readings-so-far)
 for result types, overflow and rows without a participant.
 
+`FillForward` and `FillBackward` fill gaps from the same participant's nearest score, up to a number of rows that you give.
+
+```fsharp
+let filled = byParticipant.FillForward(score, 1) // score_filled_forward
+```
+
+See [filling gaps](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#fill-gaps-from-a-neighboring-visit)
+for the limit, and for why backward filling does not suit predictions.
+
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)

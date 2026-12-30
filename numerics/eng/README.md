@@ -16,8 +16,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- |
 | DataFrames.Tests | Read and write plain dates and missing dates with source-generated JSON in C# |
 | Arrow.Tests | Exchange a nullable integer, a date and an ordered category through an Arrow file. Check the unused level and a value label. |
-| GroupSummaries.Tests | Check sums, minima, maxima, distinct counts, a custom sum and running totals in C# with DataFrames alone. |
-| GroupSummaries.FSharp.Tests | Add Statistics to the F# pipeline and check sample variance, standard deviation, median, quantile, a custom sum and running totals. |
+| GroupSummaries.Tests | Check sums, minima, maxima, distinct counts, a custom sum, running totals and filled gaps in C# with DataFrames alone. |
+| GroupSummaries.FSharp.Tests | Add Statistics to the F# pipeline and check sample variance, standard deviation, median, quantile, a custom sum, running totals and filled gaps. |
 | Import.Tests | Read the [attendance example][attendance] from records and a `DataTableReader` in C#. Compare the frames and the grouped counts and means, with and without hours at site B. Keep the position of each accepted row, and keep batches after the reader closes. |
 | Import.FSharp.Tests | The same example and expected values in F#, with DataFrames.FSharp and text that needs a conversion |
 | Csv.Tests | The same example from CSV, records and a `DataTableReader` in C#. Compare the written file with the expected text and read it back. Skip rows with the wrong width, and stop at broken quotes. |
