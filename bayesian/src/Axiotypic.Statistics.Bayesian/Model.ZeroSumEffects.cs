@@ -139,30 +139,25 @@ public sealed partial class Model
         var sampled = name + (standard ? ".z" : ".contrast");
         CheckAvailable(name);
         CheckAvailable(sampled);
-        var contrasts = new Dimension("contrast", dimension.Length - 1);
-        var groups = dimension.Groups is null ? null : dimension;
-        Expr effects;
-        if (standard)
+        Expr? check = null;
+        if (spread.Operation != Operation.Constant)
         {
-            var unit = ZeroSum(Parameter(sampled, new Normal(0, 1), contrasts));
-            if (spread.Operation != Operation.Constant)
-            {
-                // The density needs the check too, because it does not read effects that only a prediction uses.
-                var check = ZeroIfPositive(spread);
-                AddPrior(check);
-                _scaleChecks.Add(check);
-                spread += check;
-            }
+            // The density needs the check too, because it does not read effects that only a prediction uses.
+            check = ZeroIfPositive(spread);
+            AddPrior(check);
+            _scaleChecks.Add(check);
 
-            effects = new Expr(Operation.Multiply, unit.Length, spread, unit, dimension: groups);
-        }
-        else
-        {
-            // This form needs no check. The density always reads this prior, which divides by the scale and takes its
-            // logarithm. A scale that is not positive and finite gives a value that is not finite there.
-            effects = ZeroSum(Parameter(sampled, new Normal(0, spread), contrasts), groups);
+            // Functions.Log can find the logarithm of a scale before it rounds. It cannot see through this sum, so a prior
+            // takes the logarithm of the same value that it divides by.
+            spread += check;
         }
 
+        var unit = standard ? new Normal(0, 1) : new Normal(0, spread);
+        var contrasts = ZeroSum(Parameter(sampled, unit, new Dimension("contrast", dimension.Length - 1)));
+
+        // The effects carry the check in both forms, because a best fit leaves the priors out.
+        var effects = new Expr(standard ? Operation.Multiply : Operation.Add, dimension.Length,
+            standard ? spread : check ?? 0, contrasts, dimension: dimension.Groups is null ? null : dimension);
         var values = Deterministic(name, effects, dimension);
         _outputs[^1] = _outputs[^1] with { IsZeroSum = true };
         return values;
@@ -193,12 +188,12 @@ public sealed partial class Model
     // zero, so independent normal values with variance s² give the covariance s² (I − J/K). With S the sum of the input,
     // every value but the last is xᵢ − S / (K + √K), and the last is −S / √K. This takes K steps, where the full matrix
     // would take K².
-    private static Expr ZeroSum(Expr values, Dimension? dimension = null)
+    private static Expr ZeroSum(Expr values)
     {
         var count = values.Length + 1;
         var root = Math.Sqrt(count);
         var sum = Functions.Sum(values);
-        return new Expr(Operation.Concat, count, values - (sum / (count + root)), -sum / root, dimension: dimension);
+        return Functions.Concat(values - (sum / (count + root)), -sum / root);
     }
 
     // A negative scale would only change the signs of the effects, so nothing else would refuse it. Zero times the logarithm

@@ -404,14 +404,14 @@ the default settings.
 
 | Rows per group | 5 groups, standard normal | 5 groups, effect scale | 30 groups, standard normal | 30 groups, effect scale |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 97 | 6 | 100 | 44 |
-| 4 | 100 | 54 | 100 | 100 |
-| 16 | 81 | 92 | 91 | 100 |
+| 1 | 97 | 7 | 100 | 44 |
+| 4 | 100 | 53 | 100 | 100 |
+| 16 | 81 | 89 | 91 | 100 |
 | 64 | 49 | 99 | 6 | 100 |
-| 1 and 64 in turn | 47 | 72 | 86 | 97 |
-| 1, 4, 16 and 64 in turn | 34 | 68 | 91 | 99 |
-| 1 in one group, 64 in the others | 53 | 95 | 13 | 100 |
-| 64 in one group, 1 in the others | 35 | 31 | 100 | 59 |
+| 1 and 64 in turn | 47 | 71 | 86 | 99 |
+| 1, 4, 16 and 64 in turn | 34 | 71 | 91 | 100 |
+| 1 in one group, 64 in the others | 53 | 94 | 13 | 100 |
+| 64 in one group, 1 in the others | 35 | 32 | 100 | 65 |
 
 - **What counts as many rows depends on the data.** If the readings are noisier, or the groups differ less, it takes more
   rows. If a fit fails its checks, try the other form.
@@ -419,7 +419,7 @@ the default settings.
   shows such a case.
 - **With few groups and unequal numbers of rows, keep the default and make the run longer.** We set `TargetAcceptance` to
   0.99, `Warmup` to 1,000 and `Draws` to 4,000. For 5 groups and the last four rows of the table, the default form then
-  passed 95 to 99 of the 100 fits. The effect scale passed 35 to 95.
+  passed 95 to 99 of the 100 fits. The effect scale passed 34 to 95.
 - **If the scale is a number, keep the default.** With the scale fixed at 0.2 or at 5, each form passed all 240 fits that
   we tried.
 

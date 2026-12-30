@@ -457,6 +457,54 @@ public sealed class ZeroSumEffectsTests
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(5, 1, Token));
     }
 
+    // The scale is a rounded complement, about 7% larger than the exact one. The density must divide by the same value as
+    // the one whose logarithm it takes.
+    [Theory]
+    [InlineData("exponential", -30)]
+    [InlineData("complement", 8)]
+    public void BothFormsAgreeAtAScaleThatRounds(string kind, double x)
+    {
+        const int Groups = 30;
+        var s = kind == "exponential" ? Math.Exp(x) : 1 - NormalDistribution.Standard.CumulativeProbability(x);
+        double[] z = [.. Enumerable.Range(0, Groups - 1).Select(j => Math.Sin(1 + (2.0 * j)))];
+        var gradient = new double[Groups];
+        var expected = Compile(ZeroSumCoordinates.StandardNormal).Evaluate([x, .. z], gradient);
+        var actual = Compile(ZeroSumCoordinates.EffectScale).Evaluate([x, .. z.Select(value => s * value)], gradient);
+        Assert.Equal(expected - ((Groups - 1) * Math.Log(s)), actual, 1e-10);
+        Assert.All(gradient, value => Assert.True(double.IsFinite(value)));
+
+        CompiledModel Compile(ZeroSumCoordinates coordinates)
+        {
+            var model = new Model();
+            var input = model.Parameter("x", new Normal(x, 1));
+            var scale = kind == "exponential" ? Functions.Exp(input) : 1 - Functions.Phi(input);
+            model.ZeroSumEffects("group", scale, new Dimension("group", Groups), coordinates);
+            return model.Compile();
+        }
+    }
+
+    // A best fit leaves the priors out, so the check has to come with the effects. The data settle x here. An observation
+    // of -2 would put the scale at -1.
+    [Theory]
+    [InlineData(ZeroSumCoordinates.StandardNormal)]
+    [InlineData(ZeroSumCoordinates.EffectScale)]
+    public void ABestFitHasAPositiveScale(ZeroSumCoordinates coordinates)
+    {
+        var fit = Assert.IsType<BestFit>(Fit(1).Value);
+        Assert.Equal(1, fit["x"].Value, 1e-6);
+        Assert.IsType<SearchStopped>(Fit(-2).Value);
+
+        BestFitResult Fit(double observed)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(0, 1));
+            var effects = model.ZeroSumEffects("group", x + 1, new Dimension("group", 3), coordinates);
+            model.Observe("measured", new Normal(x, 1), [observed]);
+            model.Observe("y", new Normal(effects, 1), [-1, 0, 1]);
+            return model.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
+        }
+    }
+
     // The check of the scale reads the parameter but adds nothing to the density, which would be flat without a prior.
     [Fact]
     public void AParameterWithoutAPriorThatOnlySetsTheScaleIsRefused()
@@ -488,14 +536,16 @@ public sealed class ZeroSumEffectsTests
         Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", name, Token));
     }
 
-    // The effects can make up for any scale, so the observations settle no scale in either form.
+    // The effects can make up for any scale, so the observations settle no scale in either form. On its own scale an effect
+    // does not depend on that parameter at all, so the result can name it.
     [Theory]
     [InlineData(ZeroSumCoordinates.StandardNormal)]
     [InlineData(ZeroSumCoordinates.EffectScale)]
     public void NeitherFormHasASingleBestFit(ZeroSumCoordinates coordinates)
     {
         var model = Declare(5, (m, scale, dimension) => m.ZeroSumEffects("group", scale, dimension, coordinates));
-        Assert.IsType<FlatLikelihood>(model.FindBestFit(new BestFitOptions(1), cancellationToken: Token).Value);
+        var flat = Assert.IsType<FlatLikelihood>(model.FindBestFit(new BestFitOptions(1), cancellationToken: Token).Value);
+        Assert.Equal(coordinates == ZeroSumCoordinates.StandardNormal ? null : "scale", flat.Parameter);
     }
 
     // Both forms have the same posterior, so the difference between two means is only Monte Carlo error. In the second

@@ -585,6 +585,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
+            ScaleChecks = [.. _scaleChecks],
         };
     }
 
