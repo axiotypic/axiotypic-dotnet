@@ -15,6 +15,9 @@ book:
         - guides/measurements/summarize-columns.qmd
         - guides/measurements/combine-variables.qmd
         - guides/measurements/exchange-data.qmd
+    - part: "Guides: Numerics"
+      chapters:
+        - guides/numerics/plan-a-yearly-surplus.qmd
     - part: Optimization
       chapters:
         - methods/optimization/lbfgs.qmd

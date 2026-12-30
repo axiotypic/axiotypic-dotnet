@@ -12,9 +12,11 @@ public readonly record struct SimulatedRate
 {
     internal SimulatedRate(int met, int missing, int studies, double level)
     {
+        StudentTInference.ValidateLevel(level);
         (Met, Missing, Studies, Level) = (met, missing, studies, level);
-        Lower = ProportionInterval.Wilson(met, studies, level).Lower;
-        Upper = ProportionInterval.Wilson(met + missing, studies, level).Upper;
+        (Lower, Upper) = studies == 0
+            ? (double.NaN, double.NaN)
+            : (ProportionInterval.Wilson(met, studies, level).Lower, ProportionInterval.Wilson(met + missing, studies, level).Upper);
     }
 
     /// <summary>Gets the number of studies that met the goal.</summary>
@@ -29,7 +31,7 @@ public readonly record struct SimulatedRate
     /// <summary>Gets the confidence level of the interval.</summary>
     public double Level { get; }
 
-    /// <summary>Gets the share of studies that met the goal. It is NaN if any study is missing.</summary>
+    /// <summary>Gets the share of studies that met the goal. It is NaN if any study is missing, or if there are no studies.</summary>
     /// <remarks>
     /// Studies can fail for a reason that has to do with the goal. An analysis that fails on hard data sets is one example. A
     /// rate over the other studies could then mislead, so use <see cref="LowestRate"/> and <see cref="HighestRate"/>.
