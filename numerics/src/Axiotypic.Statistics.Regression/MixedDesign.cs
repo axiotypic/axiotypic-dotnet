@@ -302,27 +302,53 @@ internal sealed partial class MixedDesign
         }
 
         system.Solve(modes, modes);
-
-        // Where the groups explain nearly all of a column, the subtraction leaves mostly rounding error in the
-        // residual r. One step of refinement restores A'Wr = u for the modes u, which the gradient relies on.
-        var correction = new double[Dimension];
-        PinnedPrimitives.Negate<double>(modes, correction);
         for (var i = 0; i < _rows.Length; i++)
         {
             residuals[i] = column[i] - Multiply(i, modes);
-            AddRow(i, weights.IsEmpty ? residuals[i] : weights[i] * residuals[i], correction);
-        }
-
-        system.Solve(correction, correction);
-        PinnedPrimitives.Add<double>(modes, correction, modes);
-        for (var i = 0; i < _rows.Length; i++)
-        {
-            residuals[i] -= Multiply(i, correction);
             if (!weights.IsEmpty)
             {
                 residuals[i] *= Math.Sqrt(weights[i]);
             }
         }
+
+        // Where the groups explain nearly all of a column, the subtraction leaves mostly rounding error in the residuals.
+        Refine(system, weights, destination);
+    }
+
+    // Take a step of iterative refinement if the imbalance of a projected column exceeds the tolerance.
+    internal void Refine(MixedSystem system, ReadOnlySpan<double> weights, Span<double> projected, double tolerance = 0)
+    {
+        var correction = new double[Dimension];
+        if (GetImbalance(weights, projected, correction) <= tolerance)
+        {
+            return;
+        }
+
+        var modes = projected[..Dimension];
+        var residuals = projected[Dimension..];
+        system.Solve(correction, correction);
+        PinnedPrimitives.Add<double>(modes, correction, modes);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            var change = Multiply(i, correction);
+            residuals[i] -= weights.IsEmpty ? change : Math.Sqrt(weights[i]) * change;
+        }
+    }
+
+    // The gradient relies on A'W^1/2 r = u for the modes u and the weighted residuals r of a projected column. Rounding of r
+    // breaks this in proportion to the group factor. Set the error e = A'W^1/2 r - u, and return |e| |u| relative to the sum of
+    // squares of the column. This bounds what e does to the derivative with respect to a relative change of the factor.
+    internal double GetImbalance(ReadOnlySpan<double> weights, ReadOnlySpan<double> projected, double[] error)
+    {
+        var modes = projected[..Dimension];
+        var residuals = projected[Dimension..];
+        PinnedPrimitives.Negate(modes, error);
+        for (var i = 0; i < _rows.Length; i++)
+        {
+            AddRow(i, weights.IsEmpty ? residuals[i] : Math.Sqrt(weights[i]) * residuals[i], error);
+        }
+
+        return PinnedPrimitives.Norm<double>(error) * PinnedPrimitives.Norm(modes) / PinnedPrimitives.SumOfSquares(projected);
     }
 
     // Factor K = I + A'WA for the group coordinates.

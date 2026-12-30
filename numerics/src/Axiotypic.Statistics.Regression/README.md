@@ -2160,9 +2160,10 @@ Some results still need smaller offsets:
 To get these results, subtract a common number from every offset and fit the model again. With an intercept, that changes
 only the intercept. Without one, subtract a multiple of a predictor.
 
-Smaller offsets do not help if the groups differ by very much. From about 3e7 residual standard deviations, the fit can
-return `NotConverged`. From about 1e8, a fit can also have a `Dispersion` that is too large. Both happen without offsets
-too.
+Smaller offsets do not help if the groups differ by very much. The responses then have few digits left for the residuals,
+and the fit can return `NotConverged`. With one grouping, this starts when the groups differ by about 1e13 residual
+standard deviations, or by about 1e10 if each group also has its own slope. With two groupings, it starts at about 1e6,
+and `LogLikelihood` can have an error of a few tenths. This happens without offsets too.
 
 ### Save and load a mixed-effects fit
 
