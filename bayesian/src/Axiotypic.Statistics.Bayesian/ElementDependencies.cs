@@ -179,6 +179,74 @@ internal static class ElementDependencies
         return inputs;
     }
 
+    /// <summary>Returns whether an element of a node depends on an infinite element of an operand.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="element">The position of the element.</param>
+    /// <param name="left">All values of the left operand.</param>
+    /// <param name="right">All values of the right operand, which can join several inputs.</param>
+    internal static bool ReadsInfinity(Expr node, int element, ReadOnlySpan<double> left, ReadOnlySpan<double> right)
+    {
+        foreach (var (operand, reading, start) in Operands(node))
+        {
+            var values = Values(node, operand, left, right);
+            var found = reading switch
+            {
+                Reading.Element => double.IsInfinity(values[element]),
+                Reading.Whole => HasInfinity(values),
+                Reading.Lookup => node.Indices![start + element] is >= 0 and var index && double.IsInfinity(values[index]),
+                Reading.Product => HasInfinityInProduct(node, element, values),
+                Reading.Part => element >= start && element - start < values.Length
+                    && double.IsInfinity(values[element - start]),
+                Reading.Set => HasInfinity(Part(values, element / (node.Length / start), start)),
+                Reading.Earlier => HasInfinity(values[..(element + 1)]),
+                _ => throw new InvalidOperationException("Unknown reading of an operand."),
+            };
+            if (found)
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool HasInfinity(ReadOnlySpan<double> values) =>
+            values.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
+
+        static bool HasInfinityInProduct(Expr node, int element, ReadOnlySpan<double> values)
+        {
+            for (var j = 0; j < values.Length; j++)
+            {
+                if (node.Data![(j * node.Length) + element] != 0 && double.IsInfinity(values[j]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // Finds the values of an operand. Some operations join their inputs in the right operand, one inside the next.
+    private static ReadOnlySpan<double> Values(Expr node, Expr operand, ReadOnlySpan<double> left, ReadOnlySpan<double> right)
+    {
+        if (ReferenceEquals(operand, node.Left))
+        {
+            return left;
+        }
+
+        for (var joined = node.Right!; !ReferenceEquals(operand, joined); joined = joined.Right!)
+        {
+            if (ReferenceEquals(operand, joined.Left))
+            {
+                return right[..operand.Length];
+            }
+
+            right = right[joined.Left!.Length..];
+        }
+
+        return right;
+    }
+
     // Adds the labels of the elements that each node with labels uses. The function gives the labels that a node passes to
     // its operands.
     private static void AddUsers(List<Expr> order, Dictionary<Expr, int[]> labels, Func<Expr, int[], int[]> pass)
@@ -290,6 +358,9 @@ internal static class ElementDependencies
     private static Span<int> Part(int[] labels, int set, int sets) =>
         labels.AsSpan(set * (labels.Length / sets), labels.Length / sets);
 
+    private static ReadOnlySpan<double> Part(ReadOnlySpan<double> values, int set, int sets) =>
+        values.Slice(set * (values.Length / sets), values.Length / sets);
+
     // Lists the operands with the way in which the operation reads them. The number is the first element that a part
     // fills, the first index of a lookup or the number of sets. Name every operation here, so that a new one
     // cannot get a default that is wrong for it. GroupAverageTests checks that none is missing.
@@ -324,8 +395,16 @@ internal static class ElementDependencies
             case Operation.CumulativeSum:
                 yield return (node.Left!, Reading.Earlier, 0);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.MultivariateNormal or
-                Operation.SpectralWeights:
+            // Each row reads the means of its own measurements. All rows share the covariance.
+            case Operation.MultivariateNormal:
+                for (var start = 0; start < node.Indices!.Length; start += node.Length)
+                {
+                    yield return (node.Left!, Reading.Lookup, start);
+                }
+
+                yield return (node.Right!, Reading.Whole, 0);
+                yield break;
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

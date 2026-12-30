@@ -509,6 +509,62 @@ public sealed class GroupAverageTests
             ElementDependencies.Users(order, totals, [5, 7, ElementDependencies.None])[parameter]);
     }
 
+    // One part of the library finds the elements that a result depends on. Another finds an infinity that an element depends
+    // on. A difference between them would accept an overflow or refuse a valid result.
+    [Fact]
+    public void AnElementReadsAnInfinityOnlyWhereItDependsOnIt()
+    {
+        var one = new Expr(Operation.Parameter, 1);
+        var two = new Expr(Operation.Parameter, 2, offset: 1);
+        var three = new Expr(Operation.Parameter, 3, offset: 3);
+        var four = new Expr(Operation.Parameter, 4, offset: 6);
+        var other = new Expr(Operation.Parameter, 3, offset: 10);
+        Expr[] nodes =
+        [
+            new(Operation.Max, 3, three, other), new(Operation.Max, 3, three, one), new(Operation.Exp, 3, three),
+            new(Operation.LogSumExp, 1, three), new(Operation.Dot, 2, three, data: [1, 0, 0, 2, 3, 4]),
+            new(Operation.Dot, 3, three, data: [1, 0, 2, 0, 0, 3, 4, 5, 0]),
+            new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
+            new(Operation.Thresholds, 6, two, four),
+            new(Operation.OrderedLogistic, 2, two, three, indices: [-1, 0, 1, -1, 2, -1]),
+            new(Operation.MultivariateNormal, 2, four, three, indices: [0, -1, 1, 3]),
+            new(Operation.MultivariateNormal, 2, two, three, indices: [0, 0, -1, 1]),
+            new(Operation.GammaLog, 3, three, Expr.Join(one, other)),
+            new(Operation.StudentT, 3, three, Expr.Join(other, Expr.Join(one, three))),
+        ];
+        foreach (var node in nodes)
+        {
+            Expr[] inputs = [.. Inputs(node.Left!), .. node.Right is { } right ? Inputs(right) : []];
+            for (var element = 0; element < node.Length; element++)
+            {
+                var labels = new int[node.Length];
+                Array.Fill(labels, ElementDependencies.None);
+                labels[element] = 0;
+                var users = ElementDependencies.Users(CompiledModel.Order([node]), node, labels);
+                foreach (var input in inputs.Distinct())
+                {
+                    for (var i = 0; i < input.Length; i++)
+                    {
+                        var values = Array.ConvertAll(inputs, x => new double[x.Length]);
+                        foreach (var (x, value) in inputs.Zip(values))
+                        {
+                            value[i % x.Length] = ReferenceEquals(x, input) ? double.NegativeInfinity : 0;
+                        }
+
+                        double[] all = [.. values.SelectMany(value => value)];
+                        var reads = ElementDependencies.ReadsInfinity(node, element, all.AsSpan(0, node.Left!.Length),
+                            all.AsSpan(node.Left.Length));
+                        Assert.True(users[input][i] == 0 == reads,
+                            $"{node.Operation}, element {element}, input of length {input.Length}, position {i}");
+                    }
+                }
+            }
+        }
+
+        static IEnumerable<Expr> Inputs(Expr operand) =>
+            operand.Operation == Operation.Concat ? Inputs(operand.Left!).Concat(Inputs(operand.Right!)) : [operand];
+    }
+
     private static double[] Values(PointwiseLogLikelihood terms)
     {
         var values = new double[terms.Source.Chains * terms.Source.Draws * terms.Units.Count];

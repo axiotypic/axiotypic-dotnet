@@ -56,6 +56,10 @@ public sealed class LogSumExpTests
         ["log of zero divided by negative zero"] = x => LogAddExp(-Log(0 * x) / (-1 * (0 * x)), 0),
         ["row beside an infinite rate"] = x =>
             LogAddExp(new Gamma(1, Concat(-Log(0 * x), 1e300 * x)).LogDensities([1.0, 1e10]), 0)[1],
+        ["mean beside a missing measurement"] = x => // About 0.13, and not 0
+            LogAddExp(1e-308 * Densities(Concat(Log(0 * x), 2e154 * x), 1, double.NaN, 0), 0),
+        ["mean beside the mean of another row"] = x =>
+            LogAddExp(1e-308 * Densities(Concat(0, Log(0 * x), 0, 2e154 * x), 2, 0, 0, 0, 0), 0)[1],
     };
 
     // Each total has an impossible term, so it is the other term, which is 0.
@@ -71,6 +75,7 @@ public sealed class LogSumExpTests
         ["count of successes"] = x => LogAddExp(2 * new Binomial(0 * x).LogProbabilities(Response.Binomial([1], 2)), 0),
         ["count"] = x => LogAddExp(2 * new Poisson(0 * x).LogProbabilities(Response.Poisson([1])), 0),
         ["exponential"] = x => LogAddExp(Log(0.5 * Exp(2 * Log(0 * x))), 0),
+        ["mean for every row"] = x => Sum(LogAddExp(Densities(Concat(x, Log(0 * x)), 2, 0, 0, 0, 0), 0)),
         // The operand is plus infinity in these. It is -ln(0), and not a number that is too large for a double.
         ["product of negatives"] = x => LogAddExp(-1 * (-1 * Log(0 * x)), 0),
         ["negated twice"] = x => LogAddExp(-(-Log(0 * x)), 0),
@@ -88,6 +93,10 @@ public sealed class LogSumExpTests
             return (1 / (1 + rates[1]), LogAddExp(-CumulativeSum(rates)[0], 0));
         },
         ["row of a log-sum"] = x => Share(Exp(Concat(800 * x, x)), rates => LogAddExp(-rates, 0)[1]),
+        ["mean of another row"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Densities(Concat(1 / (1 + rates[0]), 0, rates[1], 0), 2, 0, 0, 0, 0)[1], 0)),
+        ["mean of a missing measurement"] = x => Share(Exp(Concat(800 * x, x)), rates =>
+            LogAddExp(Densities(Concat(1 / (1 + rates[0]), rates[1]), 2, 0, 0, double.NaN, 0)[1], 0)),
     };
 
     // Each distribution has an input that is not finite because of an overflow. Some rows have no trials or a count of zero.
@@ -834,6 +843,10 @@ public sealed class LogSumExpTests
     private static Expr Large(Expr x) => 1e308 * x;
 
     private static (Expr Value, Expr Total) Share(Expr rates, Func<Expr, Expr> total) => (1 / (1 + rates[0]), total(rates));
+
+    // Independent measurements with a variance of 1.
+    private static Expr Densities(Expr mean, int rows, params double[] observed) =>
+        MultivariateNormal.FromFactors(mean, [[0], [0]], 1).LogDensities(Matrix(rows, observed));
 
     private static ReadOnlyTensorSpan<double> Matrix(int rows, params double[] values) =>
         new(values, [rows, values.Length / rows]);

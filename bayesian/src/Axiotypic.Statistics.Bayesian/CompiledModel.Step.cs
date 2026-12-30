@@ -108,33 +108,17 @@ public sealed partial class CompiledModel
             }
         }
 
-        // Whether a value that the row depends on is infinite.
+        // Whether a value that the row depends on is infinite. A density with an impossible term asks this at every
+        // position, so answer for plain arithmetic without a list of the operands. The operands can be one block of the
+        // rows, but only for a sum, a difference or a log-sum.
         private static bool ReadsInfinity(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, int row, int rows)
         {
-            // The right operand of these joins the inputs of the distribution, each with one value or one per row.
-            var joined = node.Operation switch
-            {
-                Operation.StudentT or Operation.HalfStudentTLog => 2,
-                Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => 1,
-                _ => 0,
-            };
-            for (var rest = node.Right; joined > 0; joined--)
-            {
-                var length = rest!.Left!.Length;
-                if (IsInfinite(y[..length]))
-                {
-                    return true;
-                }
+            return node.Operation is Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide
+                or Operation.Negate or Operation.Sum or Operation.LogAddExp
+                ? IsInfinite(x) || IsInfinite(y)
+                : ElementDependencies.ReadsInfinity(node, row, x, y);
 
-                y = y[length..];
-                rest = rest.Right;
-            }
-
-            return IsInfinite(x) || IsInfinite(y);
-
-            // An operand with one value per row holds the same rows as the node. Any other can reach every row. So can the
-            // vector of a matrix product, even if the matrix has as many columns as rows.
-            bool IsInfinite(ReadOnlySpan<double> operand) => operand.Length == rows && node.Operation != Operation.Dot
+            bool IsInfinite(ReadOnlySpan<double> operand) => operand.Length == rows
                 ? double.IsInfinity(operand[row])
                 : operand.ContainsAny(double.NegativeInfinity, double.PositiveInfinity);
         }
