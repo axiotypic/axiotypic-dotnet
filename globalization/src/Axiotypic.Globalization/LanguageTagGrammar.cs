@@ -8,9 +8,6 @@ namespace Axiotypic.Globalization;
 /// <summary>
 /// Checks language tags against <see href="https://www.rfc-editor.org/rfc/rfc5646.html#section-2.1">RFC 5646</see>.
 /// </summary>
-/// <remarks>
-/// Not a regular expression: building one takes tens of milliseconds, and repeated subtags would need a second pass.
-/// </remarks>
 internal static class LanguageTagGrammar
 {
     private const int MaxSubtagLength = 8;
@@ -83,8 +80,8 @@ internal static class LanguageTagGrammar
                 reader.Read();
             }
 
-            // Section 2.2.9 rules out repeated variants and singletons. Variants come first and only singletons have one
-            // character, so a search from here finds nothing but a repeat.
+            // Section 2.2.9 rules out repeated variants and extension singletons. LanguageTag.MaxLength bounds
+            // each search. Variants come first and only singletons have one character in this part of a tag.
             var start = reader.Start;
             while (IsVariant(reader.Current))
             {
