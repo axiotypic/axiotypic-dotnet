@@ -97,7 +97,11 @@ those papers.
 ## Accuracy and limits
 
 - **The tests are approximate.** For few changes and $K = 2$, use the [exact test](exact-tests.qmd).
-- **Opposite associations can cancel.** The tests for strata look for an association in the same direction in every table.
+- **Opposite associations can cancel.** The tests for strata add up the differences of all the tables, so they can miss
+  effects in different directions.
+- **A small p-value does not show a common direction.** The hypothesis is that rows and columns are independent in every
+  table. For `GeneralAssociation`, the alternative is an association of some kind in at least one of them [@sas2015d,
+  "Cochran-Mantel-Haenszel Statistics" and "General Association Statistic"].
 - **Many small tables are allowed.** The approximation needs a large total over all tables, and not in each one
   [@sas2015d, "General Association Statistic"].
 - **`GeneralAssociation` accepts up to 1,024 cells** without the last row and column.

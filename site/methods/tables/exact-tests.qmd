@@ -55,10 +55,10 @@ test the count is $a$, and `Upper` looks for an odds ratio above 1. For McNemar'
 always agree there, because the distribution is symmetric.
 
 **Ties.** `ProbabilityOrder` must decide whether two counts are equally likely. A comparison of rounded probabilities
-can get this wrong. If the number of arrangements fits in 128 bits, the code compares and adds whole numbers. For a
-larger table, unless symmetry or the peak settles it, it compares the logarithms of the two probabilities. If these are
-too close to tell apart, it compares the probabilities as whole numbers of any size. It then adds up the two tails in
-floating point.
+can get this wrong. If the number of arrangements and the products needed to count them fit in 128 bits, the code
+compares and adds whole numbers. For a larger table, unless symmetry or the peak settles it, it compares the logarithms
+of the two probabilities. If these are too close to tell apart, it compares the probabilities as whole numbers of any
+size. It then adds up the two tails in floating point.
 
 ::: {.callout-note}
 
@@ -84,7 +84,8 @@ open either paper, so nobody has yet compared the code with them for this page.
   hypothesis at most 5% of the time, and often much less.
 - **Fisher's test treats all the totals as fixed.** In most studies the design fixes only the row totals or $n$.
 - **Up to $2^{31} - 1$ observations** are accepted for Fisher's test, and as many changed pairs for McNemar's.
-- **An empty row or column,** or no changed pair, leaves one possible count. The p-value is then 1.
+- **One possible count.** For Fisher's test, an empty row or column leaves only one possible table, so the p-value is 1.
+  For McNemar's test, this happens if no pair changed. The same table can settle one test and not the other.
 
 ## Validation
 

@@ -101,6 +101,7 @@ standard error. If that error is zero, the statistic is NaN.
 | Cramér's V is never negative. @sas2015d gives it a sign for two rows and two columns. | Not recorded in the source code. |
 | The pooled test uses the ordinary pooled proportion. @sas2015d describes it only for tests against a margin, and it is the same with a margin of zero. | None is needed. |
 | A zero count gives an infinite statistic for $\lambda \le -1$. | It is the limit of @eq-table-divergence. |
+| For $-1 < \lambda < 0$, a cell with a zero count adds 0 to the sum in @eq-table-divergence, and the statistic is finite. SciPy 1.18.1 gives NaN. | It is the limit of the term. SciPy multiplies zero by infinity. |
 | No method adds a half to the counts. @sas2015d has an interval that does. | Not recorded in the source code. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
