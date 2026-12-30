@@ -109,6 +109,114 @@ let scores = Array.zeroCreate<double> 2
 Matrix.MultiplyVector(counts, ReadOnlySpan [| 1.; 10.; 100.; 1000. |], Span scores) // [2005, 20]
 ```
 
+## Solve a least-squares problem
+
+Use `SparseLeastSquares.Solve` to minimize the length of the residual r = b − Ax. Supply a nonempty
+`SparseMatrix<double>` with a column for each coefficient, including any intercept, and one response per row.
+All stored values and responses must be finite. The solver copies the response and leaves both inputs unchanged.
+
+For example, suppose two measurements give 1 and 2, but a measurement of their sum gives 4. With equal weights,
+the best fit splits the discrepancy equally among the three measurements.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+var design = SparseMatrix.FromCompressedRows<double>(3, 2, [0, 1, 2, 4], [0, 1, 0, 1], [1, 1, 1, 1]);
+var fit = SparseLeastSquares.Solve(design, [1, 2, 4], maxIterations: 20);
+if (fit.Converged)
+{
+    var x = fit.Coefficients; // [4/3, 7/3]
+}
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+
+let design =
+    SparseMatrix.FromCompressedRows(
+        3, 2, ReadOnlySpan [| 0; 1; 2; 4 |], ReadOnlySpan [| 0; 1; 0; 1 |], ReadOnlySpan [| 1.; 1.; 1.; 1. |])
+
+let fit = SparseLeastSquares.Solve(design, ReadOnlySpan [| 1.; 2.; 4. |], maxIterations = 20)
+if fit.Converged then
+    printfn "%A" (fit.Coefficients.ToArray()) // [| 4/3; 7/3 |] to rounding
+```
+
+After two iterations the residual is [−1/3, −1/3, 1/3] to rounding. It has length 1/√3, but its dot product with
+each column is zero. The solver stops with `Status` equal to `NormalResidualTolerance`.
+
+### Read the stopping reason
+
+Choose `designTolerance` and `responseTolerance` to reflect the relative uncertainty in A and b. Both default to
+10⁻¹⁰ and must be finite and nonnegative. With these tolerances denoted by α and β, LSQR checks the following
+conditions in order after each iteration.
+
+| Status | Test | Meaning |
+| --- | --- | --- |
+| `ResidualTolerance` | ‖r‖ ≤ α ‖A‖ ‖x‖ + β ‖b‖ | The equations are compatible within tolerance. |
+| `NormalResidualTolerance` | ‖Aᵀr‖ ≤ α ‖A‖ ‖r‖ | Even for inconsistent equations, the residual is nearly orthogonal to the columns. |
+| `IterationLimit` | `Iterations` reaches `maxIterations` (default 1,000) | The result holds the last iterate and `Converged` is false. |
+
+The vectors use Euclidean lengths. LSQR estimates the Frobenius norm of A and the lengths `ResidualNorm` (‖r‖) and
+`NormalResidualNorm` (‖Aᵀr‖) from the iteration. Rounding can make the estimates differ from lengths computed from
+the returned coefficients. To check them, copy b into a vector, subtract Ax with `Matrix.MultiplyVector` and multiply
+the result by A with `transpose: true`. An estimated length can round to zero or infinity. An overflow in a sparse
+product or coefficient can throw `OverflowException`.
+
+If b or Aᵀb is zero, the zero vector solves the problem in zero iterations. Pass a `cancellationToken` to stop with
+`OperationCanceledException`. The solver checks between products, so an ongoing product can finish first.
+
+LSQR starts at zero and builds its iterates from products with Aᵀ. In exact arithmetic this selects the shortest
+least-squares solution for a wide or rank-deficient design at full convergence. Early stopping and rounding can
+change the coefficients. A small residual alone gives little assurance about individual coefficients when columns
+have very different scales or nearly depend on one another. For a numerical rank and an explicit cutoff on singular
+values, use [dense minimum-norm least squares](Least-squares.md#minimum-norm-solutions) when the design fits.
+
+### Compare LSQR and LSMR
+
+[LSQR](https://doi.org/10.1145/355984.355989) and [LSMR](https://arxiv.org/abs/1006.0758) both use products with
+A and Aᵀ. LSQR minimizes the residual norm over the current search space. LSMR minimizes the normal residual norm,
+which can let it stop earlier on noisy data. We chose LSQR because it needs one fewer vector of column length and
+matched LSMR's iteration counts in the comparison below.
+
+The [reference script](test/Axiotypic.Numerics.Tests/ReferenceValues/sparse_least_squares.py) compares SciPy 1.18.1
+[`lsqr`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html) and
+[`lsmr`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsmr.html) on 2,048 rows and 256
+columns. Each row combines three neighboring coefficients with weights 4, −2 and 1. The noisy cases add 1 to the first
+half of the responses and subtract 1 from the second half, leaving the exact solution unchanged. Both tolerances
+are 10⁻⁸, with a limit of 1,000 iterations and the condition limit disabled.
+
+| Design | LSQR iterations | LSMR iterations | LSQR ‖r‖ | LSMR ‖r‖ | LSQR ‖Aᵀr‖ | LSMR ‖Aᵀr‖ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compatible | 20 | 20 | 3.23e−5 | 3.58e−5 | 4.03e−4 | 3.60e−4 |
+| Noisy | 24 | 24 | 45.25 | 45.25 | 1.90e−5 | 1.66e−5 |
+| Noisy, columns scaled by 1 through 8 | 37 | 37 | 45.25 | 45.25 | 6.01e−5 | 5.82e−5 |
+
+The table uses norms recomputed from the coefficients. Each solver recovered every coefficient within 10⁻⁴.
+
+### Storage during a solve
+
+LSQR keeps one vector with an entry per row and three with an entry per column, including the solution. The transpose
+product rents one more vector with an entry per column. The solver never forms Aᵀ or AᵀA. Each iteration visits the
+stored entries at most twice, and the number of vectors stays fixed as iterations accumulate.
+
+The [storage test](test/Axiotypic.Numerics.Tests/SparseLeastSquaresTests.cs) uses 16,384 columns and two entries per
+row. It repeats the rows [2, 1] and [1, 2] in disjoint pairs of columns. The responses alternate between 5 and 4, so
+each pair of coefficients should be [2, 1]. The two distinct singular values make this a short solve even at this size.
+
+| Rows | Stored entries | Dense equivalent | Iterations | Bytes allocated by the solve |
+| ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 131,072 | 8 GiB | 2 | 917,648 |
+| 131,072 | 262,144 | 16 GiB | 2 | 1,441,936 |
+
+These are median managed allocations over nine calls after warmup on Windows x64 with .NET 11 in Debug. They include
+the result and exclude the input and storage reused from the array pool. Doubling the rows added 524,288 bytes,
+exactly one double for each extra row. To repeat the measurement, run the slow test with detailed output.
+
+```shell
+dotnet test --project numerics/test/Axiotypic.Numerics.Tests --filter-class Axiotypic.Numerics.SparseLeastSquaresTests --filter-trait "Tier=Slow" --output Detailed
+```
+
 ## Choose between sparse and dense
 
 For a fixed shape, a sparse product costs more as the number of stored entries grows. A dense product usually costs
@@ -157,7 +265,7 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 ## Limits
 
 * The number of stored entries must fit in one array, so there can be at most about 2.1 billion.
-* There are no products of two sparse matrices, sums, factorizations or solvers. There is no method that returns a dense
+* There are no products of two sparse matrices, sums or sparse factorizations. There is no method that returns a dense
   copy, because one can need far more memory than the sparse matrix.
 * The regression models in Statistics take dense input. In MachineLearning,
   [sparse ridge regression](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero) and
@@ -170,3 +278,9 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 From `numerics/test/Axiotypic.Numerics.Tests/ReferenceValues`, run `uv run --locked sparse_matrices.py` to regenerate
 `sparse_matrices.json`. SciPy supplies the entries, products, selected rows and scaled columns, and NumPy checks each
 one with a dense array.
+
+Run `uv run --locked sparse_least_squares.py` in the same directory to repeat the comparison and regenerate
+`sparse_least_squares.json`. For the small designs, NumPy 2.6.0 supplies the dense minimum-norm solutions with
+`linalg.lstsq`. The tests allow absolute errors of 2 × 10⁻¹¹ in the coefficients and both norms with solver tolerances
+of 10⁻¹³. For the column scaled by 10⁻⁴, the coefficient tolerance is 2 × 10⁻⁸ to allow for amplification of rounding.
+The .NET tests read the saved values offline.

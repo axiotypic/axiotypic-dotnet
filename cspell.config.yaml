@@ -76,6 +76,7 @@ words:
   - Aràndiga
   - ascontiguousarray
   - asymptotics
+  - atleast
   - autocorrelations
   - autocovariance
   - autocovariances
@@ -124,6 +125,8 @@ words:
   - brms
   - Brodlie
   - broyden
+  - Brynjarsdóttir
+  - btol
   - Butland
   - Bürkner
   - Businger
@@ -151,6 +154,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - conlim
   - corrcoef
   - Correia
   - Correll
@@ -190,6 +194,7 @@ words:
   - discordants
   - dismissable
   - DLMF
+  - dlogp
   - docfx
   - dois
   - Dongarra
@@ -226,6 +231,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -345,6 +351,7 @@ words:
   - indelvi
   - independences
   - indptr
+  - inferencedata
   - INLA
   - inlines
   - inspectable
@@ -414,6 +421,7 @@ words:
   - leggauss
   - levenberg
   - Lewandowski
+  - Lewandowsky
   - lfilter
   - liang
   - libjpeg
@@ -436,6 +444,7 @@ words:
   - logloss
   - lognorm
   - lognormal
+  - logp
   - logpdf
   - logpmf
   - longley
@@ -513,6 +522,7 @@ words:
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov
@@ -545,6 +555,7 @@ words:
   - nonfinite
   - nonhorizontal
   - nonid
+  - nonincreasing
   - nonlinear
   - nonmissing
   - nonmonotone
@@ -572,6 +583,7 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - O'Hagan
   - Ogita
   - Oijen
   - oleary
@@ -622,6 +634,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -641,6 +654,7 @@ words:
   - ptgp
   - pvalue
   - pwrss
+  - PyMC
   - pyreadstat
   - pytensor
   - pytestmark
@@ -711,6 +725,7 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
   - spss
@@ -794,7 +809,9 @@ words:
   - tobytes
   - tocsr
   - toeplitz
+  - tofile
   - treebank
+  - treedepth
   - triang
   - tridiagonal
   - tril
@@ -831,6 +848,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee

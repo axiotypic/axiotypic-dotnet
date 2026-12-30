@@ -20,6 +20,9 @@ namespace Axiotypic.Plot;
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
+/// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
+/// width of a shape, as a fraction of a category. The density column holds the DensityCurve behind each outline. A
+/// category drawn as points has NaN for its bandwidth and width, and a curve without points.
 /// </remarks>
 public sealed class PreparedTable
 {

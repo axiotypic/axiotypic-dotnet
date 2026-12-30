@@ -328,8 +328,11 @@ public sealed class HypergeometricDistribution : DiscreteDistribution
             : (Multiply(first + skipped, different), Multiply(second, different));
     }
 
-    // Halving keeps the two factors of each product about as long as each other, which makes large products faster.
-    private static BigInteger Multiply(long first, int count)
+    /// <summary>Multiplies a run of whole numbers.</summary>
+    /// <remarks>
+    /// Halving keeps the two factors of each product about as long as each other, which makes large products faster.
+    /// </remarks>
+    internal static BigInteger Multiply(long first, int count)
     {
         if (count > 16)
         {

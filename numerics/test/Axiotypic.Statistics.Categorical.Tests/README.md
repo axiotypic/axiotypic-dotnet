@@ -15,6 +15,13 @@ case number identifies the method being exercised. Each comparison to original m
 [unequal-length example](TableProjectionTests.cs) uses strides 12, 4 and 1, then 6, 3 and 1 after moving the last
 axis first.
 
+## Class counts by profile
+
+[CategoricalResponseSpecTests](CategoricalResponseSpecTests.cs) turns a table into one row of class counts per profile.
+For C15 it uses an original table with axes R, S, O and A of sizes 2, 2, 3 and 6. A script outside the library drew the
+72 counts between 0 and 40, set one RSA profile to zero, and summed over O. Compare all 24 profile totals exactly. The
+counts do not come from Table 4.7, so they do not check the published fits.
+
 ## Symbolic models
 
 [TableHierarchyTests](TableHierarchyTests.cs), [TableDesignTests](TableDesignTests.cs) and
@@ -35,6 +42,70 @@ by the candidate columns, independent of any numerical fitter.
 For C15 with RSO and OA, cross each of the two outcome contrasts with the four RS indicators and the five
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
+
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic tables. Check ranks, degrees of freedom and design columns
+exactly. For estimates, fitted counts, deviances and likelihoods allow 10⁻¹⁰ plus 10⁻⁸ times the absolute reference.
+Require scaled errors at most 10⁻⁹ for both the ordinary margins and the score equations. The F# check uses absolute
+10⁻⁹ for counts and 10⁻⁸ for the deviance difference.
+
+- **C26, two axes.** Number rows and columns from zero. The means 16 × 2^((i−1)(j−1)) have the observed margins and
+  the observed sum of ij times count. For independence take the product of the margins divided by 584. For separate
+  row slopes start all means at one. Scale each column to its observed total. Within each row multiply cell j by
+  exp(bj), bisecting b between −10 and 10 for 60 steps to match the observed mean of j. Scale the row to its total.
+  Repeat until no cell changes by more than 10⁻¹². For column slopes transpose the counts first. The two deviances are
+  7.423734626359 and 6.945133991342. In the layered example, swapping the counts in the second layer makes the pooled
+  cross product balance at a common coefficient of zero, while the separate odds ratios are 9 and 1/9.
+- **C26, age and opinion.** The four groups have identical totals for each opinion. Sum over groups and fit the three
+  proportions within each age. Relative to the first opinion use two logits with intercepts and age minus 3.5. For
+  degree two also use squared centered age minus 35/12. For the categorical fit take the observed proportions by age.
+  Divide the resulting counts by four for each group. The deviances on the original 72 cells are 33.19604605248,
+  33.07894484812 and 25.79639455107. Degree five spans the six age levels with the intercept.
+- **C16, decided votes.** Use 40 trials for each of 24 profiles. Fit a binary logit with four group intercepts and
+  either five age indicators or age minus 3.5. To tie the first two groups, use one intercept for both. Keep all
+  trials and residuals separate. In the smaller example two groups share odds of 1/2 because their combined yes count
+  is 30 out of 90. Their fitted yes counts are 10 and 20, including a group with no observed yes votes.
+
+For both logit references start the coefficients at zero. For each coefficient in turn solve for zero weighted
+residual sum by bisection on a change between −10 and 10, using the predictor as the weight. Stop when every change
+in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
+binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
+
+## Structured scores and pooled layers
+
+[StructuredScoreTests](StructuredScoreTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments
+and degrees of freedom exactly. Use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
+Require the scaled equation errors to be at most 10⁻⁹. The following independent calculations used binary64 arithmetic.
+
+- C26 uses a 4 × 4 table with row totals 108, 104, 111 and 103. Start with a constant mean. In turn, scale each row and
+  each column to its observed total. For each score column x, multiply the means by exp(tx), bisecting for t so the
+  sum of x times the means equals the sum of x times the counts. Center the scores at 2.5. For the two alternatives,
+  cross a centered score with the differences of levels two through four from the first level of the other axis.
+  Repeat the cycle until every absolute discrepancy is below 2 × 10⁻¹². Adding the product updates gives 0.2241868470.
+  The deviances are 7.982140639 for the product, 6.905840784 for row slopes and 7.645775385 for column slopes.
+- With both main effects, adding 100,000 to both scores adds only main effects and a constant to the product.
+  Two tables check that the same models stay nested. In the 3 × 3 table the slopes for scores (1, 0, 1) require
+  identical profiles in columns one and three, which a product with scores (−1, 0, 1) need not give. In the 3 × 4
+  table the counts are symmetric in the column scores, so the score statistic for the product is zero.
+- In the last square of a table scored (0, 2000000, 2000001) on both axes, the product contrast is exactly 1.
+  The two steps are both 1 even though the four terms in the contrast each exceed or equal 4 × 10¹².
+- C26 also uses four groups, three opinions and six ages. For cell i from zero, start with 12 + ((17i + 5i²) mod 29).
+  For age index a from zero add 0, 2a or 5 − a for Undecided, Yes or No. Sum over groups and repeat the scaling and
+  bisection on the 3 × 6 margin with opinion contrasts and centered age. For the quadratic add squared centered age
+  less 35/12. Split each fitted count among groups in proportion to their totals for that opinion. Degree five can
+  interpolate any six values, so split the observed margin directly. The residual degrees of freedom are 53, 51 and 45.
+- C16 discards Undecided from the same table. Solve the grouped binomial equations for Yes among the 24 profiles.
+  Start with zero log odds. Cycle through a separate intercept per group and either five age indicators or age less
+  3.5. For each coefficient bisect until the expected weighted Yes total matches the observed one. For the tie, give
+  the two male groups a common intercept. Stop when all absolute discrepancies are below 10⁻¹². With and without the
+  tie, retain the denominators of all profiles. The trend with the tie gives a Yes slope of 0.06364643207 and a
+  deviance of 48.75410760 on 20 degrees of freedom.
+- The three symmetric 2 × 2 layers have diagonal to off-diagonal ratios 24/12, 9/18 and 24/6. Their odds ratios are
+  the squares of those ratios. Pooling the first and third gives 48/18 while their row totals stay at 36 and 30.
+- Fixing the product coefficient at zero in the 3 × 3 table with equal margins gives 20 in each cell. The
+  adjacent log odds ratio and its coefficient have the same standard error because both steps are one.
+  Compare these standard errors to relative tolerance 10⁻¹⁰. The repeated-cell checks compare every weight exactly.
 
 ## Graphs and margins
 
@@ -154,6 +225,7 @@ equations with the integer design and does not use the library.
 | C04 | For 309 of 500 against 319 of 600, the likelihood ratio is 8.3223195507 and the other two statistics are 3689455/444624, for every plan. |
 | C08 | In a 2 × 3 × 2 table, the test of `[1][2][3]` against `[1][23]` equals the test of independence in the margin of factors 2 and 3. |
 | C10 | In the C09 table, `[AB][AC]` against `[AB][AC][BC]` gives a likelihood ratio of 15.4662995358, a Pearson statistic of 453818/29925 and a score statistic of 2057913904238/135713288025. The difference between the residual Pearson statistics is 14.9424128767. |
+| C11 | The three deviances of the synthetic four-factor table give likelihood ratios 28.44064630 and 1.90057019 on six and four degrees of freedom. Reversing the first axis and changing the coding leave both tests unchanged. |
 | C14, C37 | The likelihood ratio and score tests equal those of the grouped logistic regression. |
 | C35 | In the C29 table, the dependent column does not add a degree of freedom. Against the saturated model, the statistics equal the deviance and Pearson statistic of the smaller model. |
 
@@ -261,6 +333,21 @@ Then draw 20,000 sets of eight binomial rows whose log odds are a straight line 
 With small counts, the methods that use the logs of observed counts reject a true model less often than 5%. That run is
 not part of the test suite.
 
+## Correlated functions
+
+[GskFitTests](GskFitTests.cs) uses the same absolute and relative tolerances as the diagonal fits. These are synthetic
+checks. The outstanding source comparisons below still apply.
+
+| Case | Independent reference |
+| --- | --- |
+| C36, shared counts | Three independent Poisson counts of 100 give functions with derivatives 0.1 times the rows (1,0,0), (1,1,0), (0,0,1). Subtracting the first row from the second gives identity covariance. For function values (1,5,4) and predictor (0,1,2), the line has intercept 1/6, slope 7/3 and sum of squares 25/6. The two-sided normal tail at √(25/6) gives the probability. |
+| C36, shared total | For shares (0.5,0.3,0.2) of 100, fit (t,t,1−2t). On differences that sum to zero the quadratic form is the sum of squared differences times 100 divided by the respective observed shares. Minimizing gives t = 15/38, variance 3/7600 and sum of squares 100/19. |
+| C36, two strata | For groups of 100, the shares 0.3 and 0.6 have variances 0.0021 and 0.0024. Their weighted mean is 0.44 with variance 0.00112. Including the two complementary shares leaves one constraint and the same sum of squares of 20. |
+| C38, fixed directions | The saturated difference of the first two shares has variance (0.8 − 0.2²)/100. Their individual indicator coefficients with an intercept are aliased. A common mean for all three is fixed at 1/3 with sum of squares 400/27. A design whose columns sum to zero cannot fit the total. |
+
+Other checks duplicate a function, compare disjoint profiles with diagonal weights, refuse a zero variance and reject
+a matrix with three pairwise correlations of −0.75. The variance of their sum would be negative.
+
 ## Fits from margins
 
 [IpfTests](IpfTests.cs), [IpfFailureTests](IpfFailureTests.cs) and [MarginProblemTests](MarginProblemTests.cs) use the
@@ -297,6 +384,40 @@ The failure checks need no numerical reference. Each one follows from the totals
   cases, so they can differ from each other in at most 4. The margin says 18.
 - A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
 - A limit of one sweep, and offsets so far apart that their difference is not finite.
+
+## Fits from design column totals
+
+[MatrixIpfTests](MatrixIpfTests.cs) and [MatrixIpfFailureTests](MatrixIpfFailureTests.cs) use the same synthetic
+references and tolerances as the margin tests. Compare fitted counts, probabilities and first-sweep errors to absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude. Require every scaled error of the last sweep to be at most
+10⁻¹² with the default settings. Compare ranks and column positions exactly. The F# consumer checks counts to 10⁻⁹.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | Use the 12 indicators for the three pair margins. Compare the first sweep to the fractions above and the fit to the eight integer means and four event probabilities. The history also agrees with grouped updates. |
+| C12 | Multiply both completions above by the transposed design. Both give the 21 totals and the same 18 means from the 60-digit calculation. Transferring one count between two totals contradicts a shared margin. |
+| C35 | Cross scores −1, 0, 1 with −1, 0, 1, 2. The means are four times two raised to the product of the scores, so every adjacent odds ratio is two. Add (1, −2, 1, 0) to the first row and subtract it from the second. This preserves both margins and the product total of 42. Check the means against Poisson scoring too, then reorder, repeat and rescale the score. |
+| C35 | In a 2 × 3 × 2 table take the outer product of (1, 2), (1, 2, 3) and (2, 3). Add alternating ones to a binary subtable. Every pair margin stays the same. Indicators and sum contrasts give the original means and rank ten. |
+| C35 | For 36 unordered pairs of independent ratings with probabilities 1/6, 2/6 and 3/6, double the off-diagonal products. The expected counts are 1, 4, 6, 4, 12 and 9. An equal pair contributes twice to one rating total. |
+
+With just the column (−1, 1) and an offset along it, the means have product one. Their difference is the supplied
+total, so the positive solution follows from a quadratic equation. With an intercept too, a score equal to the grand
+total forces the first mean to zero. Even loose stopping tolerances must refuse this fit.
+
+Additional checks use exact relations between the totals or the log counts.
+
+- A sum of 62 and a difference of 56 give counts of 3 and 59. A sum of 34 and a difference of 32 give 1 and 33.
+- If two contrasts have zero totals, their sum also has total zero. Adding the sum preserves the fit of three ones.
+- When the first mean and the first plus three times the second both equal six, the second must be zero.
+- Adding a multiple of a design column to the offset leaves the model unchanged. For the columns (1, 1, 0) and
+  (1, 0, 1), totals of two and a shift of ±10²⁰ along the second column still give three ones. Doubling the second
+  exposure and raising the first total to three give (1, 2, 1).
+- A total of 10¹⁴ for one row cannot make 100 and 101 compatible totals for another row.
+- With an intercept and equal offsets, starting counts must be equal even for offsets of 10¹⁴ or −10²⁰.
+- Two contrasts require three equal means. The offsets sum to zero and each update preserves that sum of log means.
+  The answer is three ones, although one count overflows after the first sweep.
+- Exposures of 10 and 100,000 ones sum to 100,010. One sweep with an intercept or with a constant score of two must
+  retain the starting means at the default tolerance.
 
 ## Maps of two-way tables
 
@@ -360,6 +481,49 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
+## Joint response likelihoods
+
+[ResponseFitTests](ResponseFitTests.cs), [OrdinalFitTests](OrdinalFitTests.cs) and
+[RetrospectiveFitTests](RetrospectiveFitTests.cs) use synthetic observations. Compare counts, risk sets, ranks
+and degrees of freedom exactly. For probabilities, logits, covariance, likelihood and deviance use absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude.
+
+- C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
+  change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
+  classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
+  their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
+- Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
+  At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
+  Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
+- C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
+  Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
+  count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or
+  do both. The smaller decided model replaces the group indicators by additive effects. Evaluate the multinomial
+  constant independently by summing logs of integers.
+- C17 uses nested proportions 2/10 and 5/10. Their covariance is 0.2 × 0.5 / 10, giving 0.25 for the logits.
+  In two further examples the observed cumulative odds follow the specified model exactly. They attain
+  the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
+  are log(2) and log(1.5), so the logits cross before x reaches six.
+- For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
+  With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
+  to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
+- With two rows and separate C17 slopes, each cut interpolates its two empirical logits. Check the fitted middle
+  counts of 1 and 2 directly, since each outer count is a billion and an absolute probability check can miss the error.
+- For two C17 cases with positive deviance, add t, −2t and t to the first counts at x = 0, 1 and 2, keeping
+  each row total and the ratio of the other two counts fixed. Use t = 40 and 520. The second cut score stays
+  zero and the first changes by the added count. Both the sum and the first moment of these changes vanish.
+  The log likelihood is concave in the logits, so the original probabilities still maximize it.
+- C18 fits 21 distinct profiles with totals 6, 10 and 5. A separate Poisson fit has 21 profile indicators
+  and six class coefficients. Compare its fitted means, deviance, log density ratios and covariance at
+  new rows. For fixed class sizes a and b subtract 1/a + 1/b from every entry of the log ratio covariance.
+  In a binary sample inclusion probabilities of 1/4 and 1/2 change intercept odds from 3 to 1.5.
+- With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
+  row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
+  the mean but none at x = 0.
+- For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
+  class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -382,6 +546,10 @@ two independent readings by key and have another reviewer check the measurements
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C16 and C17 need the original opinion counts and partitions of section 4.6. The joint cumulative
+  extension has no printed target.
+- C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
+  of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.

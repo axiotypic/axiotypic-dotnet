@@ -1,0 +1,128 @@
+---
+title: State a question in an analysis plan
+description: Write down the model, the rows a study needs and the quantities to estimate before you see the data.
+---
+
+An `AnalysisPlan` states a question before anyone looks at the data. It holds a formula, the unit of each number, the
+rows that a study must supply, and the quantities to estimate. Save it once. Each study then loads the same file and
+binds its own rows, in C# or F#. The types for plans and for the records of their runs are in the namespace
+`Axiotypic.Statistics.Modeling.Plans`.
+
+{{< include _examples.qmd >}}
+
+## Write a plan and check a study
+
+The plan in the example compares the log odds of success in B with those in A at age 12. That comparison is the
+*estimand*, the quantity we want to estimate. If the probability of success is p, the odds are p / (1 − p). For example,
+probabilities of 0.75 in B and 0.5 in A give odds of 3 and 1. The log odds ratio is ln(3 / 1), about 1.10. Swapping the
+groups reverses its sign. Equal probabilities give a log odds ratio of zero.
+
+The example saves the plan, loads it and binds the rows of one study. The grid comes from the study protocol. It calls
+for three groups at each of three ages, with 20 trials in each of the nine rows. Here we check this study on its own. [A
+replication](replicate-a-study.qmd) also compares it with a previous run. At the end, the program checks the same rows
+against a wider grid.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/AnalysisPlans/AnalysisPlans.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/AnalysisPlans/AnalysisPlans.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/AnalysisPlans/AnalysisPlans.txt >}}
+```
+
+The contrast takes the B coefficient plus twice the age-by-B coefficient. The multiplier is 12 − 10 = 2. Fit
+`bound.Specification` with a binomial method, then evaluate `effect.Contrast` with its coefficients. `Check` and `Bind`
+perform the same checks. Neither fits a model. `Bind` throws if an issue blocks the study. To save the answer as well,
+[record what each method did](record-a-run.qmd).
+
+## What the check finds
+
+Each issue has a code, a message and, where it applies, a column, a row, an estimand or a method. Messages can shorten
+long names. Use the issue's properties for the full names.
+
+| Question | Codes that block the study |
+| --- | --- |
+| Is the plan complete, and does the request suit it? | `PlanIncomplete`, `ExpectedGridRequired`, `ExpectedGridUnused` |
+| Can each column be used? | `ColumnUnavailable`, `UnitMismatch`, `MissingValue`, `InvalidValue`, `UnexpectedLevel`, `DuplicateRowKey` |
+| Does the study have the rows that it planned? | `MissingCell`, `DuplicateCell`, `UnexpectedCell`, `TrialCountMismatch` |
+| Can the model and each estimand be calculated? | `DesignUnavailable`, `RequiredGroupMissing`, `EstimandUnsupported`, `OutsideObservedRange` |
+
+The check stops before the last group if an earlier one has an issue. Correct those rows first, then check again.
+
+- **A grid finds a row that is absent.** Eight complete rows can fit the model above even though the ninth was lost.
+  Write the grid from the protocol. A grid made from the data cannot show that a row is missing. The check names about
+  the first 2,000 missing cells. One more issue then says how many it leaves out.
+- **A unit is a statement about the data.** The check compares the text exactly, so `year` and `years` differ. It does
+  not convert values. Use `1` for a number with no unit.
+- **An estimand can be impossible to calculate.** If every row has age 10, the rows say nothing about a change with age.
+  The code is then `EstimandUnsupported`, and permission to extrapolate does not change it.
+- **Extrapolation needs permission.** Rows at ages 8 and 10 give a value at age 12 only if the line continues. The check
+  compares each profile with the ages observed in its own group. Use `estimand.AllowExtrapolation()` in the plan to
+  allow it. The issue then no longer blocks the study, and it stays in `bound.Notes`.
+- **A learned center changes with the study.** `Center.Mean` gives another center for other ages. The coefficient of B
+  then means something else, and so does a prior on it. The estimand keeps its meaning. The check adds the note
+  `TransformLearned`. Use `Center.At` to keep the reference age the same.
+- **The same prior on the coefficients can be another prior on the estimand.** `effect.UnitPriorVariance` is the
+  variance of the estimand before any data, if each coefficient has an independent prior with variance 1. With
+  `Center.At(10)` it is 5 in every study. With `Center.Mean` it is 5 in a study with a mean age of 10, and 1 in a study
+  with a mean age of 12.
+
+## What a plan can hold
+
+The formula must be `Formula.Binomial` over two named columns, with a logit link and a list of levels for each category.
+It can have numeric inputs, categories and interactions of two. `AnalysisPlan.Create` throws `NotSupportedException` for
+an offset, for effects that vary by group, for one common number of trials and for another family. It throws
+`ArgumentException` for a category with no levels.
+
+## Predict for a reference population
+
+Add a [population
+target](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-replication.md#predict-for-one-reference-population)
+with `WithPopulation` to predict for the same mix of trials in each study. A plan needs at least one estimand or a
+population to bind. Use `bound.Population` for the population and `bound.Resolve` for a log odds ratio. The check
+requires the study to determine each cell's logit. A cell outside the observed ranges needs
+`target.AllowExtrapolation()` and leaves a note with the target's ID.
+
+For example, if the reference population has 30 trials at one age and 70 at another, predicted probabilities of 0.2 and
+0.6 give 30 × 0.2 + 70 × 0.6 = 48 expected successes. Divide by 100 for a probability of 0.48 per trial. Averaging the
+two probabilities equally would give 0.4 and would describe a different population.
+
+## What a check cannot show
+
+A check cannot show that two studies are independent, that a unit is true, or that someone wrote the plan before they
+saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie in its range even
+if no row has both values together. A method can also refuse a study that passes. For example, a study with no rows in
+group C can still compare A with B, but `FitBinomial` needs every coefficient.
+
+**Large numbers.** Give a number a center if it is very large next to its steps, such as a time in Unix seconds. Without
+one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer. A center
+does not help if one number is a fixed multiple of another in every row, and a profile departs from that by very little,
+such as by 1 where the numbers reach 2e13. The check can then accept an estimand that the rows do not determine.
+
+## Keep the file private
+
+A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an unknown
+category, and not the key or the category. It can still quote a group that the plan or the grid names, or a number from
+the study, such as an age or a count. Keep it as private as the data.
+
+The file is plain JSON that people can read and compare. [Rules for saved
+files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan) lists
+its fields. The [plan
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.Tests/PlanCheckTests.cs)
+break one thing at a time, and the [F#
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Modeling.FSharp.Tests/AnalysisPlanTests.fs)
+exchange a plan and a record with a C# program.

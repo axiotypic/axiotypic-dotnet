@@ -137,7 +137,7 @@ public sealed partial class Model
             _outputs[^1] = _outputs[^1] with { EffectColumn = design.Schema.Columns[i] };
         }
 
-        return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), scales, omega?.Cholesky);
+        return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), standard, scales, omega?.Cholesky);
     }
 
     private Expr DeclareGroupMeans(string name, Expr? center, int i, Expr[] standard, Expr[] scales, CholeskyExpr? factor,
@@ -157,11 +157,8 @@ public sealed partial class Model
 
         mean ??= Expr.Constant(0);
         var values = Parameter(name, new Normal(mean, deviation), dimension);
-        if (factor is not null && i + 1 < factor.Order)
-        {
-            standard[i] = (values - mean) / deviation;
-        }
-
+        // The density uses this only for the columns after it, but a predictor for new groups checks every column.
+        standard[i] = (values - mean) / deviation;
         return center is null ? values : values - center;
     }
 

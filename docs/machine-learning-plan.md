@@ -6,9 +6,11 @@ logistic regression, word counts from text, validation, model selection and exac
 [C#](../learning/test/Axiotypic.MachineLearning.Tests) and
 [F#](../learning/test/Axiotypic.MachineLearning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted
 pipeline can be [saved and loaded](../learning/src/Axiotypic.MachineLearning/README.md#save-and-load-a-pipeline). GP
-regression, [SHAP explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) and
-[named features](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) have packages of their own. Trees and the
-ML.NET, ONNX and Bayesian adapters are in the repository without a package. Fitting GP parameters is future work.
+regression, [SHAP explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md),
+[named features](../learning/src/Axiotypic.MachineLearning.Modeling/README.md), [explanations across posterior
+draws](../learning/src/Axiotypic.MachineLearning.Bayesian/README.md) and [SHAP
+figures](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) have packages of their own. Trees and
+the ML.NET and ONNX adapters are in the repository without a package. Fitting GP parameters is future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -98,7 +100,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | Area | First useful capability | Next additions | Longer term or integrate first |
 | --- | --- | --- | --- |
 | Data and preprocessing | Dense and sparse batches, standardization, [word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts), and mean imputation and category coding by [named column](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) | Min/max and robust scaling, polynomial and interaction terms | Text hashing, TF-IDF, image transforms, large streaming datasets |
-| Supervised | Constant baselines, ridge, ordinary least squares and binary logistic regression | Multinomial logistic regression, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
+| Supervised | Constant baselines, including one for [several classes](machine-learning-api.md#classifiers-for-several-classes), ridge, ordinary least squares and binary logistic regression | Multinomial logistic regression, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
 | Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted trees](#boosted-trees) for numbers and for two classes, all with missing values and categories | Classification with a single tree or with more than two classes, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
 | [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds, permutation tests | Forward splits, grid and random search | MachineLearning and validation curves |
@@ -151,8 +153,8 @@ test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/REA
 with LightGBM on made-up data with 40 categories. Over 30 seeds, our mean held-out log loss can be at most 1% above that
 of LightGBM.
 
-Next, save and explain models with splits on categories. Save classifiers, explain them with TreeSHAP and follow their
-fits. Then train on tens of millions of rows.
+Next, explain models with splits on categories. Save classifiers, explain them with TreeSHAP and follow their fits. Then
+train on tens of millions of rows.
 
 ## Model selection and evaluation
 
@@ -324,13 +326,15 @@ Follow the [family layout](development.md#layout-of-a-family) with `learning/lea
 
 All MachineLearning projects, including adapters, take the [shared version](versioning.md), and each release
 [publishes every packable project](../.github/workflows/publish.yml) in the repository. `Axiotypic.MachineLearning`,
-`Axiotypic.MachineLearning.GaussianProcesses`, `Axiotypic.MachineLearning.Explainability` and
-`Axiotypic.MachineLearning.Modeling` are packable. Keep `IsPackable` set to `false` on unfinished projects. Enable each
-package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every package at
-the new version, so an adapter fix also advances core.
+`Axiotypic.MachineLearning.GaussianProcesses`, `Axiotypic.MachineLearning.Explainability`,
+`Axiotypic.MachineLearning.Modeling`, `Axiotypic.MachineLearning.Bayesian` and
+`Axiotypic.MachineLearning.Explainability.Plot` are packable. Keep `IsPackable` set to `false` on unfinished projects.
+Enable each package once its prerequisites have shipped and its acceptance checks pass. Each release republishes every
+package at the new version, so an adapter fix also advances core.
 
-A package can ship only when the Axiotypic packages it needs are packable too. The bridge needs Bayesian, which is.
-Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.
+A package can ship only when the Axiotypic packages it needs are packable too. The Bayesian adapter needs
+Statistics.Bayesian and the plotting adapter needs Plot, and both are. Include unfinished projects in build and test
+checks, but keep them out of the dependency graph of packable projects.
 Inspect the package IDs and versions and restore clean consumers before tagging.
 
 Run the [repository build and tests](../CONTRIBUTING.md#build-and-test) and the corresponding family checks,

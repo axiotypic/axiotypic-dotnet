@@ -149,10 +149,11 @@ public sealed partial class CompiledModel
         }
 
         size = Math.Max(size, Law.Compile(laws));
+        var dimensions = Array.ConvertAll(_outcomes, outcome => outcome.DimensionOf(seed.HasValue));
         for (var i = 0; i < laws.Length; i++)
         {
             var outcome = _outcomes[i];
-            length = Math.Max(length, outcome.Length);
+            length = Math.Max(length, dimensions[i].Length);
             // Observations are the subsequence of outcomes that contribute to the likelihood.
             var observed = observedIndex < _observations.Length && _observations[observedIndex].Name == outcome.Name;
             if (observed)
@@ -161,9 +162,13 @@ public sealed partial class CompiledModel
             }
 
             var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
+                && outcome.Multinomial is null && outcome.Answers is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
+                {
+                    Answers = outcome.Answers?.Thresholds.LabelArray,
+                }
                 : null;
             if (reduction is not null)
             {
@@ -177,7 +182,7 @@ public sealed partial class CompiledModel
             }
 
             variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, outcome.Dimension, null, !seed.HasValue)
+                dimensions[i].Length, dimensions[i], null, !seed.HasValue)
             {
                 Simulation = rows,
             };
@@ -252,7 +257,7 @@ public sealed partial class CompiledModel
                 {
                     foreach (var (variable, offset, fitted) in bindings)
                     {
-                        var destination = position.AsSpan(offset, variable.Length);
+                        var destination = position.AsSpan(offset, variable.CoordinateCount);
                         if (fitted)
                         {
                             variable.CopyFittedInput(chain, draw, destination);
@@ -271,15 +276,15 @@ public sealed partial class CompiledModel
 
                 for (var i = 0; i < laws.Length; i++)
                 {
-                    var values = buffer.AsSpan(0, _outcomes[i].Length);
+                    var values = buffer.AsSpan(0, dimensions[i].Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
-                        var support = distribution.Support;
-                        foreach (ref var value in values)
+                        for (var row = 0; row < values.Length; row++)
                         {
-                            value = VariableDraws.FromCoordinate(value, support.Transform, support.Bounds);
+                            var support = distribution.SupportAt(row);
+                            values[row] = VariableDraws.FromCoordinate(values[row], support.Transform, support.Bounds);
                         }
                     }
 
@@ -538,6 +543,9 @@ public sealed partial class CompiledModel
         private readonly Expr[] _roots;
         private readonly double[] _inputs;
 
+        // The position of the mean among the roots, or null for random values. Category counts have no root for it.
+        private readonly int? _mean;
+
         // Compile sets these fields.
         private ArraySegment<Step> _plan;
         private int[] _offsets = [];
@@ -545,7 +553,7 @@ public sealed partial class CompiledModel
 
         internal Law(OutcomeSpec spec, bool draws)
         {
-            // Only a distribution from the caller can lack one of these. Category counts get their means from the shapes.
+            // Only a distribution from the caller can lack one of these. Category means use the shapes or probabilities.
             var canDraw = spec.Distribution?.CanDraw ?? spec.Counts?.CanDraw ?? true;
             var hasMean = spec.Mean is not null || spec is { Distribution: null, Counts: null };
             if (spec.ScoresOnly || !(draws ? canDraw : hasMean))
@@ -560,7 +568,11 @@ public sealed partial class CompiledModel
             // A random value needs no mean, which can overflow on its own. The mean of a built-in count must fit an integer.
             // Only compile the process hyperparameters, never its observed residuals.
             var inputs = spec.Inputs;
-            if (spec.Multivariate is { } normal)
+            if (spec.Multinomial is { } multinomial)
+            {
+                inputs = [multinomial.Probabilities];
+            }
+            else if (spec.Multivariate is { } normal)
             {
                 inputs = [normal.Mean, normal.Parameters];
             }
@@ -574,6 +586,9 @@ public sealed partial class CompiledModel
             }
 
             _roots = inputs;
+            // Category counts and ordered answers get their expected values from several inputs, not from one mean.
+            _mean = draws || spec.Categories is not null || spec.Answers is not null ? null
+                : spec.Multivariate is not null || spec.ProcessTerms is not null ? 0 : inputs.Length - 1;
         }
 
         /// <summary>The number of new-group values that the outcome can read, or zero if it reads none.</summary>
@@ -626,6 +641,9 @@ public sealed partial class CompiledModel
         internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
         {
+            // After a rejected value, go on only as far as the mean, to find out whether it is finite.
+            var end = _mean is { } index ? _offsets[index] : 0;
+            Expr? rejected = null;
             foreach (var step in _plan)
             {
                 var output = workspace.Slice(step.Start, step.Node.Length);
@@ -641,11 +659,14 @@ public sealed partial class CompiledModel
                     step.Forward(position, workspace, output);
                 }
 
-                if (!IsAccepted(output, step.AllowsLogOfZero))
+                if (rejected is null && !IsAccepted(output, step.AllowsLogOfZero))
                 {
-                    throw new ArithmeticException(step.Node.Process is { } processNode
-                        ? $"{processNode.FailureMessage} Failed at chain {chain}, draw {draw}."
-                        : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+                    rejected = step.Node;
+                }
+
+                if (rejected is not null && (step.Start >= end || rejected.Process is not null))
+                {
+                    throw Rejected(rejected, workspace, chain, draw);
                 }
             }
 
@@ -694,6 +715,17 @@ public sealed partial class CompiledModel
                 return;
             }
 
+            if (_spec.Multinomial is { } multinomial)
+            {
+                var probabilities = workspace.Slice(_offsets[0], multinomial.Probabilities.Length);
+                if (!Multinomial.TryGenerate(probabilities, _spec.Trials!, values, rng))
+                {
+                    throw Refused("probabilities", _spec.Name, chain, draw, 0);
+                }
+
+                return;
+            }
+
             if (_spec.Categories is not null)
             {
                 var trials = _spec.Trials!;
@@ -710,7 +742,50 @@ public sealed partial class CompiledModel
                 return;
             }
 
+            if (_spec.Answers is { } answers)
+            {
+                GenerateAnswers(answers, workspace, values, rng);
+                return;
+            }
+
             GenerateCounts(_spec.Counts!, workspace, values, rng, chain, draw);
+        }
+
+        // Explains why the plan stopped. A response can have valid inputs and no mean, such as a Student t response with one
+        // degree of freedom.
+        private ArithmeticException Rejected(Expr node, ReadOnlySpan<double> workspace, int chain, int draw)
+        {
+            if (node.Process is { } process)
+            {
+                return new($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
+            }
+
+            var hasNoMean = _mean is { } mean
+                && !Numerics.VectorKernels.AllFinite(workspace.Slice(_offsets[mean], _roots[mean].Length));
+            return new(hasNoMean
+                ? $"The mean of '{_spec.Name}' does not exist or is not finite at chain {chain}, draw {draw}."
+                : $"Invalid '{_spec.Name}' at chain {chain}, draw {draw}.");
+        }
+
+        // The plan has refused any predictor that is not finite and any thresholds that do not increase.
+        private void GenerateAnswers(OrderedLogistic distribution, ReadOnlySpan<double> workspace, Span<double> values,
+            IRandomSource? rng)
+        {
+            var predictor = workspace.Slice(_offsets[0], distribution.Predictor.Length);
+            var thresholds = workspace.Slice(_offsets[1], distribution.Thresholds.Values.Length);
+            for (var i = 0; i < _spec.Length; i++)
+            {
+                var x = predictor[predictor.Length == 1 ? 0 : i];
+                if (rng is null)
+                {
+                    distribution.Probabilities(x, thresholds, i,
+                        values.Slice(i * distribution.AnswerCount, distribution.AnswerCount));
+                }
+                else
+                {
+                    values[i] = distribution.Draw(x, thresholds, i, rng);
+                }
+            }
         }
 
         private void GenerateReal(RealDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
@@ -724,7 +799,7 @@ public sealed partial class CompiledModel
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
                 }
 
-                values[i] = rng is null ? Mean(workspace, i) : distribution.Draw(_inputs, rng);
+                values[i] = rng is null ? Mean(workspace, i) : distribution.DrawAt(_inputs, rng, i);
             }
         }
 

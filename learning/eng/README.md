@@ -20,19 +20,28 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression, choose a threshold for documents, and score and validate the shares of three classes in C# |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
-| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs and explain a formula in C# |
+| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs, fit and save a classifier, choose its threshold and explain a formula in C# |
 | FramePredictors.FSharp.Tests | The same checks and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |
+| PosteriorShap.Tests | Explain weighted posterior draws one at a time, summarize them and sample a posterior in C# |
+| PosteriorShap.FSharp.Tests | The same draws and expected values in F# |
+| ShapPlots.Tests | Draw waterfall and distribution plots and compare their data with the explanation in C# |
+| ShapPlots.FSharp.Tests | The same figures and expected values in F# |
 
 Both Pipelines consumers count words with accents, and predict from documents before and after a save. This checks that
 no form of the program changes the words. They also predict from other number types, cross-validate with two workers and
 reject a damaged file. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict the
 same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
+
+Both also classify messages from three customers. The messages mirror each other, so the held-out probabilities after
+training on one customer are 1/4, 1/2 and 3/4. A search over two penalties chooses a threshold without the test customer.
+The programs then save the selection and load it. The loaded classifier must make the decisions of the chosen threshold,
+which differ from those of the plan's own threshold.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against
@@ -46,6 +55,11 @@ formula explanation must match the probabilities that [R fitted](../../numerics/
 A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. The contract shows that
 neither program needs the import, CSV, Plot or Bayesian packages.
 
+They also fit a logistic classifier to two visits and compare three probabilities with a calculation by hand. One visit
+has no hours and an unknown site. The programs then choose a penalty and a threshold for twelve visits by three people,
+with the same checks as for messages. A saved classifier must load, predict the same bits without the outcome column, and
+reject visits without a site.
+
 The two programs exchange a predictor through [attendance-v1.frame](../test/Fixtures/attendance-v1.frame). Each one fits
 the plan, and its saved bytes must equal that file. It then loads the file, which holds no target or training row, and
 must predict the same bits as its own fit. So C# reads what F# writes, and F# reads what C# writes. If a new version of
@@ -56,16 +70,47 @@ Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][refer
 case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
 refuses the model and writes nothing.
 
+Both PosteriorShap consumers explain the [age and group example](../../docs/shap-plan.md#formulas-and-posterior-draws) at
+six joint draws with unequal weights. They do so for probabilities, log odds and expected successes. The expected values
+come from the logistic function and from sorted lists, within 1e-12. In each draw, the starting value and the two
+contributions must sum to the prediction. Other checks cover:
+
+- **Small contributions.** A contribution of 1 must survive between predictions near 2^53. A mean near 1e-40 must survive
+  between much larger draws, in every order of the draws, with equal and unequal weights.
+- **Weighted intervals.** Each endpoint must be a draw. A last draw with a weight of 2^-53 must still be reached.
+- **A sampled posterior.** The chains have fixed seeds. Each mean must lie within four Monte Carlo standard errors of the
+  value from the [numerical integration](../samples/PosteriorShap/README.md#check-the-means-without-sampling).
+
+Both ShapPlots consumers draw the same example after a maximum likelihood fit. The starting value, changes and
+prediction must match means of the probabilities that R fitted, within 2e-10 percentage points. So must the level where
+the two bars meet. The numbers behind each figure must equal 100 times the explanation exactly, with their signs. The
+drawn labels must match, and a web page must embed the same picture. A second example holds changes of +3 and -3, which
+must not cancel, and a remainder that must keep its sign. These programs do not read the positions of the dots in a
+distribution plot, because Plot keeps no table for them. The
+[unit tests](../test/Axiotypic.MachineLearning.Explainability.Plot.Tests/ShapPlotTests.cs) check those positions.
+
+The contract shows that either adapter installs without the other. PosteriorShap restores no Plot, Drawing or Typography
+package, and ShapPlots restores no Bayesian one. The Explainability consumers restore neither adapter.
+
 The second command publishes every consumer as ordinary, trimmed and Native AOT programs. Each form must print the same
 values to six decimals. They print no more digits, because the last bits of a sum can depend on the vector instructions
 that a form uses.
 
 The third command publishes the same consumers for the browser and runs them in Node.js. They must print the same
-values there too.
+values there too. The PosteriorShap programs sample there as well. In one run that took about 35 seconds, against one
+second as an ordinary program. The checks stop a program after five minutes.
 
-The contract leaves out MachineLearning.Bayesian, MachineLearning.Explainability.Plot, MachineLearning.MLNet,
-MachineLearning.Onnx and MachineLearning.Trees. These projects are unpublished, so the checks print a warning and skip
-them.
+The contract leaves out MachineLearning.MLNet, MachineLearning.Onnx and MachineLearning.Trees. These projects are
+unpublished, so the checks print a warning and skip them.
+
+The checks also leave out:
+
+- **An API comparison for both adapters.** Version 0.26.0 has no MachineLearning.Bayesian or
+  MachineLearning.Explainability.Plot, so the checks print a warning and skip the comparison. Advance the baseline after
+  the first release that has them.
+- **Most of Statistics.Bayesian.** The PosteriorShap programs sample one logistic model, so they say nothing about other
+  models in the trimmed, Native AOT or browser forms.
+- **The look of the figures.** The ShapPlots programs check numbers and labels.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

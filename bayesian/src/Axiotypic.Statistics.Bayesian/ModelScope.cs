@@ -49,6 +49,10 @@ public sealed partial class ModelScope
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
 
+    /// <inheritdoc cref="Model.Proportions"/>
+    public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
+        _model.Proportions(Qualify(name), prior, dimension);
+
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
@@ -70,6 +74,12 @@ public sealed partial class ModelScope
     public CorrelationExpr CorrelationMatrix(string name, int order, CorrelationPrior prior) =>
         _model.CorrelationMatrix(Qualify(name), order, prior);
 
+    /// <summary>Declares increasing thresholds between ordered answers in this scope.</summary>
+    /// <inheritdoc cref="Model.Thresholds" path="/param|/returns|/remarks|/exception"/>
+    public ThresholdsExpr Thresholds(string name, IReadOnlyList<string> labels, RealDistribution first,
+        RealDistribution? gaps = null, GroupIndex? groups = null) =>
+        _model.Thresholds(Qualify(name), labels, first, gaps, groups);
+
     /// <summary>Declares a block of non-centered deviations in this scope.</summary>
     public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
         _model.GroupEffects(Qualify(name), block, prior);
@@ -82,6 +92,11 @@ public sealed partial class ModelScope
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
+
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
         _model.Observe(Qualify(name), distribution, observed);
 
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
@@ -104,6 +119,10 @@ public sealed partial class ModelScope
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, Multinomial, MultinomialResponse)"/>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
     /// <summary>Adds a log probability for each row of category counts.</summary>
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
@@ -117,6 +136,11 @@ public sealed partial class ModelScope
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>
         _model.Observe(Qualify(name), distribution, counts);
+
+    /// <summary>Adds one log probability per row of ordered answers in this scope.</summary>
+    /// <inheritdoc cref="Model.Observe(string, OrderedLogistic, OrderedAnswers)" path="/remarks|/exception"/>
+    public void Observe(string name, OrderedLogistic distribution, OrderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
 
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
     /// <param name="name">The name of the observations.</param>
@@ -140,12 +164,21 @@ public sealed partial class ModelScope
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 
+    /// <inheritdoc cref="Model.Outcome(string, Multinomial, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>
+        _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares future ordered answers in this scope without adding evidence.</summary>
+    /// <inheritdoc cref="Model.Outcome(string, OrderedLogistic, int)" path="/param|/remarks|/exception"/>
+    public void Outcome(string name, OrderedLogistic distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
 
     /// <summary>Declares regression predictions for new rows in this scope without adding evidence.</summary>

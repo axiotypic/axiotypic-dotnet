@@ -8,6 +8,7 @@ using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
+using Axiotypic.Plot.Tests;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -153,6 +154,42 @@ public sealed class EffectPlotTests
     }
 
     [Fact]
+    public void AutomaticLimitsHaveTheDefaultMarginOfPlot()
+    {
+        // The means span 50. The differences span 60, because the limits include zero.
+        var plot = CausalPlot.Effects(Means(-20, 30, EffectInterval.Confidence, 40, 60));
+        var summary = plot.Figure.Prepare().Summary;
+        Assert.Contains("Mean (outcome units) from -22.5 to 32.5.", summary, StringComparison.Ordinal);
+        Assert.Contains("Mean difference from -3 to 63.", summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(plot), (1, 0));
+        AxisClearance.Check(Svg(CausalPlot.Effects(Means(30, -20, EffectInterval.Credible, -60, -40))), (1, 0));
+    }
+
+    [Theory]
+    [InlineData(0.002, "from -0.998 to 1.002.")]
+    [InlineData(0, "from -1 to 1.")]
+    [InlineData(-320, "from -340 to -300.")]
+    public void EqualMeansShowAtLeastOneUnitAtEachSide(double mean, string limits)
+    {
+        var plot = CausalPlot.Effects(Means(mean, mean));
+        var summary = plot.Figure.Prepare().Summary;
+        Assert.Contains("Mean (outcome units) " + limits, summary, StringComparison.Ordinal);
+        Assert.Contains("Mean difference from -1 to 1.", summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(plot), (1, 0));
+    }
+
+    [Theory]
+    [InlineData(-8e307, 8e307)]
+    [InlineData(double.MaxValue, 0)]
+    [InlineData(double.MinValue, double.MinValue)]
+    [InlineData(double.MaxValue, double.MaxValue)]
+    [InlineData(double.Epsilon, 0)]
+    public void MeansAtTheLimitsOfADoubleAreClearOfTheAxisLines(double control, double treated)
+    {
+        AxisClearance.Check(Svg(CausalPlot.Effects(Means(control, treated))), (1, 0));
+    }
+
+    [Fact]
     public void AdjacentMeansLeaveSpaceForBothMarkers()
     {
         double treated = double.BitIncrement(1);
@@ -236,6 +273,21 @@ public sealed class EffectPlotTests
         Assert.Throws<ArgumentException>(() => CausalPlot.Effects([rows[0], rows[0], rows[2]]));
         Assert.Throws<ArgumentException>(() => CausalPlot.Effects([rows[0], rows[1], null!]));
     }
+
+    private static string Svg(EffectPlot plot)
+    {
+        using var stream = new MemoryStream();
+        plot.Figure.WriteSvg(stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static EffectRow[] Means(double control, double treated,
+        EffectInterval interval = EffectInterval.None, double? lower = null, double? upper = null) =>
+        [
+            new(EffectMeasure.ControlMean, control, Treated, Control, Target),
+            new(EffectMeasure.TreatedMean, treated, Treated, Control, Target),
+            new(EffectMeasure.MeanDifference, treated - control, Treated, Control, Target, interval, lower, upper)
+        ];
 
     private static EffectRow[] Estimate(double control, double treated, double difference,
         EffectInterval interval = EffectInterval.None, double? lower = null, double? upper = null, string target = Target) =>

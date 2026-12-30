@@ -1,8 +1,7 @@
-# Log-linear models
+# Categorical models
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
-plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
+sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#
@@ -65,6 +64,83 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Fit an association with known scores
+
+Suppose that the rows and columns are ordered. Does a step down the rows have the same effect on the odds at every
+pair of adjacent columns? Give the rows and columns equally spaced scores. Keep a separate main effect for every row
+and column, then add the product of the two scores. Its coefficient is the log of the common odds ratio.
+
+Here the counts are invented. The model has eight parameters including the intercept. The fitted odds ratio is 2.
+
+```csharp
+var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
+var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
+var counts = CountTable.Create([row, column], [35, 10, 11, 4, 13, 22, 15, 14, 8, 16, 28, 68, 4, 16, 66, 254]);
+var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+var model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal);
+double[] scores = [1, 2, 3, 4];
+var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
+if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
+    LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
+{
+    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+    var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
+    var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
+}
+```
+
+```fsharp
+let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
+let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
+let values = [| 35L; 10L; 11L; 4L; 13L; 22L; 15L; 14L; 8L; 16L; 28L; 68L; 4L; 16L; 66L; 254L |]
+let counts = CountTable.Create([| row; column |], values)
+let main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column))
+let model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal)
+let scores = [| 1.; 2.; 3.; 4. |]
+let product = ScoreTerms.LinearByLinear(row, scores, column, scores)
+let slopes = ScoreTerms.SlopesByLevel(column, scores, row)
+
+let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
+
+match fit product, fit slopes with
+| (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
+    let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
+    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+    let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
+    let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
+| _ -> failwith "Expected two regular fits"
+```
+
+The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
+more parameters. Exchange the axes to fit a different slope on the row scores in each column.
+
+- **Scores.** Give one score per level in key order. By default, the fit subtracts the first score on each axis.
+  Reversing one scale negates the product coefficient. Doubling one scale halves it. In both cases the fitted
+  counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
+  subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
+- **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
+  The categorical main effects absorb the common slope. If the model has no such main effect, add
+  `ScoreTerms.Polynomial` for the common trend. Its columns are successive powers starting at one. For a trend in the
+  odds of each outcome, use `SlopesByLevel` with the outcome as the last axis argument and specify the degree.
+- **Layers.** For separate associations by site, include each axis paired with site in the hierarchy. Use
+  `ScoreTerms.Layered(product, site)` for one product coefficient per site. Compare with the common product on the
+  same table. To tie only some effects use `LogLinear.FitRestricted`. This retains each fixed total and its residuals.
+- **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
+  `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
+  The limits on terms, columns and workspace include the scores.
+- **Origins.** To keep the supplied origins for coefficients and restrictions, call
+  `ScoreTerms.LinearByLinear(row, rowScores, column, columnScores, center: false)`. With both main effects free,
+  shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
+  `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
+  before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
+  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+- **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
+  the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
+  start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
 
 ## Read the model graph
 
@@ -218,9 +294,9 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 ```
 
 - Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
-- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
-  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
-  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- `Estimate` takes a [contrast][contrast] of coefficients on `Basis.ColumnRank.Schema`. A coefficient depends on the
+  coding. If the table cannot determine one, `Estimate` refuses it. `Contrast` asks about cells instead, so its answer
+  does not depend on the coding.
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
@@ -545,11 +621,52 @@ let rise = linear.Estimate(Contrast.ForColumn(design.Schema.Columns[2]))[0]
 printfn $"%.3f{linear.SumOfSquares} %.3f{rise.Estimate} %.3f{rise.StandardError}" // 0.676 0.253 0.060
 ```
 
-- `Fit` refuses functions that are correlated, such as two shares of one profile. Functions of different profiles are
+- The diagonal fit refuses correlated functions, such as two shares of one profile. Functions of different profiles are
   independent if the plan fixed the total of each profile.
 - A share of exactly zero or one has an estimated variance of zero, so it has no weight. `Fit` refuses it.
 - `Proportions` divides each count by the fixed total to which it belongs. A Poisson plan has none, so it is refused.
 - Within a fixed total, the same number added to every score does not change the variance.
+
+### Fit correlated shares
+
+Suppose 50, 30 and 20 people choose three alternatives. Can the first two alternatives have equal probabilities?
+Give them a common coefficient and the third its own. The three shares sum to one, so two directions vary. The
+equation twice the first coefficient plus the second equals one leaves one free parameter and one degree of freedom.
+
+```csharp
+var choice = TableAxis.Create<int>("choice", [1, 2, 3]);
+var counts = CountTable.Create([choice], [50, 30, 20]);
+var sample = SamplingPlan.FixedTotal.Apply(counts);
+var proportions = GskTransform.Proportions(sample, [0, 1, 2], [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+var model = new DesignMatrixBuilder().Continuous("first", [1d, 1, 0]).Continuous("last", [0d, 0, 1]).Build();
+var fit = CategoricalWls.FitCorrelated(proportions, model).GetFitOrThrow();
+var total = fit.Estimate(Contrast.Linear(model.Schema, [2, 1]))[0];
+Console.WriteLine($"{fit.CovarianceRank} {fit.SumOfSquares:F3} {total.StandardError}"); // 2 5.263 0
+```
+
+```fsharp
+let choice = TableAxis.Create("choice", [| 1; 2; 3 |])
+let counts = CountTable.Create([| choice |], [| 50L; 30L; 20L |])
+let sample = SamplingPlan.FixedTotal.Apply(counts)
+let weights = Array.init 9 (fun i -> if i % 4 = 0 then 1.0 else 0.0)
+let proportions = GskTransform.Proportions(sample, ReadOnlySpan [| 0; 1; 2 |], ReadOnlySpan weights)
+
+let model =
+    DesignMatrixBuilder()
+        .Continuous("first", ReadOnlySpan [| 1.; 1.; 0. |])
+        .Continuous("last", ReadOnlySpan [| 0.; 0.; 1. |])
+        .Build()
+
+let fit = CategoricalWls.FitCorrelated(proportions, model).GetFitOrThrow()
+let total = fit.Estimate(Contrast.Linear(model.Schema, ReadOnlySpan [| 2.; 1. |]))[0]
+printfn $"{fit.CovarianceRank} %.3f{fit.SumOfSquares} {total.StandardError}" // 2 5.263 0
+```
+
+`FitCorrelated` treats the delta covariance as known. It uses the correlation matrix to find fixed combinations, with
+a cutoff of 10⁻¹² times the largest eigenvalue. Use this approximation when those combinations are exact. A zero
+variance for an individual share, a negative eigenvalue beyond rounding or an incompatible model gives an error.
+The fitted values and residuals have the units of the original functions. The sum of squares uses the whitened
+residuals. A contrast must be estimable in the original design.
 
 ### Log odds and one step
 
@@ -686,6 +803,60 @@ A failure has no fitted counts. `Error` gives the reason.
   divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
   the errors fall slowly from sweep to sweep.
 
+## Fit from column totals
+
+Use `MatrixIpf.Fit` when you have a design X and the totals Xᵀn. Give one row for each possible cell and include any
+intercept in X. You can leave out the observed counts n. As with a fit from margins, the totals determine the fitted
+counts but cannot give the deviance or the residuals.
+
+For example, three groups have scores −1, 0 and 1 and exposures 1, 2 and 1. There are nine events, with three more in
+the last group than in the first. Fit a rate whose log is linear in the score. The rates double at each step, giving
+fitted counts of 1, 4 and 4. The design and offset use `Axiotypic.Statistics.Modeling`.
+
+```csharp
+var design = new DesignMatrixBuilder(3).Intercept().Continuous<double>("score", [-1, 0, 1]).Build();
+var problem = SufficientStatistics.Create(design, [9, 3], Offset.LogExposure([1, 2, 1]));
+if (MatrixIpf.Fit(problem) is MatrixFitResult.Regular fit)
+    Console.WriteLine($"{fit.Method} {fit.FittedCounts[1]:F1}"); // CoordinateSolve 4.0
+```
+
+```fsharp
+let design =
+    DesignMatrixBuilder(3)
+        .Intercept()
+        .Continuous<float>("score", ReadOnlySpan [| -1.0; 0.0; 1.0 |])
+        .Build()
+
+let offset = Offset.LogExposure(ReadOnlySpan [| 1.0; 2.0; 1.0 |])
+let problem = SufficientStatistics.Create(design, ReadOnlySpan [| 9.0; 3.0 |], offset)
+
+match MatrixIpf.Fit problem with
+| :? MatrixFitResult.Regular as fit -> printfn $"{fit.Method} %.1f{fit.FittedCounts[1]}"
+| :? MatrixFitResult.Failure as failure -> printfn $"{failure.Error}"
+| _ -> failwith "Unexpected matrix fit result"
+```
+
+- `IndicatorUpdates` means every entry is zero or one. Each column multiplies its selected counts by the ratio of the
+  target to their current sum. Successive indicators for all the cells of a margin give one grouped margin update.
+- `CoordinateSolve` means some columns need a different step. For each such column x the fit finds a number d so that
+  multiplying each mean by exp(dx) gives the required weighted total. It brackets d and solves on the log scale.
+  Signed totals can be negative or zero. Indicator columns still use the ratio.
+- The default start uses the offset as the log means, zero if omitted. When the offset is large enough to lose small
+  updates, the fit first subtracts a linear combination of the columns. This leaves the model unchanged. If the
+  remaining offset is still too large, the result is `NumericalFailure`. You can supply positive `initialCounts`.
+  Their logs less the offset must be a linear combination of the columns. Otherwise the result is `InvalidStart`.
+- A nonzero column with entries of one sign needs a total of that sign. A zero total gives `BoundaryTarget`. A wrong
+  sign or a conflict between dependent columns gives `IncompatibleTargets`. A column of zeros needs a zero total.
+- Each nonzero column and its total are divided by the largest absolute entry of the column. Singular values above
+  10⁻¹³ of the largest count toward the rank. A dependent total must agree within 10⁻¹³ times the largest absolute term
+  in its own equation. The check of starting counts uses 10⁻¹³ times the larger of one and the largest absolute log
+  count. A large offset cannot relax this check.
+- `IpfOptions` controls the sweeps. The fit checks the original equations and reports errors in the scaled units.
+  Each column is one margin in `SweepDiagnostics`, and `WorstMargin` is the column index. If a fitted count overflows,
+  that sweep has infinite error. The next sweep can still use the finite log counts.
+- `NotConverged` keeps the errors but gives no counts. Slow convergence alone cannot tell you whether the targets are
+  possible or a zero is forced. `NumericalFailure` means a calculation exceeded the available range or precision.
+
 ## Find forced zeros
 
 A fitted table has the same margin totals as the data, for every term of the model. Sometimes every table with those
@@ -768,6 +939,69 @@ nothing, unless its totals differ. A cell is `Inactive` if `MarginProblem.Suppor
 a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
 the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
 step of the search.
+
+## Fit a response with several classes
+
+Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
+has two Yes, three No and five Undecided responses. The design can include continuous predictors. For a count table
+use `CategoricalResponseSpec.FromTable` to match the profiles to the design.
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+var choice = TableAxis.Create<string>("choice", ["Yes", "No", "Undecided"]);
+var counts = Response.Multinomial([[2, 3, 5], [5, 4, 6]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
+var spec = CategoricalResponseSpec.Create(choice, counts, design);
+var fit = MultinomialLogit.Fit(spec, referenceClass: 2).GetFitOrThrow();
+var odds = fit.LogOdds(design, 0, 1); // log(2/3) and log(5/4)
+var decided = BinaryComparison.Pool(spec, [0, 1], [2]).GetFitOrThrow();
+var stages = ContinuationRatio.Fit(spec, [2, 0, 1]).GetFitOrThrow();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+
+let choice = TableAxis.Create("choice", [| "Yes"; "No"; "Undecided" |])
+let counts = Response.Multinomial(ReadOnlySpan [| [| 2; 3; 5 |]; [| 5; 4; 6 |] |])
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
+let spec = CategoricalResponseSpec.Create(choice, counts, design)
+let fit = MultinomialLogit.Fit(spec, referenceClass = 2).GetFitOrThrow()
+let odds = fit.LogOdds(design, 0, 1)
+let decided = BinaryComparison.Pool(spec, ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| 2 |]).GetFitOrThrow()
+let stages = ContinuationRatio.Fit(spec, ReadOnlySpan [| 2; 0; 1 |]).GetFitOrThrow()
+```
+
+`Predict` returns one probability per class, in the original axis order, then moves to the next row.
+Transform new data with `design.Schema`. A row with no trials contributes no information or degrees of freedom.
+It can still receive predictions. Check the fit result for missing data, rank deficiency, separation and failure
+to converge before using estimates. The dense joint solver allows 256 MiB of numerical workspace and 100 steps.
+
+- **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
+  column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
+  uses the full covariance across classes and rows. Changing the reference preserves predictions for the
+  unrestricted design. With restrictions, changing the reference can change the model.
+- **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
+  successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
+  Undecided with decided, then the second compares Yes with No among those who decided. The product of the
+  conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
+  whose probabilities need not sum to one.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
+  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
+  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
+  to the training rows and a finite set of additional rows. An optimum on a crossing boundary gives no regular
+  fit. `CumulativeLogit.Separate` fits independent partitions that may cross.
+- **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
+  `Partial` models sample class given profile. The extended likelihood gives each observed profile a free
+  intercept. Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within
+  each class. `PopulationContrast` removes the log sample size ratio and adjusts covariance for fixed class totals.
+  At new rows `Allocate` multiplies each sample class probability by its prior weight divided by the class total
+  and normalizes the result. Only known sampling fractions identify population intercepts through this API.
 
 ## Map a two-way table
 
@@ -872,6 +1106,9 @@ margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of
 byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. If some cells are impossible, the fit
 needs the design matrix to count the parameters, and the estimate then includes the one for `LogLinear`.
 
+`MatrixIpf.Fit` with m rows and c columns budgets 6mc + 16(m + c) doubles for the scaled design, singular value
+decomposition, constraint checks and sweep buffers. As for `Ipf.Fit`, the error history takes one more double per sweep.
+
 A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
 decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
 the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
@@ -891,3 +1128,6 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+[contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
+[table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model
