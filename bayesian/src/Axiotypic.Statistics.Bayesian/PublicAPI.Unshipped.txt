@@ -1,13 +1,33 @@
 #nullable enable
 Axiotypic.Statistics.Bayesian.LikelihoodKind.Censored = 2 -> Axiotypic.Statistics.Bayesian.LikelihoodKind
+Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> void
+Axiotypic.Statistics.Bayesian.Model.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
+Axiotypic.Statistics.Bayesian.Model.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
+Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, int count) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
+Axiotypic.Statistics.Bayesian.OrderedAnswers
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Count.get -> int
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.Bayesian.OrderedAnswers.OrderedAnswers(System.Collections.Generic.IReadOnlyList<string!>! labels, System.ReadOnlySpan<string!> answers) -> void
+Axiotypic.Statistics.Bayesian.OrderedAnswers.Positions.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.Bayesian.OrderedLogistic
+Axiotypic.Statistics.Bayesian.OrderedLogistic.LogProbabilities(Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statistics.Bayesian.DistributionInput predictor, Axiotypic.Statistics.Bayesian.ThresholdsExpr! thresholds) -> void
 Axiotypic.Statistics.Bayesian.ParameterTransform.LowerLog = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.UpperLog = 6 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.RealDistribution.LogLikelihoods(System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.RefitSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.RefitModel!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ThresholdsExpr.this[Axiotypic.Statistics.Modeling.GroupIndex! groups].get -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.Truncated
 Axiotypic.Statistics.Bayesian.Truncated.Truncated(Axiotypic.Statistics.Bayesian.RealDistribution! distribution, double lower = -Infinity, double upper = Infinity) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> void
+Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
 Axiotypic.Statistics.Bayesian.ValidationUnit.ValueRanges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ValueRange>?
 Axiotypic.Statistics.Bayesian.ValueRange
 Axiotypic.Statistics.Bayesian.ValueRange.Contains(double value) -> bool

@@ -8,12 +8,31 @@ namespace Axiotypic.Statistics.Bayesian;
 // Retain just enough information for pairing, without rooting the full posterior or likelihood tensor.
 // The data are null after a reload, because a file does not hold them.
 internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
-    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null, ValueRange[]? Ranges = null, Interval[]? Selection = null)
+    int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null)
 {
     // Only native scores from the same fitted density can authorize automatic deletion.
     internal object? DensityId { get; init; }
     internal object? FitId { get; init; }
     internal ulong FitSeed { get; init; }
+
+    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    internal string[]? Answers { get; init; }
+
+    /// <summary>Gets the original reports if any continuous measurement was censored.</summary>
+    internal ValueRange[]? Ranges { get; init; }
+
+    /// <summary>Gets the entry limits for a truncated sample, before intersection with the distribution's support.</summary>
+    internal Interval[]? Selection { get; init; }
+
+    /// <summary>Describes a response of a model, so that every score of it holds the same information.</summary>
+    internal static ScoringTarget For(ObservedFactor observed, int[]? groups = null) =>
+        new(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts,
+            observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
+        {
+            Answers = observed.Answers,
+            Ranges = observed.Ranges,
+            Selection = observed.Selection,
+        };
 
     internal string? Mismatch(ScoringTarget other)
     {
@@ -46,6 +65,11 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
         if (Columns != other.Columns || !Data.AsSpan().SequenceEqual(other.Data))
         {
             return "The observed values or their order differ.";
+        }
+
+        if (OrderedLogistic.LabelMismatch(Answers, other.Answers) is { } labels)
+        {
+            return labels;
         }
 
         if (!Trials.AsSpan().SequenceEqual(other.Trials))

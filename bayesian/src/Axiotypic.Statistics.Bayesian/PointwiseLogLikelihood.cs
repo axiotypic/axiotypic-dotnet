@@ -21,6 +21,9 @@ internal sealed record ObservedFactor(string Name, string Distribution, Likeliho
 
     /// <summary>Gets the parts of the regression, or null for any other likelihood.</summary>
     public RegressionParts? Regression { get; init; }
+
+    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    public string[]? Answers { get; init; }
 }
 
 /// <summary>The log likelihood of each observation or group at each posterior draw.</summary>
@@ -42,8 +45,7 @@ public sealed partial class PointwiseLogLikelihood
         _values = values;
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
-        _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
-            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, observed.Target, observed.Ranges, observed.Selection)
+        _target = ScoringTarget.For(observed, groups) with
         {
             DensityId = source.DensityId,
             FitSeed = source.Seed,

@@ -149,10 +149,11 @@ public sealed partial class CompiledModel
         }
 
         size = Math.Max(size, Law.Compile(laws));
+        var dimensions = Array.ConvertAll(_outcomes, outcome => outcome.DimensionOf(seed.HasValue));
         for (var i = 0; i < laws.Length; i++)
         {
             var outcome = _outcomes[i];
-            length = Math.Max(length, outcome.Length);
+            length = Math.Max(length, dimensions[i].Length);
             // Observations are the subsequence of outcomes that contribute to the likelihood.
             var observed = observedIndex < _observations.Length && _observations[observedIndex].Name == outcome.Name;
             if (observed)
@@ -160,10 +161,13 @@ public sealed partial class CompiledModel
                 observedIndex++;
             }
 
-            var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null
+            var kind = outcome.Successes is null && outcome.Counts is null && outcome.Categories is null && outcome.Answers is null
                 ? LikelihoodKind.Density : LikelihoodKind.Probability;
             var rows = seed.HasValue
                 ? new SimulationRows(outcome.Trials, outcome.Offset, laws[i].GroupSlots != 0, observed, kind)
+                {
+                    Answers = outcome.Answers?.Thresholds.LabelArray,
+                }
                 : null;
             if (reduction is not null)
             {
@@ -177,7 +181,7 @@ public sealed partial class CompiledModel
             }
 
             variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, outcome.Dimension, null, !seed.HasValue)
+                dimensions[i].Length, dimensions[i], null, !seed.HasValue)
             {
                 Simulation = rows,
             };
@@ -271,7 +275,7 @@ public sealed partial class CompiledModel
 
                 for (var i = 0; i < laws.Length; i++)
                 {
-                    var values = buffer.AsSpan(0, _outcomes[i].Length);
+                    var values = buffer.AsSpan(0, dimensions[i].Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
@@ -710,7 +714,34 @@ public sealed partial class CompiledModel
                 return;
             }
 
+            if (_spec.Answers is { } answers)
+            {
+                GenerateAnswers(answers, workspace, values, rng);
+                return;
+            }
+
             GenerateCounts(_spec.Counts!, workspace, values, rng, chain, draw);
+        }
+
+        // The plan has refused any predictor that is not finite and any thresholds that do not increase.
+        private void GenerateAnswers(OrderedLogistic distribution, ReadOnlySpan<double> workspace, Span<double> values,
+            IRandomSource? rng)
+        {
+            var predictor = workspace.Slice(_offsets[0], distribution.Predictor.Length);
+            var thresholds = workspace.Slice(_offsets[1], distribution.Thresholds.Values.Length);
+            for (var i = 0; i < _spec.Length; i++)
+            {
+                var x = predictor[predictor.Length == 1 ? 0 : i];
+                if (rng is null)
+                {
+                    distribution.Probabilities(x, thresholds, i,
+                        values.Slice(i * distribution.AnswerCount, distribution.AnswerCount));
+                }
+                else
+                {
+                    values[i] = distribution.Draw(x, thresholds, i, rng);
+                }
+            }
         }
 
         private void GenerateReal(RealDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
