@@ -15,6 +15,13 @@ case number identifies the method being exercised. Each comparison to original m
 [unequal-length example](TableProjectionTests.cs) uses strides 12, 4 and 1, then 6, 3 and 1 after moving the last
 axis first.
 
+## Class counts by profile
+
+[CategoricalResponseSpecTests](CategoricalResponseSpecTests.cs) turns a table into one row of class counts per profile.
+For C15 it uses an original table with axes R, S, O and A of sizes 2, 2, 3 and 6. A script outside the library drew the
+72 counts between 0 and 40, set one RSA profile to zero, and summed over O. Compare all 24 profile totals exactly. The
+counts do not come from Table 4.7, so they do not check the published fits.
+
 ## Symbolic models
 
 [TableHierarchyTests](TableHierarchyTests.cs), [TableDesignTests](TableDesignTests.cs) and
