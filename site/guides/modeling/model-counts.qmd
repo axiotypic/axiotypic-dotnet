@@ -58,7 +58,8 @@ has no proportion of successes. Leave out such rows first, for example with `Sel
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
 [Bayesian Dirichlet-multinomial
 likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories).
-A `RegressionSpec` takes one response value per row and cannot take the table.
+A `RegressionSpec` takes one response value per row and cannot take the table. To name the categories and add
+predictors, [join the counts to a design](tabulate-counts.qmd#join-class-counts-to-predictors).
 
 ## Model event counts and exposure
 

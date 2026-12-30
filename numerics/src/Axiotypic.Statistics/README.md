@@ -478,13 +478,15 @@ sign, and with few numbers in each group it is well above zero even for unrelate
 of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
 group. A set that ignores case makes one group of "A" and "a".
 
-**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
-numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
-and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
-connection, so pass `AlternativeHypothesis.Greater`.
+**P-values.** For Pearson correlation, use `PermutationTest.PearsonPairings`. Both samples must have the same type,
+either `double`, `int`, `long` or `decimal`. The test compares sums of products exactly, even when different
+correlations round to the same number. For other measures that take two sequences of numbers, pass a callback to
+`PermutationTest.Pairings`. The default counts results that are extreme in either direction, which suits Pearson,
+Spearman, Kendall and concordance correlations. For distance correlations and the correlation ratio, only a large
+result shows a connection, so pass `AlternativeHypothesis.Greater`.
 
 If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
-distance correlation or a correlation ratio and round the square to 13 decimal places. For the Pearson, concordance and
+distance correlation or a correlation ratio and round the square to 13 decimal places. For the concordance and
 bias-corrected correlations, round the result itself. Spearman and Kendall need neither. Results count as tied if
 they round to the same number. Rounding too coarsely can make the p-value too large, especially with outliers.
 If the means are far apart, all permutations can give concordance correlations that round to zero. Use Pearson
@@ -1009,7 +1011,7 @@ double[] after = [2, 2, 1, 3];
 var change = PermutationTest.Paired(before, after,
     (x, y) => Stats.Mean(x) - Stats.Mean(y),
     iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
-var association = PermutationTest.Pairings(before, after, Stats.PearsonCorrelation,
+var association = PermutationTest.PearsonPairings(before, after,
     iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
 ```
 
@@ -1049,9 +1051,10 @@ For a continuous distribution, the curve's height is a density. The area under t
 probability of a draw in that interval. For a discrete [count](#counts), a single value can have positive probability.
 
 `NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
-intervals. `NoncentralStudentTDistribution` describes a t statistic when there is an effect, so it gives the
-[power](#power-and-sample-size) of a t-test. [More distributions](#uncertain-amounts) describe amounts, shares and
-spreads that are not known. All of them calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+intervals. `NoncentralStudentTDistribution` and `NoncentralFDistribution` describe a t and an F statistic when there is
+an effect, so they give the [power](#power-and-sample-size) of a test. [More distributions](#uncertain-amounts)
+describe amounts, shares and spreads that are not known. All of them calculate in `double`. Degrees of freedom can be
+fractions, from 0.01 to 1e15.
 
 | Method | SciPy name | Result |
 | --- | --- | --- |
@@ -1256,16 +1259,19 @@ are close together.
 | Chi-squared, gamma, beta | 3e-14 | 2e-12 |
 | F | 6e-14 | 4e-12 |
 | Noncentral t, with a noncentrality up to 30 | 6e-14 | 8e-13 |
+| Noncentral F, with a noncentrality up to 1,000 | 2e-14 | 6e-13 |
 
 - **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
   the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
   cause a much larger relative change in a tail.
 - **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
   can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
-- **Noncentral t.** The checks cover probabilities down to 1e-290. A larger noncentrality loses digits, because each
+- **Noncentral t.** The checks cover probabilities down to 1e-276. A larger noncentrality loses digits, because each
   term subtracts it from a rounded number close to it. For probabilities from 1e-8, the errors reach 3e-12 with a
   noncentrality of 1,000 and 2e-10 with one of 100,000. The variance has errors up to 5e-14, because two terms nearly
   cancel.
+- **Noncentral F.** The checks cover probabilities down to 1e-287. For probabilities from 1e-8, the errors reach 2e-13
+  with a noncentrality of 100,000 to a million.
 - **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
   one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
 - **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
@@ -1541,7 +1547,9 @@ column totals. Other types may need extra storage proportional to the number of 
 `PlannedTTest` and `PlannedProportionTest` help you to choose the size of a study before you collect data. **Power** is
 the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
 that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
-proportions](#two-proportions) too.
+proportions](#two-proportions) too. For a regression, or for groups of different sizes, see [planned tests of a
+term](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#plan-a-test-of-a-term).
+For any other plan, use [simulated studies](#simulated-studies).
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
 
@@ -1718,6 +1726,111 @@ let falsePositives = trial.GetPower(13, 0.5, 0.5)    // 0.076, although the leve
 
 `GetResult` gives the chance of a wrong sign and the exaggeration, as it does for a t-test. There is no probability of
 success for an uncertain effect yet, because that needs a one-sided test.
+
+### Simulated studies
+
+The calculations above cover a few common tests. `StudySimulation` covers any study that you can describe in code. It
+makes up the data of a study from your assumptions, analyzes them as you will analyze the real data, and repeats this
+many times. The power is the share of these studies that reach your goal.
+
+Suppose that a new lesson adds 5 points on average, but that its scores vary more than those of the usual lesson. On
+average, one pupil in ten leaves the new lesson before the final test.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+
+var usual = new NormalDistribution(50, 10);
+var lesson = new NormalDistribution(55, 15);
+var reports = StudySimulation.Run(
+    sizes: [80, 100, 120],
+    replicates: 10_000,
+    seed: 42,
+    generate: (size, random) =>
+    {
+        int stayed = random.NextBinomial(size, 0.9);
+        return new SimulatedStudy<(double[] Usual, double[] Lesson)>(
+            (usual.Sample(size, random), lesson.Sample(stayed, random)), Truth: 5);
+    },
+    analyze: (data, study, cancellationToken) => TTest.TwoSample<double, double>(data.Lesson, data.Usual));
+
+foreach (var report in reports)
+{
+    SimulatedRate power = report.GetRate(result => result.PValue <= 0.05);
+    Console.WriteLine($"{report.Size}: {power.Rate:P1}, from {power.Lower:P1} to {power.Upper:P1}");
+}
+
+// 80: 66.5%, from 65.6% to 67.5%
+// 100: 76.1%, from 75.2% to 76.9%
+// 120: 82.4%, from 81.7% to 83.2%
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
+
+let usual = NormalDistribution(50.0, 10.0)
+let lesson = NormalDistribution(55.0, 15.0)
+
+let reports =
+    StudySimulation.Run(
+        [| 80; 100; 120 |],
+        10_000,
+        42UL,
+        (fun size random ->
+            let stayed = random.NextBinomial(size, 0.9)
+            let scores = struct (usual.Sample(size, random), lesson.Sample(stayed, random))
+            SimulatedStudy(scores, 5.0)),
+        fun (struct (usual, lesson)) _ _ -> TTest.TwoSample(ReadOnlySpan<float> lesson, ReadOnlySpan<float> usual)
+    )
+
+for report in reports do
+    let power = report.GetRate(fun result -> result.PValue <= 0.05)
+    printfn $"{report.Size}: {power.Rate:P1}, from {power.Lower:P1} to {power.Upper:P1}"
+```
+
+You decide what a size means. Here it is the number of pupils who start in each group. Each report covers one size.
+
+- **Ask about any number of goals after the run.** `GetRate` reads the stored results, so it runs no study again. The
+  goal can be a narrow interval, for example. A goal with two parameters also gets the true effect of the study, which
+  the analysis never sees. Use it if `generate` draws the effect at random. The [probability of
+  success](#an-uncertain-effect) is then the share of studies that claim a gain where there is one:
+  `report.GetRate((result, gain) => result.PValue <= 0.05 && result.Statistic > 0 && gain > 0)`.
+- **Run enough studies.** The rate has a random error. `Lower` and `Upper` give a 95% interval for it. For a rate near
+  80%, the interval reaches about 2.5 points to each side with 1,000 studies and 0.8 points with 10,000. The interval
+  says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
+  give wider advice on simulation studies.
+- **Compare plans with the same seed.** Each study has random numbers of its own, which depend on the seed, the size
+  and the number of the study. Other sizes and the number of workers change nothing. If you change only the effect, a
+  second run with the same seed draws the same people. The difference between the two plans then has a smaller random
+  error. Use another seed to check a result independently.
+- **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
+  change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
+  sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
+
+A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
+again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the
+same reason, `Rate` is NaN if any study has no result. Report the range instead:
+
+```csharp
+SimulatedRate rate = reports[0].GetRate(result => result.PValue <= 0.05);
+if (rate.Missing > 0)
+{
+    Console.WriteLine($"{rate.Missing} of {rate.Studies} studies have no result. "
+        + $"The power in this run is between {rate.LowestRate:P1} and {rate.HighestRate:P1}.");
+}
+```
+
+`LowestRate` counts every missing study as a miss, and `HighestRate` counts each one as a success. `Lower` and `Upper` then
+allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
+only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
+not pass its checks.
+
+If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
+fresh `StudySimulationProgress` to follow a long run from another thread.
 
 ## Simple linear regression
 

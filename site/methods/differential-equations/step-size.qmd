@@ -1,0 +1,102 @@
+---
+title: Choosing the step size
+description: How the adaptive solvers choose the first step and change the step as they go.
+apis:
+  - Axiotypic.Numerics.DifferentialEquations.OdeOptions
+---
+
+## Definition
+
+The [Bogacki–Shampine](bogacki-shampine.qmd) and [Dormand–Prince](dormand-prince.qmd) methods estimate the error of each
+step. The solver uses the estimate to accept the step or try a shorter one, and to choose the size of the next. This
+page describes that choice. It also describes the first step, when there is no estimate yet.
+
+The caller gives a relative tolerance $\tau_r$ and an absolute tolerance $\tau_a$. The absolute tolerance can differ
+between the components of the state.
+
+## Algorithm
+
+The code follows two programs. They are the subroutines `DOPCOR` and `HINIT` of
+[DOPRI5](https://github.com/scipy/scipy/blob/v1.10.0/scipy/integrate/dop/dopri5.f), in the copy that SciPy 1.10.0
+contains, and the [solver](https://github.com/scipy/scipy/blob/v1.18.1/scipy/integrate/_ivp/rk.py) and [first
+step](https://github.com/scipy/scipy/blob/v1.18.1/scipy/integrate/_ivp/common.py) of SciPy 1.18.1. The code does not
+name a source. Both programs refer to the book by @hairer1993, and SciPy names its section II.4. We have not read the
+book.
+
+### Accepting a step
+
+Let $e_i$ be the error estimate of component $i$, and $n$ the number of components. The solver combines them into one
+number:
+
+$$ E = \sqrt{ \frac1n \sum_{i=1}^n \left( \frac{e_i}{\sigma_i} \right)^2 } , $$ {#eq-step-error}
+
+where $\sigma_i = \tau_{a,i} + \tau_r \max(\lvert y_i \rvert, \lvert y_{\text{new}, i} \rvert)$.
+
+It accepts the step if $E \le 1$. Otherwise it tries again from the same point with a shorter step.
+
+### Changing the step
+
+For a method of order $p$ with an error estimate from order $p - 1$, the estimate shrinks in proportion to $h^p$. A step
+of size $h E^{-1/p}$ would therefore give an error close to 1. The solver aims a little lower and limits the change:
+
+$$ h_{\text{next}} = h \min\left( 10, \max\left( 0.2,\; 0.9\, E^{-1/p} \right) \right) . $$ {#eq-step-next}
+
+Here $p$ is 3 for Bogacki–Shampine and 5 for Dormand–Prince. After a rejected step, the first accepted step does not
+make the next one longer.
+
+### The first step
+
+If the caller gives no first step, the solver estimates one. Write $\lVert v \rVert$ for the root mean square of
+$v_i / (\tau_{a,i} + \tau_r \lvert y_{0,i} \rvert)$.
+
+1. Take $h_0 = 0.01\, \lVert y_0 \rVert / \lVert f_0 \rVert$, where $f_0 = f(t_0, y_0)$. If either norm is below
+   $10^{-5}$, take $h_0 = 10^{-6}$.
+2. Take one step of size $h_0$ with [Euler's method](fixed-steps.qmd#euler), and calculate the slope $f_1$ there.
+3. Estimate the size of the second derivative as $\lVert f_1 - f_0 \rVert / h_0$. Let $m$ be the larger of this and
+   $\lVert f_0 \rVert$.
+4. Take $h_1 = (0.01 / m)^{1/p}$. If $m \le 10^{-15}$, take the larger of $10^{-6}$ and $10^{-3} h_0$.
+5. Use the smaller of $100 h_0$ and $h_1$, and no more than the whole interval or `MaxStep`.
+
+This costs one extra call of $f$.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| DOPRI5 also uses the error of the step before, with a power of 0.04 by default. The code and SciPy do not. | Not recorded in the source code. |
+| `HINIT` uses the root of the sum of squares. The code and SciPy use the root mean square. | Not recorded in the source code. The acceptance test uses the root mean square in all three programs. |
+| If $f$ or a state is not finite in a trial step, the code treats $E$ as infinite and tries a step one fifth as long. | A trial can leave the domain of $f$ although the solution stays inside. An example is a square root of a number just below zero. |
+| The solver stops if such trials repeat almost without progress. It checks this at every twentieth point where a trial fails, and stops if the last 20 covered less than one millionth of the time still to go. | At the edge of the domain, very short steps can succeed and grow until one fails again. The solve would otherwise go on for a long time. |
+| If a component starts at zero with an absolute tolerance of zero, the first step uses $\tau_r$ as its scale. | The scale would otherwise be zero. |
+| If the slope at the Euler step is not finite, the first step uses only $\lVert f_0 \rVert$. | A point outside the domain says nothing about the second derivative. |
+
+: Differences from DOPRI5 and SciPy {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The tolerances apply to one step.** The error at the final time can be larger or smaller. Solve again with tighter
+  tolerances to see how much the result changes.
+- **Scale.** The absolute tolerance has the units of the state. If components have very different sizes, give each its
+  own in `AbsoluteTolerances`.
+- **Short events.** A solver with long steps can step over a brief pulse in $f$ without a sign of it in the error
+  estimate. Set `MaxStep` to less than the length of the pulse.
+- **Average over components.** @eq-step-error is a mean, so in a large system one component can have an error above its
+  own tolerance.
+- **A poor first step.** The estimate uses $f$ only near the start. Give `InitialStep` if you know the time scale.
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| A step with a known error in two of three components | @eq-step-error by hand | $10^{-15}$ |
+| 12 systems solved from an automatic first step | SciPy's `DOP853` at tighter tolerances | $3 \times 10^{-9} \max(1, \lvert y \rvert)$, or $2 \times 10^{-8} \max(1, \lvert y \rvert)$ for the Lorenz system |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+No test compares the size of the first step or of later steps with another program.
+
+See the [tests of the steps](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/AdaptiveStepTests.cs),
+the [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/DifferentialEquations/OdeReferenceTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/ode.py).
+
+## References {.unnumbered}

@@ -47,7 +47,7 @@ public sealed class ConfirmationTests
         parsed.InvocationConfiguration.Error = error;
         var token = TestContext.Current.CancellationToken;
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAsync<ConfirmationRequiredException>(() =>
             Confirmation.AskAsync(parsed, "Proceed?", yes, false, inputRedirected, errorRedirected, input, token));
         Assert.Contains("--agree", exception.Message, StringComparison.Ordinal);
         Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, true, inputRedirected, errorRedirected, input, token));
@@ -85,7 +85,7 @@ public sealed class ConfirmationTests
         var token = TestContext.Current.CancellationToken;
 
         Assert.True(parsed.GetValue(yes));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<ConfirmationRequiredException>(() =>
             Confirmation.AskAsync(parsed, "Proceed?", yes, false, true, false, input, token));
         Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, false, false, false, input, token));
         Assert.Equal("Proceed? [y/N] ", error.ToString());
@@ -141,6 +141,26 @@ public sealed class ConfirmationTests
         {
             input.Finish.TrySetResult("yes");
         }
+    }
+
+    [Fact]
+    public async Task A_command_that_cannot_ask_says_only_what_to_do()
+    {
+        using var error = new StringWriter();
+        var yes = new Option<bool>("--yes");
+        var root = new RootCommand { yes };
+        root.SetAction(async (parsed, token) => await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: token) ? 0 : 1);
+        var runner = new CommandLineRunner(root)
+        {
+            ParseErrorExitCode = 64,
+            FailureExitCode = 70,
+            CancellationExitCode = 75,
+            ShowsStackTrace = _ => true,
+        };
+
+        Assert.Equal(70, await runner.RunAsync([], TextWriter.Null, error, TestContext.Current.CancellationToken));
+
+        Assert.Equal("Cannot ask for confirmation without a terminal. Pass --yes to proceed." + Environment.NewLine, error.ToString());
     }
 
     private sealed class WaitingReader(Action? onRead = null) : TextReader

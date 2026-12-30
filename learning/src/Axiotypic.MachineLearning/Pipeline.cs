@@ -20,6 +20,20 @@ namespace Axiotypic.MachineLearning;
 /// var next = Tensor.Create(new double[] { 2 }, [1, 1]);
 /// double prediction = fitted.Predict(next)[0]; // 4.5
 /// </code>
+/// In F#, the shape has one length per dimension. Here each observation has one feature, so the second length
+/// is always 1. The fitted pipeline takes the query in the original units.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.MachineLearning
+///
+/// let column (values: float[]) =
+///     Tensor.Create(values, ReadOnlySpan&lt;nativeint&gt;([| nativeint values.Length; 1n |]))
+///
+/// let plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty = 3.))
+/// let model = plan.Fit(column [| -1.; 0.; 1. |], [| 1.; 4.; 4. |])
+/// let predictions = model.Predict(column [| 0.; 2. |]) // [| 3.; 4.5 |]
+/// </code>
 /// </example>
 public sealed class Pipeline
 {

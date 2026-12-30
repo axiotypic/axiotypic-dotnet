@@ -126,6 +126,33 @@ public class TextReuseTests
     }
 
     [Fact]
+    public void AStyleReusesItsFallbackPlansAcrossFaceChanges()
+    {
+        var face = TestFont.Load(Font);
+        var style = new TextStyle(LayoutFont.Create(500, 500).Load(), 1000)
+        {
+            FallbackFaces = [face],
+            Features = [new("liga", 0)],
+            Language = "sr",
+        };
+
+        var fallback = style.ForFace(face);
+        Assert.Same(fallback, style.ForFace(face));
+        Assert.Equal(style.Features, fallback.Features);
+        Assert.Equal(style.Language, fallback.Language);
+
+        var expected = TextLayout.SingleLine("ffi", fallback, TestContext.Current.CancellationToken);
+        Assert.Equal(3, Assert.Single(expected.Runs).Glyphs.Length);
+        Parallel.For(0, 32, _ =>
+        {
+            var line = TextLayout.SingleLine("ffiAffi", style, TestContext.Current.CancellationToken);
+            Assert.Equal([face, style.Face, face], line.Runs.Select(run => run.Face));
+            Assert.Equal(2 * expected.Advance + 500, line.Advance);
+            Assert.Same(fallback, style.ForFace(face));
+        });
+    }
+
+    [Fact]
     public void AStylePlansEachScriptOnce()
     {
         var style = new TextStyle(TestFont.Load(Font), 1);

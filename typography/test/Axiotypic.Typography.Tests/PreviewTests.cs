@@ -108,6 +108,51 @@ public class PreviewTests
     }
 
     [Fact]
+    public void AWordJoinerNeedsAFaceWithAnInvisibleGlyph()
+    {
+        var file = Create(500, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments((0x2060, 0x2060, 1))));
+        var fallback = file.Load();
+        var line = Set("A\u2060A", new(s_noto, 1000) { FallbackFaces = [fallback] });
+
+        Assert.Equal([s_noto, fallback, s_noto], line.Runs.Select(run => run.Face));
+        Assert.Equal(Set("AA", new(s_noto, 1000) { Features = [new("kern", 0)] }).Advance, line.Advance);
+        Assert.Empty(line.Diagnostics);
+    }
+
+    [Fact]
+    public void AFontCannotRepairAControlAnInvalidPairOrAnUnsupportedScript()
+    {
+        var face = Create(500, 400).Load();
+        var style = new TextStyle(face, 1000)
+        {
+            UnsupportedText = UnsupportedText.Replace,
+            FallbackFaces = [.. Enumerable.Repeat(face, LineBuilder.MaxFallbacks + 1)],
+        };
+
+        var line = Set("\t\uD800A\u05B0", style);
+        Assert.Equal([TextDiagnosticCode.MissingGlyph, TextDiagnosticCode.InvalidText, TextDiagnosticCode.UnsupportedScript],
+            line.Diagnostics.Select(diagnostic => diagnostic.Code));
+        Assert.Same(face, Assert.Single(line.Diagnostics[0].Faces));
+        Assert.Same(face, Assert.Single(line.Diagnostics[2].Faces));
+    }
+
+    [Fact]
+    public void AFailedSubstitutionReportsOnlyTheFacesTried()
+    {
+        var primary = Create(500, 400).Load();
+        var file = Create(500, 400, 400);
+        file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("liga", 0)], Replace(2, 0));
+        var fallback = file.Load();
+        var style = new TextStyle(primary, 1000) { FallbackFaces = [fallback, s_noto] };
+
+        Assert.False(TextLayout.TrySingleLine("AB", style, out _, out var diagnostics));
+        Assert.Equal([primary, fallback], Assert.Single(diagnostics).Faces);
+        Assert.False(TextLayout.TrySingleLine("\U0001F600", style, out _, out diagnostics));
+        Assert.Equal([primary, fallback, s_noto], Assert.Single(diagnostics).Faces);
+    }
+
+    [Fact]
     public void FallbackStopsAfterEightAttempts()
     {
         var first = Create(500, 500).Load();

@@ -355,7 +355,8 @@ to get the same selections in an F# pipeline.
 | `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
-| `Join`, `JoinWithPositions` | Choose an inner or left join, two keys of the same type, the relationship and a row limit. Missing keys never match. Keep left order, then right order within a match. |
+| `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
+| `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
 | `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 
@@ -366,6 +367,21 @@ The [C# and F# examples](../numerics/samples/CombineVisits/README.md) combine tw
 visits to a site fee and recover the observations in visit order. See the
 [join and pivot rules](../numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames) for how to
 resolve name collisions, handle gaps and interpret the source positions.
+
+To check coverage first, call `ReconcileKeys` with the same key pairs and relationship. Use
+[`Frame.reconcileKeys` or `Frame.reconcileKeysOn`](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#check-coverage-before-joining)
+in an F# pipeline. A blank fee and an absent fee record differ. The first matches on site. The second leaves
+the visit in `LeftOnly`. Unused fee records appear in `RightOnly`. For exact coverage, require `OneToOne`
+and check that both selections are empty. `PairCount` counts all pairs, but `MatchedLeft` and `MatchedRight`
+each list rows once in their own source order. Use `JoinWithPositions` to identify the pairs.
+
+To keep all visits and fees together, pass `JoinKind.Full` directly to the join. A fee without a visit
+supplies its site for the left key column. Its left position is -1. A visit without a fee record has a
+right position of -1. Only an absent record gives a negative position.
+
+Use `JoinKind.Right` to keep every fee record in fee file order. Each fee appears once per matching visit,
+in visit order, or once with a left position of -1 if no visit matches. The relationship still refers to the
+original inputs. For example, `ManyToOne` requires the fee file to have unique present keys.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.

@@ -23,7 +23,8 @@ axiotypic-sql report --database shop --environment production --dacpac shop.dacp
   --server sql.example.com --database-name shop --azure-cli
 ```
 
-Report on a release, read the output directory, then publish exactly that:
+For a release, supply the bundle, repository, release tag and commit together. Omit `--dacpac`. Review the script
+and verdict before you run `publish`, which repeats the checks and compares the scripts.
 
 ```shell
 axiotypic-sql report --database shop --environment production --output review \
@@ -97,13 +98,14 @@ With `--azure-cli`, the tool requests a token from the Azure CLI before each act
 | --- | --- |
 | 0 | Permitted, or published and recorded. |
 | 1 | Refused. The output and `verdict.json` say which check refused it and why. |
-| 2 | Invalid command line, failed check, declined upgrade check or canceled run. A publish verdict says how far it got. |
+| 2 | Invalid command line, failed check, declined upgrade check or cancellation before the publish finishes. A publish verdict says how far it got. |
 
 An upgrade check stopped at the question writes no summary or verdict. Completed runs of `report`, `publish` and
 `upgrade-check` end with a summary. Each gate, stage and note has one line. Control characters in names appear as
 escapes such as `\n`. A verdict's failure goes to standard error and starts with `Failure:`. Earlier output from
 sqlpackage can include scripts and database values. Protect the logs and output directory. For automation, read the
-exit code and `verdict.json` when available. A publish can finish even if its verdict cannot be saved.
+exit code and `verdict.json` when available. Once sqlpackage finishes publishing, the tool still confirms and
+records the release after cancellation. A publish can finish even if its verdict cannot be saved.
 
 ## Settings
 

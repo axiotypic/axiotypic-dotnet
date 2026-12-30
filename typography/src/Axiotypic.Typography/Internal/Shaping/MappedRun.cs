@@ -10,8 +10,8 @@ using Axiotypic.Typography.Internal.Unicode;
 namespace Axiotypic.Typography.Internal.Shaping;
 
 /// <summary>
-/// A run of text in the form that suits one face, with the way back to the original text. The characters are canonically
-/// equivalent to the original ones. It is immutable, so that threads can share it.
+/// A run of text in the form that suits one face, with the way back to the original text. Each supported variation
+/// sequence occupies one slot. Other characters keep their canonical meaning.
 /// </summary>
 /// <remarks>
 /// This decides the clusters. The shaper sorts marks and joins them to their letters too, for text that it gets without
@@ -56,36 +56,45 @@ internal sealed class MappedRun
             var startsGrapheme = !graphemes.IsEmpty && graphemes[0] == position;
             graphemes = startsGrapheme ? graphemes[1..] : graphemes;
 
-            // No mark joins a letter across an invisible character, so each side can have the form that suits the face.
-            if (startsGrapheme || UnicodeLookup.IsDefaultIgnorable(scalar))
-            {
-                characters.AddRange(normalizer.Normalize(part));
-                part.Clear();
-            }
-
             if (SourceText.StartsCluster(scalar, startsGrapheme))
             {
                 cluster = position;
             }
 
-            // A supported variation sequence maps to one glyph. The original scalar still decides its
-            // script and mark class. For an unsupported request, keep a hidden selector and the base.
-            if (UnicodeLookup.IsSelector(scalar) && characters.Count > 0 && font is FaceShapingFont face
-                && characters[^1] is { Variant: 0 } previous && previous.Cluster == cluster
-                && previous.Source.End == position && face.Variant(previous.Scalar, scalar) is > 0 and var glyph)
+            // Format 14 names the original base. Normalization could replace it with a different scalar.
+            if (UnicodeLookup.IsSelector(scalar) && part.Count > 0 && part[^1].Cluster == cluster
+                && font.Variant(part[^1].Scalar, scalar) is > 0 and var glyph)
             {
-                characters[^1] = previous with { Variant = glyph, Source = previous.Source.Union(new(position, length)) };
+                var previous = part[^1];
+                part.RemoveAt(part.Count - 1);
+                FlushPart();
+                characters.Add(previous with { Variant = glyph, Source = previous.Source.Union(new(position, length)) });
             }
             else
             {
+                // Marks do not compose across an invisible character, including an unsupported selector.
+                if (startsGrapheme || UnicodeLookup.IsDefaultIgnorable(scalar))
+                {
+                    FlushPart();
+                }
+
                 part.Add(new(scalar, cluster, new(position, length)));
             }
 
             position += length;
         }
 
-        characters.AddRange(normalizer.Normalize(part));
+        FlushPart();
         return new(run, characters.DrainToImmutable());
+
+        void FlushPart()
+        {
+            if (part.Count > 0)
+            {
+                characters.AddRange(normalizer.Normalize(part));
+                part.Clear();
+            }
+        }
     }
 
     /// <summary>
@@ -93,6 +102,11 @@ internal sealed class MappedRun
     /// </summary>
     public MappedRun Slice(int first, int last)
     {
+        if (first == 0 && last == Characters.Length)
+        {
+            return this;
+        }
+
         var start = first == 0 ? Run.Source.Start : Characters[first].Cluster;
         var end = last == Characters.Length ? Run.Source.End : Characters[last].Cluster;
         return new(Run with { Source = new(start, end - start) }, Characters[first..last]);

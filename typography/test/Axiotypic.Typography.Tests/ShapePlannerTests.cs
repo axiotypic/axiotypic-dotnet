@@ -179,8 +179,8 @@ public class ShapePlannerTests
 
         Assert.Equal([(1, 500)], Shape(file, "A", new("kern"), new("tnum", 0)));
 
-        // One report has every such feature.
-        var exception = Assert.Throws<TypographyException>(() => Shape(file, "A", new("tnum"), new("kern"), new("zero")));
+        // Report each missing feature once in request order, even when a request repeats.
+        var exception = Assert.Throws<TypographyException>(() => Shape(file, "A", new("tnum"), new("kern"), new("zero"), new("tnum")));
         Assert.All(exception.Diagnostics, diagnostic => Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code));
         Assert.Collection(
             exception.Diagnostics,

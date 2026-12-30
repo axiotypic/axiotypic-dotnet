@@ -135,6 +135,42 @@ public sealed class ProgressLinesTests
         Assert.Equal(["A  1  1:12\r", Erase + "A  2  1:12\r"], error.Values);
     }
 
+    [Fact]
+    public void What_a_command_writes_stays_above_the_counts()
+    {
+        using var error = new StringWriter();
+        var lines = new ProgressLines(error, ProgressTerminalTests.Terminal());
+        var screen = new Screen(wraps: true);
+        lines.Show([new("A", 1), new("B", 2)], s_elapsed);
+
+        lines.Write("warning", endsLine: true, s_elapsed);
+        screen.Write(error);
+        Assert.Equal(["warning", "A  1  1:12", "B  2  1:12"], screen.Lines);
+
+        lines.Write("one\ntwo\n", endsLine: false, s_elapsed);
+        screen.Write(error);
+        Assert.Equal(["warning", "one", "two", "A  1  1:12", "B  2  1:12"], screen.Lines);
+    }
+
+    [Fact]
+    public void Nothing_draws_over_a_line_that_has_not_ended()
+    {
+        using var error = new StringWriter();
+        var lines = new ProgressLines(error, ProgressTerminalTests.Terminal());
+        var screen = new Screen(wraps: true);
+        lines.Show([new("A", 1)], s_elapsed);
+
+        lines.Write("Reading", endsLine: false, s_elapsed);
+        lines.Show([new("A", 2)], s_elapsed);
+        lines.Write("", endsLine: false, s_elapsed);
+        screen.Write(error);
+        Assert.Equal(["Reading"], screen.Lines);
+
+        lines.Write(" is done", endsLine: true, s_elapsed);
+        screen.Write(error);
+        Assert.Equal(["Reading is done", "A  2  1:12"], screen.Lines);
+    }
+
     private sealed class Writes : StringWriter
     {
         public List<string?> Values { get; } = [];

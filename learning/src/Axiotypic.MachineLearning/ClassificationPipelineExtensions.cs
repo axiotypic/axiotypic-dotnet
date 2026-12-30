@@ -5,9 +5,28 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Ends a pipeline with a classifier for two labels.</summary>
 /// <remarks>
-/// These are extension methods, and <see cref="Pipeline.Then{TModel}(IRegressor{TModel})"/> is not, for the sake of F#.
-/// With two ordinary overloads, F# 11 no longer compiles a function that passes on a regressor of no stated type.
+/// Open <c>Axiotypic.MachineLearning</c> in F# to bring the classifier extensions into scope. When passing a
+/// classifier through a helper, give the parameter its interface type so the compiler can distinguish it from
+/// the regressor accepted by <see cref="Pipeline.Then{TModel}(IRegressor{TModel})"/>.
 /// </remarks>
+/// <example>
+/// This F# helper adds standardization to a classifier. The baseline ignores the features and predicts the
+/// positive fraction of the training labels. One row in four is positive, so the default cutoff of 0.5 gives 0.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.MachineLearning
+///
+/// let standardize (classifier: IBinaryClassifier&lt;_&gt;) =
+///     Pipeline.Start(Transforms.Standardize()).Then(classifier)
+///
+/// let x = Tensor.Create([| 5.; 6.; 7.; 8. |], ReadOnlySpan&lt;nativeint&gt;([| 4n; 1n |]))
+/// let plan = standardize (Classifiers.PositiveShare())
+/// let model = plan.Fit(x, [| 0.; 0.; 1.; 0. |])
+/// let p = model.PredictProbabilities(x)[0] // 0.25
+/// let label = model.PredictLabels(x)[0] // 0
+/// </code>
+/// </example>
 public static class ClassificationPipelineExtensions
 {
     /// <summary>Uses the transformed features to fit the final classifier.</summary>
@@ -32,5 +51,18 @@ public static class ClassificationPipelineExtensions
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(classifier);
         return new SparseClassificationPipeline<TModel>(pipeline.Scaler, classifier);
+    }
+
+    /// <summary>Fits a binary classifier to word counts after any scaling.</summary>
+    /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
+    /// <param name="pipeline">The word counter and optional column scaler to fit on each training set.</param>
+    /// <param name="classifier">The classifier that defines the positive label and decision threshold.</param>
+    /// <exception cref="ArgumentNullException">The pipeline or classifier is null.</exception>
+    public static TextClassificationPipeline<TModel> Then<TModel>(this TextPipeline pipeline,
+        ISparseBinaryClassifier<TModel> classifier) where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(classifier);
+        return new TextClassificationPipeline<TModel>(pipeline, classifier);
     }
 }

@@ -209,7 +209,7 @@ internal sealed partial class ScalePreparation(
     private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
-    private NumericTicks? _ticks = axis?.Ticks;
+    private TickRequest? _ticks = axis?.Ticks;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
     private bool _smallestFromDouble;
@@ -224,7 +224,11 @@ internal sealed partial class ScalePreparation(
     {
         if (_ticks is not null)
         {
-            if (IsCategorical || _kind == ScaleKind.Utc)
+            if (_ticks.IsUtc && _kind != ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use UTC ticks.");
+            }
+            else if (!_ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use numeric ticks.");
             }

@@ -390,8 +390,8 @@ instead. Both methods reject a null key.
 ## Plot instants on a UTC axis
 
 These forecasts start on February 1, March 1 and April 1 in UTC. The first gap represents 29 days and the next
-one 31. Each label names a month in UTC. The table keeps the original offsets, including the last observation
-dated March 31 at its source.
+one 31. Choose a tick at each forecast and let Plot name the months. The table keeps the original offsets,
+including the last observation dated March 31 at its source.
 
 ```csharp
 using System;
@@ -404,7 +404,7 @@ var dates = new[]
     new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
 };
 var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date").WithUtcTicks(dates));
 var figure = Figure.Single(panel);
 ```
 
@@ -421,12 +421,22 @@ let figure =
     Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
     |> Mark.withKey "forecast"
     |> Panel.single
-    |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
+    |> Panel.withX (Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTicks dates)
     |> Figure.single
 ```
 
 Use `DateTimeOffset`, a `DateTime` with `Kind` set to `Utc`, or `DateTime64` (Unix milliseconds).
 Resolve local and unspecified times before plotting. On a complete row they give `InvalidData`.
+
+Give ticks in increasing UTC order, even on a reversed axis. Two offsets for the same instant count as a duplicate.
+Plot copies the arrays and shows only ticks within the final limits. Ticks never extend the limits.
+
+If any visible tick falls between midnights, Plot shows times. It includes dates if the axis spans several UTC days.
+For your own text, use `WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Give one distinct,
+nonblank label per instant. The last forecast above could read "1 Apr 2024".
+
+Pass an empty array to hide ticks. Use `WithAutomaticTicks()` or `Axis.withAutomaticTicks` to clear the request.
+As with [numeric ticks](#choose-numeric-ticks), a request on one shared axis applies to the group.
 
 Lines follow row order and a missing instant breaks a line or band. A single instant gets one second
 on either side, clipped to years 1 through 9999. [The margin](#change-the-margin-around-the-data) can put a limit
@@ -577,8 +587,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   Numeric ticks use invariant labels if the culture has a blank minus sign or would give two ticks the same label.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
-  [tick you chose](#choose-numeric-ticks). If no pair of tick steps fits or a title is
-  too long, layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
+  [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
+  Layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
   when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
@@ -602,31 +612,27 @@ using Axiotypic.Plot;
 
 var figure = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).WithTitle("Response by dose");
 
-using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page =>
 {
-    CloseOutput = true,
-    Page = new HtmlPage("Dose study"),
-};
-page.WriteHeading(1, "Dose study");
-page.Write(figure);
+    page.WriteHeading(1, "Dose study");
+    page.Write(figure);
+});
 ```
 
 ```fsharp
-open System.IO
 open Axiotypic.Content
 open Axiotypic.Plot.FSharp
 
 let figure =
     Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Response by dose"
 
-let writeReport () =
-    use page =
-        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
-
-    page.WriteHeading(1, "Dose study")
-    page.Write figure
-
-writeReport ()
+HtmlContentWriter.Save(
+    "report.html",
+    HtmlPage "Dose study",
+    fun page ->
+        page.WriteHeading(1, "Dose study")
+        page.Write figure
+)
 ```
 
 - **Words.** The title goes with the image. A reader who cannot see the image gets the text from `WithDescription`, or

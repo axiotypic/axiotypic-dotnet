@@ -247,17 +247,75 @@ The pivot allows four columns, including the two identifiers. Each join allows t
 [frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames)
 directly to pass a cell limit or a function to combine repeated observations.
 
+### Check coverage before joining
+
+Suppose visits list sites A and B. The fee table lists B and C but leaves the amount for B blank.
+Only A lacks a fee record. Only C lacks a visit.
+
+```fsharp
+let twoVisits = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "A"; "B" |], "site"))
+let siteFees =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "B"; "C" |], "code"),
+        ReadOnlySeries.Create([| nan; 5. |], "amount")
+    )
+let check = twoVisits |> Frame.reconcileKeys JoinRelationship.ManyToOne site code siteFees
+let needsFee = twoVisits |> Frame.takeRows check.LeftOnly // A
+let unusedFees = siteFees |> Frame.takeRows check.RightOnly // C
+```
+
+`Frame.reconcileKeys` reads only key values. B matches, so `check.MatchedLeft.Indices` contains 1,
+`check.MatchedRight.Indices` contains 0 and `check.PairCount` is `1L`. The selections own their positions.
+Each lists a row at most once in its own input order. Use `Frame.joinWithPositions` to get pairs.
+
+With two B rows on each side, `ManyToMany` gives four pairs and two matched rows per side. The 64-bit
+count needs no row limit because the operation never builds the pairs. To require exact coverage, choose
+`OneToOne` and check that `LeftOnly.Count` and `RightOnly.Count` are both zero.
+
+### Keep rows from both files
+
+Use a full join to include visits without fees and fees without visits in one table.
+
+```fsharp
+let full = twoVisits |> Frame.joinWithPositions JoinKind.Full JoinRelationship.ManyToOne 3 site code siteFees
+let sites = full.Frame.Column(site) // A, B, C
+```
+
+The left positions are 0, 1, -1. The right positions are -1, 0, 1. A and B both have a missing amount.
+Only B has a fee record. C has no visit, so its site comes from the right. A position of -1 marks an
+absent row and cannot go into a row selection.
+
+A full join adds unmatched right rows in input order after the left join rows. All rows count against the limit.
+A match keeps the left spelling. A right-only row supplies its own key parts for the left columns. In that case,
+key pairs must agree on category levels, including unused ones, category order and value labels. The same rules
+apply to `Frame.join`, `Frame.joinOn` and `Frame.joinOnWithPositions`.
+
+### Keep every fee record
+
+Use a right join to follow the fee file. Each fee record gets one row per matching visit in visit order.
+A fee without a visit keeps its place. A visit without a fee drops out.
+
+```fsharp
+let byFee = twoVisits |> Frame.joinWithPositions JoinKind.Right JoinRelationship.ManyToOne 2 site code siteFees
+let feeSites = byFee.Frame.Column(site) // B, C
+```
+
+The left positions are 1, -1. The right positions are 0, 1. B has a record with a blank amount. C has no visit.
+`ManyToOne` still requires unique present keys in the fee file. Each pair and each unmatched fee record counts
+toward the limit. Only left non-key columns can need gaps. The key and metadata rules match those for a full join.
+
 ### Match more than one column
 
-When sites number visits independently, match the site and visit together. A report for visit 101 at A
-cannot supply a region for visit 101 at B. Use `AllowMissing()` before the join so that a visit without
-a report can have a missing region.
+Return to the three visits in the score files. When sites number visits independently, match the site and
+visit together. A report for visit 101 at A cannot supply a region for visit 101 at B. Use `AllowMissing()`
+before the join so that a visit without a report can have a missing region.
 
 ```fsharp
 open Axiotypic
 
 let visit = Col.Named<int>("visit")
 let keys: (ColumnRef * ColumnRef) list = [ site, code; visit, visit ]
+let coverage = visits |> Frame.reconcileKeysOn JoinRelationship.ManyToOne keys reports
 let regions = reports |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
 let allVisits = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
 let reported = visits |> Frame.joinOn JoinKind.Inner JoinRelationship.ManyToOne 3 keys regions
@@ -268,6 +326,6 @@ Each pair must agree on type and comparison rules. `ManyToOne` checks that each 
 visit occurs at most once in the reports. A missing part prevents a match and does not count as a duplicate.
 The result keeps both left keys. A right position of -1 means the visit has no report.
 
-A left join keeps each column's type. Plain columns work if every row matches. `AllowMissing()` keeps the
-categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and
-integers to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.
+Joins keep column types. A full join can leave gaps in non-key columns on either side. `AllowMissing()` keeps
+categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and integers
+to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.

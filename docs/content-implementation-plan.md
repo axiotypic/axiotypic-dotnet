@@ -139,10 +139,11 @@ public sealed class ContentColumn<TRow>(string heading, Func<TRow, object?> valu
     public string? Format { get; init; }
 }
 
-public sealed class RichText
+[InterpolatedStringHandler]
+public sealed class RichText : IEquatable<RichText>
 {
     public static RichText Empty { get; }
-    public static RichText Strong(string text);
+    public static RichText Strong(string text); // and an overload that takes RichText, as each of these four has
     public static RichText Emphasis(string text);
     public static RichText Code(string text);
     public static RichText Link(string text, Uri target);
@@ -164,7 +165,8 @@ public enum CellAlignment { Start, End }
 
 `HeadingBlock`, `ParagraphBlock` and `CalloutBlock` also take a `BlockTextHandler` in place of the `RichText`. It
 accepts strings and `RichText` only, as the [design](content-plan.md#2-borrow-from-textwriter-but-do-not-derive-from-it)
-asks. In the trial, a number in one stopped the build with an error that said to use `options.Text`.
+asks. In the trial, a number in one stopped the build with an error that said to use `options.Text`. `RichText` later
+became such a handler itself, so the same rule now holds wherever a caller gives text.
 
 Two names differ from the first sketch:
 
@@ -191,17 +193,23 @@ F# also needs `WriteLineFormat`, which matches `WriteFormat`. A derived class ca
 the document. `CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each
 writer takes a `TextWriter` and optional `ContentOptions`. Each has a static
 `Render(object? value, ContentOptions? options = null)`, apart from `ConsoleContentWriter`. For a string, that would give
-the same text as `TextContentWriter`.
+the same text as `TextContentWriter`. The same three have a static `Save`, which writes a file only if the whole document
+succeeds.
 
 Stage 3 added `WriteTable`. Without it, each table in a sample needed `WriteBlock`, `TableBlock.Create` and the options
 of the writer. It takes no title, because a heading can do that job.
 
 ```csharp
-public sealed class TextContentWriter : ContentWriter;
+public sealed class TextContentWriter : ContentWriter
+{
+    public static void Save(string path, Action<TextContentWriter> write, ContentOptions? options = null);
+}
 
 public sealed class MarkdownContentWriter : ContentWriter
 {
     public ImageFolder? Images { get; init; }
+    public static void Save(
+        string path, Action<MarkdownContentWriter> write, ImageFolder? images = null, ContentOptions? options = null);
 }
 
 public sealed record ImageFolder(string Directory, string LinkPath);
@@ -209,6 +217,7 @@ public sealed record ImageFolder(string Directory, string LinkPath);
 public sealed class HtmlContentWriter : ContentWriter
 {
     public HtmlPage? Page { get; init; } // null for part of a page
+    public static void Save(string path, HtmlPage? page, Action<HtmlContentWriter> write, ContentOptions? options = null);
 }
 
 public sealed record HtmlPage(string Title)

@@ -9,6 +9,8 @@ namespace Axiotypic.Typography.Internal.Fonts;
 internal sealed class OutlineReader
 {
     private readonly FontTables _tables;
+    private readonly ReadOnlyMemory<byte> _loca;
+    private readonly ReadOnlyMemory<byte> _glyf;
     private readonly FontLimits _limits;
     private readonly int _glyphCount;
     private readonly int _advanceCount;
@@ -39,8 +41,9 @@ internal sealed class OutlineReader
         }
 
         _hasLongOffsets = offsetFormat == 1;
-        tables.Read("loca").Require((glyphCount + 1L) * (_hasLongOffsets ? 4 : 2));
-        _ = tables.Read("glyf");
+        _loca = tables.ReadMemory("loca");
+        new FontSpan(_loca.Span, "loca").Require((glyphCount + 1L) * (_hasLongOffsets ? 4 : 2));
+        _glyf = tables.ReadMemory("glyf");
         _unitsPerEm = head.UInt16(18);
         _verticalAdvanceCount = CountVerticalAdvances(tables, glyphCount);
     }
@@ -58,7 +61,11 @@ internal sealed class OutlineReader
         }
 
         // The font can store a shape away from its left side bearing. Rasterizers move it there, and so does HarfBuzz.
-        Place(CollectionsMarshal.AsSpan(points), 1, 0, 0, 1, -metrics.Left, 0);
+        if (metrics.Left != 0)
+        {
+            Place(CollectionsMarshal.AsSpan(points), 1, 0, 0, 1, -metrics.Left, 0);
+        }
+
         return Contours.ToOutline(CollectionsMarshal.AsSpan(points), CollectionsMarshal.AsSpan(ends));
     }
 
@@ -98,6 +105,12 @@ internal sealed class OutlineReader
         }
 
         var before = points.Count;
+        // Each contour needs at least one point. Check before growing the list of ends.
+        if (before + contours > _limits.Points)
+        {
+            throw TooComplex(root, "points", _limits.Points);
+        }
+
         var last = -1;
         for (var i = 0; i < contours; i++)
         {
@@ -121,7 +134,7 @@ internal sealed class OutlineReader
         var at = 10 + (2 * contours);
         at += 2 + data.UInt16(at);
 
-        var flags = new PointFlags[count];
+        Span<PointFlags> flags = count <= 256 ? stackalloc PointFlags[count] : new PointFlags[count];
         for (var i = 0; i < count;)
         {
             var flag = (PointFlags)data.Byte(at++);
@@ -131,42 +144,46 @@ internal sealed class OutlineReader
                 throw data.Damaged("has more flags than points");
             }
 
-            flags.AsSpan(i, run).Fill(flag);
+            flags.Slice(i, run).Fill(flag);
             i += run;
         }
 
-        var xs = ReadCoordinates(data, flags, PointFlags.XIsByte, PointFlags.XIsSameOrPositive, ref at);
-        var ys = ReadCoordinates(data, flags, PointFlags.YIsByte, PointFlags.YIsSameOrPositive, ref at);
+        // The font stores all x coordinates, then all y coordinates. Fill the points in the same two passes.
+        CollectionsMarshal.SetCount(points, before + count);
+        var added = CollectionsMarshal.AsSpan(points)[before..];
+        var x = 0;
+        var y = 0;
         for (var i = 0; i < count; i++)
         {
-            points.Add(new Point(xs[i], ys[i], flags[i].HasFlag(PointFlags.IsOnCurve)));
+            x += Distance(data, flags[i], PointFlags.XIsByte, PointFlags.XIsSameOrPositive, ref at);
+            added[i] = new Point(x, 0, flags[i].HasFlag(PointFlags.IsOnCurve));
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            y += Distance(data, flags[i], PointFlags.YIsByte, PointFlags.YIsSameOrPositive, ref at);
+            added[i] = added[i] with { Y = y };
         }
     }
 
     // Each coordinate is the distance from the one before, in a byte with its sign in the flag, in two bytes, or absent.
-    private static int[] ReadCoordinates(
-        FontSpan data, PointFlags[] flags, PointFlags isByte, PointFlags isSameOrPositive, ref int at)
+    private static int Distance(FontSpan data, PointFlags flags, PointFlags isByte, PointFlags isSameOrPositive, ref int at)
     {
-        var values = new int[flags.Length];
-        var value = 0;
-        for (var i = 0; i < flags.Length; i++)
+        var isSet = flags.HasFlag(isSameOrPositive);
+        if (flags.HasFlag(isByte))
         {
-            var isSet = flags[i].HasFlag(isSameOrPositive);
-            if (flags[i].HasFlag(isByte))
-            {
-                int distance = data.Byte(at++);
-                value += isSet ? distance : -distance;
-            }
-            else if (!isSet)
-            {
-                value += data.Int16(at);
-                at += 2;
-            }
-
-            values[i] = value;
+            int distance = data.Byte(at++);
+            return isSet ? distance : -distance;
         }
 
-        return values;
+        if (isSet)
+        {
+            return 0;
+        }
+
+        var delta = data.Int16(at);
+        at += 2;
+        return delta;
     }
 
     /// <summary>
@@ -305,10 +322,10 @@ internal sealed class OutlineReader
 
     private FontSpan Find(int glyph)
     {
-        var loca = _tables.Read("loca");
+        var loca = new FontSpan(_loca.Span, "loca");
         var start = _hasLongOffsets ? loca.UInt32(4 * glyph) : 2u * loca.UInt16(2 * glyph);
         var end = _hasLongOffsets ? loca.UInt32((4 * glyph) + 4) : 2u * loca.UInt16((2 * glyph) + 2);
-        var glyf = _tables.Find("glyf")!.Value.Span;
+        var glyf = _glyf.Span;
         return start <= end && end <= glyf.Length
             ? new FontSpan(glyf[(int)start..(int)end], "glyf", glyph)
             : throw FontError.Damaged($"Glyph {glyph} is outside table 'glyf'.");

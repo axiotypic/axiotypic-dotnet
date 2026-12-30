@@ -1,9 +1,9 @@
 # Best-fit estimates from Bayesian models
 
-**Decision for [#1434](https://github.com/axiotypic/axiotypic-dotnet/issues/1434): add a method, and document a recipe
-until then.** [Task N66](https://github.com/axiotypic/axiotypic-dotnet/issues/1536) proposes the API.
-[The guide](../bayesian/Custom-models.md#find-the-best-fit-estimates) shows how to find the estimates today, in C# and
-F#.
+**Decision for [#1434](https://github.com/axiotypic/axiotypic-dotnet/issues/1434): add a method.** It is
+`Model.FindBestFit`, built for [task N66](https://github.com/axiotypic/axiotypic-dotnet/issues/1536). It searches from
+several starting points, checks the best result and returns the estimates with their standard errors, or the reason why
+there are none.
 
 The best-fit estimates are the parameter values that make the observed data most probable. People use them to repeat a
 published analysis, to compare two models with a likelihood ratio test and to get a quick first fit.
@@ -11,15 +11,15 @@ published analysis, to compare two models with a likelihood ratio test and to ge
 | Choice | Benefit | Cost or risk | Decision |
 | --- | --- | --- | --- |
 | Add a method to the library | It names each estimate, gives standard errors and checks the fit. | It can report the wrong estimates without a warning. A public method is hard to remove. | Yes |
-| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | Yes, until the method exists |
+| Document a recipe | It needs no new API. Users see every search. | Users write the ranges, the starting points and the checks. | No, now that the method exists |
 | Do neither | There is one way to fit a model. | Users do not learn that the parts already work together, or that `Converged` is not enough. | No |
 
 ## Why add a method
 
-- **The checks are easy to leave out.** In both failures below, each search reports `Converged`. A user of the recipe
-  must know to vary the starting points and the tolerance. A method does this every time.
-- **The trial passed.** The issue allows a method only if it reports both failures. A [trial](#the-trial) in the test
-  project reports them, and matches independent estimates and standard errors.
+- **The checks are easy to leave out.** In both failures below, each search reports `Converged`. A user of a recipe must
+  know to vary the starting points and the tolerance. A method does this every time.
+- **The checks pass.** The issue allows a method only if it reports both failures. This one does, and it matches
+  independent estimates and standard errors. See [the evidence](#the-evidence).
 
 There are also reasons against it. The design answers them as follows:
 
@@ -35,49 +35,72 @@ approximate draws from the posterior. This method gives no draws.
 
 ## What would change the decision
 
-Stop the task if the method cannot pass the checks in N66. After a release, a report of wrong estimates without a warning
-in a common kind of model would be a reason to restrict the method to models where the checks work.
+A report of wrong estimates without a warning in a common kind of model would be a reason to restrict the method to
+models where the checks work.
 
-## The trial
+## The evidence
 
-[`BestFitTrial`](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BestFitTrial.cs) takes a model with ordinary
-priors. It uses each prior only for the range of its parameter and for the starting points. It searches from 32 draws
-from the priors, then checks the curvature at the best result.
+The method uses each prior only for the range of its parameter and for the starting points. By default it searches from
+32 draws from the priors, then checks the curvature at the best result.
+[`FindBestFitTests`](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/FindBestFitTests.cs) holds the tests.
 
 **Accuracy.** The tolerances were set before the first comparison: 1e-5 of a standard error for an estimate, a relative
-1e-4 for a standard error and 1e-8 for a log likelihood. All three models met them.
+1e-4 for a standard error and 1e-8 for a log likelihood. All three models meet them.
 
 | Model | Independent answer |
 | --- | --- |
 | Binomial: recall that falls over time | [mpmath](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#best-fit-estimates) at 40 digits |
-| Gaussian: a line, in three units | The formulas for least squares |
+| Gaussian: a line, with data in units from 1e-8 to 1e8 | The formulas for least squares |
 | Custom: a zero-inflated Poisson | mpmath at 40 digits |
 
-**Both failures in the issue.** With 20 successes in 20 tries, the trial reports a probability of 1, marks it as an edge
+**Both failures in the issue.** With 20 successes in 20 tries, the method reports a probability of 1, marks it as an edge
 and gives no standard error. For a model with a mean, a spread and group effects, it gives no estimates.
 
-**Simulated data.** Each study has 1,000 datasets. For each dataset, a formula, a separate search or the structure of the
-model says whether an estimate is at an edge or no best fit exists. The trial was right every time.
+**Simulated data.** For each dataset, a formula, a separate search or the structure of the model says whether an estimate
+is at an edge or no best fit exists. The method is right for every dataset in the tests.
 
-| Study | Datasets with an estimate at an edge, or no best fit |
-| --- | ---: |
-| Spread between results with a known error | 425 |
-| Logistic regression with one predictor | 172 |
-| Recall that falls over time | 200 |
-| Negative binomial counts | 173 |
-| Zero-inflated counts | 152 |
-| Group effects | 1,000 |
-| The same predictor twice | 1,000 |
+| Study | Unknowns | Datasets | With an estimate at an edge, or no best fit |
+| --- | ---: | ---: | ---: |
+| Spread between results with a known error | 2 | 1,000 | 425 |
+| Logistic regression with one predictor | 2 | 1,000 | 172 |
+| The same, with outcomes that a small gap separates | 2 | 1,000 | 1,000 |
+| The same, with outcomes that overlap by a small amount | 2 | 1,000 | 0 |
+| Recall that falls over time | 2 | 1,000 | 200 |
+| Recall by ten people | 20 | 200 | 183 |
+| Negative binomial counts | 2 | 1,000 | 173 |
+| Zero-inflated counts | 2 | 1,000 | 152 |
+| Counts in 24 groups with a shared slope | 25 | 200 | 93 |
+| Group effects | 4 to 9 | 1,000 | 1,000 |
+| The same predictor twice | 3 | 1,000 | 1,000 |
 
-No error in 1,000 datasets does not mean that there are never errors. For data like those in one study, it is consistent
-with an error rate of up to about 0.3%, at 95% confidence. The models are small, with two to nine unknowns. The studies
-say nothing about larger models.
+Each study also ran once on 6,000 more datasets with new seeds. The study of small overlaps then went down to a millionth
+instead of 0.0001. There the method called 162 datasets flat, all with an overlap below 0.00001 standard deviations of the
+predictor. Every other answer was right.
 
-To repeat the trial, run:
+Three other seeds, which were in use while the method was written, give 1,000 datasets each. Outside the study of small
+overlaps, one answer differed. It was in the study of ten people, where the method called an estimate
+[almost at an edge](#estimates-almost-at-an-edge) an edge.
+
+No error in 6,000 datasets does not mean that there are never errors. For data like those in one study, it is consistent
+with an error rate of up to 0.05%, at 95% confidence. The studies say nothing about models with more than 25 unknowns.
+
+To repeat the tests, run:
 
 ```shell
 dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests --filter-class "*BestFit*" --output Detailed
 ```
+
+### What the trial missed
+
+A trial in the test project came before the method. It passed its own tests. Wider tests of the same algorithm then found
+these faults, which the method fixes.
+
+| Fault in the trial | Fix |
+| --- | --- |
+| With data in units of 1e8, 162 of 200 fits failed. Of these, 87 gave wrong estimates without a warning, because every search stopped near its start. | Repeat a search that stopped too soon, in units that suit the curvature. |
+| If the predictor separated the outcomes, the trial reported an infinite intercept as well as an infinite slope. Many intercepts fit equally well. | Check that each edge is an edge on its own. |
+| If a very small gap separated the outcomes, 10 of 3,000 datasets gave finite estimates with very large standard errors. | Shorten the step that measures the curvature until two measurements agree. |
+| For recall by ten people, 3 of 3,000 datasets with a best fit were called flat. | Step back from an edge until its curvature can be measured. |
 
 ## Known limits
 
@@ -95,9 +118,9 @@ search ends at the lower peak, the results agree and each check passes. This tab
 | 16 | 10 |
 | 32 | 0 |
 
-The trial first used eight starting points. This table is the reason for 32. They are enough here because about one start
-in four leads to the higher peak. In a model with a narrower peak or more parameters the share can be much smaller, and
-nobody knows it in advance.
+The trial first used eight starting points. This table is the reason for the default of 32. They are enough here because
+about one start in four leads to the higher peak. In a model with a narrower peak or more parameters the share can be much
+smaller, and nobody knows it in advance.
 
 ### Standard errors near an edge
 
@@ -105,7 +128,7 @@ A standard error from the curvature assumes that the log likelihood is close to 
 known error of 1 each, and an unknown extra spread between them. If the best spread is 0.1, the curvature gives a
 standard error of 3.19. But the log likelihood itself rules out a spread above 1.95 at the usual 95% level.
 
-The trial marks an estimate as near an edge if the usual 95% interval, the estimate plus or minus 1.96 standard errors,
+The method marks an estimate as near an edge if the usual 95% interval, the estimate plus or minus 1.96 standard errors,
 leaves the range of the parameter. In the example the interval goes far below zero, so the estimate is marked.
 
 One study tests this rule on the spread between results. It calls a standard error misleading if the usual interval is
@@ -113,7 +136,13 @@ more than twice as long, or less than half as long, on either side as the interv
 estimates inside the range, 183 had a misleading standard error. The rule marked all but four of these. It also marked
 216 others. The mark therefore means "check this one", not "this one is wrong".
 
-## What the design keeps from the trial
+### Estimates almost at an edge
+
+The method can report an edge if the log likelihood there is as high as at the best point, to within 0.00001. In one of
+9,000 simulated datasets for ten people, the best start was 0.99998 and the method gave 1. The difference is about 0.0001
+standard errors.
+
+## Design choices
 
 - **Maximize the log likelihood of the observations alone.** Refuse a model that uses `AddLogDensity`, because the
   library cannot tell whether such a term describes the data.
@@ -123,6 +152,8 @@ estimates inside the range, 183 had a misleading standard error. The rule marked
 - **Do not trust `Converged`.** The tolerance of `Lbfgs` is absolute, so its status depends on the units of the data. Take
   Newton steps from the best result instead. At a true peak the steps shrink to zero. At an edge they keep a length of
   about one on the unconstrained scale.
+- **Treat both forms of group effects alike.** If the observations do not use a parameter, such as the spread in the
+  centered form, the result is `FlatLikelihood`, as for the non-centered form.
 - **Return a separate type.** No summary of a posterior should accept it.
 
 ## Questions from the issue
