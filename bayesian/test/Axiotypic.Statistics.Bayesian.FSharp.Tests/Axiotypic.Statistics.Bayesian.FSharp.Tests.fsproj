@@ -13,6 +13,7 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="NormalProbabilityTests.fs" />
+    <Compile Include="BinaryLinkTests.fs" />
     <Compile Include="OrderedLogisticTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />
@@ -27,6 +28,7 @@
     <Compile Include="../../samples/ModelAveraging/Growth.fs" Link="Growth.fs" />
     <Compile Include="ModelAveragingTests.fs" />
     <Compile Include="QuantityTests.fs" />
+    <Compile Include="CalculationTests.fs" />
     <Compile Include="RefitTests.fs" />
     <Compile Include="ForecastValidationTests.fs" />
     <Compile Include="CrossValidationTests.fs" />

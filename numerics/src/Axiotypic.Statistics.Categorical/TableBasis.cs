@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -20,10 +21,11 @@ public sealed class TableBasis
     private readonly bool _centered;
 
     internal TableBasis(TableDesign design, double tolerance, CancellationToken cancellationToken,
-        ScoreTerms.Column[]? scores = null)
+        ScoreTerms.Column[]? columns = null, ReadOnlySpan<ScoreTerms> scores = default)
     {
         Design = design;
-        _scores = scores ?? [];
+        Scores = ImmutableArray.Create(scores);
+        _scores = columns ?? [];
         _centered = Array.Exists(_scores, score => score.Centered);
         var full = Build(null, cancellationToken);
         var working = _centered ? Build(null, cancellationToken, centered: true) : full;
@@ -50,6 +52,9 @@ public sealed class TableBasis
     /// <summary>Gets the categorical recipes, coding, counts and cell maps. Additional score columns follow these recipes
     /// in <see cref="ColumnRank"/>.</summary>
     public TableDesign Design { get; }
+
+    /// <summary>Gets the fixed score terms after the columns of <see cref="Design"/>, in the order supplied.</summary>
+    public IReadOnlyList<ScoreTerms> Scores { get; }
 
     /// <summary>Gets the rank, effective tolerance and alias decisions. Test estimability on this original schema.</summary>
     public DesignRank ColumnRank { get; }
@@ -80,15 +85,19 @@ public sealed class TableBasis
 
     /// <summary>Returns a new vector for a candidate in active row order, including any score or aliased column.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The index is outside the candidate columns.</exception>
-    public double[] GetColumn(int column) => GetColumn(column, centered: false);
+    public double[] GetColumn(int candidate)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(candidate);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(candidate, CandidateToBasis.Length);
+        return GetColumn(candidate, centered: false);
+    }
 
-    private double[] GetColumn(int column, bool centered)
+    internal double[] GetColumn(int column, bool centered)
     {
         if (column < Design.Columns.Count)
             return Design.GetColumn(column);
 
         var index = column - Design.Columns.Count;
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _scores.Length, nameof(column));
         var values = new double[Design.RowToCell.Length];
         for (var row = 0; row < values.Length; row++)
             values[row] = _scores[index].Evaluate(Design.RowToCell[row], centered).High;

@@ -1,8 +1,7 @@
 # Log-linear models
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
-plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
+sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#
@@ -65,6 +64,83 @@ match LogLinear.Fit(spec, options, CancellationToken.None) with
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
 outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
 sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Fit an association with known scores
+
+Suppose that the rows and columns are ordered. Does a step down the rows have the same effect on the odds at every
+pair of adjacent columns? Give the rows and columns equally spaced scores. Keep a separate main effect for every row
+and column, then add the product of the two scores. Its coefficient is the log of the common odds ratio.
+
+Here the counts are invented. The model has eight parameters including the intercept. The fitted odds ratio is 2.
+
+```csharp
+var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
+var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
+var counts = CountTable.Create([row, column], [35, 10, 11, 4, 13, 22, 15, 14, 8, 16, 28, 68, 4, 16, 66, 254]);
+var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+var model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal);
+double[] scores = [1, 2, 3, 4];
+var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
+if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
+    LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
+{
+    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+    var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
+    var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
+}
+```
+
+```fsharp
+let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
+let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
+let values = [| 35L; 10L; 11L; 4L; 13L; 22L; 15L; 14L; 8L; 16L; 28L; 68L; 4L; 16L; 66L; 254L |]
+let counts = CountTable.Create([| row; column |], values)
+let main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column))
+let model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal)
+let scores = [| 1.; 2.; 3.; 4. |]
+let product = ScoreTerms.LinearByLinear(row, scores, column, scores)
+let slopes = ScoreTerms.SlopesByLevel(column, scores, row)
+
+let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
+
+match fit product, fit slopes with
+| (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
+    let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
+    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+    let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
+    let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
+| _ -> failwith "Expected two regular fits"
+```
+
+The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
+more parameters. Exchange the axes to fit a different slope on the row scores in each column.
+
+- **Scores.** Give one score per level in key order. By default, the fit subtracts the first score on each axis.
+  Reversing one scale negates the product coefficient. Doubling one scale halves it. In both cases the fitted
+  counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
+  subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
+- **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
+  The categorical main effects absorb the common slope. If the model has no such main effect, add
+  `ScoreTerms.Polynomial` for the common trend. Its columns are successive powers starting at one. For a trend in the
+  odds of each outcome, use `SlopesByLevel` with the outcome as the last axis argument and specify the degree.
+- **Layers.** For separate associations by site, include each axis paired with site in the hierarchy. Use
+  `ScoreTerms.Layered(product, site)` for one product coefficient per site. Compare with the common product on the
+  same table. To tie only some effects use `LogLinear.FitRestricted`. This retains each fixed total and its residuals.
+- **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
+  `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
+  The limits on terms, columns and workspace include the scores.
+- **Origins.** To keep the supplied origins for coefficients and restrictions, call
+  `ScoreTerms.LinearByLinear(row, rowScores, column, columnScores, center: false)`. With both main effects free,
+  shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
+  `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
+  before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
+  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+- **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
+  the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
+  start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
 
 ## Read the model graph
 
@@ -152,80 +228,6 @@ explains the decision. These checks say nothing about whether the observed table
   its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
 
-## Fixed scores
-
-To ask whether the association between two ordered variables has a common slope, keep both main effects categorical.
-Add a single product of the two scores. In this synthetic table both sets of scores increase by one at each step,
-so the coefficient is the log odds ratio in every adjacent 2 × 2 square. The fitted value is about 0.22419.
-
-```csharp
-using Axiotypic.Statistics.Categorical;
-using Axiotypic.Statistics.Modeling;
-using Axiotypic.Statistics.Modeling.Tables;
-
-var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
-var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
-var counts = new long[] { 41, 30, 24, 13, 19, 38, 27, 20, 26, 23, 33, 29, 14, 21, 31, 37 };
-var table = CountTable.Create([row, column], counts);
-var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-var spec = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
-double[] scores = [1, 2, 3, 4];
-var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
-if (LogLinear.FitScored(spec, [product]) is TableFitResult.Regular result)
-{
-    var fit = result.Fit;
-    var gamma = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[spec.CandidateColumnCount]);
-    Console.WriteLine(SamplingInference.From(fit).Estimate(gamma)[0].Estimate);
-}
-```
-
-```fsharp
-open System
-open Axiotypic.Statistics.Categorical
-open Axiotypic.Statistics.Modeling
-open Axiotypic.Statistics.Modeling.Tables
-
-let row = TableAxis.Create("row", [| 1; 2; 3; 4 |])
-let column = TableAxis.Create("column", [| 1; 2; 3; 4 |])
-let counts = [| 41L; 30L; 24L; 13L; 19L; 38L; 27L; 20L; 26L; 23L; 33L; 29L; 14L; 21L; 31L; 37L |]
-let table = CountTable.Create([| row; column |], counts)
-let main = GeneratorSet.Maximal(Generator.Of row, Generator.Of column)
-let spec = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
-let scores = [| 1.; 2.; 3.; 4. |]
-let product = ScoreTerms.LinearByLinear(row, ReadOnlySpan scores, column, ReadOnlySpan scores)
-
-match LogLinear.FitScored(spec, ReadOnlySpan [| product |]) with
-| :? TableFitResult.Regular as result ->
-    let fit = result.Fit
-    let gamma = Contrast.ForColumn fit.Basis.ColumnRank.Schema.Columns[spec.CandidateColumnCount]
-    printfn "%g" (SamplingInference.From(fit).Estimate(gamma).Values[0])
-| _ -> failwith "No regular fit"
-```
-
-Give scores in declared level order. Reversing one sequence here negates the coefficient and leaves the fitted counts
-unchanged. With unequal steps multiply the coefficient by both score differences to get the log odds ratio.
-If a nonzero product or power would overflow or round to zero, rescale the scores before constructing the term.
-
-- `SlopesByLevel(column, scores, row)` allows the column slope to differ by row. The reference row has slope zero under
-  treatment coding. Under sum coding the last slope is the negative sum of the others. Set `LogLinearOptions.Coding` to
-  choose the constraint. Use `TableComparison.Nested` to compare the product with either set of slopes.
-- `Polynomial(age, codes, 2, opinion)` adds linear and quadratic trends for each opinion contrast. Omit the last
-  argument for a trend in the log count itself. Powers use the supplied numbers, so center large values first.
-- `Layered(product, layer)` fits a coefficient per layer. Include the row and column effects within each layer in the
-  specification. To share a coefficient across the first and third layers, give group numbers `[0, 1, 0]`. All profiles
-  keep their own counts, fixed totals and residuals.
-
-`FitScored` appends the requested columns to the categorical model in `Spec`. Use `Basis.GetColumn` to read any
-candidate, including an alias. The fit checks both the margins and the weighted sums for the fitted columns. Each
-score term counts toward the term budget and all its columns count toward the column and workspace limits. A score
-can duplicate a categorical effect. Check estimability before interpreting a coefficient.
-
-With both main effects free, the solver can move the origins of the two scores before multiplying them. This
-keeps a large common offset from hiding a small interaction. For a layered product the main effects must also
-be free by layer. `Basis.Matrix` and `Basis.GetColumn` retain the original scores. Use `SamplingInference.Estimate`
-for coefficients on that scale. `Poisson` uses the solver's coordinates. For contrasts of cells, use
-`Basis.Contrast` or `SamplingInference.Contrast` to avoid subtracting large rounded products yourself.
-
 ## Covariance under the sampling plan
 
 A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
@@ -292,9 +294,9 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 ```
 
 - Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
-- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
-  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
-  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- `Estimate` takes a [contrast][contrast] of coefficients on `Basis.ColumnRank.Schema`. A coefficient depends on the
+  coding. If the table cannot determine one, `Estimate` refuses it. `Contrast` asks about cells instead, so its answer
+  does not depend on the coding.
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
@@ -1063,3 +1065,6 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+[contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
+[table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

@@ -19,16 +19,19 @@ public static class LogLinear
     public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default) =>
         FitCore(spec, [], options, cancellationToken);
 
-    /// <summary>Fits a table with fixed score columns after the categorical effects in <paramref name="spec"/>.</summary>
+    /// <summary>Fits a regular model with fixed score columns after the categorical columns of the specification.</summary>
+    /// <param name="spec">The table, sampling plan, unordered effects and optional offset.</param>
+    /// <param name="scores">The score terms in order. The fit copies the list and keeps the immutable terms.</param>
+    /// <param name="options">Coding, solver and workspace controls. Omit for treatment coding and the default limits.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <returns>The fit or the reason why there is none. The rank and contrasts include the score columns.</returns>
     /// <remarks>
-    /// Supply the unordered effects in the specification. For example, use both main effects with
-    /// <see cref="ScoreTerms.LinearByLinear"/>. The score columns follow in the order given, starting at
-    /// <see cref="LogLinearSpec.CandidateColumnCount"/> on the schema of <see cref="TableBasis.ColumnRank"/>.
-    /// The fit retains the score recipes and does not retain the input span. The default options use treatment coding.
-    /// Aliases on the active cells remain subject to the same estimability checks as the categorical effects.
+    /// Include both categorical main effects for linear-by-linear association. For separate associations within layers,
+    /// include the interaction of each main effect with the layer. Use only scores chosen independently of these counts
+    /// for ordinary inference.
     /// </remarks>
-    /// <exception cref="ArgumentException">A score term is null, uses an axis outside the table or exceeds the term
-    /// or column budget of the specification.</exception>
+    /// <exception cref="ArgumentException">A score term is missing, uses another table's axes or exceeds the term or
+    /// column budget of the specification.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static TableFitResult FitScored(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
         LogLinearOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -73,7 +76,7 @@ public static class LogLinear
         var columns = scores.IsEmpty ? null : ScoreTerms.Bind(design, scores, width - spec.CandidateColumnCount);
         if (columns is not null && Array.Exists(columns, column => column.Unresolved))
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes);
-        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns);
+        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns, scores);
         cancellationToken.ThrowIfCancellationRequested();
         if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.FittingMatrix))
             return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);

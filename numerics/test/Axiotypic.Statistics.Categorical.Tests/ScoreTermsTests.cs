@@ -3,6 +3,7 @@
 
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
@@ -12,494 +13,388 @@ public sealed class ScoreTermsTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void C26CholesterolAnalogueNestsTheProductInEitherSetOfSlopes()
+    public void C26LinearByLinearKeepsBothMarginsAndHasOneCommonOddsRatio()
     {
         var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
         var column = TableAxis.Create<int>("column", [1, 2, 3, 4]);
-        var table = CountTable.Create([row, column], [41, 30, 24, 13, 19, 38, 27, 20, 26, 23, 33, 29, 14, 21, 31, 37]);
+        var table = CountTable.Create([row, column], [35, 10, 11, 4, 13, 22, 15, 14, 8, 16, 28, 68, 4, 16, 66, 254]);
         var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
         var spec = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
-        double[] scores = [1, 2, 3, 4];
-        var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
-        var reversed = ScoreTerms.LinearByLinear(row, [4, 3, 2, 1], column, scores);
-        var rows = ScoreTerms.SlopesByLevel(column, scores, row);
-        var columns = ScoreTerms.SlopesByLevel(row, scores, column);
-        scores[0] = 42;
-
         var independence = Regular(LogLinear.Fit(spec));
-        var common = Fit(spec, product);
-        var reverse = Fit(spec, reversed);
-        var rowFit = Fit(spec, rows);
-        var columnFit = Fit(spec, columns);
         var full = Regular(LogLinear.Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(row, column)),
             SamplingPlan.FixedTotal)));
-        Assert.Equal((8, 8), (common.Rank, common.DegreesOfFreedom));
-        Near(37.16771196403887, independence.Deviance);
-        Near(7.982140638513715, common.Deviance);
-        Near(6.905840784052171, rowFit.Deviance);
-        Near(7.645775385475544, columnFit.Deviance);
-        Near(38.02190957799957, common.FittedCounts[0]);
-        const double gamma = 0.2241868470335935;
-        Near(gamma, Coefficient(common, 7));
-        Near(-gamma, Coefficient(reverse, 7));
-        SameFit(common, reverse);
-        var adjacent = common.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
-        Near(gamma, SamplingInference.From(common, Token).Estimate(adjacent)[0].Estimate);
-        var means = common.FittedCounts;
-        Near(Math.Exp(gamma), means[0] * means[5] / (means[1] * means[4]));
-        Nested(independence, common, 1);
-        foreach (var fit in new[] { rowFit, columnFit })
+        double[] scores = [1, 2, 3, 4];
+        var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
+        var byRow = ScoreTerms.SlopesByLevel(column, scores, row);
+        var byColumn = ScoreTerms.SlopesByLevel(row, scores, column);
+        scores[2] = 0;
+
+        var common = Fit(spec, product);
+        Assert.Same(product, Assert.Single(common.Basis.Scores));
+        Assert.Equal((8, 8, 7), (common.Rank, common.DegreesOfFreedom, common.ParameterCount));
+        Near(232.22911858929712, independence.Deviance);
+        Near(7.661782039210749, common.Deviance);
+        Near(Math.Log(2), common.Poisson.Coefficients.AsReadOnlySpan()[7]);
+        for (var i = 0; i < 4; i++)
         {
-            Nested(common, fit, 2);
-            Nested(fit, full, 6);
+            for (var j = 0; j < 4; j++)
+                Near(16 * Math.Pow(2, (i - 1) * (j - 1)), common.FittedCounts[(4 * i) + j]);
         }
 
-        // Fixing the adjacent odds ratio at one removes the entire scored interaction.
-        SameFit(independence, Regular(LogLinear.FitRestricted(common, adjacent.EqualTo(), Token)));
-        var sum = Fit(spec, rows, CodingOptions.Sum);
-        SameFit(rowFit, sum);
-        Near(-0.03591534988347538, Coefficient(sum, 8));
-        var last = Fit(spec, rows, CodingOptions.Treatment.With(row, Coding.Treatment(4)));
-        SameFit(rowFit, last);
-        Near(0.07175588484122516 - 0.33955843683251286, Coefficient(last, 9));
+        var odds = common.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+        Near(Math.Log(2), SamplingInference.From(common, Token).Estimate(odds)[0].Estimate);
+        var noAssociation = Regular(LogLinear.FitRestricted(common, odds.EqualTo(), Token));
+        SameFit(independence, noAssociation);
+        Nested(independence, common, 1, 224.56733655008637);
+        var rows = Fit(spec, byRow);
+        var columns = Fit(spec, byColumn);
+        Nested(common, rows, 2, 0.23804741285176);
+        Nested(common, columns, 2, 0.71664804786898);
+        Nested(rows, full, 6, 7.42373462635899);
+        Nested(columns, full, 6, 6.94513399134177);
+        Assert.Throws<ArgumentException>("reduced", () => TableComparison.Nested(rows, columns, NestedStatistic.LikelihoodRatio));
+
+        var shifted = ScoreTerms.LinearByLinear(row, [4, 3, 2, 1], column, [1e14, 1e14 + 2, 1e14 + 4, 1e14 + 6]);
+        var reversed = Fit(spec, shifted, CodingOptions.Sum);
+        SameFit(common, reversed);
+        Near(-Math.Log(2) / 2, reversed.Poisson.Coefficients.AsReadOnlySpan()[7]);
+        SameFit(rows, Fit(spec, byRow, CodingOptions.Treatment.With(row, Coding.Treatment(3))));
+        SameFit(columns, Fit(spec, byColumn, CodingOptions.Sum));
     }
 
     [Fact]
-    public void C26OpinionTrendsRecoverTheFullAgeEffectAtDegreeFive()
+    public void C26FifthDegreeRecoversEveryAgeEffect()
     {
-        var (table, race, sex, opinion, age) = Opinions();
-        var strata = Generator.Of(race, sex, opinion);
-        var main = GeneratorSet.Maximal(strata, Generator.Of(age));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        var full = LogLinearSpec.Create(table, GeneratorSet.Maximal(strata, Generator.Of(age, opinion)), SamplingPlan.Poisson);
-        TableFit Trend(int degree) => Fit(spec, ScoreTerms.Polynomial(age, [1, 2, 3, 4, 5, 6], degree, opinion));
-
+        var region = TableAxis.Create<int>("region", [0, 1]);
+        var sex = TableAxis.Create<int>("sex", [0, 1]);
+        var age = TableAxis.Create<int>("age", [1, 2, 3, 4, 5, 6]);
+        var opinion = TableAxis.Create<string>("opinion", ["undecided", "yes", "no"]);
+        var table = CountTable.Create([region, sex, age, opinion],
+        [
+            19, 1, 128, 10, 14, 64, 19, 13, 32, 16, 32, 16, 16, 64, 8, 16, 128, 4,
+            16, 4, 128, 16, 8, 64, 16, 16, 32, 16, 32, 16, 16, 64, 8, 16, 128, 4,
+            16, 4, 128, 16, 8, 64, 16, 16, 32, 20, 32, 12, 8, 64, 16, 20, 128, 0,
+            16, 4, 128, 16, 8, 64, 16, 16, 32, 16, 32, 16, 16, 64, 8, 16, 128, 4
+        ]);
+        var groups = Generator.Of(region, sex, opinion);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(groups, Generator.Of(age)), SamplingPlan.FixedTotal);
+        var all = LogLinearSpec.Create(table, GeneratorSet.Maximal(groups, Generator.Of(age, opinion)), SamplingPlan.FixedTotal);
         var linear = Trend(1);
         var quadratic = Trend(2);
-        var fifth = Trend(5);
-        Assert.Equal((53, 51, 45), (linear.DegreesOfFreedom, quadratic.DegreesOfFreedom, fifth.DegreesOfFreedom));
-        Near(136.62896658200353, linear.Deviance);
-        Near(128.67359545526287, quadratic.Deviance);
-        Near(87.34613145536099, fifth.Deviance);
-        Near(24.539818054318626, linear.FittedCounts[0]);
-        Near(32.474135048738056, quadratic.FittedCounts[^1]);
-        Nested(linear, quadratic, 2);
-        Nested(quadratic, fifth, 6);
-        SameFit(Regular(LogLinear.Fit(full)), fifth);
+        var full = Regular(LogLinear.Fit(all));
+        Assert.Equal(53, linear.DegreesOfFreedom);
+        Assert.Equal(51, quadratic.DegreesOfFreedom);
+        Near(33.196046052482245, linear.Deviance);
+        Near(33.07894484811773, quadratic.Deviance);
+        Near(25.7963945510677, full.Deviance);
+        Nested(linear, quadratic, 2, 0.117101204364515);
+        SameFit(full, Trend(5));
+
+        TableFit Trend(int degree) => Fit(spec, ScoreTerms.SlopesByLevel(age, [1, 2, 3, 4, 5, 6], opinion, degree));
     }
 
     [Fact]
-    public void C16TheAgeTrendAndTiedMaleEffectsKeepAllTwentyFourProfiles()
+    public void C16TyingTwoEffectsKeepsAllTwentyFourFixedProfiles()
     {
-        var (source, race, sex, _, age) = Opinions();
-        var opinion = TableAxis.Create<string>("opinion", ["Yes", "No"]);
-        var counts = source.Counts.ToArray().Where((_, i) => i % 18 >= 6).ToArray();
-        var table = CountTable.Create([race, sex, opinion, age], counts);
-        var strata = Generator.Of(race, sex, opinion);
-        var plan = SamplingPlan.FixedBy(race, sex, age);
-        var full = LogLinearSpec.Create(table, GeneratorSet.Maximal(strata, Generator.Of(age, opinion)), plan);
-        var reduced = LogLinearSpec.Create(table, GeneratorSet.Maximal(strata), plan);
-        var free = Regular(LogLinear.Fit(full));
-        var trend = Fit(reduced, ScoreTerms.SlopesByLevel(age, [1, 2, 3, 4, 5, 6], opinion));
-        var tied = TieMaleEffects(free);
-        var both = TieMaleEffects(trend);
-
-        Assert.Equal((15, 19, 16, 20), (free.DegreesOfFreedom, trend.DegreesOfFreedom, tied.DegreesOfFreedom, both.DegreesOfFreedom));
-        Near(28.060053623422395, free.Deviance);
-        Near(47.52373310099305, trend.Deviance);
-        Near(28.85330439539013, tied.Deviance);
-        Near(48.75410760025239, both.Deviance);
-        Near(35.17245787205475, both.FittedCounts[0]);
-        Near(-0.06364643206741658, Coefficient(both, 28));
-        Nested(both, trend, 1);
-        Nested(both, tied, 4);
-        Nested(tied, free, 1);
-        Nested(trend, free, 4);
-        Assert.Equal(24, both.Spec.Sample.FixedTotals.Length);
-        var probabilities = both.ConditionalProbabilities(opinion, "Yes");
+        var sex = TableAxis.Create<string>("sex", ["male", "female"]);
+        var region = TableAxis.Create<int>("region", [0, 1]);
+        var age = TableAxis.Create<int>("age", [1, 2, 3, 4, 5, 6]);
+        var vote = TableAxis.Create<string>("vote", ["no", "yes"]);
+        long[] yes = [5, 9, 8, 13, 19, 23, 7, 10, 12, 18, 21, 25, 14, 13, 15, 22, 28, 30, 17, 20, 25, 23, 27, 34];
+        var table = CountTable.Create([sex, region, age, vote], yes.SelectMany(n => new[] { 40 - n, n }).ToArray());
+        var groups = Generator.Of(sex, region, vote);
+        var plan = SamplingPlan.FixedBy(sex, region, age);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(groups), plan);
+        var all = LogLinearSpec.Create(table, GeneratorSet.Maximal(groups, Generator.Of(age, vote)), plan);
+        var full = Regular(LogLinear.Fit(all));
+        var trend = Fit(spec, ScoreTerms.SlopesByLevel(age, [1, 2, 3, 4, 5, 6], vote));
+        var tied = Tie(full);
+        var both = Tie(trend);
+        Check(full, 15, 6.572087308742738);
+        Check(tied, 16, 9.162288204215876);
+        Check(trend, 19, 8.60779857034818);
+        Check(both, 20, 11.178657449149785);
+        Nested(both, tied, 4, 2.01636924493391);
+        Nested(both, trend, 1, 2.570858878801605);
+        var probabilities = both.ConditionalProbabilities(vote, "yes");
         for (var i = 0; i < 6; i++)
-            Near(probabilities[i], probabilities[12 + i]);
+            Near(probabilities[i], probabilities[6 + i]);
 
-        // Compare Yes/No at the same age for the two male groups.
-        static TableFit TieMaleEffects(TableFit fit)
+        static TableFit Tie(TableFit fit) => Regular(LogLinear.FitRestricted(fit,
+            fit.Basis.Contrast([0, 1, 12, 13], [1, -1, -1, 1]).EqualTo(), Token));
+
+        static void Check(TableFit fit, int df, double deviance)
         {
-            var equal = fit.Basis.Contrast([0, 6, 24, 30], [1, -1, -1, 1]).EqualTo();
-            return Regular(LogLinear.FitRestricted(fit, equal, Token));
+            Assert.Equal(df, fit.DegreesOfFreedom);
+            Near(deviance, fit.Deviance);
+            Assert.Equal(24, fit.Spec.Sample.FixedTotals.Length);
+            for (var i = 0; i < 48; i += 2)
+                Near(40, fit.FittedCounts[i] + fit.FittedCounts[i + 1]);
         }
     }
 
     [Fact]
-    public void LayeredProductsCanPoolTwoOfThreeLayersWithoutMergingTheirProfiles()
+    public void C26OppositeAssociationsCancelOnlyInTheCommonModel()
     {
-        var layer = TableAxis.Create<int>("layer", [1, 2, 3]);
-        var row = TableAxis.Create<int>("row", [0, 1]);
-        var column = TableAxis.Create<int>("column", [0, 1]);
-        var table = CountTable.Create([layer, row, column], [24, 12, 12, 24, 9, 18, 18, 9, 24, 6, 6, 24]);
-        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(column, layer)), SamplingPlan.FixedBy(row, layer));
-        var product = ScoreTerms.LinearByLinear(row, [0, 1], column, [0, 1]);
-        int[] groups = [1, 0, 1];
-        var pooled = ScoreTerms.Layered(product, layer, groups);
-        groups[0] = 0;
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var layer = TableAxis.Create<int>("layer", [0, 1]);
+        var b = TableAxis.Create<int>("b", [0, 1]);
+        var table = CountTable.Create([a, layer, b], [30, 10, 10, 30, 10, 30, 30, 10]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a, layer), Generator.Of(b, layer));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(layer));
+        var product = ScoreTerms.LinearByLinear(a, [0, 1], b, [0, 1]);
         var common = Fit(spec, product);
-        var partial = Fit(spec, pooled);
         var separate = Fit(spec, ScoreTerms.Layered(product, layer));
-        Assert.Equal((10, 11, 12), (common.Rank, partial.Rank, separate.Rank));
-        Assert.Equal(6, partial.Spec.Sample.FixedTotals.Length);
-        Near(2 * Math.Log(57.0 / 36), Coefficient(common, 9));
-        Near(2 * Math.Log(0.5), Coefficient(partial, 9));
-        Near(2 * Math.Log(48.0 / 18), Coefficient(partial, 10));
-        Near(36 * 48.0 / 66, partial.FittedCounts[0]);
-        Near(30 * 48.0 / 66, partial.FittedCounts[8]);
-        var moved = ScoreTerms.LinearByLinear(row, [10_000.1, 10_001.1], column, [10_000.1, 10_001.1]);
-        var shifted = Fit(spec, ScoreTerms.Layered(moved, layer, [1, 0, 1]), CodingOptions.Sum);
-        SameFit(partial, shifted);
-        Near(Coefficient(partial, 9), Coefficient(shifted, 9));
-        Near(Coefficient(partial, 10), Coefficient(shifted, 10));
-        Near(2 * Math.Log(2), Coefficient(separate, 9));
-        Near(2 * Math.Log(4), Coefficient(separate, 11));
-        Nested(common, partial, 1);
-        Nested(partial, separate, 1);
-
-        var reordered = table.Reorder(column, layer, row);
-        var other = LogLinearSpec.Create(reordered, GeneratorSet.Maximal(Generator.Of(column, layer)), SamplingPlan.FixedBy(layer, row));
-        var result = Fit(other, pooled);
+        var coefficients = separate.Poisson.Coefficients.AsReadOnlySpan();
+        Near(Math.Log(9), coefficients[6]);
+        Near(-Math.Log(9), coefficients[7]);
         for (var i = 0; i < table.Counts.Length; i++)
-            Near(partial.FittedCounts[i], result.FittedCounts[(i % 2) * 6 + (i / 2)]);
-    }
-
-    [Fact]
-    public void ATrendAloneFitsAGeometricProgression()
-    {
-        var axis = TableAxis.Create<int>("time", [1, 2, 3]);
-        // Adding (1, −2, 1) to the geometric progression keeps both the total and the first moment.
-        var table = CountTable.Create([axis], [5, 6, 17]);
-        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
-        var linear = Fit(spec, ScoreTerms.Polynomial(axis, [-1, 0, 1], 1));
-        var quadratic = Fit(spec, ScoreTerms.Polynomial(axis, [-1, 0, 1], 2));
-        Near(Math.Log(2), Coefficient(linear, 1));
-        Near(4, linear.FittedCounts[0]);
-        Near(8, linear.FittedCounts[1]);
-        Near(16, linear.FittedCounts[2]);
-        Near(17, quadratic.FittedCounts[2]);
-        Nested(linear, quadratic, 1);
-    }
-
-    [Fact]
-    public void TiedScoresKeepTheOffsetsAndRowsOfEveryActiveCell()
-    {
-        var age = TableAxis.Create<int>("age", [1, 2, 3, 4, 5]);
-        var answer = TableAxis.Create<int>("answer", [0, 1]);
-        var table = CountTable.Create([age, answer], [10, 10, 11, 19, 4, 11, 0, 0, 0, 25],
-            CellMask.Create([true, true, true, true, true, true, true, true, false, true]));
-        var exposure = Offset.LogExposure([1, 2, 1, 1, 1, 1, 1, 1, 1, 2]);
-        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(answer)), SamplingPlan.FixedBy(age), exposure);
-        var score = ScoreTerms.Polynomial(age, [0, 1, 1, 2, 3], 1);
-        var slopes = ScoreTerms.SlopesByLevel(age, [0, 1, 1, 2, 3], answer);
-        var fit = Regular(LogLinear.FitScored(spec, [score, slopes], cancellationToken: Token));
-        var basis = fit.Basis;
-        Assert.Equal([0, 1, 2, 3, 4, 5, 9], basis.Design.RowToCell.ToArray());
-        Assert.Equal([0d, 0, 1, 1, 1, 1, 3], basis.GetColumn(6));
-        Assert.Equal([0d, 0, 0, 1, 0, 1, 3], basis.GetColumn(7));
-        Assert.Equal(2, basis.ColumnRank.AliasedColumns.Count);
-        Assert.Throws<ArgumentException>(() => Coefficient(fit, 6));
-        // The odds per unit exposure rise from 1/2 in the first profile to 30/15 in the tied pair.
-        Near(Math.Log(4), Coefficient(fit, 7));
-        Near(20, fit.FittedCounts[3]);
-        Near(10, fit.FittedCounts[5]);
-        Near(25, fit.FittedCounts[9]);
-        var inference = SamplingInference.From(fit, Token);
-        var means = inference.Contrast([0, 1], [0, 1, -1, 1]);
-        Near(Math.Log(fit.FittedCounts[1]), means[0].Estimate);
-        Near(Math.Log(fit.FittedCounts[1] / fit.FittedCounts[0]), means[1].Estimate);
-        SameFit(fit, Fit(spec, slopes));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10_000.1)]
-    [InlineData(100_000)]
-    public void MovingTheScoreOriginPreservesBothNestingDecisions(double origin)
-    {
-        var row = TableAxis.Create<int>("row", [0, 1, 2]);
-        var column = TableAxis.Create<int>("column", [0, 1, 2]);
-        var table = CountTable.Create([row, column], [25, 10, 25, 10, 40, 10, 25, 10, 25]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        double[] scores = [origin - 1, origin, origin + 1];
-        var product = Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores));
-        var linear = Fit(spec, ScoreTerms.SlopesByLevel(column, [-1, 0, 1], row));
-        var curved = Fit(spec, ScoreTerms.SlopesByLevel(column, [1, 0, 1], row));
-
-        // With the main effects, the product adds just the outer product of the centered scores.
-        // The curved slopes force the first and last columns to have identical row profiles.
-        Assert.Equal(6, product.Rank);
-        Assert.Equal(1, product.Basis.Contrast([0, 1, 3, 4], [1, -1, -1, 1]).RowSpan(0)[5]);
-        Assert.Throws<ArgumentException>("reduced",
-            () => TableComparison.Nested(product, curved, NestedStatistic.LikelihoodRatio));
-        Nested(product, linear, 1);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MovingBothScoreOriginsPreservesTheInteractionAndMapsBackTheMainEffects(bool sum)
-    {
-        var row = TableAxis.Create<int>("row", [0, 1, 2]);
-        var column = TableAxis.Create<int>("column", [0, 1, 2]);
-        var table = CountTable.Create([row, column], [25, 10, 5, 10, 40, 10, 5, 10, 25]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        var coding = sum ? CodingOptions.Sum : CodingOptions.Treatment;
-        const double origin = 2_000_000;
-        double[] scores = [origin - 1, origin, origin + 1];
-        var centered = Fit(spec, ScoreTerms.LinearByLinear(row, [-1, 0, 1], column, [-1, 0, 1]), coding);
-        var moved = Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores), coding);
-
-        Assert.Equal(6, moved.Rank);
-        SameFit(centered, moved);
-        var gamma = Coefficient(centered, 5);
-        Near(gamma, Coefficient(moved, 5));
-        Near(Coefficient(centered, 0) - origin * (sum ? origin : origin - 2) * gamma, Coefficient(moved, 0));
-        Near(Coefficient(centered, 1) + (sum ? origin : -origin) * gamma, Coefficient(moved, 1));
-        Assert.Equal(origin * origin, moved.Basis.GetColumn(5)[4]);
-        var mean = moved.Basis.Contrast([4], [1]);
-        Near(Math.Log(centered.FittedCounts[4]), SamplingInference.From(moved, Token).Estimate(mean)[0].Estimate);
-    }
-
-    [Fact]
-    public void AliasedProductsKeepTheOriginalCoefficientSchemaAndStackedCellContrasts()
-    {
-        var row = TableAxis.Create<int>("row", [0, 1]);
-        var column = TableAxis.Create<int>("column", [0, 1]);
-        var table = CountTable.Create([row, column], [25, 10, 10, 40]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        double[] moved = [1e12, 1e12 + 1];
-        var first = ScoreTerms.LinearByLinear(row, moved, column, moved);
-        var second = ScoreTerms.LinearByLinear(row, [0, 1], column, [0, 1]);
-        var fit = Regular(LogLinear.FitScored(spec, [first, second], cancellationToken: Token));
-        var basis = fit.Basis;
-        Assert.Equal(4, fit.Rank);
-        Assert.False(basis.ColumnRank.IsEstimable(Contrast.ForColumn(basis.ColumnRank.Schema.Columns[0])));
-        var cells = Contrast.Stack(basis.Contrast([0], [1]), basis.Contrast([3], [1]));
-        Assert.True(basis.ColumnRank.IsEstimable(cells));
-        var inference = SamplingInference.From(fit, Token);
-        var estimates = inference.Estimate(cells);
-        Near(Math.Log(25), estimates[0].Estimate);
-        Near(Math.Log(40), estimates[1].Estimate);
-        var adjacent = basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]);
-        Near(Math.Log(10), inference.Estimate(adjacent)[0].Estimate);
-        SameFit(Regular(LogLinear.Fit(spec)), Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token)));
-    }
-
-    [Fact]
-    public void EquivalentScoreOriginsCanServeAsEitherComparisonBasis()
-    {
-        var row = TableAxis.Create<int>("row", [0, 1, 2]);
-        var column = TableAxis.Create<int>("column", [0, 1, 2, 3]);
-        var table = CountTable.Create([row, column], [25, 10, 10, 25, 10, 25, 25, 10, 25, 10, 10, 25]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        var centered = Fit(spec, ScoreTerms.LinearByLinear(row, [-1, 0, 1], column, [-2, -1, 1, 2]));
-        var moved = Fit(spec, ScoreTerms.LinearByLinear(row, [99_999, 100_000, 100_001],
-            column, [99_998, 99_999, 100_001, 100_002]));
-        Assert.Equal(7, moved.Rank);
-        Near(0, ModelCriteria.From(centered, moved).RSquared);
-        Near(0, ModelCriteria.From(moved, centered).RSquared);
-        var independence = Regular(LogLinear.Fit(spec));
-        Near(0, TableComparison.Nested(independence, moved, NestedStatistic.Score).Statistic);
-    }
-
-    private static TableFit LargeProducts()
-    {
-        var row = TableAxis.Create<int>("row", [0, 1, 2]);
-        var column = TableAxis.Create<int>("column", [0, 1, 2]);
-        var table = CountTable.Create([row, column], [25, 10, 25, 10, 40, 10, 25, 10, 25]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        double[] scores = [0, 2_000_000, 2_000_001];
-        return Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores));
-    }
-
-    [Fact]
-    public void FixingALargeProductAtZeroKeepsTheInterceptAndMainEffects()
-    {
-        var fit = LargeProducts();
-        var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
-        var restricted = Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token));
-        SameFit(Regular(LogLinear.Fit(fit.Spec)), restricted);
-        Near(180, restricted.FittedCounts.ToArray().Sum());
-    }
-
-    [Fact]
-    public void AdjacentScoreDifferencesSurviveCancellationOfLargeProducts()
-    {
-        var fit = LargeProducts();
-        var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
-        // The adjacent log odds ratio is the coefficient times the two unit steps.
-        Assert.Equal([0d, 0, 0, 0, 0, 1], adjacent.RowSpan(0).ToArray());
-        var inference = SamplingInference.From(fit, Token);
-        Assert.Equal(Coefficient(fit, 5), inference.Estimate(adjacent)[0].Estimate);
-        Assert.Equal(1, inference.WaldTest(adjacent.EqualTo()).NumeratorDegreesOfFreedom);
-
-        var coefficient = inference.Estimate(adjacent)[0];
-        var cells = inference.Contrast([4, 5, 7, 8], [1, -1, -1, 1])[0];
-        Assert.True(coefficient.StandardError > 0);
-        Assert.Equal(coefficient.StandardError, cells.StandardError, 1e-10 * coefficient.StandardError);
-        Assert.True(double.IsFinite(cells.Statistic));
-        Near(coefficient.Statistic, cells.Statistic);
-    }
-
-    [Theory]
-    [InlineData(1, 1e-18)]
-    [InlineData(1e14, 1)]
-    public void RepeatedCellsCancelAcrossEveryContrastColumn(double outside, double inside)
-    {
-        var fit = LargeProducts();
-        var single = fit.Basis.Contrast([4], [inside]);
-        var repeated = fit.Basis.Contrast([8, 4, 8], [outside, inside, -outside]);
-        Assert.Equal(4e12 * inside, repeated.RowSpan(0)[5]);
-        Assert.Equal(single.RowSpan(0).ToArray(), repeated.RowSpan(0).ToArray());
-        var inference = SamplingInference.From(fit, Token);
-        Assert.Equal(inference.Estimate(single)[0], inference.Contrast([8, 4, 8], [outside, inside, -outside])[0]);
-    }
-
-    [Fact]
-    public void UnrepresentableInteractionDoesNotSilentlyFitIndependence()
-    {
-        var row = TableAxis.Create<int>("row", [0, 1]);
-        var column = TableAxis.Create<int>("column", [0, 1]);
-        var table = CountTable.Create([row, column], [25, 10, 10, 40]);
-        var main = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
-        var spec = LogLinearSpec.Create(table, main, SamplingPlan.Poisson);
-        double[] scores = [1e-150, Math.BitIncrement(1e-150)];
-        var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
-        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [product], cancellationToken: Token));
-        Assert.Equal(TableFitError.RankDeficient, failure.Error);
-    }
-
-    [Fact]
-    public void NonzeroProductsMustNotRoundToZero()
-    {
-        var row = TableAxis.Create<int>("row", [0, 1]);
-        var column = TableAxis.Create<int>("column", [0, 1]);
-        Assert.Throws<ArgumentException>("columnScores",
-            () => ScoreTerms.LinearByLinear(row, [0, 1e-170], column, [0, 1e-170]));
-        Assert.Throws<ArgumentException>("columnScores",
-            () => ScoreTerms.LinearByLinear(row, [1, 1e-170], column, [-1e-170, 1]));
-
-        // The smallest positive double can still represent the product exactly.
-        Assert.Equal(1, ScoreTerms.LinearByLinear(row, [0, double.Epsilon], column, [0, -1]).ColumnCount);
-    }
-
-    [Fact]
-    public void NonzeroPowersMustNotRoundToZero()
-    {
-        var axis = TableAxis.Create<int>("axis", [0, 1, 2]);
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(axis, [-1e-170, 0, 1e-170], 2));
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(axis, [1, 0, 1e-170], 2));
-        Assert.Equal(2, ScoreTerms.Polynomial(axis, [-1e-160, 0, 1e-160], 2).ColumnCount);
-    }
-
-    [Theory]
-    [InlineData(TableFitError.EmptySupport)]
-    [InlineData(TableFitError.WorkspaceLimit)]
-    [InlineData(TableFitError.CountOverflow)]
-    public void InvalidScoreAxesTakePrecedenceOverFitFailures(TableFitError error)
-    {
-        var axis = TableAxis.Create<int>("axis", [0, 1]);
-        var other = TableAxis.Create<int>("axis", [0, 1]);
-        var count = error == TableFitError.CountOverflow ? (long)int.MaxValue + 1 : 1;
-        var table = CountTable.Create([axis], error == TableFitError.EmptySupport ? [0, 0] : [count, 1]);
-        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.FixedBy(axis));
-        var options = error == TableFitError.WorkspaceLimit
-            ? new LogLinearOptions { MaxWorkspaceBytes = 1 } : new LogLinearOptions();
-        var valid = ScoreTerms.Polynomial(axis, [0, 1], 1);
-        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [valid], options, Token));
-        Assert.Equal(error, failure.Error);
-        foreach (var invalid in new[]
         {
-            ScoreTerms.Polynomial(other, [0, 1], 1),
-            ScoreTerms.SlopesByLevel(axis, [0, 1], other),
-            ScoreTerms.Layered(valid, other)
-        })
-        {
-            Assert.Throws<ArgumentException>("scores", () => LogLinear.FitScored(spec, [invalid], options, Token));
+            Near(table.Counts[i], separate.FittedCounts[i]);
+            Near(20, common.FittedCounts[i]);
         }
+
+        Nested(common, separate, 1, 8 * ((30 * Math.Log(1.5)) + (10 * Math.Log(0.5))));
+        var equal = separate.Basis.Contrast([0, 1, 4, 5, 2, 3, 6, 7], [1, -1, -1, 1, -1, 1, 1, -1]);
+        SameFit(common, Regular(LogLinear.FitRestricted(separate, equal.EqualTo(), Token)));
     }
 
     [Fact]
-    public void InvalidScoresAndUnrelatedAxesFailBeforeFitting()
+    public void C16TiedScoresPoolOddsWithoutMergingRowsOrDroppingALegalZero()
+    {
+        var group = TableAxis.Create<int>("group", [0, 1, 2, 3, 4]);
+        var vote = TableAxis.Create<int>("vote", [0, 1]);
+        var table = CountTable.Create([group, vote], [20, 5, 0, 0, 30, 0, 30, 30, 20, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(vote)), SamplingPlan.FixedBy(group));
+        var scores = ScoreTerms.SlopesByLevel(group, [0, 3, 1, 1, 2], vote);
+        var fit = Fit(spec, scores);
+        Assert.Equal((8, 2, 2), (fit.Basis.Matrix.RowCount, fit.ParameterCount, fit.DegreesOfFreedom));
+        Assert.Equal([0d, 0, 0, 1, 0, 1, 0, 2], fit.Basis.GetColumn(spec.CandidateColumnCount));
+        Near(10, fit.FittedCounts[5]);
+        Near(20, fit.FittedCounts[7]);
+        Assert.True(double.IsNaN(fit.ConditionalProbabilities(vote, 1)[1]));
+        var repeated = Regular(LogLinear.FitScored(spec, [scores, scores], cancellationToken: Token));
+        SameFit(fit, repeated);
+        Assert.Equal(-1, repeated.Basis.CandidateToBasis[^1]);
+        var odds = repeated.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+        Near(Math.Log(2), SamplingInference.From(repeated, Token).Estimate(odds)[0].Estimate);
+    }
+
+    [Fact]
+    public void C26PowersAndSlopeDeviationsFollowTheDeclaredCoding()
+    {
+        var x = TableAxis.Create<int>("x", [1, 2, 3]);
+        var group = TableAxis.Create<int>("group", [0, 1]);
+        var table = CountTable.Create([x, group], [3, 5, 6, 15, 48, 45]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(group)), SamplingPlan.Poisson);
+        var common = ScoreTerms.Polynomial(x, [1, 2, 3], 2);
+        var differences = ScoreTerms.SlopesByLevel(x, [1, 2, 3], group, 2);
+        var options = new LogLinearOptions { Coding = CodingOptions.Sum };
+        var fit = Regular(LogLinear.FitScored(spec, [common, differences], options, Token));
+        Assert.Equal([1d, -1, 1, -1, 1, -1], fit.Basis.GetColumn(1));
+        Assert.Equal([0d, 0, 1, 1, 2, 2], fit.Basis.GetColumn(2));
+        Assert.Equal([0d, 0, 1, 1, 4, 4], fit.Basis.GetColumn(3));
+        Assert.Equal([0d, 0, 1, -1, 2, -2], fit.Basis.GetColumn(4));
+        Assert.Equal([0d, 0, 1, -1, 4, -4], fit.Basis.GetColumn(5));
+        var beta = fit.Poisson.Coefficients.AsReadOnlySpan();
+        Near(Math.Log(3) / 2, beta[2]);
+        Near(Math.Log(2) / 2, beta[3]);
+        Near(-Math.Log(3) / 2, beta[4]);
+        Near(Math.Log(2) / 2, beta[5]);
+        Assert.Throws<ArgumentOutOfRangeException>("candidate", () => fit.Basis.GetColumn(6));
+    }
+
+    [Fact]
+    public void NestedChecksTheDifferenceBetweenNearlyEqualScoreColumns()
+    {
+        var x = TableAxis.Create<int>("x", [0, 1, 2, 3, 4]);
+        var table = CountTable.Create([x], [10, 35, 20, 20, 15]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        double[] tied = [0, 1, 1, 2, 3];
+        var cubic = Fit(spec, ScoreTerms.Polynomial(x, tied, 3));
+        var first = ScoreTerms.Polynomial(x, tied, 1);
+        var second = ScoreTerms.Polynomial(x, [0, 1, 1 + 1e-11, 2, 3], 1);
+        var pair = Regular(LogLinear.FitScored(spec, [first, second], cancellationToken: Token));
+
+        // Only the pair can vary the third cell independently of the second.
+        Assert.Equal((3, 4), (pair.Rank, cubic.Rank));
+        Assert.Throws<ArgumentException>("reduced", () => TableComparison.Nested(pair, cubic, NestedStatistic.LikelihoodRatio));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e155)]
+    public void NestedDistinguishesLinearAndAlternatingScoresAtEitherScale(double scale)
+    {
+        var x = TableAxis.Create<int>("x", [0, 1, 2, 3]);
+        var table = CountTable.Create([x], [10, 20, 20, 10]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var linear = Fit(spec, ScoreTerms.Polynomial(x, [0, scale, 2 * scale, 3 * scale], 1));
+        var alternating = Fit(spec, ScoreTerms.Polynomial(x, [0, scale, 0, scale], 1));
+        var quadratic = Fit(spec, ScoreTerms.Polynomial(x, [0, 1, 2, 3], 2));
+
+        Assert.Equal(1, TableComparison.Nested(linear, quadratic, NestedStatistic.LikelihoodRatio).DegreesOfFreedom);
+        Assert.Throws<ArgumentException>("reduced", () =>
+            TableComparison.Nested(alternating, quadratic, NestedStatistic.LikelihoodRatio));
+    }
+
+    [Fact]
+    public void CenteringAllowsDeclaredTiesButCannotCreateNewOnes()
+    {
+        var group = TableAxis.Create<int>("group", [0, 1, 2]);
+        var vote = TableAxis.Create<int>("vote", [0, 1]);
+        var tied = ScoreTerms.SlopesByLevel(group, [1e16, 0, 0], vote);
+        Assert.Equal(1, tied.ColumnCount);
+
+        // Both 0 and 1 round to -1e16 after subtracting the first score.
+        var error = Assert.Throws<ArgumentException>("scores", () => ScoreTerms.SlopesByLevel(group, [1e16, 0, 1], vote));
+        Assert.Contains("Rescale", error.Message, StringComparison.Ordinal);
+        var unsorted = TableAxis.Create<int>("unsorted", [0, 1, 2, 3]);
+        Assert.Throws<ArgumentException>("columnScores", () =>
+            ScoreTerms.LinearByLinear(vote, [0, 1], unsorted, [1e16, 0, 4, 1]));
+    }
+
+    [Fact]
+    public void SmallScoreProductsKeepBothRowRestrictionsInTheFitAndWaldTest()
+    {
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var column = TableAxis.Create<int>("column", [0, 1]);
+        var table = CountTable.Create([row, column], [30, 10, 10, 30]);
+        var terms = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(row));
+        var fit = Fit(spec, ScoreTerms.LinearByLinear(row, [0, 1e-6], column, [0, 1e-6]));
+        var both = fit.Basis.Contrast([0, 1, 2, 3], [-1, 1, 0, 0, 0, 0, -1, 1]).EqualTo();
+
+        var restricted = Regular(LogLinear.FitRestricted(fit, both, Token));
+        foreach (var mean in restricted.FittedCounts)
+            Near(20, mean);
+        Assert.Equal(2, SamplingInference.From(fit, Token).WaldTest(both).NumeratorDegreesOfFreedom);
+    }
+
+    [Fact]
+    public void RestrictingALargeScoreToZeroKeepsTheCommonIntercept()
+    {
+        var x = TableAxis.Create<int>("x", [0, 1]);
+        var table = CountTable.Create([x], [10, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, 1e12], 1));
+        var slope = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[1]);
+        var restricted = Regular(LogLinear.FitRestricted(fit, slope.EqualTo(), Token));
+
+        // The common Poisson mean is the arithmetic mean, regardless of the units of x.
+        Near(15, restricted.FittedCounts[0]);
+        Near(15, restricted.FittedCounts[1]);
+        var second = fit.Basis.Contrast([1], [1]);
+        Near(Math.Log(15), SamplingInference.From(restricted, Token).Estimate(second)[0].Estimate);
+    }
+
+    [Fact]
+    public void AScoredRestrictionAndItsWaldTestUseTheOriginalCoefficientUnits()
+    {
+        const double scale = 1e12;
+        var x = TableAxis.Create<int>("x", [0, 1]);
+        var table = CountTable.Create([x], [10, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, scale], 1));
+        var slope = Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[1]);
+        var triple = slope.EqualTo([Math.Log(3) / scale]);
+        var test = SamplingInference.From(fit, Token).WaldTest(triple);
+        // The estimated log ratio is log(2) with variance 1/10 + 1/20.
+        Near(Math.Pow(Math.Log(2.0 / 3), 2) / 0.15, test.Statistic);
+
+        var restricted = Regular(LogLinear.FitRestricted(fit, triple, Token));
+        Near(7.5, restricted.FittedCounts[0]);
+        Near(22.5, restricted.FittedCounts[1]);
+        var estimate = SamplingInference.From(restricted, Token).Estimate(slope)[0];
+        Near(Math.Log(3), scale * estimate.Estimate);
+        Assert.Equal(0, estimate.StandardError);
+    }
+
+    [Fact]
+    public void CloseScoresGiveTheSameUnitContrastAsAStepFromZeroToOne()
+    {
+        const double scale = 1L << 44;
+        var x = TableAxis.Create<int>("x", [0, 1, 2]);
+        var table = CountTable.Create([x], [10, 20, 20]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, 1, 1 + (1 / scale)], 1));
+        var close = fit.Basis.Contrast([1, 2], [-scale, scale]);
+        var unit = fit.Basis.Contrast([0, 1], [-1, 1]);
+
+        Assert.Equal(1, close.RowSpan(0)[1]);
+        var inference = SamplingInference.From(fit, Token);
+        Near(inference.Estimate(unit)[0].Estimate, inference.Estimate(close)[0].Estimate);
+        var restricted = Regular(LogLinear.FitRestricted(fit, close.EqualTo(), Token));
+        foreach (var mean in restricted.FittedCounts)
+            Near(50.0 / 3, mean);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e307)]
+    public void ALargeRankToleranceCannotHideAMissedScoreEquation(double scale)
+    {
+        var x = TableAxis.Create<int>("x", [0, 1, 2]);
+        var table = CountTable.Create([x], [12, 6, 12]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var first = ScoreTerms.Polynomial(x, [0, 1, 2], 1);
+        var second = ScoreTerms.Polynomial(x, [0, scale, 2.0001 * scale], 1);
+        var options = new LogLinearOptions { Counts = new CountFitOptions { RankTolerance = 1e-3 } };
+        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [first, second], options, Token));
+        Assert.Equal(TableFitError.InvalidSolution, failure.Error);
+        Assert.Equal(-1, failure.Basis!.CandidateToBasis[2]);
+        // The second equation misses by 0.0002 times the scale. At 1e307 the denominator alone overflows.
+        Near(0.0002 / 30.0012, failure.MaximumScaledMarginError!.Value);
+        var errors = TableMargins.Errors(failure.Basis, [10, 10, 10], Token);
+        Near(0.0002, errors.Absolute / scale);
+    }
+
+    [Fact]
+    public void ScoreTermsCheckTheAxesTheArithmeticAndBothBudgets()
     {
         var a = TableAxis.Create<int>("a", [0, 1, 2]);
         var b = TableAxis.Create<int>("b", [0, 1]);
-        var other = TableAxis.Create<int>("a", [2, 1, 0]);
-        var spec = LogLinearSpec.Create(CountTable.Create([a], [1, 2, 3]), GeneratorSet.Maximal(), SamplingPlan.Poisson);
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [1, 2], 1));
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [1, 1, 1], 1));
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [1, 2, double.NaN], 1));
-        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [1, 2, double.MaxValue], 2));
-        Assert.Throws<ArgumentOutOfRangeException>("degree", () => ScoreTerms.Polynomial(a, [1, 2, 2], 2));
-        Assert.Throws<ArgumentException>("by", () => ScoreTerms.SlopesByLevel(a, [1, 2, 3], a));
-        Assert.Throws<ArgumentException>("columnScores", () => ScoreTerms.LinearByLinear(a, [1, 2, 3], b, [1, double.MaxValue]));
-        var score = ScoreTerms.Polynomial(other, [1, 2, 3], 1);
-        Assert.Throws<ArgumentException>("scores", () => Fit(spec, score));
-        Assert.Throws<ArgumentException>("layer", () => ScoreTerms.Layered(score, other));
-        Assert.Throws<ArgumentException>("groups", () => ScoreTerms.Layered(score, b, [1, 1]));
-    }
-
-    [Fact]
-    public void EvenAliasedScoresCountAgainstTheBudgets()
-    {
-        var axis = TableAxis.Create<int>("axis", [1, 2, 3]);
-        var table = CountTable.Create([axis], [4, 7, 8]);
-        var terms = GeneratorSet.Maximal(Generator.Of(axis));
-        var score = ScoreTerms.Polynomial(axis, [1, 2, 3], 1);
-        var narrow = LogLinearSpec.Create(table, terms, SamplingPlan.Poisson, maxColumns: 3);
-        Assert.Throws<ArgumentException>("scores", () => Fit(narrow, score));
+        var table = CountTable.Create([a, b], [8, 4, 6, 6, 4, 8]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b));
         var spec = LogLinearSpec.Create(table, terms, SamplingPlan.Poisson);
-        var plain = Regular(LogLinear.Fit(spec));
-        var options = new LogLinearOptions { MaxWorkspaceBytes = plain.EstimatedWorkspaceBytes };
-        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [score], options, Token));
+        var product = ScoreTerms.LinearByLinear(a, [0, 1, 2], b, [0, 1]);
+        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [0, 1], 1));
+        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [0, 0, 0], 1));
+        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [0, double.NaN, 1], 1));
+        Assert.Throws<ArgumentException>("scores", () => ScoreTerms.Polynomial(a, [0, 1e200, 1], 2));
+        Assert.Throws<ArgumentException>("columnScores", () => ScoreTerms.LinearByLinear(a, [0, 1e-200, 1], b, [0, 1e-200]));
+        Assert.Throws<ArgumentOutOfRangeException>("degree", () => ScoreTerms.Polynomial(a, [0, 1, 2], 3));
+        Assert.Throws<ArgumentException>("by", () => ScoreTerms.SlopesByLevel(a, [0, 1, 2], a));
+        Assert.Throws<ArgumentException>("layer", () => ScoreTerms.Layered(product, b));
+        var copy = TableAxis.Create<int>("b", [0, 1]);
+        Assert.Throws<ArgumentException>("scores", () => Fit(spec, ScoreTerms.Polynomial(copy, [0, 1], 1)));
+        var narrow = LogLinearSpec.Create(table, terms, SamplingPlan.Poisson, maxColumns: 4);
+        var few = LogLinearSpec.Create(table, terms, SamplingPlan.Poisson, maxTerms: 3);
+        Assert.Throws<ArgumentException>("scores", () => Fit(narrow, product));
+        Assert.Throws<ArgumentException>("scores", () => Fit(few, product));
+
+        var options = new LogLinearOptions { MaxWorkspaceBytes = Regular(LogLinear.Fit(spec)).EstimatedWorkspaceBytes };
+        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [product], options, Token));
         Assert.Equal(TableFitError.WorkspaceLimit, failure.Error);
         Assert.Null(failure.Basis);
-        SameFit(plain, Fit(spec, score));
-    }
-
-    private static (CountTable, TableAxis, TableAxis, TableAxis, TableAxis) Opinions()
-    {
-        var race = TableAxis.Create<int>("race", [0, 1]);
-        var sex = TableAxis.Create<string>("sex", ["Male", "Female"]);
-        var opinion = TableAxis.Create<string>("opinion", ["Undecided", "Yes", "No"]);
-        var age = TableAxis.Create<int>("age", [1, 2, 3, 4, 5, 6]);
-        var counts = new long[72];
-        for (var i = 0; i < counts.Length; i++)
-        {
-            var ageEffect = (i / 6 % 3) switch { 1 => 2 * (i % 6), 2 => 5 - i % 6, _ => 0 };
-            counts[i] = 12 + ((17 * i + 5 * i * i) % 29) + ageEffect;
-        }
-
-        return (CountTable.Create([race, sex, opinion, age], counts), race, sex, opinion, age);
     }
 
     private static TableFit Fit(LogLinearSpec spec, ScoreTerms scores, CodingOptions? coding = null) =>
         Regular(LogLinear.FitScored(spec, [scores], new LogLinearOptions { Coding = coding ?? CodingOptions.Treatment }, Token));
 
-    private static double Coefficient(TableFit fit, int index) =>
-        SamplingInference.From(fit, Token).Estimate(Contrast.ForColumn(fit.Basis.ColumnRank.Schema.Columns[index]))[0].Estimate;
-
-    private static void SameFit(TableFit first, TableFit second)
+    private static void SameFit(TableFit expected, TableFit actual)
     {
-        Assert.Equal(first.Rank, second.Rank);
-        Near(first.Deviance, second.Deviance);
-        for (var i = 0; i < first.FittedCounts.Length; i++)
-            Near(first.FittedCounts[i], second.FittedCounts[i]);
+        Assert.Equal(expected.Rank, actual.Rank);
+        Near(expected.LogLikelihood, actual.LogLikelihood);
+        Near(expected.Deviance, actual.Deviance);
+        for (var i = 0; i < expected.FittedCounts.Length; i++)
+            Near(expected.FittedCounts[i], actual.FittedCounts[i]);
     }
 
-    private static void Nested(TableFit smaller, TableFit larger, int df)
+    private static void Nested(TableFit reduced, TableFit full, int df, double improvement)
     {
-        var test = TableComparison.Nested(smaller, larger, NestedStatistic.LikelihoodRatio);
-        Assert.Equal(df, test.DegreesOfFreedom);
-        Near(smaller.Deviance - larger.Deviance, test.Statistic);
+        var comparison = TableComparison.Nested(reduced, full, NestedStatistic.LikelihoodRatio);
+        Assert.Equal(df, comparison.DegreesOfFreedom);
+        Near(improvement, comparison.Statistic);
     }
 }

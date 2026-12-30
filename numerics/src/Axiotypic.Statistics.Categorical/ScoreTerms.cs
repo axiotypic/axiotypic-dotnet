@@ -7,9 +7,11 @@ namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>Fixed score columns to add to a table model with <see cref="LogLinear.FitScored"/>.</summary>
 /// <remarks>
-/// Give one finite score per level, in the axis's declared order. The methods copy the scores. Equal scores tie
-/// effects without combining cells. Supply the unordered main effects and any nuisance interactions separately in
-/// the <see cref="LogLinearSpec"/>. Use the same axis objects in the terms and the table.
+/// Give one finite score per level in declared order. The methods copy the scores and subtract the first
+/// score unless requested otherwise. Equal scores tie effects without combining cells. Supply unordered
+/// main effects and nuisance interactions in the <see cref="LogLinearSpec"/>. Use the same axis objects
+/// in the terms and the table. See chapter 7 of
+/// <see href="https://doi.org/10.1007/978-3-031-69038-9">Christensen (2025)</see>.
 /// </remarks>
 public sealed class ScoreTerms
 {
@@ -39,70 +41,72 @@ public sealed class ScoreTerms
     /// <summary>Gets the number of candidates before checking for aliases on the active cells.</summary>
     public int ColumnCount { get; }
 
-    /// <summary>Multiplies the row and column scores. With both main effects and unit steps the coefficient is the
-    /// log odds ratio for adjacent levels.</summary>
-    /// <exception cref="ArgumentException">The axes coincide, a score vector is invalid, or a nonzero product
-    /// overflows or rounds to zero.</exception>
-    public static ScoreTerms LinearByLinear(TableAxis row, ReadOnlySpan<double> rowScores,
-        TableAxis column, ReadOnlySpan<double> columnScores)
+    /// <summary>Multiplies a row score by a column score to give one association column.</summary>
+    /// <remarks>With both main effects, a unit step on each axis has log odds ratio equal to the coefficient.</remarks>
+    /// <exception cref="ArgumentException">The axes coincide, a score vector has the wrong length or no variation,
+    /// centering ties distinct scores, or a score, difference or product is outside the finite range.</exception>
+    public static ScoreTerms LinearByLinear(TableAxis row, ReadOnlySpan<double> rowScores, TableAxis column,
+        ReadOnlySpan<double> columnScores) =>
+        LinearByLinear(row, rowScores, column, columnScores, center: true);
+
+    /// <summary>Multiplies the scores, optionally keeping their supplied origins.</summary>
+    /// <remarks>
+    /// Set <paramref name="center"/> to false for coefficients and restrictions on the supplied scale. If both main
+    /// effects are free, the solver can still shift the origins internally without changing the model. When either
+    /// main effect is absent, moving the origins can change the model.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The axes coincide, the scores are invalid or the product is out of range.</exception>
+    public static ScoreTerms LinearByLinear(TableAxis row, ReadOnlySpan<double> rowScores, TableAxis column,
+        ReadOnlySpan<double> columnScores, bool center)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(column);
-        if (column == row)
-            throw new ArgumentException("Use two different axes.", nameof(column));
-        var x = CheckScores(row, rowScores, nameof(rowScores));
-        var y = CheckScores(column, columnScores, nameof(columnScores));
-        if (!double.IsFinite(x.Largest * y.Largest) || x.SmallestNonzero * y.SmallestNonzero == 0)
-            throw new ArgumentException("Rescale the scores so nonzero products stay finite and nonzero.", nameof(columnScores));
+        if (row == column)
+            throw new ArgumentException("Use different axes for the two scores.", nameof(column));
 
-        return new ScoreTerms(row, rowScores.ToArray(), 1, column, columnScores.ToArray());
+        var x = CopyScores(row, rowScores, nameof(rowScores), center);
+        var y = CopyScores(column, columnScores, nameof(columnScores), center);
+        var (smallX, largeX) = Range(x);
+        var (smallY, largeY) = Range(y);
+        CheckRange(smallX * smallY, largeX * largeY, nameof(columnScores));
+        return new ScoreTerms(row, x, 1, column, y);
     }
 
-    /// <summary>Multiplies a score by each contrast of <paramref name="by"/>. Treatment coding sets the reference
-    /// slope to zero. Sum coding makes the slopes sum to zero.</summary>
-    /// <remarks>Include the main effect of the scored axis to allow a common slope.</remarks>
-    /// <exception cref="ArgumentException">The scores are invalid or the second axis has no contrast or repeats the first.</exception>
-    public static ScoreTerms SlopesByLevel(TableAxis axis, ReadOnlySpan<double> scores, TableAxis by)
-    {
-        ArgumentNullException.ThrowIfNull(by);
-        return Polynomial(axis, scores, 1, by);
-    }
-
-    /// <summary>Uses powers one through <paramref name="degree"/> of a score, optionally multiplied by each
-    /// contrast of <paramref name="by"/> as in <see cref="SlopesByLevel"/>.</summary>
-    /// <remarks>Within each power the contrasts follow level order. Center or rescale large scores before taking powers.</remarks>
-    /// <exception cref="ArgumentException">The scores or second axis are invalid, or a nonzero power overflows
-    /// or rounds to zero.</exception>
+    /// <summary>Forms the powers of a score from one through the given degree, in that order.</summary>
+    /// <remarks>Omit the categorical main effect of the scored axis to replace it by a trend.</remarks>
+    /// <exception cref="ArgumentException">The scores have the wrong length or no variation, centering ties distinct
+    /// scores, or a score, difference or power is outside the finite range.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The degree is below one or reaches the number of distinct scores.</exception>
-    /// <exception cref="OverflowException">The number of columns exceeds <see cref="int.MaxValue"/>.</exception>
-    public static ScoreTerms Polynomial(TableAxis axis, ReadOnlySpan<double> scores, int degree, TableAxis? by = null)
+    public static ScoreTerms Polynomial(TableAxis axis, ReadOnlySpan<double> scores, int degree)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(degree);
-        if (by == axis || by?.LevelCount == 1)
-            throw new ArgumentException("Use another axis with at least two levels.", nameof(by));
+        return new ScoreTerms(axis, Trend(axis, scores, degree), degree, null, null);
+    }
 
-        var (smallestNonzero, largest) = CheckScores(axis, scores, nameof(scores));
-        if (degree > 1)
-        {
-            var sorted = scores.ToArray();
-            Array.Sort(sorted);
-            var distinct = 1;
-            for (var i = 1; i < sorted.Length; i++)
-            {
-                if (sorted[i] != sorted[i - 1])
-                    distinct++;
-            }
+    /// <summary>Multiplies each power of a score by the contrasts of another axis, with contrasts varying fastest.</summary>
+    /// <remarks>
+    /// Treatment coding sets the slope at the reference level to zero. Sum coding makes the slopes sum to zero.
+    /// Include a common <see cref="Polynomial"/> as well if the main trend is not already in the model.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The other axis is the same or has only one level, or the scores are
+    /// invalid for <see cref="Polynomial"/>.</exception>
+    /// <exception cref="OverflowException">The number of columns exceeds the range of an integer.</exception>
+    public static ScoreTerms SlopesByLevel(TableAxis axis, ReadOnlySpan<double> scores, TableAxis by, int degree = 1)
+    {
+        ArgumentNullException.ThrowIfNull(axis);
+        ArgumentNullException.ThrowIfNull(by);
+        if (axis == by || by.LevelCount < 2)
+            throw new ArgumentException("Choose another axis with at least two levels.", nameof(by));
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, distinct);
-            if (!double.IsFinite(Math.Pow(largest, degree)) || Math.Pow(smallestNonzero, degree) == 0)
-                throw new ArgumentException("Rescale the scores so nonzero powers stay finite and nonzero.", nameof(scores));
-        }
-
-        return new ScoreTerms(axis, scores.ToArray(), degree, by, null);
+        return new ScoreTerms(axis, Trend(axis, scores, degree), degree, by, null);
     }
 
     /// <summary>Gives each level of another axis its own copy of the columns, in level order.</summary>
+    /// <exception cref="ArgumentException">The terms already have a layer or repeat the axis.</exception>
+    /// <exception cref="OverflowException">The number of columns exceeds <see cref="int.MaxValue"/>.</exception>
+    public static ScoreTerms Layered(ScoreTerms terms, TableAxis layer) => Layered(terms, layer, []);
+
+    /// <summary>Assigns a shared copy of the columns to each group of layers.</summary>
     /// <remarks>
     /// To share coefficients across levels, give a group number per level, starting at zero with no gaps. The method
     /// copies the numbers and groups the columns in that order. Empty <paramref name="groups"/> gives one copy per level.
@@ -110,7 +114,7 @@ public sealed class ScoreTerms
     /// </remarks>
     /// <exception cref="ArgumentException">The terms already have a layer, the axis repeats or the groups are invalid.</exception>
     /// <exception cref="OverflowException">The number of columns exceeds <see cref="int.MaxValue"/>.</exception>
-    public static ScoreTerms Layered(ScoreTerms terms, TableAxis layer, ReadOnlySpan<int> groups = default)
+    public static ScoreTerms Layered(ScoreTerms terms, TableAxis layer, ReadOnlySpan<int> groups)
     {
         ArgumentNullException.ThrowIfNull(terms);
         ArgumentNullException.ThrowIfNull(layer);
@@ -143,28 +147,68 @@ public sealed class ScoreTerms
             layer, groups.IsEmpty ? null : groups.ToArray(), count);
     }
 
-    private static (double SmallestNonzero, double Largest) CheckScores(TableAxis axis, ReadOnlySpan<double> scores,
-        string parameter)
+    private static double[] Trend(TableAxis axis, ReadOnlySpan<double> scores, int degree)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(degree);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, axis.LevelCount);
+        var x = CopyScores(axis, scores, nameof(scores), center: true);
+        if (degree > 1)
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(degree, x.Distinct().Count());
+        var (small, large) = Range(x);
+        CheckRange(Math.Pow(small, degree), Math.Pow(large, degree), nameof(scores));
+        return x;
+    }
+
+    private static double[] CopyScores(TableAxis axis, ReadOnlySpan<double> scores, string parameter, bool center)
     {
         if (scores.Length != axis.LevelCount)
-            throw new ArgumentException("Expected one score per level.", parameter);
-        var smallestNonzero = double.PositiveInfinity;
-        var largest = 0.0;
-        var varies = false;
-        foreach (var score in scores)
+            throw new ArgumentException("Supply one score per level.", parameter);
+
+        var first = center ? scores[0] : 0;
+        var values = new double[scores.Length];
+        if (first != 0 && scores.Length > 2)
         {
-            if (!double.IsFinite(score))
-                throw new ArgumentException("Expected finite scores.", parameter);
-            var size = Math.Abs(score);
-            if (size > 0)
-                smallestNonzero = Math.Min(smallestNonzero, size);
-            largest = Math.Max(largest, size);
-            varies |= score != scores[0];
+            // Subtraction preserves order, so any new tie occurs between adjacent scores in sorted order.
+            // Reuse the copy for the centered scores in the original level order below.
+            scores.CopyTo(values);
+            Array.Sort(values);
+            for (var i = 1; i < values.Length; i++)
+            {
+                if (values[i] != values[i - 1] && values[i] - first == values[i - 1] - first)
+                    throw new ArgumentException("Rescale the scores to keep distinct values separate after centering.", parameter);
+            }
         }
 
-        if (!varies)
-            throw new ArgumentException("Expected at least two distinct scores.", parameter);
-        return (smallestNonzero, largest);
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = scores[i] - first;
+            if (!double.IsFinite(values[i]))
+                throw new ArgumentException("Scores and their differences must be finite.", parameter);
+        }
+
+        if (!values.AsSpan().ContainsAnyExcept(values[0]))
+            throw new ArgumentException("Supply at least two distinct scores.", parameter);
+        return values;
+    }
+
+    // Check the whole declared grid without forming a product for each cell or a column for each power.
+    private static (double Small, double Large) Range(double[] values)
+    {
+        double small = double.PositiveInfinity, large = 0;
+        foreach (var value in values)
+        {
+            if (value != 0)
+                small = Math.Min(small, Math.Abs(value));
+            large = Math.Max(large, Math.Abs(value));
+        }
+
+        return (small, large);
+    }
+
+    private static void CheckRange(double small, double large, string parameter)
+    {
+        if (small == 0 || !double.IsFinite(large))
+            throw new ArgumentException("Rescale the scores to avoid underflow or overflow.", parameter);
     }
 
     internal bool UsesOnly(IReadOnlyList<TableAxis> axes) =>

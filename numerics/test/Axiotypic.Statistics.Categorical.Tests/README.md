@@ -43,6 +43,35 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Fixed scores
+
+[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic tables. Check ranks, degrees of freedom and design columns
+exactly. For estimates, fitted counts, deviances and likelihoods allow 10⁻¹⁰ plus 10⁻⁸ times the absolute reference.
+Require scaled errors at most 10⁻⁹ for both the ordinary margins and the score equations. The F# check uses absolute
+10⁻⁹ for counts and 10⁻⁸ for the deviance difference.
+
+- **C26, two axes.** Number rows and columns from zero. The means 16 × 2^((i−1)(j−1)) have the observed margins and
+  the observed sum of ij times count. For independence take the product of the margins divided by 584. For separate
+  row slopes start all means at one. Scale each column to its observed total. Within each row multiply cell j by
+  exp(bj), bisecting b between −10 and 10 for 60 steps to match the observed mean of j. Scale the row to its total.
+  Repeat until no cell changes by more than 10⁻¹². For column slopes transpose the counts first. The two deviances are
+  7.423734626359 and 6.945133991342. In the layered example, swapping the counts in the second layer makes the pooled
+  cross product balance at a common coefficient of zero, while the separate odds ratios are 9 and 1/9.
+- **C26, age and opinion.** The four groups have identical totals for each opinion. Sum over groups and fit the three
+  proportions within each age. Relative to the first opinion use two logits with intercepts and age minus 3.5. For
+  degree two also use squared centered age minus 35/12. For the categorical fit take the observed proportions by age.
+  Divide the resulting counts by four for each group. The deviances on the original 72 cells are 33.19604605248,
+  33.07894484812 and 25.79639455107. Degree five spans the six age levels with the intercept.
+- **C16, decided votes.** Use 40 trials for each of 24 profiles. Fit a binary logit with four group intercepts and
+  either five age indicators or age minus 3.5. To tie the first two groups, use one intercept for both. Keep all
+  trials and residuals separate. In the smaller example two groups share odds of 1/2 because their combined yes count
+  is 30 out of 90. Their fitted yes counts are 10 and 20, including a group with no observed yes votes.
+
+For both logit references start the coefficients at zero. For each coefficient in turn solve for zero weighted
+residual sum by bisection on a change between −10 and 10, using the predictor as the weight. Stop when every change
+in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
+binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
@@ -417,10 +446,10 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
-## Fixed scores
+## Structured scores and pooled layers
 
-[ScoreTermsTests](ScoreTermsTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments and degrees
-of freedom exactly. For numerical results use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
+[StructuredScoreTests](StructuredScoreTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments
+and degrees of freedom exactly. Use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
 Require the scaled equation errors to be at most 10⁻⁹. The following independent calculations used binary64 arithmetic.
 
 - C26 uses a 4 × 4 table with row totals 108, 104, 111 and 103. Start with a constant mean. In turn, scale each row and
@@ -448,6 +477,9 @@ Require the scaled equation errors to be at most 10⁻⁹. The following indepen
   deviance of 48.75410760 on 20 degrees of freedom.
 - The three symmetric 2 × 2 layers have diagonal to off-diagonal ratios 24/12, 9/18 and 24/6. Their odds ratios are
   the squares of those ratios. Pooling the first and third gives 48/18 while their row totals stay at 36 and 30.
+- Fixing the product coefficient at zero in the 3 × 3 table with equal margins gives 20 in each cell. The
+  adjacent log odds ratio and its coefficient have the same standard error because both steps are one.
+  Compare these standard errors to relative tolerance 10⁻¹⁰. The repeated-cell checks compare every weight exactly.
 
 ## Outstanding source comparisons
 
@@ -471,13 +503,10 @@ two independent readings by key and have another reviewer check the measurements
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
-- C16 needs the original opinion cells, the Yes and No recode and the age trend and tied effects of §4.6 and Exercise
-  4.8.14. Keep the decided versus undecided rounding question separate.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
-- C26 needs the cholesterol and opinion tables of Examples 7.1.1 and 7.2.1, the score order and both sets of slopes.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
