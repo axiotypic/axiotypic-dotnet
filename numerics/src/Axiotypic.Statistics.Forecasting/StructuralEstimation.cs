@@ -14,9 +14,9 @@ namespace Axiotypic.Statistics.Forecasting;
 internal sealed record StructuralEstimate(StructuralSetting Setting, StructuralVariances Variances, StructuralModel Model,
     bool SlopeAtLimit, bool SeasonAtLimit);
 
-/// <summary>An average over the settings. Without a stable one there is no mixture. The mixture has its own units.</summary>
+/// <summary>An average over the settings, whether or not it settled. The mixture has its own units.</summary>
 internal sealed class StructuralWeightedFit(StructuralRound[] rounds, StructuralRound average,
-    StructuralMixture? posterior)
+    StructuralMixture posterior, bool isStable)
 {
     // The top tenth of a range has a tenth of the starting weight.
     private const double LargestShareNearLimit = 0.25;
@@ -24,10 +24,12 @@ internal sealed class StructuralWeightedFit(StructuralRound[] rounds, Structural
     /// <summary>Gets the average of each round on its own, in the units of the history.</summary>
     internal ReadOnlySpan<StructuralRound> Rounds => rounds;
 
-    /// <summary>Gets the average over every round, or the last round if the average did not settle.</summary>
+    /// <summary>Gets the average over the settings of every round, in the units of the history.</summary>
     internal StructuralRound Average => average;
-    internal StructuralMixture? Posterior => posterior;
-    internal bool IsStable => posterior is not null;
+    internal StructuralMixture Posterior => posterior;
+
+    /// <summary>Gets whether two doublings in a row agreed. If not, every forecast must say so.</summary>
+    internal bool IsStable => isStable;
 
     /// <summary>
     /// Gets whether the history favors slopes near the upper end of their range, so that the forecast can be too narrow.
@@ -108,7 +110,9 @@ internal sealed class StructuralEstimation
     /// <param name="maxSettings">The most settings in one round.</param>
     /// <remarks>
     /// The rule is strict. In 120 simulated series of 24 to 200 months, 7 did not settle within 4,096 settings, and doubling
-    /// them again did not help. Most had single settings of slightly too much weight in a corner of the ranges.
+    /// them again did not help. Most had single settings of slightly too much weight in a corner of the ranges. For these 7,
+    /// both ends of the 90% range for the year were still within 0.33% of its width of a separate calculation. The last round
+    /// alone was within 0.49%.
     /// </remarks>
     internal StructuralWeightedFit Average(int maxSettings = 4096)
     {
@@ -119,7 +123,7 @@ internal sealed class StructuralEstimation
         List<double> allWeights = [];
         StructuralRound? previous = null;
         var settled = 0;
-        for (var count = FirstCount; count <= maxSettings; count *= 2)
+        for (var count = FirstCount; count <= maxSettings && settled < 2; count *= 2)
         {
             var settings = new StructuralSetting[count];
             var evidence = new StructuralEvidence[count];
@@ -141,17 +145,13 @@ internal sealed class StructuralEstimation
             settled = previous is not null && current.Passes(previous) ? settled + 1 : 0;
             previous = current;
             rounds.Add(Restore(current));
-            if (settled == 2)
-            {
-                // Each round checks the ones before it with settings of its own. Each weight allows for the
-                // proposal of its own round, so together they give a better average than the last alone.
-                var mixture = new StructuralMixture([.. allSettings], [.. allEvidence], [.. allWeights],
-                    _regression.DegreesOfFreedom);
-                return new StructuralWeightedFit([.. rounds], Restore(mixture.Summary), mixture);
-            }
         }
 
-        return new StructuralWeightedFit([.. rounds], rounds[^1], posterior: null);
+        // Each round checks the ones before it with settings of its own. Each weight allows for the proposal of its own round,
+        // so together they give a better average than the last alone, and more so if the rounds do not agree.
+        var mixture = new StructuralMixture([.. allSettings], [.. allEvidence], [.. allWeights],
+            _regression.DegreesOfFreedom);
+        return new StructuralWeightedFit([.. rounds], Restore(mixture.Summary), mixture, settled == 2);
     }
 
     private StructuralRound Restore(StructuralRound round) => round with

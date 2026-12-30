@@ -72,14 +72,14 @@ public sealed class StructuralEstimationTests
         Assert.True(rounds.Length >= 3);
         Assert.Equal(Enumerable.Range(0, rounds.Length).Select(i => 256 << i), rounds.Select(r => r.Count));
         Assert.True(rounds[^1].Passes(rounds[^2]) && rounds[^2].Passes(rounds[^3]));
-        Assert.Equal(1, fit.Posterior!.Weights.ToArray().Sum(), 1e-12);
+        Assert.Equal(1, fit.Posterior.Weights.ToArray().Sum(), 1e-12);
         Assert.Equal(rounds.Sum(r => r.Count), fit.Average.Count);
         Assert.Equal(fit.Average.Count, fit.Posterior.Settings.Length);
 
         var early = estimation.Average(maxSettings: 512);
         Assert.False(early.IsStable);
-        Assert.Null(early.Posterior);
-        Assert.Equal(early.Rounds[^1], early.Average);
+        Assert.Equal(256 + 512, early.Average.Count);
+        Assert.Equal(early.Average.Count, early.Posterior.Settings.Length);
         Assert.Throws<ArgumentOutOfRangeException>("maxSettings", () => estimation.Average(maxSettings: 128));
         Assert.Equal(2, early.Rounds.Length);
     }
