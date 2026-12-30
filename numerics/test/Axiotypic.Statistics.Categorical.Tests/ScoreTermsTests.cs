@@ -205,6 +205,73 @@ public sealed class ScoreTermsTests
     }
 
     [Fact]
+    public void NestedChecksTheDifferenceBetweenNearlyEqualScoreColumns()
+    {
+        var x = TableAxis.Create<int>("x", [0, 1, 2, 3, 4]);
+        var table = CountTable.Create([x], [10, 35, 20, 20, 15]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        double[] tied = [0, 1, 1, 2, 3];
+        var cubic = Fit(spec, ScoreTerms.Polynomial(x, tied, 3));
+        var first = ScoreTerms.Polynomial(x, tied, 1);
+        var second = ScoreTerms.Polynomial(x, [0, 1, 1 + 1e-11, 2, 3], 1);
+        var pair = Regular(LogLinear.FitScored(spec, [first, second], cancellationToken: Token));
+
+        // Only the pair can vary the third cell independently of the second.
+        Assert.Equal((3, 4), (pair.Rank, cubic.Rank));
+        Assert.Throws<ArgumentException>("reduced", () => TableComparison.Nested(pair, cubic, NestedStatistic.LikelihoodRatio));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e155)]
+    public void NestedDistinguishesLinearAndAlternatingScoresAtEitherScale(double scale)
+    {
+        var x = TableAxis.Create<int>("x", [0, 1, 2, 3]);
+        var table = CountTable.Create([x], [10, 20, 20, 10]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var linear = Fit(spec, ScoreTerms.Polynomial(x, [0, scale, 2 * scale, 3 * scale], 1));
+        var alternating = Fit(spec, ScoreTerms.Polynomial(x, [0, scale, 0, scale], 1));
+        var quadratic = Fit(spec, ScoreTerms.Polynomial(x, [0, 1, 2, 3], 2));
+
+        Assert.Equal(1, TableComparison.Nested(linear, quadratic, NestedStatistic.LikelihoodRatio).DegreesOfFreedom);
+        Assert.Throws<ArgumentException>("reduced", () =>
+            TableComparison.Nested(alternating, quadratic, NestedStatistic.LikelihoodRatio));
+    }
+
+    [Fact]
+    public void CenteringAllowsDeclaredTiesButCannotCreateNewOnes()
+    {
+        var group = TableAxis.Create<int>("group", [0, 1, 2]);
+        var vote = TableAxis.Create<int>("vote", [0, 1]);
+        var tied = ScoreTerms.SlopesByLevel(group, [1e16, 0, 0], vote);
+        Assert.Equal(1, tied.ColumnCount);
+
+        // Both 0 and 1 round to -1e16 after subtracting the first score.
+        var error = Assert.Throws<ArgumentException>("scores", () => ScoreTerms.SlopesByLevel(group, [1e16, 0, 1], vote));
+        Assert.Contains("Rescale", error.Message, StringComparison.Ordinal);
+        var unsorted = TableAxis.Create<int>("unsorted", [0, 1, 2, 3]);
+        Assert.Throws<ArgumentException>("columnScores", () =>
+            ScoreTerms.LinearByLinear(vote, [0, 1], unsorted, [1e16, 0, 4, 1]));
+    }
+
+    [Fact]
+    public void SmallScoreProductsKeepBothRowRestrictionsInTheFitAndWaldTest()
+    {
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var column = TableAxis.Create<int>("column", [0, 1]);
+        var table = CountTable.Create([row, column], [30, 10, 10, 30]);
+        var terms = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(row));
+        var fit = Fit(spec, ScoreTerms.LinearByLinear(row, [0, 1e-6], column, [0, 1e-6]));
+        var both = fit.Basis.Contrast([0, 1, 2, 3], [-1, 1, 0, 0, 0, 0, -1, 1]).EqualTo();
+
+        var restricted = Regular(LogLinear.FitRestricted(fit, both, Token));
+        foreach (var mean in restricted.FittedCounts)
+            Near(20, mean);
+        Assert.Equal(2, SamplingInference.From(fit, Token).WaldTest(both).NumeratorDegreesOfFreedom);
+    }
+
+    [Fact]
     public void RestrictingALargeScoreToZeroKeepsTheCommonIntercept()
     {
         var x = TableAxis.Create<int>("x", [0, 1]);

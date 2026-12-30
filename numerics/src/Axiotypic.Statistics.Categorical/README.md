@@ -121,7 +121,8 @@ more parameters. Exchange the axes to fit a different slope on the row scores in
 
 - **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
   scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
-  counts stay the same. Choose scores before looking at the counts if you plan to use the usual tests.
+  counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
+  subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
 - **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
   The categorical main effects absorb the common slope. If the model has no such main effect, add
   `ScoreTerms.Polynomial` for the common trend. Its columns are successive powers starting at one. For a trend in the

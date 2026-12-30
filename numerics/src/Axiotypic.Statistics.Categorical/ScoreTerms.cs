@@ -9,7 +9,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// <remarks>
 /// Supply one finite score per level, in the order of the keys on the original table axis. Each method copies the
 /// scores and subtracts the first score before forming powers or products. Ties leave the levels and their counts
-/// separate. Specify unordered main effects and fixed totals in <see cref="LogLinearSpec"/>.
+/// separate. If subtraction rounds distinct scores to the same value, the method rejects the scores.
+/// Specify unordered main effects and fixed totals in <see cref="LogLinearSpec"/>.
 /// See chapter 7 of <see href="https://doi.org/10.1007/978-3-031-69038-9">Christensen (2025)</see>.
 /// </remarks>
 public sealed class ScoreTerms
@@ -39,8 +40,8 @@ public sealed class ScoreTerms
 
     /// <summary>Multiplies a row score by a column score to give one association column.</summary>
     /// <remarks>With both main effects, a unit step on each axis has log odds ratio equal to the coefficient.</remarks>
-    /// <exception cref="ArgumentException">The axes coincide, a score vector has the wrong length or no variation, or
-    /// a score, difference or product is outside the finite range.</exception>
+    /// <exception cref="ArgumentException">The axes coincide, a score vector has the wrong length or no variation,
+    /// centering ties distinct scores, or a score, difference or product is outside the finite range.</exception>
     public static ScoreTerms LinearByLinear(TableAxis row, ReadOnlySpan<double> rowScores, TableAxis column,
         ReadOnlySpan<double> columnScores)
     {
@@ -59,8 +60,8 @@ public sealed class ScoreTerms
 
     /// <summary>Forms the powers of a score from one through the given degree, in that order.</summary>
     /// <remarks>Omit the categorical main effect of the scored axis to replace it by a trend.</remarks>
-    /// <exception cref="ArgumentException">The scores have the wrong length or no variation, or a score, difference
-    /// or power is outside the finite range.</exception>
+    /// <exception cref="ArgumentException">The scores have the wrong length or no variation, centering ties distinct
+    /// scores, or a score, difference or power is outside the finite range.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The degree is below one or reaches the number of levels.</exception>
     public static ScoreTerms Polynomial(TableAxis axis, ReadOnlySpan<double> scores, int degree)
     {
@@ -115,10 +116,24 @@ public sealed class ScoreTerms
         if (scores.Length != axis.LevelCount)
             throw new ArgumentException("Supply one score per level.", parameter);
 
+        var first = scores[0];
         var values = new double[scores.Length];
+        if (first != 0 && scores.Length > 2)
+        {
+            // Subtraction preserves order, so any new tie occurs between adjacent scores in sorted order.
+            // Reuse the copy for the centered scores in the original level order below.
+            scores.CopyTo(values);
+            Array.Sort(values);
+            for (var i = 1; i < values.Length; i++)
+            {
+                if (values[i] != values[i - 1] && values[i] - first == values[i - 1] - first)
+                    throw new ArgumentException("Rescale the scores to keep distinct values separate after centering.", parameter);
+            }
+        }
+
         for (var i = 0; i < values.Length; i++)
         {
-            values[i] = scores[i] - scores[0];
+            values[i] = scores[i] - first;
             if (!double.IsFinite(values[i]))
                 throw new ArgumentException("Scores and their differences must be finite.", parameter);
         }
