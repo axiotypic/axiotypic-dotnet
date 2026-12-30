@@ -11,6 +11,9 @@ namespace Axiotypic.MachineLearning;
 public static class ClassificationPipelineExtensions
 {
     /// <summary>Uses the transformed features to fit the final classifier.</summary>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="pipeline">The plan for transforming the training and prediction rows.</param>
+    /// <param name="classifier">The classifier to fit after transforming the features.</param>
     public static ClassificationPipeline<TModel> Then<TModel>(this Pipeline pipeline, IBinaryClassifier<TModel> classifier)
         where TModel : IBinaryClassificationModel
     {
@@ -20,6 +23,9 @@ public static class ClassificationPipelineExtensions
     }
 
     /// <summary>Uses the scaled features to fit the final classifier.</summary>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="pipeline">The plan for transforming the training and prediction rows.</param>
+    /// <param name="classifier">The classifier to fit after transforming the features.</param>
     public static SparseClassificationPipeline<TModel> Then<TModel>(this SparsePipeline pipeline,
         ISparseBinaryClassifier<TModel> classifier) where TModel : ISparseBinaryClassificationModel
     {

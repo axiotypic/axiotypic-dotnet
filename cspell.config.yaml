@@ -87,6 +87,7 @@ words:
   - backtesting
   - backtests
   - Bakirov
+  - Balakrishnan
   - barycenters
   - Bateman
   - baydin
@@ -114,6 +115,7 @@ words:
   - blazor
   - bluestein
   - bobyqa
+  - Boeck
   - bogacki
   - Bolin
   - Bowdler
@@ -134,6 +136,7 @@ words:
   - chisquare
   - chordality
   - chordless
+  - chunksize
   - chwirut
   - Cinelli
   - citeproc
@@ -182,6 +185,7 @@ words:
   - discordances
   - discordants
   - dismissable
+  - DLMF
   - docfx
   - dois
   - Dongarra
@@ -215,6 +219,7 @@ words:
   - EOBERT
   - epsabs
   - epsrel
+  - equipartition
   - erfinv
   - Eshof
   - estimability
@@ -259,6 +264,7 @@ words:
   - fval
   - gammainc
   - gammaln
+  - gammaprod
   - Garbow
   - gdef
   - gelman
@@ -277,6 +283,7 @@ words:
   - Gneiting
   - golay
   - goldfarb
+  - Gorinova
   - Golub
   - Gosset
   - gough
@@ -340,6 +347,7 @@ words:
   - interquartile
   - interventional
   - intraclass
+  - invertlaplace
   - irank
   - irfft
   - IRLS
@@ -372,6 +380,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kotz
   - Kreiner
   - Kristensen
   - krmodcomp
@@ -380,6 +389,7 @@ words:
   - Kruschke
   - Kunzmann
   - Kurowicka
+  - Kutta
   - Kuznetsova
   - lakefile
   - lanczos
@@ -505,8 +515,10 @@ words:
   - nonadditivity
   - nonbinary
   - nonblank
+  - noncenter
   - noncentered
   - noncentering
+  - noncentrality
   - noncolor
   - nonconstant
   - nonconvergence
@@ -620,6 +632,7 @@ words:
   - rasterizer
   - rasterizes
   - rasterizing
+  - Ratcliff
   - rcond
   - rcoreteam
   - recentered
@@ -653,6 +666,7 @@ words:
   - rint
   - Riutort
   - Rizzo
+  - Robnik
   - Rodríguez
   - rootfinding
   - rootogram
@@ -668,9 +682,11 @@ words:
   - Rscript
   - rstv
   - rtol
+  - Runge
   - Rutishauser
   - rvalue
   - Schipf
+  - Schucany
   - Silvapulle
   - Skaug
   - SLATEC
@@ -692,6 +708,7 @@ words:
   - sdcb
   - Sealy
   - Sebastiani
+  - Seljak
   - semidefinite
   - Seyboldt
   - sfnt

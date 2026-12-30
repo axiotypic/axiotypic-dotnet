@@ -10,9 +10,22 @@ namespace Axiotypic.MachineLearning;
 /// at 0 with ties positive. In between it tests every distinct probability of positive weight in descending order.
 /// A rule already tested at an endpoint is counted once. The first best defined score wins.
 /// </remarks>
+/// <example>
+/// A cutoff of 0.6 includes both positive rows and neither negative row. The next lower cutoff would add a false alarm.
+/// Evaluate the selected rule on separate data.
+/// <code>
+/// using Axiotypic.MachineLearning;
+///
+/// var search = new ThresholdSearch(ValidationScore.F1(new LabelRule()));
+/// var curve = search.Find([0, 1, 0, 1], [0.1, 0.6, 0.4, 0.9]);
+/// double cutoff = curve.LabelRule.Threshold; // 0.6
+/// </code>
+/// </example>
 public sealed class ThresholdSearch
 {
     /// <summary>Uses the same decision score to choose both the cutoff and the plan.</summary>
+    /// <param name="objective">Decision score to optimize. It supplies the labels, tie rule and direction of
+    /// comparison.</param>
     /// <exception cref="ArgumentException">The objective does not score binary decisions.</exception>
     public ThresholdSearch(ValidationScore objective)
     {
@@ -33,11 +46,16 @@ public sealed class ThresholdSearch
     public ValidationScore Objective => Scores.Primary;
 
     /// <summary>Copies the weights for the fits, the scores or both. This search stays unchanged.</summary>
+    /// <param name="weights">One finite, nonnegative weight per row, with at least one positive weight.</param>
+    /// <param name="weightUse">Whether to weight fitting, scoring or both.</param>
     public ThresholdSearch WithWeights(double[] weights, WeightUse weightUse = WeightUse.FitAndScore) =>
         new(Scores.WithWeights(weights, weightUse));
 
     /// <summary>Chooses a threshold from existing held-out probabilities and the original labels.</summary>
     /// <remarks>Only scoring weights affect this call. Use separate rows to test the chosen rule.</remarks>
+    /// <param name="labels">Observed labels in the original coding of the objective.</param>
+    /// <param name="probabilities">Probability of the positive label for each observation, in [0, 1].</param>
+    /// <returns>The scores at the tested cutoffs and the best rule for these rows.</returns>
     /// <exception cref="ArgumentException">The rows, labels, probabilities or weights are invalid.</exception>
     /// <exception cref="InvalidOperationException">The objective is undefined at every cutoff.</exception>
     public ThresholdCurve Find(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities) =>

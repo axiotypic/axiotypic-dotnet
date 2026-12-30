@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using Axiotypic.Collections.Generic;
 using Axiotypic.Numerics;
 
@@ -344,15 +343,30 @@ public class DataFrameNameIndexTests
     [Fact]
     public void DataFrame_AddUnnamedColumn_SkipsManyTakenNumbers()
     {
-        // Scanning the columns for each candidate name would take quadratic time.
-        const int Count = 40_000;
-        DataFrame frame = [.. Enumerable.Range(Count, Count).Select(i => Series.Create([1], $"{i}"))];
-        var watch = Stopwatch.StartNew();
-        frame.Add(Series.Create([2]));
-        frame.Insert(0, Series.Create([3]));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
-        Assert.Equal($"{2 * Count}", frame[^1].Name);
-        Assert.Equal("0", frame[0].Name);
+        // One wide frame and many narrow ones have the same number of columns. Scanning the columns for each candidate name
+        // would take quadratic time, and so much longer for the wide frame.
+        const int Frames = 40;
+        const int Count = 100;
+        var wide = Create(Frames * Count);
+        var narrow = Enumerable.Range(0, Frames).Select(_ => Create(Count)).ToArray();
+        TimeRatio.AssertAtMost(5, () => AddAndRemove(wide), () => Array.ForEach(narrow, AddAndRemove));
+
+        wide.Insert(0, Series.Create([3]));
+        Assert.Equal("0", wide[0].Name);
+
+        // The names are the numbers from the position of the next column, so that column finds all of them taken.
+        static DataFrame Create(int count) => [.. Enumerable.Range(count, count).Select(i => Series.Create([1], $"{i}"))];
+
+        static void AddAndRemove(DataFrame frame)
+        {
+            var count = frame.Count;
+            for (var i = 0; i < 100; i++)
+            {
+                frame.Add(Series.Create([2]));
+                Assert.Equal($"{2 * count}", frame[^1].Name);
+                frame.RemoveAt(count);
+            }
+        }
     }
 
     [Fact]

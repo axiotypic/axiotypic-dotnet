@@ -341,7 +341,7 @@ public sealed partial class CompiledModel
             Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
-            Operation.BetaShapeFromLogit => true,
+            Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.BinomialOfProbit => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.NegativeBinomial or Operation.NegativeBinomialLog => true,
             Operation.NormalPrior or Operation.NormalData => true,
@@ -368,7 +368,8 @@ public sealed partial class CompiledModel
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
                 or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
-                or Operation.NegativeBinomialLog or Operation.PoissonRange => 64,
+                or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
+                or Operation.BinomialOfProbit => 64,
             _ => 1,
         };
 

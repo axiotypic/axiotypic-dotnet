@@ -12,7 +12,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Checks the single nodes for normal log densities against the same formula with a node for each operation.
 /// <see cref="DistributionReferenceTests"/> compares them with high-precision values.
 /// </summary>
-public sealed class NormalKernelsTests
+public sealed class NormalDensityKernelsTests
 {
     // Values below and above the length where vectors start, and around the chunk of 256 values.
     public static TheoryData<int> Lengths => [1, 2, 15, 16, 17, 255, 256, 257, 700];

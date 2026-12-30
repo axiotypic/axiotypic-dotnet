@@ -22,6 +22,8 @@ public class SearchSpace<T> where T : notnull
 
     /// <summary>Returns the settings in candidate order for the given run seed, without fitting.</summary>
     /// <remarks>Each call starts fresh. Use the same seed and the same deterministic functions to replay a search.</remarks>
+    /// <param name="seed">Seed of the whole run. Reuse it to reproduce the draw.</param>
+    /// <param name="cancellationToken">Requests cancellation while drawing settings.</param>
     /// <exception cref="InvalidOperationException">A function threw or produced a null or nonfinite setting.</exception>
     public IReadOnlyList<T> Draw(ulong seed, CancellationToken cancellationToken = default)
     {

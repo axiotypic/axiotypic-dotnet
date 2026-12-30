@@ -733,7 +733,8 @@ public sealed class SavedRunTests
             "bayesianNewGroup", "bayesianNewGroupObservation", "bayesianGaussianProcess", "learningSplit", "learningBoostingRows",
             "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "learningOutcomePermutation",
             "numericsBootstrap", "numericsPermutation", "numericsMultinomial", "numericsForecast",
-            "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap", "regressionPermutation",
+            "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
+            "regressionPermutation",
         ], Words<RandomStreamOperation>());
 
         static IEnumerable<string> Words<T>() where T : struct, Enum => Enum.GetValues<T>().Select(SavedWord.Of);

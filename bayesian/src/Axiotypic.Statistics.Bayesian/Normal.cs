@@ -57,7 +57,7 @@ public sealed class Normal : RealDistribution
     {
         var z = (values - _mean) / _standardDeviation;
         // Halve before squaring, because a density that fits can have a square that overflows.
-        var terms = ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - NormalKernels.HalfLogTwoPi;
+        var terms = ((-0.5 * z) * z) - Functions.Log(_standardDeviation) - NormalDensityKernels.HalfLogTwoPi;
         return SingleNode(values, terms.GroupDimension)?.WithNamesOf(terms) ?? terms;
     }
 

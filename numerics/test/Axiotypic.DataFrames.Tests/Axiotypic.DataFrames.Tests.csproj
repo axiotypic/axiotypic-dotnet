@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Compile Include="../../../eng/test/TimeRatio.cs" Link="TimeRatio.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../core/test/Axiotypic.Core.Tests/NaScalarsMath.cs" Link="NaScalarsMath.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/DecimalNumbers.cs" Link="DecimalNumbers.cs" />

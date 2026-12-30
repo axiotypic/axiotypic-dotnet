@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -65,25 +64,31 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void RemovingManyCategoriesTakesOnePass()
     {
-        // Removing one category at a time moves every later category for each removal.
         const int Count = 80_000;
-        var half = Enumerable.Range(0, Count / 2).ToArray();
-        var rest = Enumerable.Range(Count / 2, Count / 2).ToArray();
-        var watch = new Stopwatch();
-        AssertRest(set => set.ExceptWith(half));
-        AssertRest(set => set.IntersectWith(rest));
-        AssertRest(set => set.SymmetricExceptWith(half));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+        var all = Enumerable.Range(0, Count).ToArray();
+        var half = all[..(Count / 2)];
+        var rest = all[(Count / 2)..];
+        AssertOnePass(set => set.ExceptWith(half));
+        AssertOnePass(set => set.IntersectWith(rest));
+        AssertOnePass(set => set.SymmetricExceptWith(half));
 
-        void AssertRest(Action<CategorySet<int>> change)
+        void AssertOnePass(Action<CategorySet<int>> change)
         {
-            var set = new CategorySet<int>(Enumerable.Range(0, Count).ToArray(), true);
-            // Time only the bulk operations. Comparing the results can dominate on a busy machine.
-            watch.Start();
-            change(set);
-            watch.Stop();
+            // Removing one category at a time moves every later category for each removal. That takes hundreds of times
+            // as long as creating the set.
+            var set = Create();
+            TimeRatio.AssertAtMost(4,
+                () =>
+                {
+                    set = Create();
+                    change(set);
+                },
+                () => Create(),
+                referenceRuns: 10);
             Assert.Equal(rest, set);
         }
+
+        CategorySet<int> Create() => new(all, true);
     }
 
     [Fact]

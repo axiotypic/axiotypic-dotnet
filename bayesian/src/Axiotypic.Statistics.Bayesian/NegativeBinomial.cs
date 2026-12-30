@@ -38,8 +38,7 @@ public sealed class NegativeBinomial : CountDistribution
 
     internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null)
     {
-        var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
-        var log = logit is null ? logarithm : Functions.LogLogistic(logit);
+        var log = Functions.KnownLogarithm(Mean);
         var data = new double[checked(2 * counts.Count)];
         for (var i = 0; i < counts.Count; i++)
         {

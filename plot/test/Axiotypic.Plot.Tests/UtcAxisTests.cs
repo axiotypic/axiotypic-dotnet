@@ -13,6 +13,15 @@ public class UtcAxisTests
     private static readonly DateTimeOffset _february = new(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void ARuleNamesItsUtcInstantInTheSummary()
+    {
+        var date = new DateTimeOffset(2025, 1, 1, 1, 0, 0, TimeSpan.FromHours(2));
+        var panel = Panel.Create(Mark.RuleY(date)).WithY(Axis.Utc());
+        Assert.Contains("horizontal rule at y = 2024-12-31T23:00:00.0000000Z", Figure.Single(panel).Prepare().Summary,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WeeksStartOnMonday()
     {
         // 3 January 2024 was a Wednesday.

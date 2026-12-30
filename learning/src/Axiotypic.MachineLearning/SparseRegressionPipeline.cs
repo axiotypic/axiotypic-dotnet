@@ -22,6 +22,11 @@ public sealed class SparseRegressionPipeline<TModel> : ISparseRegressor<FittedSp
     }
 
     /// <summary>Learns the scales, then fits the regressor to the scaled rows. Inputs are borrowed.</summary>
+    /// <param name="features">A nonempty sparse matrix with one row per observation and one column per feature.</param>
+    /// <param name="targets">One finite observed value per row, in input order.</param>
+    /// <param name="options">Seed and worker limit for the fit, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the fit.</param>
+    /// <returns>A fitted predictor for rows with the same features.</returns>
     /// <exception cref="ArgumentException">There are no rows or no columns, the number of targets differs from the
     /// number of rows, or a value is not finite.</exception>
     /// <exception cref="OverflowException">A column varies, but its scale is below the smallest normal double.</exception>

@@ -5,152 +5,109 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>The log density of a normal distribution and its derivatives, without a vector for each operation.</summary>
+/// <summary>
+/// Evaluates the probability that a standard normal value is below x, its logarithm, and counts of successes with that
+/// probability. Each uses x itself, so a probability that rounds to 0 or 1 keeps its logarithm and its slope.
+/// </summary>
 internal static class NormalKernels
 {
-    /// <summary>Half of log(2π).</summary>
-    internal static readonly double HalfLogTwoPi = 0.5 * Math.Log(2 * Math.PI);
+    // Above this, the logarithm of the probability rounds to minus the other tail, which is below 1e-23.
+    private const double FarTail = 10;
 
-    // Scratch for intermediate results, small enough for the stack.
-    private const int Chunk = 256;
-
-    private static readonly double s_rootHalf = Math.Sqrt(0.5);
-
-    /// <summary>Writes the log density of each value for a constant mean and standard deviation.</summary>
-    /// <remarks>
-    /// Each value takes the same steps as in the formula of <see cref="Normal"/>, so the results have the same bits. The
-    /// inputs are the mean, the standard deviation and its logarithm.
-    /// </remarks>
-    internal static void LogDensity(ReadOnlySpan<double> values, ReadOnlySpan<double> inputs, Span<double> output)
+    internal static void Probability(ReadOnlySpan<double> x, Span<double> output)
     {
-        var (mean, deviation, logDeviation) = (inputs[0], inputs[1], inputs[2]);
-        if (values.Length < VectorKernels.MinimumLength)
+        for (var i = 0; i < output.Length; i++)
         {
-            for (var i = 0; i < values.Length; i++)
+            output[i] = x[i] < 0 ? NormalFunctions.Tail(-x[i]) : 1 - NormalFunctions.Tail(x[i]);
+        }
+    }
+
+    internal static void AccumulateProbabilityDerivative(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x)
+    {
+        for (var i = 0; i < target.Length; i++)
+        {
+            target[i] += WeightedDensity(x[i], upstream[i], 1);
+        }
+    }
+
+    internal static void LogProbability(ReadOnlySpan<double> x, Span<double> output)
+    {
+        for (var i = 0; i < output.Length; i++)
+        {
+            output[i] = LogProbability(x[i]);
+        }
+    }
+
+    internal static void AccumulateLogProbabilityDerivative(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x)
+    {
+        for (var i = 0; i < target.Length; i++)
+        {
+            target[i] += WeightedLogSlope(x[i], upstream[i]);
+        }
+    }
+
+    /// <summary>Writes the log probability of each count. One x is common to every row.</summary>
+    internal static void LogCounts(ReadOnlySpan<double> x, ReadOnlySpan<double> hits, ReadOnlySpan<double> failures,
+        ReadOnlySpan<double> constants, Span<double> output)
+    {
+        var isCommon = x.Length == 1;
+        double? success = isCommon ? LogProbability(x[0]) : null;
+        double? failure = isCommon ? LogProbability(-x[0]) : null;
+        for (var i = 0; i < output.Length; i++)
+        {
+            var row = x[isCommon ? 0 : i];
+            output[i] = constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
+        }
+    }
+
+    internal static void AccumulateCountDerivatives(ReadOnlySpan<double> x, ReadOnlySpan<double> hits,
+        ReadOnlySpan<double> failures, ReadOnlySpan<double> upstream, Span<double> target)
+    {
+        if (x.Length == 1)
+        {
+            // Add counts before multiplying by a possibly tiny density.
+            double successes = 0, misses = 0;
+            for (var i = 0; i < upstream.Length; i++)
             {
-                var z = (values[i] - mean) / deviation;
-                output[i] = ((-0.5 * z) * z) - logDeviation - HalfLogTwoPi;
+                successes += upstream[i] * hits[i];
+                misses += upstream[i] * failures[i];
             }
 
+            target[0] += CountSlope(x[0], successes, misses);
             return;
         }
 
-        Span<double> scratch = stackalloc double[Math.Min(Chunk, values.Length)];
-        for (var start = 0; start < values.Length; start += Chunk)
+        for (var i = 0; i < upstream.Length; i++)
         {
-            var z = scratch[..Math.Min(Chunk, values.Length - start)];
-            var terms = output.Slice(start, z.Length);
-            PinnedPrimitives.Subtract(values.Slice(start, z.Length), mean, z);
-            Divide(z, deviation);
-            PinnedPrimitives.Multiply(z, -0.5, terms);
-            PinnedPrimitives.Multiply(terms, z, terms);
-            PinnedPrimitives.Subtract(terms, logDeviation, terms);
-            PinnedPrimitives.Subtract(terms, HalfLogTwoPi, terms);
+            target[i] += CountSlope(x[i], upstream[i] * hits[i], upstream[i] * failures[i]);
         }
     }
 
-    /// <summary>Adds the derivatives of <see cref="LogDensity"/>, each −upstream × z / deviation, to the target.</summary>
-    internal static void AccumulateDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> values,
-        ReadOnlySpan<double> inputs, Span<double> target)
-    {
-        var (mean, deviation) = (inputs[0], inputs[1]);
-        if (values.Length < VectorKernels.MinimumLength)
-        {
-            for (var i = 0; i < values.Length; i++)
-            {
-                target[i] -= (upstream[i] * ((values[i] - mean) / deviation)) / deviation;
-            }
+    // A single trial has one count of zero, which needs no logarithm. A large count can bring a tail that is too small
+    // for a double back into range.
+    private static double CountTerm(double count, double x, double? logProbability) => count == 0 ? 0
+        : x > FarTail ? -NormalFunctions.Tail(x, weight: count)
+        : count * (logProbability ?? LogProbability(x));
 
-            return;
-        }
+    // The counts already have the weight of their row.
+    private static double CountSlope(double x, double hits, double failures) =>
+        (hits == 0 ? 0 : WeightedLogSlope(x, hits)) - (failures == 0 ? 0 : WeightedLogSlope(-x, failures));
 
-        Span<double> scratch = stackalloc double[Math.Min(Chunk, values.Length)];
-        for (var start = 0; start < values.Length; start += Chunk)
-        {
-            var slopes = scratch[..Math.Min(Chunk, values.Length - start)];
-            PinnedPrimitives.Subtract(values.Slice(start, slopes.Length), mean, slopes);
-            Divide(slopes, deviation);
-            PinnedPrimitives.Multiply(slopes, upstream.Slice(start, slopes.Length), slopes);
-            Divide(slopes, deviation);
-            VectorKernels.AccumulateNegated(target.Slice(start, slopes.Length), slopes);
-        }
-    }
+    // Below zero, take exp(-x² / 2) out of the tail before the logarithm. The tail alone rounds to zero near -38.5.
+    // Halve x before multiplying, because its square can overflow when half of it does not.
+    private static double LogProbability(double x) => x < 0
+        ? Math.Log(NormalFunctions.ScaledTail(-x)) - (0.5 * x * x)
+        : VectorFunctions.LogOnePlus(-NormalFunctions.Tail(x));
 
-    /// <summary>Writes the log density of each observation for a common standard deviation.</summary>
-    /// <remarks>There is one mean, or one for each observation.</remarks>
-    internal static void LogDataDensity(ReadOnlySpan<double> observed, ReadOnlySpan<double> means, double deviation,
-        Span<double> output)
-    {
-        VectorKernels.Subtract(observed, means, output);
-        // Square z / √2, because z² can overflow where the density, with half of it, fits.
-        Scale(output, s_rootHalf, deviation);
-        PinnedPrimitives.Multiply(output, output, output);
-        PinnedPrimitives.Subtract(-(Math.Log(deviation) + HalfLogTwoPi), output, output);
-    }
+    // The density divided by the probability. Below zero both have the factor exp(-x² / 2), which cancels.
+    private static double WeightedLogSlope(double x, double weight) => x < 0
+        ? weight / (NormalFunctions.SqrtTwoPi * NormalFunctions.ScaledTail(-x))
+        : WeightedDensity(x, weight, 1 - NormalFunctions.Tail(x));
 
-    /// <summary>Adds the derivatives of <see cref="LogDataDensity"/> to the targets. An empty target needs none.</summary>
-    /// <remarks>
-    /// The derivatives are upstream × z / s for a mean and upstream × (z² − 1) / s for the standard deviation s. The sums
-    /// over the observations run in the order of <see cref="InterleavedSums"/> or of the dot product.
-    /// </remarks>
-    internal static void AccumulateDataDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> observed,
-        ReadOnlySpan<double> means, double deviation, Span<double> meanTarget, Span<double> deviationTarget)
-    {
-        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, observed.Length)];
-        for (var start = 0; start < observed.Length; start += Chunk)
-        {
-            var length = Math.Min(Chunk, observed.Length - start);
-            var weights = upstream.Slice(start, length);
-            var z = scratch[..length];
-            var slopes = scratch.Slice(length, length);
-            VectorKernels.Subtract(observed.Slice(start, length), means.Length == 1 ? means : means.Slice(start, length), z);
-            Scale(z, 1, deviation);
-            // Divide by the deviation before the second z, because z² alone can overflow.
-            PinnedPrimitives.Multiply(weights, z, slopes);
-            Scale(slopes, 1, deviation);
-            if (meanTarget.Length == 1)
-            {
-                meanTarget[0] += InterleavedSums.Sum(slopes);
-            }
-            else if (!meanTarget.IsEmpty)
-            {
-                VectorKernels.Accumulate(meanTarget.Slice(start, length), slopes);
-            }
-
-            if (!deviationTarget.IsEmpty)
-            {
-                deviationTarget[0] += PinnedPrimitives.Dot(slopes, z) - (InterleavedSums.Sum(weights) / deviation);
-            }
-        }
-    }
-
-    // Each quotient has the bits of a division. Multiplication is faster, and the reciprocal of a power of two is exact
-    // unless it overflows. Standard normal effects divide by one.
-    private static void Divide(Span<double> values, double divisor)
-    {
-        var reciprocal = 1 / divisor;
-        if (double.IsPow2(divisor) && double.IsNormal(reciprocal))
-        {
-            PinnedPrimitives.Multiply(values, reciprocal, values);
-        }
-        else
-        {
-            PinnedPrimitives.Divide(values, divisor, values);
-        }
-    }
-
-    // Multiplies by factor / divisor. One division for all the values is faster than one for each, but the quotient of a
-    // very small or large divisor overflows or loses digits.
-    private static void Scale(Span<double> values, double factor, double divisor)
-    {
-        var quotient = factor / divisor;
-        if (double.IsNormal(quotient))
-        {
-            PinnedPrimitives.Multiply(values, quotient, values);
-            return;
-        }
-
-        PinnedPrimitives.Divide(values, divisor, values);
-        PinnedPrimitives.Multiply(values, factor, values);
-    }
+    // The weight can bring a density that is too small for a double back into range. Far from zero, Density returns
+    // zero without reading the weight. One that has overflowed must still reject the position.
+    private static double WeightedDensity(double x, double weight, double divisor) =>
+        double.IsFinite(weight) ? NormalFunctions.Density(x, divisor, weight) : double.NaN;
 }

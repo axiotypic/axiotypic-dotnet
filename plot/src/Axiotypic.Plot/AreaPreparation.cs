@@ -11,7 +11,7 @@ internal sealed partial class PanelPreparation
         where TX : notnull
         where TY : notnull
     {
-        var runs = CurveRows(layer, data.X, data.Y, "Area", out var sources, out var omitted);
+        var runs = CurveRows(layer, data.X, data.Y, "Area");
         var x = _x.BindContinuous(layer.Key!, data.X, runs);
         var y = _y.BindContinuous(layer.Key!, data.Y, runs);
 
@@ -25,15 +25,8 @@ internal sealed partial class PanelPreparation
         }
 
         var baseline = Column.Share(ImmutableArray.CreateRange(Enumerable.Repeat(data.Baseline, data.X.Values.Length)));
-        var table = new PreparedTable([
-            KeepRows("x", data.X, runs, sources.Length),
-            KeepRows("y", data.Y, runs, sources.Length),
-            KeepRows("baseline", baseline, runs, sources.Length),
-        ])
-        {
-            SourceRows = sources,
-            OmittedRows = omitted,
-        };
+        var rows = new CompleteRows(runs, data.X.Values.Length);
+        var table = new PreparedTable([rows.Keep("x", data.X), rows.Keep("y", data.Y), rows.Keep("baseline", baseline)], rows);
 
         // Trace the actual curve and return along the constant boundary. Taking the smaller and larger
         // value at each x would turn a crossing into a strip of positive width.

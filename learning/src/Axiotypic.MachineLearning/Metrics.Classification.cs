@@ -12,8 +12,10 @@ public static partial class Metrics
     /// where an equal score counts as half.
     /// </summary>
     /// <remarks>
-    /// The area is 1 if every positive row is above every negative one, and about 0.5 for random scores. To get other
-    /// results from the same scores, call <see cref="Rank(ReadOnlySpan{double}, ReadOnlySpan{double})"/>, which sorts them once.
+    /// The receiver operating characteristic (ROC) curve plots the fraction of positives detected against the fraction
+    /// of negatives flagged by mistake. The area is 1 for perfect ordering and 0.5 if every score is tied and both
+    /// labels occur. Use <see cref="Rank(ReadOnlySpan{double}, ReadOnlySpan{double})"/> to get several measures with
+    /// one sort.
     /// </remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
@@ -41,9 +43,10 @@ public static partial class Metrics
     /// least as high.
     /// </summary>
     /// <remarks>
-    /// Precision is the share of a set of rows that are positive. For random scores the result is about the share of
-    /// positive rows in the sample, so compare it with that share and not with 0.5. It equals the sum over thresholds
-    /// of the precision times the increase in recall. It does not join the points of the curve with straight lines.
+    /// Precision is the fraction of the selected rows that are positive. Recall is the fraction of all positive rows
+    /// selected. Lower the threshold one distinct score at a time. Each step contributes its precision times the
+    /// increase in recall. Tied rows enter together. If every score is equal and there is a positive row, the result is
+    /// the positive fraction of the sample.
     /// </remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>

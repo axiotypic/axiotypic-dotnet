@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Immutable;
 using System.Globalization;
 using Axiotypic.Numerics;
 
@@ -18,8 +17,6 @@ internal sealed partial class PanelPreparation
         var positionReader = band ? NumberReader.Find<TPosition>() : null;
         var previousRow = -1;
         var reader = NumberReader.Find<T>();
-        var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
-        var omitted = ImmutableArray.CreateBuilder<int>();
         var runs = FindRuns(data.Positions.Values.Length, Complete);
         var positions = horizontal ? _y : _x;
         var position = band
@@ -30,14 +27,13 @@ internal sealed partial class PanelPreparation
         var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
+        var rows = new CompleteRows(runs, data.Positions.Values.Length);
         var table = new PreparedTable([
-            KeepRows("position", data.Positions, runs, sources.Count) with { IsCategory = positions.IsCategorical },
-            KeepRows("lower", data.Lower, runs, sources.Count),
-            KeepRows("upper", data.Upper, runs, sources.Count),
-        ])
+            rows.Keep("position", data.Positions) with { IsCategory = positions.IsCategorical },
+            rows.Keep("lower", data.Lower),
+            rows.Keep("upper", data.Upper),
+        ], rows)
         {
-            SourceRows = sources.DrainToImmutable(),
-            OmittedRows = omitted.DrainToImmutable(),
             Interval = data.Interval,
         };
         return new(layer.Key!, data.Kind, layer.Title, [position, lower, upper], runs, new RowSource(), table)
@@ -49,7 +45,6 @@ internal sealed partial class PanelPreparation
         {
             if (!data.Positions.IsValid(row) || !data.Lower.IsValid(row) || !data.Upper.IsValid(row))
             {
-                omitted.Add(row);
                 return false;
             }
 
@@ -70,7 +65,6 @@ internal sealed partial class PanelPreparation
                     key, layer.Key, horizontal ? "x" : "y", row));
             }
 
-            sources.Add([row]);
             return true;
         }
     }
