@@ -4,6 +4,10 @@ Use `LeastSquares` when you already have the design matrix. Use `MultipleLinearR
 predictors and want coefficient tests, covariance, an overall F test or predictions. Both fit one response per
 observation in double precision.
 
+When the design is too large to store densely, use
+[`SparseLeastSquares.Solve`](Sparse-matrices.md#solve-a-least-squares-problem). It uses products with the sparse design
+and its transpose. Check the stopping reason before using the coefficients.
+
 ## Reuse a design
 
 ```csharp

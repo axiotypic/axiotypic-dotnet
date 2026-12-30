@@ -412,6 +412,7 @@ internal sealed partial class ScalePreparation(
             Categories = _categories,
             RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
             LiteralTickLabels = _ticks?.Literal == true,
+            GridLines = axis?.GridLines == true,
         };
     }
 
