@@ -10,8 +10,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// <para>
 /// Large-sample tests compare a statistic with a chi-squared distribution, which can be a poor match for small counts. These
 /// tests instead visit each table with the same totals and add up exact probabilities. <see cref="ConditionalProblem"/> says
-/// which totals are fixed and how likely each table is. Agresti (1992) reviews the method.
-/// https://doi.org/10.1214/ss/1177011454
+/// which totals are fixed and how likely each table is.
+/// <see href="https://doi.org/10.1214/ss/1177011454">Agresti (1992)</see> reviews the method.
 /// </para>
 /// <para>
 /// The number of tables grows fast with the counts and the number of cells. A search that would exceed its
