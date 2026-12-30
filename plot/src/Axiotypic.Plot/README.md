@@ -1125,6 +1125,9 @@ these six styles. To keep a style when you add or remove a layer, set it. This t
 without color:
 
 ```csharp
+using Axiotypic.Plot;
+
+var day = Column.Copy([1, 2, 3]);
 var output = Column.Copy([11, 15, 14]);
 var planned = Mark.Line(day, Column.Copy([10, 12, 14])).WithTitle("Planned").WithDashes(LineDashes.LongDashed);
 var measured = Mark.Line(day, output).WithTitle("Measured").WithDashes(LineDashes.Solid);
@@ -1133,7 +1136,9 @@ var readings = Mark.Points(day, output).WithTitle("Measured").WithMarker(MarkerS
 
 ```fsharp
 open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
 
+let day = Column.ofArray [| 1; 2; 3 |]
 let output = Column.ofArray [| 11; 15; 14 |]
 
 let planned =
