@@ -609,6 +609,51 @@ declared category order and keeps tied rows in their input order. Text uses ordi
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
 
+### Put numbers in bins
+
+A bin is an interval, such as the ages from 15 to 24. `Bin` replaces each number with the name of its bin. You give the
+edges and say which side of each bin is closed, which means that the edge on that side belongs to the bin. With
+`ClosedSide.Left`, a person of 25 is in the band that starts at 25.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
+
+var age = Col.Named<NaInt<int>>("age");
+var ageBand = Col.Named<NaValue<string>>("age_band");
+ReadOnlyDataFrame survey = [ReadOnlySeries.Create(new NaInt<int>[] { 14, 15, 24, 25, null }, "age")];
+
+var bands = NumericBins.FromWholeNumbers([15, 25, 35], ClosedSide.Left, openEnds: true);
+var banded = survey.WithColumn(age.Bin(ageBand, bands));
+// age_band = below 15, 15–24, 15–24, 25–34, NA
+```
+
+A missing number stays missing. Without `openEnds`, the age of 14 throws `InvalidOperationException` with the row, the
+column and the value. The outer edges follow the same rule as the others, so without open ends 35 is outside these bins.
+
+The result has the bins as [ordered categories](#categories), including those with no rows. `NumericBins` holds the edges
+and no data. To give new data the same categories, keep the bins and use them again.
+
+Choose the method by what the names should say.
+
+| Method | Edges 15, 25, 35 closed on the left | Closed on the right |
+| --- | --- | --- |
+| `FromWholeNumbers` | 15–24, 25–34 | 16–25, 26–35 |
+| `FromEdges` | 15 to under 25, 25 to under 35 | over 15 to 25, over 25 to 35 |
+
+The names from `FromWholeNumbers` leave no place for an age of 24.5, so its bins refuse a number with a fraction.
+`WithNames` replaces the names, from the lowest bin to the highest.
+
+Integers are compared with the edges exactly, even those too large for a `double`. A `decimal` is compared with the edge
+as you wrote it, so 0.1 equals an edge of 0.1. A `double` column holds rounded numbers, and `0.1 + 0.2` is slightly above
+an edge of 0.3.
+
+To choose the edges so that the groups are about equal in size, use
+[`QuantileBins`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#groups-of-about-equal-size)
+of Statistics. The [example of age bands](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/AgeBands)
+does both in C# and F#.
+
 ### Summarize a column by group
 
 At each site, the participants with a recorded duration spent two hours in total. The shortest visit lasted zero

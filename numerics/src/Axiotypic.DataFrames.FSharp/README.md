@@ -158,6 +158,31 @@ let report =
 Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows)
 for rules on missing values, decimal means, categories and labels.
 
+## Put numbers in bins
+
+Give the edges of the bins and the side that is closed. An edge belongs to the bin on its closed side, so 25 starts
+the second band here. Open ends add a band below the first edge and one from the last.
+
+```fsharp
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+open Axiotypic.Numerics
+
+let age = Col.Named<NaInt<int>>("age")
+let ageBand = Col.Named<NaValue<string>>("age_band")
+let ages = [| NaInt<int> 14; NaInt<int> 15; NaInt<int> 24; NaInt<int> 25; NaInt<int>.Na |]
+let survey = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(ages, "age"))
+
+let bands = NumericBins.FromWholeNumbers([ 15; 25; 35 ], ClosedSide.Left, openEnds = true)
+let banded = survey |> Frame.withColumn (age.Bin(ageBand, bands))
+// age_band = below 15, 15–24, 15–24, 25–34, NA
+```
+
+Without `openEnds`, the age of 14 is an error. Use the same `bands` on another frame to get the same categories. See the
+[C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
+for the names of the bins and for groups of about equal size.
+
 ## Compare repeated visits
 
 Sort by visit date first. Here participants alternate. A lag on the whole series gives participant 2 a score of 10

@@ -640,6 +640,7 @@ words:
   - pytensor
   - pytestmark
   - pᵀaᵀr
+  - qcut
   - quadpack
   - Rabee
   - Radau

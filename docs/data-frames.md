@@ -333,6 +333,9 @@ Each participant has one row in this example. For repeated visits, count distinc
 count and lose any site with no recorded hours. Grouping first keeps that site with a positive participant count,
 zero recorded durations and a missing mean.
 
+To group by a number, first [put it in bins](../numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins), such as
+ages in age bands. The [example](../numerics/samples/AgeBands/README.md) uses the bands of one survey on the next.
+
 `GroupByColumns` computes group membership once. Keep the input stable until the last summary, or group a
 snapshot. `groups.Members(0)` returns a `RowSelection` for A. Apply it to the source indices to find the
 original observations. `groups.DuplicateRows()` returns all occurrences of repeated keys, in input order.

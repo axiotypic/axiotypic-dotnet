@@ -94,6 +94,13 @@ when the left decides the result. Combine true, false and unknown before applyin
 policies when building a condition. For hours `[0, 2, 0, 2, missing]`, test for more than one hour and return
 unknown for missing hours. With `Discard`, neither the condition nor its negation selects row 4.
 
+**Put numbers in bins.** Turn a numeric column into ordered categories from edges that the caller gives. Test ages 14,
+15, 24, 25 and missing with edges 15, 25 and 35, closed on the left. Expect an error for 14. With open ends, expect the
+bands below 15, 15–24, 15–24 and 25–34, and a missing band. Keep the edges in an object of their own, so that new data
+gets the categories of the training data. Take the edges of equal groups from the named quantile methods in Statistics.
+Report repeated quantiles, because they leave fewer groups than the caller asked for. Compare the results with pandas.
+Leave bins that depend on an outcome out of this change.
+
 ## Stage 2. Import without losing information
 
 **4. Assemble a frame.** Define a field's logical name, source selector, destination type, missing policy and

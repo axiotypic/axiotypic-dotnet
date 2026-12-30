@@ -137,6 +137,8 @@ static Axiotypic.Statistics.PlannedTTest.Paired(double standardDeviation, Axioty
 static Axiotypic.Statistics.PlannedTTest.TwoSample(double standardDeviation, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, double level = 0.05) -> Axiotypic.Statistics.PlannedTTest!
 static Axiotypic.Statistics.PlannedTTestResult.operator !=(Axiotypic.Statistics.PlannedTTestResult left, Axiotypic.Statistics.PlannedTTestResult right) -> bool
 static Axiotypic.Statistics.PlannedTTestResult.operator ==(Axiotypic.Statistics.PlannedTTestResult left, Axiotypic.Statistics.PlannedTTestResult right) -> bool
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins(this Axiotypic.DataFrames.IReadOnlySeries<Axiotypic.NaValue<decimal>>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.DataFrames.IReadOnlySeries<T>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
 ~override Axiotypic.Statistics.PlannedProportionTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.PlannedProportionTestResult.ToString() -> string
 ~override Axiotypic.Statistics.PlannedSize.Equals(object obj) -> bool
