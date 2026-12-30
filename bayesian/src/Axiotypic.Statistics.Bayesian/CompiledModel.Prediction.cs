@@ -718,7 +718,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
@@ -733,7 +733,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
@@ -748,7 +748,7 @@ public sealed partial class CompiledModel
         {
             for (var i = 0; i < values.Length; i++)
             {
-                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                ReadInputs(_spec.Inputs, workspace, _offsets, _inputs, i);
                 if (!distribution.Accepts(_inputs))
                 {
                     throw Refused(distribution.InputName, _spec.Name, chain, draw, i);

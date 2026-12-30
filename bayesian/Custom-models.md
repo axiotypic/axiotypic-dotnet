@@ -166,9 +166,9 @@ or the mean:
 
 - Each row needs an exact count. A [range](Likelihoods.md#fit-counts-reported-as-ranges) is refused, because its
   probability needs the formula at every count in the range.
-- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. The automatic refits,
-  such as `model.LeaveOut`, refuse it. The formula can use data that belong to particular rows, and the library cannot
-  see them.
+- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. By default, the automatic
+  refits, such as `model.LeaveOut`, refuse it. Its inputs can hold information about the held-out responses, and the
+  library cannot see it. If they do not, you can [keep them](Held-out-data.md#keep-the-inputs-of-a-regression).
 
 ### Supply log likelihoods directly
 

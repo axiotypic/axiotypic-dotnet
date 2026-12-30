@@ -1,0 +1,248 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>Copies a calculation with one value per row, for some of its rows.</summary>
+/// <remarks>
+/// A model rejects a position if any value in its density is not finite. If a density calculated every row and then
+/// ignored some of them, an ignored row could still limit the parameters. The copy therefore leaves out the data and the
+/// calculations that only the other rows need. Both share the parameters.
+/// </remarks>
+internal static class SelectedRows
+{
+    /// <summary>Returns the values of the given rows, in that order.</summary>
+    /// <param name="values">One value per row, or one value for all rows, which stays as it is.</param>
+    /// <param name="rows">The positions of the rows, from the smallest and without repeats.</param>
+    internal static Expr Take(Expr values, int[] rows)
+    {
+        if (values.Length == 1)
+        {
+            return values;
+        }
+
+        var result = values.Unnamed;
+        var order = CompiledModel.Order([result]);
+        var labels = new int[result.Length];
+        Array.Fill(labels, ElementDependencies.None);
+        foreach (var row in rows)
+        {
+            labels[row] = 0;
+        }
+
+        var users = ElementDependencies.Users(order, result, labels);
+        var copy = new Copy();
+        foreach (var node in order)
+        {
+            // The operation that joins the inputs of a distribution has no users of its own.
+            if (users.TryGetValue(node, out var used))
+            {
+                copy.Add(node, [.. Enumerable.Range(0, used.Length).Where(i => used[i] != ElementDependencies.None)]);
+            }
+        }
+
+        return copy.Read(result, rows);
+    }
+
+    internal static T[] Take<T>(T[] values, int[] rows) => Array.ConvertAll(rows, row => values[row]);
+
+    private sealed class Copy
+    {
+        // The new node with the positions that its elements had in the old one. Null means all of them, in order.
+        private readonly Dictionary<Expr, (Expr Value, int[]? Elements)> _kept = new(ReferenceEqualityComparer.Instance);
+
+        internal void Add(Expr node, int[] elements)
+        {
+            if (elements.Length == 0)
+            {
+                return;
+            }
+
+            var isWhole = elements.Length == node.Length;
+            _kept.Add(node, node.Operation switch
+            {
+                // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
+                // whichever results the rows use.
+                Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
+                Operation.Sum or Operation.LogSumExp or Operation.CumulativeSum or Operation.GaussianProcess or
+                    Operation.SpectralWeights => (Whole(node), null),
+                _ when isWhole => (Selected(node, elements), null),
+                _ => (Selected(node, elements), elements),
+            });
+        }
+
+        /// <summary>Returns the given elements of an old node from the new one.</summary>
+        internal Expr Read(Expr node, int[] elements)
+        {
+            var (value, kept) = _kept[node];
+            var places = kept is null ? elements : Array.ConvertAll(elements, i => Array.BinarySearch(kept, i));
+            for (var i = 0; i < places.Length; i++)
+            {
+                if (places[i] != i)
+                {
+                    return Gather(value, places);
+                }
+            }
+
+            return places.Length == value.Length ? value : Gather(value, places);
+        }
+
+        private static Expr Gather(Expr value, int[] places) =>
+            new(Operation.Gather, places.Length, value, indices: places);
+
+        private Expr Whole(Expr node)
+        {
+            var left = _kept[node.Left!].Value;
+            var right = node.Right is null ? null : _kept[node.Right].Value;
+            return left == node.Left && right == node.Right ? node : new Expr(node.Operation, node.Length, left, right)
+            {
+                Process = node.Process,
+                Weights = node.Weights,
+            };
+        }
+
+        // Every operation needs its own line here, so that a new one cannot get its data from the wrong rows.
+        // SelectedRowsTests checks that none is missing.
+        private Expr Selected(Expr node, int[] elements) => node.Operation switch
+        {
+            Operation.Constant => elements.Length == node.Length ? node
+                : new Expr(Operation.Constant, elements.Length, data: Take(node.Data!, elements)),
+            Operation.Gather => Lookup(node, elements),
+            Operation.Dot => Product(node, elements),
+            Operation.Concat => Parts(node, elements),
+            Operation.MultivariateNormal => Vectors(node, elements),
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => ByElement(node, elements, joins: 1),
+            Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
+            // These data are the bounds or the inputs of a prior, common to all elements.
+            Operation.ScaledLogistic or Operation.NormalPrior => ByElement(node, elements, hasCommonData: true),
+            Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate or
+                Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or
+                Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.BetaShapeFromLogit or
+                Operation.LogGamma or Operation.LogAddExp or Operation.Max or Operation.Min or Operation.Sqrt or
+                Operation.Expm1 or Operation.Log1mExp or Operation.Phi or Operation.LogPhi or Operation.StudentTMean or
+                Operation.HalfStudentTMean or Operation.BetaData or Operation.BetaBinomial or Operation.Binomial or
+                Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or Operation.Poisson or
+                Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog or
+                Operation.NormalData => ByElement(node, elements),
+            _ => throw new InvalidOperationException("Unknown graph operation."),
+        };
+
+        private Expr ByElement(Expr node, int[] elements, int joins = 0, bool hasCommonData = false)
+        {
+            var left = Operand(node.Left!);
+            var right = node.Right is null ? null : Joined(node.Right, joins);
+            if (elements.Length == node.Length && left == node.Left && right == node.Right)
+            {
+                return node;
+            }
+
+            var data = node.Data is null || hasCommonData ? node.Data : Columns(node.Data, node.Length, elements);
+            return new Expr(node.Operation, elements.Length, left, right, data,
+                node.Indices is null ? null : Take(node.Indices, elements))
+            {
+                Repeated = node.Repeated is null ? null
+                    : RepeatedCounts.Find(Array.ConvertAll(data![..elements.Length], count => (int)count)),
+            };
+
+            Expr Operand(Expr operand) => operand.Length == node.Length ? Read(operand, elements) : _kept[operand].Value;
+
+            // The inputs of some distributions share one operand, which only puts them side by side.
+            Expr Joined(Expr operand, int count)
+            {
+                if (count == 0)
+                {
+                    return Operand(operand);
+                }
+
+                var first = Operand(operand.Left!);
+                var rest = Joined(operand.Right!, count - 1);
+                return first == operand.Left && rest == operand.Right ? operand : Expr.Join(first, rest);
+            }
+        }
+
+        private Expr Lookup(Expr node, int[] elements)
+        {
+            var indices = Take(node.Indices!, elements);
+            return _kept[node.Left!].Value == node.Left && elements.Length == node.Length ? node : Read(node.Left!, indices);
+        }
+
+        private Expr Product(Expr node, int[] elements)
+        {
+            // No row of the matrix has a coefficient other than zero.
+            if (!_kept.TryGetValue(node.Left!, out var kept))
+            {
+                return new Expr(Operation.Constant, elements.Length, data: new double[elements.Length]);
+            }
+
+            if (elements.Length == node.Length && kept.Value == node.Left)
+            {
+                return node;
+            }
+
+            var columns = kept.Elements ?? [.. Enumerable.Range(0, node.Left!.Length)];
+            var data = new double[checked(columns.Length * elements.Length)];
+            for (var j = 0; j < columns.Length; j++)
+            {
+                for (var i = 0; i < elements.Length; i++)
+                {
+                    data[(j * elements.Length) + i] = node.Data![(columns[j] * node.Length) + elements[i]];
+                }
+            }
+
+            return new Expr(Operation.Dot, elements.Length, kept.Value, data: data);
+        }
+
+        private Expr Parts(Expr node, int[] elements)
+        {
+            var split = node.Left!.Length;
+            var first = Array.FindAll(elements, i => i < split);
+            if (first.Length == elements.Length)
+            {
+                return Read(node.Left, elements);
+            }
+
+            var second = Array.ConvertAll(elements[first.Length..], i => i - split);
+            if (first.Length == 0)
+            {
+                return Read(node.Right!, second);
+            }
+
+            var left = Read(node.Left, first);
+            var right = Read(node.Right!, second);
+            return left == node.Left && right == node.Right ? node : Expr.Join(left, right);
+        }
+
+        // Each result is the joint density of one row of measurements.
+        private Expr Vectors(Expr node, int[] elements)
+        {
+            var normal = node.Multivariate!;
+            var mean = _kept[node.Left!].Value;
+            var parameters = _kept[node.Right!].Value;
+            if (elements.Length == node.Length)
+            {
+                return mean == node.Left && parameters == node.Right ? node
+                    : new Expr(node.Operation, node.Length, mean, parameters) { Multivariate = normal };
+            }
+
+            // Otherwise the mean has one value per column, or one for all of them.
+            if (mean.Length == checked(node.Length * normal.Columns))
+            {
+                mean = Gather(mean, [.. elements.SelectMany(row => Enumerable.Range(row * normal.Columns, normal.Columns))]);
+            }
+
+            return new Expr(node.Operation, elements.Length, mean, parameters) { Multivariate = normal.SelectRows(elements) };
+        }
+
+        private static double[] Columns(double[] data, int rows, int[] elements)
+        {
+            var result = new double[checked(data.Length / rows * elements.Length)];
+            for (var i = 0; i < result.Length; i++)
+            {
+                var (column, row) = Math.DivRem(i, elements.Length);
+                result[i] = data[(column * rows) + elements[row]];
+            }
+
+            return result;
+        }
+    }
+}

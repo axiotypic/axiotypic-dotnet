@@ -109,14 +109,19 @@ internal static class ElementDependencies
     /// <param name="order">The nodes, with every operand before the nodes that use it.</param>
     /// <param name="result">The node whose elements have labels.</param>
     /// <param name="groups">The label of each element of the result.</param>
+    /// <param name="ignoresZeroFactors">
+    /// Whether an element that the calculation multiplies by a constant zero counts as unused there, as in a matrix
+    /// product.
+    /// </param>
     /// <returns>The labels of each node that the result uses.</returns>
-    internal static Dictionary<Expr, int[]> Users(List<Expr> order, Expr result, int[] groups)
+    internal static Dictionary<Expr, int[]> Users(List<Expr> order, Expr result, int[] groups,
+        bool ignoresZeroFactors = false)
     {
         var labels = new Dictionary<Expr, int[]>(ReferenceEqualityComparer.Instance) { [result] = groups };
         for (var n = order.Count - 1; n >= 0; n--)
         {
             var node = order[n];
-            if (!labels.TryGetValue(node, out var own))
+            if (!labels.TryGetValue(node, out var all))
             {
                 continue;
             }
@@ -129,6 +134,9 @@ internal static class ElementDependencies
                     Array.Fill(read, None);
                 }
 
+                var own = ignoresZeroFactors && node.Operation == Operation.Multiply
+                    ? WithoutZeros(all, node.Left == operand ? node.Right! : node.Left!) : all;
+
                 switch (reading)
                 {
                     case Reading.Element:
@@ -139,10 +147,10 @@ internal static class ElementDependencies
 
                         break;
                     case Reading.Whole:
-                        var all = Combine(own);
+                        var any = Combine(own);
                         for (var i = 0; i < read.Length; i++)
                         {
-                            read[i] = Combine(read[i], all);
+                            read[i] = Combine(read[i], any);
                         }
 
                         break;
@@ -180,6 +188,10 @@ internal static class ElementDependencies
 
         return labels;
     }
+
+    // Drops the label of each element that the other operand multiplies by zero.
+    private static int[] WithoutZeros(int[] labels, Expr factor) => factor.Operation != Operation.Constant ? labels
+        : [.. labels.Select((label, i) => factor.Data![factor.Length == 1 ? 0 : i] == 0 ? None : label)];
 
     private static int Combine(int first, int second) =>
         first == None || first == second ? second : second == None ? first : Several;

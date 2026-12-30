@@ -1,0 +1,239 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+public sealed class SelectedRowsTests
+{
+    private const int Rows = 4;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // Values that the terms can read. The first has one element per row.
+    private sealed record Values(Model Model, Expr Row, Expr Shared, Expr Loadings)
+    {
+        internal Expr PositiveRow => Functions.Exp(Row);
+        internal Expr PositiveShared => Functions.Exp(Shared);
+
+        internal static Values Declare()
+        {
+            var model = new Model();
+            return new(model, model.Parameter("row", new Normal(0, 1), new Dimension("row", Rows)),
+                model.Parameter("shared", new Normal(0, 1)),
+                model.Parameter("loadings", new Normal(0, 1), new Dimension("column", 3)));
+        }
+    }
+
+    private static readonly double[] s_continuous = [0.3, -1.2, 2.5, 0.7];
+    private static readonly double[] s_positive = [0.3, 1.2, 2.5, 0.7];
+    private static readonly double[] s_fractions = [0.3, 0.12, 0.85, 0.7];
+    private static readonly BinomialResponse s_successes = Response.Binomial([1, 0, 5, 3], [2, 4, 5, 9]);
+    private static readonly PoissonResponse s_counts = Response.Poisson([1, 0, 5, 3]);
+    private static readonly CountRange[] s_ranges = [new(1, 4), new(0, 2), new(5), new(3, 7)];
+
+    // One row lacks a measurement and another lacks both.
+    private static readonly double[] s_vectors = [0.3, 1, double.NaN, -2, 0.5, 0.25, double.NaN, double.NaN];
+
+    private static readonly Dictionary<string, Func<Values, Expr>> s_terms = new()
+    {
+        ["arithmetic"] = v => ((v.Row + v.Shared) * s_continuous / v.PositiveShared) - (-v.Row * 2),
+        ["functions"] = v => Functions.Log(1 + v.PositiveRow) + Functions.Logistic(v.Row) + Functions.LogLogistic(v.Row)
+            + Functions.Sqrt(v.PositiveRow) + Functions.Expm1(v.Row) + Functions.Log1mExp(-v.PositiveRow)
+            + Functions.LogGamma(v.PositiveRow) + Functions.Phi(v.Row) + Functions.LogPhi(v.Row),
+        ["pairs"] = v => Functions.Max(v.Row, v.Shared) + Functions.Min(v.Shared, v.Row)
+            + Functions.LogAddExp(v.Row, s_continuous * v.Shared),
+        ["bounded parameter"] = v => v.Model.Parameter("bounded", new Uniform(-1, 2), new Dimension("row", Rows)),
+        ["correlations"] = v => new Expr(Operation.PartialCorrelation, Rows, v.Row)
+            + new Expr(Operation.LogSechSquaredHalf, Rows, v.Row),
+        ["lookup"] = v => v.Loadings[[2, 0, 2, 1]] * v.Row[[3, 2, 1, 0]][[1, 1, 3, 0]],
+        // The second row has no coefficient other than zero, and only the third row uses the first column.
+        ["matrix"] = v => Functions.Dot(Matrix(3, 0, 2, 1, 0, 0, 0, 3, 0, -1, 0, 1, 0),
+            v.Loadings * [1.0, 2, 3]),
+        ["join"] = v => Functions.Concat(v.Shared, v.Loadings * [1.0, 2, 3]),
+        ["join of long parts"] = v => Functions.Concat(v.Row[[0, 1]] * 2, v.Row[[3, 2]] * 3),
+        ["totals"] = v => (Functions.Sum(v.Row * s_continuous) + Functions.LogSumExp(v.Row)) * s_continuous,
+        ["running total"] = v => Functions.CumulativeSum(v.Row * s_continuous),
+        ["shared by rows and a total"] = v => v.PositiveRow - Functions.LogSumExp(v.PositiveRow),
+        ["curve"] = v => v.Model.GaussianProcess("curve", [0, 1, 1, 3], 1, v.PositiveShared,
+            GaussianProcessKernel.Matern32).Values,
+        ["approximate curve"] = v => v.Model.ApproximateGaussianProcess("curve", [0, 1, 1, 3], new HilbertSpaceBasis(1.5, 4, 5),
+            1, v.PositiveShared).Values,
+        ["normal"] = v => new Normal(v.Row, v.PositiveRow).LogDensities(s_continuous),
+        ["normal with a common scale"] = v => new Expr(Operation.NormalData, Rows, v.Row, v.PositiveShared, s_continuous),
+        ["normal prior"] = v => new Expr(Operation.NormalPrior, Rows, v.Row, data: [1, 2, Math.Log(2)]),
+        ["beta"] = v => new Beta(v.PositiveRow, v.PositiveShared).LogDensities(s_fractions),
+        ["beta from log odds"] = v => new Expr(Operation.BetaLogit, Rows, v.Row,
+            Expr.Join(new Expr(Operation.BetaShapeFromLogit, Rows, v.Row, v.PositiveShared), v.PositiveShared)),
+        ["beta-binomial"] = v => new BetaBinomial(v.PositiveRow, v.PositiveShared).LogProbabilities(s_successes),
+        ["binomial"] = v => new Binomial(v.PositiveRow / (1 + v.PositiveRow)).LogProbabilities(s_successes),
+        ["binomial from a log"] = v => new Binomial(Functions.Exp(-v.PositiveRow)).LogProbabilities(s_successes),
+        ["binomial from log odds"] = v => new Binomial(Functions.Logistic(v.Row)).LogProbabilities(s_successes),
+        ["binomial from a normal quantile"] = v => new Binomial(Functions.Phi(v.Row)).LogProbabilities(s_successes),
+        ["Poisson"] = v => new Poisson(1 + v.PositiveRow).LogProbabilities(s_counts),
+        ["Poisson from a log"] = v => new Poisson(v.PositiveRow).LogProbabilities(s_counts),
+        ["Poisson ranges"] = v => new Poisson(v.PositiveRow).LogProbabilities(s_ranges),
+        ["negative binomial"] = v => new NegativeBinomial(1 + v.PositiveRow, v.PositiveRow).LogProbabilities(s_counts),
+        ["negative binomial from a log"] = v => new NegativeBinomial(v.PositiveRow, v.PositiveShared)
+            .LogProbabilities(s_counts),
+        ["negative binomial ranges"] = v => new NegativeBinomial(v.PositiveRow, v.PositiveShared).LogProbabilities(s_ranges),
+        ["gamma"] = v => new Gamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
+        ["gamma from logs"] = v => new Expr(Operation.GammaLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
+        ["Student t"] = v => new StudentT(1 + v.PositiveRow, v.Row, v.PositiveShared).LogDensities(s_continuous),
+        ["half Student t from logs"] = v => new Expr(Operation.HalfStudentTLog, Rows, v.Row,
+            Expr.Join(1 + v.PositiveShared, Expr.Join(Expr.Constant(0), v.PositiveRow))),
+        ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
+            Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
+        ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
+            v.PositiveShared).LogDensities(Matrix(2, s_vectors)),
+    };
+
+    private static ReadOnlyTensorSpan<double> Matrix(int columns, params double[] entries) =>
+        new(entries, [entries.Length / columns, columns]);
+
+    public static TheoryData<string, int[]> Selections
+    {
+        get
+        {
+            var data = new TheoryData<string, int[]>();
+            foreach (var name in s_terms.Keys)
+            {
+                data.Add(name, [0, 2]);
+                data.Add(name, [1]);
+                data.Add(name, [1, 2, 3]);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Selections))]
+    public void ASelectionHasTheValuesOfItsRows(string name, int[] rows)
+    {
+        var values = Values.Declare();
+        var terms = s_terms[name](values);
+        values.Model.Deterministic("all rows", terms);
+        values.Model.Deterministic("some rows", SelectedRows.Take(terms, rows));
+        var draws = values.Model.SamplePrior(3, 41, Token);
+        var results = values.Model.PredictExpectedResponse(draws, Token);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            foreach (var (expected, actual) in results["all rows"].Draws(rows[i]).Zip(results["some rows"].Draws(i)))
+            {
+                Assert.Equal(expected, actual, 1e-12 * Math.Max(1, Math.Abs(expected)));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Selections))]
+    public void ASelectionHasTheGradientOfItsRows(string name, int[] rows)
+    {
+        var (expected, expectedGradient) = Evaluate(terms => terms[rows]);
+        var (actual, gradient) = Evaluate(terms => SelectedRows.Take(terms, rows));
+        Assert.Equal(expected, actual, 1e-12 * Math.Max(1, Math.Abs(expected)));
+        Assert.Equal(expectedGradient.Length, gradient.Length);
+        for (var i = 0; i < gradient.Length; i++)
+        {
+            Assert.Equal(expectedGradient[i], gradient[i], 1e-11 * Math.Max(1, Math.Abs(expectedGradient[i])));
+        }
+
+        // Each row has a weight of its own, so rows in the wrong order change the total.
+        (double, double[]) Evaluate(Func<Expr, Expr> select)
+        {
+            var values = Values.Declare();
+            var selected = select(s_terms[name](values));
+            values.Model.AddLogDensity(Functions.Sum(selected * ((double[])[0.7, -1.3, 0.4])[..rows.Length]));
+            var model = values.Model.Compile();
+            var position = Enumerable.Range(0, model.CoordinateCount).Select(i => Math.Sin(1 + (2.3 * i))).ToArray();
+            var gradient = new double[position.Length];
+            return (model.Evaluate(position, gradient), gradient);
+        }
+    }
+
+    [Fact]
+    public void TheCasesCoverEveryOperation()
+    {
+        var covered = new HashSet<Operation>();
+        foreach (var build in s_terms.Values)
+        {
+            covered.UnionWith(CompiledModel.Order([build(Values.Declare()).Unnamed]).Select(node => node.Operation));
+        }
+
+        // The next test has the first two, which stay whole like a parameter. The means only predict.
+        Operation[] others = [Operation.Fitted, Operation.PredictiveNormal, Operation.StudentTMean, Operation.HalfStudentTMean];
+        Assert.Empty(Enum.GetValues<Operation>().Except(covered).Except(others));
+        foreach (var operation in others[2..])
+        {
+            var values = Values.Declare();
+            var mean = SelectedRows.Take(new Expr(operation, Rows, 1 + values.PositiveRow, values.Shared), [1, 3]);
+            Assert.Equal((operation, 2, values.Shared), (mean.Operation, mean.Length, mean.Right));
+        }
+    }
+
+    [Theory]
+    [InlineData((int)Operation.Parameter)]
+    [InlineData((int)Operation.Fitted)]
+    [InlineData((int)Operation.PredictiveNormal)]
+    public void ABlockOfSampledValuesStaysWhole(int operation)
+    {
+        var block = new Expr((Operation)operation, Rows, indices: [0, 1, 2, 3]);
+        var selected = SelectedRows.Take(block, [1, 3]);
+        Assert.Equal(Operation.Gather, selected.Operation);
+        Assert.Equal([1, 3], selected.Indices!);
+        Assert.Same(block, selected.Left);
+    }
+
+    [Fact]
+    public void RepeatedCountsKeepTheirTableForTheRowsThatStay()
+    {
+        var counts = Enumerable.Range(0, 80).Select(i => i % 5).ToArray();
+        int[] rows = [.. Enumerable.Range(0, 80).Where(i => i % 7 != 0)];
+        var model = new Model();
+        var mean = Functions.Exp(model.Parameter("mean", new Normal(0, 1), new Dimension("row", 80)));
+        var law = new NegativeBinomial(mean, 3);
+        var selected = SelectedRows.Take(law.LogProbabilities(Response.Poisson(counts)), rows);
+        Assert.NotNull(selected.Repeated);
+        Assert.Equal([0, 1, 2, 3, 4], selected.Repeated.Values);
+        var expected = new Model();
+        var other = Functions.Exp(expected.Parameter("mean", new Normal(0, 1), new Dimension("row", 80)));
+        expected.AddLogDensity(Functions.Sum(new NegativeBinomial(other[rows], 3)
+            .LogProbabilities(Response.Poisson(Array.ConvertAll(rows, row => counts[row])))));
+        model.AddLogDensity(Functions.Sum(selected));
+        var position = Enumerable.Range(0, 80).Select(i => Math.Sin(i)).ToArray();
+        var (first, second) = (new double[80], new double[80]);
+        Assert.Equal(expected.Compile().Evaluate(position, first), model.Compile().Evaluate(position, second), 1e-10);
+        for (var i = 0; i < first.Length; i++)
+        {
+            Assert.Equal(first[i], second[i], 1e-12);
+        }
+    }
+
+    [Fact]
+    public void NothingOfTheOtherRowsRemains()
+    {
+        var values = Values.Declare();
+        var mean = Functions.Dot(Matrix(3, 1, 2, 3, 77, 77, 77, 4, 5, 6, 7, 8, 9), values.Loadings) + (values.Shared * [1, 77, 2, 3]);
+        var terms = new StudentT(4, mean, Expr.Constant([1.0, 77, 2, 1])).LogDensities([0.5, 77, 1, -1]);
+        var nodes = CompiledModel.Order([SelectedRows.Take(terms, [0, 2, 3])]);
+        Assert.DoesNotContain(77.0, nodes.SelectMany(node => node.Data ?? []));
+        Assert.Contains(77.0, CompiledModel.Order([terms]).SelectMany(node => node.Data ?? []));
+    }
+
+    [Fact]
+    public void ALongChainOfAdditionsNeedsNoDeepStack()
+    {
+        var values = Values.Declare();
+        var sum = values.Row;
+        for (var i = 0; i < 100_000; i++)
+        {
+            sum += values.Shared;
+        }
+
+        Assert.Equal(2, SelectedRows.Take(sum, [0, 3]).Length);
+    }
+}

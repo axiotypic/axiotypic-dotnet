@@ -126,6 +126,21 @@ public sealed class ValidationSplit
         });
     }
 
+    // Neither set of rows can read a response of the other. The training density and the held-out terms are separate copies.
+    internal ValidationModel KeepInputs(Model priors, ObservedFactor observed, OutcomeSpec outcome)
+    {
+        var model = Build(priors, (copy, rows, train) =>
+        {
+            copy.ObserveRows(observed, outcome, rows);
+            if (train)
+            {
+                copy.CheckFreeParameters();
+            }
+        });
+        model.KeepsInputs = true;
+        return model;
+    }
+
     /// <summary>Fits the training responses and scores each held-out unit with one joint log density per draw.</summary>
     /// <remarks>
     /// Supply a fresh model without this response. The callback runs only after the training fit passes its checks.

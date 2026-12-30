@@ -12,13 +12,25 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
     bool ScoresOnly = false, Offset? Offset = null)
 {
-    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
+    /// <summary>Gets the inputs of the distribution, in its own order, for the rows of this response.</summary>
+    internal Expr[] Inputs { get; private init; } =
+        Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs ?? [];
 
     // An observation with several values has one cell for each.
     private int Columns => Categories?.Inputs.Length ?? Multivariate?.Columns ?? 1;
 
     internal Dimension Dimension => Columns == 1 ? new("observation", Length)
         : new("cell", Length) { RowLength = Columns };
+
+    /// <summary>Keeps some rows of a response that has one value per row. The distribution itself still has every row.</summary>
+    internal OutcomeSpec ForRows(int[] rows) => this with
+    {
+        Length = rows.Length,
+        Mean = Mean is null ? null : SelectedRows.Take(Mean, rows),
+        Inputs = Array.ConvertAll(Inputs, input => SelectedRows.Take(input, rows)),
+        Trials = Trials is null ? null : SelectedRows.Take(Trials, rows),
+        Offset = Offset?.SelectRows(rows),
+    };
 }
 
 public sealed partial class Model
