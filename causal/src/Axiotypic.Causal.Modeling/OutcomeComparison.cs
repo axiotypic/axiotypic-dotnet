@@ -15,7 +15,7 @@ public sealed class OutcomeComparison
     private readonly int[] _treatmentColumns;
 
     internal OutcomeComparison(OutcomePlan plan, SeriesValue treated, SeriesValue control,
-        DesignMatrix treatedRows, DesignMatrix controlRows)
+        DesignMatrix treatedRows, DesignMatrix controlRows, Contrast? meanDifferenceContrast)
     {
         Plan = plan;
         Treated = treated;
@@ -26,15 +26,17 @@ public sealed class OutcomeComparison
         string name = treatment.Id;
         TreatedLabel = $"{name} = {Label(treated)}";
         ControlLabel = $"{name} = {Label(control)}";
+        MeanDifferenceContrast = meanDifferenceContrast;
+        if (meanDifferenceContrast is not null)
+        {
+            _treatmentColumns = [];
+            return;
+        }
 
         // Only interactions make the difference of the design rows vary across the target population.
         var source = plan.Report.Mapping.First(s => s.Role == SourceRole.Predictor && s.Variable == treatment);
         _treatmentColumns = [.. source.Terms.SelectMany(term => term.ColumnIndices)];
         ContrastRowCount = source.Terms.Any(term => term.Kind == TermKind.Interaction) ? treatedRows.RowCount : 1;
-        if (plan.Specification.Response is GaussianResponse)
-        {
-            MeanDifferenceContrast = AverageDifference();
-        }
     }
 
     internal ReadOnlySpan<int> TreatmentColumns => _treatmentColumns;
@@ -75,7 +77,7 @@ public sealed class OutcomeComparison
     /// </summary>
     /// <exception cref="ArgumentNullException">The coefficients are null.</exception>
     /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
-    /// <exception cref="OverflowException">A linear predictor overflowed.</exception>
+    /// <exception cref="OverflowException">A linear predictor or the Gaussian mean difference overflowed.</exception>
     public IReadOnlyList<EffectRow> Predict(CoefficientVector coefficients)
     {
         ArgumentNullException.ThrowIfNull(coefficients);
@@ -151,29 +153,22 @@ public sealed class OutcomeComparison
         }
     }
 
-    private Contrast AverageDifference()
-    {
-        // Subtract designs before applying coefficients so a large shared intercept cancels exactly.
-        var weights = new double[TreatedRows.ColumnCount];
-        var paired = new double[ContrastRowCount];
-        foreach (int column in _treatmentColumns)
-        {
-            for (int row = 0; row < paired.Length; row++)
-            {
-                paired[row] = TreatedRows[row, column] - ControlRows[row, column];
-            }
-
-            weights[column] = Mean(paired);
-        }
-
-        return Contrast.Linear(TreatedRows.Schema, weights);
-    }
-
-    // Retain small contributions between opposite terms. Stats.Mean rescales if the sum overflows.
     private static double Mean(ReadOnlySpan<double> values)
     {
         double sum = Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
-        return double.IsFinite(sum) ? sum / values.Length : Stats.Mean(values);
+        if (double.IsFinite(sum))
+        {
+            return sum / values.Length;
+        }
+
+        // Rescaling a subtotal that overflowed can lose small terms between opposite predictions.
+        var exact = new ExactDouble.FiniteSum();
+        foreach (double value in values)
+        {
+            exact.Add(value);
+        }
+
+        return exact.Scale(1, values.Length);
     }
 
     // The default date and time formats omit fractional seconds and can label both interventions alike.
