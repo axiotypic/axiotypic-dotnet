@@ -44,6 +44,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Plan a test of a term][plan-a-test] chooses the number of rows before you collect data.
 - [Choose standard errors][choose-standard-errors] allows for unequal variances, groups of rows and neighboring periods.
 - [Fit logistic regression][fit-logistic-regression] models the probability of success.
+- [Check a logistic regression][check-a-logistic-regression] compares the model with its rows and ranks smaller models.
 - [Run logistic regression from an analysis plan][run-an-analysis-plan] fits a study and compares it with a replication.
 - [Fit Poisson regression][fit-poisson-regression] compares rates of events.
 - [Give the rows weights][weight-the-rows] covers frequencies and precisions.
@@ -77,6 +78,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 [plan-a-test]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/plan-a-test.html
 [choose-standard-errors]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/choose-standard-errors.html
 [fit-correlated-observations]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-correlated-observations.html
+[check-a-logistic-regression]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/check-a-logistic-regression.html
 [run-an-analysis-plan]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/run-an-analysis-plan.html
 [bootstrap-a-fit]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/bootstrap-a-fit.html
 [permutation-tests]: https://axiotypic.github.io/axiotypic-dotnet/guides/regression/permutation-tests.html

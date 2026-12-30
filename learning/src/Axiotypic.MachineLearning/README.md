@@ -1607,10 +1607,9 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` on `final`
-itself, because the probability model keeps the threshold of its plan. `final.Save` throws a `NotSupportedException`,
-since a selection made on documents cannot be saved yet. The probability model has
-[its own `Save`](#save-a-classifier-for-documents), but that file holds the threshold of the plan, not the chosen one.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and
+[`Save`](#save-a-classifier-for-documents) on `final` itself to use the chosen threshold. The probability model keeps the
+threshold of its plan, and so does a file from its own `Save`.
 
 To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
 counter rejects fitting weights.
@@ -1988,7 +1987,11 @@ let loadClassifier path =
     Pipeline.LoadClassifier<LogisticClassificationModel> file
 ```
 
-The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+The file also holds the `LabelRule`, so a loaded model has the same two labels, threshold and rule for a tie. The last
+digits of a probability can still depend on the processor, the version of .NET and the other rows in the call, as they
+do without a file. A probability at the threshold can then get the other label.
+
+Three methods read the three kinds of file:
 
 | What you saved | How to load it |
 | --- | --- |
@@ -2038,9 +2041,13 @@ let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0
 let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 ```
 
-The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
-that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
-the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+The loaded model predicts from exactly the same words and numbers as `fit`. It has the same decision rule, which says
+what happens to a probability that equals the threshold. The last digits of a probability can still depend on the
+processor, the version of .NET and the other documents in the call, as they do without a file. A probability at the
+threshold can then get the other label.
+
+After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), call `final.Save(file)` on the selection.
+`TextPipeline.LoadClassifier` then gives a classifier with the chosen threshold.
 
 The file holds the words but no training document. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.

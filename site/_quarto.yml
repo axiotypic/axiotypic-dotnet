@@ -37,6 +37,7 @@ book:
         - guides/regression/plan-a-test.qmd
         - guides/regression/choose-standard-errors.qmd
         - guides/regression/fit-logistic-regression.qmd
+        - guides/regression/check-a-logistic-regression.qmd
         - guides/regression/run-an-analysis-plan.qmd
         - guides/regression/fit-poisson-regression.qmd
         - guides/regression/weight-the-rows.qmd
@@ -116,6 +117,12 @@ book:
         - methods/bayesian-model-comparison/psis-loo.qmd
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
+        - methods/bayesian-model-comparison/stacking.qmd
+        - methods/bayesian-model-comparison/leave-future-out.qmd
+    - part: Bayesian model checking
+      chapters:
+        - methods/bayesian-checking/calibration.qmd
+        - methods/bayesian-checking/sensitivity.qmd
     - part: Interpolation
       chapters:
         - methods/interpolation/cubic-splines.qmd

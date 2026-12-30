@@ -50,6 +50,8 @@ uses all three ages to fit each group's trend in log odds, so the fitted value c
 probability difference is about 0.297, or 29.7 percentage points. With equal offsets, exponentiating the contrast gives
 an odds ratio of about 3.45.
 
+Next, [check the model](check-a-logistic-regression.qmd).
+
 ## How the solver works
 
 The

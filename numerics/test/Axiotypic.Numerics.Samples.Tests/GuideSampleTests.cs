@@ -44,6 +44,8 @@ public sealed class GuideSampleTests
     [InlineData("SparseAndDense")]
     [InlineData("SavedMixedFit")]
     [InlineData("LogisticRegression")]
+    [InlineData("LogitChecks")]
+    [InlineData("RankedSubsets")]
     [InlineData("StandardErrors")]
     public async Task BothProgramsPrintTheOutputOnThePage(string sample)
     {
