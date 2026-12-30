@@ -15,8 +15,8 @@ public enum TableFitError
     CountOverflow,
     /// <summary>The recorded fit reports missing data.</summary>
     MissingData,
-    /// <summary>The solver rejected the selected basis, or the basis lost a fixed total or contradicts the proof of the forced
-    /// zeros. The rank tolerance can be too large.</summary>
+    /// <summary>A centered score product underflowed, the solver rejected the selected basis, or the basis lost a fixed total or
+    /// contradicts the proof of the forced zeros. The rank tolerance can be too large.</summary>
     RankDeficient,
     /// <summary>A separating direction prevents a finite maximum.</summary>
     Separated,

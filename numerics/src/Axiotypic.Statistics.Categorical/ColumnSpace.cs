@@ -15,6 +15,42 @@ internal static class ColumnSpace
     /// <remarks>In tables of up to 540 cells, it was below 1e-13 for nested models and above 0.3 for others.</remarks>
     internal const double LargestPartOutside = 1e-10;
 
+    // A shifted product can be almost entirely intercept and main effects. Keep the extra precision until the
+    // independent part is a unit vector, or even two copies of the same model can appear to have different spans.
+    internal static NumericMatrix<double> Orthonormal(TableFit fit, ReadOnlySpan<double> weights = default)
+    {
+        var design = fit.Columns;
+        if (!fit.Basis.HasScores)
+            return Orthonormal(design, weights);
+
+        var (rows, columns) = (design.RowCount, design.ColumnCount);
+        var basis = new DoubleDoubleColumns(rows, columns);
+        var result = new NumericMatrix<double>(rows, columns);
+        var coordinates = new DoubleDouble[columns];
+        var roots = new DoubleDouble[weights.Length];
+        for (var row = 0; row < roots.Length; row++)
+            roots[row] = DoubleDouble.Sqrt(weights[row]);
+        for (var j = 0; j < columns; j++)
+        {
+            var largest = 0.0;
+            for (var row = 0; row < rows; row++)
+                largest = Math.Max(largest, Math.Abs(design[row, j]));
+            var exponent = Math.ILogB(largest);
+            for (var row = 0; row < rows; row++)
+            {
+                var value = Math.ScaleB(design[row, j], -exponent);
+                basis[row, j] = weights.IsEmpty ? value : roots[row] * value;
+            }
+
+            if (!basis.TryNormalize(j, coordinates, out _))
+                throw new InvalidOperationException("Cannot resolve the independent columns. Rescale the scores.");
+            for (var row = 0; row < rows; row++)
+                result[row, j] = basis[row, j].High;
+        }
+
+        return result;
+    }
+
     /// <summary>Gets orthonormal columns that span the design, or the design times the root of each weight.</summary>
     internal static NumericMatrix<double> Orthonormal(DesignMatrix design, ReadOnlySpan<double> weights = default)
     {
@@ -79,8 +115,9 @@ internal static class ColumnSpace
             if (!columns.IsEstimable(contrast, i))
                 throw new ArgumentException($"The {source} cannot determine row {i} of the contrast.", parameter);
 
+            var row = columns.FittedRow(contrast, i);
             for (var j = 0; j < rank; j++)
-                weights[(i * rank) + j] = contrast.RowSpan(i)[columns.IndependentColumns[j].Index];
+                weights[(i * rank) + j] = row[columns.IndependentColumns[j].Index];
         }
 
         return weights;
