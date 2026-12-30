@@ -46,7 +46,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 break;
             case CalloutBlock callout:
                 StartBlock();
-                WriteText(RichText.Strong($"{callout.Kind}:") + " " + callout.Text);
+                WriteText(RichText.Strong(callout.Kind + ":") + " " + callout.Text);
                 break;
             case TableBlock table:
                 StartBlock();

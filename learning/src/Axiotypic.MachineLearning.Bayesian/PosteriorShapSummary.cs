@@ -115,15 +115,10 @@ public sealed class PosteriorShapSummary
             return new PosteriorShapSummary(minimum, level, minimum, maximum, probabilityPositive);
         }
 
-        // Scale up by a power of two to protect tiny products without changing the significands.
-        // Scaling down can erase a subnormal draw even when the large draws cancel.
-        var magnitude = Math.Max(Math.Abs(minimum), Math.Abs(maximum));
-        var scale = Math.ScaleB(1, Math.Clamp(1022 - Math.ILogB(magnitude), 0, 1023));
         var sorted = new double[count];
         var mass = new double[count];
         var next = 0;
-        var sum = new CompensatedTotal();
-        var errors = new CompensatedTotal();
+        var sum = new ExactTotal(stackalloc long[ExactTotal.Length]);
         for (var i = 0; i < weights.Length; i++)
         {
             if (weights[i] > 0)
@@ -131,23 +126,11 @@ public sealed class PosteriorShapSummary
                 var value = values[first + i * stride];
                 sorted[next] = value;
                 mass[next++] = weights[i];
-                var scaled = value * scale;
-                var product = weights[i] * scaled;
-                sum.Add(product);
-                errors.Add(Math.FusedMultiplyAdd(weights[i], scaled, -product));
+                sum.Add(weights[i], value);
             }
         }
 
-        // The fused multiply-add recovered the part lost when each weighted product was rounded.
-        // These errors can cancel the entire rounded sum. Keep both remainders until then.
-        var (center, remainder) = sum.Mean(1);
-        if (double.IsFinite(center))
-        {
-            var (error, tail) = errors.Mean(1);
-            center = (center + error) + (remainder + tail);
-        }
-
-        var mean = Math.Clamp(center / weight / scale, minimum, maximum);
+        var mean = Math.Clamp(sum.DivideBy(weight), minimum, maximum);
         Array.Sort(sorted, mass);
         var (lower, upper) = Interval(sorted, mass, weight, level);
         return new PosteriorShapSummary(mean, level, lower, upper, probabilityPositive);

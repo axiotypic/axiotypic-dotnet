@@ -186,58 +186,53 @@ public sealed class FactorizationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void C35AnIterationToleranceCannotReconcileContradictoryTotals(bool coordinate)
+    [InlineData(1)]
+    [InlineData(2)]
+    public void C35AnIterationToleranceCannotReconcileContradictoryTotals(int scale)
     {
-        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [1, 1]).Build();
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [scale, scale]).Build();
         const double Total = 2_000_000_000_000;
-        var statistics = SufficientStatistics.Create(design, [Total, Total + 1]);
-        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, cancellationToken: Token)
-            : MatrixIpf.Fit(statistics, cancellationToken: Token);
-        Assert.NotNull(fit.Error);
-        Assert.True(fit.FittedCounts.IsEmpty);
+        var statistics = SufficientStatistics.Create(design, [Total, scale * (Total + 1)]);
+        var failure = Assert.IsType<MatrixFitResult.Failure>(MatrixIpf.Fit(statistics, new IpfOptions(), Token));
+        Assert.Equal(MatrixFitError.IncompatibleTargets, failure.Error);
+        Assert.Null(failure.Diagnostics);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void C35ALargeOffsetInTheDesignCannotChangeTheOddsRatio(bool coordinate)
+    [InlineData(1)]
+    [InlineData(2)]
+    public void C35ALargeOffsetInTheDesignCannotChangeTheOddsRatio(int scale)
     {
-        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("B", [0, 1, 0, 1])
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("B", [0, scale, 0, scale])
             .Continuous<int>("A", [0, 0, 1, 1]).Build();
         var offset = Offset.Fixed(new[] { 1e17, 1e17, 0, 0 });
-        var statistics = SufficientStatistics.Create(design, [8, 4, 4], offset);
-        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, cancellationToken: Token)
-            : MatrixIpf.Fit(statistics, cancellationToken: Token);
-        Assert.Null(fit.Error);
+        var statistics = SufficientStatistics.Create(design, [8, 4 * scale, 4], offset);
+        var fit = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(statistics, new IpfOptions(), Token));
+        Assert.Equal(scale == 1 ? MatrixIpfMethod.IndicatorUpdates : MatrixIpfMethod.CoordinateSolve, fit.Method);
         // The offset is a multiple of 1 − A. Both margins split evenly and the odds ratio is one.
         Assert.All(fit.FittedCounts.ToArray(), mean => Assert.Equal(2.0, mean, 1e-10));
 
         // A component outside the design still contributes its odds ratio of four.
         var changed = Offset.Fixed(new[] { 1e17, 1e17, 0, Math.Log(4) });
-        var interaction = SufficientStatistics.Create(design, [8, 4, 4], changed);
-        var adjusted = coordinate ? MatrixIpf.FitCoordinates(interaction, cancellationToken: Token)
-            : MatrixIpf.Fit(interaction, cancellationToken: Token);
-        Assert.Null(adjusted.Error);
+        var interaction = SufficientStatistics.Create(design, [8, 4 * scale, 4], changed);
+        var adjusted = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(interaction, new IpfOptions(), Token));
         for (var i = 0; i < 4; i++)
             Assert.Equal(i is 0 or 3 ? 8.0 / 3 : 4.0 / 3, adjusted.FittedCounts[i], 1e-10);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void C35AnUnresolvedTinyMeanCannotCertifyAPositiveFit(bool coordinate)
+    [InlineData(1)]
+    [InlineData(2)]
+    public void C35AnUnresolvedTinyMeanCannotCertifyAPositiveFit(int scale)
     {
         // Both targets fix the first mean at the total. The other mean must be zero,
         // even though adding exp(−40) to one rounds back to one.
-        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [1, 0]).Build();
-        var statistics = SufficientStatistics.Create(design, [1, 1], Offset.Fixed(new[] { 0.0, -40 }));
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [scale, 0]).Build();
+        var statistics = SufficientStatistics.Create(design, [1, scale], Offset.Fixed(new[] { 0.0, -40 }));
         var options = new IpfOptions { MaxSweeps = 3 };
-        var fit = coordinate ? MatrixIpf.FitCoordinates(statistics, options, Token) : MatrixIpf.Fit(statistics, options, Token);
-        Assert.Equal(MarginFitError.NotConverged, fit.Error);
-        Assert.True(fit.FittedCounts.IsEmpty);
-        Assert.Equal(Math.Exp(-40), fit.MaximumScaledError, 1e-30);
+        var failure = Assert.IsType<MatrixFitResult.Failure>(MatrixIpf.Fit(statistics, options, Token));
+        Assert.Equal(MatrixFitError.NotConverged, failure.Error);
+        Assert.Equal(Math.Exp(-40), failure.Diagnostics!.MaximumScaledMarginError, 1e-30);
     }
 
     [Fact]
@@ -249,8 +244,7 @@ public sealed class FactorizationTests
         {
             var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-scale, 0, scale]).Build();
             var statistics = SufficientStatistics.Create(design, [64, 40 * scale], offset);
-            var fit = MatrixIpf.FitCoordinates(statistics, cancellationToken: Token);
-            Assert.Null(fit.Error);
+            var fit = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(statistics, new IpfOptions(), Token));
             Assert.Equal(8, fit.FittedCounts[0], 1e-8);
             Assert.Equal(8, fit.FittedCounts[1], 1e-8);
             Assert.Equal(48, fit.FittedCounts[2], 1e-8);
@@ -259,8 +253,8 @@ public sealed class FactorizationTests
             var poisson = GeneralizedLinearModel.FitPoisson(model, Token).GetFitOrThrow();
             for (var i = 0; i < 3; i++)
                 Assert.Equal(poisson.FittedValues[i], fit.FittedCounts[i], 1e-8);
-            var limited = MatrixIpf.FitCoordinates(statistics, new IpfOptions { MaxWorkspaceBytes = 1 }, Token);
-            Assert.Equal(MarginFitError.WorkspaceLimit, limited.Error);
+            var limited = MatrixIpf.Fit(statistics, new IpfOptions { MaxWorkspaceBytes = 1 }, Token);
+            Assert.Equal(MatrixFitError.WorkspaceLimit, Assert.IsType<MatrixFitResult.Failure>(limited).Error);
         }
     }
 
@@ -272,22 +266,21 @@ public sealed class FactorizationTests
         var signed = new DesignMatrixBuilder().Intercept().Continuous<int>("x", [-3, -3, 3, 3])
             .Continuous<int>("y", [-1, 1, -1, 1]).Build();
         var targets = SufficientStatistics.Create(signed, [30, 18, 10]);
-        var indicator = MatrixIpf.Fit(SufficientStatistics.Create(dummy, [30, 18, 20, 20]), cancellationToken: Token);
-        var scored = MatrixIpf.FitCoordinates(targets, cancellationToken: Token);
-        Assert.False(indicator.UsedCoordinateSolve);
-        Assert.True(scored.UsedCoordinateSolve);
+        var counts = SufficientStatistics.Create(dummy, [30, 18, 20, 20]);
+        var indicator = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(counts, new IpfOptions(), Token));
+        var scored = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(targets, new IpfOptions(), Token));
+        Assert.Equal(MatrixIpfMethod.IndicatorUpdates, indicator.Method);
+        Assert.Equal(MatrixIpfMethod.CoordinateSolve, scored.Method);
         foreach (var fit in new[] { indicator, scored })
         {
-            Assert.Null(fit.Error);
             double[] expected = [4, 8, 6, 12];
             for (var i = 0; i < 4; i++)
                 Assert.Equal(expected[i], fit.FittedCounts[i], 1e-9);
         }
 
-        Assert.Throws<ArgumentException>(() => MatrixIpf.Fit(targets, cancellationToken: Token));
         var bad = SufficientStatistics.Create(dummy, [30, 18, 20, 21]);
-        Assert.Equal(MarginFitError.NotConverged, MatrixIpf.Fit(bad, new IpfOptions { MaxSweeps = 10 }, Token).Error);
-        Assert.Equal(MarginFitError.EmptySlice, MatrixIpf.Fit(SufficientStatistics.Create(dummy, [30, 0, 20, 20]),
-            cancellationToken: Token).Error);
+        var empty = SufficientStatistics.Create(dummy, [30, 0, 20, 20]);
+        Assert.Equal(MatrixFitError.IncompatibleTargets, Assert.IsType<MatrixFitResult.Failure>(MatrixIpf.Fit(bad)).Error);
+        Assert.Equal(MatrixFitError.BoundaryTarget, Assert.IsType<MatrixFitResult.Failure>(MatrixIpf.Fit(empty)).Error);
     }
 }

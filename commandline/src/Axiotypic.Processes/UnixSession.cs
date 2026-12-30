@@ -24,6 +24,49 @@ internal sealed partial class UnixSession
     /// <summary>Whether the system shows which processes there are. Linux does not without /proc.</summary>
     private static bool CanList => !OperatingSystem.IsLinux() || Directory.Exists("/proc/self");
 
+    /// <summary>
+    /// Whether a program that .NET has not collected yet is running. .NET says that one has ended only a little after it has.
+    /// </summary>
+    /// <param name="id">The number of the program.</param>
+    /// <param name="isLinux">As in <see cref="KillMembers"/>.</param>
+    public static bool IsRunning(int id, bool isLinux) =>
+        // As in IsMember, macOS does not find one that has ended.
+        isLinux ? LinuxProcess.Find(id) is { IsRunning: true } : GetSession(id) >= 0;
+
+    /// <summary>Asks each process in the session to end, once.</summary>
+    /// <param name="hasProgramEnded">As in <see cref="Kill(bool)"/>.</param>
+    /// <param name="isLinux">As in <see cref="KillMembers"/>.</param>
+    /// <returns>Whether there was anything to ask.</returns>
+    public bool Ask(bool hasProgramEnded, bool isLinux)
+    {
+        // As in Kill, the number is then that of another program.
+        if (hasProgramEnded && IsNumberInUse())
+        {
+            return false;
+        }
+
+        var hasAny = UnixSignal.IsThere(-_id, UnixSignal.Terminate);
+        if (!CanList)
+        {
+            return hasAny;
+        }
+
+        try
+        {
+            foreach (var id in ProcessIds(isLinux).Where(id => GetGroup(id) != _id))
+            {
+                hasAny |= Signal(id, UnixSignal.Terminate, hasProgramEnded, isLinux);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // As in Kill. What was not asked is killed later.
+            return true;
+        }
+
+        return hasAny;
+    }
+
     /// <summary>Kills what is left in the session.</summary>
     /// <param name="hasProgramEnded">Whether the program that the session was made for has ended, and .NET has collected it.</param>
     /// <returns>Whether there was anything, or this program could not look.</returns>
@@ -93,7 +136,7 @@ internal sealed partial class UnixSession
         var hasAny = false;
         foreach (var id in ProcessIds(isLinux))
         {
-            hasAny |= isLinux ? KillOnLinux(id, hasProgramEnded) : KillElsewhere(id, hasProgramEnded);
+            hasAny |= Signal(id, UnixSignal.Kill, hasProgramEnded, isLinux);
         }
 
         return hasAny;
@@ -122,7 +165,11 @@ internal sealed partial class UnixSession
         return ids;
     }
 
-    private bool KillOnLinux(int id, bool hasProgramEnded)
+    /// <summary>Sends a signal to a process if it is in the session, and says whether it is.</summary>
+    private bool Signal(int id, int signal, bool hasProgramEnded, bool isLinux) =>
+        isLinux ? SignalOnLinux(id, signal, hasProgramEnded) : SignalElsewhere(id, signal, hasProgramEnded);
+
+    private bool SignalOnLinux(int id, int signal, bool hasProgramEnded)
     {
         if (!IsMember(id, isLinux: true))
         {
@@ -140,21 +187,21 @@ internal sealed partial class UnixSession
         // Linux before 5.3 has no such handle. The process is then left alone, and the run says that it may be running.
         if (!handle.IsInvalid)
         {
-            _ = LinuxProcess.Signal(handle, UnixSignal.Kill);
+            _ = LinuxProcess.Signal(handle, signal);
         }
 
         return true;
     }
 
     // macOS has no such handle, so the signal follows at once after the look at the session.
-    private bool KillElsewhere(int id, bool hasProgramEnded)
+    private bool SignalElsewhere(int id, int signal, bool hasProgramEnded)
     {
         if (!IsMember(id, isLinux: false) || (hasProgramEnded && IsNumberInUse()))
         {
             return false;
         }
 
-        _ = UnixSignal.Send(id, UnixSignal.Kill);
+        _ = UnixSignal.Send(id, signal);
         return true;
     }
 
@@ -175,4 +222,8 @@ internal sealed partial class UnixSession
     [LibraryImport("libc", EntryPoint = "getsid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static safe partial int GetSession(int id);
+
+    [LibraryImport("libc", EntryPoint = "getpgid", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int GetGroup(int id);
 }

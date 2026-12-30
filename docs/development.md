@@ -98,8 +98,8 @@ the variable. Use a local server.
 | Tests | Variable | Login and workflow |
 | --- | --- | --- |
 | Deployment of SQL databases, in `sql/` | `AXIOTYPIC_SQL_TESTS_CONNECTION` | May create databases. [SQL Server](../.github/workflows/sql-server.yml) |
-| Import from SQL Server, in `numerics/` | `AXIOTYPIC_SQL_TESTS_CONNECTION` | May connect. [SQL Server](../.github/workflows/sql-server.yml) |
-| Import from PostgreSQL, in `numerics/` | `AXIOTYPIC_POSTGRESQL_TESTS_CONNECTION` | May connect and create temporary tables. [PostgreSQL](../.github/workflows/postgresql.yml) |
+| Load from and save to SQL Server, in `numerics/` | `AXIOTYPIC_SQL_TESTS_CONNECTION` | May connect. [SQL Server](../.github/workflows/sql-server.yml) |
+| Load from and save to PostgreSQL, in `numerics/` | `AXIOTYPIC_POSTGRESQL_TESTS_CONNECTION` | May connect and create temporary tables. [PostgreSQL](../.github/workflows/postgresql.yml) |
 
 The deployment tests also need `sqlpackage` on the path. They create databases whose names start with
 `axiotypic-sql-test-` and drop each one. The import tests create only temporary tables. Each workflow shows how to start
@@ -184,6 +184,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [batch losses and gradients](../numerics/benchmarks/Losses-performance.md),
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
+[NUTS compared with PyMC](../bayesian/benchmarks/PyMCComparison/README.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),

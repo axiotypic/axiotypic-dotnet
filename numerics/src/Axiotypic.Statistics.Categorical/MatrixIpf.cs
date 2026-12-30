@@ -1,225 +1,95 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Fits positive means to products of design columns with counts (Christensen, §10.5.2).</summary>
-/// <remarks>https://doi.org/10.1007/978-3-031-69038-9. Each step adds a multiple of a column to the
-/// log means. For extreme offsets the starting point removes the part in the design's column space.
-/// A failed iteration does not prove infeasibility.</remarks>
+/// <summary>Fits log means of the form offset + Xβ from the column totals Xᵀn.</summary>
+/// <remarks>
+/// For indicator columns this is the matrix form of iterative proportional fitting in section 10.5.2 of
+/// <see href="https://doi.org/10.1007/978-3-031-69038-9">Christensen (2025)</see>. For other columns a bracketed
+/// coordinate solve matches one total at a time. Each step adds a multiple of a design column to the log means.
+/// </remarks>
 public static class MatrixIpf
 {
-    /// <summary>Cycles through indicator columns by multiplying selected means by the target over the fitted sum.</summary>
-    /// <exception cref="ArgumentException">A column contains a value other than zero or one.</exception>
-    public static MatrixFit Fit(SufficientStatistics problem, IpfOptions? options = null, CancellationToken cancellationToken = default) =>
-        Solve(problem, options ?? new(), false, cancellationToken);
+    /// <summary>Fits the model with the default controls.</summary>
+    /// <inheritdoc cref="Fit(SufficientStatistics, IpfOptions, CancellationToken)"/>
+    public static MatrixFitResult Fit(SufficientStatistics problem) => Fit(problem, new IpfOptions());
 
-    /// <summary>Matches signed or scored columns by bracketing and solving each increasing score equation.</summary>
-    public static MatrixFit FitCoordinates(SufficientStatistics problem, IpfOptions? options = null,
-        CancellationToken cancellationToken = default) => Solve(problem, options ?? new(), true, cancellationToken);
-
-    private static MatrixFit Solve(SufficientStatistics problem, IpfOptions options, bool coordinate, CancellationToken token)
+    /// <summary>Cycles through the columns in design order, checking all totals after every complete sweep.</summary>
+    /// <param name="problem">The design, totals, optional log offset and optional starting counts.</param>
+    /// <param name="options">Limits on the sweeps, scaled error and numerical workspace.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <remarks>
+    /// Each nonzero column and its total are divided by the largest absolute value in the column. The rank counts singular
+    /// values above <see cref="DesignRank.DefaultTolerance"/> times the largest. A finite fit requires both small errors and
+    /// enough room to correct the remaining errors without making a count zero.
+    /// </remarks>
+    /// <returns>Positive fitted counts or a failure with the errors of any completed sweeps.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
+    public static MatrixFitResult Fit(SufficientStatistics problem, IpfOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(problem);
+        ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
         options.Validate();
-        token.ThrowIfCancellationRequested();
-        var design = problem.Design;
-        int rows = design.RowCount, width = design.ColumnCount;
-        var bytes = TableWorkspace.Estimate(rows, rows, width, 0);
-        var sweeps = 0;
-        var error = double.NaN;
-        MatrixFit Fail(MarginFitError reason) => new(coordinate, bytes, reason, [], sweeps, error);
 
-        if (bytes is null || bytes > options.MaxWorkspaceBytes)
-            return Fail(MarginFitError.WorkspaceLimit);
+        var (rows, columns) = (problem.Design.RowCount, problem.Design.ColumnCount);
+        // The scaled transpose, SVD work and thin bases, a two-double copy for checking constraints, and sweep buffers.
+        // The input design already holds rows × columns in a single array.
+        var bytes = sizeof(double) * ((6L * rows * columns) + (16L * (rows + (long)columns)));
+        if (bytes > options.MaxWorkspaceBytes)
+            return Failure(MatrixFitError.WorkspaceLimit);
 
-        var columns = new double[width][];
-        var targets = problem.Targets.ToArray();
-        for (var j = 0; j < width; j++)
+        var cycle = new MatrixCycle(problem);
+        for (var column = 0; column < columns; column++)
         {
-            token.ThrowIfCancellationRequested();
-            var x = columns[j] = new double[rows];
-            for (var i = 0; i < rows; i++)
-            {
-                x[i] = design[i, j];
-                if (!coordinate && x[i] is not (0 or 1))
-                    throw new ArgumentException("Use FitCoordinates for nonbinary columns.", nameof(problem));
-            }
-
-            var scale = Math.Abs(TensorPrimitives.MaxMagnitude<double>(x));
-            if (scale == 0)
-            {
-                if (targets[j] != 0)
-                    return Fail(MarginFitError.ImpossibleTotal);
-                continue;
-            }
-
-            TensorPrimitives.Divide<double>(x, scale, x);
-            targets[j] /= scale;
-            if (!double.IsFinite(targets[j]))
-                return Fail(MarginFitError.ImpossibleTotal);
-            if ((x.Min() >= 0 && targets[j] <= 0) || (x.Max() <= 0 && targets[j] >= 0))
-                return Fail(targets[j] == 0 ? MarginFitError.EmptySlice : MarginFitError.ImpossibleTotal);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (cycle.Prepare(column) is { } error)
+                return Failure(error, column);
         }
 
-        // Xᵀn must satisfy the same column dependencies as every row of X, independently of the
-        // requested stopping tolerance. Numerical rank alone cannot prove infeasibility.
-        var basis = DesignRank.Find(design);
-        if (basis.Rank < width && !basis.IsEstimable(Contrast.Linear(design.Schema, problem.Targets)))
-            return Fail(MarginFitError.NotConverged);
-
-        // As in MarginModel, bound the perturbation that removes the remaining score errors. A tiny mean
-        // can otherwise pass the stopping test while the iterates converge to a boundary.
-        var rank = basis.IndependentColumns;
-        var minSingular = double.PositiveInfinity;
-        if (rank.Count != 0)
+        SvdFactorization factors;
+        try
         {
-            var values = new double[rows * rank.Count];
-            for (var row = 0; row < rows; row++)
-            {
-                for (var j = 0; j < rank.Count; j++)
-                    values[row * rank.Count + j] = columns[rank[j].Index][row];
-            }
-
-            var singular = SvdFactorization.ComputeSingularValues(new ReadOnlyTensorSpan<double>(values, [rows, rank.Count]));
-            minSingular = TensorPrimitives.Min<double>(singular);
+            factors = SvdFactorization.Create(cycle.Transpose);
+        }
+        catch (InvalidOperationException)
+        {
+            return Failure(MatrixFitError.NumericalFailure);
         }
 
-        var logs = problem.Offset is null ? new double[rows] : problem.Offset.Values.ToArray();
-        if (Math.Abs(TensorPrimitives.MaxMagnitude<double>(logs)) > Math.Log(double.MaxValue))
+        cancellationToken.ThrowIfCancellationRequested();
+        var rank = factors.GetRank(DesignRank.DefaultTolerance);
+        if (cycle.PrepareStart(rank, cancellationToken) is { } conflict)
+            return Failure(conflict);
+
+        // For consistent totals and residual r, the minimum change to the counts has length at most
+        // ||r||₂ / σ_min. This also bounds the change to any one count. Use every column, including repeats.
+        var correction = rank == 0 ? 0 : Math.Sqrt(columns) / factors.SingularValues[rank - 1];
+        var history = new List<double>();
+        MarginCheck check = default;
+        while (true)
         {
-            // A huge offset can absorb a whole coordinate update by rounding. Remove the part
-            // in the design in extended precision before any log means are updated.
-            var data = new WlsRows(logs, new double[rows], [.. Enumerable.Repeat(1.0, rows)], WlsReference.Functions, rows, null);
-            var projection = WeightedLeastSquares.Create(design, [.. rank.Select(column => column.Index)], data, null, token);
-            // An orthogonal residual cannot be longer than any possible vector of finite log means.
-            var maxLength = -Math.Log(double.Epsilon) * Math.Sqrt(rows);
-            if (projection is null || !(TensorPrimitives.Norm<double>(projection.Residuals) <= maxLength))
-                return Fail(MarginFitError.NotConverged);
-            logs = projection.Residuals;
+            if (cycle.Sweep(cancellationToken) is { } failed)
+                return Failure(MatrixFitError.NumericalFailure, failed, history.Count == 0 ? null : Diagnostics());
+
+            check = cycle.Check(cancellationToken);
+            history.Add(check.Scaled);
+            if (double.IsNaN(check.Scaled) || (double.IsInfinity(check.Scaled) && history.Count == options.MaxSweeps))
+                return Failure(MatrixFitError.NumericalFailure, diagnostics: Diagnostics());
+            if (check.Scaled <= options.Tolerance && check.Smallest > correction * check.Absolute)
+                return new MatrixFitResult.Regular(problem, options, bytes, problem.Method, rank, cycle.Means, Diagnostics());
+            if (history.Count == options.MaxSweeps)
+                return Failure(MatrixFitError.NotConverged, diagnostics: Diagnostics());
         }
 
-        var means = new double[rows];
-        while (sweeps < options.MaxSweeps)
-        {
-            for (var j = 0; j < width; j++)
-            {
-                token.ThrowIfCancellationRequested();
-                var x = columns[j];
-                if (x.AsSpan().IndexOfAnyExcept(0.0) < 0)
-                    continue;
-                var step = coordinate ? Root(x, logs, targets[j]) : LogRatio(x, logs, targets[j]);
-                if (!double.IsFinite(step))
-                    return Fail(MarginFitError.NotConverged);
-                for (var i = 0; i < rows; i++)
-                    logs[i] += step * x[i];
-            }
+        SweepDiagnostics Diagnostics() => new([.. history], check, correction * check.Absolute);
 
-            sweeps++;
-            for (var i = 0; i < rows; i++)
-            {
-                means[i] = Math.Exp(logs[i]);
-                if (means[i] == 0 || !double.IsFinite(means[i]))
-                    return Fail(MarginFitError.NotConverged);
-            }
-
-            error = 0;
-            double largest = 0;
-            for (var j = 0; j < width; j++)
-            {
-                // Subtract the target inside the compensated sum. Rounding the fitted total first
-                // can erase the entire contribution of a cell whose mean must approach zero.
-                DoubleDouble residual = -targets[j];
-                var x = columns[j];
-                for (var i = 0; i < rows; i++)
-                    residual += (DoubleDouble)x[i] * means[i];
-                var difference = Math.Abs(residual.High);
-                largest = Math.Max(largest, difference);
-                error = Math.Max(error, difference / Math.Max(1, Math.Abs(targets[j])));
-            }
-
-            if (error <= options.Tolerance && means.Min() > largest * Math.Sqrt(rank.Count) / minSingular)
-                return new MatrixFit(coordinate, bytes, null, means, sweeps, error);
-        }
-
-        return Fail(MarginFitError.NotConverged);
-    }
-
-    private static double LogRatio(double[] x, double[] logs, double target)
-    {
-        var peak = double.NegativeInfinity;
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (x[i] != 0)
-                peak = Math.Max(peak, logs[i]);
-        }
-
-        double sum = 0;
-        for (var i = 0; i < x.Length; i++)
-        {
-            if (x[i] != 0)
-                sum += Math.Exp(logs[i] - peak);
-        }
-
-        return Math.Log(target) - Math.Log(sum) - peak;
-    }
-
-    private static double Root(double[] x, double[] logs, double target)
-    {
-        double low = -1, high = 1;
-        while (Evaluate(low).Score > 0 && double.IsFinite(low))
-            low *= 2;
-        while (Evaluate(high).Score < 0 && double.IsFinite(high))
-            high *= 2;
-        if (!double.IsFinite(low) || !double.IsFinite(high))
-            return double.NaN;
-
-        double step = 0;
-        for (var iteration = 0; iteration < 100; iteration++)
-        {
-            var (score, slope) = Evaluate(step);
-            if (score == 0)
-                return step;
-            if (score < 0)
-                low = step;
-            else
-                high = step;
-            var next = step - score / slope;
-            if (next == step)
-                return step;
-            // Bisect when Newton makes little progress or loses the bracket.
-            var guard = (high - low) / 8;
-            step = slope > 0 && next > low + guard && next < high - guard ? next : low / 2 + high / 2;
-        }
-
-        return step;
-
-        // Scale the equation and derivative together. Even a trial step far beyond the root need not overflow.
-        (double Score, double Slope) Evaluate(double delta)
-        {
-            var peak = Math.Log(Math.Abs(target));
-            for (var i = 0; i < x.Length; i++)
-            {
-                if (x[i] != 0)
-                    peak = Math.Max(peak, logs[i] + delta * x[i]);
-            }
-
-            double score = target == 0 ? 0 : -Math.Sign(target) * Math.Exp(Math.Log(Math.Abs(target)) - peak), slope = 0;
-            for (var i = 0; i < x.Length; i++)
-            {
-                if (x[i] == 0)
-                    continue;
-                var term = x[i] * Math.Exp(logs[i] + delta * x[i] - peak);
-                score += term;
-                slope += x[i] * term;
-            }
-
-            return (score, slope);
-        }
+        MatrixFitResult.Failure Failure(MatrixFitError error, int? column = null, SweepDiagnostics? diagnostics = null) =>
+            new(problem, options, bytes, problem.Method, error, column, diagnostics);
     }
 }

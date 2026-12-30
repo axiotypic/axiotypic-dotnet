@@ -162,6 +162,31 @@ public sealed class ProcessTests
         Assert.EndsWith(ProgressLinesTests.Erase, text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("y", 3)]
+    [InlineData("n", 1)]
+    public async Task A_command_can_ask_at_a_terminal(string answer, int exitCode)
+    {
+        const string Script = "/usr/bin/script";
+        Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux.");
+        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", "\"$TEST_TOOL\" ask", "/dev/null"])
+        {
+            Environment = { ["TEST_TOOL"] = Path.Combine(AppContext.BaseDirectory, Name) },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await terminal.StandardInput.WriteLineAsync(answer.AsMemory(), TestContext.Current.CancellationToken);
+
+        Assert.Equal((exitCode, ""), await EndAsync(terminal));
+        Assert.Contains("Proceed? [y/N] ", await output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_command_that_cannot_ask_names_the_option() =>
+        Assert.Equal((70, "", "Cannot ask for confirmation without a terminal. Pass --yes to proceed."), await RunAsync("ask"));
+
     // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.
     [Theory]
     [InlineData("", 15)]

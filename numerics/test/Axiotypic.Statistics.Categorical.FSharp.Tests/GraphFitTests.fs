@@ -92,6 +92,6 @@ let ``a boundary estimate requires a certificate and a separate result`` () =
     let design = DesignMatrixBuilder().Intercept().Continuous<int>("x", [| 0; 1 |]).Build()
     let products = SufficientStatistics.Create(design, ReadOnlySpan [| 6.0; 4.0 |])
 
-    for fit in [ MatrixIpf.Fit(products); MatrixIpf.FitCoordinates(products) ] do
-        Assert.Equal(2.0, fit.FittedCounts[0], 1e-9)
-        Assert.Equal(4.0, fit.FittedCounts[1], 1e-9)
+    let fit = Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(products))
+    Assert.Equal(2.0, fit.FittedCounts[0], 1e-9)
+    Assert.Equal(4.0, fit.FittedCounts[1], 1e-9)
