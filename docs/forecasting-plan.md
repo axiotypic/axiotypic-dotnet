@@ -208,6 +208,9 @@ changing level above, and it uses the same code.
   the first known reading. Rows before that reading add nothing. A program that starts at the first row instead adds
   `−log φ` for each of them.
 - **History.** Require a known value in each part of the season, and with a slope one more in a part that has one.
+- **Faded slopes.** Refuse a history if the reading that settles the slope depends on less than a thousandth of the
+  length of the basis. The rounding error grows with one over the square of that share, and would pass the limits below.
+  It takes a damped slope and a long gap near the start, after which the earlier parts of the season do not return soon.
 
 Check forecasts, totals and likelihoods within 1e−9, relative above one, against two separate calculations. Check a
 season of three with gaps to 1e−12.

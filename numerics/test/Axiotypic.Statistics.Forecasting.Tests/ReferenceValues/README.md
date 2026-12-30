@@ -49,6 +49,13 @@ series `small_season`. All three limits were set before the comparison. `KFAS` h
 With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
 damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
 
+### Long gaps
+
+`StructuralForecastTests` holds values for a season of 2 and a slope damped by 0.8. The readings are 10 in the first
+row, and 1, 3, 2, 5 and 2 in every second row from the end of a gap. The values come from the same regression in mpmath,
+with 250 digits. They are the log likelihood, the forecast of the total of six periods and its variance. The .NET result
+must be within 1e-9, relative above one, or the history must be refused.
+
 ## Changing level
 
 `LocalLevelTests` also checks a synthetic history against statsmodels 0.15.0 in the

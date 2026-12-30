@@ -191,6 +191,104 @@ public sealed class StructuralForecastTests
         _ = Forecasters.Structural(Trend.Damped, 12, 1, 1, damping: 0.9).Fit(history);
     }
 
+    // ReferenceValues/README.md says how the values were calculated. A history is refused only if its result would be wrong.
+    [Theory]
+    [InlineData(11, 0, false, -9.09456541733056, 123.52809434785478, 2918.1216166938292)]
+    [InlineData(11, 0.5, false, -10.145354847491427, 135.37982507067378, 5934.9790129992762)]
+    [InlineData(21, 0, false, -6.863129904188463, 816.51080688110512, 239404.55819034868)]
+    [InlineData(21, 0.5, false, -7.9139193343493303, 961.11529022431298, 560012.15763325641)]
+    [InlineData(41, 0, true, -2.400258877904269, 67377.084240761707, 1790138075.3048381)]
+    [InlineData(41, 0.5, true, -3.4510483080651363, 80272.510901238532, 4263087676.9712786)]
+    [InlineData(51, 0, true, -0.16882336476217198, 627164.06143012865, 155259974053.97332)]
+    [InlineData(51, 0.5, true, -1.2196127949230393, 747296.30765177112, 369810371880.53808)]
+    [InlineData(61, 0, true, 2.062612148379925, 5840586.5497522994, 13466565273631.998)]
+    [InlineData(61, 0.5, true, 1.0118227182190577, 6959439.5048467443, 32076369565925.363)]
+    [InlineData(71, 0, true, 4.294047661522022, 54394367.093576658, 1168037500234337.0)]
+    [InlineData(71, 0.5, true, 3.2432582313611547, 64814531.467763239, 2785182597232074.5)]
+    public void ALongGapGivesAnAccurateResultOrNone(int gap, double gain, bool refused, double logLikelihood, double total,
+        double totalVariance)
+    {
+        // The slope has almost faded when the season first repeats, and the first part of the season never returns.
+        var history = new double[gap + 9];
+        Array.Fill(history, double.NaN);
+        history[0] = 10;
+        double[] readings = [1, 3, 2, 5, 2];
+        for (var i = 0; i < readings.Length; i++)
+        {
+            history[gap + 2 * i] = readings[i];
+        }
+
+        var changes = gain == 0 ? 0 : 1;
+        var method = Forecasters.Structural(Trend.Damped, 2, gain * gain, 1 - gain, 0.01 * changes, 0.04 * changes, 0.8);
+        StructuralModel fit;
+        try
+        {
+            fit = (StructuralModel)method.Fit(history);
+        }
+        catch (ArithmeticException exception)
+        {
+            Assert.True(refused, exception.Message);
+            Assert.Contains("Leave out the rows before the gap", exception.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        AssertClose(logLikelihood, fit.LogLikelihood, Tolerance);
+        var forecast = fit.Forecast(6);
+        AssertClose(total, forecast.Total.Point, Tolerance);
+        AssertClose(totalVariance, Variance(forecast.Total), Tolerance);
+        Assert.False(refused);
+    }
+
+    [Fact]
+    public void BothRemediesForAFadedSlopeWork()
+    {
+        // The first quarter comes back only near the end, after the others have repeated.
+        var history = Simulated(60, 4);
+        for (var row = 1; row < 56; row++)
+        {
+            history[row] = row >= 40 && row % 4 != 0 ? history[row] : double.NaN;
+        }
+
+        var faded = Forecasters.Structural(Trend.Damped, 4, 0.5, 1, damping: 0.7);
+        Assert.Throws<ArithmeticException>(() => faded.Fit(history));
+        _ = faded.Fit(history.AsSpan(41));
+        _ = Forecasters.Structural(Trend.Linear, 4, 0.5, 1).Fit(history);
+    }
+
+    public static TheoryData<string, Trend, int, double> HistoriesWithGaps => new()
+    {
+        { "after the first reading", Trend.Damped, 12, 0.8 },
+        { "after the first reading", Trend.Linear, 12, 1 },
+        { "after the first reading", Trend.None, 12, 1 },
+        { "after the first reading", Trend.Damped, 1, 0.3 },
+        { "after a year", Trend.Damped, 12, 0.8 },
+        { "after two years", Trend.Damped, 12, 0.3 },
+        { "short", Trend.Damped, 12, 0.8 },
+        { "scattered", Trend.Damped, 12, 0.5 },
+    };
+
+    [Theory]
+    [MemberData(nameof(HistoriesWithGaps))]
+    public void OrdinaryGapsAreAccepted(string gap, Trend trend, int season, double damping)
+    {
+        var history = Simulated(120, 12);
+        for (var row = 0; row < history.Length; row++)
+        {
+            var missing = gap switch
+            {
+                "after the first reading" => row is > 0 and < 60,
+                "after a year" => row is > 12 and < 60,
+                "after two years" => row is >= 24 and < 84,
+                "short" => row is > 0 and < 5,
+                _ => row % 7 == 3,
+            };
+            history[row] = missing ? double.NaN : history[row];
+        }
+
+        var method = Forecasters.Structural(trend, season, 0.5, 1, damping: damping);
+        Assert.True(double.IsFinite(method.Fit(history).Forecast(12).Total.GetInterval(0.9).Upper));
+    }
+
     [Fact]
     public void AReadingThatIsCertainIsRefused() => Assert.Throws<InvalidOperationException>(
         () => Forecasters.Structural(Trend.Linear, 1, 0, 0).Fit([1, 2, 3]));
