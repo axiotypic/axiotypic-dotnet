@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
@@ -37,6 +38,36 @@ public sealed class FittedFrameMultinomialLogistic
 
     /// <summary>Gets the classes in the order of the probability columns.</summary>
     public ClassLabels Classes => Model.Classes;
+
+    /// <summary>Gets what the file keeps from training. It contains fitted results only.</summary>
+    /// <remarks>The file omits the rows and the name of the target. The classes and category keys can still identify
+    /// people.</remarks>
+    public SavedTrainingData TrainingData => Model.TrainingData;
+
+    /// <summary>Writes the fitted encoder, the classes in order and the classifier, and leaves the stream open.</summary>
+    /// <param name="destination">A writable stream positioned where the file should start.</param>
+    /// <param name="limits">File size and dimension limits, or null for the defaults.
+    /// Each indicator counts as a separate encoded column.</param>
+    /// <remarks>The writer checks support and limits before writing. Text comparisons must be ordinal,
+    /// with or without case sensitivity. Check <see cref="TrainingData"/> before sharing the file.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
+    /// <exception cref="NotSupportedException">A class, name or comparer cannot be saved, encoded column
+    /// names repeat or a limit is exceeded.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        FramePredictorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads a fitted classifier from the current position to the end and leaves the stream open.</summary>
+    /// <param name="source">A readable stream positioned at the first byte of the saved classifier.</param>
+    /// <param name="limits">File size and dimension limits, or null for the defaults.</param>
+    /// <returns>A classifier with the same classes, in the same order. It takes the original predictors in any order,
+    /// without a target column.</returns>
+    /// <remarks>The loaded classifier predicts from exactly the same numbers. The last digits of a probability can still
+    /// depend on the processor, the version of .NET and the other rows in the call.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="FormatException">The file is invalid, is for another model, has trailing data,
+    /// uses an unsupported version or exceeds a limit.</exception>
+    public static FittedFrameMultinomialLogistic Load(Stream source, SavedFileLimits? limits = null) =>
+        FramePredictorFormat.LoadMultinomialLogistic(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Predicts the probability of every class for each row.</summary>
     /// <param name="data">A frame with the original predictors in any order. Extra columns are ignored.</param>
