@@ -37,7 +37,7 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
         _startLine = startLine;
     }
 
-    internal void Check(ColumnBuffer? column, FrameImportReason? error, int? inputColumn = null)
+    internal void Check(ColumnBuffer? column, FrameImportReason? error, int? inputColumn = null, int? position = null)
     {
         if (error is not { } reason)
         {
@@ -60,7 +60,8 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
             _truncated = true;
         }
 
-        FrameImportIssue Issue() => new(options.Source ?? defaultSource, _record, column, reason, _startLine, inputColumn);
+        FrameImportIssue Issue() => new(options.Source ?? defaultSource, _record, column, reason, _startLine, inputColumn,
+            position);
     }
 
     internal void Commit()

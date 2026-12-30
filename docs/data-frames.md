@@ -164,6 +164,12 @@ An adapter resolves column positions and types before reading. It may have to re
 when the output columns follow a different order. Read the source once. Validate a record before adding its values
 to the column buffers. A zero-row result still has typed columns.
 
+### Read a file with fixed positions
+
+Give the reader a [layout](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-a-file-with-fixed-positions) in place
+of a schema. It holds the start and width of each field, from the document that comes with the file. The
+[example](../numerics/samples/BirthRecords/README.md) reads five birth records in batches.
+
 ### Read an SPSS survey
 
 Reference the [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) and import `Axiotypic.DataFrames.Spss`.

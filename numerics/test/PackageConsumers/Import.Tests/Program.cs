@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Axiotypic;
@@ -110,6 +111,22 @@ Require(batches.Select(batch => batch.RowCount).SequenceEqual([2, 2, 1, 4, 1]), 
 RequireSame(mapping.Read(visits), batches[0].AppendRows(batches[1]).AppendRows(batches[2]), "batches of 2");
 RequireSame(mapping.Read(withoutHoursAtB), batches[3].AppendRows(batches[4]), "batches of 4");
 Console.WriteLine($"batches: {string.Join(", ", batches.Select(batch => batch.RowCount))}");
+
+// A file with fixed positions uses the text parsers, which must also work trimmed and with Native AOT.
+var layout = FixedWidthLayout.Create(12).Field(caseId, 1, 3).Field(site, 4, 1).Field(hours.NullAs(double.NaN), 5, 2, "99")
+    .Field(fee, 7, 5, "").Field(score, 12, 1);
+using (var file = new MemoryStream("001A 0 0.005\n002B 212.508\n003B 0     6\n004A 2 7.507\n005A99 0.006\n"u8.ToArray()))
+{
+    var trimmed = mapping.Read(visits).WithColumn(site.Trim());
+    RequireSame(trimmed, FixedWidthFrames.ReadFrame(file, layout), "fixed positions");
+}
+
+using (var file = new MemoryStream("001A 0 0.005\n002B 2x2.508\n"u8.ToArray()))
+{
+    var issue = Throws<FrameImportException>(() => FixedWidthFrames.ReadFrame(file, layout)).Issue;
+    Require(issue is { RecordIndex: 1, StartLine: 2, Column: "fee", Position: 7, Reason: FrameImportReason.InvalidFormat },
+        "A letter in a number must give its place.");
+}
 
 void CheckSummary(string label, ReadOnlyDataFrame frame, int recordedAtB)
 {

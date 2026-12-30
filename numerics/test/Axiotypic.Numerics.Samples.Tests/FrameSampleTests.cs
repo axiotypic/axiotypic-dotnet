@@ -71,4 +71,37 @@ public sealed class FrameSampleTests
             "5 rows and 2 columns."
         ], lines.Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries))));
     }
+
+    [Fact]
+    public async Task BirthRecordsKeepMissingWeightsOutOfTheMeanAndPointAtDamage()
+    {
+        var lines = await SampleProgram.OutputAsync("BirthRecords.cs");
+        Assert.Equal(lines, await SampleProgram.OutputAsync("BirthRecords.fsx"));
+        Assert.Equal([
+            "born year mother_age sex weight_g",
+            "---------- ---- ---------- --- --------",
+            "2024-01-04 2024 29 F 3420",
+            "2024-02-29 2024 31 M NA",
+            "",
+            "2 rows and 5 columns.",
+            "",
+            "born year mother_age sex weight_g",
+            "---------- ---- ---------- --- --------",
+            "2024-03-17 2024 NA F 2870",
+            "2024-05-26 2024 22 M 3105",
+            "",
+            "2 rows and 5 columns.",
+            "",
+            "born year mother_age sex weight_g",
+            "---------- ---- ---------- --- --------",
+            "2024-11-09 2024 38 F 3660",
+            "",
+            "1 row and 5 columns.",
+            "",
+            "4 of 5 births have a weight. The mean is 3263.75 g.",
+            "1 of 3 records can be read.",
+            "Line 2, weight_g at position 12: InvalidFormat",
+            "Line 3, weight_g at position 14: WrongRecordLength"
+        ], lines.Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries))));
+    }
 }

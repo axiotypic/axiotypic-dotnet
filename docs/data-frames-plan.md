@@ -14,7 +14,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 | --- | --- | --- |
 | `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
-| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader`, files with fixed positions, the text parsers that CSV shares, and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
 | [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
@@ -140,6 +140,13 @@ unclosed quote and a 9,001-field record with a small buffer limit. Both observed
 Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before either
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
+
+**Read files with fixed positions.** Take the start and width of each field from the caller, because the file does not
+have them. Count from 1, as the documents that describe such files do. Check the layout before reading: fields must fit
+in the record and must not overlap by accident. Parse the text of a field as the CSV reader does. Report the record, the
+field and the position of a bad value. Test a letter in a number, a shortened last record, and lines that are too long for
+the buffer. Read one million records of 1,500 bytes with several batch sizes. Expect the same totals, and live memory that
+follows the batch size.
 
 **Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
 creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.

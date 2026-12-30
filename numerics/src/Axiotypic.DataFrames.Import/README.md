@@ -1,8 +1,8 @@
 # Axiotypic.DataFrames.Import
 
-Read application records or the current result of a database query into a `ReadOnlyDataFrame`. The package brings in no
-database driver. It uses the one that the application already has. To read files and streams with the same schema and
-reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
+Read application records, the current result of a database query or a file with fixed positions into a
+`ReadOnlyDataFrame`. The package brings in no database driver. It uses the one that the application already has. To read
+CSV files with the same schema and reports, add the [CSV package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Csv/README.md).
 For SPSS surveys, add the [SPSS package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.Spss/README.md).
 
 ```shell
@@ -160,6 +160,82 @@ stay valid. Use `ReadWithReportAsync` for a single frame with rejected rows and 
 
 Stopping early disposes the record enumerator. A database reader stays open on its current result set.
 The importer passes the token to asynchronous reads and checks it before requesting the next batch.
+
+## Read a file with fixed positions
+
+Some public files, such as yearly records of births, give each field a fixed position and use no separators. A separate
+document says where each field is. A `FixedWidthLayout` holds that information: the length of a record, and the column,
+start and width of each field. Any texts after the width mean that the value is missing.
+
+### C# layout
+
+```csharp
+using System.Globalization;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Import;
+using Axiotypic.Numerics;
+
+var born = Col.Named<DateOnly>("born");
+var year = Col.Named<int>("year");
+var weight = Col.Named<NaInt<int>>("weight_g");
+var layout = FixedWidthLayout.Create(recordLength: 1500)
+    .Field(born.Import().ConvertFrom<string>(text => DateOnly.ParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture)), 1, 8)
+    .OverlappingField(year, 1, 4)
+    .Field(weight, 504, 4, "9999");
+
+await using var file = File.OpenRead("births.txt");
+await foreach (var batch in FixedWidthFrames.ReadBatchesAsync(file, layout, 100_000, ct))
+{
+    consume(batch);
+}
+```
+
+### F# layout
+
+```fsharp
+open System
+open System.Globalization
+open System.IO
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Import
+open Axiotypic.Numerics
+
+let born = Col.Named<DateOnly>("born")
+let year = Col.Named<int>("year")
+let weight = Col.Named<NaInt<int>>("weight_g")
+let parseDate text = DateOnly.ParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture)
+let layout =
+    FixedWidthLayout
+        .Create(recordLength = 1500)
+        .Field(born.Import().ConvertFrom<string>(parseDate), 1, 8)
+        .OverlappingField(year, 1, 4)
+        .Field(weight, 504, 4, "9999")
+
+let births =
+    use file = File.OpenRead "births.txt"
+    FixedWidthFrames.ReadFrame(file, layout)
+```
+
+- **Positions.** They count bytes from 1. A letter outside ASCII takes more than one byte in UTF-8, the only encoding that
+  the reader takes. Leave out the fields that you do not need, but give the full length of a record.
+- **Overlaps.** Two fields cannot share a position, and a field must fit in the record. The layout checks this as you
+  add each field. Use `OverlappingField` for a field that is part of another, such as the year of a date.
+- **Padding.** The reader removes spaces at both ends of a field, in text too. A field of spaces is an error for a number,
+  unless the layout has `""` as one of its missing texts.
+- **Formats.** Numbers use a point for decimals. Dates use ISO formats, such as 2024-02-29. Convert anything else from
+  text. For a number whose decimal point is left out, use
+  `weight.Import().ConvertFrom<int>(tenths => tenths / 10.0)` with a `double` column.
+- **Line endings.** Each record is a line that ends in LF or CRLF. For a file without line endings, pass
+  `hasLineEndings: false` to `Create`.
+- **Errors.** A record that is shorter or longer than the layout says is an error with the reason `WrongRecordLength`. The
+  issue gives the record and the line. Its `Position` is the start of the field, or the first position where the length
+  differs.
+
+`ReadFrame` and `ReadBatchesAsync` stop at the first error. `ReadWithReport` skips the record and reports it. A batch holds
+only its own rows, so memory follows the batch size and not the size of the file. The limits of `FrameImportOptions` apply,
+so raise `MaxRows` for more than 10 million records. The [birth records
+example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/BirthRecords) shows all of this with
+five records.
 
 ## Bind and check the fields
 

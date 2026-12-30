@@ -16,8 +16,10 @@ your source. This page has a recipe for each source below. We ran every recipe w
 | Parquet and JSON Lines files | `DuckDB.NET.Data.Full` 2.0.1 | [Parquet and JSON Lines](#parquet-and-json-lines) |
 | Excel workbooks | `Sylvan.Data.Excel` 0.5.8 | [Excel](#excel) |
 
-For CSV, use the [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md), and for SPSS surveys the
-[SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md). Neither needs a driver.
+For a text file with fixed positions, use the [layouts of the Import
+package](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-a-file-with-fixed-positions). For CSV, use the
+[CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md), and for SPSS surveys the
+[SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md). None of these needs a driver.
 
 Every recipe loads the same table of five visits:
 

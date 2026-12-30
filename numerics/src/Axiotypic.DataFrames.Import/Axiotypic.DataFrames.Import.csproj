@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Read typed data frames from records and database readers.</Description>
+    <Description>Read typed data frames from records, database readers and fixed-width files.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />

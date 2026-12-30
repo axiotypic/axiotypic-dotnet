@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames.Import;
+
 namespace Axiotypic.DataFrames.Csv;
 
 internal sealed class CsvSampler
@@ -39,7 +41,7 @@ internal sealed class CsvSampler
             }
 
             var value = records.Field(i);
-            if (CsvOptions.IsMissing(value, Options.Tokens(column.Name)))
+            if (TextColumn.IsMissing(value, Options.Tokens(column.Name)))
             {
                 column.MissingCount++;
                 continue;
@@ -102,7 +104,7 @@ internal sealed class CsvSampler
         {
             try
             {
-                CsvDecimal.Parse(value, Options.Culture);
+                TextDecimal.Parse(value, Options.Culture);
                 return typeof(decimal);
             }
             catch (Exception error) when (error is FormatException or OverflowException)
