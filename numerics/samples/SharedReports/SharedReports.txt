@@ -1,0 +1,9 @@
+original: Succeeded
+  wald: Succeeded
+    B-A-at-12: 1.24, 95% interval -0.452 to 2.93
+The report leaves out 5 parts:
+  Rows
+  Fingerprints
+  Digits
+  ExpectedGrid
+  Details of wald

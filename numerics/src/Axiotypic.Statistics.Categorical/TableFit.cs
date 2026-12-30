@@ -33,7 +33,7 @@ public sealed class TableFit
         Array.Fill(_deviance, double.NaN);
     }
 
-    /// <summary>Gets the full experiment, including original axes, support, offsets and fixed totals.</summary>
+    /// <summary>Gets the experiment and categorical terms. The <see cref="Basis"/> also includes any score columns.</summary>
     public LogLinearSpec Spec => Basis.Design.Spec;
 
     /// <summary>Gets the recipes, independent design, aliases and rank tolerance.</summary>
@@ -66,8 +66,8 @@ public sealed class TableFit
 
     /// <summary>Gets the independent Poisson fit in active row order. Its covariance is unconditional.</summary>
     /// <remarks>
-    /// If this fit has a <see cref="Restriction"/>, these coefficients belong to combinations of the columns of
-    /// <see cref="Basis"/>. Use <see cref="SamplingInference.Estimate"/> for the coefficients of the basis.
+    /// For restrictions and centered score products, these coefficients belong to combinations of the columns of
+    /// <see cref="Basis"/>. Use <see cref="SamplingInference.Estimate"/> for the original coefficients.
     /// </remarks>
     public PoissonFit Poisson { get; }
 
@@ -98,14 +98,15 @@ public sealed class TableFit
     /// <summary>Gets signed deviance residuals in full order, undefined (NaN) outside active cells.</summary>
     public ReadOnlySpan<double> DevianceResiduals => _deviance;
 
-    /// <summary>Gets the largest absolute fitted minus observed margin difference, including the grand total.</summary>
+    /// <summary>Gets the largest absolute fitted minus observed difference in a margin or score-weighted total.</summary>
     /// <remarks>
     /// A fit with a <see cref="Restriction"/> need not keep those margins. It compares the fixed totals and the weighted sums
     /// of the counts that it does keep, one for each fitted column.
     /// </remarks>
     public double MaximumMarginError { get; private set; }
 
-    /// <summary>Gets the largest absolute margin difference divided by the larger of one and its observed total.</summary>
+    /// <summary>Gets the largest absolute difference divided by the larger of one and the observed total using absolute
+    /// weights.</summary>
     public double MaximumScaledMarginError { get; private set; }
 
     internal TableFitResult.Failure? CheckSolution(CancellationToken token)
@@ -125,7 +126,7 @@ public sealed class TableFit
         }
 
         (MaximumMarginError, MaximumScaledMarginError) = Restricted is null
-            ? TableMargins.Errors(Spec, _means, token) : TableMargins.Errors(Spec.Sample, Columns, _means, token);
+            ? TableMargins.Errors(Basis, _means, token) : TableMargins.Errors(Spec.Sample, Columns, _means, token);
         LogLikelihood = TableMargins.LogLikelihood(Spec.Sample, _means, Poisson.LogLikelihood, token);
         if (!double.IsFinite(Deviance) || !double.IsFinite(LogLikelihood) || !double.IsFinite(MaximumScaledMarginError)
             || MaximumScaledMarginError > Math.Max(1e-9, double.ExpM1(Options.Counts.Tolerance)))

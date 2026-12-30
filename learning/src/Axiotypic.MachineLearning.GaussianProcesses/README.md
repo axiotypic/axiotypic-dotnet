@@ -15,6 +15,7 @@ own mean too. An uncertain trend can add further covariance.
 | --- | --- |
 | A kernel and the measurement noise variance | [Fit with fixed settings](#fit-a-straight-line) |
 | A baseline or a slope, possibly uncertain | [Specify a trend](#add-an-uncertain-trend) |
+| Everything except the length scale | [Estimate the length scale](#estimate-the-length-scale) |
 | Variance ratios only | [Average over the scale](#average-over-an-unknown-variance-and-length-scale) |
 
 This package fits the exact model on the CPU with .NET 11. Kernels come from
@@ -337,6 +338,100 @@ time at every location. It has no parameter for a time lag that changes with dir
 in for a slow simulator. It checks the predictions at new settings and at new times, and then learns a growth rate from
 measurements.
 
+## Estimate the length scale
+
+A length scale says how far apart two rows can be before their function values have little to do with each other. If you
+do not know it, `GaussianProcessRegressors.EstimatedLengthScale` chooses one from the training data. It looks for the
+length scale with the highest [log marginal likelihood](#how-fitting-and-prediction-work). You still choose the variance
+of the kernel, the noise variance and any trend, and the fit leaves them alone.
+
+Pass one squared exponential or exponential kernel. The search starts at its length scale. In this example, the readings
+follow a sine wave and the search moves from 1 hour to about 1.8 hours.
+
+```csharp
+using System;
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
+
+double[] hours = [0, 1, 2, 3, 4, 5, 6, 7];
+var times = Tensor.Create(hours, [8, 1]);
+double[] readings = [.. hours.Select(Math.Sin)];
+
+var start = Kernels.SquaredExponential(variance: 1, lengthScale: 1);
+var wave = GaussianProcessRegressors.EstimatedLengthScale(start, noiseVariance: 0.01).Fit(times, readings);
+
+var estimate = wave.LengthScaleEstimate!;
+Console.WriteLine(estimate.Converged);                    // True
+Console.WriteLine(estimate.LengthScale);                  // About 1.80 hours
+Console.WriteLine(estimate.InitialLogMarginalLikelihood); // About -6.74
+Console.WriteLine(estimate.LogMarginalLikelihood);        // About -3.90
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
+
+let hours = [| 0. .. 7. |]
+let times = Tensor.Create(hours, ReadOnlySpan [| 8n; 1n |])
+let readings = Array.map sin hours
+
+let start = Kernels.SquaredExponential(variance = 1., lengthScale = 1.)
+
+let wave =
+    GaussianProcessRegressors
+        .EstimatedLengthScale(start, noiseVariance = 0.01)
+        .Fit(times, readings)
+
+let estimate = nonNull wave.LengthScaleEstimate
+Console.WriteLine(estimate.Converged)                    // True
+Console.WriteLine(estimate.LengthScale)                  // About 1.80 hours
+Console.WriteLine(estimate.InitialLogMarginalLikelihood) // About -6.74
+Console.WriteLine(estimate.LogMarginalLikelihood)        // About -3.90
+```
+
+The result is an ordinary fitted model. It gives the same predictions as `GaussianProcessRegressors.Exact` with the
+length scale that the search found. For a model from `Exact`, `LengthScaleEstimate` is null.
+
+### Check the search
+
+`LengthScaleEstimate` reports what the search did.
+
+| Property | Meaning |
+| --- | --- |
+| `InitialLengthScale`, `LengthScale` | The start and the result, in the units of the features |
+| `InitialLogMarginalLikelihood`, `LogMarginalLikelihood` | The value at each of them |
+| `GradientNorm` | The size of the slope at the result, as the change in the log marginal likelihood per unit of the natural logarithm of the length scale |
+| `Converged`, `Status` | Whether the slope met the tolerance, and why the search stopped |
+| `Iterations` | The number of steps that the search accepted |
+| `Factorizations` | The number of covariance matrices that the fit factored or tried to, including rejected trials. A second factorization of the same matrix at higher precision does not count |
+
+**A search that fails does not throw.** The fit returns the model for the last length scale that it accepted, so check
+`Converged`. To limit the work, pass `LbfgsOptions` with a smaller `MaxEvaluations` or a larger `GradientTolerance`.
+With little or no noise, rounding can keep a search from meeting the default tolerance, even next to the peak. If
+`GradientNorm` is small enough for your purpose, you can use the model.
+
+**`Converged` only means that the slope is close to zero.** It does not say that you have the best length scale.
+
+- The likelihood can have several peaks, and the search stops at one of them. Try more than one start, then keep the
+  model with the highest `LogMarginalLikelihood`.
+- The likelihood is flat where the length scale is far shorter or far longer than every distance between rows. A search
+  that starts there stops at once, with zero `Iterations`. Start near the typical distance between rows, and compare the
+  result with those distances.
+- The best length scale can be extremely short or long. Equal responses favor an ever longer one. Responses with no
+  pattern can favor a length scale so short that every row is independent.
+
+**The intervals leave out the uncertainty about the length scale.** They treat the estimate as if you had known it, so
+they can be too narrow with few rows. To include that uncertainty for a list of length scales, [average over
+them](#average-over-an-unknown-variance-and-length-scale).
+
+In a pipeline, the length scale is in the units that the earlier steps produce. After `Transforms.Standardize`, those are
+standard deviations. In cross-validation each fold estimates its own length scale. To check every fold, call
+`Validation.CrossValidateWithModels` and read `LengthScaleEstimate` from each of its `FoldModels`.
+
 ## Average over an unknown variance and length scale
 
 Intervals from `GaussianProcessRegressors.Exact` assume the kernel and noise settings you supplied. If you
@@ -555,7 +650,8 @@ and a retry can reuse training covariances that the canceled call finished compu
 ## What the model assumes
 
 - **Kernel and noise settings.** For a fixed model, choose a kernel and a noise variance. For a noise standard
-  deviation of 0.5, pass `noiseVariance: 0.25`. The variances assume you know these settings.
+  deviation of 0.5, pass `noiseVariance: 0.25`. The variances assume you know these settings, even if you
+  [estimated the length scale](#estimate-the-length-scale).
   [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes the uncertainty about the overall
   variance and a short list of kernels.
 - **A prior mean of zero, unless you add a trend.** Before seeing data, the expected function value is zero. With a
@@ -641,10 +737,15 @@ and the caller's data. A fixed model needs a q × q covariance matrix and a q ×
 An unknown-scale joint prediction keeps a q × q matrix per kernel. Sampling can add a factor of the same size
 for each kernel selected by a draw.
 
-With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and
-prediction can then require extra work at higher precision. The model can reuse high-precision training
-covariances across calls with a cache budget of 64 MiB. The [guide][conditioning] explains the checks, and
-the [benchmarks][timings] show how much the first and later predictions can cost.
+A search for the length scale factors one matrix for each length scale that it tries, often about ten. It also inverts
+each one, so a trial takes about three times as long as a fit with fixed settings. It uses three n × n matrices at a time,
+and those of earlier trials can add to the peak until the garbage collector runs. The fitted model is no larger than one
+with fixed settings. The [measurements][length-scale] give the time and memory at several sizes.
+
+With little noise and nearly identical rows, small rounding errors can have a large effect. Fitting and prediction can
+then require extra work at higher precision. Every trial of a search for the length scale repeats that work. The model
+can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
+explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
@@ -658,4 +759,5 @@ prior variances or covariances too. These can overflow even when the final answe
 Several threads can predict from one model at the same time.
 
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
+[length-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/LengthScale.md
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise

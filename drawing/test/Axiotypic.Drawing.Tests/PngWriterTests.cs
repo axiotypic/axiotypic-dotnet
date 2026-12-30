@@ -139,7 +139,7 @@ public class PngWriterTests
     }
 
     // An independent reader for these fixtures only. Follow PNG sections 5, 11 and 12.
-    private static byte[] Decode(byte[] file, int width, int height, out int chunks)
+    internal static byte[] Decode(byte[] file, int width, int height, out int chunks)
     {
         using var input = new MemoryStream(file);
         using var compressed = new MemoryStream();

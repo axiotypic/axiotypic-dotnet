@@ -36,6 +36,24 @@ public sealed class CrossValidationTests
     }
 
     [Fact]
+    public void AValidationUnitKeepsTheWholeReportForCensoredMeasurements()
+    {
+        var model = new Model();
+        var mean = model.Parameter("m", new Normal(0, 1));
+        ValueRange[] data = [ValueRange.Below(1), new(0.25), new(-1), ValueRange.Above(0)];
+        model.Observe("y", new Normal(mean, 1), data);
+        var report = model.CrossValidate("y", [1, 1, 2, 2], Short, [7, 7, 8, 9], checks: SchedulingLimits, cancellationToken: Token);
+        Assert.True(report.IsComplete);
+        var mixed = report.Pointwise[0];
+        Assert.Equal(data[..2], mixed.ValueRanges);
+        Assert.Throws<InvalidOperationException>(() => mixed.Observations);
+        Assert.Throws<InvalidOperationException>(() => mixed.NormalLogDensity(0, 1, 0));
+        Assert.Null(report.Pointwise[1].ValueRanges);
+        Assert.Equal([-1.0], report.Pointwise[1].Observations);
+        Assert.Equal(data[3..], report.Pointwise[2].ValueRanges);
+    }
+
+    [Fact]
     public void InterleavedUnitsKeepSeparateJointScoresUnderRelabelingAndParallelism()
     {
         double[] y = [-0.8, 0.5, 1.2, -0.6, -0.4, 0.1, 0.8, -0.3];

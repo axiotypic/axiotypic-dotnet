@@ -44,6 +44,16 @@ Near("log density of the posterior", Math.Log(15d / 2048), model.Compile().Evalu
 Near("derivative for the intercept", 5d / 2, gradient[0]);
 Near("derivative for the slope", 1, gradient[1]);
 
+// One success and one failure at the same predictor. At x = 4 the success probability rounds to one.
+var binary = new Model();
+var x = binary.FreeParameter("x");
+binary.AddLogDensity(Functions.LogInverseCloglog(x));
+binary.Observe("miss", new Binomial(1 - Functions.InverseCloglog(x)), Response.Binomial([1], 1));
+var derivative = new double[1];
+var value = binary.Compile().Evaluate([4], derivative);
+Near("complementary log-log density", -Math.Exp(4), value);
+Near("complementary log-log derivative", -Math.Exp(4), derivative[0]);
+
 ReadOnlyDataFrame repeated = [ReadOnlySeries.Create([1d, 1], name: "group")];
 try
 {

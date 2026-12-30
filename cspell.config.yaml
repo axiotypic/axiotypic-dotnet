@@ -60,6 +60,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - agresti
   - Aitkin
   - Akima
   - alef
@@ -120,12 +121,16 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker
   - Bowker's
   - brentq
+  - Breslow
   - brms
   - Brodlie
   - broyden
+  - BTRS
   - Brynjarsdóttir
+  - btol
   - Butland
   - Bürkner
   - Businger
@@ -151,6 +156,8 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - congruential
+  - conlim
   - corrcoef
   - Correia
   - Correll
@@ -159,6 +166,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - cressie
   - Crombie
   - Cronbach
   - crossref
@@ -207,6 +215,7 @@ words:
   - ebfmi
   - ecdf
   - eckerle
+  - Efraimidis
   - efron
   - Eicker
   - eigendecomposition
@@ -226,6 +235,7 @@ words:
   - epsrel
   - equipartition
   - erfinv
+  - errstate
   - Eshof
   - estimability
   - estimand
@@ -327,10 +337,12 @@ words:
   - hinkley
   - hmean
   - Hoenig
+  - hormann
   - Hotelling
   - hybr
   - hypergeom
   - hypergeometric
+  - Hörmann
   - højsgaard
   - hsgp
   - hyndman
@@ -357,6 +369,7 @@ words:
   - interventional
   - intraclass
   - invertlaplace
+  - invgamma
   - irank
   - irfft
   - IRLS
@@ -413,6 +426,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - lemire
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -515,6 +529,7 @@ words:
   - ncdf
   - ndraws
   - ndtr
+  - ndtri
   - nedev
   - Nelder
   - Nesterov
@@ -527,6 +542,7 @@ words:
   - Neyman
   - nfev
   - nfkc
+  - ngram
   - nlme
   - nocedal
   - nologo
@@ -581,6 +597,7 @@ words:
   - oleary
   - Olsson
   - Olver
+  - oneill
   - opset
   - opsets
   - optout
@@ -600,6 +617,7 @@ words:
   - pbkrtest
   - pchip
   - pdag
+  - PDFium
   - pdist
   - pdtr
   - pearsonr
@@ -617,6 +635,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - Poppler
   - posdef
   - posteriordb
   - posteriori
@@ -626,6 +645,7 @@ words:
   - precomposed
   - precomputes
   - predeclare
+  - predeclared
   - PreliZ
   - Pregibon
   - prespecified
@@ -642,6 +662,7 @@ words:
   - psmdcp
   - pspp
   - ptgp
+  - PTRS
   - pvalue
   - pwrss
   - PyMC
@@ -716,10 +737,13 @@ words:
   - Schipf
   - Schucany
   - Silvapulle
+  - sivula
   - Skaug
   - SLATEC
+  - Spirakis
   - spss
   - Starmer
+  - stdtr
   - stepanov
   - Stigler
   - subnamespace
@@ -837,6 +861,7 @@ words:
   - untimed
   - upem
   - uplo
+  - Vandenberghe
   - vander
   - Vankelecom
   - vanzee
@@ -869,6 +894,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xorshift
   - xoshiro
   - xrefmap
   - xtol

@@ -62,14 +62,10 @@ public sealed class PredictiveTests
         // The exponential function overflows above 709.78.
         var first = Array.FindIndex(draws["x"].Draws(), value => value > 0.70979);
         Assert.InRange(first, 1, 39);
-        foreach (var error in new[]
-        {
-            Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(draws, token)),
-            Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 5, token)),
-        })
-        {
-            Assert.Equal($"Invalid 'future' at chain 0, draw {first}.", error.Message);
-        }
+        var error = Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(draws, token));
+        Assert.Equal($"The mean of 'future' does not exist or is not finite at chain 0, draw {first}.", error.Message);
+        error = Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 5, token));
+        Assert.Equal($"Invalid 'future' at chain 0, draw {first}.", error.Message);
     }
 
     [Fact]

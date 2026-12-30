@@ -14,37 +14,118 @@ public static class LogLinear
     /// <summary>Fits the regular model with treatment coding and the default solver and workspace controls.</summary>
     public static TableFitResult Fit(LogLinearSpec spec) => Fit(spec, new LogLinearOptions());
 
-    /// <summary>Fits a regular model. A separating direction is a failure and never requests a boundary estimate.</summary>
+    /// <summary>Fits a regular model, or a certified boundary model when the options request it.</summary>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
-    public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default)
+    public static TableFitResult Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken = default) =>
+        FitCore(spec, [], options, cancellationToken);
+
+    /// <summary>Fits a model with fixed score columns after the categorical columns of the specification.</summary>
+    /// <param name="spec">The table, sampling plan, unordered effects and optional offset.</param>
+    /// <param name="scores">The score terms in order. The fit copies the list and keeps the immutable terms.</param>
+    /// <param name="options">Coding, solver and workspace controls. Omit for treatment coding and the default limits.</param>
+    /// <param name="cancellationToken">A token that can stop the fit.</param>
+    /// <returns>The fit or the reason why there is none. The rank and contrasts include the score columns.</returns>
+    /// <remarks>
+    /// Include both categorical main effects for linear-by-linear association. For separate associations within layers,
+    /// include the interaction of each main effect with the layer. Use only scores chosen independently of these counts
+    /// for ordinary inference. With <see cref="BoundaryPolicy.Extend"/>, the categorical margins alone must certify
+    /// the forced zeros. The scored model must have a regular fit on the remaining cells.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A score term is missing, uses another table's axes or exceeds the term or
+    /// column budget of the specification.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public static TableFitResult FitScored(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
+        LogLinearOptions? options = null, CancellationToken cancellationToken = default) =>
+        FitCore(spec, scores, options ?? new LogLinearOptions(), cancellationToken);
+
+    private static TableFitResult FitCore(LogLinearSpec spec, ReadOnlySpan<ScoreTerms> scores,
+        LogLinearOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
         options.Validate();
 
-        var bytes = TableWorkspace.Estimate(spec);
+        if (scores.Length > spec.MaxTerms - spec.Terms.Count)
+            throw new ArgumentException("The score terms exceed the term budget.", nameof(scores));
+        var width = spec.CandidateColumnCount;
+        foreach (var terms in scores)
+        {
+            ArgumentNullException.ThrowIfNull(terms, nameof(scores));
+            if (!terms.UsesOnly(spec.Table.Axes))
+                throw new ArgumentException("Use axis objects from the table for the score terms.", nameof(scores));
+            if (terms.ColumnCount > spec.MaxColumns - width)
+                throw new ArgumentException("The score terms exceed the column budget.", nameof(scores));
+            width += terms.ColumnCount;
+        }
+
+        var bytes = TableWorkspace.Estimate(spec.Table.Counts.Length, spec.Sample.ActiveCells.Length, width, spec.Table.Axes.Count);
         if (bytes is null || bytes > options.MaxWorkspaceBytes)
             return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, bytes);
         if (spec.Sample.ActiveCells.IsEmpty)
             return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
 
+        var hasZero = false;
         foreach (var cell in spec.Sample.ActiveCells)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            hasZero |= spec.Table.Counts[cell] == 0;
             if (spec.Table.Counts[cell] > int.MaxValue)
                 return new TableFitResult.Failure(TableFitError.CountOverflow, spec, options, bytes, cell: cell);
         }
 
+        SupportResult.Found? face = null;
+        if (options.Boundary == BoundaryPolicy.Extend && hasZero)
+        {
+            var limits = options.Support with { MaxWorkspaceBytes = Math.Min(options.MaxWorkspaceBytes, options.Support.MaxWorkspaceBytes) };
+            var support = SupportAnalysis.Find(spec, limits, cancellationToken);
+            if (support is SupportResult.Indeterminate stopped)
+                return new TableFitResult.Failure(TableFitError.SupportIndeterminate, spec, options, bytes, supportFailure: stopped);
+            if (support is SupportResult.Found { ForcedZeros.IsEmpty: false } found)
+            {
+                if (found.ForcedZeros.Length == spec.Sample.ActiveCells.Length)
+                    return new TableFitResult.Failure(TableFitError.EmptySupport, spec, options, bytes);
+                face = found;
+            }
+        }
+
         var design = spec.Compile(options.Coding);
         cancellationToken.ThrowIfCancellationRequested();
-        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken);
+        var columns = scores.IsEmpty ? null : ScoreTerms.Bind(design, scores, width - spec.CandidateColumnCount);
+        if (columns is not null && Array.Exists(columns, column => column.Unresolved))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes);
+        var basis = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns, scores);
         cancellationToken.ThrowIfCancellationRequested();
+        if (basis.HasScores && !KeepsFixedTotals(spec.Sample, basis.FittingMatrix))
+            return new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, basis);
+        if (face is not null)
+            return FitFace(basis, scores, options, face, bytes.Value, cancellationToken);
+
         // Offsets are already on the log scale, including when constructed from exposures.
         var offset = spec.Offset is null ? null : Offset.Fixed(design.Offsets);
-        var model = new RegressionSpec(basis.Matrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
+        var model = new RegressionSpec(basis.FittingMatrix, Response.Poisson<long>(design.Counts), Link.Log, offset);
         var recorded = GeneralizedLinearModel.FitPoisson(model, options.Counts, cancellationToken);
         return Complete(basis, options, bytes.Value, recorded.Result, recorded.Record, cancellationToken);
+    }
+
+    private static TableFitResult FitFace(TableBasis nominal, ReadOnlySpan<ScoreTerms> scores, LogLinearOptions options,
+        SupportResult.Found found, long bytes, CancellationToken token)
+    {
+        var spec = nominal.Design.Spec;
+        var mask = new bool[spec.Table.Counts.Length];
+        for (var i = 0; i < mask.Length; i++)
+            mask[i] = spec.Table.Support[i] && found.Cells[i] != CellSupport.ForcedZero;
+        var face = TableModels.WithCells(spec, spec.Table.Counts.ToArray(), mask);
+        var combined = bytes + TableWorkspace.Estimate(face.Table.Counts.Length, face.Sample.ActiveCells.Length,
+            nominal.CandidateToBasis.Length, face.Table.Axes.Count);
+        if (combined is null || combined > options.MaxWorkspaceBytes)
+            return new TableFitResult.Failure(TableFitError.WorkspaceLimit, spec, options, combined);
+
+        var result = FitCore(face, scores, options with { Boundary = BoundaryPolicy.Reject }, token);
+        if (result is TableFitResult.Failure failure)
+            return new TableFitResult.Failure(failure.Error, spec, options, combined, nominal, failure.Record,
+                failure.Rejection, failure.Cell, failure.MaximumScaledMarginError);
+        return new TableFitResult.Extended(new ExtendedTableFit(nominal, found, ((TableFitResult.Regular)result).Fit));
     }
 
     /// <summary>Fits the model again so that its coefficients satisfy a linear hypothesis.</summary>
@@ -84,7 +165,7 @@ public static class LogLinear
         if (width == 0)
             throw new ArgumentException("The hypothesis leaves no parameter to fit.", nameof(hypothesis));
 
-        var source = fit.Basis.Matrix;
+        var source = fit.Basis.FittingMatrix;
         var fixedPart = new double[source.RowCount];
         var columns = new double[width][];
         for (var j = 0; j < width; j++)

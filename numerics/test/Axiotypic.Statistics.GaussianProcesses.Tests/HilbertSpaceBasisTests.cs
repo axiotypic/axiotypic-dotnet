@@ -431,9 +431,9 @@ public sealed class HilbertSpaceBasisTests
     // A squared weight has a relative error of 22 + 18E and two function values 16j + 10 of their amplitude. Adding the
     // terms contributes at most the count. 18E exp(−2E) is below 4, and the terms sum to at most twice the variance. The exact
     // kernel adds 10. The total is below 2 × variance × (60 + 17 × count) roundings.
-    private static double CovarianceRounding(int count, double variance) => 2 * variance * (60 + 17 * count) * Rounding;
+    internal static double CovarianceRounding(int count, double variance) => 2 * variance * (60 + 17 * count) * Rounding;
 
-    private static double LargestError(HilbertSpaceBasis basis, double[] inputs, double scale, double variance)
+    internal static double LargestError(HilbertSpaceBasis basis, double[] inputs, double scale, double variance)
     {
         var n = inputs.Length;
         var functions = new double[n * basis.Count];

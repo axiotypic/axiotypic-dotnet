@@ -45,6 +45,27 @@ public sealed class ReadOnlyListsTests
         Assert.Equal(1, curve.BestScore);
     }
 
+    [Fact]
+    public void ACallerCannotChangeTheClassesOrTheirShares()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var classes = new ClassLabels("A", "B");
+        TryReplaceFirst(classes.Labels, "C");
+        Assert.Equal(["A", "B"], classes.Labels);
+
+        string[] y = ["A", "B", "A", "B"];
+        var x = Tensor.Create(new double[] { 1, 2, 3, 4 }, [4, 1]);
+        var plan = Classifiers.ClassShares(classes);
+        var model = plan.Fit(x, y, cancellationToken: token);
+        TryReplaceFirst(model.Shares, 1);
+        Assert.Equal([0.5, 0.5], model.Shares);
+
+        var report = Validation.CrossValidate(new(ValidationScore.LogLoss), plan, x, y, Splits.KFold(2, shuffle: false),
+            cancellationToken: token);
+        TryReplaceFirst(report.PredictedLabels, "B");
+        Assert.Equal(["A", "A", "A", "A"], report.PredictedLabels);
+    }
+
     private static void TryReplaceFirst<T>(IReadOnlyList<T> values, T replacement)
     {
         try
