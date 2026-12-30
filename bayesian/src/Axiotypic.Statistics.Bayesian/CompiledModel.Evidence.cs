@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
@@ -75,6 +77,7 @@ public sealed partial class CompiledModel
         var batches = new EvidenceBatch[targets.Length];
         var logWeights = new double[draws];
         Array.Fill(logWeights, -Math.Log(draws));
+        var remainders = new double[draws];
         var joint = new double[draws];
         ImportanceWeights? weights = null;
         var total = new CompensatedSum();
@@ -86,7 +89,7 @@ public sealed partial class CompiledModel
                 joint[index] = PredictiveScore.Total(terms);
             }, cancellationToken);
 
-            var increment = UpdateEvidence(logWeights, joint);
+            var increment = UpdateEvidence(logWeights, joint, remainders);
             total.Add(increment);
             if (!double.IsFinite(total.Value))
             {
@@ -103,12 +106,13 @@ public sealed partial class CompiledModel
     }
 
     // A batch contributes E[likelihood | earlier batches]. Keep the same joint draw across all observations.
-    internal static double UpdateEvidence(Span<double> logWeights, ReadOnlySpan<double> joint)
+    internal static double UpdateEvidence(Span<double> logWeights, ReadOnlySpan<double> joint, Span<double> remainders)
     {
         var peak = double.NegativeInfinity;
         for (var i = 0; i < joint.Length; i++)
         {
-            peak = Math.Max(peak, logWeights[i] + joint[i]);
+            logWeights[i] = Add(logWeights[i], joint[i], ref remainders[i]);
+            peak = Math.Max(peak, logWeights[i]);
         }
 
         if (!double.IsFinite(peak))
@@ -116,26 +120,39 @@ public sealed partial class CompiledModel
             throw new ArithmeticException("The evidence cannot be resolved on the supplied draws.");
         }
 
-        // Two large likelihoods can round away different prior weights. Restore that difference
-        // after subtracting the peak. A log weight of minus infinity stays excluded.
+        // Center before adding the log ratio sum. Even the largest log weight may have a remainder.
         for (var i = 0; i < joint.Length; i++)
         {
-            var sum = logWeights[i] + joint[i];
-            logWeights[i] = double.IsFinite(sum)
-                ? sum - peak + Numerics.FloatingPointSummation<double>.RoundingError(logWeights[i], joint[i], sum)
-                : sum;
+            logWeights[i] = Add(logWeights[i], -peak, ref remainders[i]);
         }
 
         var (maximum, logRatioSum) = LogSumKernels.LogSumExpParts(logWeights);
         for (var i = 0; i < joint.Length; i++)
         {
-            logWeights[i] = logWeights[i] - maximum - logRatioSum;
+            var centered = Add(logWeights[i], -maximum, ref remainders[i]);
+            logWeights[i] = Add(centered, -logRatioSum, ref remainders[i]);
         }
 
         var increment = new CompensatedSum(peak);
         increment.Add(maximum);
         increment.Add(logRatioSum);
         return increment.Value;
+
+        // A large negative likelihood can hide the earlier odds until another batch cancels it.
+        // Keep the low part through normalization and across batches. Minus infinity stays excluded.
+        static double Add(double value, double term, ref double remainder)
+        {
+            var sum = value + term;
+            if (!double.IsFinite(sum))
+            {
+                return sum;
+            }
+
+            var error = remainder + FloatingPointSummation<double>.RoundingError(value, term, sum);
+            var result = sum + error;
+            remainder = FloatingPointSummation<double>.RoundingError(sum, error, result);
+            return result;
+        }
     }
 
     private ScoringTarget[] EvidenceTargets()

@@ -65,26 +65,30 @@ public sealed class ModelEvidenceTests
         var high = (3 + Math.Sqrt(2)) / 7;
         var weight = (0.4 - low) / (high - low);
         double[] logWeights = [Math.Log(1 - weight), Math.Log(weight)];
-        var first = CompiledModel.UpdateEvidence(logWeights, [Math.Log(low * (1 - low)), Math.Log(high * (1 - high))]);
-        var second = CompiledModel.UpdateEvidence(logWeights, [Math.Log(low), Math.Log(high)]);
+        var remainders = new double[2];
+        var first = CompiledModel.UpdateEvidence(logWeights,
+            [Math.Log(low * (1 - low)), Math.Log(high * (1 - high))], remainders);
+        var second = CompiledModel.UpdateEvidence(logWeights, [Math.Log(low), Math.Log(high)], remainders);
         Assert.Equal(Math.Log(1.0 / 5), first, Tolerance);
         Assert.Equal(Math.Log(3.0 / 7), second, Tolerance);
         Assert.Equal(Math.Log(3.0 / 35), first + second, Tolerance);
     }
 
     [Theory]
-    [InlineData(-1000.0)]
-    [InlineData(-1e20)]
-    public void LaterLikelihoodsCanRestoreWeightThatUnderflowedInAnEarlierBatch(double logLikelihood)
+    [InlineData(-1000.0, 0.5)]
+    [InlineData(-1e20, 0.5)]
+    [InlineData(-1e20, 0.8)]
+    public void LaterLikelihoodsCanRestoreWeightThatUnderflowedInAnEarlierBatch(double logLikelihood, double probability)
     {
-        double[] logWeights = [-Math.Log(2), -Math.Log(2)];
-        var first = CompiledModel.UpdateEvidence(logWeights, [0, logLikelihood]);
+        double[] logWeights = [Math.Log(probability), Math.Log(1 - probability)];
+        var remainders = new double[2];
+        var first = CompiledModel.UpdateEvidence(logWeights, [0, logLikelihood], remainders);
         Assert.Equal(0, Math.Exp(logWeights[1]));
-        var second = CompiledModel.UpdateEvidence(logWeights, [logLikelihood, 0]);
+        var second = CompiledModel.UpdateEvidence(logWeights, [logLikelihood, 0], remainders);
         Assert.Equal(logLikelihood, first + second, Tolerance);
-        Assert.Equal(-Math.Log(2), logWeights[0], Tolerance);
-        Assert.Equal(logWeights[0], logWeights[1], Tolerance);
-        Assert.Equal(0, CompiledModel.UpdateEvidence(logWeights, [0, 0]), Tolerance);
+        Assert.Equal(Math.Log(probability), logWeights[0], Tolerance);
+        Assert.Equal(Math.Log(1 - probability), logWeights[1], Tolerance);
+        Assert.Equal(0, CompiledModel.UpdateEvidence(logWeights, [0, 0], remainders), Tolerance);
     }
 
     [Fact]
@@ -92,17 +96,40 @@ public sealed class ModelEvidenceTests
     {
         // The third draw has the highest likelihood but negligible prior mass.
         double[] logWeights = [Math.Log(0.8), Math.Log(0.2), -2e20];
-        Assert.Equal(-1e20, CompiledModel.UpdateEvidence(logWeights, [-1e20, -1e20, 0]));
+        Assert.Equal(-1e20, CompiledModel.UpdateEvidence(logWeights, [-1e20, -1e20, 0], new double[3]));
         Assert.Equal(Math.Log(0.8), logWeights[0], Tolerance);
         Assert.Equal(Math.Log(0.2), logWeights[1], Tolerance);
         Assert.Equal(0, Math.Exp(logWeights[2]));
     }
 
     [Fact]
+    public void OpposingBatchesRestoreUnequalWeightsAfterUnderflow()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var sign = Functions.Min(1, Functions.Max(-1, x * 1e20));
+        var extreme = new Binomial(Functions.Logistic(sign * 1e20));
+        model.Observe("start", new Binomial(0.5 + 0.3 * sign), Response.Binomial([1], 1));
+        model.Observe("success", extreme, Response.Binomial([1], 1));
+        model.Observe("failure", extreme, Response.Binomial([0], 1));
+        foreach (var name in new[] { "start", "success", "failure" })
+        {
+            model.IdentifyObservations(new(name, [name], "success", "baseline"));
+        }
+
+        // The first success gives positive draws four times the weight of negative draws.
+        // The next two observations have the same joint probability at either sign.
+        var evidence = model.Compile().EstimateEvidence(256, 82208, "identity", cancellationToken: Token);
+        var initial = evidence.Batches[0].Weights.EffectiveSampleSize;
+        Assert.True(initial < 256);
+        Assert.Equal(initial, evidence.Batches[2].Weights.EffectiveSampleSize, 1e-10);
+    }
+
+    [Fact]
     public void ACommonLogLikelihoodSmallerThanOneUlpStillCounts()
     {
         double[] logWeights = [-Math.Log(2), -Math.Log(2)];
-        Assert.Equal(-1e-20, CompiledModel.UpdateEvidence(logWeights, [-1e-20, -1e-20]));
+        Assert.Equal(-1e-20, CompiledModel.UpdateEvidence(logWeights, [-1e-20, -1e-20], new double[2]));
     }
 
     [Fact]
