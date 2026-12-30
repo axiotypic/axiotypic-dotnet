@@ -1,6 +1,7 @@
 # Axiotypic.MachineLearning
 
-Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). You can also
+Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For three or
+more labels it has a [baseline and scores](#predict-one-of-several-classes) so far. You can also
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
@@ -16,6 +17,7 @@ intercept themselves.
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
+| Score predictions of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
 
@@ -369,6 +371,9 @@ To keep each author's documents together, create `grouped` with `Splits.GroupKFo
 prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
 counter counts each training document once and rejects fitting weights.
 
+To choose the penalty and the decision threshold from the training documents, see
+[Choose a text classifier and its threshold](#choose-a-text-classifier-and-its-threshold).
+
 ## Fit and predict with other number types
 
 `FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
@@ -620,6 +625,133 @@ with and without scaling.
 **Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns and about 100 words in each row, a fit
 took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
 would need 8 GB.
+
+## Predict one of several classes
+
+Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
+class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
+
+So far there is one classifier for this, a baseline. It gives every row the share of training rows in each class,
+whatever the features are. A classifier that learns from the features should score better. You can already
+[write your own](#write-a-classifier-for-several-classes).
+
+```csharp
+var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
+var levels = new ClassLabels("below", "expected", "above");
+string[] observed = ["expected", "expected", "below", "above"];
+
+var baseline = Classifiers.ClassShares(levels).Fit(ages, observed);
+var probabilities = baseline.PredictProbabilities(ages); // Each row is 0.25, 0.5, 0.25
+double above = probabilities[0, levels.IndexOf("above")]; // 0.25
+string[] predicted = baseline.PredictLabels(ages); // "expected" for each child
+
+double loss = Metrics.MulticlassLogLoss(observed, probabilities, levels); // 1.040
+var decisions = Metrics.MulticlassDecisionsFromLabels(observed, predicted, levels);
+double accuracy = decisions.Accuracy; // 0.5
+int missed = decisions.GetCount(actual: "above", predicted: "expected"); // 1
+```
+
+```fsharp
+let ages = column [| 5.; 6.; 7.; 8. |]
+let levels = ClassLabels("below", "expected", "above")
+let observed = [| "expected"; "expected"; "below"; "above" |]
+
+let baseline = Classifiers.ClassShares(levels).Fit(ages, observed)
+let probabilities = baseline.PredictProbabilities ages // Each row is 0.25, 0.5, 0.25
+let above = probabilities[ReadOnlySpan<nativeint> [| 0n; nativeint (levels.IndexOf "above") |]] // 0.25
+let predicted = baseline.PredictLabels ages // "expected" for each child
+
+let loss = Metrics.MulticlassLogLoss(observed, probabilities, levels) // 1.040
+let decisions = Metrics.MulticlassDecisionsFromLabels(observed, predicted, levels)
+let accuracy = decisions.Accuracy // 0.5
+let missed = decisions.GetCount(actual = "above", predicted = "expected") // 1
+```
+
+`PredictProbabilities` returns a matrix with one row per observation and one column per class. `PredictLabels` returns
+the class with the largest probability in each row. The labels are strings, and they must match exactly, including
+upper and lower case. A target that is not a declared class is an error, and the message names its row.
+
+**Ties.** If two classes share the largest probability, the prediction is the one declared first. Two probabilities tie
+only if they are exactly equal. Apart from ties, another order of the classes only moves the columns.
+
+**Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
+names the class. A row with weight 0 does not count. The model could only guess at such a class.
+
+**Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
+class is then its part of the total weight. The score methods below accept weights as their last argument.
+
+### Score predictions of several classes
+
+**Log loss** is the mean of −ln(p), where p is the probability that the model gave to the class that occurred. Lower is
+better. In the example, two children have p = 0.5 and two have p = 0.25, so the loss is 1.5 × ln 2.
+
+If a class occurs and its probability was 0, the loss is infinite. `MulticlassLogLoss` does not replace the 0 with a
+small number, because that number would decide the score. A row with weight 0 does not add to the loss.
+
+Each row of probabilities must add up to 1 within 0.000001, which leaves room for rounding in single precision. The
+method uses the numbers as they are and does not rescale them.
+
+**A confusion matrix** counts how often each class was predicted for each class that occurred. The actual classes are
+on the rows and the predicted classes on the columns. The baseline predicts "expected" for every child:
+
+| Actual | Predicted below | Predicted expected | Predicted above |
+| --- | --- | --- | --- |
+| below | 0 | 1 | 0 |
+| expected | 0 | 2 | 0 |
+| above | 0 | 1 | 0 |
+
+**Accuracy** is the share of rows on the diagonal, here 2 of 4. `GetCount` counts rows. `GetWeight` adds their weights,
+and `Accuracy` uses the weights. To start from probabilities, call `MulticlassDecisionsFromProbabilities`. It applies the
+rule for ties above. An unobserved class has a row of zeros. A class the model never predicts has a column of zeros.
+
+### Validate a classifier for several classes
+
+`CrossValidate` holds out each fold in turn, as [for other plans](#validate-a-plan). Pass the scores first. Two scores
+support several classes, `ValidationScore.LogLoss` and `ValidationScore.MulticlassAccuracy`.
+
+```csharp
+var months = Tensor.Create(new double[] { 60, 63, 66, 71, 75, 80, 84, 90 }, [8, 1]);
+string[] results = ["below", "expected", "expected", "above", "below", "expected", "expected", "above"];
+var measures = new ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy);
+var checkedPlan = Validation.CrossValidate(measures, Classifiers.ClassShares(levels), months, results,
+    Splits.StratifiedKFold(2, results));
+
+double heldOutLoss = checkedPlan.PooledScore; // 1.040
+double heldOutAccuracy = checkedPlan.Metrics[1].PooledScore.Value; // 0.5
+double firstAbove = checkedPlan.Probabilities[0, levels.IndexOf("above")]; // 0.25
+int missedAbove = checkedPlan.CountDecisions().GetCount("above", "expected"); // 2
+```
+
+```fsharp
+let months = column [| 60.; 63.; 66.; 71.; 75.; 80.; 84.; 90. |]
+let results = [| "below"; "expected"; "expected"; "above"; "below"; "expected"; "expected"; "above" |]
+let measures = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
+let checkedPlan =
+    Validation.CrossValidate(
+        measures, Classifiers.ClassShares levels, months, results, Splits.StratifiedKFold(2, results))
+
+let heldOutLoss = checkedPlan.PooledScore // 1.040
+let heldOutAccuracy = checkedPlan.Metrics[1].PooledScore.Value // 0.5
+let firstAbove = checkedPlan.Probabilities[ReadOnlySpan<nativeint> [| 0n; 2n |]] // 0.25
+let missedAbove = checkedPlan.CountDecisions().GetCount("above", "expected") // 2
+```
+
+`Probabilities` has one row per observation and one column per declared class. The columns stay the same if a test fold
+lacks a class. A row that is never held out has `NaN` in each column and null in `PredictedLabels`. Pass a fold to
+`CountDecisions` to count its rows alone.
+
+**Every training set needs every class.** If the training rows of a fold lack a class, the call throws
+`ArgumentException` before it fits anything. The message names the fold and the class. A rare class makes this likely.
+`Splits.StratifiedKFold` avoids it if every fitting weight is above 0. It balances the numbers of rows and does not see
+the weights. It needs at least as many rows of each class as there are folds.
+
+Choosing between plans, saved files, sparse features and documents do not support several classes yet.
+
+### Write a classifier for several classes
+
+Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `MulticlassClassificationModel`. The base
+classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
+probabilities row by row, in class order.
 
 ## Validate a plan
 
@@ -1535,6 +1667,82 @@ the classifier's labels. Pass different names to compare two rules in one report
 `ValidationScore.F1(rule, "early")` and `ValidationScore.F1(otherRule, "late")`. A decision score used to choose a
 plan compares pooled predictions. Lower costs and higher rates win.
 
+### Choose a text classifier and its threshold
+
+A shop wants to find the messages that need an answer today. A missed message costs four units and a false alarm costs
+one. Six customers wrote two messages each. How much should a penalty shrink the slopes, and at what probability should
+we raise an alarm?
+
+Each outer fold sets aside two customers. A search on the other four tries both penalties on the same two inner folds
+and pools the held-out probabilities of each plan. The plan and cutoff with the lowest total cost win. The winner then
+learns its words again from all eight training messages and classifies the four messages set aside.
+
+```csharp
+int[] customer = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
+string[] messages =
+[
+    "parcel arrived broken", "thanks for the parcel", "where is my refund", "is the parcel late", "thanks",
+    "the refund arrived", "my parcel is late", "still broken", "thanks for the refund", "parcel arrived",
+    "still no refund", "the parcel is still late",
+];
+double[] urgent = [1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1];
+double[] penalties = [0.3, 0.03];
+var plans = Array.ConvertAll(penalties, penalty =>
+    TextPipeline.Start(Transforms.CountWords(minDocuments: 2)).Then(Classifiers.Logistic(penalty)));
+var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), falsePositiveCost: 1, falseNegativeCost: 4));
+
+var folds = Splits.GroupKFold(3, customer, shuffle: false);
+var test = Validation.EvaluateThreshold(plans, messages, urgent, folds,
+    rows => Splits.GroupKFold(2, rows.Select(row => customer[row]).ToArray(), shuffle: false), search);
+var errors = Metrics.DecisionsFromLabels(urgent, test.Decisions.ToArray(), new LabelRule());
+Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, cost {test.Outer.PooledScore}");
+// 6 false alarms, 1 miss, cost 10
+
+var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
+double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+```
+
+```fsharp
+let customer = [| 0; 1; 2; 3; 4; 5; 0; 1; 2; 3; 4; 5 |]
+let messages =
+    [ "parcel arrived broken"; "thanks for the parcel"; "where is my refund"; "is the parcel late"; "thanks"
+      "the refund arrived"; "my parcel is late"; "still broken"; "thanks for the refund"; "parcel arrived"
+      "still no refund"; "the parcel is still late" ]
+let urgent = [| 1.; 0.; 1.; 0.; 0.; 0.; 0.; 1.; 0.; 0.; 1.; 1. |]
+let plans =
+    [ for penalty in [ 0.3; 0.03 ] ->
+          TextPipeline.Start(Transforms.CountWords(minDocuments = 2)).Then(Classifiers.Logistic penalty) ]
+let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(), falsePositiveCost = 1., falseNegativeCost = 4.))
+
+let folds = Splits.GroupKFold(3, customer, shuffle = false)
+let inner (rows: int seq) =
+    let groups = rows |> Seq.map (fun row -> customer[row]) |> Seq.toArray
+    Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit
+let test = Validation.EvaluateThreshold(plans, messages, urgent, folds, inner, search)
+let decisions = Seq.toArray test.Decisions
+let errors = Metrics.DecisionsFromLabels(urgent, decisions, LabelRule())
+printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, cost {test.Outer.PooledScore}"
+// 6 false alarms, 1 miss, cost 10
+
+let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
+let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+```
+
+At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
+an alarm for every message would cost only 7, so this classifier is not worth using yet. Twelve messages are too few to
+train it or to judge it.
+
+For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `LabelRule` and the cost of each cutoff that
+each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
+
+`SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and
+[`Save`](#save-a-classifier-for-documents) on `final` itself to use the chosen threshold. The probability model keeps the
+threshold of its plan, and so does a file from its own `Save`.
+
+To count some messages more than others in the cost, pass `search.WithWeights(weights, WeightUse.ScoreOnly)`. The word
+counter rejects fitting weights.
+
 ## Weight the rows
 
 Weights set how much each row contributes. In a weighted mean, a weight of 3 counts like three copies of a value.
@@ -1908,7 +2116,11 @@ let loadClassifier path =
     Pipeline.LoadClassifier<LogisticClassificationModel> file
 ```
 
-The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+The file also holds the `LabelRule`, so a loaded model has the same two labels, threshold and rule for a tie. The last
+digits of a probability can still depend on the processor, the version of .NET and the other rows in the call, as they
+do without a file. A probability at the threshold can then get the other label.
+
+Three methods read the three kinds of file:
 
 | What you saved | How to load it |
 | --- | --- |
@@ -1958,9 +2170,13 @@ let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0
 let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 ```
 
-The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
-that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
-the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+The loaded model predicts from exactly the same words and numbers as `fit`. It has the same decision rule, which says
+what happens to a probability that equals the threshold. The last digits of a probability can still depend on the
+processor, the version of .NET and the other documents in the call, as they do without a file. A probability at the
+threshold can then get the other label.
+
+After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), call `final.Save(file)` on the selection.
+`TextPipeline.LoadClassifier` then gives a classifier with the chosen threshold.
 
 The file holds the words but no training document. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
@@ -1969,8 +2185,9 @@ The file holds the words but no training document. The advice on
 
 * `Fit` borrows its inputs for the call. A fitted model owns its state and supports concurrent prediction.
   `FitSpan` accepts borrowed tensor and target spans.
-* `PredictInto` writes one double per row. `TransformInto` writes a flattened row-major matrix. Supply exact lengths,
-  and do not let an output overlap an input. Padded and strided inputs work. An empty batch must keep the fitted width.
+* `PredictInto` writes one double per row. `TransformInto` writes a flattened row-major matrix, and so does
+  `PredictProbabilitiesInto` for several classes. Supply exact lengths, and do not let an output overlap an input.
+  Padded and strided inputs work. An empty batch must keep the fitted width.
 * Validate a pipeline on the original features. If you prepare them with all rows first, each fit learns something about
   the rows that test it.
 

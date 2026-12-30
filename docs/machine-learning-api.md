@@ -152,10 +152,10 @@ Only an estimator may terminate a prediction pipeline. Reject a second estimator
 input type at compile time where possible. Check dimensionality and names before allocation.
 
 * **Shapes.** Use `[observation, feature]` for inputs and `[observation]` for targets, scalar predictions and the
-  probability of the positive label. Reserve `[observation, class]` for multiclass probabilities and
-  `[observation, output]` for multiple outputs. Preserve the batch axis for one row. Reject empty
-  training data, wrong rank and inconsistent lengths. Accept zero prediction rows with the fitted width. Require an
-  exact logical output shape and reject overlapping writes. Leave padding untouched.
+  probability of the positive label. Use `[observation, class]` for the probabilities of [several
+  classes](#classifiers-for-several-classes). Reserve `[observation, output]` for multiple outputs. Preserve the batch
+  axis for one row. Reject empty training data, wrong rank and inconsistent lengths. Accept zero prediction rows with
+  the fitted width. Require an exact logical output shape and reject overlapping writes. Leave padding untouched.
 * **Ownership.** `Tensor.Create` can wrap mutable storage. Borrow through the call only. A fitted value owns all state
   needed after return. Snapshot arrays in options, coefficients, training inputs needed for prediction, vocabularies and
   class order. A read-only view alone cannot guarantee immutability. Simultaneous predictions use separate workspaces.
@@ -164,9 +164,9 @@ input type at compile time where possible. Check dimensionality and names before
   reason and warnings. A failed fit cannot silently produce a usable predictor. Provide a separate
   diagnostic result for iterative runs whose best iterate may still be worth inspecting.
 * **Task capabilities.** A classifier exposes labels and class order. Intervals, marginal distributions and joint draws
-  are opt-in capabilities. So are the raw scores and probabilities of a model with more than two classes. A
-  [classifier for two labels](#classifiers-for-two-labels) always gives both. Distinguish a logit from a probability. A
-  clustering result can expose assignments alone.
+  are opt-in capabilities. So are the raw scores of a model with more than two classes, which always gives
+  [probabilities](#classifiers-for-several-classes). A [classifier for two labels](#classifiers-for-two-labels) always
+  gives both. Distinguish a logit from a probability. A clustering result can expose assignments alone.
 * **Weights.** A row with weight `w` has the effect of `w` copies of that row. Require finite weights of zero or more
   with a total above zero, and name the row of a bad one. The loss is a weighted sum and not a mean, so doubling every
   weight has the effect of halving a penalty. Reject weights if any step cannot use them, and never ignore them.
@@ -174,8 +174,8 @@ input type at compile time where possible. Check dimensionality and names before
 
 ### Classifiers for two labels
 
-A classifier for two labels has contracts of its own. A model with more classes needs one probability per class for each
-row, so it cannot share them.
+A classifier for two labels has contracts of its own. A model with [more classes](#classifiers-for-several-classes)
+needs one probability per class for each row, so it cannot share them.
 
 ```csharp
 public interface IBinaryClassifier<out TModel> where TModel : IBinaryClassificationModel
@@ -230,6 +230,52 @@ public interface IBinaryClassificationModel
   both, because C# does not allow two methods that differ only in the constraint on `TModel`. The file has
   [a format of its own](saved-files.md#the-fields-of-a-classifier), and holds the labels and the threshold. A classifier
   that takes documents has [another](saved-files.md#the-fields-of-a-text-classifier), which also holds the words.
+
+### Classifiers for several classes
+
+One row has one of several declared classes. An outcome where a row can have many labels at once needs another contract.
+
+```csharp
+public sealed record ClassLabels(params string[] labels); // At least two different labels. Their order matters.
+
+public interface IMulticlassClassifier<out TModel> where TModel : IMulticlassClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    ClassLabels Classes { get; }
+    TModel Fit(Tensor<double> features, string[] targets, FitOptions? options = null,
+               CancellationToken cancellationToken = default);
+}
+
+public interface IMulticlassClassificationModel
+{
+    bool AcceptsMissingFeatures => false;
+    int FeatureCount { get; }
+    ClassLabels Classes { get; }
+    Tensor<double> PredictProbabilities(Tensor<double> features); // [observation, class]
+    void PredictProbabilitiesInto(in ReadOnlyTensorSpan<double> features, Span<double> destination);
+    string[] PredictLabels(Tensor<double> features);
+}
+```
+
+* **Class order.** The caller declares the classes. A plan never collects them from the targets, because a fold that
+  lacks a class would then move the columns after it. The plan, the model, the held-out probabilities and the confusion
+  matrix use the declared order. Labels are strings and compare by their exact characters.
+* **Decisions.** The prediction is the class with the largest probability. Equal probabilities go to the class declared
+  first. No tolerance decides what is equal, so rounding can break a tie that is exact on paper. The baseline adds
+  weights exactly to avoid this.
+* **A class without a training row.** The fit fails, and so does a class whose rows all have weight 0. Validation checks
+  every fold before the first fit and names the lowest fold that fails, with its missing classes. A test fold may lack a
+  class.
+* **Probabilities.** Each is from 0 to 1, and a row adds up to 1 within 10⁻⁶. Log loss uses the values as they are. It
+  is infinite if a class occurs whose probability is 0 and the row has a positive weight. Clipping at a small number
+  would let that number decide the score.
+* **Weights.** They mean the same as [for other plans](#weight-fits-and-scores). The confusion matrix keeps both the
+  number of rows and their weight. Accuracy uses the weight.
+* **Metric names.** `MulticlassLogLoss` is not an overload of `LogLoss`. The labels have another type and the call needs
+  the classes. `ValidationScore.LogLoss` serves both kinds of classifier, because its meaning is the same.
+  `ValidationScore.MulticlassAccuracy` has no rule or threshold.
+* **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
+  `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions.
 
 ### Numerical choices that change the answer
 
@@ -485,6 +531,8 @@ documents. Saving any of these pipelines records its own word list, any fitted s
 
 The scoring, seed and tie rules match sparse regression. Use `WeightUse.ScoreOnly` for scoring weights.
 The word counter counts documents once each, so a request for fitting weights fails before any fit.
+
+For a binary classifier on documents, [choose the plan and its threshold together](#choose-and-test-a-decision-threshold).
 
 ### Score the same predictions several ways
 
@@ -1039,6 +1087,22 @@ and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityM
 `selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
 use the chosen rule. The probability model itself keeps the plan's original rule.
 
+`SelectThreshold` and `EvaluateThreshold` also take
+[original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
+with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
+scales from its own training documents. Call `PredictLabels` with documents and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
+probability model's own `Save` holds the plan's original rule.
+
+For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
+`SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and
+labels of those rows, the same plans, the split `innerSplit(train)` and a `FitOptions.Seed` of
+`report.Selections[i].Seed`. The result has the same rule and the same fitted pipeline as that fold.
+
+If the search has weights, it holds one for each source row. Give the repeated search only the weights of `train`, in
+the same order. In C#, pass `search.WithWeights(train.Select(row => weights[row]).ToArray(), WeightUse.ScoreOnly)`. In
+F#, pass `search.WithWeights(train |> Array.map (fun row -> weights[row]), WeightUse.ScoreOnly)`.
+
 For named columns, pass a list of plans to `FrameValidation.SelectThreshold` or `FrameValidation.EvaluateThreshold`.
 Every inner and outer fit learns its fill values, scales and category levels from its own training rows. The search,
 its order and its tie rules are the same. The nested result also keeps each fold's fitted classifier in
@@ -1054,7 +1118,7 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Use a declared class axis and softmax loss, then add one-vs-rest composition for compatible estimators. Preserve columns for declared classes. | A training fold missing a class must follow a documented policy and never shift label IDs |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). Add softmax loss, then one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
