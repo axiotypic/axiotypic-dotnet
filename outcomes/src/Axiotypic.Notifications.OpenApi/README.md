@@ -1,7 +1,8 @@
 # Axiotypic.Notifications.OpenApi
 
-This adapter describes a `DiagnosticCode` as a string with a pattern and length limits. It lists the six strings
-that the JSON converter writes for `NotificationLevel`. It has no dependency on Values or Globalization.
+This adapter describes the non-empty `DiagnosticCode` a notification requires. It lists the six lowercase names
+that the JSON converter writes for `NotificationLevel`. The schema excludes the empty string that a standalone
+`DiagnosticCode.Empty` writes. If your API allows it, override the code schema for that document.
 
 In ASP.NET Core, register the schemas for each document. In C# use
 

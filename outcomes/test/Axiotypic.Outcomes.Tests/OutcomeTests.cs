@@ -72,6 +72,21 @@ public sealed partial class OutcomeTests
     }
 
     [Fact]
+    public void An_immutable_snapshot_can_be_shared_but_must_still_suit_the_case()
+    {
+        var failure = new NotFoundOutcome { Notifications = [Notification.Warning("TEST123001", "A warning.")] };
+        var found = new Found<int>(1) { Notifications = failure.Notifications };
+        var copy = found with { };
+
+        Assert.Same(failure.Notifications, found.Notifications);
+        Assert.Same(found.Notifications, copy.Notifications);
+        Assert.Equal(found, copy);
+
+        var errors = new NotFoundOutcome { Notifications = [Notification.Error("TEST123002", "An error.")] };
+        Assert.Throws<ArgumentException>("value", () => found with { Notifications = errors.Notifications });
+    }
+
+    [Fact]
     public void Notifications_keep_their_order()
     {
         Notification[] notifications =
