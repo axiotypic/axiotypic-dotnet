@@ -348,6 +348,33 @@ public sealed class TextThresholdTests
         Assert.Equal(0, tooSmall.Length);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SavingTheSelectionKeepsANegativeTie(bool scale)
+    {
+        // Two copies of the word mean 7 and none mean 2. One copy has both labels, so its probability is one half.
+        // A false alarm costs more than a miss, so the best rule includes only the documents above one half.
+        string[] documents = ["late late", "", "late", "LATE", "late late", "", "late", "LATE"];
+        double[] labels = [7, 2, 2, 7, 7, 2, 2, 7];
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2, tieIsPositive: false), 4, 1));
+        var selected = Validation.SelectThreshold(Plan(Classifiers.Logistic(0.3, new LabelRule(7, 2)), scale), documents,
+            labels, Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]), search, s_options, Token);
+        Assert.Equal(new LabelRule(7, 2, threshold: 0.5, tieIsPositive: false), selected.LabelRule);
+
+        using var file = new MemoryStream();
+        selected.Save(file);
+        file.Position = 0;
+        var loaded = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+        Assert.Equal(selected.LabelRule, loaded.LabelRule);
+
+        // The plan makes a tie positive, so only the chosen rule gives label 2 to one copy of the word.
+        string[] next = ["late", "late late", ""];
+        Assert.Equal(0.5, loaded.PredictProbabilities(next)[0]);
+        Assert.Equal([2, 7, 2], loaded.PredictLabels(next));
+        Assert.Equal([7, 7, 2], selected.ProbabilityModel.PredictLabels(next));
+    }
+
     [Fact]
     public void ASelectionOfAnotherClassifierWritesNothing()
     {
