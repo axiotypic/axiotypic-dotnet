@@ -358,6 +358,7 @@ Publish the final status after all workers stop. A rejected start or worker fail
 | [`BoostingProgress` in `FitWithProgress` for regression][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
 | [`ShapProgress` on `ShapLimits.Progress`][shap] | Prediction batches that passed the checks and pairs of orders evaluated in both directions | A prediction already in progress |
 | [`ResamplingProgress` on seeded calls][replicates] | Completed replicates or permutations and whether interval calculation has started | The caller's statistic or the final interval calculation |
+| [`StudySimulationProgress` on `StudySimulation.Run`][studies] | Completed and failed studies over all sizes | The caller's analysis. A canceled run returns a partial report instead of throwing |
 
 Report a total only when the operation knows it. With two groups of two observations, an exact permutation test
 visits six assignments even if the caller budgets 100. A count of six still leaves the final calculation to do.
@@ -478,6 +479,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [stop-classifier]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#stop-a-classifier-early
 [shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md#track-progress-and-cancel-a-call
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
+[studies]: ../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
 [refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs
 [refit-progress]: ../bayesian/benchmarks/RefitProgress/README.md#use-from-an-application
 [folds]: ../learning/src/Axiotypic.MachineLearning/Validation.cs
