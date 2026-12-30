@@ -618,7 +618,8 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 Modeling owns `axiotypic.regression-predictor`. It is a fitted regression reduced to what a prediction needs. A program
 that references only Modeling can load it, pass a data frame and get a mean for each row. `ToPredictor` on a fit makes
-one. [Saved predictors for regression models](saved-predictors.md) explains why the format exists.
+one from estimates, and `ToPredictor` on a compiled Bayesian model makes one from draws. [Saved predictors for
+regression models](saved-predictors.md) explains why the format exists.
 
 This is the content of a Poisson regression of visits in two sites, with the hours of each row as its exposure:
 
@@ -654,8 +655,8 @@ This is the content of a Poisson regression of visits in two sites, with the hou
 
 A predictor comes from one of two sources. An **estimate** has one set of coefficients, from a fit by least squares or
 maximum likelihood. A **posterior** has one set for each draw of a Bayesian fit. Version 1 describes both, so that a
-program needs one format. The library writes and reads estimates. It refuses a posterior with the word
-`UnsupportedContent`.
+program needs one format. Package version 0.26.0 refuses a posterior with the word `UnsupportedContent`, and later
+versions read both.
 
 These fields are the same for both sources:
 
@@ -701,10 +702,11 @@ correlation. `factor` holds the lower triangle of T by rows, so a block of two c
 A block with a diagonal covariance has the same shape, with zeros off the diagonal.
 
 **Checks of a posterior.** These are the number of divergences, the largest rank-normalized R-hat, and the smallest bulk
-and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for example
-because the chains are too short. R-hat is the string `"Infinity"` if each chain stayed at one value and these values
-differ. That is a failure to converge, so the file must not leave it out. `modelProved` is `true` if the library knew that
-the draws came from this model. It is `false` after a caller declared the model again for draws from a file.
+and tail effective sample sizes over the exported values. One of the last three is absent if it is undefined, for
+example because the chains are too short or the draws have weights. R-hat is the string `"Infinity"` if each chain
+stayed at one value and these values differ. That is a failure to converge, so the file must not leave it out.
+`modelProved` is `true` if the library knew that the draws came from this model. It is `false` after a caller declared
+the model again for draws from a file.
 
 **Names.** The response, the offset and the trials have names that differ from each other and from every input and
 group. One column can be both an input and a group.
@@ -715,6 +717,10 @@ checks of a posterior. Each is then the string `"Infinity"`. No field or array c
 **Checks by the reader.** Every array must have the shape that the schema gives. If the file has the residual norm and the
 degrees of freedom, `residualScale` must be exactly what they give. The reader does not check that the coefficients
 agree with the solver, so a file from an untrusted source can state coefficients that its predictions do not use.
+
+A posterior needs at least one draw. Its residual scales and the diagonal of each `factor` cannot be negative, and the
+`factor` of a diagonal block must have zeros off the diagonal. Each of the `weights` must be positive, they must not all
+be equal, and their sum can differ from 1 by at most one part in a billion.
 
 **Training data.** The file says `none`. That does not make it anonymous. It has the category keys and the group keys,
 which can be names. Each group effect describes one group, and if the group had one row, the effect describes that row.

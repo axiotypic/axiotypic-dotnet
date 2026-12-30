@@ -359,7 +359,8 @@ show the exact text of version 1.
 
 A program that only predicts does not need the package that fitted the model. `RegressionPredictor` loads one small file,
 takes a data frame and gives a mean for each row. To make the file, call `ToPredictor` on a
-[fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#make-a-small-file-for-predictions).
+[fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#make-a-small-file-for-predictions)
+or on a [compiled Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#make-a-small-file-for-predictions).
 
 This file has a Poisson model of visits. Site `a` had two visits in 4 hours, and site `b` had nine in 3 hours.
 
@@ -389,8 +390,9 @@ let predictVisits path =
     predictor.Predict days, predictor.Predict(days, PredictionScale.Rate)
 ```
 
-The numbers have the same bits as those of `PredictMean` on the fit, on the same kind of processor. `Predict` without a
-scale uses the scale of `PredictMean`, and `predictor.DefaultScale` [names it](#name-the-scale-of-a-prediction).
+For a fit by least squares or maximum likelihood, the numbers have the same bits as those of `PredictMean` on the fit,
+on the same kind of processor. `Predict` without a scale uses the scale of `PredictMean`, and `predictor.DefaultScale`
+[names it](#name-the-scale-of-a-prediction).
 
 **Columns.** `predictor.Inputs` gives the name, the type and the roles of each column that a frame needs. Names and types
 must match exactly. Extra columns are ignored. To report every problem with the columns at once, call
@@ -404,6 +406,35 @@ must match exactly. Extra columns are ignored. To report every problem with the 
 | An exposure is not positive, or a number is infinite | The same |
 | A column is missing, appears twice or has another type | `ArgumentException` that names the column |
 | The fit has groups and a [very large offset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
+
+**Draws of a Bayesian model.** If `predictor.Source` is `Posterior`, the file has one set of coefficients for each draw.
+`Predict` then gives the average of the mean over the draws, and `PredictDraws` gives the mean in every draw:
+
+```csharp
+static double ChanceAbove(RegressionPredictor predictor, IReadOnlyDataFrame oneRow, double limit)
+{
+    var draws = predictor.PredictDraws(oneRow);
+    var weights = draws.Weights();
+    var chance = 0.0;
+    for (var draw = 0; draw < draws.DrawCount; draw++)
+    {
+        chance += draws.Row(0)[draw] > limit ? weights[draw] : 0;
+    }
+
+    return chance;
+}
+```
+
+```fsharp
+let chanceAbove (predictor: RegressionPredictor) (oneRow: IReadOnlyDataFrame) limit =
+    let draws = predictor.PredictDraws oneRow
+
+    Array.map2 (fun mean weight -> if mean > limit then weight else 0.) (draws.Row(0).ToArray()) (draws.Weights())
+    |> Array.sum
+```
+
+This is the probability that the mean of the row is above a limit. The weights have a sum of 1. An estimate has no draws,
+so `PredictDraws` throws `InvalidOperationException` for it.
 
 **Expected successes.** A binomial model gives the probability of one success. To multiply it by the trials of each row,
 use `PredictionScale.ExpectedSuccesses`. The predictor must know the column with the number of trials. It takes the name
