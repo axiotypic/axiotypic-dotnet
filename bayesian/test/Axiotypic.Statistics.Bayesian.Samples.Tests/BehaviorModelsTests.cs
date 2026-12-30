@@ -60,9 +60,13 @@ public sealed class BehaviorModelsTests
         Assert.Equal(["Start itself", "Log odds of the start"], table.Labels);
         Assert.All(table.Labels, label => Assert.Equal(BestStart(average), table.Number(label, "All people"), 0.0006));
         Assert.All(table.Labels, label => Assert.Equal(200, table.Number(label, "Refits")));
+        Assert.InRange(table.Number("Start itself", "Failed"), 1, 40);
         Assert.InRange(table.Number("Start itself", "Above 1"), 20, 180);
-        Assert.True(table.Number("Start itself", "Largest") > 1);
+        Assert.Equal(0, table.Number("Log odds of the start", "Failed"));
         Assert.Equal(0, table.Number("Log odds of the start", "Above 1"));
+
+        // A refit that stops early can be anywhere. Counting those made the largest start 420.
+        Assert.InRange(table.Number("Start itself", "Largest"), 1.01, 10);
         Assert.InRange(table.Number("Log odds of the start", "Largest"), 0.9, 1);
     }
 
@@ -113,24 +117,24 @@ public sealed class BehaviorModelsTests
     }
 
     [Fact]
-    public async Task TheLearningModelPredictsAboutAsWellAsTheTruth()
+    public async Task TheScoreOfTheLastChoicesMatchesAFitWithoutThem()
     {
-        // Repeat the simulation of the programs, and score each choice with the true values.
+        // Repeat the simulation of the programs, and fit the trials before the last one.
+        const int Count = 20, Trials = 60;
         var random = new Philox(1440);
-        double[] rates = [.. Enumerable.Range(0, 20).Select(_ =>
+        double[] rates = [.. Enumerable.Range(0, Count).Select(_ =>
             LearningModel.Chance(Math.Log(3.0 / 7) + (0.8 * NormalDistribution.Standard.Sample(random))))];
-        double[] firstPays = [.. Enumerable.Range(0, 60).Select(t => t is < 20 or >= 40 ? 0.8 : 0.2)];
+        double[] firstPays = [.. Enumerable.Range(0, Trials).Select(t => t is < 20 or >= 40 ? 0.8 : 0.2)];
         var data = LearningModel.Play(rates, 4, firstPays, random);
-        var score = LearningModelTests.LogLikelihood(data, rates, 4) / (20 * 60);
+        var fit = LearningModel.Build(new(data.TookFirst[..^1], data.Reward[..^1]))
+            .Sample(new NutsOptions(1442), cancellationToken: TestContext.Current.CancellationToken);
+        double[] sensitivity = [.. fit["sensitivity"].Draws()];
+        var score = Enumerable.Range(0, Count).Average(person => Math.Log(fit["rate"].Draws(person).ToArray()
+            .Zip(sensitivity, (rate, k) => Math.Exp(LearningModelTests.LogChances(data, person, rate, k)[^1])).Average()));
 
         var section = SampleTable.Section(await SampleProgram.OutputAsync("BehaviorModels.cs"), "Learning from rewards");
-        Assert.Equal(Math.Exp(score), SampleTable.Value(section, "Average chance that the model gave to a choice it had not seen: "), 0.02);
-
-        // One or two of the 1,200 choices usually have an unreliable score. ReferenceValues/README.md has the counts.
-        const string Prefix = "Choices with an unreliable score: ";
-        var unreliable = Assert.Single(section, line => line.StartsWith(Prefix, StringComparison.Ordinal))[Prefix.Length..].Split(' ');
-        Assert.Equal("1200", unreliable[^1]);
-        Assert.InRange(SampleEstimate.Number(unreliable[0]), 0, 12);
+        var printed = SampleTable.Value(section, "Average chance that the model gave to a last choice it had not seen: ");
+        Assert.Equal(Math.Exp(score), printed, 0.006);
 
         // Each true value of the group should be within four posterior standard deviations.
         var table = new SampleTable(section, "name");

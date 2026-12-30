@@ -93,30 +93,30 @@ public sealed class LearningModelTests
         return LearningModel.Build(new(tookFirst, s_reward[..trials])).Compile().Evaluate(s_point, new double[s_point.Length]);
     }
 
-    // Follows one person at a time in plain arithmetic, and shares no code with the model.
-    internal static double LogLikelihood(Choices data, double[] rates, double sensitivity)
+    internal static double LogLikelihood(Choices data, double[] rates, double sensitivity) =>
+        rates.Select((rate, person) => LogChances(data, person, rate, sensitivity).Sum()).Sum();
+
+    // The logarithm of the chance of each choice that this person made. Plain arithmetic, which shares no code with the model.
+    internal static double[] LogChances(Choices data, int person, double rate, double sensitivity)
     {
-        var total = 0.0;
-        for (var person = 0; person < rates.Length; person++)
+        var chances = new double[data.Reward.Length];
+        var (first, second) = (0.5, 0.5);
+        for (var t = 0; t < chances.Length; t++)
         {
-            var (first, second) = (0.5, 0.5);
-            for (var t = 0; t < data.Reward.Length; t++)
+            var gap = sensitivity * (first - second);
+            var reward = data.Reward[t][person];
+            if (data.TookFirst[t][person] == 1)
             {
-                var gap = sensitivity * (first - second);
-                var reward = data.Reward[t][person];
-                if (data.TookFirst[t][person] == 1)
-                {
-                    total -= Math.Log(1 + Math.Exp(-gap));
-                    first = ((1 - rates[person]) * first) + (rates[person] * reward);
-                }
-                else
-                {
-                    total -= Math.Log(1 + Math.Exp(gap));
-                    second = ((1 - rates[person]) * second) + (rates[person] * reward);
-                }
+                chances[t] = -Math.Log(1 + Math.Exp(-gap));
+                first = ((1 - rate) * first) + (rate * reward);
+            }
+            else
+            {
+                chances[t] = -Math.Log(1 + Math.Exp(gap));
+                second = ((1 - rate) * second) + (rate * reward);
             }
         }
 
-        return total;
+        return chances;
     }
 }

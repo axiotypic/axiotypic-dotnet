@@ -79,7 +79,7 @@ void LeastSquares(double[] tests, double[][] shares)
     var random = new Philox(1434);
     double[] average = Average(shares);
     double[][] resampled = [.. Repeat(Refits, () => Average([.. Repeat(shares.Length, () => shares[random.NextInt32(shares.Length)])]))];
-    (string Fitted, double Data, double[] Refits)[] rows =
+    (string Fitted, double? Data, double?[] Refits)[] rows =
         [("Start itself", Start(average, 0.9, x => x), [.. resampled.Select(y => Start(y, 0.9, x => x))]),
             ("Log odds of the start", Start(average, 2, LearningModel.Chance), [.. resampled.Select(y => Start(y, 2, LearningModel.Chance))])];
     page.WriteHeading(1, "The start of the same curve by least squares");
@@ -87,13 +87,15 @@ void LeastSquares(double[] tests, double[][] shares)
         new("Fitted", row => row.Fitted),
         new("All people", row => row.Data) { Format = "F3" },
         new("Refits", row => row.Refits.Length),
+        new("Failed", row => row.Refits.Count(start => start is null)),
         new("Above 1", row => row.Refits.Count(start => start > 1)),
-        new("Largest", row => row.Refits.Max()) { Format = "F1" });
+        new("Largest", row => row.Refits.Max()) { Format = "F2" });
 
     double[] Average(double[][] people) => [.. tests.Select((_, t) => people.Average(person => person[t]))];
 
     // LevenbergMarquardt has no bounds. Both versions fit the logarithms of b and the rate, so those stay positive.
-    double Start(double[] observed, double first, Func<double, double> toStart)
+    // If the solver stops before it converges, its last point is not a fit, so return null.
+    double? Start(double[] observed, double first, Func<double, double> toStart)
     {
         var fit = LevenbergMarquardt.Minimize((point, residuals) =>
         {
@@ -103,7 +105,7 @@ void LeastSquares(double[] tests, double[][] shares)
                 residuals[t] = (toStart(point[0]) * power) - observed[t];
             }
         }, [first, 0, -1], tests.Length);
-        return toStart(fit.Point.Span[0]);
+        return fit.Converged ? toStart(fit.Point.Span[0]) : null;
     }
 }
 
@@ -180,9 +182,13 @@ void Learning()
     page.WriteLine($"90% intervals that contain the true rate: {held} of {People}");
 
     // The model calculates the log likelihoods. fit.LogLikelihood returns only those that you have added to the fit.
-    var score = model.LogLikelihood(fit, "tookFirst").Loo();
-    page.WriteLine($"Choices with an unreliable score: {score.Pointwise.Count(choice => choice.HasWarning)} of {People * Trials}");
-    page.WriteLine($"Average chance that the model gave to a choice it had not seen: {Math.Exp(score.Elpd / (People * Trials)):F3}");
+    var scores = model.LogLikelihood(fit, "tookFirst").Loo().Pointwise;
+
+    // Loo leaves out one choice at a time, but that choice still changes the values behind the person's later choices. Only
+    // the last trial has none after it, so score that one.
+    PointwiseScore[] last = [.. scores.TakeLast(People)];
+    page.WriteLine($"Last choices with an unreliable score: {last.Count(choice => choice.HasWarning)} of {People}");
+    page.WriteLine($"Average chance that the model gave to a last choice it had not seen: {Math.Exp(last.Average(choice => choice.Elpd)):F3}");
 }
 
 void Report(string heading, Posterior fit, params string[] shown)

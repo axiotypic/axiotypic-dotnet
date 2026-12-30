@@ -80,20 +80,24 @@ A common shortcut fits the same curve to the average share at each test by least
 16 people who took every test. It then draws 16 of them with replacement 200 times and fits the curve again each time.
 
 ```text
-Fitted                 All people  Refits  Above 1  Largest
----------------------  ----------  ------  -------  -------
-Start itself                0.959     200       88    420.2
-Log odds of the start       0.959     200        0      1.0
+Fitted                 All people  Refits  Failed  Above 1  Largest
+---------------------  ----------  ------  ------  -------  -------
+Start itself                0.959     200      14       74     2.73
+Log odds of the start       0.959     200       0        0     1.00
 ```
 
-`start` is a probability, but `LevenbergMarquardt` does not know that. In 88 of the 200 refits it went above 1. In 99 of
-the 100 other datasets, at least one refit did. The first test comes a day after the list, so nothing in the data shows
-the start directly. When b is large, the curve is close to `start × b^−rate × t^−rate`. A larger b can then make up for
-a larger start, and the start can grow without limit.
+`start` is a probability, but `LevenbergMarquardt` does not know that. Of the 200 refits, 186 converged, and 74 of those
+put it above 1. In 99 of the 100 other datasets, at least one refit that converged did. The first test comes a day after
+the list, so nothing in the data shows the start directly. When b is large, the curve is close to
+`start × b^−rate × t^−rate`. A larger b can then make up for a larger start, and the start can grow without limit.
+
+The other 14 refits failed. The solver stopped at its iteration limit while the start was still growing, and by then one
+had passed 400. Such a point is not a fit. Check `Converged` before you use a result, and count the failures instead of
+hiding them. The last two columns leave them out.
 
 Fit the log odds of the start, and turn them into a probability with `1 / (1 + Math.Exp(-x))`. The fit to all 16 people
-is the same, and no refit leaves the range. A refit that would have gone above 1 now ends close to 1. So the largest
-values show where the range ends, and not what the data say.
+is the same, every refit converges, and none leaves the range. A refit that would have gone above 1 now ends at 1 or
+very close to it. So the largest values show where the range ends, and not what the data say.
 
 You can also set bounds with [L-BFGS-B][bounds], or write a model and call [`FindBestFit`][best-fit]. The Bayesian model
 above keeps the start in its range through its beta prior.
@@ -146,8 +150,8 @@ sensitivity  4.497    0.407   3.849   5.175  0.0069      3515      3010  1.001
 
 Mean error of the learning rates: 0.051
 90% intervals that contain the true rate: 19 of 20
-Choices with an unreliable score: 0 of 1200
-Average chance that the model gave to a choice it had not seen: 0.623
+Last choices with an unreliable score: 0 of 20
+Average chance that the model gave to a last choice it had not seen: 0.740
 ```
 
 The true values are 0.3, 0.8 and 4. `spread` is the standard deviation of the log odds of the learning rate. Everybody
@@ -155,10 +159,13 @@ has the same `sensitivity`, to keep the example short.
 
 - **19 of 20 is not a test of the model.** The 20 people share a center and a spread. If the fit puts those too high, it
   puts many rates too high at once. [The tests](#check-the-results) use many separate datasets instead.
-- **The average chance compares models.** `Loo` estimates the chance that the model would give to each choice if that
-  choice were left out. The average is a geometric mean. Guessing scores 0.5, and the true values of this simulation
-  score 0.629. A score is unreliable if the method cannot leave that choice out accurately. We tried 21 other sampler
-  seeds. In 17 of them, one or two of the 1,200 choices had such a score, and the average was always 0.623.
+- **Only the last trial gives a fair score.** `Loo` estimates the chance that the model would give to each choice
+  without the term for that choice. But an earlier choice also decides which value the reward changes, and so it moves
+  the chances of the person's later choices. Those stay in the fit, so it has still seen the choice. Nothing follows the
+  last trial, so the program scores only those 20 choices.
+- **The score is rough.** The average is a geometric mean. Guessing scores 0.5, and the true values of this simulation
+  score 0.745 on the same choices. With only 20 choices, its standard error is about 0.06. To score more of the
+  task, fit the earlier trials and predict the later ones.
 - **`Simulate` does not play the task again.** Each choice in the model depends on the rewards that the person really
   got. `model.Simulate` draws every choice given that history. To see what a new person would do, write a loop that
   plays the task, as `Play` does.

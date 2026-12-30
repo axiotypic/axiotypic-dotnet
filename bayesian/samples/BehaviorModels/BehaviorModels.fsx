@@ -34,6 +34,7 @@ let leastSquares (page: ContentWriter) (tests: float array) (shares: float array
         tests |> Array.mapi (fun t _ -> people |> Array.averageBy (fun person -> person[t]))
 
     // LevenbergMarquardt has no bounds. Both versions fit the logarithms of b and the rate, so those stay positive.
+    // If the solver stops before it converges, its last point is not a fit, so return None.
     let start (first: float) toStart (observed: float array) =
         let curve =
             ResidualFunction(fun point residuals ->
@@ -41,7 +42,7 @@ let leastSquares (page: ContentWriter) (tests: float array) (shares: float array
                     let power = exp (-exp point[2] * log (exp point[1] * tests[t] + 1.))
                     residuals[t] <- toStart point[0] * power - observed[t])
         let fit = LevenbergMarquardt.Minimize(curve, ReadOnlySpan [| first; 0.; -1. |], tests.Length)
-        toStart fit.Point.Span[0]
+        if fit.Converged then Some(toStart fit.Point.Span[0]) else None
 
     let all = average shares
     let resampled =
@@ -49,12 +50,16 @@ let leastSquares (page: ContentWriter) (tests: float array) (shares: float array
     page.WriteHeading(1, "The start of the same curve by least squares")
     page.WriteTable(
         [ "Start itself", start 0.9 id; "Log odds of the start", start 2. chance ]
-        |> List.map (fun (fitted, find) -> {| Fitted = fitted; Data = find all; Refits = Array.map find resampled |}),
+        |> List.map (fun (fitted, find) ->
+            let starts = Array.choose find resampled
+            let failed = resampled.Length - starts.Length
+            {| Fitted = fitted; Data = Option.toNullable (find all); Failed = failed; Starts = starts |}),
         ContentColumn("Fitted", _.Fitted),
         ContentColumn("All people", _.Data, Format = "F3"),
-        ContentColumn("Refits", _.Refits.Length),
-        ContentColumn("Above 1", fun row -> Array.length (Array.filter (fun start -> start > 1.) row.Refits)),
-        ContentColumn("Largest", (fun row -> Array.max row.Refits), Format = "F1")
+        ContentColumn("Refits", fun _ -> Array.length resampled),
+        ContentColumn("Failed", _.Failed),
+        ContentColumn("Above 1", fun row -> Array.length (Array.filter (fun start -> start > 1.) row.Starts)),
+        ContentColumn("Largest", (fun row -> Array.max row.Starts), Format = "F2")
     )
 
 // How fast does each person forget a list of 20 words?
@@ -248,11 +253,15 @@ let learning (page: ContentWriter) =
     page.WriteLineFormat $"90%% intervals that contain the true rate: {held.Length} of {rates.Length}"
 
     // The model calculates the log likelihoods. fit.LogLikelihood returns only those that you have added to the fit.
-    let score = model.LogLikelihood(fit, "tookFirst").Loo()
-    let unreliable = score.Pointwise |> Seq.filter _.HasWarning |> Seq.length
-    let average = exp (score.Elpd / float score.Pointwise.Count)
-    page.WriteLineFormat $"Choices with an unreliable score: {unreliable} of {score.Pointwise.Count}"
-    page.WriteLineFormat $"Average chance that the model gave to a choice it had not seen: {average:F3}"
+    let scores = model.LogLikelihood(fit, "tookFirst").Loo().Pointwise
+
+    // Loo leaves out one choice at a time, but that choice still changes the values behind the person's later choices.
+    // Only the last trial has none after it, so score that one.
+    let last = scores |> Seq.skip (scores.Count - trueRate.Length) |> Seq.toArray
+    let unreliable = last |> Array.filter _.HasWarning |> Array.length
+    let average = exp (last |> Array.averageBy _.Elpd)
+    page.WriteLineFormat $"Last choices with an unreliable score: {unreliable} of {last.Length}"
+    page.WriteLineFormat $"Average chance that the model gave to a last choice it had not seen: {average:F3}"
 
 do
     use page = new ConsoleContentWriter(Console.Out)

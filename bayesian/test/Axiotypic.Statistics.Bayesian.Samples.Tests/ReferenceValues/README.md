@@ -163,8 +163,9 @@ prints with midpoint sums. All the data are simulated or invented. The tests rep
   the cells in all five grids changes each posterior mean by less than 0.005 of its standard deviation, and no predicted
   share by more than 0.00004.
 - **Least squares.** For each b and rate, the best start has a closed form. Search the other two on 40 grids, each 0.7
-  times as wide as the last. The bootstrap refits have no reference. The test asks only that between 20 and 180 of the
-  200 starts are above 1 without the log odds, and none with them.
+  times as wide as the last. The bootstrap refits have no reference. Without the log odds, the test asks for 1 to 40
+  failed refits, 20 to 180 starts above 1 and a largest start below 10. With them, no refit may fail or go above 1. The
+  largest start guards against counting a refit that did not converge, because one of those reaches 420.
 - **Detection.** For signal detection, integrate over the two normal scores d/2 − b and −d/2 − b in steps of 0.01 from
   −3.5 to 3.5. For the threshold model, use 1,000 cells for each of t and g.
 
@@ -199,16 +200,21 @@ before the choice, an update of both options, and a value that fades when its op
 trials and 100 datasets, the statistic of at least one quantity was over the limit for each mistake. The right model
 gave values of at most 5.9 in 1,000 datasets with other seeds.
 
-The program scores each choice with `Loo`. With 21 other sampler seeds, one or two of the 1,200 choices had an
-unreliable score in 17 fits, and none did in four. The test allows 12.
+The program scores the 20 choices in the last trial with `Loo`. Those are the only choices that no later term depends
+on, as the test of the log odds shows. `BehaviorModelsTests` fits the first 59 trials alone and predicts the last one
+from those draws in plain arithmetic. This leaves out all 20 choices at once instead of one at a time. In 40 simulated
+datasets, the difference between the two mean log scores had a standard deviation of 0.0012 and was never above 0.0033.
+The test allows 0.006 on the scale of the chance. With 21 other sampler seeds, the program printed 0.740 every time, and
+no score was unreliable.
 
 ### Many datasets of forgetting
 
 The README of the sample quotes averages over 100 other datasets. A separate program simulated dataset i with seed
 50,000 plus 10i, for i from 0 to 99, and fitted it with the settings of the sample and the next seed. The seed after
-that drew the 200 refits. Every fit passed its sampling check. The mean errors on day 28 averaged 0.033 and 0.112 for
-people with six tests, and 0.064 and 0.110 for people with two. The first number of each pair is for their own rates and
-the second for the typical rate. No test repeats this study.
+that drew the 200 refits. Every fit passed its sampling check. In 99 datasets, at least one refit converged to a start
+above 1. The mean errors on day 28 averaged 0.033 and 0.112 for people with six tests, and 0.064 and 0.110 for people
+with two. The first number of each pair is for their own rates and the second for the typical rate. No test repeats this
+study.
 
 ## Workflow
 
