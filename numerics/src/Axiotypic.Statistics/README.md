@@ -1609,6 +1609,29 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
 
+### Several tests at once
+
+Each test at the 5% level has a 5% chance of a false positive when there is nothing to find. With 20 independent tests,
+the chance of at least one is 64%. `MultipleComparisons.Holm` adjusts the p-values so that the chance of one or more false
+positives among all of them stays at or below the level that you compare them with.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] adjusted = MultipleComparisons.Holm([0.01, 0.04, 0.03]); // 0.03, 0.06, 0.06
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let adjusted = MultipleComparisons.Holm(ReadOnlySpan [| 0.01; 0.04; 0.03 |]) // 0.03, 0.06, 0.06
+```
+
+All three p-values are below 0.05, but only the first still is after the adjustment. The results are in the order of the
+input. The method holds however the tests depend on each other. Pass the p-value of every test that you ran, and not only
+the small ones. A missing p-value throws `ArgumentOutOfRangeException`, because leaving it out would change the others.
+
 ## Power and sample size
 
 `PlannedTTest` and `PlannedProportionTest` help you to choose the size of a study before you collect data. **Power** is
