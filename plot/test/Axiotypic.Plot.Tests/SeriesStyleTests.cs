@@ -158,7 +158,7 @@ public partial class SeriesStyleTests
     {
         var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled().WithoutMargins()).Picture));
 
-        Assert.Equal("D10D4DFDA539ACEB18101920019D435BF8176BF95F87A133637E2AA643538FE0", Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("672C98C001250AFD463312A5D12870A8166357FDCC066A00B12D29F03E28F60F", Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     [Fact]

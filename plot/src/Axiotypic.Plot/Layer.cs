@@ -241,5 +241,5 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
 
     /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
     /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>
-    public LayerStyle TakeCommon() => new(Color, Opacity, LineWidth);
+    public LayerStyle TakeCommon() => Default with { Color = Color, Opacity = Opacity };
 }

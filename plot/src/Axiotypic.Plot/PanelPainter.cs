@@ -16,12 +16,15 @@ namespace Axiotypic.Plot;
 internal sealed record LegendEntry(
     PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
-    /// <summary>Gets the width that the sample needs. A line beside a large marker shows as much of its dashes as a line alone.</summary>
+    /// <summary>Gets the width that the sample needs. Dashes beside a marker show as much as those of a line alone.</summary>
     public double MinimumWidth => PanelPainter.SampleWidth + (2 * HiddenHalf);
 
-    /// <summary>Gets how much of the line, on each side of the middle, a marker above the default size covers with its outline.</summary>
-    /// <remarks>The sample leaves this part out of the dashes. A smaller marker covers the middle of an unbroken line instead.</remarks>
-    public double HiddenHalf => Lined is not null && Pointed is not null && PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter
+    /// <summary>
+    /// Gets how much of the line, on each side of the middle, the sample leaves out because a marker and its outline cover it.
+    /// </summary>
+    /// <remarks>A solid line has no dashes to hide. A marker up to the default size covers the middle of an unbroken one.</remarks>
+    public double HiddenHalf => Lined is not null && Pointed is not null
+        && (PanelPainter.Dashes(Lined) != LineDashes.Solid || PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter)
         ? PanelPainter.Symbol(Pointed).HalfWidth + Marker.OutlineWidth
         : 0;
 
@@ -31,8 +34,8 @@ internal sealed record LegendEntry(
 
     /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
     /// <remarks>
-    /// A line has no marker and points have no dashes, so a choice of one cannot part them. A layer joins the first entry that it
-    /// agrees with.
+    /// A line has no marker and points have no dashes or line width, so a choice of one cannot part them. A layer joins the first
+    /// entry that it agrees with.
     /// </remarks>
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
@@ -81,7 +84,8 @@ internal sealed record LegendEntry(
     private bool Agrees(LegendEntry other)
     {
         return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
-            && (Lined is null || other.Lined is null || PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined))
+            && (Lined is null || other.Lined is null
+                || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && Lined.Style.LineWidth == other.Lined.Style.LineWidth))
             && (Pointed is null || other.Pointed is null
                 || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
                     && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));

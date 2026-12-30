@@ -242,6 +242,45 @@ public class ExplicitStyleTests
     }
 
     [Fact]
+    public void ALineOfAnyWidthSharesASampleWithMarksThatHaveNoWidth()
+    {
+        // Points, bars and bands reject a line width, so they cannot repeat it.
+        var line = _line.WithTitle("Measured").WithLineWidth(5);
+        Layer[] others = [_points.WithTitle("Measured"), _boxes.WithTitle("Measured"), Make("band").WithTitle("Measured")];
+        foreach (var other in others)
+        {
+            foreach (var panel in new[] { Panel.Create(line, other), Panel.Create(other, line) })
+            {
+                var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
+                Assert.Equal(5, entry.Lined!.Style.LineWidth);
+            }
+
+            // The sample has the width of the line, wherever the line is.
+            var layout = FixedTextLayout.Create(Figure.Grid(1, 2, Panel.Create(other), Panel.Create(line)).WithSharedLegend().Prepare());
+            Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
+            var strokes = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Where(e => e.Attribute("stroke-width")?.Value == "5");
+            Assert.Equal(2, strokes.Count());
+        }
+
+        // Two lines of different widths still need a sample each. A shared legend, with one for each series, refuses them.
+        var thin = _line.WithTitle("Measured").WithLineWidth(1);
+        Assert.Equal(2, LegendEntry.Group(Figure.Single(Panel.Create(line, others[0], thin)).Prepare().Panels[0].Layers).Length);
+        Assert.False(Figure.Grid(1, 3, Panel.Create(others[0]), Panel.Create(line), Panel.Create(thin)).WithSharedLegend().TryPrepare(out _, out var faults));
+        Assert.Contains("'panel-2' and 'panel-3'", Assert.Single(faults).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASolidLineBesideADefaultMarkerKeepsTheUsualSample()
+    {
+        var points = _points.WithTitle("Measured");
+        Assert.Equal(24, Find(_line).MinimumWidth);
+        Assert.Equal(33, Find(_line.WithDashes(LineDashes.Dashed)).MinimumWidth); // The disc and its outline are 9 units wide.
+
+        LegendEntry Find(Layer line) =>
+            Assert.Single(LegendEntry.Group(Figure.Single(Panel.Create(line.WithTitle("Measured"), points)).Prepare().Panels[0].Layers));
+    }
+
+    [Fact]
     public void EachPartOfASampleComesFromALayerThatCanUseIt()
     {
         // The first layer of each series cannot use the setting of the second, so its place would give another look.

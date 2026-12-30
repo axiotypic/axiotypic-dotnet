@@ -48,9 +48,11 @@ public class MarkerTests
     }
 
     [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
     [InlineData(7)]
     [InlineData(16)]
-    public void DashesShowBesideALargeMarkerInALegendSample(double diameter)
+    public void DashesShowBesideAMarkerInALegendSample(double diameter)
     {
         foreach (var shape in Enum.GetValues<MarkerShape>())
         {

@@ -50,15 +50,15 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 
         /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
         /// <remarks>
-        /// A line has no marker and points have no dashes, so those settings count only between two layers that can use them. They are
-        /// compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
+        /// A line has no marker and points have no dashes or line width, so those settings count only between two layers that can use
+        /// them. They are compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
         /// </remarks>
         public string? Add(string panel, Layer layer)
         {
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
-                ?? Check(ref _dashed, data.SupportsStroke, layer => PanelPainter.Dashes(layer.Style, index))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, index), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
 
             string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
