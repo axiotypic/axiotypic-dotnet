@@ -33,7 +33,8 @@ internal readonly record struct StructuralEvidence(double LogDeterminant, double
 /// changes. If both hardly change, the errors dominate, and contrasts with the first reading are the better ones. Each kind
 /// loses many digits where the other is good, so the setting decides. At the fitted scale the log likelihood stays within
 /// 1e-8 of the filter for up to 480 months. At a fixed scale that does not suit the series, the log likelihood can be near
-/// −1e6, and the error can then reach about 2.8e-8. Nothing here uses such a scale.
+/// −1e6, and the error can then reach about 2.8e-8. Nothing here uses such a scale. A history that the starting values almost
+/// explain also loses digits. With errors of 1e-9 beside readings of ordinary size, the log likelihood was off by 1.3e-5.
 /// </para>
 /// <para>
 /// A long gap after the first readings can leave almost nothing of the starting slope. If its effect can then hardly be told

@@ -1,6 +1,6 @@
 # Reference values
 
-The Forecasting tests compare their results with five JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with six JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
 To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
@@ -12,6 +12,7 @@ uv run --locked simulations.py
 uv run --locked extreme_ranges.py
 uv run --locked structural.py
 uv run --locked structural_settings.py
+uv run --locked structural_smooth.py
 ```
 
 ## Forecasts and ranges
@@ -79,6 +80,14 @@ of a setting's range for its mean. `StructuralRegressionTests` checks the calcul
 against `structural.json` and against the exact filter at the corners of the ranges. That comparison uses the fitted
 scale. With the scale fixed at one, on series that it did not suit, the log likelihood was near −1e6 and the error
 reached 2.8e-8.
+
+### Settings of a very smooth history
+
+`structural_smooth.json` holds three simulated series that are so smooth that few even settings fit them. One is a line
+with errors near 5e-11. The other two grow toward 1,000 with errors of 1. `structural_smooth.py` integrates over the
+gain, the slope and the damping with 40, 40 and 32 nodes of Gauss's rule. It places the nodes of the damping around its
+peak for each gain and slope. It repeats that with 28 nodes each, and stops if an end of the range for the year moves by
+more than 0.2% of its width. The test allows 0.5% of the width, as for the other series.
 
 ## Changing level
 

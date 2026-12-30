@@ -238,14 +238,20 @@ the slope and the season did not change. More starting weight on small changes g
   the first reading otherwise. Each kind loses digits where the other is good. The log likelihood at the fitted scale must
   stay within 1e−8 of the exact filter, for 16 to 480 months and at every corner of the ranges.
 - **Which settings.** A pilot of 1,024 settings places a proposal: 80% normal bumps around the good settings and 20%
-  uniform. Each round places it again for the next. Divide each weight by the density of its own round.
+  uniform. Take 512 more, up to eight times, until a tenth of them count. A very smooth history needs that. One bump in
+  eight is three times as wide and one is nine times, because a ridge of good settings has thin tails that few bumps
+  reach. Each round places the proposal again for the next. Divide each weight by the density of its own round.
+- **How to draw them.** Use a scrambled Sobol sequence, with a new scramble for each round, because runs of one sequence
+  almost repeat each other. Take each coordinate from its distribution given the ones before it. If a coordinate chose
+  the bump instead, the average would lose most of the accuracy of evenly spread points.
 - **When the average has settled.** Double from 256 to 4,096 settings, with new ones each time. Two doublings in a row
   must leave both ends of the 90% range for the year within 0.5% of its width. Keep the limits on the effective count
   and the largest weight from the level. Then average over the settings of all rounds, which must keep those limits
   together. If the rounds run out, there is no average.
-- **Best single setting.** Search from the eight best pilot settings, and from the damping that fits best if nothing
-  changes. Accept a setting only if searches with smaller steps find nothing better, and give the exact filter there.
-  Otherwise report that the search did not settle.
+- **Best single setting.** Search from the eight best pilot settings. If a hundredth of the range of the damping costs
+  more than 10 in log likelihood, the peak is a thin bent ridge. Then search over the other settings, and fit the
+  damping again at each one. Accept a setting only if a new search from it and moves along each axis find nothing
+  better, and give the exact filter there. Otherwise report that the search did not settle.
 - **Exact fits.** If the starting values alone explain the history at any damping in the range, no setting has a scale.
   Refuse the history.
 

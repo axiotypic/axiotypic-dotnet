@@ -8,54 +8,65 @@ namespace Axiotypic.Statistics.Forecasting;
 
 /// <summary>Chooses the settings to weigh. A pilot finds the good ones, and most of the others go near them.</summary>
 /// <remarks>
-/// The first half of the pilot is spread evenly. The second half goes near the good points of the first, because a long
-/// history can leave only a few of those. Each round then places the proposal for the next one. That keeps every round a
-/// fair estimate, because each point is weighed by the density that it came from.
+/// The first 512 points of the pilot are spread evenly. The next 512 go near the good ones, because a long or a smooth history
+/// can leave only a few of those. That repeats, up to eight times, until a tenth of them count. Each round then places the
+/// proposal for the next one. Every round stays a fair estimate, because each point is weighed by the density that it came from.
 /// <para>
-/// The points are deterministic. The pilot takes the first of a <see cref="SobolSequence"/>. A round of n points takes
-/// those from 4n to 5n, so no two rounds share a point and each round fills the cube evenly.
+/// The points are deterministic. Each stage of the pilot and each round takes the first points of its own scrambled copy of a
+/// <see cref="SobolSequence"/>, so every one fills the cube evenly and none repeats another.
 /// </para>
 /// </remarks>
 internal sealed class StructuralProposal
 {
-    private const int HalfPilot = 512;
+    private const int StageSize = 512;
     private const int CenterCount = 256;
     private const double UniformShare = 0.2;
 
-    // One center in four has a wider bump. The good settings often lie along a bent ridge at the ends of the ranges, and
-    // points between the narrow bumps and the uniform part would otherwise get large weights.
-    private const int WideEvery = 4;
-    private const double WideFactor = 2;
+    // Some centers have wider bumps. The good settings often lie along a bent ridge, and points between the narrow bumps and the
+    // uniform part would otherwise get large weights.
+    private static readonly double[] s_factors = [1, 1, 3, 1, 1, 1, 9, 1];
 
     // A pilot that found only a few good points says little about the spread around them.
-    private const double SmallestDeviation = 0.02;
+    private const double SmallestDeviation = 1e-4;
+    private const double DeviationForOne = 0.1;
+    private const int StageCount = 8;
+    private const double EnoughShare = 0.1;
     private const double LargestDeviation = 0.25;
+    private const double WidestDeviation = 0.5;
 
     private readonly int _dimensions;
     private readonly double[][] _centers = new double[CenterCount][];
     private readonly double[] _deviations;
-    private readonly double _logScale;
+    private readonly double _effective;
 
     /// <summary>Weighs the pilot points and places the first proposal around the good ones.</summary>
     internal static StructuralProposal Create(int dimensions, Func<double[], double> logWeight)
     {
-        var points = new double[HalfPilot][];
-        var weights = new double[HalfPilot];
-        for (var i = 0; i < HalfPilot; i++)
+        var points = new double[StageSize][];
+        var weights = new double[StageSize];
+        for (var i = 0; i < StageSize; i++)
         {
-            points[i] = SobolSequence.GetPoint((uint)i, dimensions);
+            points[i] = SobolSequence.GetPoint((uint)i, dimensions, scramble: 1);
             weights[i] = logWeight(points[i]);
         }
 
-        var first = new StructuralProposal(dimensions, points, weights);
-        var refined = new double[HalfPilot][];
-        for (var i = 0; i < HalfPilot; i++)
+        var proposal = new StructuralProposal(dimensions, points, weights);
+        for (var stage = 1; stage <= StageCount; stage++)
         {
-            (refined[i], var logDensity) = first.GetPoint(HalfPilot + i);
-            weights[i] = logWeight(refined[i]) - logDensity;
+            for (var i = 0; i < StageSize; i++)
+            {
+                (points[i], var logDensity) = proposal.GetPoint(i, (uint)stage + 1);
+                weights[i] = logWeight(points[i]) - logDensity;
+            }
+
+            proposal = new StructuralProposal(dimensions, points, weights);
+            if (proposal._effective >= EnoughShare * StageSize)
+            {
+                break;
+            }
         }
 
-        return new StructuralProposal(dimensions, refined, weights);
+        return proposal;
     }
 
     /// <summary>Places a proposal around weighted points. The weights already allow for where the points came from.</summary>
@@ -66,8 +77,9 @@ internal sealed class StructuralProposal
         var largest = logWeights.Max();
         var weights = Array.ConvertAll(logWeights, weight => Math.Exp(weight - largest));
         var total = weights.Sum();
-        var effective = total * total / TensorPrimitives.SumOfSquares<double>(weights);
-        var width = Math.Max(0.25, Math.Pow(effective, -1.0 / (_dimensions + 4)));
+        _effective = total * total / TensorPrimitives.SumOfSquares<double>(weights);
+        var smallest = Math.Max(SmallestDeviation, DeviationForOne / _effective);
+        var width = Math.Max(0.25, Math.Pow(_effective, -1.0 / (_dimensions + 4)));
         for (var axis = 0; axis < _dimensions; axis++)
         {
             var mean = 0.0;
@@ -78,14 +90,12 @@ internal sealed class StructuralProposal
                 square += weights[i] / total * points[i][axis] * points[i][axis];
             }
 
-            _deviations[axis] = Math.Clamp(width * Math.Sqrt(Math.Max(0, square - mean * mean)), SmallestDeviation,
+            _deviations[axis] = Math.Clamp(width * Math.Sqrt(Math.Max(0, square - mean * mean)), smallest,
                 LargestDeviation);
         }
 
-        _logScale = -History.Sum(Array.ConvertAll(_deviations, d => Math.Log(d * Math.Sqrt(2 * Math.PI))));
-
-        // One coordinate of a point chooses its center. It fills the cube more evenly if neighboring centers are also near each
-        // other, so follow the first axis in eight strips, up the second axis in one and down it in the next.
+        // Neighboring centers should be near each other, so that the wide bumps go everywhere. Follow the first axis in eight
+        // strips, up the second axis in one and down it in the next.
         var order = Enumerable.Range(0, points.Length).OrderBy(Strip)
             .ThenBy(i => _dimensions == 1 ? points[i][0] : Strip(i) % 2 == 0 ? points[i][1] : -points[i][1]).ToArray();
 
@@ -108,56 +118,93 @@ internal sealed class StructuralProposal
     /// <summary>Gets a point of a round, and the log of its proposal density in the cube.</summary>
     /// <param name="index">The point, from zero.</param>
     /// <param name="count">The number of points in the round, a power of two from 256.</param>
-    internal (double[] Point, double LogDensity) At(int index, int count) => GetPoint(4 * count + index);
+    internal (double[] Point, double LogDensity) At(int index, int count) => GetPoint(index, (uint)count);
 
-    private (double[] Point, double LogDensity) GetPoint(int index)
+    private (double[] Point, double LogDensity) GetPoint(int index, uint scramble)
     {
-        var uniform = SobolSequence.GetPoint((uint)index, _dimensions + 1);
-        var point = uniform[1..];
-        if (uniform[0] >= UniformShare)
+        // Take one coordinate after another from its distribution given the ones before it. The point then moves smoothly with the
+        // even one, so the sums over a round keep the accuracy of evenly spread points. A random choice of a center would lose it.
+        var point = SobolSequence.GetPoint((uint)index, _dimensions, scramble);
+        Span<double> shares = stackalloc double[CenterCount];
+        shares.Fill((1 - UniformShare) / CenterCount);
+        for (var axis = 0; axis < _dimensions; axis++)
         {
-            var center = Math.Min(CenterCount - 1, (int)((uniform[0] - UniformShare) / (1 - UniformShare) * CenterCount));
-            for (var axis = 0; axis < _dimensions; axis++)
+            var value = point[axis] = Invert(axis, shares, point[axis]);
+            for (var center = 0; center < CenterCount; center++)
             {
-                // Reflect what falls outside, so the density does not drop toward an end, where the best settings often are.
-                var value = Math.Abs(_centers[center][axis]
-                    + GetFactor(center) * _deviations[axis] * NormalDistribution.Standard.Quantile(point[axis]));
-                value = Math.IEEERemainder(value, 2);
-                point[axis] = Math.Abs(value);
+                shares[center] *= shares[center] == 0 ? 0
+                    : GetBump(value, _centers[center][axis], GetDeviation(center, axis)).Density;
             }
         }
 
-        // Every point can come from every part of the mixture, whichever part gave it.
-        var density = 0.0;
-        for (var source = 0; source < CenterCount; source++)
-        {
-            var center = _centers[source];
-            var factor = GetFactor(source);
-            var product = Math.Pow(factor, -_dimensions);
-            for (var axis = 0; axis < _dimensions && product > 0; axis++)
-            {
-                product *= Reflected(point[axis], center[axis], factor * _deviations[axis]);
-            }
-
-            density += product;
-        }
-
-        return (point, Math.Log(UniformShare + (1 - UniformShare) * Math.Exp(_logScale) * density / CenterCount));
+        // Every point can come from every part of the mixture. The shares now hold the density of each bump at the point.
+        return (point, Math.Log(UniformShare + TensorPrimitives.Sum<double>(shares)));
     }
 
-    private static double GetFactor(int center) => center % WideEvery == WideEvery - 1 ? WideFactor : 1;
+    private double GetDeviation(int center, int axis) =>
+        Math.Min(WidestDeviation, s_factors[center % s_factors.Length] * _deviations[axis]);
 
-    // The point itself and its images behind the two ends, whose places are ±x + 2k. The images left out are at least three
-    // away, which is six of the widest deviations.
-    private static double Reflected(double point, double center, double deviation)
+    /// <summary>Finds the coordinate below which this share of the mixture lies, given the shares of its parts.</summary>
+    private double Invert(int axis, ReadOnlySpan<double> shares, double probability)
     {
-        return Bump(Math.Abs(point - center)) + Bump(point + center) + Bump(2 - point - center) + Bump(2 + point - center)
-            + Bump(2 - point + center) + Bump(2 + point + center) + Bump(4 - point - center);
-
-        double Bump(double distance)
+        var total = UniformShare + TensorPrimitives.Sum(shares);
+        var lower = 0.0;
+        var upper = 1.0;
+        var value = probability;
+        for (var step = 0; step < 60; step++)
         {
-            var ratio = distance / deviation;
-            return ratio < 9 ? Math.Exp(-0.5 * ratio * ratio) : 0;
+            var mass = UniformShare * value;
+            var density = UniformShare;
+            for (var center = 0; center < CenterCount; center++)
+            {
+                if (shares[center] > 1e-9 * total)
+                {
+                    var bump = GetBump(value, _centers[center][axis], GetDeviation(center, axis));
+                    mass += shares[center] * bump.Mass;
+                    density += shares[center] * bump.Density;
+                }
+            }
+
+            // Newton's step can leave the interval where the density is uneven. Near the end each one doubles the digits.
+            (lower, upper) = mass < probability * total ? (value, upper) : (lower, value);
+            var next = value - (mass - probability * total) / density;
+            if (Math.Abs(next - value) < 1e-7)
+            {
+                return Math.Clamp(next, lower, upper);
+            }
+
+            value = next > lower && next < upper ? next : 0.5 * (lower + upper);
+        }
+
+        return value;
+    }
+
+    // The bumps are ones of the coordinate folded into the range, so each has images behind the two ends, at 2k plus or minus
+    // the center. The images left out are at least three away, which is six of the widest deviations.
+    private static (double Mass, double Density) GetBump(double value, double center, double deviation)
+    {
+        var mass = 0.0;
+        var density = 0.0;
+        for (var image = -2; image <= 1; image++)
+        {
+            Add((value - center - 2 * image) / deviation, 1);
+            Add((-value - center - 2 * image) / deviation, -1);
+        }
+
+        return (mass, density / deviation);
+
+        void Add(double ratio, int sign)
+        {
+            const double Reach = 6;
+            if (ratio > Reach)
+            {
+                mass += sign;
+            }
+            else if (ratio > -Reach)
+            {
+                mass += sign * NormalDistribution.Standard.CumulativeProbability(ratio);
+                density += NormalDistribution.Standard.Density(ratio);
+            }
         }
     }
 }

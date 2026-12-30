@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Numerics;
 
 namespace Axiotypic.Statistics.Forecasting;
@@ -27,8 +28,13 @@ internal static class SobolSequence
 
     private static readonly uint[][] s_directions = CreateDirections();
 
-    /// <summary>Gets a point, moved by half of the smallest step so that no coordinate is zero.</summary>
-    internal static double[] GetPoint(uint index, int dimensions)
+    /// <summary>Gets a point of one scrambled copy of the sequence, moved by half of the smallest step so that no coordinate is
+    /// zero.</summary>
+    /// <param name="index">The point, from zero.</param>
+    /// <param name="dimensions">The number of coordinates.</param>
+    /// <param name="scramble">Which copy, or zero for the sequence itself. Runs of one sequence almost repeat each other, with
+    /// a small shift. Different copies do not, and each fills the cube as evenly as the sequence.</param>
+    internal static double[] GetPoint(uint index, int dimensions, uint scramble)
     {
         var point = new double[dimensions];
         for (var axis = 0; axis < dimensions; axis++)
@@ -39,10 +45,45 @@ internal static class SobolSequence
                 value ^= s_directions[axis][BitOperations.TrailingZeroCount(rest)];
             }
 
+            if (scramble != 0)
+            {
+                value = Scramble(value, Hash((scramble * LargestDimension) + (uint)axis));
+            }
+
             point[axis] = Math.ScaleB(value + 0.5, -Bits);
         }
 
         return point;
+    }
+
+    // Permute the digits of a coordinate so that each choice depends only on the digits above it. That is Owen's scrambling, with
+    // the hash of Laine and Karras in the form of Burley (2020), https://jcgt.org/published/0009/04/01/.
+    private static uint Scramble(uint value, uint seed)
+    {
+        value = Reverse(value) + seed;
+        value ^= value * 0x6c50b47cu;
+        value ^= value * 0xb82f1e52u;
+        value ^= value * 0xc7afe638u;
+        value ^= value * 0x8d22f6e6u;
+        return Reverse(value);
+    }
+
+    private static uint Reverse(uint value)
+    {
+        value = (value >> 1 & 0x55555555u) | ((value & 0x55555555u) << 1);
+        value = (value >> 2 & 0x33333333u) | ((value & 0x33333333u) << 2);
+        value = (value >> 4 & 0x0f0f0f0fu) | ((value & 0x0f0f0f0fu) << 4);
+        return BinaryPrimitives.ReverseEndianness(value);
+    }
+
+    // The finalizer of MurmurHash3, so that neighboring copies and axes get unrelated seeds.
+    private static uint Hash(uint value)
+    {
+        value ^= value >> 16;
+        value *= 0x85ebca6bu;
+        value ^= value >> 13;
+        value *= 0xc2b2ae35u;
+        return value ^ (value >> 16);
     }
 
     private static uint[][] CreateDirections()

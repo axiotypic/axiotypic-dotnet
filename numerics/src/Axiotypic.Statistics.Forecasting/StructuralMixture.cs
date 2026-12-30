@@ -84,34 +84,41 @@ internal sealed class StructuralMixture
 
     private LevelInterval GetInterval(double[] centers, double[] scales)
     {
+        var mean = 0.0;
+        for (var i = 0; i < centers.Length; i++)
+        {
+            mean += _weights[i] * centers[i];
+        }
+
         // More than 95% of each distribution is on the near side of its own 99th percentile.
         var reach = _student.Quantile(0.99);
         var lower = double.PositiveInfinity;
         var upper = double.NegativeInfinity;
-        var mean = 0.0;
         for (var i = 0; i < centers.Length; i++)
         {
-            lower = Math.Min(lower, centers[i] - reach * scales[i]);
-            upper = Math.Max(upper, centers[i] + reach * scales[i]);
-            mean += _weights[i] * centers[i];
+            lower = Math.Min(lower, centers[i] - mean - reach * scales[i]);
+            upper = Math.Max(upper, centers[i] - mean + reach * scales[i]);
         }
 
+        // Measure from the mean in units of the whole width. A range can be far narrower than its distance from zero.
+        var width = upper - lower;
         return new LevelInterval(mean, End(0.05), End(0.95));
 
         double End(double probability)
         {
-            var result = RootFinding.Brent(value => Probability(value) - probability, lower, upper, s_options);
+            var result = RootFinding.Brent(value => Probability(value * width) - probability, lower / width, upper / width,
+                s_options);
             return result.Converged
-                ? result.X
+                ? mean + result.X * width
                 : throw new InvalidOperationException("The end of a range did not converge.");
         }
 
-        double Probability(double value)
+        double Probability(double distance)
         {
             var sum = 0.0;
             for (var i = 0; i < centers.Length; i++)
             {
-                sum += _weights[i] * _student.CumulativeProbability((value - centers[i]) / scales[i]);
+                sum += _weights[i] * _student.CumulativeProbability((distance - (centers[i] - mean)) / scales[i]);
             }
 
             return sum;

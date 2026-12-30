@@ -140,6 +140,24 @@ public sealed class StructuralRegressionTests
     }
 
     [Fact]
+    public void ALargeSeasonChangesNothingButItself()
+    {
+        // The starting season fits this whole change, and it cancels over a year. The gap makes the season hard to tell from the
+        // slope, so one pass of the regression leaves an error of 5e-7 of the standard error.
+        const double Size = 1L << 40;
+        var history = WithGap(61);
+        var larger = history.Select((value, row) => value + (row % 2 == 0 ? Size : -Size)).ToArray();
+        var setting = new StructuralSetting(0.5, 0.1, 0.2, 0.8);
+        var expected = new StructuralRegression(history, hasSlope: true, 2).Evaluate(setting);
+        var actual = new StructuralRegression(larger, hasSlope: true, 2).Evaluate(setting);
+
+        Assert.Equal(expected.Squares, actual.Squares, Tolerance);
+        Assert.Equal(expected.Year, actual.Year, Tolerance * Math.Sqrt(expected.YearVariance));
+        Assert.Equal(expected.Month + (history.Length % 2 == 0 ? Size : -Size), actual.Month,
+            Tolerance * Math.Sqrt(expected.MonthVariance));
+    }
+
+    [Fact]
     public void AGapThatHidesTheSlopeIsRefused()
     {
         var regression = new StructuralRegression(WithGap(81), hasSlope: true, 2);

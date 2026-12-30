@@ -16,7 +16,10 @@ public sealed class StructuralEstimationTests
 
     private static readonly JsonElement s_cases = ReferenceFile.Load("structural_settings.json").GetProperty("cases");
 
+    private static readonly JsonElement s_smooth = ReferenceFile.Load("structural_smooth.json").GetProperty("cases");
+
     public static TheoryData<string> Names => ReferenceFile.Names(s_cases);
+    public static TheoryData<string> SmoothNames => ReferenceFile.Names(s_smooth);
 
     [Theory]
     [Trait("Tier", "Slow")]
@@ -27,8 +30,7 @@ public sealed class StructuralEstimationTests
         var fit = Create(expected).Average();
         var round = fit.Average;
 
-        // The average of two_years is as close as the others, but its rounds do not agree twice in a row.
-        Assert.True(fit.IsStable || name == "two_years");
+        Assert.True(fit.IsStable);
         CheckRange(expected.GetProperty("month"), round.Month);
         CheckRange(expected.GetProperty("year"), round.Year);
         var mean = ReferenceFile.Doubles(expected.GetProperty("meanSetting"));
@@ -59,6 +61,23 @@ public sealed class StructuralEstimationTests
         Assert.Equal(setting[2] >= StructuralSettingRange.LargestSeason, best.SeasonAtLimit);
         Assert.Equal(name == "season_quarters", best.SeasonAtLimit);
         Assert.InRange(best.Setting.Gain, 0, 1);
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [MemberData(nameof(SmoothNames))]
+    public void ASmoothHistoryGetsAnAccurateAverage(string name)
+    {
+        // The range of the line is a hundred billion times narrower than its distance from zero. Little of the range of the
+        // damping fits the others.
+        var expected = ReferenceFile.Find(s_smooth, name);
+        var fit = Create(expected, season: 1).Average();
+        var range = ReferenceFile.Doubles(expected.GetProperty("year"));
+
+        // The rounds of four_years come within the limit only at the end, which is too late to agree twice.
+        Assert.Equal(name != "four_years", fit.IsStable);
+        Assert.Equal(range[0], fit.Average.Year.Lower, RangeTolerance * (range[1] - range[0]));
+        Assert.Equal(range[1], fit.Average.Year.Upper, RangeTolerance * (range[1] - range[0]));
     }
 
     [Fact]
@@ -122,44 +141,115 @@ public sealed class StructuralEstimationTests
         Assert.False((current with { Count = 256, LargestWeight = 0.021 }).Passes(current));
     }
 
+    [Fact]
+    public void ARangeUsesTheDegreesOfFreedomOfTheRegression()
+    {
+        // One setting gives a Student distribution. Its 95th percentile with four degrees of freedom is 2.1318467863266.
+        var evidence = new StructuralEvidence(0, Squares: 36, Month: 7, MonthVariance: 1, Year: 50, YearVariance: 4);
+        var round = new StructuralMixture([default], [evidence], [0], degreesOfFreedom: 4).Summary;
+
+        Assert.Equal(7 - 3 * 2.1318467863266, round.Month.Lower, 1e-9);
+        Assert.Equal(7 + 3 * 2.1318467863266, round.Month.Upper, 1e-9);
+        Assert.Equal(50 - 6 * 2.1318467863266, round.Year.Lower, 1e-9);
+        Assert.Equal(50 + 6 * 2.1318467863266, round.Year.Upper, 1e-9);
+    }
+
+    [Fact]
+    public void AWarningNeedsMoreThanAQuarterOfTheWeightNearALimit()
+    {
+        var round = new StructuralRound(256, 256, 0, default, 0.25, 0.25, default, default);
+
+        Assert.False(Fit(round).SlopeMayExceedRange);
+        Assert.False(Fit(round).SeasonMayExceedRange);
+        Assert.True(Fit(round with { SlopeNearLimit = 0.26 }).SlopeMayExceedRange);
+        Assert.True(Fit(round with { SeasonNearLimit = 0.26 }).SeasonMayExceedRange);
+
+        static StructuralWeightedFit Fit(StructuralRound round) => new([round], round, posterior: null);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(4)]
     public void TheProposalDensityHasAMassOfOne(int dimensions)
     {
-        // The best points are in one corner, so much of each normal part lies outside the cube.
-        var proposal = StructuralProposal.Create(dimensions, point => -30 * point.Sum(x => x * x));
-        var mass = 0.0;
-        var mean = 0.0;
+        // The best points are in one corner, so much of each bump lies outside the cube.
+        var proposal = StructuralProposal.Create(dimensions, point => -3 * point.Sum(x => x * x));
+        double mass = 0, mean = 0, square = 0;
         for (var i = 0; i < 4096; i++)
         {
             var (point, logDensity) = proposal.At(i, 4096);
             Assert.All(point, value => Assert.InRange(value, 0, 1));
             mass += Math.Exp(-logDensity) / 4096;
             mean += point[0] * Math.Exp(-logDensity) / 4096;
+            square += point[0] * point[0] * Math.Exp(-logDensity) / 4096;
         }
 
-        Assert.Equal(1, mass, 0.05);
-        Assert.Equal(0.5, mean, 0.05);
+        Assert.Equal(1, mass, 0.002);
+        Assert.Equal(1.0 / 2, mean, 0.002);
+        Assert.Equal(1.0 / 3, square, 0.002);
     }
 
     [Fact]
-    public void EveryRunOfPointsFillsEachAxisEvenly()
+    public void ThePilotAllowsForWhereItsPointsCameFrom()
     {
-        for (var run = 0u; run < 4; run++)
+        // The target is normal with a deviation of 0.1. Bumps of 0.03, 0.09 and 0.27 around it, with the uniform part, have this
+        // square within 0.15 of the center. Weights that ignore the first proposal draw the bumps in and give 0.0039.
+        var proposal = StructuralProposal.Create(1, point => -50 * (point[0] - 0.5) * (point[0] - 0.5));
+        var square = 0.0;
+        for (var i = 0; i < 1024; i++)
+        {
+            var distance = proposal.At(i, 1024).Point[0] - 0.5;
+            square += Math.Abs(distance) < 0.15 ? distance * distance / 1024 : 0;
+        }
+
+        Assert.Equal(0.00409, square, 0.0001);
+    }
+
+    [Theory]
+    [InlineData(10, 1024)]
+    [InlineData(0.0005, 1536)]
+    public void ThePilotContinuesUntilItFindsEnough(double deviation, int fewest)
+    {
+        // Only a few of the first even points come near a narrow peak.
+        var count = 0;
+        StructuralProposal.Create(2, point =>
+        {
+            count++;
+            return -0.5 * point.Sum(x => (x - 0.3) * (x - 0.3)) / (deviation * deviation);
+        });
+
+        Assert.True(deviation > 1 ? count == fewest : count >= fewest, $"The pilot took {count} points.");
+    }
+
+    [Fact]
+    public void EachRoundHasPointsOfItsOwn()
+    {
+        var proposal = StructuralProposal.Create(2, _ => 0);
+        var first = Enumerable.Range(0, 256).Select(i => proposal.At(i, 256).Point).ToArray();
+        var second = Enumerable.Range(0, 512).Select(i => proposal.At(i, 512).Point).ToArray();
+
+        // Unrelated points come this near by chance about twice.
+        var near = first.Count(p => second.Any(q => Math.Abs(p[0] - q[0]) < 0.002 && Math.Abs(p[1] - q[1]) < 0.002));
+        Assert.InRange(near, 0, 16);
+    }
+
+    [Fact]
+    public void EveryCopyOfTheSequenceFillsEachAxisEvenly()
+    {
+        for (var run = 0u; run < 8; run++)
         {
             for (var axis = 0; axis < SobolSequence.LargestDimension; axis++)
             {
                 var cells = Enumerable.Range(0, 256)
-                    .Select(i => (int)(256 * SobolSequence.GetPoint((256 * run) + (uint)i, SobolSequence.LargestDimension)[axis]));
+                    .Select(i => (int)(256 * SobolSequence.GetPoint((uint)i, SobolSequence.LargestDimension, run)[axis]));
                 Assert.Equal(Enumerable.Range(0, 256), cells.Order());
             }
         }
 
         // The first points of the published sequence, less the half step.
         double[] expected = [0.375, 0.375, 0.625, 0.875, 0.375, 0.125];
-        Assert.Equal(expected, SobolSequence.GetPoint(6, 6).Select(v => Math.Round(v, 6)));
+        Assert.Equal(expected, SobolSequence.GetPoint(6, 6, scramble: 0).Select(v => Math.Round(v, 6)));
     }
 
     [Fact]
@@ -205,13 +295,51 @@ public sealed class StructuralEstimationTests
         _ = new StructuralEstimation([0, 512, 960, 1352, 1700], Trend.Damped, 1);
     }
 
-    // From one start the search stops at a lower peak, by 0.16 and 0.016. The search in structural_settings.py gives the values.
+    // The search in structural_settings.py gives the values. From one start, the first stops at a peak that is lower by 0.065. The
+    // second needs more than one attempt.
     [Theory]
-    [InlineData(Trend.Damped, 4, -46.262608167206686, new double[] { 4, 1, 4, 10, 3, -2, 14, -1, 4, 18, 13, 16, 16, 10, 21, 22 })]
-    [InlineData(Trend.Linear, 1, -49.207015706156795, new double[] { -2, -9, 3, -6, -2, -1, 3, 3, 6, 0, 4, -7, -7, 8, 9, 9 })]
-    public void TheSearchFindsTheHigherOfTwoPeaks(Trend trend, int season, double expected, double[] history) =>
+    [InlineData(Trend.Damped, 4, -42.303955643860206, new double[] { -2, 12, 13, 9, 6, 18, 24, 28, 20, 22, 34, 41, 43, 33, 40 })]
+    [InlineData(Trend.Linear, 4, -61.63529397022719,
+        new double[] { 5, -4, 0, 12, 5, 15, 18, 19, 16, 32, 32, 37, 42, 33, 45, 40, 43, 48, 48, 53, 62 })]
+    public void TheSearchFindsTheHighestPeak(Trend trend, int season, double expected, double[] history) =>
         Assert.Equal(expected, new StructuralEstimation(history, trend, season).FindBest().Model.LogLikelihood,
             LikelihoodTolerance);
+
+    [Fact]
+    public void ASlopeNearItsLimitIsNotAtIt()
+    {
+        // The search in structural_settings.py gives the values. The slope is at 91% of its range.
+        double[] history = [3, 4, -8, 1, 4, 2, -3, -2, -4, 1, 2, -11, -7, 0, 9, -5, 2, 3, 7, 17, 19];
+        var best = new StructuralEstimation(history, Trend.Linear, 4).FindBest();
+
+        Assert.Equal(-63.755614807467126, best.Model.LogLikelihood, LikelihoodTolerance);
+        Assert.Equal(0.18247, best.Setting.Slope, 0.0005);
+        Assert.False(best.SlopeAtLimit);
+    }
+
+    [Fact]
+    public void TheSearchFollowsAThinRidge()
+    {
+        // The best damping moves with the other settings by far more than the width of the peak. A search with 150 digits gives the
+        // value, and a search over everything at once stops 0.32 below it.
+        double[] pattern = [0, 5, -3, 8];
+        double[] history =
+            [.. Enumerable.Range(0, 24).Select(i => Math.Round(1000 * (1 - Math.Pow(0.9, i)) + pattern[i % 4], 3))];
+
+        Assert.Equal(116.979803256, new StructuralEstimation(history, Trend.Damped, 4).FindBest().Model.LogLikelihood,
+            LikelihoodTolerance);
+    }
+
+    [Fact]
+    public void TheSearchFindsTheHigherPeakOfAThinRidge()
+    {
+        // SciPy's method of Nelder and Mead, with the damping fitted at each trial, gives the value. Eight starts all lead to a peak
+        // that is lower by 0.145.
+        double[] history = [.. Enumerable.Range(0, 48).Select(i => Math.Round(1000 * (1 - Math.Pow(0.97, i)), 2))];
+
+        Assert.Equal(202.789984627, new StructuralEstimation(history, Trend.Damped, 1).FindBest().Model.LogLikelihood,
+            LikelihoodTolerance);
+    }
 
     [Fact]
     public void TheSearchFindsANarrowPeakInTheDamping()
@@ -230,9 +358,11 @@ public sealed class StructuralEstimationTests
     public void ALevelAloneIsLeftToItsOwnCalculation() => Assert.Throws<ArgumentException>(
         "trend", () => new StructuralEstimation([1, 3, 2, 5, 4, 6], Trend.None, 1));
 
-    private static StructuralEstimation Create(JsonElement expected) => new(Readings(expected),
-        Enum.Parse<Trend>(expected.GetProperty("trend").GetString()!, ignoreCase: true),
-        expected.GetProperty("season").GetInt32());
+    private static StructuralEstimation Create(JsonElement expected) =>
+        Create(expected, expected.GetProperty("season").GetInt32());
+
+    private static StructuralEstimation Create(JsonElement expected, int season) => new(Readings(expected),
+        Enum.Parse<Trend>(expected.GetProperty("trend").GetString()!, ignoreCase: true), season);
 
     private static double[] Readings(JsonElement expected) =>
     [

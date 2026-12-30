@@ -46,12 +46,13 @@ internal sealed class StructuralEstimation
 
     // The search starts from this many of the best pilot points, because the likelihood can have several maxima.
     private const int StartCount = 8;
+    private const int RidgeCount = 64;
 
-    // The steps of the numerical derivatives, as shares of a range, and the gain in log likelihood that no longer matters.
-    private const double FirstStep = 1e-4;
-    private const double LastStep = 1e-8;
+    // The gain in log likelihood that no longer matters.
     private const double SearchTolerance = 1e-7;
     private const int AttemptCount = 20;
+
+    private static readonly ScalarSolverOptions s_finest = new() { AbsoluteTolerance = 1e-16, RelativeTolerance = 1e-16 };
 
     private readonly double[] _history;
     private readonly StructuralSettingRange _range;
@@ -111,7 +112,9 @@ internal sealed class StructuralEstimation
     }
 
     /// <summary>Finds the damping that leaves least to explain if nothing changes after the start.</summary>
-    /// <remarks>The peak can be far narrower than the space between pilot points, so the search also starts here.</remarks>
+    /// <remarks>
+    /// This shows whether the history is an exact fit. The search also starts from this damping on a thin ridge.
+    /// </remarks>
     private double[] FindStillPoint()
     {
         var point = new double[_range.Dimensions];
@@ -120,20 +123,10 @@ internal sealed class StructuralEstimation
             return point;
         }
 
-        const int Steps = 64;
-        var best = 0;
-        var least = double.PositiveInfinity;
-        for (var step = 0; step <= Steps; step++)
-        {
-            var squares = GetSquares((double)step / Steps);
-            (best, least) = squares < least ? (step, squares) : (best, least);
-        }
-
-        // An exact fit leaves zero, so the search can follow the squares down to the last digits of the damping.
-        var options = new ScalarSolverOptions { AbsoluteTolerance = 1e-16, RelativeTolerance = 1e-16 };
-        var result = ScalarMinimization.Brent(GetSquares, (double)Math.Max(0, best - 1) / Steps,
-            (double)Math.Min(Steps, best + 1) / Steps, options);
-        point[^1] = result.Value < least ? result.X : (double)best / Steps;
+        // An exact fit leaves zero, so the search can follow the squares down to the last digits of the damping. It never tries the
+        // ends themselves.
+        var inside = ScalarMinimization.Brent(GetSquares, 0, 1, s_finest).X;
+        point[^1] = new[] { 0, 1, inside }.MinBy(GetSquares);
         return point;
 
         double GetSquares(double damping)
@@ -150,7 +143,8 @@ internal sealed class StructuralEstimation
     /// <param name="maxSettings">The most settings in one round.</param>
     /// <remarks>
     /// The rule is strict. The last three rounds must agree, and the settings of all rounds together must keep the limits on the
-    /// weights. In 120 simulated series of 24 to 200 months, 10 did not settle within 4,096 settings.
+    /// weights. All of 120 simulated series of 24 to 200 months settled within 4,096 settings. Of 54 very smooth series, with
+    /// errors of 0.1% to 1% of their growth, 4 did not.
     /// </remarks>
     internal StructuralWeightedFit Average(int maxSettings = 4096)
     {
@@ -212,32 +206,43 @@ internal sealed class StructuralEstimation
 
     /// <summary>Searches the whole range for the most likely setting.</summary>
     /// <exception cref="InvalidOperationException">The search did not settle on a best setting.</exception>
+    /// <exception cref="OverflowException">A variance is too large or too small for a <see cref="double"/>, which starts with
+    /// readings that spread over about 1e154 or 1e−154.</exception>
     internal StructuralEstimate FindBest()
     {
-        var starts = _pilot.OrderByDescending(p => p.LogWeight).Take(StartCount).Select(p => p.Point).Prepend(_still);
+        var candidates = _pilot;
+        var isRidge = IsRidge(_pilot.MaxBy(p => p.LogWeight).Point);
+        if (isRidge)
+        {
+            // Only pilot points that happen to be near the ridge have a fair weight. Move even ones onto it instead, and enough of
+            // them to have starts near each peak.
+            candidates = [.. _pilot.Take(RidgeCount).Select(p =>
+            {
+                double[] point = [.. p.Point.AsSpan(0, _range.Dimensions - 1), _still[^1]];
+                FitDamping(point);
+                return (point, GetLogWeight(point));
+            })];
+        }
+
+        var starts = candidates.OrderByDescending(p => p.LogWeight).Take(StartCount).Select(p => p.Point);
         var best = _still;
         var highest = double.NegativeInfinity;
         foreach (var start in starts)
         {
-            var (point, weight) = Climb(start, FirstStep);
+            var (point, weight) = Climb(start, isRidge);
             if (weight > highest)
             {
                 (best, highest) = (point, weight);
             }
         }
 
-        // The status of the solver is not enough. A peak can be narrower than the steps of its differences, and it can then stop
-        // on the side of one. Accept a point only if neither the solver nor a move along an axis finds a better one at any size
-        // of step.
+        // The status of the solver is not enough, because it can stop on the side of a peak. Accept a point only if neither a new
+        // climb from there nor a move along an axis finds a better one.
         for (var attempt = 0; attempt < AttemptCount; attempt++)
         {
             var before = highest;
-            for (var step = FirstStep; step > 0.5 * LastStep; step /= 100)
-            {
-                var (point, weight) = Climb(best, step);
-                (best, highest) = weight > highest ? (point, weight) : (best, highest);
-            }
-
+            var (point, weight) = Climb(best, isRidge);
+            (best, highest) = weight > highest ? (point, weight) : (best, highest);
             (best, highest) = MoveAlongAxes(best, highest);
             if (highest - before <= SearchTolerance)
             {
@@ -248,13 +253,65 @@ internal sealed class StructuralEstimation
         throw new InvalidOperationException("The search for the most likely setting did not settle.");
     }
 
-    private (double[] Point, double LogWeight) Climb(double[] start, double step)
+    private (double[] Point, double LogWeight) Climb(double[] start, bool isRidge)
     {
-        var lower = new double[start.Length];
-        var upper = Enumerable.Repeat(1.0, start.Length).ToArray();
-        var result = LbfgsB.Minimize((point, gradient) => Differentiate(point, gradient, step), start, lower, upper,
-            new LbfgsOptions { MaxEvaluations = 200 });
-        return (result.Point.ToArray(), GetLogWeight(result.Point.Span));
+        var point = (double[])start.Clone();
+        var count = isRidge ? start.Length - 1 : start.Length;
+        var result = LbfgsB.Minimize((trial, gradient) =>
+        {
+            trial.CopyTo(point);
+            if (isRidge)
+            {
+                FitDamping(point);
+            }
+
+            return Differentiate(point, gradient);
+        }, start.AsSpan(0, count), new double[count], [.. Enumerable.Repeat(1.0, count)], new LbfgsOptions { MaxEvaluations = 200 });
+        result.Point.Span.CopyTo(point);
+        if (isRidge)
+        {
+            FitDamping(point);
+        }
+
+        return (point, GetLogWeight(point));
+    }
+
+    // A very smooth history fixes the damping far more sharply than the rest, and the best damping changes with the rest. The peak
+    // is then a thin bent ridge that a search over everything cannot follow, so the search fits the damping again at each trial.
+    // This is a ridge if a hundredth of the range of the damping makes the history far less likely.
+    private bool IsRidge(double[] point)
+    {
+        if (_range.Trend != Trend.Damped)
+        {
+            return false;
+        }
+
+        var fitted = (double[])point.Clone();
+        FitDamping(fitted);
+        var highest = GetLogWeight(fitted);
+        fitted[^1] += fitted[^1] < 0.5 ? 0.01 : -0.01;
+        return highest - GetLogWeight(fitted) > 10;
+    }
+
+    // The squares are smooth in the damping however narrow the peak is, so they lead to it. The likelihood then gives the top.
+    private void FitDamping(double[] point)
+    {
+        var trial = (double[])point.Clone();
+        point[^1] = Search(value => GetEvidence(value).Squares, 0.2);
+        point[^1] = Search(value => -GetEvidence(value).GetLogWeight(_regression.DegreesOfFreedom), 1e-3);
+
+        double Search(Func<double, double> function, double reach)
+        {
+            var center = point[^1];
+            var result = ScalarMinimization.Brent(function, Math.Max(0, center - reach), Math.Min(1, center + reach), s_finest);
+            return result.Value < function(center) ? result.X : center;
+        }
+
+        StructuralEvidence GetEvidence(double damping)
+        {
+            trial[^1] = damping;
+            return _regression.Evaluate(_range.At(trial));
+        }
     }
 
     // This also reaches an end exactly. A variance is the square of its coordinate, so the slope of the likelihood is zero at zero
@@ -265,7 +322,7 @@ internal sealed class StructuralEstimation
         {
             var center = best[axis];
             List<double> places = [0, 1];
-            for (var size = 0.1; size > 0.5 * LastStep; size /= 10)
+            for (var size = 0.1; size > 5e-9; size /= 10)
             {
                 places.Add(Math.Min(1, center + size));
                 places.Add(Math.Max(0, center - size));
@@ -300,17 +357,18 @@ internal sealed class StructuralEstimation
     }
 
     // Central differences, or one-sided ones of the same order at an end.
-    private double Differentiate(ReadOnlySpan<double> point, Span<double> gradient, double step)
+    private double Differentiate(ReadOnlySpan<double> point, Span<double> gradient)
     {
+        const double Step = 1e-4;
         var moved = point.ToArray();
         var value = GetLogWeight(moved);
-        for (var axis = 0; axis < moved.Length; axis++)
+        for (var axis = 0; axis < gradient.Length; axis++)
         {
             var center = moved[axis];
-            var side = center < step ? 1 : center > 1 - step ? -1 : 0;
+            var side = center < Step ? 1 : center > 1 - Step ? -1 : 0;
             gradient[axis] = side == 0
-                ? -(At(center + step) - At(center - step)) / (2 * step)
-                : -side * (4 * At(center + side * step) - At(center + 2 * side * step) - 3 * value) / (2 * step);
+                ? -(At(center + Step) - At(center - Step)) / (2 * Step)
+                : -side * (4 * At(center + side * Step) - At(center + 2 * side * Step) - 3 * value) / (2 * Step);
             moved[axis] = center;
 
             double At(double coordinate)
