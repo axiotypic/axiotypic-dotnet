@@ -14,14 +14,16 @@ namespace Axiotypic.Statistics.Categorical;
 /// </remarks>
 public sealed class GskFit
 {
+    private readonly GskProjection.Column[] _units;
     private readonly TableRestriction? _restriction;
     private readonly GlsFit? _solution;
     private readonly double[] _fitted;
     private readonly double[] _residuals;
 
-    internal GskFit(TableEstimate functions, DesignMatrix design, DesignRank rank, TableRestriction? restriction,
-        GlsFit? solution, int covarianceRank, double sumOfSquares)
+    internal GskFit(TableEstimate functions, DesignMatrix design, DesignRank rank, GskProjection.Column[] units,
+        TableRestriction? restriction, GlsFit? solution, int covarianceRank, double sumOfSquares)
     {
+        _units = units;
         (Functions, ColumnRank, _restriction, _solution) = (functions, rank, restriction, solution);
         (CovarianceRank, SumOfSquares) = (covarianceRank, sumOfSquares);
         if (!double.IsFinite(SumOfSquares))
@@ -99,18 +101,23 @@ public sealed class GskFit
     }
 
     // A row of the design and a contrast both act on the original coefficients. Use the same change of basis for both.
-    private double Evaluate(ReadOnlySpan<double> row, Span<double> free)
+    private double Evaluate(Span<double> row, Span<double> free)
     {
-        var value = 0.0;
+        DoubleDouble estimate = 0;
+        for (var j = 0; j < row.Length; j++)
+        {
+            row[j] /= _units[j].Scale;
+            estimate += (DoubleDouble)row[j] * _units[j].Center;
+        }
+
         if (_restriction is null)
             row.CopyTo(free);
         else
-            value = _restriction.Reduce(row, free);
+            estimate += _restriction.Reduce(row, free);
         if (_solution is null)
-            return value;
+            return estimate.High;
 
         var coefficients = _solution.Coefficients.AsReadOnlySpan();
-        DoubleDouble estimate = value;
         for (var j = 0; j < free.Length; j++)
             estimate += (DoubleDouble)free[j] * coefficients[j];
         return estimate.High;

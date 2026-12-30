@@ -63,13 +63,16 @@ public sealed class GskFitTests
         }
     }
 
-    [Fact]
-    public void C36TheThreeProbabilitiesKeepTheirTotalAndCostOnlyTwoDirections()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e10)]
+    [InlineData(1e-10)]
+    public void C36TheThreeProbabilitiesKeepTheirTotalAndCostOnlyTwoDirections(double unit)
     {
         // Under equal first and second probabilities the means are (t,t,1−2t). Minimize the weighted
         // squared deviations with weights 100/(0.5,0.3,0.2). The information for t is 7600/3.
         var functions = Shares();
-        var design = new DesignMatrixBuilder().Continuous("first", [1d, 1, 0]).Continuous("last", [0d, 0, 1]).Build();
+        var design = new DesignMatrixBuilder().Continuous("first", [unit, unit, 0]).Continuous("last", [0d, 0, 1]).Build();
         var fit = CategoricalWls.FitCorrelated(functions, design).GetFitOrThrow();
         Assert.Equal(2, fit.CovarianceRank);
         Assert.Equal(1, fit.ParameterCount);
@@ -78,8 +81,9 @@ public sealed class GskFitTests
         Near(15.0 / 38, fit.FittedValues[0]);
         Near(15.0 / 38, fit.FittedValues[1]);
         Near(4.0 / 19, fit.FittedValues[2]);
-        var estimate = fit.Estimate(Contrast.Stack(Contrast.ForColumn(design.Schema.Columns[0]),
-            Contrast.ForColumn(design.Schema.Columns[1]), Contrast.Linear(design.Schema, [2, 1])));
+        var estimate = fit.Estimate(Contrast.Stack(Contrast.Linear(design.Schema, [unit, 0]),
+            Contrast.ForColumn(design.Schema.Columns[1]), Contrast.Linear(design.Schema, [2 * unit, 1])));
+        Near(fit.FittedValues[0], estimate.Values[0]);
         Near(3.0 / 7600, estimate.Covariance[0, 0]);
         Near(-6.0 / 7600, estimate.Covariance[0, 1]);
         Near(12.0 / 7600, estimate.Covariance[1, 1]);
@@ -88,6 +92,48 @@ public sealed class GskFitTests
         Assert.True(double.IsNaN(estimate[2].PValue));
         Assert.Equal((estimate.Values[2], estimate.Values[2]), estimate[2].GetConfidenceInterval());
         Assert.Throws<ArgumentOutOfRangeException>(() => estimate[2].GetConfidenceInterval(1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RepeatingAShareLeavesBothCoefficientsFreeInAnyRowOrder(int unique)
+    {
+        var level = TableAxis.Create<int>("level", [1, 2, 3]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([level], [50, 30, 20]));
+        var single = new double[3];
+        single[unique] = 1;
+        var repeated = Array.ConvertAll(single, x => 1 - x);
+        var shares = GskTransform.Proportions(sample, [0, 1],
+            [repeated[0], single[0], repeated[1], single[1], repeated[2], single[2]]);
+        var design = new DesignMatrixBuilder().Continuous("single", single).Continuous("repeated", repeated).Build();
+        var fit = CategoricalWls.FitCorrelated(shares, design).GetFitOrThrow();
+        Assert.Equal(2, fit.CovarianceRank);
+        Assert.Equal(2, fit.ParameterCount);
+        Near(0, fit.SumOfSquares);
+        for (var i = 0; i < 3; i++)
+            Near(i == unique ? 0.3 : 0.5, fit.FittedValues[i]);
+        var contrast = Contrast.ForColumn(design.Schema.Columns[0]);
+        Near(0.0021, fit.Estimate(contrast).Covariance[0, 0]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e12)]
+    [InlineData(-1e12)]
+    public void ACommonShiftPreservesTheVariationAboutAFixedMean(double shift)
+    {
+        var level = TableAxis.Create<int>("level", [1, 2]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([level], [75, 25]));
+        var scores = GskTransform.Proportions(sample, [0, 1], [shift + 1, shift - 1, shift - 1, shift + 1]);
+        var design = new DesignMatrixBuilder(2).Intercept().Build();
+        var fit = CategoricalWls.FitCorrelated(scores, design).GetFitOrThrow();
+        Assert.Equal(0, fit.ParameterCount);
+        Near(100.0 / 3, fit.SumOfSquares);
+        Near(0.5, fit.Residuals[0]);
+        Near(-0.5, fit.Residuals[1]);
+        Near(shift, fit.Estimate(Contrast.ForColumn(design.Schema.Columns[0])).Values[0]);
     }
 
     [Fact]

@@ -13,6 +13,9 @@ internal static class GskProjection
 {
     private const double Tolerance = 1e-12;
 
+    // The fitted coefficient of a scaled column is Scale times the original coefficient, less Center.
+    internal readonly record struct Column(double Scale, double Center);
+
     internal static FitResult<GskFit> Fit(TableEstimate functions, DesignMatrix design)
     {
         var rank = DesignRank.Find(design);
@@ -30,11 +33,13 @@ internal static class GskProjection
         var retained = n - fixedCount;
         var response = functions.Values.ToArray();
         var columns = new double[rank.Rank][];
+        var units = new Column[rank.Rank];
         for (var j = 0; j < rank.Rank; j++)
         {
             columns[j] = new double[n];
             for (var i = 0; i < n; i++)
                 columns[j][i] = design[i, rank.IndependentColumns[j].Index];
+            units[j] = fixedCount == 0 ? new Column(1, 0) : Standardize(columns[j], response);
         }
 
         var ids = Enumerable.Range(0, retained).ToArray();
@@ -49,9 +54,9 @@ internal static class GskProjection
             // For V = D U Λ Uᵀ D, Uᵀ D⁻¹ takes the covariance to Λ. A zero eigenvalue fixes that
             // component of the response exactly. Dropping the component alone would lose its equation.
             var vectors = spectrum.GetEigenvectors();
-            response = Project(response, vectors, errors);
+            response = Project(response, vectors, errors, fixedCount);
             for (var j = 0; j < columns.Length; j++)
-                columns[j] = Project(columns[j], vectors, errors);
+                columns[j] = Project(columns[j], vectors, errors, fixedCount);
 
             restriction = Constraints(columns, response, fixedCount, nameof(design));
             var free = rank.Rank - (restriction?.Count ?? 0);
@@ -89,7 +94,7 @@ internal static class GskProjection
                     squares += residual * residual;
                 }
 
-                return new GskFit(functions, design, rank, restriction, null, retained, squares);
+                return new GskFit(functions, design, rank, units, restriction, null, retained, squares);
             }
         }
 
@@ -100,7 +105,7 @@ internal static class GskProjection
         var result = GeneralizedLeastSquares.Fit(spec, ids, covariance, CovarianceScale.Known);
         return result.Value switch
         {
-            GlsFit fit => new GskFit(functions, design, rank, restriction, fit, retained, fit.SumOfSquares),
+            GlsFit fit => new GskFit(functions, design, rank, units, restriction, fit, retained, fit.SumOfSquares),
             RankDeficient => new RankDeficient(),
             NotConverged failure => failure,
             _ => throw new InvalidOperationException("Expected complete projected functions."),
@@ -133,23 +138,43 @@ internal static class GskProjection
         return spectrum;
     }
 
-    private static double[] Project(double[] values, NumericMatrix<double> vectors, double[] errors)
+    // The restriction compares weights on different coefficients. Give each independent column a
+    // largest magnitude of one before taking those comparisons. A constant column can also absorb
+    // a common shift, so that small differences survive projection onto the varying directions.
+    private static Column Standardize(double[] column, double[] response)
     {
+        var scale = TensorPrimitives.MaxMagnitude<double>(column);
+        TensorPrimitives.Divide(column, scale, column);
+        if (column.AsSpan().ContainsAnyExcept(1.0))
+            return new Column(scale, 0);
+
+        var center = Math.Clamp(0.0, TensorPrimitives.Min<double>(response), TensorPrimitives.Max<double>(response));
+        TensorPrimitives.Subtract(response, center, response);
+        return new Column(scale, center);
+    }
+
+    private static double[] Project(double[] values, NumericMatrix<double> vectors, double[] errors, int fixedCount)
+    {
+        var standardized = new DoubleDouble[values.Length];
+        var size = 0.0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            standardized[i] = (DoubleDouble)values[i] / errors[i];
+            size = double.Hypot(size, standardized[i].High);
+        }
+
         var result = new double[values.Length];
         for (var j = 0; j < result.Length; j++)
         {
             DoubleDouble sum = 0;
-            var size = 0.0;
             for (var i = 0; i < values.Length; i++)
-            {
-                var term = (values[i] / errors[i]) * vectors[i, j];
-                sum += term;
-                size += Math.Abs(term);
-            }
+                sum += standardized[i] * vectors[i, j];
 
-            if (!double.IsFinite(size))
+            if (!double.IsFinite(size) || !double.IsFinite(sum.High))
                 throw new OverflowException("A projected function or design column overflowed.");
-            result[j] = Math.Abs(sum.High) <= Tolerance * size ? 0 : sum.High;
+            // A tiny entry of a null eigenvector can be the only term in a dot product. Test the
+            // whole column before normalizing a fixed equation. A varying direction measures residuals.
+            result[j] = j < fixedCount && Math.Abs(sum.High) <= Tolerance * size ? 0 : sum.High;
         }
 
         return result;
