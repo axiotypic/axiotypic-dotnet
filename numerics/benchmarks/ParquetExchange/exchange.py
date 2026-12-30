@@ -1,0 +1,446 @@
+"""The Python half of the Parquet study. README.md gives the order of the commands."""
+
+import csv
+import json
+import re
+import sys
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+from pyarrow import ipc
+
+HERE = Path(__file__).parent
+FIXTURE = json.loads((HERE / "fixture.json").read_text(encoding="utf-8"))
+GROUP_SIZE = FIXTURE["rowGroups"]["size"]
+LABELS_KEY = b"axiotypic.labels.v1"
+# pandas uses its defaults. pandas_schema keeps Arrow types and applies the schema of the file that it read.
+TOOLS = ["pyarrow", "pandas", "pandas_schema"]
+PARSE = {
+    "int32": int,
+    "int64": int,
+    "float64": float,
+    "decimal": Decimal,
+    "date": date.fromisoformat,
+    "text": str,
+    "category": str,
+}
+# The two columns of the reserved values, with the value that NaInt keeps for NA.
+RESERVED = {"int32": 2**31 - 1, "int64": 2**63 - 1}
+
+
+def fixture_rows(case):
+    """Return the rows of a case as text. Run.cs has the same rule."""
+    rows = FIXTURE["rows"]
+    if case == "empty":
+        return []
+    if case != "groups":
+        return rows
+    groups = FIXTURE["rowGroups"]
+    result = []
+    for i in range(groups["rows"]):
+        row = list(rows[i % len(rows)])
+        # Neither ascending nor descending, so sorting would show.
+        row[0] = str(i * 4099 % groups["rows"])
+        grades = groups["grades"][i // groups["size"]]
+        row[-1] = grades[i % len(grades)]
+        result.append(row)
+    return result
+
+
+def arrow_type(column):
+    match column["kind"]:
+        case "decimal":
+            return pa.decimal128(column["precision"], column["scale"])
+        case "category":
+            return pa.dictionary(pa.int32(), pa.string(), ordered=column["ordered"])
+        case kind:
+            return {
+                "int32": pa.int32(),
+                "int64": pa.int64(),
+                "float64": pa.float64(),
+                "date": pa.date32(),
+                "text": pa.string(),
+            }[kind]
+
+
+def fixture_table(case):
+    fields, arrays = [], []
+    for i, column in enumerate(FIXTURE["columns"]):
+        cells = [None if row[i] is None else PARSE[column["kind"]](row[i]) for row in fixture_rows(case)]
+        kind, metadata = arrow_type(column), None
+        if column["kind"] == "category":
+            levels = column["levels"]
+            codes = pa.array([None if cell is None else levels.index(cell) for cell in cells], pa.int32())
+            array = pa.DictionaryArray.from_arrays(codes, pa.array(levels), ordered=column["ordered"])
+            labels = {label: level for level, label in column["labels"].items()}
+            # The key and format that the Arrow adapter documents for value labels.
+            metadata = {LABELS_KEY: json.dumps({"d": "na_string", "l": len(labels), "v": labels})}
+        elif column["kind"] == "decimal":
+            array = pa.array([None if cell is None else cell.quantize(Decimal("0.01")) for cell in cells], kind)
+        else:
+            array = pa.array(cells, kind)
+        fields.append(pa.field(column["name"], kind, nullable=column["nullable"], metadata=metadata))
+        arrays.append(array)
+    return pa.table(arrays, schema=pa.schema(fields))
+
+
+def text(value):
+    if value is None:
+        return None
+    if isinstance(value, float):
+        return repr(value).removesuffix(".0")
+    return str(value)
+
+
+def kind_of(kind):
+    if pa.types.is_dictionary(kind):
+        return "category"
+    if pa.types.is_decimal(kind):
+        return "decimal"
+    if pa.types.is_date(kind):
+        return "date"
+    if pa.types.is_string(kind) or pa.types.is_large_string(kind):
+        return "text"
+    return {"double": "float64"}.get(str(kind), str(kind))
+
+
+def describe(table, row_groups=None):
+    columns = []
+    for field in table.schema:
+        data = table[field.name]
+        column = {
+            "name": field.name,
+            "kind": kind_of(field.type),
+            "native": str(field.type) + ("" if field.nullable else " not null"),
+            "nullable": field.nullable,
+            "values": [text(value) for value in data.to_pylist()],
+        }
+        if pa.types.is_decimal(field.type):
+            column["precision"] = field.type.precision
+        if pa.types.is_dictionary(field.type):
+            column["ordered"] = field.type.ordered
+            # A table keeps one dictionary per chunk. Report them all if they differ.
+            levels = []
+            for chunk in data.chunks:
+                if (own := chunk.dictionary.to_pylist()) not in levels:
+                    levels.append(own)
+            column["levels"] = levels[0] if len(levels) == 1 else levels
+        if field.metadata and LABELS_KEY in field.metadata:
+            labels = json.loads(field.metadata[LABELS_KEY])["v"]
+            column["labels"] = {level: label for label, level in labels.items()}
+        columns.append(column)
+    return {"columns": columns, "rowGroups": row_groups}
+
+
+class Chain:
+    """One directory of files and step descriptions."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def path(self, name):
+        return self.folder / name
+
+    def record(self, step, content):
+        number = len(list(self.folder.glob("*.json")))
+        self.path(f"{number:02}.json").write_text(
+            json.dumps({"step": step, **content}, indent=1, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def attempt(self, step, action):
+        """Record what the action returns, or the error that stopped it."""
+        try:
+            result = action()
+            if isinstance(result, tuple):
+                self.record(step, describe(*result))
+                return result[0]
+            self.record(step, describe(result))
+            return result
+        except (pa.ArrowException, TypeError, ValueError) as error:
+            self.record(step, {"rejected": f"{type(error).__name__}: {error}"})
+            return None
+
+
+def read_parquet(path):
+    with pq.ParquetFile(path) as file:
+        return file.read(), file.num_row_groups
+
+
+def read_arrow(path):
+    with ipc.open_file(path) as file:
+        return file.read_all()
+
+
+def write_arrow(table, path):
+    try:
+        with ipc.new_file(path, table.schema) as writer:
+            writer.write_table(table)
+    except pa.ArrowException:
+        path.unlink()
+        raise
+    return read_arrow(path)
+
+
+def write_parquet(table, path):
+    pq.write_table(table, path, row_group_size=GROUP_SIZE)
+    return read_parquet(path)
+
+
+def through_pandas(source, tool):
+    """Read a Parquet file into pandas. Return the frame and the schema to write it with."""
+    if tool == "pandas_schema":
+        return pd.read_parquet(source, dtype_backend="pyarrow"), pq.read_schema(source)
+    return pd.read_parquet(source), None
+
+
+def parquet_leg(chain, source, target, tool):
+    """Read a Parquet file, then write it again with one of the Python tools."""
+
+    def rewrite():
+        if tool == "pyarrow":
+            return write_parquet(read_parquet(source)[0], target)
+        frame, schema = through_pandas(source, tool)
+        frame.to_parquet(target, schema=schema, row_group_size=GROUP_SIZE)
+        return read_parquet(target)
+
+    chain.attempt(f"{tool} reads and writes Parquet", rewrite)
+
+
+def arrow_leg(chain, source, target, tool):
+    """Turn a Parquet file into an Arrow file with one of the Python tools."""
+
+    def convert():
+        if tool == "pyarrow":
+            return write_arrow(read_parquet(source)[0], target)
+        frame, schema = through_pandas(source, tool)
+        return write_arrow(pa.Table.from_pandas(frame, schema=schema), target)
+
+    chain.attempt(f"{tool} reads Parquet and writes Arrow", convert)
+
+
+def reply(root):
+    for folder in sorted(root.glob("*.net.*")):
+        chain, tool = Chain(folder), folder.name.split(".")[3]
+        if "duckdb" in folder.name:
+            chain.attempt("pyarrow reads Parquet", lambda c=chain: read_parquet(c.path("1.parquet")))
+            parquet_leg(chain, chain.path("1.parquet"), chain.path("2.parquet"), tool)
+        else:
+            table = chain.attempt("pyarrow reads Arrow", lambda c=chain: read_arrow(c.path("1.arrow")))
+            chain.attempt("pyarrow writes Parquet", lambda c=chain, t=table: write_parquet(t, c.path("1.parquet")))
+            arrow_leg(chain, chain.path("1.parquet"), chain.path("2.arrow"), tool)
+
+    for case in ["fixture", "empty", "groups"]:
+        for tool in TOOLS:
+            for route in ["duckdb", "arrow"]:
+                chain = Chain(root / f"{case}.python.{route}.{tool}")
+                table = chain.attempt("Python table", lambda c=case: fixture_table(c))
+                first = chain.path("1.parquet")
+                chain.attempt("pyarrow writes Parquet", lambda t=table, p=first: write_parquet(t, p))
+                if route == "arrow":
+                    arrow_leg(chain, first, chain.path("2.arrow"), tool)
+                elif tool == "pyarrow":
+                    first.rename(chain.path("2.parquet"))
+                else:
+                    parquet_leg(chain, first, chain.path("2.parquet"), tool)
+    write_reserved(root)
+    write_levels(root)
+
+
+def write_levels(root):
+    """Write one ordered category in several ways, and record the levels that come back."""
+    folder = root / "levels"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def grades(values, levels):
+        codes = pa.array([None if value is None else levels.index(value) for value in values], pa.int32())
+        return pa.table({"grade": pa.DictionaryArray.from_arrays(codes, pa.array(levels), ordered=True)})
+
+    def several(path):
+        batches = [grades(["high", None], ["high"]), grades(["low"], ["low"]), grades(["medium"], ["medium"])]
+        with pq.ParquetWriter(path, batches[0].schema) as writer:
+            for batch in batches:
+                writer.write_table(batch)
+
+    levels = FIXTURE["columns"][-1]["levels"]
+    defaults = grades(["high", "low"], levels)
+    writers = {
+        "defaults": lambda path: pq.write_table(defaults, path),
+        "every value missing": lambda path: pq.write_table(grades([None, None], levels), path),
+        "no rows": lambda path: pq.write_table(grades([], levels), path),
+        "use_dictionary=False": lambda path: pq.write_table(defaults, path, use_dictionary=False),
+        "own levels per row group": several,
+    }
+    results = []
+    for i, (name, write) in enumerate(writers.items()):
+        path = folder / f"{i}.parquet"
+        write(path)
+        table = pq.read_table(path)
+        read = describe(table)["columns"][0]
+        results.append({"attempt": name, "levels": read["levels"], "ordered": read["ordered"]})
+        if name == "own levels per row group":
+            try:
+                write_arrow(table, folder / "several.arrow")
+            except pa.ArrowException as error:
+                results.append({"attempt": f"{name}, as an Arrow file", "rejected": str(error)})
+            read = describe(table.unify_dictionaries())["columns"][0]
+            results.append(
+                {"attempt": f"{name}, after unify_dictionaries", "levels": read["levels"], "ordered": read["ordered"]}
+            )
+    (folder / "results.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
+
+
+def write_reserved(root):
+    for kind, largest in RESERVED.items():
+        folder = root / f"reserved_{kind}"
+        folder.mkdir(parents=True, exist_ok=True)
+        own = pa.int32() if kind == "int32" else pa.int64()
+        # A present value that .NET reserves, beside a real gap.
+        gaps = pa.table({"n": pa.array([1, None, largest], own)})
+        whole = pa.table([pa.array([1, 0, largest], own)], schema=pa.schema([pa.field("n", own, nullable=False)]))
+        wide = gaps.cast(pa.schema([("n", pa.int64() if kind == "int32" else pa.decimal128(19, 0))]))
+        for name, table in [("gaps", gaps), ("whole", whole), ("wide", wide)]:
+            write_parquet(table, folder / f"{name}.parquet")
+            write_arrow(read_parquet(folder / f"{name}.parquet")[0], folder / f"{name}.arrow")
+        # The files that start in .NET go through pyarrow once.
+        write_parquet(read_parquet(folder / "net.parquet")[0], folder / "net2.parquet")
+        write_arrow(write_parquet(read_arrow(folder / "net.arrow"), folder / "step.parquet")[0], folder / "net2.arrow")
+        frame = pd.read_parquet(folder / "gaps.parquet")
+        write_arrow(pa.Table.from_pandas(frame), folder / "pandas.arrow")
+        frame.to_parquet(folder / "pandas.parquet")
+
+
+def canonical(column, name):
+    """Return one property of a column in a form that every tool shares, or None if the tool cannot say."""
+    values = column["values"]
+    match name:
+        case "gaps":
+            return [value is None for value in values]
+        case "values":
+            # 1.2 and 1.20 are the same number. The scale property tells them apart.
+            number = column["kind"] in ("int32", "int64", "decimal", "float64")
+            return [value if value is None or not number else Decimal(value) for value in values]
+        case "scale":
+            return values if column["kind"] == "decimal" else None
+        case _:
+            return column.get(name)
+
+
+# In this order, a lost row or gap is reported once and not again as a changed value.
+PROPERTIES = ["gaps", "kind", "nullable", "precision", "values", "scale", "levels", "ordered", "labels"]
+# A tool that does not report these has not lost them. The other properties are lost if they are absent.
+OPTIONAL = {"nullable", "precision", "scale"}
+
+
+def brief(value):
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def differences(steps):
+    """Yield each property that ever differs from the first step, with the first step that changed it."""
+    first = {column["name"]: column for column in steps[0]["columns"]}
+    if any([column["name"] for column in step["columns"]] != list(first) for step in steps):
+        raise ValueError("The study needs the same columns in the same order.")
+    for i, (name, origin) in enumerate(first.items()):
+        for prop in PROPERTIES:
+            before = canonical(origin, prop)
+            for step in steps[1:]:
+                column = step["columns"][i]
+                after = canonical(column, prop)
+                if after is None and (prop in OPTIONAL or before is None):
+                    continue
+                if before is None and prop in OPTIONAL:
+                    # .NET decimals have no declared precision, so the first declared one is the start.
+                    before = after
+                    continue
+                if before == after:
+                    continue
+                if prop in ("gaps", "values", "scale"):
+                    old, new = origin["values"], column["values"]
+                    if len(old) != len(new):
+                        yield name, prop, step["step"], f"{len(old)} rows", f"{len(new)} rows"
+                    else:
+                        at = next(k for k, pair in enumerate(zip(before, after, strict=True)) if pair[0] != pair[1])
+                        yield name, prop, step["step"], old[at] or "missing", new[at] or "missing"
+                else:
+                    yield name, prop, step["step"], brief(before), brief(after)
+                break
+
+
+def compare(root):
+    """Write results.csv and schemas.csv, and fail if either differs from the committed copy."""
+    finish(root)
+    results = [["case", "start", "route", "python", "column", "property", "first_step", "before", "after"]]
+    schemas = [["start", "route", "step", *[column["name"] for column in FIXTURE["columns"]]]]
+    for folder in sorted(root.glob("*.*.*.*")):
+        steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob("[0-9]*.json"))]
+        case, start, route, tool = key = folder.name.split(".")
+        stopped = [step for step in steps if "rejected" in step]
+        steps = [step for step in steps if "rejected" not in step]
+        found = [[*key, *difference] for difference in differences(steps)]
+        found += [
+            [*key, "", "rejected", step["step"], "", re.sub(r"\s*\n\s*", " ", step["rejected"])] for step in stopped
+        ]
+        results += found or [[*key, "", "same", "", "", ""]]
+        if case == "groups" and any(step.get("rowGroups", 3) not in (3, None) for step in steps):
+            raise ValueError(f"{folder.name} does not have three row groups.")
+        if case == "fixture" and tool == "pyarrow":
+            schemas += [[start, route, step["step"], *[c["native"] for c in step["columns"]]] for step in steps]
+    results += checks(root)
+    failed = False
+    for name, rows in [("results.csv", results), ("schemas.csv", schemas)]:
+        with (root / name).open("w", encoding="utf-8", newline="") as file:
+            csv.writer(file, lineterminator="\n").writerows(rows)
+        committed = HERE / name
+        same = committed.exists() and committed.read_text(encoding="utf-8") == (root / name).read_text(encoding="utf-8")
+        print(f"{name}: {len(rows) - 1} rows, {'as expected' if same else 'DIFFERENT from the committed file'}")
+        failed |= not same
+    return 1 if failed else 0
+
+
+def finish(root):
+    """Read what .NET wrote for the chains that started in Python."""
+    for folder in sorted(root.glob("*.python.*")):
+        chain = Chain(folder)
+        if chain.path("3.parquet").exists():
+            chain.attempt("pyarrow reads Parquet", lambda c=chain: read_parquet(c.path("3.parquet")))
+        if chain.path("3.arrow").exists():
+            arrow = chain.attempt("pyarrow reads Arrow", lambda c=chain: read_arrow(c.path("3.arrow")))
+            target = chain.path("4.parquet")
+            chain.attempt("pyarrow writes Parquet again", lambda t=arrow, p=target: write_parquet(t, p))
+
+
+def checks(root):
+    """Yield the checks of reserved values, of levels and of a schema that declares them."""
+    for kind, largest in RESERVED.items():
+        for result in json.loads((root / f"reserved_{kind}" / "results.json").read_text(encoding="utf-8")):
+            start = "net" if "by .NET" in result["attempt"] else "python"
+            row = [f"reserved_{kind}", start, result["route"], result["attempt"], "n"]
+            if "rejected" in result:
+                yield [*row, "rejected", "", str(largest), result["rejected"]]
+                continue
+            middle, last = result["values"][1:]
+            if last in ("NA", "NaN"):
+                raise ValueError(f"{row}: a present value became missing.")
+            gap = middle in ("NA", "NaN") if result["attempt"].startswith("gaps") else middle == "0"
+            same = gap and Decimal(last) == largest
+            yield [*row, "same" if same else "values", "", str(largest), f"{last} as {result['type']}"]
+    levels = brief(FIXTURE["columns"][-1]["levels"])
+    for result in json.loads((root / "levels" / "results.json").read_text(encoding="utf-8")):
+        row = ["levels", "python", "pyarrow", result["attempt"], "grade"]
+        after = result.get("rejected") or brief(result["levels"])
+        outcome = "rejected" if "rejected" in result else "same" if after == levels else "levels"
+        yield [*row, outcome, "", levels, after]
+    steps = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((root / "declared").glob("*.json"))]
+    key = ["fixture", "net", "duckdb", "pyarrow, levels declared in .NET"]
+    yield from ([*key, *difference] for difference in differences(steps))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("reply", "compare"):
+        sys.exit("Usage: exchange.py reply|compare DIRECTORY")
+    sys.exit({"reply": reply, "compare": compare}[sys.argv[1]](Path(sys.argv[2])))

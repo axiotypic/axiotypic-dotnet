@@ -1,0 +1,253 @@
+case,start,route,python,column,property,first_step,before,after
+empty,net,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+empty,net,arrow,pandas,visited,kind,pandas reads Parquet and writes Arrow,date,null
+empty,net,arrow,pandas,fee,kind,pandas reads Parquet and writes Arrow,decimal,null
+empty,net,arrow,pandas,rate,kind,pandas reads Parquet and writes Arrow,decimal,null
+empty,net,arrow,pandas,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,net,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,net,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 1 'visited': Unsupported Arrow type Null. Field 2 'fee': Unsupported Arrow type Null. Field 3 'rate': Unsupported Arrow type Null. Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type Null.
+empty,net,arrow,pandas_schema,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,net,arrow,pyarrow,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,net,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+empty,net,duckdb,pandas,visited,kind,pandas reads and writes Parquet,date,null
+empty,net,duckdb,pandas,visited,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,fee,kind,pandas reads and writes Parquet,decimal,null
+empty,net,duckdb,pandas,fee,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,rate,kind,pandas reads and writes Parquet,decimal,null
+empty,net,duckdb,pandas,rate,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,count,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,large,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,hours,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,site,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,grade,kind,pyarrow reads Parquet,category,text
+empty,net,duckdb,pandas,grade,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+empty,net,duckdb,pandas,grade,ordered,pyarrow reads Parquet,true,null
+empty,net,duckdb,pandas,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,net,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 1 has type System.Object. Field 'visited' expects Axiotypic.NaValue`1[System.DateOnly] or System.DateOnly. (Parameter 'schema')
+empty,net,duckdb,pandas_schema,visited,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,fee,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,rate,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,count,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,large,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,hours,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,site,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,grade,kind,pyarrow reads Parquet,category,text
+empty,net,duckdb,pandas_schema,grade,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pandas_schema,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+empty,net,duckdb,pandas_schema,grade,ordered,pyarrow reads Parquet,true,null
+empty,net,duckdb,pandas_schema,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,net,duckdb,pyarrow,visited,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,fee,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,rate,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,count,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,large,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,hours,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,site,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,grade,kind,pyarrow reads Parquet,category,text
+empty,net,duckdb,pyarrow,grade,nullable,pyarrow reads Parquet,true,false
+empty,net,duckdb,pyarrow,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+empty,net,duckdb,pyarrow,grade,ordered,pyarrow reads Parquet,true,null
+empty,net,duckdb,pyarrow,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,python,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+empty,python,arrow,pandas,visited,kind,pandas reads Parquet and writes Arrow,date,null
+empty,python,arrow,pandas,fee,kind,pandas reads Parquet and writes Arrow,decimal,null
+empty,python,arrow,pandas,rate,kind,pandas reads Parquet and writes Arrow,decimal,null
+empty,python,arrow,pandas,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,python,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 1 'visited': Unsupported Arrow type Null. Field 2 'fee': Unsupported Arrow type Null. Field 3 'rate': Unsupported Arrow type Null. Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type Null.
+empty,python,arrow,pandas_schema,fee,precision,pyarrow reads Arrow,9,38
+empty,python,arrow,pandas_schema,rate,precision,pyarrow reads Arrow,9,38
+empty,python,arrow,pandas_schema,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,arrow,pyarrow,fee,precision,pyarrow reads Arrow,9,38
+empty,python,arrow,pyarrow,rate,precision,pyarrow reads Arrow,9,38
+empty,python,arrow,pyarrow,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+empty,python,duckdb,pandas,visited,kind,pandas reads and writes Parquet,date,null
+empty,python,duckdb,pandas,fee,kind,pandas reads and writes Parquet,decimal,null
+empty,python,duckdb,pandas,rate,kind,pandas reads and writes Parquet,decimal,null
+empty,python,duckdb,pandas,grade,kind,pandas reads and writes Parquet,category,null
+empty,python,duckdb,pandas,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,duckdb,pandas,grade,ordered,pandas reads and writes Parquet,true,null
+empty,python,duckdb,pandas,grade,labels,pandas reads and writes Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,python,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 1 has type System.Object. Field 'visited' expects Axiotypic.NaValue`1[System.DateOnly] or System.DateOnly. (Parameter 'schema')
+empty,python,duckdb,pandas_schema,visited,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,fee,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,rate,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,count,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,large,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,hours,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,site,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,grade,kind,DuckDB reads Parquet,category,text
+empty,python,duckdb,pandas_schema,grade,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pandas_schema,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,duckdb,pandas_schema,grade,ordered,DuckDB reads Parquet,true,null
+empty,python,duckdb,pandas_schema,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+empty,python,duckdb,pyarrow,visited,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,fee,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,rate,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,count,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,large,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,hours,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,site,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,grade,kind,DuckDB reads Parquet,category,text
+empty,python,duckdb,pyarrow,grade,nullable,pyarrow reads Parquet,true,false
+empty,python,duckdb,pyarrow,grade,levels,pyarrow writes Parquet,"[""low"", ""medium"", ""high"", ""top""]",[]
+empty,python,duckdb,pyarrow,grade,ordered,DuckDB reads Parquet,true,null
+empty,python,duckdb,pyarrow,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,net,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+fixture,net,arrow,pandas,fee,precision,pandas reads Parquet and writes Arrow,38,4
+fixture,net,arrow,pandas,rate,precision,pandas reads Parquet and writes Arrow,38,3
+fixture,net,arrow,pandas,rate,scale,pyarrow reads Arrow,1.2,1.20
+fixture,net,arrow,pandas,count,kind,pandas reads Parquet and writes Arrow,int32,float64
+fixture,net,arrow,pandas,large,kind,pandas reads Parquet and writes Arrow,int64,float64
+fixture,net,arrow,pandas,large,values,pandas reads Parquet and writes Arrow,9007199254740993,9007199254740992
+fixture,net,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,net,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type LargeString.
+fixture,net,arrow,pandas_schema,rate,scale,pyarrow reads Arrow,1.2,1.20
+fixture,net,arrow,pyarrow,rate,scale,pyarrow reads Arrow,1.2,1.20
+fixture,net,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+fixture,net,duckdb,pandas,fee,precision,pandas reads and writes Parquet,9,4
+fixture,net,duckdb,pandas,rate,precision,pandas reads and writes Parquet,9,3
+fixture,net,duckdb,pandas,rate,scale,DuckDB table,1.2,1.20
+fixture,net,duckdb,pandas,count,kind,pandas reads and writes Parquet,int32,float64
+fixture,net,duckdb,pandas,large,kind,pandas reads and writes Parquet,int64,float64
+fixture,net,duckdb,pandas,large,values,pandas reads and writes Parquet,9007199254740993,9007199254740992
+fixture,net,duckdb,pandas,grade,kind,pyarrow reads Parquet,category,text
+fixture,net,duckdb,pandas,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,net,duckdb,pandas,grade,ordered,pyarrow reads Parquet,true,null
+fixture,net,duckdb,pandas,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,net,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 4 has type System.Double. Field 'count' expects Axiotypic.Numerics.NaInt`1[System.Int32] or System.Int32. (Parameter 'schema')
+fixture,net,duckdb,pandas_schema,rate,scale,DuckDB table,1.2,1.20
+fixture,net,duckdb,pandas_schema,grade,kind,pyarrow reads Parquet,category,text
+fixture,net,duckdb,pandas_schema,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,net,duckdb,pandas_schema,grade,ordered,pyarrow reads Parquet,true,null
+fixture,net,duckdb,pandas_schema,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,net,duckdb,pyarrow,rate,scale,DuckDB table,1.2,1.20
+fixture,net,duckdb,pyarrow,grade,kind,pyarrow reads Parquet,category,text
+fixture,net,duckdb,pyarrow,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,net,duckdb,pyarrow,grade,ordered,pyarrow reads Parquet,true,null
+fixture,net,duckdb,pyarrow,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,python,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+fixture,python,arrow,pandas,fee,precision,pandas reads Parquet and writes Arrow,9,4
+fixture,python,arrow,pandas,rate,precision,pandas reads Parquet and writes Arrow,9,3
+fixture,python,arrow,pandas,count,kind,pandas reads Parquet and writes Arrow,int32,float64
+fixture,python,arrow,pandas,large,kind,pandas reads Parquet and writes Arrow,int64,float64
+fixture,python,arrow,pandas,large,values,pandas reads Parquet and writes Arrow,9007199254740993,9007199254740992
+fixture,python,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,python,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type LargeString.
+fixture,python,arrow,pandas_schema,fee,precision,pyarrow reads Arrow,9,38
+fixture,python,arrow,pandas_schema,rate,precision,pyarrow reads Arrow,9,38
+fixture,python,arrow,pyarrow,fee,precision,pyarrow reads Arrow,9,38
+fixture,python,arrow,pyarrow,rate,precision,pyarrow reads Arrow,9,38
+fixture,python,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+fixture,python,duckdb,pandas,fee,precision,pandas reads and writes Parquet,9,4
+fixture,python,duckdb,pandas,rate,precision,pandas reads and writes Parquet,9,3
+fixture,python,duckdb,pandas,count,kind,pandas reads and writes Parquet,int32,float64
+fixture,python,duckdb,pandas,large,kind,pandas reads and writes Parquet,int64,float64
+fixture,python,duckdb,pandas,large,values,pandas reads and writes Parquet,9007199254740993,9007199254740992
+fixture,python,duckdb,pandas,grade,kind,DuckDB reads Parquet,category,text
+fixture,python,duckdb,pandas,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,python,duckdb,pandas,grade,ordered,DuckDB reads Parquet,true,null
+fixture,python,duckdb,pandas,grade,labels,pandas reads and writes Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,python,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 4 has type System.Double. Field 'count' expects Axiotypic.Numerics.NaInt`1[System.Int32] or System.Int32. (Parameter 'schema')
+fixture,python,duckdb,pandas_schema,grade,kind,DuckDB reads Parquet,category,text
+fixture,python,duckdb,pandas_schema,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,python,duckdb,pandas_schema,grade,ordered,DuckDB reads Parquet,true,null
+fixture,python,duckdb,pandas_schema,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+fixture,python,duckdb,pyarrow,grade,kind,DuckDB reads Parquet,category,text
+fixture,python,duckdb,pyarrow,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+fixture,python,duckdb,pyarrow,grade,ordered,DuckDB reads Parquet,true,null
+fixture,python,duckdb,pyarrow,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,net,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+groups,net,arrow,pandas,fee,precision,pandas reads Parquet and writes Arrow,38,4
+groups,net,arrow,pandas,rate,precision,pandas reads Parquet and writes Arrow,38,3
+groups,net,arrow,pandas,rate,scale,pyarrow reads Arrow,1.2,1.20
+groups,net,arrow,pandas,count,kind,pandas reads Parquet and writes Arrow,int32,float64
+groups,net,arrow,pandas,large,kind,pandas reads Parquet and writes Arrow,int64,float64
+groups,net,arrow,pandas,large,values,pandas reads Parquet and writes Arrow,9007199254740993,9007199254740992
+groups,net,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,net,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type LargeString.
+groups,net,arrow,pandas_schema,rate,scale,pyarrow reads Arrow,1.2,1.20
+groups,net,arrow,pyarrow,rate,scale,pyarrow reads Arrow,1.2,1.20
+groups,net,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+groups,net,duckdb,pandas,fee,precision,pandas reads and writes Parquet,9,4
+groups,net,duckdb,pandas,rate,precision,pandas reads and writes Parquet,9,3
+groups,net,duckdb,pandas,rate,scale,DuckDB table,1.2,1.20
+groups,net,duckdb,pandas,count,kind,pandas reads and writes Parquet,int32,float64
+groups,net,duckdb,pandas,large,kind,pandas reads and writes Parquet,int64,float64
+groups,net,duckdb,pandas,large,values,pandas reads and writes Parquet,9007199254740993,9007199254740992
+groups,net,duckdb,pandas,grade,kind,pyarrow reads Parquet,category,text
+groups,net,duckdb,pandas,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,net,duckdb,pandas,grade,ordered,pyarrow reads Parquet,true,null
+groups,net,duckdb,pandas,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,net,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 4 has type System.Double. Field 'count' expects Axiotypic.Numerics.NaInt`1[System.Int32] or System.Int32. (Parameter 'schema')
+groups,net,duckdb,pandas_schema,rate,scale,DuckDB table,1.2,1.20
+groups,net,duckdb,pandas_schema,grade,kind,pyarrow reads Parquet,category,text
+groups,net,duckdb,pandas_schema,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,net,duckdb,pandas_schema,grade,ordered,pyarrow reads Parquet,true,null
+groups,net,duckdb,pandas_schema,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,net,duckdb,pyarrow,rate,scale,DuckDB table,1.2,1.20
+groups,net,duckdb,pyarrow,grade,kind,pyarrow reads Parquet,category,text
+groups,net,duckdb,pyarrow,grade,levels,pyarrow reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,net,duckdb,pyarrow,grade,ordered,pyarrow reads Parquet,true,null
+groups,net,duckdb,pyarrow,grade,labels,DuckDB table,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,python,arrow,pandas,row,nullable,pandas reads Parquet and writes Arrow,false,true
+groups,python,arrow,pandas,fee,precision,pandas reads Parquet and writes Arrow,9,4
+groups,python,arrow,pandas,rate,precision,pandas reads Parquet and writes Arrow,9,3
+groups,python,arrow,pandas,count,kind,pandas reads Parquet and writes Arrow,int32,float64
+groups,python,arrow,pandas,large,kind,pandas reads Parquet and writes Arrow,int64,float64
+groups,python,arrow,pandas,large,values,pandas reads Parquet and writes Arrow,9007199254740993,9007199254740992
+groups,python,arrow,pandas,grade,labels,pandas reads Parquet and writes Arrow,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,python,arrow,pandas,,rejected,ArrowFrame reads Arrow,,Field 7 'site': Unsupported Arrow type LargeString. Field 8 'grade': Unsupported Arrow type LargeString.
+groups,python,arrow,pandas_schema,fee,precision,pyarrow reads Arrow,9,38
+groups,python,arrow,pandas_schema,rate,precision,pyarrow reads Arrow,9,38
+groups,python,arrow,pyarrow,fee,precision,pyarrow reads Arrow,9,38
+groups,python,arrow,pyarrow,rate,precision,pyarrow reads Arrow,9,38
+groups,python,duckdb,pandas,row,nullable,pandas reads and writes Parquet,false,true
+groups,python,duckdb,pandas,fee,precision,pandas reads and writes Parquet,9,4
+groups,python,duckdb,pandas,rate,precision,pandas reads and writes Parquet,9,3
+groups,python,duckdb,pandas,count,kind,pandas reads and writes Parquet,int32,float64
+groups,python,duckdb,pandas,large,kind,pandas reads and writes Parquet,int64,float64
+groups,python,duckdb,pandas,large,values,pandas reads and writes Parquet,9007199254740993,9007199254740992
+groups,python,duckdb,pandas,grade,kind,DuckDB reads Parquet,category,text
+groups,python,duckdb,pandas,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,python,duckdb,pandas,grade,ordered,DuckDB reads Parquet,true,null
+groups,python,duckdb,pandas,grade,labels,pandas reads and writes Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,python,duckdb,pandas,,rejected,Import reads DuckDB,,Input column 4 has type System.Double. Field 'count' expects Axiotypic.Numerics.NaInt`1[System.Int32] or System.Int32. (Parameter 'schema')
+groups,python,duckdb,pandas_schema,grade,kind,DuckDB reads Parquet,category,text
+groups,python,duckdb,pandas_schema,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,python,duckdb,pandas_schema,grade,ordered,DuckDB reads Parquet,true,null
+groups,python,duckdb,pandas_schema,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+groups,python,duckdb,pyarrow,grade,kind,DuckDB reads Parquet,category,text
+groups,python,duckdb,pyarrow,grade,levels,DuckDB reads Parquet,"[""low"", ""medium"", ""high"", ""top""]",null
+groups,python,duckdb,pyarrow,grade,ordered,DuckDB reads Parquet,true,null
+groups,python,duckdb,pyarrow,grade,labels,DuckDB reads Parquet,"{""low"": ""Below target"", ""high"": ""Above target"", ""top"": ""Distinction""}",null
+reserved_int32,python,duckdb,"gaps, same width",n,rejected,,2147483647,"Record 2, column 'n' expected Axiotypic.Numerics.NaInt`1[System.Int32]. Reason: OutOfRange."
+reserved_int32,python,duckdb,"gaps, wider in the schema",n,same,,2147483647,2147483647 as na_int64
+reserved_int32,python,duckdb,"no gaps, plain integer",n,same,,2147483647,2147483647 as int32
+reserved_int32,net,duckdb,"no gaps, written by .NET",n,same,,2147483647,2147483647 as int32
+reserved_int32,python,duckdb,"gaps, through pandas",n,same,,2147483647,2147483647 as float64
+reserved_int32,python,arrow,"gaps, same width",n,rejected,,2147483647,Field 0 'n': The maximum value 2147483647 is reserved for NA. Use a wider type.
+reserved_int32,python,arrow,"gaps, wider in Python",n,same,,2147483647,2147483647 as na_int64
+reserved_int32,python,arrow,"no gaps, plain integer",n,same,,2147483647,2147483647 as int32
+reserved_int32,net,arrow,"no gaps, written by .NET",n,same,,2147483647,2147483647 as int32
+reserved_int32,python,arrow,"gaps, through pandas",n,same,,2147483647,2147483647 as na_float64
+reserved_int64,python,duckdb,"gaps, same width",n,rejected,,9223372036854775807,"Record 2, column 'n' expected Axiotypic.Numerics.NaInt`1[System.Int64]. Reason: OutOfRange."
+reserved_int64,python,duckdb,"gaps, wider in the schema",n,same,,9223372036854775807,9223372036854775807 as na_int128
+reserved_int64,python,duckdb,"no gaps, plain integer",n,same,,9223372036854775807,9223372036854775807 as int64
+reserved_int64,net,duckdb,"no gaps, written by .NET",n,same,,9223372036854775807,9223372036854775807 as int64
+reserved_int64,python,duckdb,"gaps, through pandas",n,values,,9223372036854775807,9.223372036854776E+18 as float64
+reserved_int64,python,arrow,"gaps, same width",n,rejected,,9223372036854775807,Field 0 'n': The maximum value 9223372036854775807 is reserved for NA. Use a wider type.
+reserved_int64,python,arrow,"gaps, wider in Python",n,same,,9223372036854775807,9223372036854775807 as na_decimal
+reserved_int64,python,arrow,"no gaps, plain integer",n,same,,9223372036854775807,9223372036854775807 as int64
+reserved_int64,net,arrow,"no gaps, written by .NET",n,same,,9223372036854775807,9223372036854775807 as int64
+reserved_int64,python,arrow,"gaps, through pandas",n,values,,9223372036854775807,9.223372036854776E+18 as na_float64
+levels,python,pyarrow,defaults,grade,same,,"[""low"", ""medium"", ""high"", ""top""]","[""low"", ""medium"", ""high"", ""top""]"
+levels,python,pyarrow,every value missing,grade,same,,"[""low"", ""medium"", ""high"", ""top""]","[""low"", ""medium"", ""high"", ""top""]"
+levels,python,pyarrow,no rows,grade,levels,,"[""low"", ""medium"", ""high"", ""top""]",[]
+levels,python,pyarrow,use_dictionary=False,grade,levels,,"[""low"", ""medium"", ""high"", ""top""]","[""high"", ""low""]"
+levels,python,pyarrow,own levels per row group,grade,levels,,"[""low"", ""medium"", ""high"", ""top""]","[[""high""], [""low""], [""medium""]]"
+levels,python,pyarrow,"own levels per row group, as an Arrow file",grade,rejected,,"[""low"", ""medium"", ""high"", ""top""]",Dictionary replacement detected when writing IPC file format. Arrow IPC files only support a single non-delta dictionary for a given field across all batches.
+levels,python,pyarrow,"own levels per row group, after unify_dictionaries",grade,levels,,"[""low"", ""medium"", ""high"", ""top""]","[""high"", ""low"", ""medium""]"
+fixture,net,duckdb,"pyarrow, levels declared in .NET",rate,scale,Import with declared levels and labels,1.2,1.20
