@@ -251,6 +251,42 @@ public sealed class ZeroSumEffectsTests
         }
     }
 
+    // The sampled values have no group, so only the effects show which groups the draws in a file belong to.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReloadedPosteriorNeedsTheSameGroupsInTheSameOrder(bool grouped)
+    {
+        var loaded = Reload(Fit(Declare("A", "B", "C")));
+        var means = Declare("A", "B", "C").PredictExpectedResponse(loaded, Token)["next"];
+        for (var draw = 0; draw < loaded.Draws; draw++)
+        {
+            var values = loaded.GetDraw(0, draw);
+            Assert.Equal(values["average"] + values["group", 2], means.Draws(0)[draw], 12);
+            Assert.Equal(values["average"] + values["group", 0], means.Draws(1)[draw], 12);
+        }
+
+        foreach (var levels in new string[][] { ["B", "A", "C"], ["A", "B", "D"] })
+        {
+            var error = Assert.Throws<ArgumentException>(() => Declare(levels).PredictExpectedResponse(loaded, Token));
+            Assert.Contains("'group' have other", error.Message, StringComparison.Ordinal);
+        }
+
+        // Predicts for the third level and then the first.
+        Model Declare(params string[] levels)
+        {
+            string[] rows = [.. levels, .. levels];
+            var groups = GroupIndex.Create(Series.Create(rows, name: "group"), levels);
+            var dimension = grouped ? Dimension.ForGroups(groups) : new Dimension("group", levels);
+            var model = new Model();
+            var average = model.Parameter("average", new Normal(0, 5));
+            var effect = model.ZeroSumEffects("group", 2, dimension);
+            model.Observe("y", new Normal(average + Functions.Gather(effect, groups.Codes), 1), [-3, 0, 3, -2, 1, 4]);
+            model.Outcome("next", new Normal(average + Functions.Gather(effect, [2, 0]), 1), 2);
+            return model;
+        }
+    }
+
     [Fact]
     public void ACalculatedScaleIsUsedAsItIsAndMustBePositive()
     {
@@ -273,13 +309,69 @@ public sealed class ZeroSumEffectsTests
         Assert.All(EffectsAt(perEffect.Compile(), [Math.Log(1.25), .. position[1..]]),
             (effect, i) => Assert.Equal(expected[i], effect, 1e-12));
 
-        calculated.Observe("y", new Normal(effects, 1), [1, 2, 3, 4]);
+        // The density checks the scale even if only predictions use the effects, or nothing does.
+        CheckRejection(target);
+        calculated.Outcome("next", new Normal(effects, 1), 4);
         target = calculated.Compile();
-        GraphTests.CheckGradient(target, position);
-        var gradient = new double[4];
-        Assert.Equal(double.NegativeInfinity, target.Evaluate([-1, 0.5, -1, 2], gradient));
-        Assert.Equal(double.NegativeInfinity, target.Evaluate([-1.5, 0.5, -1, 2], gradient));
+        CheckRejection(target);
+        var fit = calculated.Sample(new NutsOptions(8) { Chains = 2, Warmup = 200, Draws = 200 }, cancellationToken: Token);
+        Assert.All(fit["x"].Draws().ToArray(), value => Assert.True(value > -1));
+        calculated.Observe("y", new Normal(effects, 1), [1, 2, 3, 4]);
+        CheckRejection(calculated.Compile());
         Assert.Throws<ArithmeticException>(() => calculated.SamplePrior(200, 1, Token));
+
+        void CheckRejection(CompiledModel compiled)
+        {
+            GraphTests.CheckGradient(compiled, position);
+            var gradient = new double[4];
+            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1, 0.5, -1, 2], gradient));
+            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1.5, 0.5, -1, 2], gradient));
+        }
+    }
+
+    // Functions.Log finds the logarithm of each of these scales from x, even where the scale itself rounds to zero.
+    [Theory]
+    [InlineData("exponential", -800)]
+    [InlineData("complement", 10)]
+    public void AScaleThatRoundsToZeroIsNotPositive(string kind, double zero)
+    {
+        var dimension = new Dimension("group", 3);
+        foreach (var observed in new[] { false, true })
+        {
+            var model = Declare(0, observed);
+            var target = model.Compile();
+            var gradient = new double[3];
+            Assert.True(double.IsFinite(target.Evaluate([1, 0.5, -1], gradient)));
+            Assert.Equal(double.NegativeInfinity, target.Evaluate([zero, 0.5, -1], gradient));
+            Assert.Throws<ArithmeticException>(() => Declare(zero, observed).SamplePrior(5, 1, Token));
+        }
+
+        Model Declare(double mean, bool observed)
+        {
+            var model = new Model();
+            var x = model.Parameter("x", new Normal(mean, 0.01));
+            var effects = model.ZeroSumEffects("group", kind == "exponential" ? Functions.Exp(x) : 1 - Functions.Phi(x), dimension);
+            if (observed)
+            {
+                model.Observe("y", new Normal(effects, 1), [1, 2, 3]);
+            }
+
+            return model;
+        }
+    }
+
+    // The check of the scale reads the parameter but adds nothing to the density, which would be flat without a prior.
+    [Fact]
+    public void AParameterWithoutAPriorThatOnlySetsTheScaleIsRefused()
+    {
+        var model = new Model();
+        var logScale = model.FreeParameter("logScale");
+        var effects = model.ZeroSumEffects("group", Functions.Exp(logScale), new Dimension("group", 3));
+        model.Outcome("next", new Normal(effects, 1), 3);
+        Assert.Throws<InvalidOperationException>(model.Compile);
+        Assert.Throws<InvalidOperationException>(model.CopyForRefit().Compile);
+        model.Observe("y", new Normal(effects, 1), [1, 2, 3]);
+        GraphTests.CheckGradient(model.Compile(), [0.3, 0.5, -1]);
     }
 
     // Every effect depends on all the sampled values, so no value can stand for a new group.

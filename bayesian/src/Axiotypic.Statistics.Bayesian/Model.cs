@@ -547,6 +547,7 @@ public sealed partial class Model
             }
         }
 
+        CheckContributions(_target);
         return new CompiledModel(_target, _count, [.. _parameters], [.. _outputs],
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
@@ -594,4 +595,8 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
     /// <summary>Gets whether this is a latent curve, or the coefficients of an approximate one. A calculation can share
     /// the dimension of a curve and is neither.</summary>
     internal bool IsCurve { get; init; }
+
+    /// <summary>Gets whether these are group effects that add up to zero. The parameter that gives them has no groups, so
+    /// only the effects show the order of the groups in a file.</summary>
+    internal bool IsZeroSum { get; init; }
 }

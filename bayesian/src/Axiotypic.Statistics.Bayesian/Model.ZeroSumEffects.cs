@@ -5,6 +5,9 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
 {
+    // Terms of the density that are zero, or NaN if a scale is not positive.
+    private readonly List<Expr> _scaleChecks = [];
+
     /// <summary>Declares one effect per group, with all the effects adding up to zero.</summary>
     /// <param name="name">The name of the effects. The standard normal values that give them add <c>.z</c> to it.</param>
     /// <param name="scale">
@@ -83,9 +86,40 @@ public sealed partial class Model
         CheckAvailable(name + ".z");
         var z = Parameter(name + ".z", new Normal(0, 1), new Dimension("contrast", dimension.Length - 1));
         var unit = ZeroSum(z);
-        var effects = new Expr(Operation.Multiply, unit.Length, PositiveScale(spread), unit,
+        if (spread.Operation != Operation.Constant)
+        {
+            // The density needs the check too, because it does not read effects that only a prediction uses.
+            var check = ZeroIfPositive(spread);
+            AddPrior(check);
+            _scaleChecks.Add(check);
+            spread += check;
+        }
+
+        var effects = new Expr(Operation.Multiply, unit.Length, spread, unit,
             dimension: dimension.Groups is null ? null : dimension);
-        return Deterministic(name, effects, dimension);
+        var values = Deterministic(name, effects, dimension);
+        _outputs[^1] = _outputs[^1] with { IsZeroSum = true };
+        return values;
+    }
+
+    // A check reads the parameters of a scale but adds nothing to the density. If nothing else reads a parameter without a
+    // prior, the density is flat along it.
+    private void CheckContributions(Expr target)
+    {
+        if (_scaleChecks.Count == 0 || !_priors.Contains(default))
+        {
+            return;
+        }
+
+        var read = CompiledModel.Order([target], _scaleChecks)
+            .Where(node => node.Operation == Operation.Parameter).Select(node => node.Offset).ToHashSet();
+        for (var i = 0; i < _parameters.Count; i++)
+        {
+            if (_priors[i] == default && !read.Contains(_parameters[i].Offset))
+            {
+                throw CompiledModel.UnusedParameter();
+            }
+        }
     }
 
     // Maps K − 1 values to K values that add up to zero. The matrix of this map is the first K − 1 columns of the Householder
@@ -101,7 +135,7 @@ public sealed partial class Model
     }
 
     // A negative scale would only change the signs of the effects, so nothing else would refuse it. Zero times the logarithm
-    // adds nothing to a positive scale, and gives NaN for any other. An exponential is never negative.
-    private static Expr PositiveScale(Expr scale) => scale.Operation is Operation.Constant or Operation.Exp
-        ? scale : scale + (0 * Functions.Log(scale));
+    // is zero for a positive value and NaN for any other. Functions.Log would not do, because it can find a finite
+    // logarithm for a value that rounds to zero.
+    private static Expr ZeroIfPositive(Expr value) => 0 * Expr.Unary(Operation.Log, value);
 }

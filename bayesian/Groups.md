@@ -337,8 +337,9 @@ let model =
 
 The draws hold `region[North]`, `region[South]` and `region[East]`, in the order of the levels. The outcome `next`
 predicts one more reading in the East and one in the North. After you [reload a saved posterior](Saved-draws.md),
-declare the same model and predict in the same way. The model samples `region.z`, which has one value fewer than there
-are groups, and calculates the effects from it. No value of `region.z` belongs to one region.
+declare the same model and predict in the same way. The levels must have the same order as in the fit, or the prediction
+throws `ArgumentException`. The model samples `region.z`, which has one value fewer than there are groups, and
+calculates the effects from it. No value of `region.z` belongs to one region.
 
 Which effects should you use? It depends on what the intercept should describe.
 
