@@ -1,0 +1,267 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.MachineLearning.Modeling;
+
+public sealed class NumericScalingTests
+{
+    private static readonly ColumnRef<double> Hours = Col.Named<double>("hours");
+    private static readonly ColumnRef<double> Score = Col.Named<double>("score");
+    private static readonly double[] Worked = [1, 3, 5, 7, 9];
+
+    public static TheoryData<bool, NumericScaling> Rules
+    {
+        get
+        {
+            var rules = new TheoryData<bool, NumericScaling>();
+            foreach (var scaling in Enum.GetValues<NumericScaling>())
+            {
+                rules.Add(false, scaling);
+                rules.Add(true, scaling);
+            }
+
+            return rules;
+        }
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static ReadOnlyDataFrame Durations(params double[] values) => [ReadOnlySeries.Create(values, "hours")];
+
+    private static FittedNumericFeature Fitted(NumericFeature branch, params double[] train) =>
+        Assert.IsType<FittedNumericFeature>(Assert.Single(Features.Combine(branch).Fit(Durations(train)).Features));
+
+    private static double[] Transform(NumericFeature branch, double[] train, params double[] query) =>
+        Values(Features.Combine(branch).Fit(Durations(train)).Transform(Durations(query)));
+
+    private static double[] Values(DesignMatrix matrix) =>
+        [.. Enumerable.Range(0, matrix.RowCount).Select(row => matrix[row, 0])];
+
+    private static NumericFeature Scaled(NumericFeature branch, NumericScaling scaling) => scaling switch
+    {
+        NumericScaling.Standardize => branch.Standardize(),
+        NumericScaling.Range => branch.ScaleByRange(),
+        NumericScaling.InterquartileRange => branch.ScaleByInterquartileRange(),
+        _ => branch,
+    };
+
+    [Fact]
+    public void AMedianFillsAGapInTheOriginalUnits()
+    {
+        var feature = Fitted(Hours.ImputeMedian(), Worked);
+        Assert.Equal((5, NumericScaling.None, 0, 1), (feature.FillValue, feature.Scaling, feature.Center, feature.Scale));
+        Assert.Null(feature.Standardizer);
+        Assert.Equal([5d, 2, 900], Transform(Hours.ImputeMedian(), Worked, double.NaN, 2, 900));
+
+        // With an even count the median is halfway between 2 and 10. The order of the rows has no effect.
+        Assert.Equal(6, Fitted(Hours.ImputeMedian(), 10, double.NaN, 1, 90, 2).FillValue);
+    }
+
+    [Fact]
+    public void ARangeMapsTheTrainingExtremesToZeroAndOne()
+    {
+        var branch = Hours.ImputeMedian().ScaleByRange();
+        var feature = Fitted(branch, Worked);
+        Assert.Equal((5, NumericScaling.Range, 1, 8), (feature.FillValue, feature.Scaling, feature.Center, feature.Scale));
+        Assert.Null(feature.Standardizer);
+        Assert.Equal([0, 0.25, 0.5, 0.75, 1], Transform(branch, Worked, Worked));
+
+        // New values can lie outside the range from 0 to 1.
+        Assert.Equal([0.5, 1.25, -0.25], Transform(branch, Worked, double.NaN, 11, -1));
+    }
+
+    [Fact]
+    public void QuartilesInterpolateBetweenPositionsCountedFromZero()
+    {
+        // Five values put the quartiles at positions 1 and 3, which hold 3 and 7.
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        var feature = Fitted(branch, Worked);
+        Assert.Equal((5, NumericScaling.InterquartileRange, 5, 4),
+            (feature.FillValue, feature.Scaling, feature.Center, feature.Scale));
+        Assert.Null(feature.Standardizer);
+        Assert.Equal([-1, -0.5, 0, 0.5, 1], Transform(branch, Worked, Worked));
+        Assert.Equal([0, 1.5, 21.25], Transform(branch, Worked, double.NaN, 11, 90));
+        ReadOnlySpan<double> sample = Worked;
+        Assert.Equal((3, 7), (sample.Quantile(0.25), sample.Quantile(0.75)));
+
+        // Four values put them at 0.75 and 2.25, which gives 0.75 and 2 + 8 / 4 = 4. Other rules give other distances.
+        feature = Fitted(branch, 10, 0, 2, 1);
+        Assert.Equal((1.5, 3.25), (feature.Center, feature.Scale));
+        Assert.NotEqual(3.25, SampleShape.InterquartileRange<double>([0, 1, 2, 10], QuantileMethod.Weibull));
+    }
+
+    [Fact]
+    public void ScalesUseTheFilledRows()
+    {
+        // The sorted filled values are 1, 3, 5, 5, 7 and 9. The quartiles are 3.5 and 6.5.
+        double[] train = [1, 3, double.NaN, 5, 7, 9];
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        Assert.Equal((5, 5, 3), Numbers(Fitted(branch, train)));
+        Assert.Equal([0, 4d / 3], Transform(branch, train, double.NaN, 9));
+        Assert.Equal((5, 1, 8), Numbers(Fitted(Hours.ImputeMedian().ScaleByRange(), train)));
+
+        // A mean of 1 gives 0, 0, 1 and 3, with median 0.5 and quartiles 0 and 1.5. The gap then differs from the center.
+        train = [0, 0, 3, double.NaN];
+        branch = Hours.ImputeMean().ScaleByInterquartileRange();
+        Assert.Equal((1, 0.5, 1.5), Numbers(Fitted(branch, train)));
+        Assert.Equal([1d / 3], Transform(branch, train, double.NaN));
+        Assert.Equal((1, 0, 3), Numbers(Fitted(Hours.ImputeMean().ScaleByRange(), train)));
+
+        // A median of 0 gives 0, 0, 0 and 3, with mean 0.75 and variance (3 × 0.75² + 2.25²) / 4.
+        var standardized = Fitted(Hours.ImputeMedian().Standardize(), train);
+        Assert.Equal((0, 0.75), (standardized.FillValue, standardized.Center));
+        Assert.Equal(Math.Sqrt(1.6875), standardized.Scale, 1e-12);
+        Assert.Equal(NumericScaling.Standardize, standardized.Scaling);
+        Assert.NotNull(standardized.Standardizer);
+        Assert.Equal((standardized.Center, standardized.Scale),
+            (standardized.Standardizer.Means[0], standardized.Standardizer.Scales[0]));
+
+        static (double, double, double) Numbers(FittedNumericFeature feature) =>
+            (feature.FillValue, feature.Center, feature.Scale);
+    }
+
+    [Theory]
+    [MemberData(nameof(Rules))]
+    public void AConstantColumnIsMeasuredFromItsValue(bool median, NumericScaling scaling)
+    {
+        var branch = Scaled(median ? Hours.ImputeMedian() : Hours.ImputeMean(), scaling);
+        foreach (var train in new double[][] { [3], [3, 3], [3, double.NaN, 3, double.NaN, double.NaN] })
+        {
+            // Without scaling the values keep their units.
+            var center = scaling == NumericScaling.None ? 0 : 3;
+            var feature = Fitted(branch, train);
+            Assert.Equal((3, center, 1), (feature.FillValue, feature.Center, feature.Scale));
+            Assert.Equal([3d - center, 5 - center, -1 - center], Transform(branch, train, double.NaN, 5, -1));
+        }
+
+        // Three copies of 0.1 can sum to a little more than 0.3. The scale must still be 1.
+        Assert.Equal((0.1, 1), (Fitted(branch, 0.1, double.NaN, 0.1, 0.1).FillValue, Fitted(branch, 0.1, 0.1, 0.1).Scale));
+    }
+
+    [Theory]
+    [MemberData(nameof(Rules))]
+    public void AnEntirelyMissingTrainingColumnFails(bool median, NumericScaling scaling)
+    {
+        var plan = Features.Combine(Scaled(median ? Hours.ImputeMedian() : Hours.ImputeMean(), scaling));
+        var error = Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(double.NaN, double.NaN)));
+        Assert.Contains("hours", error.Message, StringComparison.Ordinal);
+        var infinite = Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(1, double.PositiveInfinity)));
+        Assert.Contains("row 1", infinite.Message, StringComparison.Ordinal);
+        var encoder = plan.Fit(Durations(1, 2));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(Durations(double.NegativeInfinity)));
+        ReadOnlyDataFrame codes = [ReadOnlySeries.Create([1d], "hours", categories: [1d, 2])];
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(codes));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(codes));
+    }
+
+    [Theory]
+    [InlineData(0d, 0d, 0d, 0d, 100d)] // Most visits lasted no time.
+    [InlineData(1d, 9d, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN)] // Five copies of 5 fill the middle.
+    public void EqualQuartilesOfAVaryingColumnFail(params double[] hours)
+    {
+        var plan = Features.Combine(Hours.ImputeMedian().ScaleByInterquartileRange());
+        var error = Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(hours)));
+        Assert.Contains("'hours'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("quartiles are equal", error.Message, StringComparison.Ordinal);
+
+        // The other rules can still use the same rows.
+        Assert.True(Fitted(Hours.ImputeMedian().ScaleByRange(), hours).Scale > 1);
+        Assert.True(Fitted(Hours.ImputeMedian().Standardize(), hours).Scale > 1);
+    }
+
+    [Fact]
+    public void ABranchTakesOneScalingRule()
+    {
+        NumericScaling[] rules = [NumericScaling.Standardize, NumericScaling.Range, NumericScaling.InterquartileRange];
+        foreach (var first in rules)
+        {
+            var branch = Scaled(Hours.ImputeMedian(), first);
+            foreach (var second in rules)
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => Scaled(branch, second));
+                Assert.Contains("hours", error.Message, StringComparison.Ordinal);
+            }
+        }
+
+        // Each call returns a new branch, so the original can start several plans.
+        var filled = Hours.ImputeMedian();
+        _ = filled.ScaleByRange();
+        Assert.Equal(NumericScaling.None, Fitted(filled, Worked).Scaling);
+        Assert.Throws<ArgumentNullException>("column", () => Features.ImputeMedian(null!));
+    }
+
+    [Fact]
+    public void ScalesNearTheLimitsOfDoublePrecisionStayFiniteOrFail()
+    {
+        const double max = double.MaxValue;
+        Assert.Equal(0.875 * max, Fitted(Hours.ImputeMedian(), max, 0.75 * max).FillValue);
+
+        // The new value is 2 × MaxValue above the center, which only the scaled result can represent.
+        Assert.Equal([2, 1, 0], Transform(Hours.ImputeMedian().ScaleByRange(), [-max, 0], max, 0, -max));
+        Assert.Equal([1.5], Transform(Hours.ImputeMedian().ScaleByInterquartileRange(), [-max, -max, 0, 0], max));
+        Assert.Equal([0, 1], Transform(Hours.ImputeMedian().ScaleByRange(), [0, double.Epsilon], 0, double.Epsilon));
+
+        foreach (var branch in new[] { Hours.ImputeMedian().ScaleByRange(), Hours.ImputeMedian().ScaleByInterquartileRange() })
+        {
+            var error = Assert.Throws<OverflowException>(() => Fitted(branch, -max, -max, max, max));
+            Assert.Contains("hours", error.Message, StringComparison.Ordinal);
+
+            var encoder = Features.Combine(branch).Fit(Durations(0, 0, 1e-200, 1e-200));
+            double[] output = [7, 7];
+            var failure = Assert.Throws<OverflowException>(() =>
+                encoder.TransformInto(Durations(0, max), new TensorSpan<double>(output, [2, 1])));
+            Assert.Contains("'hours' at row 1", failure.Message, StringComparison.Ordinal);
+            Assert.Equal([7d, 7], output);
+        }
+    }
+
+    [Theory]
+    [InlineData(NumericScaling.Range, 1, 8)]
+    [InlineData(NumericScaling.InterquartileRange, 5, 3)]
+    public void HeldOutOutliersLeaveTheTrainingStatisticsAlone(NumericScaling scaling, double center, double scale)
+    {
+        double[] hours = [1, 3, double.NaN, 5, 7, 9];
+        double[] scores = [2, 3, 5, 4, 6, 9];
+        var plan = Features.Combine(Scaled(Hours.ImputeMedian(), scaling)).Then(Regressors.Ridge(1));
+
+        // Fit the same regression to a column prepared by hand.
+        var prepared = Array.ConvertAll(hours, value => ((double.IsNaN(value) ? 5 : value) - center) / scale);
+        var manual = Regressors.Ridge(1).Fit(Tensor.Create(prepared, [prepared.Length, 1]), scores,
+            cancellationToken: Token);
+        foreach (var outlier in new[] { 1e6, -1e6 })
+        {
+            ReadOnlyDataFrame data =
+            [
+                ReadOnlySeries.Create([.. hours, outlier, double.NaN], "hours"),
+                ReadOnlySeries.Create([.. scores, outlier, 1], "score"),
+            ];
+            var split = Splits.FromAssignments([-1, -1, -1, -1, -1, -1, 0, 0]);
+            var report = FrameValidation.CrossValidateWithModels(plan, data, Score, split, Metrics.RootMeanSquaredError,
+                cancellationToken: Token);
+            var model = Assert.Single(report.FoldModels);
+            var feature = Assert.IsType<FittedNumericFeature>(Assert.Single(model.Encoder.Features));
+            Assert.Equal((5, scaling, center, scale), (feature.FillValue, feature.Scaling, feature.Center, feature.Scale));
+            Assert.Equal(manual.Intercept, model.Model.Intercept);
+            Assert.Equal(manual.Slopes[0], model.Model.Slopes[0]);
+
+            double[] query = [(outlier - center) / scale, (5 - center) / scale];
+            Assert.Equal(query, Values(model.Encoder.Transform(data.SliceRows(6, 2))));
+            Assert.Equal(manual.Predict(Tensor.Create(query, [2, 1])), report.Predictions.Skip(6));
+        }
+    }
+
+    [Fact]
+    public void AFitStopsBeforePreparingAColumnAfterCancellation()
+    {
+        ReadOnlyDataFrame data = [ReadOnlySeries.Create(Worked, "hours"), ReadOnlySeries.Create(Worked, "score")];
+        var plan = Features.Combine(Hours.ImputeMedian().ScaleByInterquartileRange()).Then(Regressors.Ridge(1));
+        var canceled = new CancellationToken(true);
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => plan.Fit(data, Score, cancellationToken: canceled));
+        Assert.Equal(canceled, error.CancellationToken);
+    }
+}

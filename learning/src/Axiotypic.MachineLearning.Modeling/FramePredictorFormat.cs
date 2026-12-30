@@ -10,13 +10,18 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// <summary>One preparation step per schema input, then a ridge or logistic model on the encoded columns.</summary>
 internal static class FramePredictorFormat
 {
-    private const string Numeric = "imputeMean";
+    private const string MeanFill = "imputeMean";
+    private const string MedianFill = "imputeMedian";
+    private const string RangeScaler = "rangeScaler";
+    private const string InterquartileRangeScaler = "interquartileRangeScaler";
     private const string Treatment = "trimTreatment";
     private const int BranchVersion = 1;
     private const int PipelineVersion = 2;
-    private static readonly SavedFormat s_ridge = new("axiotypic.frame-ridge", 1,
+
+    // Version 2 of both formats added median filling and scaling by the range and the interquartile range.
+    private static readonly SavedFormat s_ridge = new("axiotypic.frame-ridge", 2,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
-    private static readonly SavedFormat s_logistic = new("axiotypic.frame-logistic", 1, SavedElementType.Float64);
+    private static readonly SavedFormat s_logistic = new("axiotypic.frame-logistic", 2, SavedElementType.Float64);
 
     public static void Save(Stream destination, FittedFrameRidge fitted, SavedFileLimits limits) =>
         Save(destination, limits, s_ridge, fitted.Encoder, fitted.TrainingData, null, writer =>
@@ -68,12 +73,12 @@ internal static class FramePredictorFormat
         switch (feature)
         {
             case FittedNumericFeature numeric:
-                json.WriteString("kind", Numeric);
+                json.WriteString("kind", numeric.FillsWithMedian ? MedianFill : MeanFill);
                 SavedJson.WriteFiniteNumber(json, "fill", numeric.FillValue);
-                if (numeric.Standardizer is { } scaler)
+                if (numeric.Scaling != NumericScaling.None)
                 {
                     json.WriteStartObject("scaler");
-                    PipelineFormat.Write(writer.WithPrefix(prefix), scaler);
+                    WriteScaler(writer.WithPrefix(prefix), numeric);
                     json.WriteEndObject();
                 }
 
@@ -87,10 +92,23 @@ internal static class FramePredictorFormat
         }
     }
 
+    private static void WriteScaler(StepWriter writer, FittedNumericFeature feature)
+    {
+        if (feature.Standardizer is { } standardizer)
+        {
+            PipelineFormat.Write(writer, standardizer);
+            return;
+        }
+
+        writer.Json.WriteString("kind", feature.Scaling == NumericScaling.Range ? RangeScaler : InterquartileRangeScaler);
+        SavedJson.WriteFiniteNumber(writer.Json, "center", feature.Center);
+        SavedJson.WriteFiniteNumber(writer.Json, "scale", feature.Scale);
+    }
+
     public static FittedFrameRidge LoadRidge(Stream source, SavedFileLimits limits)
     {
         var file = SavedFile.Read(source, s_ridge, limits);
-        var (encoder, step) = ReadEncoder(file, limits, PipelineFormat.RidgeKind);
+        var (encoder, step) = ReadEncoder(file, s_ridge, limits, PipelineFormat.RidgeKind);
         var model = RidgeFormat.Read(file, step, encoder.Schema.ColumnCount, PipelineVersion);
         PipelineFormat.CheckTrainingData(file, PipelineFormat.TrainingDataOf(model));
         return new FittedFrameRidge(encoder, model);
@@ -100,15 +118,16 @@ internal static class FramePredictorFormat
     {
         var file = SavedFile.Read(source, s_logistic, limits);
         PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
-        var (encoder, step) = ReadEncoder(file, limits, BinaryClassifierFormat.LogisticKind);
+        var (encoder, step) = ReadEncoder(file, s_logistic, limits, BinaryClassifierFormat.LogisticKind);
         var rule = BinaryClassifierFormat.ReadLabelRule(file.Content.Required("labelRule"));
         var model = BinaryClassifierFormat.ReadLogistic(file, step, encoder.Schema.ColumnCount, rule);
         return new FittedFrameLogistic(encoder, model);
     }
 
-    private static (FittedFeaturePlan Encoder, SavedField Model) ReadEncoder(SavedFile file, SavedFileLimits limits,
-        string modelKind)
+    private static (FittedFeaturePlan Encoder, SavedField Model) ReadEncoder(SavedFile file, SavedFormat format,
+        SavedFileLimits limits, string modelKind)
     {
+        var version = format.Check(file.Content);
         CheckVersion(file.Content.Required("pipelineVersion"), PipelineVersion);
         var (width, steps) = modelKind == BinaryClassifierFormat.LogisticKind
             ? PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema", "labelRule")
@@ -149,7 +168,7 @@ internal static class FramePredictorFormat
                 throw step.Invalid("the matching input and term in schema order");
             }
 
-            features[i] = ReadFeature(file, step, input);
+            features[i] = ReadFeature(file, step, input, version);
             // Only doubles and text keys reach here. Their labels are independent of culture. Check the
             // length first so a file with many short labels cannot repeat one long input name in memory.
             for (var j = 0; j < term.ColumnIndices.Count; j++)
@@ -168,43 +187,14 @@ internal static class FramePredictorFormat
         return (new FittedFeaturePlan(design, features), model);
     }
 
-    private static FittedFeature ReadFeature(SavedFile file, SavedField step, DesignInput input)
+    private static FittedFeature ReadFeature(SavedFile file, SavedField step, DesignInput input, int version)
     {
         var kind = PipelineFormat.KindOf(step);
         switch (kind)
         {
-            case Numeric:
-                step.CheckObject("input", "version", "kind", "fill", "scaler");
-                if (input is not ContinuousInput<double> { Center: 0, Divisor: 1 })
-                {
-                    throw step.Invalid("a double input without further scaling");
-                }
-
-                var fill = step.Required("fill");
-                var replacement = fill.FiniteNumber();
-                FittedStandardizer? scaler = null;
-                if (step.Optional("scaler") is { } saved)
-                {
-                    RequireKind(saved, PipelineFormat.StandardizerKind);
-                    scaler = PipelineFormat.ReadStandardizer(file, saved, 1);
-                    if (!double.IsFinite(scaler.Means[0]) || !double.IsFinite(scaler.Scales[0]) || scaler.Scales[0] <= 0)
-                    {
-                        throw saved.Invalid("a finite mean and a finite positive scale in the input units");
-                    }
-
-                    // A missing value must be usable with this scaler, including its rounding corrections.
-                    Span<double> probe = [replacement];
-                    try
-                    {
-                        scaler.TransformColumn(probe, input.Name, null);
-                    }
-                    catch (OverflowException)
-                    {
-                        throw fill.Invalid("a replacement that stays finite after standardization");
-                    }
-                }
-
-                return new FittedNumericFeature(Col.Named<double>(input.Name), replacement, scaler);
+            case MeanFill:
+            case MedianFill when version >= 2:
+                return ReadNumericFeature(file, step, input, kind == MedianFill, version);
             case Treatment:
                 step.CheckObject("input", "version", "kind", "unknownLast");
                 if (input is not CategoricalInput<string> { Kind: CodingKind.Treatment } category
@@ -223,6 +213,61 @@ internal static class FramePredictorFormat
                 return new FittedTreatmentFeature(Col.Named<string>(input.Name), category.Levels, unknown ? keys[^1] : null);
             default:
                 throw PipelineFormat.UnknownStep(step, kind);
+        }
+    }
+
+    private static FittedNumericFeature ReadNumericFeature(SavedFile file, SavedField step, DesignInput input,
+        bool fillsWithMedian, int version)
+    {
+        step.CheckObject("input", "version", "kind", "fill", "scaler");
+        if (input is not ContinuousInput<double> { Center: 0, Divisor: 1 })
+        {
+            throw step.Invalid("a double input without further scaling");
+        }
+
+        var source = Col.Named<double>(input.Name);
+        var fill = step.Required("fill");
+        var replacement = fill.FiniteNumber();
+        if (step.Optional("scaler") is not { } saved)
+        {
+            return new FittedNumericFeature(source, fillsWithMedian, replacement);
+        }
+
+        var feature = ReadScaler();
+        if (!double.IsFinite(feature.Center) || !double.IsFinite(feature.Scale) || feature.Scale <= 0)
+        {
+            throw saved.Invalid("a finite center and a finite positive scale in the input units");
+        }
+
+        // A missing value must be usable with this scaler, including any rounding corrections.
+        Span<double> probe = [replacement];
+        try
+        {
+            feature.ApplyScaling(probe, null);
+        }
+        catch (OverflowException)
+        {
+            throw fill.Invalid("a replacement that stays finite after scaling");
+        }
+
+        return feature;
+
+        FittedNumericFeature ReadScaler()
+        {
+            var kind = PipelineFormat.KindOf(saved);
+            switch (kind)
+            {
+                case PipelineFormat.StandardizerKind:
+                    return new FittedNumericFeature(source, fillsWithMedian, replacement,
+                        PipelineFormat.ReadStandardizer(file, saved, 1));
+                case RangeScaler or InterquartileRangeScaler when version >= 2:
+                    saved.CheckObject("kind", "center", "scale");
+                    return new FittedNumericFeature(source, fillsWithMedian, replacement,
+                        kind == RangeScaler ? NumericScaling.Range : NumericScaling.InterquartileRange,
+                        saved.Required("center").FiniteNumber(), saved.Required("scale").FiniteNumber());
+                default:
+                    throw PipelineFormat.UnknownStep(saved, kind);
+            }
         }
     }
 

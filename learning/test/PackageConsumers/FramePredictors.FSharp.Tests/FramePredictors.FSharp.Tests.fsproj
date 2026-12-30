@@ -5,6 +5,9 @@
     <PackageReference Include="Axiotypic.MachineLearning.Modeling" />
     <!-- A program in the browser has no files beside it. -->
     <EmbeddedResource Include="$(FixtureDirectory)/attendance-v1.frame" LogicalName="attendance-v1.frame" />
+    <!-- Always use the file in this checkout. The checks also set FixtureDirectory to the fixtures of the baseline
+         release, and 0.26.0 has only version 1. -->
+    <EmbeddedResource Include="../../Fixtures/attendance-v2.frame" LogicalName="attendance-v2.frame" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
                       LogicalName="linear_models.json" />
   </ItemGroup>

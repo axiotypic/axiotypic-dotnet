@@ -20,6 +20,7 @@ public sealed class SavedFrameLogisticTests
     [
         ReadOnlySeries.Create([" C ", "A", " B "], "site"),
         ReadOnlySeries.Create([double.NaN, 0d, 2], "hours"),
+        ReadOnlySeries.Create([90, double.NaN, 30], "age"),
     ];
 
     private static FittedFrameLogistic Fit(string? unknown = "Other", LabelRule? rule = null)
@@ -72,7 +73,7 @@ public sealed class SavedFrameLogisticTests
         var bytes = Save(original);
         using var stream = new MemoryStream(bytes);
         var info = SavedFileInfo.Read(stream);
-        Assert.Equal(("axiotypic.frame-logistic", 1, SavedTrainingData.None, bytes.Length),
+        Assert.Equal(("axiotypic.frame-logistic", 2, SavedTrainingData.None, bytes.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
         var (manifest, arrays) = Parts(bytes);
         var fields = manifest.ToJsonString();
@@ -258,23 +259,44 @@ public sealed class SavedFrameLogisticTests
         var path = Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_READ");
         if (path is not null)
         {
-            using var input = File.OpenRead(path);
-            var loaded = FittedFrameLogistic.Load(input);
-            Assert.Equal(rule, loaded.LabelRule);
-            Assert.Equal(File.ReadAllBytes(path + ".bits"), Outputs(loaded));
+            foreach (var name in new[] { path, path + ".scaled" })
+            {
+                using var input = File.OpenRead(name);
+                var loaded = FittedFrameLogistic.Load(input);
+                Assert.Equal(rule, loaded.LabelRule);
+                Assert.Equal(File.ReadAllBytes(name + ".bits"), Outputs(loaded));
+            }
+
             return;
         }
 
-        var fitted = Fit(rule: rule);
-        var expected = Outputs(fitted);
-        var bytes = Save(fitted);
-        if (Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE") is { } output)
+        // The second model has the rules that use a median, a range and quartiles.
+        var output = Environment.GetEnvironmentVariable("AXIOTYPIC_FRAME_WRITE");
+        foreach (var (fitted, suffix) in new[] { (Fit(rule: rule), ""), (FitScaled(rule), ".scaled") })
         {
-            File.WriteAllBytes(output, bytes);
-            File.WriteAllBytes(output + ".bits", expected);
-        }
+            var expected = Outputs(fitted);
+            var bytes = Save(fitted);
+            if (output is not null)
+            {
+                File.WriteAllBytes(output + suffix, bytes);
+                File.WriteAllBytes(output + suffix + ".bits", expected);
+            }
 
-        Assert.Equal(expected, Outputs(Load(bytes)));
+            Assert.Equal(expected, Outputs(Load(bytes)));
+        }
+    }
+
+    private static FittedFrameLogistic FitScaled(LabelRule rule)
+    {
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create([1d, 3, double.NaN, 5, 7, 900], "hours"),
+            ReadOnlySeries.Create([20d, 80, double.NaN, 40, 60, 50], "age"),
+            ReadOnlySeries.Create([0d, 1, 1, 0, 1, 0], "returned"),
+        ];
+        var inputs = Features.Combine(Hours.ImputeMedian().ScaleByInterquartileRange(),
+            Col.Named<double>("age").ImputeMedian().ScaleByRange());
+        return inputs.Then(Classifiers.Logistic(1, rule)).Fit(data, Outcome, cancellationToken: Token);
     }
 
     private static byte[] Outputs(FittedFrameLogistic fit)

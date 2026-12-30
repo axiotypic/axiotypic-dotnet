@@ -32,10 +32,28 @@ let private fit () =
 
     inputs.Then(Classifiers.Logistic(1., labelRule = rule)).Fit(visits, Col.Named<float>("returned"))
 
+// The rules that use a median, a range and quartiles.
+let private fitScaled () =
+    let visits =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 1.; 3.; nan; 5.; 7.; 900. |], "hours"),
+            ReadOnlySeries.Create([| 20.; 80.; nan; 40.; 60.; 50. |], "age"),
+            ReadOnlySeries.Create([| 0.; 1.; 1.; 0.; 1.; 0. |], "returned")
+        )
+
+    let inputs =
+        Features.Combine(
+            Col.Named<float>("hours").ImputeMedian().ScaleByInterquartileRange(),
+            Col.Named<float>("age").ImputeMedian().ScaleByRange()
+        )
+
+    inputs.Then(Classifiers.Logistic(1., labelRule = rule)).Fit(visits, Col.Named<float>("returned"))
+
 let private query =
     ReadOnlyDataFrame.Create(
         ReadOnlySeries.Create([| " C "; "A"; " B " |], "site"),
-        ReadOnlySeries.Create([| nan; 0.; 2. |], "hours")
+        ReadOnlySeries.Create([| nan; 0.; 2. |], "hours"),
+        ReadOnlySeries.Create([| 90.; nan; 30. |], "age")
     )
 
 let private outputs (model: FittedFrameLogistic) =
@@ -67,28 +85,29 @@ let TheLoadedPredictorNeedsOnlyTheOriginalInputs () =
     Assert.Throws<FormatException>(fun () -> FittedFrameLogistic.Load(stream, limits) |> ignore) |> ignore
     Assert.Throws<NotSupportedException>(fun () -> loaded.Save(stream, limits)) |> ignore
 
-// A reader sees only the fitted model and the three output arrays produced before saving.
+// A reader sees only the fitted models and the three output arrays produced before saving.
 [<Fact>]
 let Exchange () =
     match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
     | null ->
-        let original = fit ()
-        let expected = outputs original
-        use stream = new MemoryStream()
-        original.Save(stream)
-        match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
-        | null -> ()
-        | path ->
-            File.WriteAllBytes(path, stream.ToArray())
-            File.WriteAllBytes(path + ".bits", expected)
+        for original, suffix in [ fit (), ""; fitScaled (), ".scaled" ] do
+            let expected = outputs original
+            use stream = new MemoryStream()
+            original.Save(stream)
+            match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
+            | null -> ()
+            | path ->
+                File.WriteAllBytes(path + suffix, stream.ToArray())
+                File.WriteAllBytes(path + suffix + ".bits", expected)
 
-        stream.Position <- 0L
-        Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+            stream.Position <- 0L
+            Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
     | path ->
-        use stream = File.OpenRead path
-        let loaded = FittedFrameLogistic.Load stream
-        Assert.Equal(rule, loaded.LabelRule)
-        Assert.Equal<byte>(File.ReadAllBytes(path + ".bits"), outputs loaded)
+        for name in [ path; path + ".scaled" ] do
+            use stream = File.OpenRead name
+            let loaded = FittedFrameLogistic.Load stream
+            Assert.Equal(rule, loaded.LabelRule)
+            Assert.Equal<byte>(File.ReadAllBytes(name + ".bits"), outputs loaded)
 
 let private run (project: string) (variable: string) (path: string) =
     task {

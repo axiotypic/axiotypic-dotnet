@@ -110,11 +110,14 @@ near "site A, hours missing" (68. / 11.) predictions[0]
 near "site B, two hours" (499. / 66.) predictions[1]
 
 // The C# program must write the same bytes from the same rows. So each program reads what the other one writes.
-let file = readResource "attendance-v1.frame"
+let file = readResource "attendance-v2.frame"
 require (file.AsSpan().SequenceEqual(ReadOnlySpan(save fitted))) "The saved predictor differs from the exchange file."
 let loaded = load file
 sameBits "the loaded predictor" predictions (loaded.Predict visits)
 sameBits "the loaded predictor, saved again" predictions ((load (save loaded)).Predict visits)
+
+// Version 0.26.0 wrote this file.
+sameBits "the predictor from version 1" predictions ((load (readResource "attendance-v1.frame")).Predict visits)
 
 // The last byte belongs to the checksum.
 let damaged = Array.copy file
@@ -196,6 +199,35 @@ let unknown = newVisits [| nan |] [| " C " |]
 let row = reserved.Encoder.Transform unknown
 require (row[0, 1] = 0. && row[0, 2] = 1.) "The unknown site must use the reserved column."
 near "unknown site with a reserved key" (68. / 11.) (reserved.Predict(unknown)[0])
+
+// The median of these hours is 5, the range is 8 and the quartiles are 3 and 7.
+let checkSkewedHours label (branch: NumericFeature) scaling center scale =
+    let rows =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 1.; 3.; 5.; 7.; 9. |], "hours"),
+            ReadOnlySeries.Create(trainingScores, "score")
+        )
+
+    let later = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| nan; 9.; 90. |], "hours"))
+    let model = Features.Combine(branch).Then(Regressors.Ridge(penalty = 1.)).Fit(rows, score)
+    let loaded = load (save model)
+
+    let matches =
+        match loaded.Encoder.Features[0] with
+        | :? FittedNumericFeature as numeric ->
+            numeric.Scaling = scaling && numeric.FillValue = 5. && numeric.Center = center && numeric.Scale = scale
+        | _ -> false
+
+    require matches ("The " + label + " are not those of the training hours.")
+    let encoded = loaded.Encoder.Transform later
+    near ("missing hours by " + label) ((5. - center) / scale) encoded[0, 0]
+    near ("nine hours by " + label) ((9. - center) / scale) encoded[1, 0]
+    near ("ninety hours by " + label) ((90. - center) / scale) encoded[2, 0]
+    sameBits ("the predictor with " + label) (model.Predict later) (loaded.Predict later)
+
+checkSkewedHours "quartiles" (hours.ImputeMedian().ScaleByInterquartileRange()) NumericScaling.InterquartileRange 5. 4.
+
+checkSkewedHours "range" (hours.ImputeMedian().ScaleByRange()) NumericScaling.Range 1. 8.
 
 // The worked example in docs/shap-plan.md. Each expected mean averages the probabilities that R fitted.
 let reference =

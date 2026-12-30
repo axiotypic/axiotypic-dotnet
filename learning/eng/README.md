@@ -43,14 +43,20 @@ Neither program needs Python, Trees, Plot, Modeling, Regression or Bayesian.
 Both FramePredictors consumers fit the [attendance plan](../../docs/data-frames.md#fit-a-recipe-on-training-rows) on five
 visits held in memory. They compare the encoded values and the predictions with a calculation by hand, within 1e-12. The
 formula explanation must match the probabilities that [R fitted](../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json).
-A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. The contract shows that
-neither program needs the import, CSV, Plot or Bayesian packages.
+A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. Durations of 1, 3, 5, 7 and
+9 hours check the rules that use a median, a range or quartiles, before and after a save. The contract shows that neither
+program needs the import, CSV, Plot or Bayesian packages.
 
-The two programs exchange a predictor through [attendance-v1.frame](../test/Fixtures/attendance-v1.frame). Each one fits
+The two programs exchange a predictor through [attendance-v2.frame](../test/Fixtures/attendance-v2.frame). Each one fits
 the plan, and its saved bytes must equal that file. It then loads the file, which holds no target or training row, and
 must predict the same bits as its own fit. So C# reads what F# writes, and F# reads what C# writes. If a new version of
-the format gives other bytes, save `fitted` from either program to a second file with that version in its name. Keep the
-first file and check that it still loads, because a stable release may have written that version.
+the format gives other bytes, save `fitted` from either program to a second file with that version in its name.
+
+Keep each earlier file and check that it still loads, because a stable release may have written that version. Both
+programs load [attendance-v1.frame](../test/Fixtures/attendance-v1.frame), which version 0.26.0 wrote. The checks run
+them once with the version 1 file in this checkout and once with the one in the baseline release. The baseline has no
+version 2 file, so the projects always read that one from this checkout. When you set `baseline` to a release that has
+it, read it from `FixtureDirectory` too.
 
 Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][reference], within the tolerances of that
 case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
