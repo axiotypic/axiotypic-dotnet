@@ -43,6 +43,10 @@ namespace Axiotypic.Statistics;
 /// If both samples have an extreme outlier, most pairings differ only slightly. A callback can count different
 /// correlations as ties and give too large a p-value. Use <c>PearsonPairings</c> for Pearson correlation.
 /// </para>
+/// <para>
+/// To count a value that a <see cref="double"/> cannot hold, such as a large whole number, pass a score to
+/// <c>Pairings</c> as well as the statistic. No tolerance applies to scores.
+/// </para>
 /// </remarks>
 /// <example>
 /// <code>
