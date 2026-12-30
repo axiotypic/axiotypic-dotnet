@@ -159,14 +159,14 @@ public sealed class Expr
     internal Dimension? NamedDimension => _unnamed is not null ? _names : Dimension is { HasLabels: true } ? Dimension : null;
 
     /// <summary>Gets the operands whose elements stay in their places, including any names from a calculation.</summary>
-    internal ReadOnlySpan<Expr?> PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
+    internal (Expr? Left, Expr? Right) PairedOperands => _unnamed is not null || Operation is Operation.Add or Operation.Subtract or
         Operation.Multiply or Operation.Divide or Operation.Negate or Operation.Exp or Operation.Log or Operation.Logistic or
         Operation.ScaledLogistic or Operation.LogLogistic or Operation.LogGamma or Operation.LogAddExp or Operation.Max or
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
         Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.InverseCloglog or
         Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.LogCloglogSurvival or
         Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival
-        ? new Expr?[] { _left, _right } : default;
+        ? (_left, _right) : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
     internal Expr WithNames(Dimension names) => new(this, this, names);
