@@ -18,7 +18,7 @@ public sealed record UpgradeCheckSection
     /// <summary>Each stage reached, in order. The last is where the check stopped, or <c>repeat</c> when it passed.</summary>
     public required IReadOnlyList<UpgradeStage> Stages { get; init; }
 
-    /// <summary>Each table that the publish changes, and whether it held a row when the publish ran.</summary>
+    /// <summary>Each changed local table the check tried to seed, and whether it held a row before the step fixtures ran.</summary>
     public IReadOnlyList<SeededTable> Seed { get; init; } = [];
 
     /// <summary>Each once-only step in the DACPAC, and what the check did with it.</summary>

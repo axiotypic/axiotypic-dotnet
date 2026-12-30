@@ -19,7 +19,7 @@ internal static class PublishCommand
         var runUrl = new Option<string?>("--run-url") { Description = "The URL of the run that publishes, for the journal." };
         var output = new Option<string?>("--output") { Description = "Where to write the logs, reports and verdict. Defaults to artifacts/sql-publish/<database>-<environment>." };
         var server = new ServerOptions();
-        var release = new ReleaseOptions(required: true);
+        var release = new ReleaseOptions();
         var command = new Command("publish", "Publish a reviewed release to a database, and record it there.")
         {
             database, environment, databaseName, reviewed, allowDestructive, allowDataLoss, runUrl, output,

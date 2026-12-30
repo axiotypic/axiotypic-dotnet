@@ -34,22 +34,26 @@ internal static class Summary
 
     public static async Task<int> WriteAsync(DeploymentVerdict verdict, string directory, InvocationConfiguration console)
     {
+        await TryWriteAsync(s_verdict, verdict, console.Output).ConfigureAwait(false);
+        if (verdict.Failure is { } failure)
+        {
+            await TryWriteAsync(s_failure, failure, console.Error).ConfigureAwait(false);
+        }
+
+        await TryWriteAsync(s_path, Path.Combine(directory, "verdict.json"), console.Output).ConfigureAwait(false);
+        return ExitCodes.For(verdict.Outcome);
+    }
+
+    private static async Task TryWriteAsync<T>(ResultWriter<T> writer, T value, TextWriter output)
+    {
         try
         {
-            await s_verdict.WriteAsync(verdict, OutputFormat.Text, console.Output).ConfigureAwait(false);
-            if (verdict.Failure is { } failure)
-            {
-                await s_failure.WriteAsync(failure, OutputFormat.Text, console.Error).ConfigureAwait(false);
-            }
-
-            await s_path.WriteAsync(Path.Combine(directory, "verdict.json"), OutputFormat.Text, console.Output).ConfigureAwait(false);
+            await writer.WriteAsync(value, OutputFormat.Text, output).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
-            // There is nowhere left to say so.
+            // The other stream may still be open, especially when standard output goes to a pipe.
         }
-
-        return ExitCodes.For(verdict.Outcome);
     }
 
     private static IEnumerable<RichText> Verdict(DeploymentVerdict verdict, ContentOptions options)
