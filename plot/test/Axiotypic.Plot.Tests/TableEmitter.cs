@@ -99,7 +99,7 @@ internal static class TableEmitter
                 QuantileSource when channel.Name == "x" => QuantileFormat,
                 _ => null,
             };
-            Line(text, 2, Describe(channel, format));
+            Line(text, 2, $"{Describe(channel, format)}");
         }
 
         if (layer.Table is { } table)
@@ -118,7 +118,7 @@ internal static class TableEmitter
                     QuantileSource when column.Name == "theoretical" => QuantileFormat,
                     _ => null,
                 };
-                Line(text, 3, Describe(column, format));
+                Line(text, 3, $"{Describe(column, format)}");
             }
 
             if (layer.Source is QuantileSource or ResidualSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
@@ -160,7 +160,8 @@ internal static class TableEmitter
 
         string Limit(ExactNumber value) => scale.Kind == ScaleKind.Utc ? UtcInstant.Describe(value) : value.ToString();
         var limits = scale.Domain is { } domain ? $"from {Limit(domain.Start)} to {Limit(domain.End)}" : "with no limits";
-        return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
+        var ticks = scale.WholeNumbers ? ", ticks at whole numbers" : "";
+        return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}{ticks}";
     }
 
     private static string Describe(SourceMap source)
@@ -224,11 +225,6 @@ internal static class TableEmitter
 
     private static void Line(StringBuilder text, int depth, FormattableString line)
     {
-        Line(text, depth, line.ToString(CultureInfo.InvariantCulture));
-    }
-
-    private static void Line(StringBuilder text, int depth, string line)
-    {
-        text.Append(' ', 2 * depth).Append(line).Append('\n');
+        text.Append(' ', 2 * depth).Append(FormattableString.Invariant(line)).Append('\n');
     }
 }

@@ -5,13 +5,16 @@ using Axiotypic.Statistics;
 
 namespace Axiotypic.Plot;
 
-/// <summary>What a layer draws. It holds the caller's values, and nothing worked out from them.</summary>
+/// <summary>The inputs for a layer, including the samples of a function evaluated when the layer was created.</summary>
 internal abstract record MarkData
 {
     public virtual bool SupportsLineWidth => false;
 
     /// <summary>Gets whether the layer is a reference line across the panel.</summary>
     public virtual bool IsRule => false;
+
+    /// <summary>Gets whether the heights are numbers of observations.</summary>
+    public virtual bool IsCount => false;
 
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);

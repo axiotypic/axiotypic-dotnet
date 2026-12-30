@@ -9,6 +9,12 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <summary>Summarizes how a starting value, prediction or contribution varies across posterior draws.</summary>
 /// <remarks>
 /// <para>
+/// Use <see cref="PosteriorShapResult.SummarizeBaseValue"/> for the reference mean,
+/// <see cref="PosteriorShapResult.SummarizePrediction"/> for a query prediction or
+/// <see cref="PosteriorShapResult.SummarizeContribution"/> for one input's signed change.
+/// Each summary uses the same output scale as the explanation.
+/// </para>
+/// <para>
 /// Each draw supplies one value and a weight. A central credible interval aims to leave the same
 /// probability below and above the interval. For example, a 90% interval targets
 /// 5% below and 5% above, so its endpoints are the 5th and 95th percentiles. The interval describes
@@ -25,7 +31,8 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// For example, suppose a contribution is −2 in a draw with weight 0.25 and 4 in a draw with weight
 /// 0.75. The mean is 0.25 × (−2) + 0.75 × 4 = 2.5. The cumulative weight reaches 0.25 at −2 and 1 at 4.
 /// The central 50% interval therefore runs from −2 to 4 and includes all the weight. Only the second
-/// draw is positive, so <see cref="ProbabilityPositive"/> is 0.75.
+/// draw is positive, so <see cref="ProbabilityPositive"/> is 0.75. See
+/// <see cref="PosteriorShap.ExactFromCoefficients"/> for the code that produces these values.
 /// </para>
 /// </remarks>
 public sealed class PosteriorShapSummary
@@ -41,6 +48,10 @@ public sealed class PosteriorShapSummary
 
     /// <summary>The average across draws, weighted by their posterior weights. With equal weights
     /// this is the ordinary arithmetic mean.</summary>
+    /// <remarks>
+    /// A mean contribution near zero can reflect small changes or large changes of opposite signs.
+    /// Read <see cref="Lower"/> and <see cref="Upper"/> to see how widely the draws vary.
+    /// </remarks>
     public double Mean { get; }
 
     /// <summary>The requested central probability, such as 0.95 for 95%. Because the distribution
@@ -62,7 +73,9 @@ public sealed class PosteriorShapSummary
     /// of zero contributes to the denominator only.</summary>
     /// <remarks>For a contribution, this measures how often the input raised the prediction, allowing
     /// for weights. For a predicted probability, it measures how often the probability itself was above
-    /// zero. Use <see cref="Mean"/> on that scale to estimate the chance of success.</remarks>
+    /// zero. Use <see cref="Mean"/> on that scale to estimate the chance of success. For example,
+    /// two equally weighted predictions of 0.2 and 0.6 give a mean of 0.4 and a probability of
+    /// being positive of 1. Both predictions are above zero.</remarks>
     public double ProbabilityPositive { get; }
 
     // Read the same query (and input, for a contribution) in each draw. The stride skips all

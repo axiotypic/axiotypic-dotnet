@@ -9,7 +9,7 @@ namespace Axiotypic.Notifications;
 
 /// <summary>
 /// Identifies a kind of diagnostic by 3 or 4 uppercase ASCII letters followed by 6 to 8 ASCII digits, such as
-/// <c>ABC123456</c>.
+/// <c>ABC123456</c>. Reading a valid string keeps that instance. Reading a span can reuse the text of a recent code.
 /// </summary>
 [JsonConverter(typeof(JsonStringDiagnosticCodeConverter))]
 public readonly struct DiagnosticCode
@@ -53,10 +53,12 @@ public readonly struct DiagnosticCode
     /// </summary>
     public static readonly DiagnosticCode Empty;
 
+    private const string InvalidCode = $"Invalid {nameof(DiagnosticCode)} value.";
+
     // Null in an empty code.
     private readonly string? _code;
 
-    // The last text read into each slot. Threads share it without a lock, and a race only makes another copy.
+    // Only span inputs need a copy. Threads share these slots without a lock. A race can cost an extra copy.
     private static readonly string?[] s_recent = new string?[512];
 
     /// <summary>
@@ -65,13 +67,17 @@ public readonly struct DiagnosticCode
     /// <param name="code">The diagnostic code.</param>
     /// <exception cref="ArgumentNullException"><paramref name="code"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
-    /// <remarks>
-    /// The code keeps <paramref name="code"/> itself, so a literal needs no lookup and no copy.
-    /// </remarks>
-    public DiagnosticCode(string code)
+    public DiagnosticCode(string code) : this(code, skipChecks: false)
     {
-        ArgumentNullException.ThrowIfNull(code);
-        EnsureValidCode(code);
+    }
+
+    private DiagnosticCode(string code, bool skipChecks)
+    {
+        if (!skipChecks)
+        {
+            ArgumentNullException.ThrowIfNull(code);
+            EnsureValidCode(code);
+        }
 
         _code = code;
     }
@@ -81,20 +87,9 @@ public readonly struct DiagnosticCode
     /// </summary>
     /// <param name="code">The diagnostic code.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="code"/> is not a valid code.</exception>
-    /// <remarks>
-    /// Recent codes are kept, and the span is copied only if its text is not among them.
-    /// </remarks>
-    public DiagnosticCode(ReadOnlySpan<char> code) : this(code, false)
+    public DiagnosticCode(ReadOnlySpan<char> code)
     {
-    }
-
-    private DiagnosticCode(ReadOnlySpan<char> code, bool skipChecks)
-    {
-        if (!skipChecks)
-        {
-            EnsureValidCode(code);
-        }
-
+        EnsureValidCode(code);
         _code = GetText(code);
     }
 
@@ -133,7 +128,7 @@ public readonly struct DiagnosticCode
     {
         if (!IsValid(code))
         {
-            throw new ArgumentOutOfRangeException(nameof(code), $"Invalid {nameof(DiagnosticCode)} value.");
+            throw new ArgumentOutOfRangeException(nameof(code), InvalidCode);
         }
     }
 
@@ -350,7 +345,9 @@ public readonly struct DiagnosticCode
     public static DiagnosticCode Parse(string s, IFormatProvider? provider)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return Parse(s.AsSpan(), provider);
+        return TryParse(s, provider, out var result)
+            ? result
+            : throw new FormatException(InvalidCode);
     }
 
     /// <summary>
@@ -377,7 +374,7 @@ public readonly struct DiagnosticCode
     {
         return TryParse(s, provider, out var result)
             ? result
-            : throw new FormatException($"Invalid {nameof(DiagnosticCode)} value.");
+            : throw new FormatException(InvalidCode);
     }
 
     /// <summary>
@@ -391,13 +388,14 @@ public readonly struct DiagnosticCode
     /// <inheritdoc/>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out DiagnosticCode result)
     {
-        if (s is null)
+        if (s is null || !IsValid(s))
         {
             result = default;
             return false;
         }
 
-        return TryParse(s.AsSpan(), provider, out result);
+        result = new(s, skipChecks: true);
+        return true;
     }
 
     /// <summary>
@@ -411,14 +409,14 @@ public readonly struct DiagnosticCode
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out DiagnosticCode result)
     {
-        if (IsValid(s))
+        if (!IsValid(s))
         {
-            result = new(s, skipChecks: true);
-            return true;
+            result = default;
+            return false;
         }
 
-        result = Empty;
-        return false;
+        result = new(GetText(s), skipChecks: true);
+        return true;
     }
 
     /// <summary>

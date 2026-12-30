@@ -14,6 +14,34 @@ public class LabelTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(-2, 2)]
+    [InlineData(-4, -2)]
+    public void ABlankCustomSignCannotHideNegativeTicks(int start, int end)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "";
+        var panel = Plots.Line([start, end], [0, 1]).WithoutMargins();
+        var layout = Figure.Single(panel).Layout(new(640, 480), Figure.DefaultTextStyle(), culture);
+        var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
+        Assert.StartsWith("-", ticks[0], StringComparison.Ordinal);
+        Assert.Distinct(ticks);
+    }
+
+    [Fact]
+    public void CustomNumberFormattingCannotGiveTwoTicksTheSameLabel()
+    {
+        // With this sign, -2 and 12 would both read as 12.
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "1";
+        var panel = Plots.Line([-2, 12], [0, 1]).WithoutMargins();
+        var layout = Figure.Single(panel).Layout(new(1600, 480), Figure.DefaultTextStyle(), culture);
+        var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
+        Assert.Contains("-2", ticks);
+        Assert.Contains("12", ticks);
+        Assert.Distinct(ticks);
+    }
+
     /// <summary>DejaVu Sans lacks the italic x and the script N, so it cannot draw this title by itself.</summary>
     [Fact]
     public void TheDefaultStyleDrawsMathematicalLetters()
@@ -166,6 +194,21 @@ public class LabelTests
         var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
         Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));
+    }
+
+    [Fact]
+    public void ANewTickLabelCanIncreaseTheLineHeightAfterTheFirstAttempt()
+    {
+        // Only the labels of the second step have a decimal separator. This one needs the taller fallback font.
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = "𝒩";
+        var style = Figure.DefaultTextStyle();
+        var panel = Plots.Points([0, 10], [0, 10]).WithoutMargins();
+        var layout = Figure.Single(panel).Prepare().Layout(new(265, 220), style, culture, Token);
+
+        var label = Assert.Single(layout.Labels, item => item.Role == LabelRole.XTick && item.Text == "2𝒩5");
+        var line = TextLayout.SingleLine(label.Text, style, Token);
+        Assert.True(label.Box.Height >= line.Ascent + line.Descent, $"{label.Box.Height} < {line.Ascent + line.Descent}");
     }
 
     [Fact]

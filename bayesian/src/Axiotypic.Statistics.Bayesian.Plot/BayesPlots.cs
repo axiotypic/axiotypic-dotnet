@@ -12,20 +12,23 @@ namespace Axiotypic.Statistics.Bayesian.Plot;
 /// <summary>Builds figures for checking a Bayesian fit, summarizing draws and comparing predictions.</summary>
 /// <remarks>
 /// <para>
-/// Each method returns an <see cref="Figure"/> with a title and a text description. Call <c>WriteSvg</c> on the figure
+/// Each method returns a <see cref="Figure"/> with a title and a text description. Call <c>WriteSvg</c> on the figure
 /// to write it to a stream. The plotted data are copied when the figure is built.
 /// </para>
 /// <para>
 /// A draw is one set of sampled values. A chain is an ordered sequence of draws. Each <see cref="ElementDraws"/> in
 /// <c>fit.Quantities</c> represents one scalar, such as a slope or one element of a vector. Use <see cref="Trace"/> to
 /// see how a chain moves over time, <see cref="Rank"/> to compare chains and <see cref="Forest"/> to summarize
-/// uncertainty.
+/// uncertainty. To check what the model predicts, use <see cref="Densities"/> for whole data sets and
+/// <c>Pit</c> for the position of each observation among its predictions. Use <see cref="Compare"/> for total
+/// scores and <see cref="ScoreDifferences"/> to find which observations account for the gap.
 /// </para>
 /// </remarks>
 /// <example>
 /// Estimate the mean of six readings with known measurement standard deviation 1. The only quantity is the unknown
-/// mean. Save the trace, rank plot and central 90% interval.
-/// <code>
+/// mean. Each draw comes from the posterior, the distribution of this mean given the readings and the model.
+/// Save the trace, rank plot and central 90% interval. These calls replace any existing files with the same names.
+/// <code language="csharp">
 /// using System.IO;
 /// using Axiotypic.Plot;
 /// using Axiotypic.Statistics.Bayesian;
@@ -43,6 +46,28 @@ namespace Axiotypic.Statistics.Bayesian.Plot;
 /// using var interval = File.Create("mean.svg");
 /// BayesPlots.Forest(fit.Quantities).WriteSvg(interval);
 /// </code>
+/// <code language="fsharp">
+/// open System
+/// open System.IO
+/// open Axiotypic.Plot
+/// open Axiotypic.Statistics.Bayesian
+/// open Axiotypic.Statistics.Bayesian.Plot
+///
+/// let model = Model()
+/// let mu = model.Parameter("mu", Normal(0., 2.))
+/// let y = [| 0.8; 1.2; 0.5; 1.5; 0.6; 1.4 |]
+/// model.Observe("reading", Normal(mu, 1.), ReadOnlySpan y)
+/// let fit = model.Sample(NutsOptions(42UL))
+/// let trace = fit.Trace(fit.Quantities[0])
+///
+/// let save (path: string) (figure: Figure) =
+///     use file = File.Create path
+///     figure.WriteSvg(file)
+///
+/// save "trace.svg" (BayesPlots.Trace(trace))
+/// save "ranks.svg" (BayesPlots.Rank(fit.Quantities))
+/// save "mean.svg" (BayesPlots.Forest(fit.Quantities))
+/// </code>
 /// </example>
 public static partial class BayesPlots
 {
@@ -52,7 +77,7 @@ public static partial class BayesPlots
 
     /// <summary>Compares the distribution of a quantity across chains by ranking their draws together.</summary>
     /// <param name="quantities">
-    /// One or more scalar quantities. Each must have the same number of chains and draws per chain. Use original
+    /// One or more scalar quantities with at least two chains and matching chain counts and lengths. Use original
     /// posterior chains, including unmodified imported chains, or predictions from them.
     /// </param>
     /// <param name="band">
@@ -67,13 +92,20 @@ public static partial class BayesPlots
     /// <para>
     /// For each quantity, pool the chains and sort the draws from smallest to largest. At a horizontal position of
     /// 0.25, a height of 0.40 means that 40% of that chain's draws are in the lowest quarter of the pooled draws.
-    /// Chains that explore the same distribution should have curves near the diagonal.
+    /// Above the diagonal, the chain has a larger share of low values than the pooled sample. Below it, the chain
+    /// has a smaller share. The chain curves share a panel and a color. Plot one quantity at a time to locate
+    /// a problem.
     /// </para>
     /// <para>
-    /// The band covers all chains and all evaluated ranks together for one quantity at a time. It assumes nearly
+    /// The default band aims to contain all chains at all evaluated ranks for one quantity in 95% of repeated
+    /// simulations from a common distribution. This coverage applies separately to each quantity. It assumes nearly
     /// independent draws. Correlation between successive draws can push a curve outside even when the chains agree.
     /// Staying inside cannot establish convergence. Check the traces, R-hat for agreement between chains and effective
     /// sample sizes for precision.
+    /// </para>
+    /// <para>
+    /// The plot connects the evaluated ranks with straight lines. The description counts curves outside the band
+    /// at one or more of those ranks. Both the plot and the count can miss a departure at a rank between them.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="quantities"/> is null.</exception>
@@ -161,24 +193,43 @@ public static partial class BayesPlots
     /// For posterior draws the interval describes plausible values given the model and data. The default line runs from
     /// the 5th to the 95th percentile. A shortest interval instead looks for the narrowest span covering the requested
     /// probability. Tied values can make the actual coverage higher. For a skewed distribution the mean can be far from
-    /// the middle of the interval.
+    /// the middle of the interval. For a simulated response the interval also reflects random variation in a new
+    /// observation. Its width can be much greater than the interval for the expected response.
     /// </para>
-    /// <para>The rows share one horizontal scale. Select quantities whose units make comparison meaningful.</para>
+    /// <para>The rows share one horizontal scale. Choose quantities in comparable units.</para>
     /// </remarks>
     /// <example>
-    /// Compare the uncertainty in the means of two sensors. Request a shortest 80% interval for each.
-    /// <code>
+    /// Compare the means of two sensors. To see how much higher the second mean might be, subtract the two means
+    /// within each draw. The third row gives a shortest 80% interval for that difference. The amount of overlap
+    /// between the first two intervals cannot tell you the interval for the difference.
+    /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Bayesian.Plot;
     ///
     /// var model = new Model();
     /// var a = model.Parameter("a", new Normal(0, 2));
     /// var b = model.Parameter("b", new Normal(0, 2));
+    /// model.Deterministic("difference", b - a);
     /// model.Observe("left", new Normal(a, 1), [0.3, 0.7, 0.5]);
     /// model.Observe("right", new Normal(b, 1), [1.0, 1.4, 1.2]);
     /// var fit = model.Sample(new NutsOptions(14));
     /// var options = new SummaryOptions(0.8, SummaryInterval.Shortest);
     /// var figure = BayesPlots.Forest(fit.Quantities, options);
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.Plot
+    ///
+    /// let model = Model()
+    /// let a = model.Parameter("a", Normal(0., 2.))
+    /// let b = model.Parameter("b", Normal(0., 2.))
+    /// model.Deterministic("difference", b - a) |&gt; ignore
+    /// model.Observe("left", Normal(a, 1.), ReadOnlySpan [| 0.3; 0.7; 0.5 |])
+    /// model.Observe("right", Normal(b, 1.), ReadOnlySpan [| 1.0; 1.4; 1.2 |])
+    /// let fit = model.Sample(NutsOptions(14UL))
+    /// let options = SummaryOptions(0.8, SummaryInterval.Shortest)
+    /// let figure = BayesPlots.Forest(fit.Quantities, options)
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="quantities"/> is null.</exception>
@@ -211,7 +262,7 @@ public static partial class BayesPlots
 
     /// <summary>Plots each model's estimated predictive performance relative to the highest scoring model.</summary>
     /// <param name="ranking">
-    /// Models compared on the same prediction task and criterion by <see cref="ModelRanking.Create"/>.
+    /// Models ranked by <see cref="ModelRanking.Create"/> on the same prediction task, units and scoring criterion.
     /// </param>
     /// <returns>
     /// One row per model in rank order, best first. The best model and any others tied with it are at zero.
@@ -220,14 +271,21 @@ public static partial class BayesPlots
     /// <para>
     /// Expected log predictive density (ELPD) rewards models that assign more probability or density to held-out
     /// observations. Each point shows the model's total ELPD minus the best total. For example, −3 means the model
-    /// scored three natural log units lower across all held-out units.
+    /// scored three natural log units lower across all held-out units. The title identifies the scoring method.
+    /// PSIS-LOO uses Pareto-smoothed importance sampling to approximate leave-one-out prediction. WAIC, the widely
+    /// applicable information criterion, adjusts the fit to the observed data to estimate predictive performance.
     /// </para>
     /// <para>
     /// Lines extend one paired standard error in each direction. For n held-out units, take the sample standard
     /// deviation of the n score differences and multiply it by the square root of n. This calculation treats the units
     /// as independent. A single unit gives no error estimate, so only the point appears. Use the lines to judge the
-    /// size of the gap relative to its uncertainty. Check the score warnings before drawing conclusions from the order.
-    /// See <see cref="ScoreDifferences"/> for a worked comparison.
+    /// size of the gap relative to its uncertainty. They give no probability that a model is best. Check score
+    /// warnings before interpreting the order.
+    /// </para>
+    /// <para>
+    /// A model always ranks first, even when the scores are close. <see cref="ModelRanking.HasClearBest"/> uses
+    /// a rule of thumb that requires the lead over each alternative to exceed both four natural log units and
+    /// twice the paired standard error. For a comparison with a fixed reference, see <see cref="ScoreDifferences"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="ranking"/> is null.</exception>

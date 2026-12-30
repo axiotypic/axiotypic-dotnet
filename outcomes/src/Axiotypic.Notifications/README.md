@@ -65,7 +65,8 @@ An operation on a code and a string treats invalid text in one of two ways:
 | `code < text`, `code.CompareTo(text)` | Throws, as `FromString` does | Only two codes have an order, so C# converts the text |
 | `DiagnosticCode code = text` | Throws, as `FromString` does | A code always holds valid text, unless it is empty |
 
-The exception is `DiagnosticCode.Empty`, the default value. It equals null and empty text, and a notification refuses it.
+The exception is `DiagnosticCode.Empty`, the default value. It equals both null and empty text. For a nullable
+`DiagnosticCode?`, only a missing code equals null text. A notification rejects an empty code.
 
 In F#, `code = text` converts the text first, so invalid text throws. The compiler gives warning FS3391 there. Use
 `code.Equals text` to compare, and `TryParse` to read a code:
@@ -87,6 +88,9 @@ match DiagnosticCode.TryParse text with
 Reading a notification requires a valid `code`, a `level` and a non-empty `message`. A level can be a case-insensitive
 name or the corresponding integer from 0 to 5. Missing or invalid values cause a `JsonException`.
 
+In a dictionary, use level names as keys. The converter rejects numeric keys such as `"2"`. The JSON form of
+`DiagnosticCode.Empty` is `""`, both on its own and as a key.
+
 If your `JsonSerializerOptions` hold a converter for all enums, such as `JsonStringEnumConverter`, it replaces the one
 for levels. A level is then written as that converter writes it, for example as `Error`.
 
@@ -97,4 +101,5 @@ to describe them.
 
 ## Debug and trace notifications
 
-`AddDebug` and `AddTrace` are compiled only into callers that define `DEBUG`.
+Unless the calling code defines `DEBUG`, the compiler omits calls to `AddDebug` and `AddTrace` and skips their arguments.
+The factories `Notification.Debug` and `Notification.Trace` always run when called.

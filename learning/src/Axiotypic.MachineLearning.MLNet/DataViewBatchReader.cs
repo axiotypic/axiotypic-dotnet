@@ -6,11 +6,40 @@ using Microsoft.ML;
 
 namespace Axiotypic.MachineLearning.MLNet;
 
-/// <summary>Reads a view through one cursor, a bounded number of rows at a time.</summary>
-/// <remarks>The reader has one buffer, so <see cref="Read"/> replaces the rows of the batch before.</remarks>
+/// <summary>Reads an ML.NET view through one cursor into reusable batches of double-precision values.</summary>
+/// <remarks>
+/// Call <see cref="Read"/> in a loop and consume <see cref="Features"/> and <see cref="Labels"/> before
+/// the next call. Both refer to the reader's buffers. Copy any data you need to keep. Dispose the reader
+/// to release the cursor, including when you leave the loop early.
+/// <para>Each row becomes a dense vector. A sparse vector that stores only 7 in slot 1 of three slots
+/// becomes <c>[0, 7, 0]</c>. An explicit NaN is an error, even when a model accepts missing values.</para>
+/// </remarks>
+/// <example>
+/// Request the labels explicitly. With a limit of two rows, the last batch contains just one row.
+/// <code>
+/// using System.Collections.Generic;
+/// using System.Numerics.Tensors;
+/// using Axiotypic.MachineLearning.MLNet;
+///
+/// var x = Tensor.Create&lt;double&gt;([1, 2, 3], [3, 1]);
+/// var view = DataViews.FromMatrix(x, [3, 5, 7]);
+/// using var reader = new DataViewBatchReader(view, label: "Label", batchRows: 2);
+/// var sizes = new List&lt;int&gt;();
+/// double total = 0;
+/// while (reader.Read())
+/// {
+///     sizes.Add(reader.RowCount);
+///     foreach (var label in reader.Labels)
+///     {
+///         total += label;
+///     }
+/// }
+/// // sizes contains 2 and 1. The total is 15.
+/// </code>
+/// </example>
 public sealed class DataViewBatchReader : IDisposable
 {
-    /// <summary>The number of rows in a batch unless the caller chooses another.</summary>
+    /// <summary>The default maximum of 256 rows per batch.</summary>
     public const int DefaultBatchRows = 256;
 
     private readonly CancellationToken _cancellationToken;
@@ -22,13 +51,19 @@ public sealed class DataViewBatchReader : IDisposable
     private readonly int _batchRows;
     private bool _finished;
 
-    /// <summary>Opens a cursor on the columns that the reader needs, and no others.</summary>
-    /// <param name="view">The view to read.</param>
-    /// <param name="features">A column of Single or Double vectors with a fixed length.</param>
-    /// <param name="label">A column of Single or Double numbers, or null to read only features.</param>
-    /// <param name="batchRows">The largest number of rows to hold at once.</param>
-    /// <param name="cancellationToken">Checked before each row. A cursor has no token, so one slow row can delay it.</param>
-    /// <exception cref="ArgumentException">A column is absent or has another type.</exception>
+    /// <summary>Checks the column types and opens a cursor without advancing to the first row.</summary>
+    /// <param name="view">The input view. Its row count can be unknown.</param>
+    /// <param name="features">Name of a fixed-length Single or Double vector column.</param>
+    /// <param name="label">Name of a scalar Single or Double column, or null to read only features,
+    /// even if the view contains a column named <c>Label</c>.</param>
+    /// <param name="batchRows">Positive maximum number of rows in a batch.</param>
+    /// <param name="cancellationToken">Checked when opening the reader and before advancing the cursor.
+    /// An operation in progress can delay cancellation.</param>
+    /// <exception cref="ArgumentNullException">The view or feature column name is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="batchRows"/> is less than one.</exception>
+    /// <exception cref="ArgumentException">A requested column is missing, has the wrong type or holds keys.</exception>
+    /// <exception cref="OverflowException">The feature buffer exceeds <see cref="int.MaxValue"/> elements.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was already requested.</exception>
     public DataViewBatchReader(IDataView view, string features = "Features", string? label = null,
         int batchRows = DefaultBatchRows, CancellationToken cancellationToken = default)
         : this(view, features, label, batchRows, null, cancellationToken)
@@ -74,23 +109,31 @@ public sealed class DataViewBatchReader : IDisposable
         }
     }
 
-    /// <summary>The number of features in each row.</summary>
+    /// <summary>Gets the fixed number of feature slots in each row, available before the first read.</summary>
     public int FeatureCount { get; }
 
-    /// <summary>The number of rows in the current batch.</summary>
+    /// <summary>Gets the batch size, zero before the first read and after <see cref="Read"/> returns false.</summary>
     public int RowCount { get; private set; }
 
-    /// <summary>The features of the current batch, one row after another. The next read overwrites them.</summary>
+    /// <summary>Gets the current batch as a borrowed matrix of shape <c>[RowCount, FeatureCount]</c>.</summary>
+    /// <remarks>Entry <c>[i, j]</c> is slot <c>j</c> of row <c>i</c> within this batch. Both indices start at zero.
+    /// The next call to <see cref="Read"/> can overwrite the values.</remarks>
     public ReadOnlyTensorSpan<double> Features =>
         new(_features, [RowCount, FeatureCount]);
 
-    /// <summary>The labels of the current batch, or nothing if the reader has no label. The next read overwrites them.</summary>
+    /// <summary>Gets one target per current row, or an empty span if no label column was requested.</summary>
+    /// <remarks>The labels follow the same row order as <see cref="Features"/>. The next call to
+    /// <see cref="Read"/> can overwrite them.</remarks>
     public ReadOnlySpan<double> Labels => _label is null ? default : _labels.AsSpan(0, RowCount);
 
-    /// <summary>Reads the next batch. Only the last one can have fewer rows than the others.</summary>
-    /// <remarks>After an exception, dispose the reader. Another read would go on after the bad row.</remarks>
-    /// <returns>False if no rows remain.</returns>
-    /// <exception cref="InvalidDataException">A value is missing or infinite, or a row has the wrong length.</exception>
+    /// <summary>Fills the buffers with the next batch in cursor order.</summary>
+    /// <returns>True if the batch contains at least one row. The last batch may be short.
+    /// Once the cursor is exhausted, further calls return false.</returns>
+    /// <remarks>If a read throws, dispose the reader. The cursor may already have advanced past part
+    /// of a batch, so retrying can skip rows.</remarks>
+    /// <exception cref="InvalidDataException">A feature or requested label is NaN or infinite, or a row's
+    /// vector length differs from <see cref="FeatureCount"/>.</exception>
+    /// <exception cref="OperationCanceledException">The supplied token signaled cancellation.</exception>
     public bool Read()
     {
         RowCount = 0;
@@ -115,6 +158,6 @@ public sealed class DataViewBatchReader : IDisposable
         return RowCount > 0;
     }
 
-    /// <inheritdoc/>
+    /// <summary>Releases the cursor opened by this reader.</summary>
     public void Dispose() => _cursor.Dispose();
 }

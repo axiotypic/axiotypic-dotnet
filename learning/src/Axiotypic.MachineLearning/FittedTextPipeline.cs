@@ -43,12 +43,17 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
 
     /// <summary>Returns one prediction per document, in input order.</summary>
     /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <param name="documents">Documents in input order. Words outside the fitted vocabulary contribute no
+    /// counts.</param>
     /// <exception cref="ArgumentException">A document is null.</exception>
     /// <exception cref="OverflowException">A scaled count or a prediction is outside the finite double range.</exception>
     public double[] Predict(IReadOnlyList<string> documents) => Model.Predict(Count(documents));
 
     /// <summary>Writes one prediction per document to a destination of exactly that length.</summary>
     /// <remarks>Words that the training documents did not contain have no effect.</remarks>
+    /// <param name="documents">Documents in input order. Words outside the fitted vocabulary contribute no
+    /// counts.</param>
+    /// <param name="destination">A separate buffer with exactly one element per document, in input order.</param>
     /// <exception cref="ArgumentException">A document is null, or the destination has the wrong length.</exception>
     /// <exception cref="OverflowException">A scaled count or a prediction is outside the finite double range.</exception>
     public void PredictInto(IReadOnlyList<string> documents, Span<double> destination)

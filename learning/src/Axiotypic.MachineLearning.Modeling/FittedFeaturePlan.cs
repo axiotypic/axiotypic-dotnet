@@ -23,6 +23,9 @@ public sealed class FittedFeaturePlan
     /// trimming text and mapping unseen values to a reserved key.</remarks>
     public DesignSchema Schema { get; }
 
+    internal IReadOnlyList<PredictorInput> PredictorInputs => field ??= [.. Features.Select(feature =>
+        new PredictorInput(feature.Source.Name, feature.Source.ItemType, PredictorInputRoles.Predictor))];
+
     /// <summary>Encodes new observations using the rules learned during fitting.</summary>
     /// <param name="data">A nonempty frame with the original predictors in any order. Extra columns are ignored.</param>
     /// <returns>A dense matrix that owns its data, with one row per observation in input order and

@@ -33,7 +33,7 @@ public sealed class ValueTypeSchemaTests
     [InlineData("country", """{"maxLength":2,"type":"string","format":"country-code"}""")]
     [InlineData("path", """{"maxLength":1024,"type":"string","format":"uri-ascii-path"}""")]
     [InlineData("email", """{"type":"string","format":"email-address"}""")]
-    [InlineData("code", """{"maxLength":12,"minLength":9,"pattern":"^[A-Z]{3,4}[0-9]{6,8}$","type":"string","format":"diagnostic-code","examples":["ABC123456"]}""")]
+    [InlineData("code", """{"maxLength":12,"pattern":"^([A-Z]{3,4}[0-9]{6,8})?$","type":"string","format":"diagnostic-code","examples":["ABC123456"]}""")]
     [InlineData("level", """{"enum":["trace","debug","information","warning","error","critical"],"type":"string"}""")]
     [InlineData("light", """{"enum":["red","amber","green"],"type":"string","format":"traffic-light"}""")]
     [InlineData("count", """{"type":"integer","format":"int32"}""")]
@@ -73,6 +73,26 @@ public sealed class ValueTypeSchemaTests
         AssertSchema("""{"type":["null","string"],"format":"hex"}""", document.GetProperty<Model>("optionalHex"));
         Assert.Equal("#/components/schemas/BinaryValue", document.GetProperty<Model>("binary")["$ref"]?.GetValue<string>());
         Assert.Equal("byte", document["components"]?["schemas"]?["BinaryValue"]?["format"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_code_schema_allows_the_empty_string_that_the_converter_writes()
+    {
+        var document = await s_document.Value.ConfigureAwait(true);
+        var schema = document.Resolve(document.GetProperty<Model>("code"));
+        var pattern = Assert.IsType<string>(schema["pattern"]?.GetValue<string>());
+
+        Assert.Null(schema["minLength"]);
+        foreach (var code in new[] { DiagnosticCode.Empty, new DiagnosticCode("ABC123456"), new DiagnosticCode("ABCD12345678") })
+        {
+            Assert.Matches(pattern, JsonSerializer.SerializeToNode(code)?.GetValue<string>());
+        }
+
+        Assert.DoesNotMatch(pattern, "ABC12345");
+        Assert.DoesNotMatch(pattern, "abc123456");
+
+        var notification = await OpenApiDocuments.CreateAsync<Notification>(options => options.AddValueTypeSchemas()).ConfigureAwait(true);
+        Assert.Equal(9, notification.GetProperty<Notification>("code")["minLength"]?.GetValue<int>());
     }
 
     [Fact]
@@ -329,7 +349,7 @@ public sealed class ValueTypeSchemaTests
 
         Assert.Equal(20, document.GetProperty<LimitedModel>("shortPath")["maxLength"]?.GetValue<int>());
         Assert.Equal(1024, document.GetProperty<LimitedModel>("longPath")["maxLength"]?.GetValue<int>());
-        Assert.Equal(9, document.GetProperty<LimitedModel>("code")["minLength"]?.GetValue<int>());
+        Assert.Equal(2, document.GetProperty<LimitedModel>("code")["minLength"]?.GetValue<int>());
         AssertSchema("""{"minimum":10,"maximum":200,"type":"integer"}""", document.GetProperty<LimitedModel>("count"));
     }
 
