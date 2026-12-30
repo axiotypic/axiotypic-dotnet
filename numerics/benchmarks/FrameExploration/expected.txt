@@ -1,0 +1,52 @@
+== Extract a site code
+code: A, A, B, NA, NA
+problem: NA, NA, NA, malformed, missing
+malformed rows: 3 (source line 5)
+missing rows: 4 (source line 6)
+disagreement: no, no, yes, unknown, unknown
+rows that disagree: 2 (source line 4)
+code at that row: B, declared A
+declared site: categorical True, labels 3
+declared site after Map: categorical False, labels 0
+== Count the codes
+levels: A, B, C
+counts of the levels: 2, 1, 0
+share of valid rows: 0.6667, 0.3333, 0.0000
+excluded: 1 malformed, 1 missing
+observed groups: A 2, B 1
+distinct observed codes: 2
+distinct observed codes, from Profile: 2
+levels with no rows: C
+tie, by level: A 2, B 2, C 0
+tie, by first row: B 2, A 2
+no valid codes, by level: A 0, B 0, C 0
+no valid codes, share: NaN, NaN, NaN
+no valid codes, observed groups: 0
+no valid codes, distinct: NA
+== Sample the rows
+positions 2, 0, 2: lines 4, 2, 4
+records: B-03, A-01, B-03
+weights: 2, 1, 2
+with replacement, repeated: True
+without replacement, distinct: True
+without replacement, repeated: True
+all rows, each once: True
+empty sample: 0 rows, columns 3
+six rows of five without replacement: rejected
+three rows of an empty frame with replacement: rejected
+== Sample with weights
+rows drawn: 20000 of 20000
+the row of zero weight: 0
+largest gap from the expected share: below 0.02
+negative weight: rejected
+all weights zero: rejected
+NaN weight: rejected
+without replacement, distinct: True
+without replacement, the row of zero weight: absent
+without replacement, more rows than positive weights: rejected
+without replacement, largest gap of the first row: below 0.02
+== Draws with seed 1660, recorded and not worked out by hand
+with replacement: 3, 2, 0, 3, 3, 4, 3, 1
+without replacement: 4, 1, 0
+weighted counts: 2001, 6097, 3976, 0, 7926
+weighted without replacement: 4, 1, 0, 2
