@@ -1,0 +1,100 @@
+---
+title: Ranking and stacking of several models
+description: Put several models of the same data in order, and find the mix of them that predicts best.
+apis:
+  - Axiotypic.Statistics.Bayesian.ModelRanking
+  - Axiotypic.Statistics.Bayesian.RankedModel
+  - Axiotypic.Statistics.Bayesian.MixedPredictions
+---
+
+{{< include _package.qmd >}}
+
+## Definition
+
+Let $K$ models be fitted to the same $n$ units. Model $k$ has a score $\mathrm{elpd}_{ik}$ for unit $i$, from
+[leave-one-out cross-validation](psis-loo.qmd) or from the [information criterion](waic.qmd). It is the logarithm of a
+predictive density, $\log p(y_i \mid y_{-i}, M_k)$.
+
+A *mix* of the models predicts with a weighted average of their densities. *Stacking* chooses the weights whose mix
+would have predicted the units best [@yao2018, equation 2.2 and the text after equation 2.3]:
+
+$$ \max_w \; \frac{1}{n} \sum_{i=1}^n \log \sum_{k=1}^K w_k \, e^{\mathrm{elpd}_{ik}} , $$ {#eq-stacking}
+
+where no weight is negative and the weights add up to 1.
+
+A weight is not the probability that a model is true. A model can predict well and still have a weight near zero, if
+another one already predicts everything that it does.
+
+@yao2018 introduced stacking of predictive distributions, and extended earlier work on stacking of point estimates. We
+read [version 3](https://arxiv.org/abs/1704.02030v3) of the paper on arXiv. Its section and equation numbers are used
+here.
+
+## Algorithm
+
+**Order.** `ModelRanking.Create` sorts the models by total score, largest first. It [compares](comparison.qmd) each one
+with the best, which gives a difference $\Delta$ and its standard error.
+
+**Clearly worse.** `IsClearlyWorse` is true if the model is behind by more than 4 and by more than two standard errors.
+Below a difference of 4, the models make similar predictions, and the standard error is unreliable
+[@sivula2025, section 6, scenario 1]. @mclatchie2024 [section 5, scenario 1] give the same limit. We read
+[version 6](https://arxiv.org/abs/2008.10296v6) of the first paper and [version 3](https://arxiv.org/abs/2309.03742v3)
+of the second on arXiv. The limit of two standard errors is a common rule of thumb, for which the source code names no
+source.
+
+**Weights.** The function in @eq-stacking has a single highest value. The code finds it with a *primal-dual
+interior-point method*. This keeps every weight above zero and moves toward the solution by Newton steps. The code
+divides each density by the largest one for the same unit, which changes no weight and prevents overflow.
+
+**Stopping.** Let $g_k$ be the slope of the function in the direction of weight $k$. For any other weights, the mean log
+score is higher by at most $\log \max_k g_k$. The code accepts its result only if this is at most $10^{-9}$, and throws
+otherwise. This follows from the shape of the logarithm, so it needs no source.
+
+**Mixed predictions.** `MixPredictions` takes draws from each model in proportion to its weight
+[@yao2018, equation 2.3]. A weight times the number of draws is rarely a whole number. One random number between 0 and 1
+decides for all the models whether to round up or down. Each draw comes whole from one model, and none is used twice.
+
+::: {.callout-note}
+
+## Citation not checked
+
+A comment in the source code names section 11.7 of *Convex Optimization* by Boyd and Vandenberghe (2004) for the search.
+We did not read it, so nobody has compared the code with it for this page. The [tests](#validation) check the weights in
+another way.
+:::
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code also accepts scores from the information criterion. @yao2018 use leave-one-out densities. | Not recorded in the source code. |
+| @yao2018 suggest that a strong prior for the weights can help if there are many models. The code has none. | Not recorded in the source code. |
+| @mclatchie2024 estimate how much the best of several models owes to luck. The code gives no such estimate. With more than two models and no clear best one, the text of the ranking warns about it. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Few units.** The weights can be unstable if there are few units for the number of parameters
+  [@yao2018, section 2.3]. @sivula2025 [section 6, scenario 3] warn about fewer than 100 units for the standard error.
+- **Outliers.** A bad model of the data can bias the difference and its error [@sivula2025, section 6, scenario 2]. Check
+  each model first.
+- **Many models.** The best of several models looks better than it is, because luck helps to choose it
+  [@mclatchie2024, section 2.2].
+- **Similar models share a weight.** With two copies of one model, only the sum of their weights has a meaning.
+- **Unreliable scores.** The ranking repeats the warnings of each score. It does not leave those units out.
+
+## Validation
+
+| Check | Largest difference allowed |
+| --- | --- |
+| Order, differences and standard errors from `compare` in ArviZ Stats 1.4.0 | $10^{-12}$, relative |
+| Weights from the same function | $10^{-5}$, because its search stops early |
+| The same weights, solved again with 40 digits | $10^{-9}$ |
+| The share of a model that has a copy, against the weight without the copy | $10^{-7}$ |
+
+: Tests of the ranking {tbl-colwidths="[70,30]"}
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ModelRankingTests.cs)
+and the [notes on the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#stacking-weights).
+
+## References {.unnumbered}
