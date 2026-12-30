@@ -122,12 +122,12 @@ public static class KruskalWallisTest
             }
         }
 
-        _ = Stats.TryGetMeanRanks<T>(values, ranks);
+        _ = Stats.TryGetMeanRanks<T>(values, ranks, out var ties);
 
         // Subtracting the mean rank first loses no digits to cancellation. Both are multiples of a half, so each
         // difference is exact.
         var center = (count + 1.0) / 2.0;
-        var (between, total) = (0.0, 0.0);
+        var between = 0.0;
         start = 0;
 
         foreach (var sample in samples)
@@ -137,16 +137,15 @@ public static class KruskalWallisTest
 
             foreach (var rank in ranks.Slice(start, length))
             {
-                var distance = rank - center;
-                sum += distance;
-                total += distance * distance;
+                sum += rank - center;
             }
 
             between += sum * (sum / length);
             start += length;
         }
 
-        // If all values are equal, this is zero over zero.
+        // Ties leave less spread among the ranks. If all values are equal, there is none, and this is zero over zero.
+        var total = (double)(Stats.GetCubeLessItself(count) - ties) / 12.0;
         var statistic = (count - 1.0) * (between / total);
         var degrees = samples.Count - 1;
         return new KruskalWallisTestResult
