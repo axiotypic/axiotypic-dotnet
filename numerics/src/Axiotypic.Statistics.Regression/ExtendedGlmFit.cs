@@ -10,9 +10,10 @@ namespace Axiotypic.Statistics.Regression;
 /// <remarks>
 /// <para>
 /// Three properties are null if the fit cannot support them. <see cref="Dispersion"/> is null if no degrees of freedom are
-/// left to estimate it. <see cref="LogLikelihood"/> is null if counts have precisions, which name no probability distribution.
-/// <see cref="Ordinary"/> is null if the model has weights, because the tests, intervals, diagnostics and saved files of a
-/// <see cref="RegressionFit"/> do not allow for them.
+/// left to estimate it. <see cref="LogLikelihood"/> is null for a quasi model and if counts have precisions, because they name
+/// no probability distribution. <see cref="Ordinary"/> is null if the model has weights or is not one of the three models of
+/// <see cref="GeneralizedLinearModel"/>, because the tests, intervals, diagnostics and saved files of a
+/// <see cref="RegressionFit"/> do not allow for that.
 /// </para>
 /// <para>
 /// Rounding can leave a tiny positive deviance where the exact one is zero, for example if a Gaussian model with weights
@@ -50,10 +51,11 @@ public sealed class ExtendedGlmFit
     /// <summary>Gets the model that was fitted.</summary>
     public GlmSpec Specification { get; }
 
-    /// <summary>Gets the fit from <see cref="GeneralizedLinearModel"/>, or null if the model has weights.</summary>
+    /// <summary>Gets the fit from <see cref="GeneralizedLinearModel"/>, or null if that class cannot fit the model.</summary>
     /// <remarks>
-    /// A model without weights is an ordinary one, so <see cref="Glm"/> passes it on unchanged. Use this fit for tests,
-    /// intervals, diagnostics and files. Every other property of this class agrees with it exactly.
+    /// <see cref="Glm"/> passes a model on unchanged if it has no weights and has the link and the variance law of a
+    /// <see cref="RegressionSpec"/>. Use this fit for tests, intervals, diagnostics and files. Every other property of this
+    /// class agrees with it exactly.
     /// </remarks>
     public RegressionFit? Ordinary { get; }
 
@@ -75,16 +77,19 @@ public sealed class ExtendedGlmFit
 
     /// <summary>Gets the factor that multiplies the variance law, or null if it cannot be estimated.</summary>
     /// <remarks>
-    /// It is 1 for binomial and Poisson models, which fix it. For a Gaussian model it is the deviance divided by the degrees
-    /// of freedom, which estimates the variance of an observation with a precision of one. It is null if there are none.
+    /// It is <see cref="GlmSpec.KnownDispersion"/> if the model has one, which is 1. For a Gaussian model it is the deviance
+    /// divided by the degrees of freedom, which estimates the variance of an observation with a precision of one. A gamma or
+    /// quasi model uses the squared residuals, each divided by the variance law and multiplied by its weights, instead of the
+    /// deviance. The deviance of a gamma model depends much more on rounding in observations near zero. The property is null
+    /// if there are no degrees of freedom.
     /// </remarks>
     public double? Dispersion { get; }
 
     /// <summary>Gets the estimated coefficient covariance in schema order.</summary>
     /// <remarks>
     /// The square root of entry [i, i] is the standard error of coefficient i. If you multiply every precision by the same
-    /// number, a Gaussian model has the same covariance, because the dispersion changes to match. The dispersion of a count
-    /// model is fixed, so its covariance is divided by that number.
+    /// number, a model with an estimated dispersion has the same covariance, because the dispersion changes to match. If the
+    /// dispersion is fixed, the covariance is divided by that number.
     /// </remarks>
     /// <exception cref="InvalidOperationException"><see cref="Dispersion"/> is null.</exception>
     public ReadOnlyTensorSpan<double> Covariance => Dispersion is null
@@ -94,7 +99,8 @@ public sealed class ExtendedGlmFit
     /// <summary>Gets the fitted mean of each design row, with any offset. For binomial data it is a probability per trial.</summary>
     /// <remarks>
     /// A row with a frequency of zero has no part in the estimates. Its fitted mean comes from the rounded coefficients, as in
-    /// <see cref="PredictMean"/>. If it is too large for a double, it is infinite here, but <see cref="PredictMean"/> throws.
+    /// <see cref="PredictMean"/>. If it is too large for a double, it is infinite here. If the link gives the row no possible
+    /// mean, it is NaN here. <see cref="PredictMean"/> throws for both.
     /// </remarks>
     public ReadOnlySpan<double> FittedValues => _weighted is null ? Ordinary!.FittedValues : _weighted.Means;
 
@@ -108,16 +114,24 @@ public sealed class ExtendedGlmFit
     /// <summary>Gets the residual deviance before division by the dispersion.</summary>
     /// <remarks>
     /// Each row adds its frequency times its precision times its unit deviance. For a Gaussian model the unit deviance is the
-    /// squared residual. For counts it is twice the log likelihood lost relative to a mean equal to the observation.
+    /// squared residual. For counts it is twice the log likelihood lost relative to a mean equal to the observation, and for
+    /// gamma data that loss divided by the shape. It is NaN for a variance law without
+    /// <see cref="VarianceLaw.HasUnitDeviance"/>.
     /// </remarks>
     public double Deviance { get; }
 
     /// <summary>Gets the maximized log likelihood with its constants, or null if the model has none.</summary>
     /// <remarks>
+    /// <para>
     /// A precision changes the variance of a count but does not say which probability distribution the count has. So a count
     /// model with precisions has no likelihood, and you cannot compare it with another by a likelihood ratio, AIC or BIC. A
     /// Gaussian model with precisions has one. Its variance is the deviance divided by the number of observations. A perfect
     /// Gaussian fit gives positive infinity.
+    /// </para>
+    /// <para>
+    /// A gamma model uses the shape with the largest likelihood for these means, not one divided by <see cref="Dispersion"/>. An
+    /// exponential model has a shape of one. A quasi model has no likelihood.
+    /// </para>
     /// </remarks>
     public double? LogLikelihood { get; }
 
@@ -134,7 +148,50 @@ public sealed class ExtendedGlmFit
     /// <param name="offset">One offset per row of the same kind as in the model, or null if it has none.</param>
     /// <returns>Means in row order. A missing predictor gives NaN for that row.</returns>
     /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The link or the variance law gives a row with complete inputs no possible
+    /// mean. For example, <see cref="MeanLink.Identity"/> can give a gamma model a negative one.</exception>
     /// <exception cref="OverflowException">A predictor or a mean overflows for a row with complete inputs.</exception>
-    public double[] PredictMean(DesignMatrix rows, Offset? offset = null) =>
-        Ordinary?.PredictMean(rows, offset) ?? Specification.Regression.PredictMean(rows, Coefficients, offset);
+    public double[] PredictMean(DesignMatrix rows, Offset? offset = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return Ordinary is not null ? Ordinary.PredictMean(rows, offset)
+            : Specification.Kind == GlmKind.Ordinary ? Specification.Regression.PredictMean(rows, Coefficients, offset)
+            : PredictGeneral(rows, offset);
+    }
+
+    private double[] PredictGeneral(DesignMatrix rows, Offset? offset)
+    {
+        RegressionSpec.ValidateRows(Schema, Specification.Offset?.IsLogExposure, rows, offset);
+        var means = new double[rows.RowCount];
+        for (var i = 0; i < means.Length; i++)
+        {
+            var row = rows.RowSpan(i);
+            var known = offset is null ? 0 : offset.Values[i];
+            if (row.Contains(double.NaN) || double.IsNaN(known))
+            {
+                means[i] = double.NaN;
+                continue;
+            }
+
+            var predictor = NumericInput.Dot(row, Coefficients.AsReadOnlySpan()) + known;
+            if (!double.IsFinite(predictor))
+            {
+                throw new OverflowException($"The predictor overflowed at row {i}.");
+            }
+
+            means[i] = GlmRows.GetMean(Specification, predictor);
+            if (double.IsNaN(means[i]))
+            {
+                throw new ArgumentOutOfRangeException(nameof(rows), predictor, $"The linear predictor of row {i} has no mean " +
+                    $"that the {Specification.Link} link and the {Specification.Variance} variance law allow.");
+            }
+
+            if (double.IsInfinity(means[i]))
+            {
+                throw new OverflowException($"The mean overflowed at row {i}.");
+            }
+        }
+
+        return means;
+    }
 }

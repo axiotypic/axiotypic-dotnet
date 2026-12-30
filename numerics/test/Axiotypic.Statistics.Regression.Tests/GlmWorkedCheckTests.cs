@@ -169,4 +169,63 @@ public sealed class GlmWorkedCheckTests
         Assert.Null(poisson.LogLikelihood);
         Assert.Null(binomial.LogLikelihood);
     }
+
+    [Theory]
+    [InlineData(1, 1, 1, 1)]
+    [InlineData(0.5, 2, 0.25, 3)]
+    [InlineData(1e-6, 1, 1e6, 10)]
+    public void C33AGammaMeanIsTheWeightedMeanWithEachLink(double a, double b, double c, double d)
+    {
+        double[] precisions = [a, b, c, d];
+        double[] y = [1, 2, 4, 5];
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var total = precisions.Sum();
+        var mean = precisions.Zip(y, (w, value) => w * value).Sum() / total;
+        var pearson = precisions.Zip(y, (w, value) => w * (value / mean - 1) * (value / mean - 1)).Sum();
+        var deviance = precisions.Zip(y, (w, value) => 2 * w * (value / mean - 1 - Math.Log(value / mean))).Sum();
+        foreach (var (link, predictor, derivative) in new[]
+        {
+            (MeanLink.Identity, mean, 1), (MeanLink.Log, Math.Log(mean), mean), (MeanLink.NegativeReciprocal, -1 / mean, mean * mean),
+        })
+        {
+            var weights = ObservationWeights.Precision(precisions);
+            var gamma = Glm.Fit(GlmSpec.Gamma(design, Response.Gaussian(y), link, weights: weights)).GetFitOrThrow();
+            var exponential = Glm.Fit(GlmSpec.Exponential(design, Response.Gaussian(y), link, weights: weights)).GetFitOrThrow();
+
+            // The curvature is the total precision times the squared derivative over the squared mean.
+            var unit = mean * mean / (total * derivative * derivative);
+            foreach (var fit in new[] { gamma, exponential })
+            {
+                Near(predictor, fit.Coefficients[0]);
+                Near(mean, fit.FittedValues[0]);
+                Near(deviance, fit.Deviance);
+                Near(0, precisions.Select((w, i) => w * fit.Residuals[i]).Sum() / total);
+            }
+
+            Near(pearson / 3, gamma.Dispersion!.Value);
+            Near(pearson / 3 * unit, gamma.Covariance[0, 0]);
+            Assert.Equal(1, exponential.Dispersion);
+            Near(unit, exponential.Covariance[0, 0]);
+        }
+    }
+
+    [Fact]
+    public void C33TheLikelihoodOfAnExponentialModelIsThatOfItsRate()
+    {
+        // With a mean of 3, each waiting time y has the log density -log 3 - y / 3.
+        double[] y = [1, 2, 4, 5];
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var exponential = Glm.Fit(GlmSpec.Exponential(design, Response.Gaussian(y), MeanLink.Identity)).GetFitOrThrow();
+        Near(3, exponential.Coefficients[0]);
+        Near(-4 * Math.Log(3) - 4, exponential.LogLikelihood!.Value);
+
+        // A shape of k gives k log(k / 3) - log Γ(k) + (k - 1) log y - k y / 3. No shape can do better than the fitted one.
+        var gamma = Glm.Fit(GlmSpec.Gamma(design, Response.Gaussian(y), MeanLink.Identity)).GetFitOrThrow();
+        double At(int k) => y.Sum(value => k * Math.Log(k / 3d) - Math.Log(Enumerable.Range(1, k - 1).Aggregate(1d, (f, i) => f * i))
+            + (k - 1) * Math.Log(value) - k * value / 3);
+        Near(exponential.LogLikelihood.Value, At(1));
+        var best = gamma.LogLikelihood!.Value;
+        Assert.All(Enumerable.Range(1, 12), k => Assert.True(At(k) <= best + 1e-12));
+        Assert.True(best - Math.Max(At(3), At(4)) < 0.05);
+    }
 }
