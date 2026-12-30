@@ -1,0 +1,202 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Modeling;
+
+namespace Axiotypic.Statistics.Regression;
+
+/// <summary>Gaussian mixed models whose likelihood has more than one peak or none.</summary>
+/// <remarks>
+/// Most expected values come from the density of the response under a given covariance of the groups. The tests calculate it from
+/// the covariance matrix of the rows, which the solver never forms.
+/// </remarks>
+public sealed class LikelihoodPeaksTests
+{
+    private const MixedModelMethod Restricted = MixedModelMethod.RestrictedMaximumLikelihood;
+    private const MixedModelMethod Maximum = MixedModelMethod.MaximumLikelihood;
+    private static readonly int[] s_pairs = [0, 0, 1, 1, 2, 2];
+    private static readonly int[] s_triples = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+    private static readonly int[] s_uneven = [0, 0, 0, 1, 1, 1, 2, 2];
+    private static readonly int[] s_parts = [0, 1, 0, 3, 2, 3, 4, 5];
+
+    // Each covariance is near the highest known peak, relative to the residual variance.
+    private static readonly Dictionary<string, Example> s_examples = new()
+    {
+        ["intercept, ML"] = new(Maximum, [14.2, 13.1, -9.2, -9.2, 18.3, 22.7],
+            [[6, 8, 6, 2, -4, 7], [1, 1, 2, 1, 0, 1]], new Term(s_pairs, [187.6])),
+        ["intercept, REML"] = new(Restricted, [29, 28, -122, -122, 39, 38], [[8, 5, -4, -2, 8, 7]], new Term(s_pairs, [36330])),
+        ["line, ML"] = new(Maximum, [-815, -919, -1118, -1669, -1078, -1965, 7546, 5524, -1549],
+            [[7, 4, -2, 6, 4, 7, 5, 3, -4], [1, 2, 0, 1, 1, 2, 2, 0, 0]], new Term(s_triples, [1.277e6, 4.041e5, 1.804e5])),
+        ["line, REML"] = new(Restricted, [-761, -573, -666, -191, -503, -435, -830, 1238, 1007],
+            [[8, 6, 7, -2, 7, 5, -4, 5, 4]], new Term(s_triples, [37940, 21220, 34670])),
+        ["independent line, ML"] = new(Maximum, [6.6, 12.4, 3.9, -2.6, -15.1, -10, -10.3, -11.8, -1.4],
+            [[-1, 1, -2, 1, 5, 3, 7, 8, -4]], new Term(s_triples, [94.14, 0, 16.02])),
+        ["independent line, REML"] = new(Restricted, [-269, 123, 159, -744, -465, -928, -493, 26, 545],
+            [[-4, 7, 8, 1, 7, -3, 2, 0, -2]], new Term(s_triples, [559700, 0, 89690])),
+        ["crossed, ML"] = new(Maximum, [0.3, 1.1, -0.6, -2.4, 1, 2.8], [[3, -2, 0, -2, 6, 7]],
+            new Term(s_pairs, [1311]), new Term([1, 1, 1, 0, 0, 1], [483.2])),
+        ["crossed, REML"] = new(Restricted, [-4.5, -8.3, 6.2, 6.4, 6, -3.7], [[8, 5, 1, 1, 3, 3]],
+            new Term(s_pairs, [5276]), new Term([2, 2, 1, 1, 0, 1], [2705])),
+        ["crossed with a variance of zero, REML"] = new(Restricted, [-207, -196, -189, 184, 170, -399, -397],
+            [[5, -4, 1, 1, 8, -1, 2], [0, 1, 1, 2, 1, 0, 0]],
+            new Term([0, 0, 0, 1, 1, 2, 2], [83340]), new Term([2, 0, 1, 0, 3, 0, 0], [0])),
+        ["nested, ML"] = new(Maximum, [2.6, 1.6, -1.3, 1.6, -0.2, 2.3, 2.8, 0.4], [[1, 5, -4, 6, -1, 7, 5, 3]],
+            new Term(s_uneven, [0]), new Term(s_parts, [1861])),
+        ["nested, REML"] = new(Restricted, [-10486, -10254, -10485, -6419, -7034, -6421, -6927, -7257],
+            [[1, 7, 5, 4, -4, 1, 2, -3]], new Term(s_uneven, [7.97e6]), new Term(s_parts, [1.781e5])),
+    };
+
+    public static TheoryData<string> Examples => [.. s_examples.Keys];
+
+    [Theory]
+    [MemberData(nameof(Examples))]
+    public void TheFitIsAtTheHighestPeak(string name)
+    {
+        // At the lower peak, the log likelihood is at least 1.4 smaller and the residual variance at least 40 times as large.
+        var example = s_examples[name];
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
+        var (expected, variance) = example.Evaluate();
+        Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+        Assert.Equal(1, fit.Dispersion / variance, 0.02);
+    }
+
+    [Theory]
+    [InlineData(Maximum)]
+    [InlineData(Restricted)]
+    public void NoFitOfAFewPairsIsBelowAnotherPeak(MixedModelMethod method)
+    {
+        // One variance is enough for a grid to find every peak.
+        double[] grid = [0, .. Enumerable.Range(-8, 57).Select(k => Math.Pow(10, k / 4.0))];
+        var random = new Philox(20);
+        var several = 0;
+        for (var model = 0; model < 1000; model++)
+        {
+            double[] effects = [Draw(1000), Draw(1000), Draw(1000)];
+            double[][] columns = [[.. s_pairs.Select(_ => Draw(8))], [.. s_pairs.Select(_ => Draw(8))]];
+            double[] y = [.. s_pairs.Select((group, i) => effects[group] + columns[0][i] + Draw(2))];
+            Example At(double variance) => new(method, y, columns, new Term(s_pairs, [variance]));
+            var values = Array.ConvertAll(grid, variance => At(variance).Evaluate().LogLikelihood);
+            several += Enumerable.Range(0, grid.Length).Count(k => (k == 0 || values[k] > values[k - 1])
+                && (k == grid.Length - 1 || values[k] > values[k + 1])) > 1 ? 1 : 0;
+            var fit = GeneralizedLinearMixedModel.Fit(At(0).Specify(), method).GetFitOrThrow();
+            Assert.True(fit.LogLikelihood > values.Max() - 0.01, $"Model {model}: {fit.LogLikelihood:R} is below {values.Max():R}.");
+        }
+
+        Assert.InRange(several, 50, 1000);
+
+        double Draw(double width) => width * (random.NextDouble() - 0.5);
+    }
+
+    [Theory]
+    [InlineData(1e3, 30)]
+    [InlineData(1e5, 30)]
+    [InlineData(1e5, 10000)]
+    [InlineData(1e7, 30)]
+    [InlineData(1e7, 10000)]
+    [InlineData(1e10, 30)]
+    public void MoreRowsDoNotRuleOutALowerPeak(double distance, double spacing)
+    {
+        // The means of x and the levels of the groups are in proportion. One steep line through all groups then explains the levels,
+        // and leaves large residuals within the groups. Large group effects and a slope of about 1 give much smaller ones.
+        double[] steps = [-2, -1, 0, 1, 2, -2, -1, 0, 1, 2];
+        double[] noise = [1, -2, 1, 1, -1, 0, 2, -1, -2, 1];
+        int[] groups = [.. Enumerable.Range(0, 40).Select(i => i / 10)];
+        double[] x = [.. groups.Select((group, i) => spacing * group + steps[i % 10])];
+        double[] y = [.. groups.Select((group, i) => distance * group + steps[i % 10] + noise[i % 10])];
+        // Within a group, the squares of the steps sum to 20, the products with the noise to -3 and the squares of the noise to 18.
+        const double Slope = 1 - 3 / 20.0;
+        const double Variance = 4 * (18 - 9 / 20.0) / (40 - 4 - 1);
+        var line = new DesignMatrixBuilder().Intercept().Continuous("x", x).Build();
+        var spec = new RegressionSpec(line, Response.Gaussian(y), Link.Identity).WithVarying(
+            GroupIndex.Create(Series.Create(groups, name: "g"), [0, 1, 2, 3]), new DesignMatrixBuilder(40).Intercept().Build());
+        var fit = GeneralizedLinearMixedModel.Fit(spec).GetFitOrThrow();
+        Assert.Equal(1, fit.Dispersion / Variance, 0.01);
+        Assert.Equal(Slope, fit.Coefficients[1], 0.01);
+    }
+
+    [Fact]
+    public void ALikelihoodWithoutAMaximumHasNoFit()
+    {
+        // The line and the two groupings together can match every response. The groupings alone cannot, so the density has no limit
+        // as the residual variance goes to zero.
+        double[] y = [-0.7, -0.6, -1.3, -3.4, -3.7, -1.4];
+        int[] other = [0, 1, 1, 2, 2, 0];
+        Example At(double variance, MixedModelMethod method) => new(method, y, [[-4, -3, 1, -3, 2, 6]],
+            new Term(s_pairs, [variance]), new Term(other, [variance]));
+        var values = Array.ConvertAll([1e4, 1e6, 1e8, 1e10], variance => At(variance, Maximum).Evaluate().LogLikelihood);
+        for (var k = 1; k < values.Length; k++)
+        {
+            Assert.InRange(values[k], values[k - 1] + 1, double.MaxValue);
+        }
+
+        Assert.IsType<NotConverged>(GeneralizedLinearMixedModel.Fit(At(1, Maximum).Specify(), Maximum).Value);
+        Assert.IsType<MixedModelFit>(GeneralizedLinearMixedModel.Fit(At(1, Restricted).Specify(), Restricted).Value);
+    }
+
+    // The covariance of a term holds the variance of the intercept. For a line, the covariance and the variance of the slope follow.
+    private sealed record Term(int[] Keys, double[] Covariance);
+
+    private sealed record Example(MixedModelMethod Method, double[] Y, double[][] Columns, params Term[] Terms)
+    {
+        public RegressionSpec Specify()
+        {
+            var one = new DesignMatrixBuilder(Y.Length).Intercept().Build();
+            var line = new DesignMatrixBuilder().Intercept().Continuous("x", Columns[0]).Build();
+            var design = Columns.Select((column, j) => (column, j)).Aggregate(new DesignMatrixBuilder(Y.Length).Intercept(),
+                (builder, item) => builder.Continuous<double>($"x{item.j}", item.column)).Build();
+            return Terms.Select((term, j) => (term, j)).Aggregate(new RegressionSpec(design, Response.Gaussian(Y), Link.Identity),
+                (spec, item) => spec.WithVarying(
+                    GroupIndex.Create(Series.Create(item.term.Keys, name: $"g{item.j}"), item.term.Keys.Distinct().ToArray()),
+                    item.term.Covariance.Length == 1 ? one : line,
+                    item.term.Covariance is [_, 0, _] ? Covariance.Diagonal : Covariance.Unstructured));
+        }
+
+        // The highest log likelihood over the coefficients and the residual variance, which it also returns.
+        public (double LogLikelihood, double Variance) Evaluate()
+        {
+            // Border the covariance of the rows with the design and the response. Elimination of the rows then leaves the
+            // generalized least squares problem, and elimination of the coefficients leaves the sum of squares.
+            var n = Y.Length;
+            var p = Columns.Length + 1;
+            var matrix = Enumerable.Range(0, n + p + 1).Select(_ => new double[n + p + 1]).ToArray();
+            for (var i = 0; i < n; i++)
+            {
+                matrix[i][i] = 1;
+                foreach (var (keys, covariance) in Terms)
+                {
+                    for (var j = 0; j < n; j++)
+                    {
+                        var (a, b) = (Columns[0][i], Columns[0][j]);
+                        matrix[i][j] += keys[i] != keys[j] ? 0 : covariance.Length == 1 ? covariance[0]
+                            : covariance[0] + covariance[1] * (a + b) + covariance[2] * a * b;
+                    }
+                }
+
+                for (var j = 0; j <= p; j++)
+                {
+                    matrix[i][n + j] = matrix[n + j][i] = j == 0 ? 1 : j == p ? Y[i] : Columns[j - 1][i];
+                }
+            }
+
+            var restricted = Method == MixedModelMethod.RestrictedMaximumLikelihood;
+            var logDeterminants = 0.0;
+            for (var k = 0; k < n + p; k++)
+            {
+                logDeterminants += k < n || restricted ? Math.Log(Math.Abs(matrix[k][k])) : 0;
+                for (var i = k + 1; i <= n + p; i++)
+                {
+                    for (var j = n + p; j > k; j--)
+                    {
+                        matrix[i][j] -= matrix[i][k] / matrix[k][k] * matrix[k][j];
+                    }
+                }
+            }
+
+            var degrees = restricted ? n - p : n;
+            var variance = -matrix[n + p][n + p] / degrees;
+            return (-0.5 * (degrees * (Math.Log(2 * Math.PI * variance) + 1) + logDeterminants), variance);
+        }
+    }
+}

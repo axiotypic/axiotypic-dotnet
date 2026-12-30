@@ -28,6 +28,16 @@ internal sealed partial class MixedModelSolver
     // stops, because the search can otherwise end far from the peak.
     private const double LargestImbalance = 0.01;
 
+    // With fewer degrees of freedom left for the residuals, their variance within the groups is too uncertain to judge a fit by.
+    private const int FewDegrees = 10;
+
+    // Group effects of this size, in units of the residuals, are practically free to take any value. With a much larger size, the
+    // system of the group effects can be too close to singular to factor.
+    private const double FreeEffects = 1e6;
+
+    // A difference in the log likelihood that is negligible for inference.
+    private const double LikelihoodTolerance = 0.01;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -53,6 +63,10 @@ internal sealed partial class MixedModelSolver
     private double _dispersion = 1;
     // The factored system of the last evaluation.
     private MixedSystem? _system;
+
+    // Where a climb ended, and the work that it took. The value is that of the objective, so a smaller one is better.
+    private sealed record Peak(bool Found, double Value, double Dispersion, double GradientNorm, double[] Point, double[] Units, int Iterations,
+        int Rescalings, int InteriorRestarts, int IntegratedSearches);
 
     // Pass coefficients of a Gaussian model to fit only what their means and the offsets leave of the response. Very large offsets
     // need this. A double does not have room for the digits of the response next to them, or for those of a coefficient.
@@ -151,7 +165,7 @@ internal sealed partial class MixedModelSolver
             return value;
         }
 
-        var iterations = used;
+        var iterations = 0;
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective)
         {
@@ -163,55 +177,97 @@ internal sealed partial class MixedModelSolver
             return result;
         }
 
-        LbfgsBResult search;
-        double value;
-        while (true)
+        // Climb from the point to a peak of the likelihood. A search that stops short of one continues in other units or from another
+        // point.
+        Peak Climb()
         {
-            search = Search(Objective);
-            value = Objective(point, gradient);
-            if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
+            iterations = used;
+            var (rescalings, restarts, integrated) = (0, 0, 0);
+            while (true)
             {
-                if (record is not null)
+                var search = Search(Objective);
+                var value = Objective(point, gradient);
+                if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
                 {
-                    record.IntegratedSearches++;
+                    integrated++;
+                    search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
+                    value = Objective(point, gradient);
                 }
 
-                search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
-                value = Objective(point, gradient);
-            }
-
-            if (!search.Converged)
-            {
-                break;
-            }
-
-            var rescaled = TryRescale(point, scales, gradient, tolerance);
-            if (!rescaled && !TryInterior(value, point, scales, gradient, tolerance, Objective))
-            {
-                break;
-            }
-
-            if (record is not null)
-            {
-                if (rescaled)
+                var dispersion = _dispersion;
+                var found = search.Converged;
+                if (found)
                 {
-                    record.Rescalings++;
-                }
-                else
-                {
-                    record.InteriorRestarts++;
-                }
-            }
+                    var rescaled = TryRescale(point, scales, gradient, tolerance);
+                    if (rescaled || TryInterior(value, point, scales, gradient, tolerance, Objective))
+                    {
+                        (rescalings, restarts) = rescaled ? (rescalings + 1, restarts) : (rescalings, restarts + 1);
+                        // Leaving a saddle is a step too. The next search may take none, so count it to limit the repeats.
+                        if (iterations < maxIterations && (rescaled || ++iterations < maxIterations))
+                        {
+                            continue;
+                        }
 
-            // Leaving a saddle is a step too. The next search may take none, so count it to limit the repeats.
-            if (iterations >= maxIterations || (!rescaled && ++iterations >= maxIterations))
-            {
-                return new NotConverged(iterations) { ProjectedGradientNorm = search.ProjectedGradientNorm };
+                        found = false;
+                    }
+                }
+
+                return new(found, value, dispersion, search.ProjectedGradientNorm, point.ToArray(), scales.ToArray(), iterations,
+                    rescalings, restarts, integrated);
             }
         }
 
-        var norm = search.ProjectedGradientNorm;
-        if (search.Converged && double.IsFinite(Objective(point, gradient)) && _system is { } system)
+        var units = scales.ToArray();
+        var best = Climb();
+        if (best.Found && !_counts && MayBeLower(best.Dispersion))
+        {
+            foreach (var ladder in _design.Ladders())
+            {
+                units.CopyTo(scales, 0);
+                var values = Array.ConvertAll(ladder, rung => Objective(rung, gradient));
+                for (var k = 0; k < ladder.Length; k++)
+                {
+                    // A climb never ends at a lower likelihood than it starts from. So start from each rung with a higher one than
+                    // the rungs next to it.
+                    if ((k == 0 || values[k] < values[k - 1]) && (k == ladder.Length - 1 || values[k] <= values[k + 1]))
+                    {
+                        ladder[k].CopyTo(point, 0);
+                        units.CopyTo(scales, 0);
+                        var next = Climb();
+                        // A climb that ends above every peak shows that they are not the answer, even if it finds no peak itself.
+                        best = next.Value < best.Value - LikelihoodTolerance ? next : best;
+                    }
+                }
+            }
+        }
+
+        // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
+        // groups.
+        bool MayBeLower(double dispersion)
+        {
+            var degrees = _n - _p - _d;
+            if (degrees < FewDegrees)
+            {
+                return true;
+            }
+
+            units.CopyTo(scales, 0);
+            var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
+            var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
+            return !double.IsFinite(value) || dispersion > squares / degrees;
+        }
+
+        best.Point.CopyTo(point, 0);
+        best.Units.CopyTo(scales, 0);
+        if (record is not null)
+        {
+            record.Rescalings += best.Rescalings;
+            record.InteriorRestarts += best.InteriorRestarts;
+            record.IntegratedSearches += best.IntegratedSearches;
+        }
+
+        (iterations, var value, var norm) = (best.Iterations, best.Value, best.GradientNorm);
+        if (best.Found && double.IsFinite(Objective(point, gradient)) && _system is { } system)
         {
             try
             {
