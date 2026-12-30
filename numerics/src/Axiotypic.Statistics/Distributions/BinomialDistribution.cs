@@ -14,6 +14,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <remarks>
 /// For n trials with success probability p, the expected number of successes is np and the variance is np(1 − p).
 /// Count one outcome as a success, for example rolling a six.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda366i.htm">
+/// the binomial distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 /// <example>
 /// <code>

@@ -77,6 +77,9 @@ book:
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd
         - methods/regression/pairs-bootstrap.qmd
+    - part: Probability distributions
+      chapters:
+        - methods/distributions/standard-distributions.qmd
     - part: Hypothesis tests
       chapters:
         - methods/hypothesis-tests/t-tests.qmd
