@@ -21,11 +21,31 @@ Axiotypic.Statistics.PValueMethod
 Axiotypic.Statistics.PValueMethod.Approximate = 2 -> Axiotypic.Statistics.PValueMethod
 Axiotypic.Statistics.PValueMethod.Automatic = 0 -> Axiotypic.Statistics.PValueMethod
 Axiotypic.Statistics.PValueMethod.Exact = 1 -> Axiotypic.Statistics.PValueMethod
+Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
+Axiotypic.Statistics.SimulatedMean.Level.get -> double
+Axiotypic.Statistics.SimulatedMean.Lower.get -> double
+Axiotypic.Statistics.SimulatedMean.Missing.get -> int
+Axiotypic.Statistics.SimulatedMean.SimulatedMean() -> void
+Axiotypic.Statistics.SimulatedMean.StandardError.get -> double
+Axiotypic.Statistics.SimulatedMean.Studies.get -> int
+Axiotypic.Statistics.SimulatedMean.Upper.get -> double
+Axiotypic.Statistics.SimulatedMean.Value.get -> double
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetBias(System.Func<TResult, double>! estimate, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.KolmogorovSmirnovTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.KolmogorovSmirnovTest.TwoSample<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic) -> Axiotypic.Statistics.KolmogorovSmirnovTestResult
 static Axiotypic.Statistics.KolmogorovSmirnovTest.TwoSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic) -> Axiotypic.Statistics.KolmogorovSmirnovTestResult
 static Axiotypic.Statistics.KolmogorovSmirnovTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.PValueMethod method = Axiotypic.Statistics.PValueMethod.Automatic) -> Axiotypic.Statistics.KolmogorovSmirnovTestResult
 static Axiotypic.Statistics.KolmogorovSmirnovTestResult.operator !=(Axiotypic.Statistics.KolmogorovSmirnovTestResult left, Axiotypic.Statistics.KolmogorovSmirnovTestResult right) -> bool
 static Axiotypic.Statistics.KolmogorovSmirnovTestResult.operator ==(Axiotypic.Statistics.KolmogorovSmirnovTestResult left, Axiotypic.Statistics.KolmogorovSmirnovTestResult right) -> bool
+static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
+static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.KolmogorovSmirnovTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.KolmogorovSmirnovTestResult.ToString() -> string
+~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
+~override Axiotypic.Statistics.SimulatedMean.ToString() -> string

@@ -7,7 +7,8 @@ inputs available when you make the prediction, such as the site and the duration
 Use this package from C# or F# to fit, validate and save a model or explain a prediction.
 
 - To **predict a yes-or-no outcome**, fit a [logistic classifier](#predict-a-yes-or-no-outcome). It estimates
-  the probability of one outcome and uses a threshold to choose a label.
+  the probability of one outcome and uses a threshold to choose a label. If one kind of mistake costs more than the
+  other, [choose the threshold](#choose-a-penalty-and-a-decision-threshold) from held-out probabilities.
 - To **predict a numeric response**, choose the input columns, fit a ridge regression and check it on rows
   left out of training. Save the fitted predictor to apply the same rules to new data.
 - To **explain a prediction**, use [Shapley values](#explain-a-fitted-formula-with-shapley-values) with a
@@ -41,6 +42,7 @@ Each rule for preparing a predictor is called a branch.
 ### C#
 
 ```csharp
+using System.Linq;
 using System.Numerics.Tensors;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
@@ -350,6 +352,129 @@ Look up the training rows in `repeated.Repetitions[repetition].Splits[split].Tra
 test a row several times in a repetition, the pooled score uses its mean probability. Rows with no test
 prediction have a zero entry in `repeated.TestCounts`.
 
+## Choose a penalty and a decision threshold
+
+Suppose a clinic phones the people it expects to miss their next visit. An unneeded call, a false alarm, costs one
+unit. A missed visit that nobody expected costs four. The clinic must choose a penalty for the classifier and a
+threshold that turns its probabilities into calls.
+
+Choosing both on the rows used to score them makes the cost look too low. Pass a list of plans and a cost to
+`FrameValidation.EvaluateThreshold`. The outer split sets some people aside in turn. For each group set aside:
+
+1. An inner split of the other people gives held-out probabilities for every plan.
+2. The search tries each of those probabilities as the threshold. It also tries calling nobody and calling everybody.
+   It keeps the plan and rule with the lowest cost.
+3. The winning plan learns again from all the other people.
+4. The chosen rule makes one decision for each visit by the people set aside.
+
+Every fit, inner or outer, learns its fill value, scale and site levels from its own training rows. Trying another
+threshold needs no new fit. These twelve invented visits by six people show the calculation.
+
+```csharp
+int[] visitor = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6];
+double[] missedNext = [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1];
+ReadOnlyDataFrame history =
+[
+    ReadOnlySeries.Create(visitor, "person"),
+    ReadOnlySeries.Create([3, 1.5, 0.5, 2, 2.5, 3.5, 4, 2.5, 3.5, 4, 4, double.NaN], "hours"),
+    ReadOnlySeries.Create(["B", "A", "B", "A", "B", "A", "B", "A", "A", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create(missedNext, "missed")
+];
+var missed = Col.Named<double>("missed");
+var person = Col.Named<int>("person");
+FrameLogisticPlan[] candidates =
+[
+    inputs.Then(Classifiers.Logistic(penalty: 0.1)),
+    inputs.Then(Classifiers.Logistic(penalty: 1))
+];
+var rule = new LabelRule();
+var search = new ThresholdSearch(ValidationScore.TotalCost(rule, falsePositiveCost: 1, falseNegativeCost: 4));
+var byPerson = Splits.GroupKFold(3, visitor, shuffle: false);
+var nested = FrameValidation.EvaluateThreshold(
+    candidates, history, missed, byPerson,
+    rows => Splits.GroupKFold(2, rows.Select(row => visitor[row]).ToArray(), shuffle: false),
+    search, splitKey: person);
+var counts = Metrics.DecisionsFromLabels(missedNext, nested.Decisions.ToArray(), rule);
+var cost = nested.Outer.PooledScore; // 5, from counts.FalsePositives = 1 and counts.FalseNegatives = 1
+```
+
+```fsharp
+let visitor = [| 1; 1; 2; 2; 3; 3; 4; 4; 5; 5; 6; 6 |]
+let missedNext = [| 0.; 1.; 1.; 1.; 0.; 0.; 0.; 0.; 0.; 0.; 0.; 1. |]
+
+let history =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create(visitor, "person"),
+        ReadOnlySeries.Create([| 3.; 1.5; 0.5; 2.; 2.5; 3.5; 4.; 2.5; 3.5; 4.; 4.; nan |], "hours"),
+        ReadOnlySeries.Create([| "B"; "A"; "B"; "A"; "B"; "A"; "B"; "A"; "A"; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create(missedNext, "missed")
+    )
+
+let missed = Col.Named<float>("missed")
+let person = Col.Named<int>("person")
+
+let candidates =
+    [ inputs.Then(Classifiers.Logistic(penalty = 0.1)); inputs.Then(Classifiers.Logistic(penalty = 1.)) ]
+
+let rule = LabelRule()
+let search = ThresholdSearch(ValidationScore.TotalCost(rule, falsePositiveCost = 1., falseNegativeCost = 4.))
+let byPerson = Splits.GroupKFold(3, visitor, shuffle = false)
+
+let inner (rows: System.Collections.Generic.IReadOnlyList<int>) =
+    let groups = [| for row in rows -> visitor[row] |]
+    Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit
+
+let nested =
+    FrameValidation.EvaluateThreshold(candidates, history, missed, byPerson, inner, search, splitKey = person)
+
+let decisions = Seq.toArray nested.Decisions
+let counts = Metrics.DecisionsFromLabels(ReadOnlySpan missedNext, ReadOnlySpan decisions, rule)
+let cost = nested.Outer.PooledScore // 5, from counts.FalsePositives = 1 and counts.FalseNegatives = 1
+```
+
+The inner function receives the source rows of the outer training set. Use them to look up each person. Return a split
+that numbers those rows from zero.
+
+| People set aside | Chosen penalty | Chosen threshold | False alarms | Misses | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 and 4 | 0.1 | 0.596 | 1 | 0 | 1 |
+| 2 and 5 | 1 | 0.237 | 0 | 0 | 0 |
+| 3 and 6 | 0.1 | 0.471 | 0 | 1 | 4 |
+
+The costs add up to 5. A threshold of 0.5 on the same held-out probabilities gives one false alarm and two misses, at a
+cost of 9. Twelve visits are too few to show how much a chosen threshold would save in practice.
+
+`nested.Selections[i]` holds the choice of outer fold `i` and every cost it compared. `nested.ProbabilityModels[i]` is
+the classifier fitted to that fold's training rows. Both `nested.Outer.Predictions` and `nested.Decisions` follow the
+order of the source rows. They hold NaN for a row used only for training.
+
+Folds can choose different plans and thresholds. The total estimates the cost of the whole procedure, including the
+choice. To get one classifier to use, call `SelectThreshold` on all the visits.
+
+```csharp
+var chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey: person);
+var chance = chosen.ProbabilityModel.PredictProbabilities(next);
+var call = chosen.PredictLabels(next);
+```
+
+```fsharp
+let chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey = person)
+let chance = chosen.ProbabilityModel.PredictProbabilities next
+let call = chosen.PredictLabels next
+```
+
+Both penalties reach a cost of 1 on the pooled probabilities, so the first in the list wins. Its threshold is about
+0.268. The cost of 1 is lower than the 5 above because these same visits chose the rule. Report the 5.
+
+`next` is the visit from the [yes-or-no example](#predict-a-yes-or-no-outcome), with a new site and no duration. Its
+probability of a missed visit is about 0.343. That is above 0.268, so the chosen rule gives label 1 and the clinic
+phones. The classifier in `chosen.ProbabilityModel` keeps the rule of its plan. Its own `PredictLabels` uses 0.5 and
+gives label 0. Call `PredictLabels` and `Save` on `chosen` to use the chosen rule. `FittedFrameLogistic.Load` reads the
+saved file and restores that rule.
+
+List the plans in order of preference, because the first one wins a tie. They can differ in their columns as well as
+their penalty, but must share both labels. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the decisions.
+
 ## Fit ridge regression on all five visits
 
 Add the score to predict, called the target, and join the feature plan to a ridge regressor. The model predicts
@@ -573,7 +698,7 @@ let scores = predictAgain fitted
 `Axiotypic.Statistics.Modeling`. A service can call `Predict` on either one. `fitted.Inputs` gives the name
 and type of each column it needs.
 
-[saved-regression]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-from-a-saved-regression
+[saved-regression]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/predict-from-a-saved-regression.html
 
 The file keeps the preparation rules, design schema and ridge model. It omits the rows and the target name.
 Check `fitted.TrainingData` before sharing. `Derived` means the file also keeps information such as sums of
@@ -616,7 +741,8 @@ let labelAgain = loaded.PredictLabels next // 1
 
 The reader uses the training mean for missing hours and maps C to the reserved level `Other`. If the writer
 fitted the classifier without a reserved level, the reader still rejects an unseen site. `loaded.LabelRule`
-gives the positive and negative labels, the threshold and which label wins a tie.
+gives the positive and negative labels, the threshold and which label wins a tie. A classifier saved from a
+[chosen threshold](#choose-a-penalty-and-a-decision-threshold) loads with that threshold.
 
 Through `IFramePredictor`, `Predict` and `PredictInto` give the positive label's probability. Use
 `PredictLabels` for decisions. `loaded.Inputs` lists the required columns. The same stream and size limits

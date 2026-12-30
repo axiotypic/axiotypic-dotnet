@@ -1,0 +1,3 @@
+Trials by site: 10, 5, 0
+Active cells: 0, 1, 2, 3
+North has no trials: True
