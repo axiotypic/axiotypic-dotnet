@@ -163,6 +163,19 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
 
     internal readonly record struct Edge(double X, double Top, double EndX, double Bottom, int Direction)
     {
+        // At this magnitude the spacing reaches 1/4096 pixel. Subtracting a large displacement
+        // can lose the entire visible part of an edge.
+        internal static bool IsDistant(double first, double second)
+        {
+            return Math.Max(Math.Abs(first), Math.Abs(second)) >= 1L << 40;
+        }
+
+        internal Edge Translate(PointD offset)
+        {
+            return new(Finite.Result(X + offset.X), Finite.Result(Top + offset.Y),
+                Finite.Result(EndX + offset.X), Finite.Result(Bottom + offset.Y), Direction);
+        }
+
         internal double At(double y)
         {
             if (X == EndX || y == Top)
@@ -170,9 +183,7 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
                 return X;
             }
 
-            // Once the spacing of X coordinates reaches 1/4096 pixel, subtracting
-            // a large displacement can lose the entire visible part of an edge.
-            if (Math.Max(Math.Abs(X), Math.Abs(EndX)) >= 1L << 40)
+            if (IsDistant(X, EndX))
             {
                 return DistantIntersection(y);
             }

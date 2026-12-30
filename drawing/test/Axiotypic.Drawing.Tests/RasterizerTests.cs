@@ -239,6 +239,24 @@ public class RasterizerTests
     }
 
     [Fact]
+    public void ADistantSymbolOriginDoesNotMoveItsDiagonal()
+    {
+        // The translation puts the diagonal on x = y. The fill includes samples on its left boundary.
+        const double distance = 1e20;
+        var triangle = new PathBuilder();
+        triangle.MoveTo(new(-distance, -distance));
+        triangle.LineTo(default);
+        triangle.LineTo(new(0, -distance));
+        var page = new PictureBuilder(new(8, 8));
+        page.DrawSymbols(triangle.Build(), [new(distance, distance)], Colors.Black);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        var row = image.GetRowSpan(6);
+        Assert.Equal(0, row[(5 * 4) + 3]);
+        Assert.Equal(143, row[(6 * 4) + 3]); // 36 of the 64 samples.
+        Assert.Equal(255, row[(7 * 4) + 3]);
+    }
+
+    [Fact]
     public void CoverageAndOpacityComposeOnceInEncodedSrgb()
     {
         var page = new PictureBuilder(new(4, 1));
