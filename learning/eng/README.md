@@ -65,17 +65,18 @@ six joint draws with unequal weights. They do so for probabilities, log odds and
 come from the logistic function and from sorted lists, within 1e-12. In each draw, the starting value and the two
 contributions must sum to the prediction. Other checks cover:
 
-- **Small contributions.** A contribution of 1 must survive between predictions near 2^53, and a mean of 1e-40 must
-  survive between draws of ordinary size.
+- **Small contributions.** A contribution of 1 must survive between predictions near 2^53. A mean near 1e-40 must survive
+  between much larger draws, in every order of the draws, with equal and unequal weights.
 - **Weighted intervals.** Each endpoint must be a draw. A last draw with a weight of 2^-53 must still be reached.
 - **A sampled posterior.** The chains have fixed seeds. Each mean must lie within four Monte Carlo standard errors of the
   value from the [numerical integration](../samples/PosteriorShap/README.md#check-the-means-without-sampling).
 
 Both ShapPlots consumers draw the same example after a maximum likelihood fit. The starting value, changes and
-prediction must match means of the probabilities that R fitted, within 2e-10 percentage points. The numbers behind each
-figure must equal 100 times the explanation exactly, with their signs. The pictures must show the matching labels. A
-second example holds changes of +3 and -3, which must not cancel, and a remainder that must keep its sign. These programs
-do not read the positions of the dots in a distribution plot, because Plot keeps no table for them. The
+prediction must match means of the probabilities that R fitted, within 2e-10 percentage points. So must the level where
+the two bars meet. The numbers behind each figure must equal 100 times the explanation exactly, with their signs. The
+drawn labels must match, and a web page must embed the same picture. A second example holds changes of +3 and -3, which
+must not cancel, and a remainder that must keep its sign. These programs do not read the positions of the dots in a
+distribution plot, because Plot keeps no table for them. The
 [unit tests](../test/Axiotypic.MachineLearning.Explainability.Plot.Tests/ShapPlotTests.cs) check those positions.
 
 The contract shows that either adapter installs without the other. PosteriorShap restores no Plot, Drawing or Typography

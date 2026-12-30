@@ -6,8 +6,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
-using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
@@ -81,6 +81,8 @@ static void CheckWaterfall(
         level = step.End;
     }
 
+    // The level where the bars meet comes from the reference, because the figure takes both bars from its own steps.
+    Same(expected[0] + expected[1], waterfall.Steps[0].End);
     Same(waterfall.Prediction, level);
     Console.WriteLine($"{Text(waterfall.BaseValue)} {Text(waterfall.Steps[0].Change)} "
         + $"{Text(waterfall.Steps[1].Change)} = {Text(waterfall.Prediction)}");
@@ -128,15 +130,21 @@ static void CheckPicture(ShapChart chart, params string[] labels)
 {
     using var file = new MemoryStream();
     chart.Layout().WriteSvg(file);
-    var picture = Encoding.UTF8.GetString(file.ToArray());
+    file.Position = 0;
+    var picture = XElement.Load(file);
+    var svg = picture.Name.Namespace;
+
+    // Each drawn label has a title with its text, and paths from the bundled font. Leave out the title and description
+    // of the whole picture, because they repeat the labels even if the picture shows others.
+    string[] drawn = [.. picture.Elements().Descendants(svg + "title").Select(title => title.Value)];
     foreach (var label in labels)
     {
-        Require(picture.Contains(label, StringComparison.Ordinal), $"The picture does not show '{label}'.");
+        Require(drawn.Any(text => text.Contains(label, StringComparison.Ordinal)), $"The picture does not show '{label}'.");
     }
 
-    // A label is a title for readers of the text. Its glyphs are paths from the bundled font.
-    Require(picture.Contains("<path", StringComparison.Ordinal), "The picture has no paths.");
-    Require(HtmlContentWriter.Render(chart).Contains(labels[0], StringComparison.Ordinal), "The page has no picture.");
+    Require(picture.Descendants(svg + "path").Any(), "The picture has no paths.");
+    var image = "data:image/svg+xml;base64," + Convert.ToBase64String(file.ToArray()) + "\"";
+    Require(HtmlContentWriter.Render(chart).Contains(image, StringComparison.Ordinal), "The page has another picture.");
     Console.Write(chart);
 }
 

@@ -13,8 +13,8 @@ open System.Globalization
 open System.IO
 open System.Numerics.Tensors
 open System.Reflection
-open System.Text
 open System.Text.Json
+open System.Xml.Linq
 open Axiotypic.Content
 open Axiotypic.DataFrames
 open Axiotypic.MachineLearning
@@ -49,15 +49,23 @@ let same expected actual =
 let checkPicture (labels: string array) (chart: ShapChart) =
     use file = new MemoryStream()
     chart.Layout().WriteSvg file
-    let picture = Encoding.UTF8.GetString(file.ToArray())
+    file.Position <- 0L
+    let picture = XElement.Load file
+    let svg = picture.Name.Namespace
+
+    // Each drawn label has a title with its text, and paths from the bundled font. Leave out the title and description
+    // of the whole picture, because they repeat the labels even if the picture shows others.
+    let drawn = picture.Elements().Descendants(svg + "title") |> Seq.map _.Value |> Seq.toArray
 
     for label in labels do
-        require (picture.Contains(label, StringComparison.Ordinal)) ("The picture does not show '" + label + "'.")
+        require
+            (drawn |> Array.exists (fun text -> text.Contains(label, StringComparison.Ordinal)))
+            ("The picture does not show '" + label + "'.")
 
-    // A label is a title for readers of the text. Its glyphs are paths from the bundled font.
-    require (picture.Contains("<path", StringComparison.Ordinal)) "The picture has no paths."
+    require (picture.Descendants(svg + "path") |> Seq.isEmpty |> not) "The picture has no paths."
+    let image = "data:image/svg+xml;base64," + Convert.ToBase64String(file.ToArray()) + "\""
     let page = HtmlContentWriter.Render chart
-    require (page.Contains(labels[0], StringComparison.Ordinal)) "The page has no picture."
+    require (page.Contains(image, StringComparison.Ordinal)) "The page has another picture."
     Console.Write(chart.ToString())
 
 let probabilities =
@@ -127,6 +135,9 @@ let checkWaterfall row (expected: float array) (bars: string) =
 
     require (steps[0].Start = waterfall.BaseValue) "The first step must start at the mean."
     require (steps[1].Start = steps[0].End) "The second step must start where the first one ended."
+
+    // The level where the bars meet comes from the reference, because the figure takes both bars from its own steps.
+    same (expected[0] + expected[1]) steps[0].End
     same waterfall.Prediction steps[1].End
 
     Console.WriteLine(
