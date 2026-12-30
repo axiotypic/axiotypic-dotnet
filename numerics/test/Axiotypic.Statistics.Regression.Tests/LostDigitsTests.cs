@@ -953,6 +953,41 @@ public sealed class LostDigitsTests
             PairsBootstrap.ConfidenceIntervals(fit, 99, 8, method: method, cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData(false, BootstrapIntervalMethod.Percentile)]
+    [InlineData(true, BootstrapIntervalMethod.Percentile)]
+    [InlineData(false, BootstrapIntervalMethod.Basic)]
+    [InlineData(true, BootstrapIntervalMethod.Basic)]
+    public void ABlockBootstrapKeepsTheDigitsOfEachContrast(bool intercept, BootstrapIntervalMethod method)
+    {
+        // The contrasts are those of the pairs bootstrap, whose refits lose the same digits.
+        double[] row = intercept ? [1, 0, 0, Middle] : [-1, 1, 0, 0];
+        double[] near = intercept ? [1, 0, 0, 20] : row;
+        foreach (var slope in new[] { 1, 1e6, 1e12, 1e14 })
+        {
+            var y = Steep(slope);
+            var expected = Interval(Groups(0, intercept), WithoutSlope(y, slope), near);
+            var actual = Interval(Groups(Origin, intercept), y, row);
+            HasInterval(expected, actual, intercept ? 20 * slope : 0);
+            Assert.Equal(4, actual.BlockLength);
+        }
+
+        BootstrapResult Interval(DesignMatrix design, double[] y, double[] weights) =>
+            Blocks(Fit(design, y), Contrast.Linear(design.Schema, weights), method)[0];
+    }
+
+    [Fact]
+    public void ABlockBootstrapRefusesRefitsThatNoCorrectionHelps()
+    {
+        // The pairs bootstrap refuses the same fit. The groups have means of about 1e21.
+        IsRefused(() => Blocks(Fit(Groups(1000 * Origin), Steep(1e9)), null, BootstrapIntervalMethod.Percentile));
+        Assert.True(Blocks(Fit(Groups(0), Steep(1e9)), null, BootstrapIntervalMethod.Percentile)[3].StandardError > 0);
+    }
+
+    private static IReadOnlyList<BootstrapResult> Blocks(GaussianFit fit, Contrast? contrast, BootstrapIntervalMethod method) =>
+        BlockBootstrap.ConfidenceIntervals(fit, CosineErrorTests.Months(fit.ObservationCount), 4, 99, 8, contrast, method: method,
+            cancellationToken: TestContext.Current.CancellationToken).Intervals;
+
     [Fact]
     public void AnEstimateIsWithinItsErrorLimit()
     {
