@@ -49,7 +49,7 @@ internal sealed class SqlProjectSchema
         var elements = Single(root.Elements(s_dac + "Model"), "Model element").Elements(s_dac + "Element").ToList();
 
         // A project's collation is case-insensitive unless the model says otherwise.
-        var names = Flag(root.Attribute("CollationCaseSensitive")?.Value, "CollationCaseSensitive")
+        var names = DacpacParts.Flag(root.Attribute("CollationCaseSensitive")?.Value, "CollationCaseSensitive")
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
         var tables = new Dictionary<string, TableBuilder>(names);
@@ -303,15 +303,7 @@ internal sealed class SqlProjectSchema
     }
 
     private static bool BoolProperty(XElement element, string name, bool defaultValue = false) =>
-        Flag(Property(element, name), name, defaultValue);
-
-    private static bool Flag(string? value, string name, bool defaultValue = false) => value switch
-    {
-        null => defaultValue,
-        "True" or "true" or "1" => true,
-        "False" or "false" or "0" => false,
-        _ => throw new InvalidDataException($"The {name} flag must be true or false."),
-    };
+        DacpacParts.Flag(Property(element, name), name, defaultValue);
 
     private static int? IntProperty(XElement element, string name)
     {
