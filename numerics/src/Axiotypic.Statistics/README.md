@@ -856,6 +856,45 @@ no result could count against the hypothesis. `Support` gives the possible count
 column leaves only one possible count. In McNemar's test, that happens only if no pair differs. The p-value is then 1.
 Fisher's test takes at most `int.MaxValue` observations. McNemar's test takes at most `int.MaxValue` pairs that differ.
 
+### Exact test of one proportion
+
+`BinomialTest.Exact` tests whether a count of successes in independent trials agrees with a stated probability. It suits
+small numbers, where a normal approximation can be poor. Suppose a supplier says that 1 part in 4 needs rework, and 3
+of the first 4 parts do:
+
+```csharp
+using Axiotypic.Statistics;
+
+var parts = BinomialTest.Exact(successes: 3, trials: 4, nullProbability: 0.25, ExactTail.ProbabilityOrder);
+var proportion = parts.Proportion;                                    // 0.75
+var either = parts.PValue;                                            // 13/256, about 0.051
+var more = BinomialTest.Exact(3, 4, 0.25, ExactTail.Upper).PValue;    // Also 13/256
+var twice = BinomialTest.Exact(3, 4, 0.25, ExactTail.Doubled).PValue; // 26/256, about 0.102
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let parts = BinomialTest.Exact(3, 4, 0.25, ExactTail.ProbabilityOrder)
+let proportion = parts.Proportion                                    // 0.75
+let either = parts.PValue                                            // 13/256, about 0.051
+let more = BinomialTest.Exact(3, 4, 0.25, ExactTail.Upper).PValue    // Also 13/256
+let twice = BinomialTest.Exact(3, 4, 0.25, ExactTail.Doubled).PValue // 26/256, about 0.102
+```
+
+If the supplier is right, zero to four such parts have probabilities of 81, 108, 54, 12 and 1 over 256. Only four parts
+are less likely than three, so `ProbabilityOrder` adds nothing from the lower side here. Doubling adds as much again.
+SciPy's `binomtest` uses the probability order for a two-sided test.
+
+A `double` cannot hold most probabilities exactly. With two trials and a probability of 1/3, zero and one success are
+equally likely, but the nearest `double` makes one success slightly less likely. So `BinomialTest` treats a count as
+equally likely if its probability is at most 1 + 10⁻⁷ times the observed one, as SciPy does. `FisherExact` and
+`McNemar.Exact` need no such allowance, because they can compare exactly.
+
+If the stated probability is 0 or 1, only one count is possible, and its p-value is 1. Any other count has a two-sided
+p-value of 0. For limits on the probability itself, see
+[proportion intervals](#proportion-intervals-and-count-mixtures).
+
 ## Pairwise distances and hierarchical clustering
 
 Use a rank-two `ReadOnlyTensorSpan<T>` with one observation per row and one feature per column.
@@ -1593,6 +1632,7 @@ Age explains about 0.6 of the increase of 4.9. The counts come from the
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
 | [`McNemar.Exact(table, tail)`](#exact-tests-for-small-tables) | | Do paired answers change equally often in each direction? |
+| [`BinomialTest.Exact(successes, trials, nullProbability, tail)`](#exact-test-of-one-proportion) | `binomtest` | Does a count of successes agree with this probability? |
 
 ```csharp
 using Axiotypic.Statistics;
