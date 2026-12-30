@@ -31,9 +31,7 @@ internal static class GposApplier
             1 => ApplySingle(subtable, buffer, ref i),
             2 => ApplyPair(lookup, subtable, font, buffer, ref i),
             3 => ApplyCursive(lookup, subtable, font, buffer, ref i),
-            4 => ApplyMarkToBase(subtable, font, buffer, ref i),
-            5 => ApplyMarkToLigature(subtable, font, buffer, ref i),
-            6 => ApplyMarkToMark(lookup, subtable, font, buffer, ref i),
+            4 or 5 or 6 => ApplyMark(lookup, subtable, font, buffer, ref i),
             7 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, depth),
             8 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, depth),
             _ => throw LayoutException.Unsupported($"has type {lookup.Type}"),
@@ -331,21 +329,17 @@ internal static class GposApplier
         return true;
     }
 
-    // ---- Mark attachment (types 4/5/6) -----------------------------------------------
-    // All three share a 12-byte MarkXxxPosFormat1 header:
-    //   format(2), markCoverage(2), <base|lig|mark2>Coverage(2),
-    //   markClassCount(2), markArray(2), <base|lig|mark2>Array(2).
-
-    /// <summary>Type 4 — attach the current mark to the nearest preceding base glyph.</summary>
-    private static bool ApplyMarkToBase(ReadOnlySpan<byte> subtable,
+    // Types 4, 5 and 6 share a header and mark array. The parent is the preceding
+    // base, ligature or mark respectively. Only a ligature has an anchor per component.
+    private static bool ApplyMark(Lookup lookup, ReadOnlySpan<byte> subtable,
         ShapingFont font, ShapeBuffer buffer, ref int i)
     {
         RequireFormat1(subtable);
         var markCoverageOffset = ReadU16(subtable, 2);
-        var baseCoverageOffset = ReadU16(subtable, 4);
+        var parentCoverageOffset = ReadU16(subtable, 4);
         var markClassCount = ReadU16(subtable, 6);
         var markArrayOffset = ReadU16(subtable, 8);
-        var baseArrayOffset = ReadU16(subtable, 10);
+        var parentArrayOffset = ReadU16(subtable, 10);
 
         var markIdx = Coverage.IndexOf(subtable, markCoverageOffset, buffer.GlyphsMutable[i]);
         if (markIdx < 0)
@@ -353,127 +347,45 @@ internal static class GposApplier
             return false;
         }
 
-        // HarfBuzz forces IgnoreMarks for the base search regardless of the lookup's flags.
-        var basePos = buffer.PreviousUnmarked(i);
-        if (basePos < 0)
+        var parent = lookup.Type == 6
+            ? PreviousMark(lookup, font, buffer, i)
+            : buffer.PreviousUnmarked(i);
+        if (parent < 0)
         {
             return false;
         }
 
-        var baseIdx = Coverage.IndexOf(subtable, baseCoverageOffset, buffer.GlyphsMutable[basePos]);
-        if (baseIdx < 0)
+        var parentIdx = Coverage.IndexOf(subtable, parentCoverageOffset, buffer.GlyphsMutable[parent]);
+        if (parentIdx < 0
+            || !TryReadMark(subtable, markArrayOffset, markIdx, markClassCount, out var markClass, out var mx, out var my))
         {
             return false;
         }
 
-        if (!TryReadMark(subtable, markArrayOffset, markIdx, markClassCount, out var markClass, out var mx, out var my))
+        short x, y;
+        var hasAnchor = lookup.Type == 5
+            ? TryReadLigatureAnchor(subtable, parentArrayOffset, parentIdx, buffer.LigatureComponent(parent, i),
+                markClass, markClassCount, out x, out y)
+            : TryReadAnchorMatrix(subtable, parentArrayOffset, parentIdx, markClass, markClassCount, out x, out y);
+        if (!hasAnchor)
         {
             return false;
         }
 
-        if (!TryReadAnchorMatrix(subtable, baseArrayOffset, baseIdx, markClass, markClassCount, out var bx, out var by))
-        {
-            return false;
-        }
-
-        buffer.AttachMark(i, basePos, bx - mx, by - my);
+        buffer.AttachMark(i, parent, x - mx, y - my);
         i++;
         return true;
     }
 
-    /// <summary>
-    /// Type 5 attaches a mark to the component it followed before substitution.
-    /// </summary>
-    private static bool ApplyMarkToLigature(ReadOnlySpan<byte> subtable,
-        ShapingFont font, ShapeBuffer buffer, ref int i)
+    private static int PreviousMark(Lookup lookup, ShapingFont font, ShapeBuffer buffer, int i)
     {
-        RequireFormat1(subtable);
-        var markCoverageOffset = ReadU16(subtable, 2);
-        var ligCoverageOffset = ReadU16(subtable, 4);
-        var markClassCount = ReadU16(subtable, 6);
-        var markArrayOffset = ReadU16(subtable, 8);
-        var ligArrayOffset = ReadU16(subtable, 10);
-
-        var markIdx = Coverage.IndexOf(subtable, markCoverageOffset, buffer.GlyphsMutable[i]);
-        if (markIdx < 0)
-        {
-            return false;
-        }
-
-        var ligPos = buffer.PreviousUnmarked(i);
-        if (ligPos < 0)
-        {
-            return false;
-        }
-
-        var ligIdx = Coverage.IndexOf(subtable, ligCoverageOffset, buffer.GlyphsMutable[ligPos]);
-        if (ligIdx < 0)
-        {
-            return false;
-        }
-
-        if (!TryReadMark(subtable, markArrayOffset, markIdx, markClassCount, out var markClass, out var mx, out var my))
-        {
-            return false;
-        }
-
-        var component = buffer.LigatureComponent(ligPos, i);
-        if (!TryReadLigatureAnchor(subtable, ligArrayOffset, ligIdx, component, markClass, markClassCount, out var bx, out var by))
-        {
-            return false;
-        }
-
-        buffer.AttachMark(i, ligPos, bx - mx, by - my);
-        i++;
-        return true;
-    }
-
-    /// <summary>Type 6 — attach the current mark to the preceding mark (mark stacking).</summary>
-    private static bool ApplyMarkToMark(Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapingFont font, ShapeBuffer buffer, ref int i)
-    {
-        RequireFormat1(subtable);
-        var mark1CoverageOffset = ReadU16(subtable, 2);
-        var mark2CoverageOffset = ReadU16(subtable, 4);
-        var markClassCount = ReadU16(subtable, 6);
-        var mark1ArrayOffset = ReadU16(subtable, 8);
-        var mark2ArrayOffset = ReadU16(subtable, 10);
-
-        var mark1Idx = Coverage.IndexOf(subtable, mark1CoverageOffset, buffer.GlyphsMutable[i]);
-        if (mark1Idx < 0)
-        {
-            return false;
-        }
-
-        // The mark below must be the glyph just before this one, apart from marks that the lookup filters out. HarfBuzz
-        // clears all three flags too. Skipping a letter would stack the mark on one that belongs to an earlier letter.
-        var prevFlags = lookup.Flags
+        // Only filtered marks can intervene. Skipping a letter would stack this
+        // mark on one that belongs to an earlier letter.
+        var flags = lookup.Flags
             & ~(LookupFlags.IgnoreBaseGlyphs | LookupFlags.IgnoreLigatures | LookupFlags.IgnoreMarks);
-        var prev = GlyphIterator.Prev(buffer, font.Gdef, prevFlags, lookup.MarkFilteringSet, i);
-        if (prev < 0 || (GlyphClass)buffer.ClassesMutable[prev] != GlyphClass.Mark || !buffer.OnSameComponent(prev, i))
-        {
-            return false;
-        }
-
-        var mark2Idx = Coverage.IndexOf(subtable, mark2CoverageOffset, buffer.GlyphsMutable[prev]);
-        if (mark2Idx < 0)
-        {
-            return false;
-        }
-
-        if (!TryReadMark(subtable, mark1ArrayOffset, mark1Idx, markClassCount, out var markClass, out var mx, out var my))
-        {
-            return false;
-        }
-        // Mark2Array is an anchor matrix [mark2Count][markClassCount], same shape as BaseArray.
-        if (!TryReadAnchorMatrix(subtable, mark2ArrayOffset, mark2Idx, markClass, markClassCount, out var bx, out var by))
-        {
-            return false;
-        }
-
-        buffer.AttachMark(i, prev, bx - mx, by - my);
-        i++;
-        return true;
+        var prev = GlyphIterator.Prev(buffer, font.Gdef, flags, lookup.MarkFilteringSet, i);
+        return prev >= 0 && (GlyphClass)buffer.ClassesMutable[prev] == GlyphClass.Mark && buffer.OnSameComponent(prev, i)
+            ? prev : -1;
     }
 
     /// <summary>Read a MarkArray record: the mark's class and anchor. False if there is no
