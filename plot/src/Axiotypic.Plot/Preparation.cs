@@ -77,6 +77,15 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         _y.CheckLimits();
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
             layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer), Style = layer.Style });
+        for (var i = 0; i < _layers.Length; i++)
+        {
+            // A vertical rule has no height, so it is not on this axis.
+            if (_layers[i].Kind != MarkKind.RuleX)
+            {
+                _y.AddLayer(panel.Layers[i].Data.IsCount);
+            }
+        }
+
         if (panel.BarLayout == BarLayout.Grouped)
         {
             GroupBars();
@@ -225,6 +234,8 @@ internal sealed partial class ScalePreparation(
     private bool _smallestFromDouble;
     private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
+    private bool _hasCounts;
+    private bool _hasOtherLayers;
     private string? _columnName;
     private bool _hasSeveralNames;
 
@@ -366,6 +377,13 @@ internal sealed partial class ScalePreparation(
         }
     }
 
+    /// <summary>Records whether a layer shows counts on this axis. A layer without rows is still on the axis.</summary>
+    public void AddLayer(bool isCount)
+    {
+        _hasCounts |= isCount;
+        _hasOtherLayers |= !isCount;
+    }
+
     public PreparedScale Finish()
     {
         var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
@@ -379,6 +397,7 @@ internal sealed partial class ScalePreparation(
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
+            WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
         };
     }

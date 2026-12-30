@@ -137,7 +137,7 @@ public sealed class ValidationProgressTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CancellationDuringConcurrentInnerFitsJoinsBothWorkersAndPreservesAFailure(bool fail)
+    public async Task CancellationDuringConcurrentInnerFitsJoinsBothWorkersAndPreservesAFailure(bool fail)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var progress = new ValidationProgress();
@@ -160,18 +160,21 @@ public sealed class ValidationProgressTests
             token.ThrowIfCancellationRequested();
         });
 
-        void Run() => Validation.EvaluateSelection(Request(progress), [plan], s_x, s_y, Splits.KFold(2),
-            rows => Splits.KFold(rows.Contains(0) ? 2 : 3), Options(2), stop.Token);
+        // The second worker needs a thread from the pool, and other tests can hold all but the one that runs this test.
+        // Give that one back: run the first worker on a thread outside the pool, and await the result.
+        Task Run() => Task.Factory.StartNew(() => Validation.EvaluateSelection(Request(progress), [plan], s_x, s_y,
+            Splits.KFold(2), rows => Splits.KFold(rows.Contains(0) ? 2 : 3), Options(2), stop.Token),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         if (fail)
         {
-            var error = Assert.Throws<InvalidOperationException>(Run);
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(Run).ConfigureAwait(true);
             Assert.Same(failure, error.GetBaseException());
             Assert.Contains("outer fold", error.Message, StringComparison.Ordinal);
         }
         else
         {
-            var error = Assert.ThrowsAny<OperationCanceledException>(Run);
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(Run).ConfigureAwait(true);
             Assert.Equal(stop.Token, error.CancellationToken);
         }
 

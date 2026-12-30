@@ -314,6 +314,22 @@ that is left. If those digits could move the fitted values by more than 0.01 res
 an intercept puts them back after it subtracts an origin from the response. A model without an intercept adds what they
 contribute to its coefficients and residuals. `CompareNested` uses these digits in both fits or in neither.
 
+A large offset can cancel nearly all of a fitted value and leave only its rounding error. So `FittedValues`,
+`PredictMean`, a `RegressionPredictor` and the intervals then round only the sum of the two. With an intercept and a
+predictor, an offset of 1e18 in every row gives the same means and residuals as no offset, to about the last digit. Other
+models have limits:
+
+- **Only an intercept.** `FittedValues` and `Residuals` keep their digits too. But `PredictMean` and a
+  `RegressionPredictor` use the coefficient, which is one rounded `double`. Near 1e18 the rounding can be as large as 64,
+  and so can the error of the prediction. The intervals throw `InvalidOperationException`. Subtract a common number from
+  all offsets, and fit the model again.
+- **No intercept.** The coefficients have to cancel the offsets. The means and residuals can be wrong if the offsets are
+  more than about 1e24 times as large as the residuals. They can also be wrong if the model fits the response less the
+  offset exactly, but a coefficient is not a `double`. If some of the columns add up to a constant, replace one of them
+  with an intercept.
+- **Effects that vary by group.** A mixed model does not keep the lost digits. With offsets of 1e16, its means and its
+  residuals can both be wrong by more than 1. Subtract a common number from all offsets here too.
+
 Decimal numbers such as 0.1 have no exact `double`, so an offset often takes digits from ordinary data too. That matters
 if the model has residual degrees of freedom and fits the response less the offset exactly. The fit then has to guess
 whether the lost digits are data or noise. It treats them as noise, and stays exact, if every lost part is both:
@@ -1082,7 +1098,8 @@ Replicate i uses Philox child i with the user seed in the low 64 bits and 0x4253
 
 Use this when the independent sampling units are entire rows. A resampled binomial row carries both successes and
 trials. A Poisson row carries its exposure. All rows keep their predictors, offsets and response together. For repeated
-measurements on a participant, resampling individual visits would break the dependence within participants.
+measurements on a participant, resampling individual visits would break the dependence within participants. For one row
+in each month, use [blocks](#block-bootstrap-intervals).
 
 Consider two groups with 12 independent counts each and equal exposure. The group coefficient
 estimates the log rate ratio.
@@ -1138,6 +1155,42 @@ estimability. Reconsider the design and sample size. If a large-sample approxima
 
 Philox child i uses the seed in the low 64 bits and 0x50414952 in the high 32 bits.
 Use `maxDegreeOfParallelism: 1` for serial replay. Cancellation aborts the calculation.
+
+## Block bootstrap intervals
+
+If each row is a month, a sample of single rows breaks the link between neighbors, and the intervals are too short. The
+block bootstrap draws runs of neighboring rows and refits the model to them. Like the
+[cosine method](#nearby-periods), it takes a Gaussian, logistic or Poisson fit.
+
+```csharp
+var blockIntervals = BlockBootstrap.ConfidenceIntervals(line, months, blockLength: 3, replicates: 1999, seed: 236);
+var slopeInterval = blockIntervals.Intervals[1];
+Console.WriteLine($"{blockIntervals.Method}, {blockIntervals.Failed} failed refits");
+```
+
+```fsharp
+let blocks = BlockBootstrap.ConfidenceIntervals(line, months, blockLength = 3, replicates = 1999, seed = 236UL)
+let slope = blocks.Intervals[1]
+```
+
+- **Blocks.** Each block starts at a random row. After the last row it continues with the first, so every row is equally
+  likely to be drawn. This is called a circular block bootstrap. The last block is cut to give n rows.
+- **Length.** You choose it, and there is no default. A block must be long enough that rows a block apart hardly
+  depend on each other, and short enough to leave many blocks. For a correlation of 0.8 between neighbors, rows
+  10 apart still have a correlation of 0.11. Try a few lengths, and distrust a result that changes with them. At least
+  two blocks must fit.
+- **Intervals.** Percentile is the default, and basic is the other choice. Both are marginal, and use the quantiles of the
+  refits. BCa is refused, because it leaves out single rows.
+- **Result.** In the simulation of [120 dependent months](#choose-standard-errors), blocks of ten held the true slope in
+  87% of 1,000 cases, and the usual errors in 65%. That is still less than 95%. Prefer the cosine method for a
+  coefficient. It is faster, needs no length and did at least as well.
+- **Rounding.** The [checks of the pairs bootstrap](#when-rounding-could-change-a-test) apply here too. A refit gets a more
+  accurate calculation if it needs one, and an interval that rounding could still change is refused.
+- **Order.** `months` is a `PeriodSequence`, so rows that are out of order, or skip or repeat a period, are refused.
+- **Replay.** Philox child i uses the seed in the low 64 bits and 0x424C4F4B in the high 32 bits. In code that is
+  `PhiloxStreams.Create(seed, RandomStreamOperation.RegressionBlockBootstrap, job: i)`. The draws do not depend on the
+  number of threads. Cancellation aborts the calculation. `Failed`, `Replicates` and failed refits work as for the pairs
+  bootstrap.
 
 ## Permutation tests of nested models
 
@@ -1576,7 +1629,7 @@ let countResiduals (fit: RegressionFit) =
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
-| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap` and `RegressionPermutationTest` |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap`, `BlockBootstrap` and `RegressionPermutationTest` |
 
 `CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
 

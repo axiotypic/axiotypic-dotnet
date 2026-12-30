@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Compile Include="../../../eng/test/TimeRatio.cs" Link="TimeRatio.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../Axiotypic.Numerics.Tests/CorrelationFactors.cs" Link="CorrelationFactors.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/DecimalNumbers.cs" Link="DecimalNumbers.cs" />

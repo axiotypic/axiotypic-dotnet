@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Numerics;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
@@ -566,15 +565,18 @@ public sealed class AssociationTests
     [InlineData(double.PositiveInfinity)]
     public void DistanceCorrelations_OfManyPairs_StopAtAValueThatIsNotFinite(double value)
     {
-        // Comparing every two of these pairs takes minutes. Reading them once takes milliseconds.
-        var other = Enumerable.Range(0, 300_000).Select(i => (double)i).ToArray();
+        // Finite values need the distance between every two pairs. A value that is not finite needs only one pass.
+        var other = Enumerable.Range(0, 4_000).Select(i => (double)i).ToArray();
         double[] values = [value, .. other[1..]];
-        var watch = Stopwatch.StartNew();
+        double[] finite = [-1, .. other[1..]];
+        TimeRatio.AssertAtMost(0.1, () => Check(values, double.IsNaN), () => Check(finite, double.IsFinite));
 
-        Assert.Equal(double.NaN, Stats.DistanceCorrelation(values, other));
-        Assert.Equal(double.NaN, Stats.DistanceCorrelation(other, values));
-        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation(values, other));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        void Check(double[] sample, Predicate<double> expected)
+        {
+            Assert.True(expected(Stats.DistanceCorrelation(sample, other)));
+            Assert.True(expected(Stats.DistanceCorrelation(other, sample)));
+            Assert.True(expected(Stats.BiasCorrectedSquaredDistanceCorrelation(sample, other)));
+        }
     }
 
     [Fact]

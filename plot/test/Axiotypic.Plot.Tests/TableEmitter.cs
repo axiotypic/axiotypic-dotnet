@@ -160,7 +160,8 @@ internal static class TableEmitter
 
         string Limit(ExactNumber value) => scale.Kind == ScaleKind.Utc ? UtcInstant.Describe(value) : value.ToString();
         var limits = scale.Domain is { } domain ? $"from {Limit(domain.Start)} to {Limit(domain.End)}" : "with no limits";
-        return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
+        var ticks = scale.WholeNumbers ? ", ticks at whole numbers" : "";
+        return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}{ticks}";
     }
 
     private static string Describe(SourceMap source)

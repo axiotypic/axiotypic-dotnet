@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Statistics.BootstrapResult.BlockLength.get -> int?
+Axiotypic.Statistics.BootstrapResult.BlockLength.init -> void
 Axiotypic.Statistics.Distributions.NoncentralFDistribution
 Axiotypic.Statistics.Distributions.NoncentralFDistribution.DenominatorDegreesOfFreedom.get -> double
 Axiotypic.Statistics.Distributions.NoncentralFDistribution.NoncentralFDistribution(double numeratorDegreesOfFreedom, double denominatorDegreesOfFreedom, double noncentrality) -> void
@@ -111,6 +113,10 @@ override Axiotypic.Statistics.PlannedProportionTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.PlannedSize.GetHashCode() -> int
 override Axiotypic.Statistics.PlannedTTest.ToString() -> string!
 override Axiotypic.Statistics.PlannedTTestResult.GetHashCode() -> int
+static Axiotypic.Statistics.Bootstrap.BlockConfidenceInterval<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided) -> Axiotypic.Statistics.BootstrapResult
+static Axiotypic.Statistics.Bootstrap.BlockConfidenceInterval<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, ulong seed, int maxDegreeOfParallelism, double level = 0.95, Axiotypic.Statistics.BootstrapIntervalMethod method = Axiotypic.Statistics.BootstrapIntervalMethod.Percentile, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.BootstrapResult
+static Axiotypic.Statistics.Bootstrap.BlockReplicates<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double[]!
+static Axiotypic.Statistics.Bootstrap.BlockReplicates<T>(System.ReadOnlySpan<T> sample, System.Func<System.ReadOnlySpan<T>, double>! statistic, Axiotypic.DataFrames.PeriodSequence! periods, int blockLength, int iterations, ulong seed, int maxDegreeOfParallelism, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> double[]!
 static Axiotypic.Statistics.PlannedProportionTest.TwoSample(bool pooled, double level = 0.05) -> Axiotypic.Statistics.PlannedProportionTest!
 static Axiotypic.Statistics.PlannedProportionTestResult.operator !=(Axiotypic.Statistics.PlannedProportionTestResult left, Axiotypic.Statistics.PlannedProportionTestResult right) -> bool
 static Axiotypic.Statistics.PlannedProportionTestResult.operator ==(Axiotypic.Statistics.PlannedProportionTestResult left, Axiotypic.Statistics.PlannedProportionTestResult right) -> bool
