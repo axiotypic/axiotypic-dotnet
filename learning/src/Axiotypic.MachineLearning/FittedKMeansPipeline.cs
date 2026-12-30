@@ -88,8 +88,13 @@ public sealed class FittedKMeansPipeline
         ClustersFormat.Save(destination, Components, Model, limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads one saved pipeline to the end of a stream, and leaves the stream open.</summary>
-    /// <remarks>The new pipeline gives exactly the components and the clusters of the original. It cannot continue training.
-    /// Use <see cref="KMeansModel.Load"/> for clusters that were saved without a projection.</remarks>
+    /// <remarks>
+    /// The new pipeline has exactly the axes and centers of the original, and the same rule for a tie. The last digits of
+    /// a component can still depend on the processor and the version of .NET, as they do without a file. A row that is
+    /// almost equally close to two centers can then get the other cluster.
+    /// <para>The new pipeline cannot continue training. Use <see cref="KMeansModel.Load"/> for clusters that were saved
+    /// without a projection.</para>
+    /// </remarks>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or holds

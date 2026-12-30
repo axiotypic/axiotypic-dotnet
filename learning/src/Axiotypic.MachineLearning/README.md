@@ -2176,7 +2176,11 @@ let loadClassifier path =
     Pipeline.LoadClassifier<LogisticClassificationModel> file
 ```
 
-The file also holds the `LabelRule`, so a loaded model gives the same labels. Three methods read the three kinds of file:
+The file also holds the `LabelRule`, so a loaded model has the same two labels, threshold and rule for a tie. The last
+digits of a probability can still depend on the processor, the version of .NET and the other rows in the call, as they
+do without a file. A probability at the threshold can then get the other label.
+
+Three methods read the three kinds of file:
 
 | What you saved | How to load it |
 | --- | --- |
@@ -2227,6 +2231,10 @@ The file holds the means, axes and centers. The clusters keep their numbers, and
 centers still gets the lowest one. Columns have no names, so pass new rows with the same columns in the same order as in
 training. A loaded model cannot continue training.
 
+After a projection, the last digits of a component can depend on the processor and the version of .NET, as they do
+without a file. A row that is almost equally close to two centers can then get the other cluster. Clusters without a
+projection do not have this difference.
+
 **Privacy.** `TrainingData` is `None`, because the file holds no list of training rows. A center can still show one. If
 a cluster has only one training row, its center is that row, or its components. The errors, limits and advice on files
 from other people are the same as for [a pipeline that ends in a regressor](#save-and-load-a-pipeline).
@@ -2265,9 +2273,10 @@ let laterNotes = loadedNotes.PredictProbabilities [ "green"; "Red!" ] // About 0
 let laterDecisions = loadedNotes.PredictLabels [ "green"; "Red!" ] // 0 and 1
 ```
 
-The loaded model has exactly the fitted values of `fit` and its decision rule, which says what happens to a probability
-that equals the threshold. The last digits of a probability can still depend on the processor, the version of .NET and
-the other documents in the call, as they do without a file. A probability at the threshold can then get the other label.
+The loaded model predicts from exactly the same words and numbers as `fit`. It has the same decision rule, which says
+what happens to a probability that equals the threshold. The last digits of a probability can still depend on the
+processor, the version of .NET and the other documents in the call, as they do without a file. A probability at the
+threshold can then get the other label.
 
 The file holds the words but no training document. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.

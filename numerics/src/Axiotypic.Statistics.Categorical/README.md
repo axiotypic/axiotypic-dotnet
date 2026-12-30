@@ -1,8 +1,7 @@
 # Log-linear models
 
-`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
-[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
-plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
+sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
 [reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
 
 ## C#
@@ -218,9 +217,9 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 ```
 
 - Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
-- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
-  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
-  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- `Estimate` takes a [contrast][contrast] of coefficients on `Basis.ColumnRank.Schema`. A coefficient depends on the
+  coding. If the table cannot determine one, `Estimate` refuses it. `Contrast` asks about cells instead, so its answer
+  does not depend on the coding.
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
@@ -989,3 +988,6 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+[contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
+[table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

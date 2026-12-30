@@ -1171,7 +1171,8 @@ fields as a pipeline, `features`, `elementType` and `steps`. All fields are alwa
 **Projection.** `axes` has one row per component and one column per feature, so its shape is `[2, 3]` here. To get
 component `k` of a new row, subtract `means` and `meanRemainders` from the row. Then multiply each difference by the entry
 of axis `k` for that feature, and add the products. `meanRemainders` is the part of each mean that rounding lost. The
-features must have the same order as in training.
+features must have the same order as in training. The order of the additions depends on the processor, so the last digits
+of a component can too.
 
 **Clusters.** `centers` has one row per cluster. It has one column per component after a projection, so its shape is
 `[4, 2]` here, and one column per feature without one. The row of a center is the number of its cluster, from 0. A new
