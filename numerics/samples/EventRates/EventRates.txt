@@ -1,0 +1,23 @@
+Coefficients of a Poisson fit, on the log scale
+
+Term        Estimate  Std. error  Statistic      p-value       Lower     Upper
+---------  ---------  ----------  ---------  -----------  ----------  --------
+Intercept  0.0237857    0.403796  0.0589052     0.953028    -0.76764  0.815211
+x           0.722648    0.199085    3.62985  0.000283584    0.332449   1.11285
+g           0.727697    0.393217    1.85063    0.0642234  -0.0429936   1.49839
+
+8 rows, 5 residual degrees of freedom.
+Lower and Upper are the limits of a 95% confidence interval.
+Tests use a normal distribution, which has no degrees of freedom.
+Standard errors: usual, which assume independent rows and the variance of the model.
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+Rate in group 1 for each event in group 0: 2.070
+
+Test              Statistic    p-value
+----------------  ---------  ---------
+Score               3.57855  0.0585304
+Likelihood ratio    3.74234  0.0530502
+Wald                3.42482  0.0642234
+
+Some numbers are rounded to 6 significant digits or to a whole number.

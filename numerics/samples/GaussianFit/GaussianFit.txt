@@ -1,0 +1,24 @@
+Intercept 3.00, slope 1.50
+Variance of the slope 0.75, of the noise 1.50
+Slope with an intercept 1.00, without one 1.86
+
+Scores by age
+=============
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term       Estimate  Std. error  Statistic  df    p-value     Lower    Upper
+---------  --------  ----------  ---------  --  ---------  --------  -------
+Intercept    1.9697    0.634876    3.10249   8  0.0146105  0.505671  3.43372
+age         2.26061    0.217761    10.3812   8   < 0.0001   1.75845  2.76276
+
+10 rows, 8 residual degrees of freedom.
+Lower and Upper are the limits of a 95% confidence interval.
+Tests use a t distribution with 8 degrees of freedom (df).
+Standard errors: usual, which assume independent rows and the variance of the model.
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+With four digits
+================
+
+Intercept      1.97      0.6349      3.102   8   0.01461  0.5057  3.434

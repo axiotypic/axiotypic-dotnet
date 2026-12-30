@@ -1,0 +1,110 @@
+---
+title: Fit logistic regression
+description: Model the probability of success, and compare groups on the scale of log odds.
+---
+
+Supply successes and the number of trials. `Bernoulli(y)` is shorthand for one trial per row. The response and any
+offsets follow the same row order as the predictors. For a success probability p, the odds are `p / (1 − p)`. A
+probability of 0.75 gives odds of 3, or three successes per failure on average. Logistic regression models the natural
+logarithm of these odds, so a difference in log odds becomes an odds ratio when exponentiated.
+
+{{< include _examples.qmd >}}
+
+## Compare three groups
+
+Each of three groups makes ten attempts at each of three ages. The example builds the model in three ways, and tests
+whether the effect of age differs by group.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/LogisticRegression/LogisticRegression.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/LogisticRegression/LogisticRegression.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/LogisticRegression/LogisticRegression.txt >}}
+```
+
+The formula uses `*` to include age, group and their interaction. The interaction lets each group have its own slope.
+Removing it gives one slope shared by all three groups. Rows 5 and 2 are B and A at age 12.
+
+Each row contributes one binomial observation. The full and reduced ranks are 6 and 4. Offsets add to log odds.
+`FittedValues` and `PredictMean` give probabilities per trial and `Residuals` gives the observed proportion less that
+probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
+predictions by fresh denominators for expected counts.
+
+At age 12, the fitted probability is 0.7 for B and about 0.403 for A. The observed proportion for A is 4/10. The model
+uses all three ages to fit each group's trend in log odds, so the fitted value can differ from the observed one. The
+probability difference is about 0.297, or 29.7 percentage points. With equal offsets, exponentiating the contrast gives
+an odds ratio of about 3.45.
+
+## How the solver works
+
+The
+[solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/CountSolver.cs)
+uses iteratively reweighted least squares. It divides each nonzero column by a power of two so its largest absolute
+entry is at least 1 and less than 2. It then uses a [singular value decomposition
+(SVD)](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md) and works in the coordinates
+of the left singular vectors. This preserves precision when predictors have large origins, such as calendar years, or
+are strongly correlated. The start is a projection of finite empirical logits after subtracting offsets.
+
+Each iteration factors the square-root weighted design by SVD, solves for a change in coefficients and halves the step
+if deviance increases by more than rounding can explain. The default relative rank threshold is the larger matrix
+dimension times machine epsilon. A singular original design fails before iteration. Loss of numerical rank during
+iteration prevents inference.
+
+The time of each iteration grows with the number of rows and the square of the number of coefficients. For a design with
+many rows, each SVD [rotates the columns in
+blocks](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#singular-value-decomposition)
+with matrix products. If predictors are nearly dependent, the first SVD keeps their digits with a slower method. The
+later ones factor weighted orthonormal columns, which seldom need it.
+
+Rounding can still prevent a fit in extreme cases. Center predictors whose origin is many millions of times their
+spread, and remove the common part of offsets larger than about 1,000.
+
+## When a fit stops
+
+`FitBinomial(spec, maxIterations: 50, tolerance: 1e-9)` exposes the defaults. Convergence requires a full step whose
+largest change in fitted log odds is at most the tolerance. A direction that improves at least one pure row and worsens
+no observed outcome indicates [complete or quasi-complete
+separation](https://search.r-project.org/CRAN/refmans/detectseparation/html/detect_separation.html). Moving a predictor
+further from zero affects this check only through the rounding of its values. A value that is not whole, such as 2000.1,
+is stored rounded, so an observation that opposes the direction by no more than that rounding counts as none. The check
+uses the scoring directions, so it can miss other separating directions. The iteration limit or loss of rank can then
+yield `NotConverged`. Examine the design in either case.
+
+## Inference
+
+The final weighted SVD yields a covariance factor for the unscaled coefficients. Dispersion is fixed at one. Inference
+remains available for a full-rank saturated fit with a finite maximum. Marginal tests and intervals use the standard
+normal. Joint Wald tests use a chi-squared reference with one degree of freedom per independent restriction. The nested
+comparison uses the reduction in residual deviance and the rank difference. Both tests are asymptotic. Only compare fits
+derived from the same response and offsets with matching encoded rows. The log likelihood includes the log binomial
+coefficients, so expanding counts to binary observations changes its constant.
+
+## Check against R
+
+The [C#
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/BinomialFitTests.cs)
+and the tests of the
+[example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/LogisticRegression) run without R.
+They compare this example with [R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html). [A
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R)
+makes the reference values, and [its
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
+says how to run it.
+
+Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are 0.82390 and
+0.82585.

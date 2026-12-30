@@ -1,0 +1,102 @@
+---
+title: Fit a Gaussian model
+description: Fit a line to measurements by least squares, and print the result.
+---
+
+Use a Gaussian model for a response that is a measurement, such as a score. The fit finds the line that comes closest to
+the observations.
+
+{{< include _examples.qmd >}}
+
+## Fit a line with a known offset
+
+The example fits a line with a known adjustment for each score. It then compares a line that has an intercept with one
+that has none, and prints a fit. The builder, series formula and named frame formula all return a `RegressionSpec`. The
+same specification can be used in the [Bayesian
+graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/GaussianFit/GaussianFit.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/GaussianFit/GaussianFit.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/GaussianFit/GaussianFit.txt >}}
+```
+
+In F#, `open type` brings the formula functions into scope. `Effect x` turns the series into a formula term.
+`ReadOnlySpan` passes a view of an array. The covariance matrix takes a row and column as native integers, so
+`[| 1n; 1n |]` in the example selects the second diagonal entry. Indices start at zero. See the [F#
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling-fsharp.md) for formulas with
+several predictors.
+
+Subtract the offsets from the scores to get [1, 4, 4]. The line that minimizes the sum of squared residuals is
+`3 + 1.5 * x`. The intercept is the adjusted mean at zero. The slope says that the fitted mean increases by 1.5 points
+per unit of x when the offset stays fixed.
+
+| x | Observed score | Line | Offset | Fitted score | Residual |
+| --- | --- | --- | --- | --- | --- |
+| −1 | 2 | 1.5 | 1 | 2.5 | −0.5 |
+| 0 | 3 | 3 | −1 | 2 | 1 |
+| 1 | 6 | 4.5 | 2 | 6.5 | −0.5 |
+
+`FittedValues` includes the offsets. A residual is the observed score minus its fitted value. The solver calculates
+`Residuals` before adding back the offsets to preserve precision. Squaring and adding the residuals gives the residual
+sum of squares (RSS), `0.25 + 1 + 0.25 = 1.5`.
+
+The *rank* counts independent columns. Here the three observations and two independent columns leave one residual degree
+of freedom. Dividing RSS by `n − rank`, where n is the number of rows, estimates the noise variance without bias under
+the model. The slope variance measures uncertainty in the estimated slope. Its square root is the slope's standard
+error. For `LogLikelihood` the maximum-likelihood estimate of the noise variance is RSS / n.
+
+R² compares RSS with the total sum of squared differences in the adjusted response. With an intercept the baseline is
+the adjusted mean. Without one the baseline is zero. A zero total gives an undefined R² (`NaN`). An intercept-only model
+has no overall slope test. The [QR
+solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) preserves coefficient order
+in the result even when it rearranges the columns internally.
+
+**The formula decides whether there is an intercept.** R and Patsy add one to `y ~ x`. Here you write it.
+
+In the example, the second line must pass through zero at x = 0, so its slope is different. See [how to translate a
+formula from R or Patsy](../modeling/write-a-formula.qmd).
+
+The [Gaussian regression
+sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/GaussianRegression) also tests the
+slope of this line, permutes its residuals and predicts a new score.
+
+## Print a fit
+
+Print the result directly. A successful fit shows the coefficients with their standard errors, tests and 95% intervals.
+A failed fit shows a warning with the reason. A formatter for the fit also applies when you print the result.
+
+- **Other errors.** Print the result of [`WithErrors`](choose-standard-errors.qmd) for the same table with other
+  standard errors. The notes name the method.
+- **Mixed-effects fits.** A second table has the standard deviations between groups. A Gaussian fit shows its
+  [Satterthwaite tests](test-a-mixed-model.qmd). The first print prepares them, which can take time for a large fit. A
+  fit of counts has only estimates and standard errors, because the library has no tests for it. A note names the
+  [formula of the standard errors](mixed-models-of-counts.qmd#standard-errors-for-counts). A warning says if the [fit is
+  singular](test-a-mixed-model.qmd#singular-fits).
+- **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
+  the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates
+  and the reason.
+- **Fits from a file.** A [loaded fit](save-a-fit.qmd) prints the same text. `WithErrors` needs the training rows, so
+  fit the model again to use it.
+- **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
+  [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+  Long terms wrap. If that is not enough, it leaves out columns from the middle and says how many.
+
+Each type has `ToContent`, so any writer of that package can write it. To change the digits or the culture, pass
+`ContentOptions`, as the example does.

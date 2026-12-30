@@ -1,0 +1,34 @@
+Coefficients of a binomial fit, on the log-odds scale
+
+Term           Estimate  Std. error  Statistic    p-value      Lower       Upper
+------------  ---------  ----------  ---------  ---------  ---------  ----------
+Intercept     -0.878822    0.410113   -2.14288  0.0321228   -1.68263  -0.0750156
+age            0.243521     0.25239   0.964858   0.334616  -0.251155    0.738197
+group[B]       0.878822    0.563424    1.55979    0.11881  -0.225468     1.98311
+group[C]        1.33679    0.572704    2.33417  0.0195867   0.214311     2.45927
+age:group[B]   0.180128    0.351034   0.513136   0.607856  -0.507886    0.868142
+age:group[C]   0.201285    0.356666   0.564351   0.572515  -0.497768    0.900339
+
+9 rows, 3 residual degrees of freedom.
+Lower and Upper are the limits of a 95% confidence interval.
+Tests use a normal distribution, which has no degrees of freedom.
+Standard errors: usual, which assume independent rows and the variance of the model.
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+Does the effect of age differ by group?
+=======================================
+
+The full model has 6 coefficients. With one slope for every group, it has 4.
+
+Model    Deviance  Wald statistic  Likelihood ratio p
+-------  --------  --------------  ------------------
+Builder  0.013849        0.387409            0.825853
+Series   0.013849        0.387409            0.825853
+Frame    0.013849        0.387409            0.825853
+
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+Groups A and B at age 12
+========================
+
+Group B has a fitted probability of 0.700. Its log odds are 1.239 above those of group A.

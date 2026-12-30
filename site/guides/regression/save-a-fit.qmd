@@ -1,0 +1,89 @@
+---
+title: Save and load a fit
+description: Predict and test in another program, or make a small file for a service that only predicts.
+---
+
+Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in another program or on another day.
+
+{{< include _examples.qmd >}}
+
+## Save two fits
+
+The example saves a line, loads it, and predicts and tests with the copy. It also saves a fit of visits and reduces that
+file to what predictions need.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SavedFit/SavedFit.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SavedFit/SavedFit.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SavedFit/SavedFit.txt >}}
+```
+
+## Use a loaded fit
+
+`Load<RegressionFit>` accepts any of the three types. The loaded fit has a new schema, so build its rows and contrasts
+from `loaded.Schema`. On the same kind of processor, its results have the same bits as those of the original.
+
+The file holds no training rows. An operation that needs them throws `InvalidOperationException` with a message that
+starts with `TrainingDataRequired`. Fit the model again to use one. Code that accepts both kinds of fit can check
+`HasTrainingRows` first.
+
+`fit.TrainingData` cannot tell you this. It describes the file, so it is `None` for the original fit and for its copy.
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `GetConfidenceIntervals`, `GetPredictionIntervals`, `Estimate`, `GetCoefficientTest`, `TTest`, `WaldTest`, `OverallTest`, `Save` and every property that is not listed below |
+| Needs the training rows | `Specification`, `WithErrors`, `FittedValues`, `Residuals`, `PearsonResiduals`, `DevianceResiduals`, `Leverage`, `CompareNested`, `LikelihoodRatioTest`, `ScoreTest`, `ParametricBootstrapTest`, `PairsBootstrap`, `BlockBootstrap` and `RegressionPermutationTest` |
+
+`CompareNested` and `LikelihoodRatioTest` need the rows of both fits to check that they are the same.
+
+- **Mixed-effects fits** have [methods of their own](save-a-mixed-model.qmd).
+- **Privacy.** `fit.TrainingData` is `None`, but that does not make the file anonymous. Category keys can be names. The
+  file of a Gaussian fit can also hold one training response and one value of each predictor exactly. See [the fields of
+  a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-regression-fit).
+- **Errors.** `Save` throws `NotSupportedException` and writes nothing if the schema has no saved form. `Load` throws
+  `FormatException` for a file that is damaged, inconsistent, from a newer version or too large. The types, comparers
+  and limits are those of a [saved schema](../modeling/save-a-schema.qmd).
+
+The [saved fit
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/SavedFitTests.cs)
+show the exact text of version 1.
+
+## Make a small file for predictions
+
+A service that only predicts can use a smaller file, and it does not need this package. `ToPredictor` reduces a fit to
+what predictions need. The [Modeling package](../modeling/predict-from-a-saved-regression.qmd) loads the file and
+predicts from a data frame.
+
+Gaussian, logistic, Poisson and [mixed-effects](fit-a-mixed-model.qmd) fits all have `ToPredictor`. A mixed fit predicts
+for the groups that it was fitted to, and an unknown group is an error.
+
+`PredictorOptions` holds what the fit cannot decide or does not know:
+
+- **`OffsetColumn`.** A fit in memory knows its offset or exposure column. A fit from a file knows only that it has one,
+  so give the column. Without it, `ToPredictor` throws `ArgumentException`.
+- **`TrialsColumn`.** In the same way, a binomial fit from a file does not know the column with the number of trials.
+  Give it if you want expected successes. Probabilities do not need it.
+- **`IncludeCovariance`.** Predictions do not need the covariance, and its size grows with the square of the number of
+  columns. Set this to `false` to leave it out. Intervals need it. A mixed fit never writes it, because it leaves out
+  the uncertainty of the group effects.
+- **`ResponseName` and `Label`.** The response of a fit from a file has no name until you give one. A label can hold a
+  name, a time and the SHA-256 hash of the full file.
+
+Keep the full file as well. The small one has no tests, no likelihood and no diagnostics, except whether a mixed fit was
+singular. You cannot turn a predictor back into a fit.

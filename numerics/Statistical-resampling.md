@@ -66,7 +66,7 @@ var medianInterval = Bootstrap.ConfidenceIntervalFromReplicates(sample.Median(),
 Supply at least two replicates. For BCa also supply `jackknife` with one delete-one estimate per
 observation, at least two in total. Input order is preserved. A nonfinite estimate or replicate gives
 NaN limits and standard error. A nonfinite delete-one estimate invalidates only the BCa limits.
-[Pairs bootstrap intervals](src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
+[Pairs bootstrap intervals](../site/guides/regression/bootstrap-a-fit.qmd#pairs-bootstrap-intervals)
 use this API for each coefficient or contrast.
 
 ## Jackknife estimates

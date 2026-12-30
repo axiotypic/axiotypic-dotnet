@@ -195,7 +195,7 @@ approximation with 3 to 9 answers.
 - **More groups do not remove the error.** Each group adds its own error to the log likelihood, so the total error grows
   with the number of groups [@stringer2024, section 1.1].
 - **Nodes.** Groups that differ widely need more nodes. The guide has [a table of the
-  errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#counts-with-few-observations-per-group).
+  errors](../../guides/regression/mixed-models-of-counts.qmd#counts-with-few-observations-per-group).
   To check a fit, repeat it with twice as many nodes and compare the log likelihoods.
 - **Several deviations.** For a model with an intercept and a slope for each group, or with crossed groups, only the
   Laplace approximation is available.

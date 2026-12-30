@@ -1,0 +1,109 @@
+---
+title: Mixed models of counts
+description: Fit yes/no answers and other counts when each group has few of them.
+---
+
+Counts and yes/no answers need more care than measurements. With few in each group, the default method can make the
+groups look too similar.
+
+{{< include _examples.qmd >}}
+
+## Fit answers from 25 people
+
+In the first part of the example, 25 people each answer two questions. Eight get none right, nine get one right and
+eight get both right.
+
+In the second part, the same 25 people each answer a hard question and then an easy one.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.txt >}}
+```
+
+## Counts with few observations per group
+
+The likelihood of a count model averages over the unknown deviation of each group. The Laplace approximation evaluates
+that average at one point per group, the most likely deviation. With few observations per group, this can make the
+groups look more alike than they are. Adaptive quadrature evaluates it at several points around the most likely one.
+
+With a standard deviation of 1.44, the model expects 36% of people to get one right, and 9 of 25 did. With 1.05, it
+expects 41%.
+
+- **When it applies.** The model needs one varying block with one column, such as an intercept for each person. For
+  other blocks, `Fit` throws `ArgumentException`. Use Laplace for those.
+- **How much it changes.** We simulated 1,000 data sets for each row below, with 200 groups, yes/no answers and a true
+  standard deviation of 2. The table gives the average estimates.
+
+  | Answers per group | Laplace | 25 nodes |
+  | ---: | ---: | ---: |
+  | 2 | 1.57 | 2.01 |
+  | 5 | 1.90 | 2.00 |
+  | 10 | 1.96 | 2.00 |
+  | 30 | 1.99 | 2.00 |
+
+- **How many nodes.** `quadratureOrder` sets the number, from 1 through 256. The default is 25, and one node is the
+  Laplace approximation. Two or three nodes can be less accurate than one. Groups that differ widely need more nodes.
+  For each standard deviation below we simulated 60 data sets of 200 groups with five yes/no answers. The table gives
+  the largest error of the log likelihood, compared with 256 nodes.
+
+  | Standard deviation | Laplace | 25 nodes | 50 nodes |
+  | ---: | ---: | ---: | ---: |
+  | 2 | 7 | 0.00001 | 0.000000005 |
+  | 3 | 10 | 0.002 | 0.000009 |
+  | 4 | 13 | 0.03 | 0.0002 |
+  | 6 | 21 | 0.5 | 0.01 |
+  | 8 | 24 | 0.9 | 0.1 |
+
+  To check a fit, repeat it with twice as many nodes and compare `LogLikelihood`.
+- **Time.** With 500 people and five yes/no answers from each, a fit took 25 ms with Laplace and 51 ms with 25 nodes.
+  With counts it took 36 ms and 56 ms. A
+  [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
+  measures this.
+- **What stays the same.** Group modes are still the most likely deviations.
+- **Questions and people.** The [Rasch model
+  sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/RaschModel) uses quadrature to
+  estimate how hard each question is and how able each person is.
+- **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
+  of nodes. `fit.QuadratureOrder` gives that number.
+
+## Standard errors for counts
+
+The variances between groups are estimates too. A formula that takes them as known gives standard errors that are too
+small if each group has few yes/no answers. For counts, the fit therefore takes the standard errors from the second
+derivatives of the log likelihood for all parameters together. `CovarianceMethod` names the formula of a fit.
+
+- **How much it matters.** We simulated 1,000 data sets of 200 people with a standard deviation of 2 between them, and
+  fitted each with 25 nodes. With two answers each, a 95% interval from `KnownVariances` held the true difference
+  between the questions in 90.8% of the sets. One from `Curvature` held it in 96.0%. The [method
+  page](../../methods/regression/logistic-poisson-mixed-models.qmd#standard-errors) has more designs. For Poisson counts
+  the two formulas differ less.
+- **Time.** The derivatives need two evaluations of the gradient for each coefficient and each variance parameter. They
+  took a fifth to a quarter of the time of the [fits above](#counts-with-few-observations-per-group). The estimates do
+  not depend on the formula, so choose `KnownVariances` if you only compare likelihoods. A bootstrap leaves the
+  derivatives out of its refits.
+- **Singular fits.** A direction in which the groups do not vary stays without variance, so the standard errors take
+  that zero as known. They can be too small if the true variance is not zero. In 1,000 simulated sets with four answers
+  each and a slope for each person, 647 fits were singular. Their intervals for the slope held the true value in 91.8%
+  of cases, and those from `KnownVariances` in 84.4%.
+- **When there is no usable result.** The second derivatives can fail to give a covariance matrix, for example if each
+  person gives only one answer. The data then say nothing about the variance between people. The fit has the errors of
+  `KnownVariances`, and `CovarianceMethod` and the printed table say so.
+- **Gaussian fits** always have `KnownVariances`. Use the [small-sample tests](test-a-mixed-model.qmd) for them. A
+  request for `Curvature` throws `ArgumentException`.

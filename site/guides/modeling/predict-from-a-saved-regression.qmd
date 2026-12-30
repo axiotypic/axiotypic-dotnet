@@ -5,7 +5,7 @@ description: Load a small file and predict from a data frame, without the packag
 
 A program that only predicts does not need the package that fitted the model. `RegressionPredictor` loads one small file,
 takes a data frame and gives a mean for each row. To make the file, call `ToPredictor` on a
-[fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#make-a-small-file-for-predictions).
+[fit](../regression/save-a-fit.qmd#make-a-small-file-for-predictions).
 
 {{< include _examples.qmd >}}
 
@@ -54,7 +54,7 @@ must match exactly. Extra columns are ignored. To report every problem with the 
 | A group is unknown or missing | The same |
 | An exposure is not positive, or a number is infinite | The same |
 | A column is missing, appears twice or has another type | `ArgumentException` that names the column |
-| The fit has groups and a [very large offset](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
+| The fit has groups and a [very large offset](../regression/limits-of-mixed-models.qmd#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
 
 ## Predict expected successes
 

@@ -1,0 +1,69 @@
+---
+title: Control and cancel a fit
+description: Keep the settings of a fit with its outcome, and stop a fit that takes too long.
+---
+
+Pass a `CountFitOptions` or `MixedFitOptions` to keep the requested controls and the decisions made by the solver. The
+result still gives the reason for a failed fit. Save the record separately from the estimates.
+
+{{< include _examples.qmd >}}
+
+## Record a fit and cancel one
+
+The example sets the iteration limit and the tolerance, saves the record and loads it. Then it cancels a second fit.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/FitControls/FitControls.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/FitControls/FitControls.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/FitControls/FitControls.txt >}}
+```
+
+## Read a record
+
+You can read `run.Record.Status` even when the solver fails.
+
+If you print `run`, you get the fit, or a warning with the reason for a failure. The text leaves out the record, so read
+the controls and the outcome from `run.Record`.
+
+`FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
+data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
+`EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
+
+## Record the refits of a bootstrap
+
+Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded` to
+record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the controls
+of each recorded fit or `Explicit` to supply replacements. BCa uses this choice for delete-one fits too. Replicate
+indices identify the children of `Streams`. An exact permutation test has no streams.
+
+## Cancel a fit
+
+Pass a `CancellationToken` to `GeneralizedLinearModel.Fit`, `FitBinomial`, `FitPoisson` or
+`GeneralizedLinearMixedModel.Fit`. For an ordinary fit, pass the token after the specification and before any optional
+settings. For a recorded fit, pass it after the options. You can also name the arguments.
+
+Each fit runs on the calling thread. When the solver observes a stop request it throws `OperationCanceledException` with
+your token. It returns neither a fit nor a record. A fit that reaches its iteration limit still reports `NotConverged`.
+The saved controls contain no token. You can reuse the same options with a new token.
+
+The count solver checks before each trial step. A mixed fit checks during the preliminary population fit, before each
+trial of the model parameters and during the inner search for the most likely group effects. The evaluations for the
+[standard errors of counts](mixed-models-of-counts.qmd#standard-errors-for-counts) count as such trials. The solvers
+also check during long passes over the rows. A rank check, matrix factorization, linear solve or quadrature calculation
+already in progress can finish before the next check.

@@ -150,7 +150,7 @@ They also say that complex covariances, small samples and imbalance affect this 
 [@kuznetsova2017, section 10]. They take this from Schaalje, McBride and Fellingham (2002), which we did not read.
 
 The guide has [examples of both
-tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#small-sample-inference).
+tests](../../guides/regression/test-a-mixed-model.qmd).
 
 ## Validation
 

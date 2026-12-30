@@ -22,8 +22,9 @@ The [API reference](api/index.html) describes every public type in these librari
 
 The guides show how to do a task in C# and F#. Some [define variables](guides/measurements/define-variables.qmd) and
 record, analyze and exchange observations with the Measurements family. Others
-[describe a statistical model](guides/modeling/build-a-design.qmd) with `Axiotypic.Statistics.Modeling`. The API reference
-does not cover that family or that library yet.
+[describe a statistical model](guides/modeling/build-a-design.qmd) with `Axiotypic.Statistics.Modeling`, or
+[fit one](guides/regression/fit-a-gaussian-model.qmd) with `Axiotypic.Statistics.Regression`. The API reference does not
+cover the Measurements family or Modeling yet.
 
 For a worked example, see how a regression relates [bicycle trip times](examples/trip-times.qmd) to distance in C# and F#.
 

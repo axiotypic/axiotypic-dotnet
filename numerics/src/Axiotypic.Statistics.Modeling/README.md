@@ -19,7 +19,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [Choose a reference level][reference] decides what the coefficients of a category compare.
 - [Vary intercepts and slopes by group][varying] describes the groups of a mixed-effects or Bayesian model.
 - [Save and load a schema][schema] keeps the columns for another program. Regression can also
-  [save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#save-and-load-a-fit),
+  [save a fit](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/save-a-fit.html),
   which includes its schema and groups.
 - [Predict from a saved regression][predictor] loads a small file, without the package that fitted the model.
 - [State a question in an analysis plan][plan] asks one question of several studies, and checks each of them.

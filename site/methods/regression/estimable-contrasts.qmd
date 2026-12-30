@@ -165,7 +165,7 @@ a column. `CountFitOptions.RankTolerance` adds the check on this page.
 - **The code can refuse a small difference that you calculate yourself.** `Contrast.Linear` gets only the result, not the
   rows behind it. Use `Contrast.Difference` for the difference between two rows.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#estimate-contrasts-of-an-aliased-design)
+[The guide](../../guides/regression/estimate-aliased-contrasts.qmd)
 has examples in C# and F#, and describes more cases of this kind.
 
 ## Validation

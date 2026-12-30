@@ -128,8 +128,7 @@ has a precision of 4 beside a single measurement. Neither is the number of trial
 response, or an exposure, which is an offset.
 
 A `RegressionSpec` holds no weights. Pass them to `GlmSpec` in
-[Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#give-the-rows-weights),
-which also shows how the two change a fit.
+[Axiotypic.Statistics.Regression](../regression/weight-the-rows.qmd), which also shows how the two change a fit.
 
 ## Name the scale of a prediction
 
