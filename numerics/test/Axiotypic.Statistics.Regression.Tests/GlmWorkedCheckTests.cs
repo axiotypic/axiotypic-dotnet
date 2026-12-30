@@ -230,6 +230,31 @@ public sealed class GlmWorkedCheckTests
     }
 
     [Fact]
+    public void C03AMixtureOfRatesHasADispersionAboveOne()
+    {
+        // Half of the counts have a rate of 2 and half a rate of 6. The mean rate is 4 and the variance of the rates is 4, so
+        // the variance of a count is 4 + 4, twice its mean. The frequencies are the exact probabilities, times a large number.
+        const double Rows = 1e9;
+        const int Counts = 45;
+        double[] rates = [2, 6];
+        var frequencies = new int[Counts];
+        for (var y = 0; y < Counts; y++)
+        {
+            var factorial = Enumerable.Range(1, y).Aggregate(1.0, (product, k) => product * k);
+            frequencies[y] = (int)Math.Round(Rows * rates.Average(rate => Math.Exp(-rate) * Math.Pow(rate, y) / factorial));
+        }
+
+        var design = new DesignMatrixBuilder(Counts).Intercept().Build();
+        var spec = GlmSpec.Create(design, Response.Poisson([.. Enumerable.Range(0, Counts)]), MeanLink.Log, VarianceLaw.Poisson,
+            weights: ObservationWeights.Frequency(frequencies));
+        var fit = Glm.Fit(spec).GetFitOrThrow();
+        Assert.Equal(4, fit.FittedValues[0], 1e-6);
+
+        // Rounding each frequency to a whole number changes the sum of squares by at most one part in 10⁵.
+        Assert.Equal(2, fit.WithDispersion(Dispersion.Pearson).Dispersion, 2e-5);
+    }
+
+    [Fact]
     public void C34ExtraVariationMultipliesTheVarianceOfPoissonCounts()
     {
         int[] counts = [1, 3, 6, 2, 9];
