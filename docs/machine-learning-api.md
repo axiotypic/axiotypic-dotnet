@@ -280,7 +280,8 @@ public interface IMulticlassClassificationModel
 * **Sparse features.** `ISparseMulticlassClassifier<TModel>` and `ISparseMulticlassClassificationModel` have the same
   members with a `SparseMatrix<double>` in place of the tensor. `Classifiers.MultinomialLogistic` and its model implement
   both kinds of contract. A row with no entries has the intercepts as its scores. Neither kind of fit accepts row weights,
-  so there is no contract for a weighted sparse fit.
+  so there is no contract for a weighted sparse fit. `CrossValidate` takes both kinds. For sparse features, it accepts
+  weights for the scores and rejects weights for the fits before the first fit.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Saved files.** A model alone and a pipeline have [a format of their
