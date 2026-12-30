@@ -25,4 +25,26 @@ if (!json.Contains("\"d\":\"date\"", StringComparison.Ordinal)
     throw new InvalidOperationException("The date columns changed on the round trip.");
 }
 
+var visit = Col.Named<DateOnly>("visit");
+var followUp = Col.Named<NaValue<DateOnly>>("follow_up");
+var byVisit = frame.ReconcileKeys(copy, visit, visit, JoinRelationship.OneToOne);
+if (byVisit.PairCount != 3 || byVisit.LeftOnly.Count != 0 || byVisit.RightOnly.Count != 0)
+{
+    throw new InvalidOperationException("All three visit dates must match after the round trip.");
+}
+
+var both = frame.ReconcileKeys(copy, [(visit, visit), (followUp, followUp)], JoinRelationship.OneToOne);
+if (both.PairCount != 2 || both.LeftOnly.Indices is not [1] || both.RightOnly.Indices is not [1]
+    || both.MatchedLeft.Indices is not [0, 2] || both.MatchedRight.Indices is not [0, 2])
+{
+    throw new InvalidOperationException("The missing follow-up must leave the middle row unmatched on both sides.");
+}
+
+var full = frame.JoinWithPositions(copy, [(visit, visit), (followUp, followUp)], JoinKind.Full, JoinRelationship.OneToOne, 4);
+if (full.LeftRows is not [0, 1, 2, -1] || full.RightRows is not [0, -1, 2, 1]
+    || full.Frame.Column(visit)[3] != leapDay || !full.Frame.Column(followUp)[3].IsNa)
+{
+    throw new InvalidOperationException("Both incomplete date keys must survive the full join.");
+}
+
 Console.WriteLine(json);

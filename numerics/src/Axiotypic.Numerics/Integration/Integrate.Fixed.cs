@@ -82,7 +82,8 @@ public static partial class Integrate
     }
 
     /// <summary>Composite trapezoidal integration on a finite interval with an error estimate from nested grids.</summary>
-    /// <remarks>Use a positive even number of intervals. The estimate is one third of the absolute change on halving the spacing.</remarks>
+    /// <remarks>Use a positive even number of intervals. The estimate is one third of the absolute change on halving the spacing.
+    /// See the <see href="https://dlmf.nist.gov/3.5">NIST Digital Library of Mathematical Functions, section 3.5(i)</see>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="intervals"/> is not a
     /// positive even number.</exception>
@@ -94,7 +95,8 @@ public static partial class Integrate
     }
 
     /// <summary>Composite Simpson integration on a finite interval with an error estimate from nested grids.</summary>
-    /// <remarks>Use a positive multiple of four intervals. The estimate is one fifteenth of the absolute change on halving the spacing.</remarks>
+    /// <remarks>Use a positive multiple of four intervals. The estimate is one fifteenth of the absolute change on halving the spacing.
+    /// See the <see href="https://dlmf.nist.gov/3.5">NIST Digital Library of Mathematical Functions, section 3.5(ii)</see>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is not finite, or <paramref name="intervals"/> is not a
     /// positive multiple of four.</exception>

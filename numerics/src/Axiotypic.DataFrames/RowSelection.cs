@@ -91,6 +91,27 @@ public sealed class RowSelection
         return Gather(values, _indices);
     }
 
+    internal static (RowSelection Selected, RowSelection Remaining) Partition(ReadOnlySpan<bool> mask)
+    {
+        var remaining = new int[mask.Count(false)];
+        var selected = new int[mask.Length - remaining.Length];
+        int take = 0;
+        int skip = 0;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i])
+            {
+                selected[take++] = i;
+            }
+            else
+            {
+                remaining[skip++] = i;
+            }
+        }
+
+        return (new(mask.Length, selected), new(mask.Length, remaining));
+    }
+
     internal void RequireLength(int length, string parameter)
     {
         if (length != InputLength)

@@ -8,12 +8,12 @@ using Microsoft.Data.SqlClient;
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>
-/// Reports on, publishes and checks SQL Server DACPACs. Each run ends in a verdict, which it also writes to
-/// <c>verdict.json</c> in its output directory.
+/// Reports on, publishes and checks SQL Server DACPACs. Each completed run returns a verdict and tries to save it
+/// as <c>verdict.json</c> in its output directory.
 /// </summary>
 /// <remarks>
-/// A gate that refuses, and work that fails, are both verdicts. These methods throw only for a request that cannot be
-/// used at all, for a verdict that cannot be written, and when a report or an upgrade check is canceled.
+/// A refusal or a failure appears in the verdict. A report or upgrade check can throw on cancellation or if its
+/// verdict cannot be saved. A publish returns its verdict in either case. Invalid arguments can throw before a run.
 /// </remarks>
 public sealed class SqlDeployer
 {
@@ -77,9 +77,9 @@ public sealed class SqlDeployer
     }
 
     /// <summary>
-    /// Publishes a release that was reviewed, confirms that the database matches it, and records it in the database's
-    /// journal. A canceled publish returns a failed verdict that says how far it got. When the verdict cannot be written
-    /// to the output directory, it is returned all the same.
+    /// Publishes a reviewed release, confirms that the database matches it and records it in the journal. Cancellation
+    /// during the checks or the publish returns a failed verdict that says how far it got. The verdict is returned
+    /// even if it cannot be saved.
     /// </summary>
     /// <remarks>
     /// <para>

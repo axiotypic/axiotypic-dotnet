@@ -9,7 +9,8 @@ namespace Axiotypic.Content;
 /// <summary>The files for the images of one document. Each has a name of its own, which comes from the title of the image.</summary>
 /// <param name="directory">The directory for the files.</param>
 /// <param name="makesDirectory">Whether to make the directory if it does not exist.</param>
-internal sealed class ImageFiles(string directory, bool makesDirectory = true)
+/// <param name="pending">Where the files wait for the rest of the document, or <see langword="null"/> to save each at once.</param>
+internal sealed class ImageFiles(string directory, bool makesDirectory = true, PendingFiles? pending = null)
 {
     private const int LongestName = 60;
     private const string Untitled = "figure";
@@ -83,38 +84,19 @@ internal sealed class ImageFiles(string directory, bool makesDirectory = true)
 
         // Write beside the old file and then swap, so that no reader finds half a file and a link there is not followed.
         var path = Path.Combine(_directory, name);
-        var part = Path.Combine(_directory, $"{Path.GetRandomFileName()}.tmp");
-        var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write);
-        try
+        if (pending is not null)
         {
-            using (output)
-            {
-                output.Write(content);
-            }
+            pending.Add(path, content);
+            return;
+        }
 
-            File.Move(part, path, overwrite: true);
-        }
-        catch
-        {
-            Delete(part);
-            throw;
-        }
+        using var files = new PendingFiles();
+        files.Add(path, content);
+        files.Keep();
     }
 
     /// <summary>Whether Windows gives the name to a device: https://learn.microsoft.com/windows/win32/fileio/naming-a-file.</summary>
     private static bool IsReserved(string name) =>
         name is "con" or "prn" or "aux" or "nul"
         || (name.Length is 4 && char.IsAsciiDigit(name[3]) && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal)));
-
-    /// <summary>Removes part of a file after another error, which is the one that the caller must see.</summary>
-    private static void Delete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
 }

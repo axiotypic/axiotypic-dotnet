@@ -10,6 +10,10 @@ internal abstract class JoinKey
 {
     internal abstract JoinMatches Match(JoinRelationship relationship, JoinRowLimit? limit);
 
+    internal abstract void CheckMetadata(int pair);
+
+    internal abstract ReadOnlySeries Copy(ReadOnlySpan<int> leftRows, ReadOnlySpan<int> rightRows);
+
     internal abstract void Encode(NaInt<int>[] left, NaInt<int>[] right, bool first);
 }
 
@@ -20,18 +24,32 @@ internal sealed class JoinKey<T> : JoinKey where T : IEquatable<T>
     private readonly IReadOnlyCategorySet<T>? _leftCategories;
     private readonly IReadOnlyCategorySet<T>? _rightCategories;
 
-    internal JoinKey(IReadOnlySeries<T> left, IReadOnlySeries<T> right)
+    internal JoinKey(IReadOnlySeries<T> left, IReadOnlySeries<T> right, int pair)
     {
         _left = left;
         _right = right;
-        _leftCategories = FrameSeries<T>.Categories(left, nameof(left));
-        _rightCategories = FrameSeries<T>.Categories(right, nameof(right));
-        FrameSeries<T>.CheckMembership(_leftCategories, _rightCategories, right.Name!, nameof(left), nameof(right));
+        (_leftCategories, _rightCategories) = FrameSeries<T>.CheckMembership(left, right, nameof(right), pair);
     }
 
     internal override JoinMatches Match(JoinRelationship relationship, JoinRowLimit? limit) =>
         JoinMatches.Find(FrameSeries<T>.Values(_left, "left"), FrameSeries<T>.Values(_right, "right"),
             relationship, limit, _leftCategories, _rightCategories, _left.Name, _right.Name);
+
+    internal override void CheckMetadata(int pair) =>
+        FrameSeries<T>.CheckMetadata(_left, _right, "right", pair);
+
+    internal override ReadOnlySeries Copy(ReadOnlySpan<int> leftRows, ReadOnlySpan<int> rightRows)
+    {
+        var left = FrameSeries<T>.Values(_left, "left");
+        var right = FrameSeries<T>.Values(_right, "right");
+        var values = new T[leftRows.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = leftRows[i] < 0 ? right[rightRows[i]] : left[leftRows[i]];
+        }
+
+        return FrameSeries<T>.WithCopiedMetadata(_left, values, _left.Name, "left");
+    }
 
     internal override void Encode(NaInt<int>[] left, NaInt<int>[] right, bool first)
     {

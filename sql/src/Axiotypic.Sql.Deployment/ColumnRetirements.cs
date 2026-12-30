@@ -16,7 +16,7 @@ internal static partial class ColumnRetirements
 {
     public static IReadOnlySet<string> Read(Dacpac dacpac, string marker)
     {
-        var steps = OnceOnlySteps.DeclaredIds(dacpac.PostDeployment, "the post-deployment script");
+        var steps = dacpac.PostSteps.Hashes;
         var columns = new HashSet<string>(StringComparer.Ordinal);
         var state = default(SqlCmdLineState);
         using var reader = new StringReader(dacpac.PreDeployment.TrimStart('\ufeff'));
@@ -31,7 +31,7 @@ internal static partial class ColumnRetirements
             }
 
             var (column, step) = ParseDeclaration(line[marker.Length..]);
-            if (column is null || step is null || !ColumnName().IsMatch(column) || !steps.Contains(step))
+            if (column is null || step is null || !ColumnName().IsMatch(column) || !steps.ContainsKey(step))
             {
                 throw new SqlDeploymentException($"Invalid column retirement or missing post-deployment completion step: {line}");
             }

@@ -160,11 +160,11 @@ same, so a comparison of two plans shows a change to the sampler and nothing els
 
 ```csharp
 var theta = model.Parameter("theta", new Normal(mu, tau), schools, Coordinates.Noncentered);
-var u = model.GroupEffects("school", block, prior, beta, Coordinates.Centered);
 ```
 
-`GroupEffects` returns deviations, and today it does not know the population coefficients `beta`. It needs them to
-sample the group means. It can still return each mean minus its coefficient, so the rest of the model stays the same.
+`GroupEffects` [has this choice](../bayesian/Groups.md#choose-what-the-sampler-moves). It needs the population
+coefficients to sample the group means. It still returns each mean minus its coefficient, so the rest of the model stays
+the same.
 
 The trial suggests how to choose. Call the *data share* the part of what is known about a group that comes from its own
 rows, and not from the other groups. Below a share of 0.5 the noncentered form passed 39 of 40 fits. Above 0.9 the

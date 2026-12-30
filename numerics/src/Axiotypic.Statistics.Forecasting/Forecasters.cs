@@ -90,4 +90,79 @@ public static class Forecasters
     public static Forecaster LocalLevel(double levelVariance, double measurementVariance,
         double initialLevel, double initialVariance) =>
         new LocalLevelForecaster(levelVariance, measurementVariance, initialLevel, initialVariance);
+
+    /// <summary>
+    /// Tracks a changing level with an optional trend and season, with fixed variances and unknown starting values.
+    /// </summary>
+    /// <param name="trend">Whether the level has a slope, and whether the slope fades.</param>
+    /// <param name="season">The number of periods in a season: 12 for months, 4 for quarters, and 1 for no season.</param>
+    /// <param name="levelVariance">Variance of the independent change in the level each period, beside the slope.</param>
+    /// <param name="measurementVariance">Variance of the independent error in each reading.</param>
+    /// <param name="trendVariance">Variance of the independent change in the slope each period. With 0, the slope changes
+    /// only by its damping. Without a trend, this must be 0.</param>
+    /// <param name="seasonVariance">Variance of the independent change in the season each period. With 0, the season
+    /// repeats exactly. Without a season, this must be 0.</param>
+    /// <param name="damping">The share of the slope that remains after each period, between 0 and 1, for
+    /// <see cref="Trend.Damped"/>. For any other trend, this must be 1.</param>
+    /// <remarks>
+    /// The changes and measurement errors are normal with mean zero. The level moves by the slope before the slope is
+    /// damped. A missing row advances the calendar, and rows before the first known value have no effect. Ranges assume the
+    /// supplied variances and damping are known. Without a trend and a season, this is
+    /// <see cref="LocalLevel(double, double)"/>.
+    /// <para>
+    /// A season needs a known value in each of its parts. A trend needs one more, in a part that already has one. Fitting
+    /// throws an <see cref="ArgumentException"/> that says how many values are needed.
+    /// </para>
+    /// <para>
+    /// Fitting throws an <see cref="InvalidOperationException"/> if a reading has zero predictive variance. It throws an
+    /// <see cref="ArithmeticException"/>, which can be an <see cref="OverflowException"/>, if a value does not fit in a
+    /// <see cref="double"/> or rounding leaves no reliable result. That includes a slope that has faded almost completely
+    /// before a part of the season repeats. The time to fit rises steeply with the length of the season.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="trend"/> is not defined, <paramref name="season"/> is
+    /// less than one, a variance is negative or not finite, or the damping is out of range.</exception>
+    /// <exception cref="ArgumentException">There is a variance or a damping for a part that the method does not
+    /// have.</exception>
+    public static Forecaster Structural(Trend trend, int season, double levelVariance, double measurementVariance,
+        double trendVariance = 0, double seasonVariance = 0, double damping = 1)
+    {
+        if (!Enum.IsDefined(trend))
+        {
+            throw new ArgumentOutOfRangeException(nameof(trend), trend, "The trend is not defined.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(season, 1);
+        LocalLevelForecaster.CheckVariance(levelVariance, nameof(levelVariance));
+        LocalLevelForecaster.CheckVariance(measurementVariance, nameof(measurementVariance));
+        LocalLevelForecaster.CheckVariance(trendVariance, nameof(trendVariance));
+        LocalLevelForecaster.CheckVariance(seasonVariance, nameof(seasonVariance));
+        if (trend == Trend.None && trendVariance != 0)
+        {
+            throw new ArgumentException("There is no trend, so its variance must be 0.", nameof(trendVariance));
+        }
+
+        if (season == 1 && seasonVariance != 0)
+        {
+            throw new ArgumentException("There is no season, so its variance must be 0.", nameof(seasonVariance));
+        }
+
+        if (trend == Trend.Damped)
+        {
+            if (!(damping > 0 && damping < 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(damping), damping,
+                    "The damping of a damped trend must be greater than 0 and less than 1.");
+            }
+        }
+        else if (damping != 1)
+        {
+            throw new ArgumentException("Only a damped trend has a damping. It must be 1 here.", nameof(damping));
+        }
+
+        return trend == Trend.None && season == 1
+            ? LocalLevel(levelVariance, measurementVariance)
+            : new StructuralForecaster(trend, season,
+                new StructuralVariances(levelVariance, trendVariance, seasonVariance, measurementVariance), damping);
+    }
 }

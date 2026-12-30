@@ -35,6 +35,8 @@ Both print this output.
 {{< include ../../../measurements/samples/Recording/Recording.txt >}}
 ```
 
+The table shows the survey responses. `case-7` answered with code 10. `case-8` declined to answer, so its code is blank.
+
 ## Record a quantity
 
 `RecordQuantity` converts exactly before checking the domain. A 300-second input therefore fits a 240-minute

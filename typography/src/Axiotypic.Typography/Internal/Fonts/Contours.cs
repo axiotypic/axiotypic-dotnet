@@ -14,8 +14,7 @@ internal static class Contours
     /// </summary>
     public static GlyphOutline ToOutline(ReadOnlySpan<Point> points, ReadOnlySpan<int> ends)
     {
-        // One segment for each point, and a close and at most two more for each contour.
-        var segments = ImmutableArray.CreateBuilder<OutlineSegment>(points.Length + (3 * ends.Length));
+        var segments = ImmutableArray.CreateBuilder<OutlineSegment>(SegmentCount(points, ends));
         var start = 0;
         foreach (var end in ends)
         {
@@ -23,7 +22,31 @@ internal static class Contours
             start = end + 1;
         }
 
-        return new GlyphOutline(segments.DrainToImmutable());
+        return new GlyphOutline(segments.MoveToImmutable());
+    }
+
+    // Count first to avoid copying the finished outline. Each contour has a move and a close. Each control point
+    // adds a curve. Each run of on-curve points starts with the move or the end of a curve, then adds only lines.
+    private static int SegmentCount(ReadOnlySpan<Point> points, ReadOnlySpan<int> ends)
+    {
+        var count = 2 * ends.Length;
+        var at = 0;
+        foreach (var end in ends)
+        {
+            var previousOnCurve = false;
+            for (; at <= end; at++)
+            {
+                var onCurve = points[at].IsOnCurve;
+                if (!onCurve || previousOnCurve)
+                {
+                    count++;
+                }
+
+                previousOnCurve = onCurve;
+            }
+        }
+
+        return count;
     }
 
     private static void Add(ReadOnlySpan<Point> points, ImmutableArray<OutlineSegment>.Builder segments)

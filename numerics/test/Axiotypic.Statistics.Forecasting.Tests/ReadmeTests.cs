@@ -75,6 +75,18 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheTrendAndSeasonMatch()
+    {
+        var structural = Forecasters.Structural(Trend.Damped, season: 12, levelVariance: 20, measurementVariance: 80,
+            trendVariance: 0.1, seasonVariance: 5, damping: 0.9);
+        var nextYear = structural.Fit(s_income).Forecast(horizon: 12);
+        var nextJanuary = nextYear.Periods[0].Point;
+        var (least, most) = nextYear.Total.GetInterval(level: 0.90);
+
+        Assert.Equal((355.0, 4798.0, 5293.0), (Math.Round(nextJanuary), Math.Round(least), Math.Round(most)));
+    }
+
+    [Fact]
     public void TheReportMatches()
     {
         var report = Backtest.Run(new StraightLine(), s_income, horizon: 12, origins: 24, season: 12);

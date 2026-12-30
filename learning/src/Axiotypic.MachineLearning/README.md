@@ -14,6 +14,7 @@ intercept themselves.
 | Predict a number from a table | [Fit a regression model](#fit-and-predict-in-c) |
 | Work with mostly zero entries | [Fit a sparse model](#fit-features-that-are-mostly-zero) |
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
+| Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
@@ -50,6 +51,15 @@ double prediction = model.Predict(query)[0]; // 4.5
 ```
 
 ## Fit and predict in F#
+
+Reference `Axiotypic.MachineLearning` in your .NET 11 F# project. The C# and F# calls use the same assembly.
+From a checkout you can also run
+[`dotnet fsi learning/samples/RidgeRegression/RidgeRegression.fsx`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/RidgeRegression/README.md)
+at the repository root.
+
+The helper `column` turns a flat array into a matrix with one feature per row. For three values, the shape is
+`[| 3n; 1n |]`. The suffix `n` gives the `nativeint` lengths that `Tensor.Create` expects. The targets stay in a
+one-dimensional array. In F#, `float` and `double` both mean a 64-bit floating-point number.
 
 ```fsharp
 open System
@@ -312,6 +322,52 @@ To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse(
 [Validate the plan on documents](#validate-a-plan-on-documents), and
 [save the model with its words](#save-a-model-for-documents).
 
+### Classify documents
+
+Suppose each document has label 1 or 0. Keep a word only if at least two training documents contain it. The four
+training documents below keep `blue` and `red`. The last two documents both contain `green`. If we counted all six
+documents before splitting, we would add a word that no training document contains.
+
+```csharp
+string[] notes = ["red red", "blue", "red", "blue", "green", "green"];
+double[] labels = [1, 0, 1, 0, 0, 1];
+var classifier = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
+    .Then(Classifiers.Logistic(1));
+var fit = classifier.Fit(notes[..4], labels.AsSpan(0, 4));
+var cases = fit.PredictLabels(["green", ""]);
+
+var split = Splits.FromAssignments([-1, -1, -1, -1, 0, 0]);
+var scores = new ValidationScores(ValidationScore.BrierScore) { KeepModels = true };
+var report = Validation.CrossValidate(classifier, scores, notes, labels, split);
+Console.WriteLine($"{report.Predictions[4]:F6}"); // 0.428100
+```
+
+```fsharp
+open System
+
+let notes = [ "red red"; "blue"; "red"; "blue"; "green"; "green" ]
+let labels = [| 1.; 0.; 1.; 0.; 0.; 1. |]
+let classifier = TextPipeline.Start(Transforms.CountWords(minDocuments = 2)).Then(Classifiers.Logistic 1.)
+let fit = classifier.Fit(notes |> List.take 4, ReadOnlySpan labels[0..3])
+let cases = fit.PredictLabels [ "green"; "" ]
+
+let split = Splits.FromAssignments [| -1; -1; -1; -1; 0; 0 |]
+let scores = ValidationScores(ValidationScore.BrierScore, KeepModels = true)
+let report = Validation.CrossValidate(classifier, scores, notes, labels, split)
+printfn $"{report.Predictions[4]:F6}" // 0.428100
+```
+
+Inspect `report.FoldModels[0].WordCounter.Words` to see which words the fold learned. Both copies of `green` and
+the empty document give zero counts in every column. The intercept alone sets their probability of label 1.
+`PredictProbabilities` returns that probability, `PredictLogOdds` returns its log odds and `PredictLabels` applies the
+classifier's decision rule. Here both decisions in `cases` are 0.
+
+To scale the counts, insert `.Then(Transforms.ScaleSparse())` before the classifier. Each fold learns its own scales.
+To keep each author's documents together, create `grouped` with `Splits.GroupKFold` and the author IDs. Call
+`Validation.CrossValidateRepeated` with `Splits.Repeat(grouped, 3)` as the split to draw three sets of folds. Each
+prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
+counter counts each training document once and rejects fitting weights.
+
 ## Fit and predict with other number types
 
 `FitNumeric` fits from features and targets of any number type that implements `INumberBase<T>`, such as `int`, `float`
@@ -326,7 +382,8 @@ var fitted = plan.FitNumeric(Tensor.Create(rows, [3, 1]), targets);
 double score = fitted.Predict(Tensor.Create(next, [1, 1]))[0]; // 4.5
 ```
 
-F# uses the same methods.
+In F#, `2.f` has type `float32`. The type parameter `'T` lets the same helper build a column of integers for
+training and a column of single-precision numbers for prediction. The returned score is a double.
 
 ```fsharp
 let matrix (data: 'T array) =
@@ -577,7 +634,9 @@ var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
 double rmse = report.PooledScore;
 ```
 
-F# needs a lambda for the metric.
+In F#, `RegressionMetric` turns a two-argument function into the delegate that `CrossValidate` expects.
+The lambda selects the overload without row weights. For this default metric you can also omit the delegate
+and call `Validation.CrossValidate(plan, x, y, Splits.KFold(3), options)`.
 
 ```fsharp
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
@@ -887,11 +946,31 @@ the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different p
 [use the mean](#score-yes-or-no-predictions). If two scores are equal, the plan earlier in the list wins, so put the
 simplest one first.
 
-**Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
-differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
-`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. For [documents](#choose-a-text-pipeline), use a list of
-`TextRegressionPipeline<_>`. If dense regressors give models of different types, use a list of
-`IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
+**Which plans fit in one list.** Compare plans that take the same kind of input and predict the same kind of outcome.
+For example, the F# list above has type `IRegressor<RidgeRegressionModel> list`. The underscore in `IRegressor<_>`
+lets the compiler infer the model type. Use `ISparseRegressor<_>` for sparse features and
+`TextRegressionPipeline<_>` for [documents](#choose-a-text-pipeline). Classifiers use `IBinaryClassifier<_>` or
+`ISparseBinaryClassifier<_>` and must agree on both labels.
+
+**Compare a baseline with ridge in F#.** These two plans return different types of models. Both models implement
+`IRegressionModel`, so the search can treat either winner as a predictor. C# can make this conversion implicitly.
+In F#, convert each plan before building the list. The helper uses a checked cast (`:?>`) and limits `'Model` to
+reference types. This works because the plan only returns a model. It never requires a specific model as input.
+
+```fsharp
+let asPlan<'Model when 'Model : not struct and 'Model :> IRegressionModel> (plan: IRegressor<'Model>) =
+    plan :?> IRegressor<IRegressionModel>
+
+let candidates = [ asPlan (Regressors.Mean()); asPlan (Regressors.Ridge 1.) ]
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let result = Validation.SelectBest(scores, candidates, x, y, Splits.KFold 3)
+let winner = result.BestIndex // 1, the ridge plan
+```
+
+Here `x` and `y` are the three rows from [the first F# fit](#fit-and-predict-in-f). With one test row at a time,
+the mean baseline predicts 4, 2.5 and 2.5. Its mean absolute error is (3 + 1.5 + 1.5) / 3 = 2. Ridge predicts
+4, 2.5 and 4, so its error is (3 + 1.5 + 0) / 3 = 1.5. The refitted `result.Model` has type `IRegressionModel`.
+
 To [compare plans with row weights](#choose-a-plan-with-row-weights), pass a `ValidationScores` request with weights.
 
 **What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
@@ -1650,7 +1729,9 @@ var loaded = Pipeline.Load<RidgeRegressionModel>(saved);
 double later = loaded.Predict(query)[0]; // The same bits as model.Predict(query)[0]
 ```
 
-F# uses the same methods.
+In F#, `use` closes the stream when the function returns. The loaded pipeline keeps the fitted standardizer and
+predictor, so it can score new rows after the stream closes. The type argument to `Load` names the last model
+in the pipeline.
 
 ```fsharp
 open System.IO
@@ -1744,7 +1825,7 @@ The rest is the same as for a dense pipeline. The errors, limits and advice on f
 
 ### Save a model for documents
 
-A fitted text pipeline saves its words with the model, so the loaded model takes documents. This continues the
+A fitted text regression pipeline saves its words with the model, so the loaded model takes documents. This continues the
 [example with six documents](#fit-a-model-to-documents).
 
 ```csharp

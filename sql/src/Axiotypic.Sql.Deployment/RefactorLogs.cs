@@ -8,8 +8,8 @@ using Microsoft.Data.SqlClient;
 
 namespace Axiotypic.Sql.Deployment;
 
-/// <summary>One operation of a refactor log. Its key is a GUID in upper case.</summary>
-internal sealed record RefactorLogOperation(string Name, string Key, string ElementName, string ElementType, string? NewName, string? NewSchema);
+/// <summary>One operation and the parts of its element's name immediately before and after it.</summary>
+internal sealed record RefactorLogOperation(string Name, string Key, string ElementName, string ElementType, string[] Before, string[] After);
 
 /// <summary>
 /// The refactor log check. A <c>.refactorlog</c> file makes a publish rename an object rather than create a new one
@@ -193,6 +193,21 @@ internal static class RefactorLogs
             return null;
         }
 
+        // A column and an index can share both the old and the new name. Only the right kind of member
+        // proves that the rename has already happened. For an unknown kind, keep the wider search.
+        var catalog = (name.Length, elementType) switch
+        {
+            (1, _) => s_catalogs[elementType],
+            (2, "SqlTable" or "SqlView") => "objects",
+            (2, "SqlUserDefinedDataType" or "SqlUserDefinedType" or "SqlTableType") => "types",
+            (2, "SqlXmlSchemaCollection") => "xml_schema_collections",
+            (3, "SqlSimpleColumn" or "SqlComputedColumn" or "SqlColumnSet") => "columns",
+            (3, "SqlIndex") => "indexes",
+            (3, "SqlStatistic") => "stats",
+            (3, "SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn") => "table_types",
+            _ => "",
+        };
+
         using var command = connection.CreateCommand();
         command.CommandText = """
             select case
@@ -202,16 +217,23 @@ internal static class RefactorLogs
                 when @count = 1 and @catalog = 'partition_functions' and not exists (select 1 from sys.partition_functions where name = @name) then 0
                 when @count = 1 and @catalog = 'triggers' and not exists (select 1 from sys.triggers where parent_class = 0 and name = @name) then 0
                 when @count = 1 and @catalog = 'fulltext_catalogs' and not exists (select 1 from sys.fulltext_catalogs where name = @name) then 0
-                when @count = 2 and object_id(@full) is null and type_id(@full) is null
-                    and not exists (select 1 from sys.xml_schema_collections where schema_id = schema_id(@schema) and name = @name) then 0
-                when @count = 3 and col_length(@parent, @name) is null
-                    and not exists (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name)
-                    and not exists (select 1 from sys.stats where object_id = object_id(@parent) and name = @name)
-                    and not exists (select 1 from sys.table_types t join sys.columns c on c.object_id = t.type_table_object_id where t.user_type_id = type_id(@parent) and c.name = @name) then 0
-                else 1 end;
+                when @count = 1 then 1
+                when @count = 2 and @catalog in ('', 'objects') and object_id(@full) is not null then 1
+                when @count = 2 and @catalog in ('', 'types') and type_id(@full) is not null then 1
+                when @count = 2 and @catalog in ('', 'xml_schema_collections') and exists
+                    (select 1 from sys.xml_schema_collections where schema_id = schema_id(@schema) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'columns') and col_length(@parent, @name) is not null then 1
+                when @count = 3 and @catalog in ('', 'indexes') and exists
+                    (select 1 from sys.indexes where object_id = object_id(@parent) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'stats') and exists
+                    (select 1 from sys.stats where object_id = object_id(@parent) and name = @name) then 1
+                when @count = 3 and @catalog in ('', 'table_types') and exists
+                    (select 1 from sys.table_types t join sys.columns c on c.object_id = t.type_table_object_id
+                     where t.user_type_id = type_id(@parent) and c.name = @name) then 1
+                else 0 end;
             """;
         _ = command.Parameters.Add("@count", SqlDbType.Int).Value = name.Length;
-        _ = command.Parameters.Add("@catalog", SqlDbType.VarChar, 128).Value = s_catalogs.GetValueOrDefault(elementType, "");
+        _ = command.Parameters.Add("@catalog", SqlDbType.VarChar, 128).Value = catalog;
         _ = command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = name[^1];
         _ = command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = name[0];
         _ = command.Parameters.Add("@full", SqlDbType.NVarChar, 800).Value = SqlModelName.Format(name);
@@ -223,14 +245,13 @@ internal static class RefactorLogs
     // earlier operation that the database has not applied either.
     private static List<string[]> NamesBefore(List<RefactorLogOperation> operations, RefactorLogOperation operation, HashSet<Guid> applied)
     {
-        var name = ParseName(operation.ElementName, "ElementName");
+        var name = operation.Before;
         List<string[]> names = [name];
         foreach (var earlier in Enumerable.Reverse(operations.TakeWhile(other => other != operation)).Where(other => !applied.Contains(Guid.Parse(other.Key))))
         {
-            var after = NameAfter(earlier);
-            if (IsWithin(name, after))
+            if (IsWithin(name, operation.ElementType, earlier.After, earlier.ElementType))
             {
-                name = [.. ParseName(earlier.ElementName, "ElementName"), .. name.Skip(after.Length)];
+                name = [.. earlier.Before, .. name.Skip(earlier.After.Length)];
                 names.Add(name);
             }
         }
@@ -238,8 +259,33 @@ internal static class RefactorLogs
         return names;
     }
 
-    // Whether a name is the element's own or that of something in it.
-    private static bool IsWithin(string[] name, string[] element) => name.AsSpan().StartsWith(element);
+    // A column and an index can share a name. A table and a view cannot, so follow their shared name even if
+    // a later entry gives the wrong type. The gate must still find the object under its earlier name.
+    private static bool IsWithin(string[] name, string type, string[] element, string elementType)
+    {
+        if (!name.AsSpan().StartsWith(element))
+        {
+            return false;
+        }
+
+        if (name.Length == element.Length)
+        {
+            return type == elementType || (type is "SqlTable" or "SqlView" && elementType is "SqlTable" or "SqlView");
+        }
+
+        if (element.Length == 1)
+        {
+            return elementType == "SqlSchema";
+        }
+
+        // A type can have the same schema and name as the table that owns a column or index.
+        return elementType switch
+        {
+            "SqlUserDefinedDataType" or "SqlUserDefinedType" or "SqlXmlSchemaCollection" => false,
+            "SqlTableType" => type is "SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn",
+            _ => type is not ("SqlTableTypeSimpleColumn" or "SqlTableTypeComputedColumn"),
+        };
+    }
 
     /// <summary>
     /// The name that each table has in the <paramref name="previous"/> release, by its name in
@@ -258,9 +304,9 @@ internal static class RefactorLogs
         var applied = RecordedKeys(previous);
         foreach (var operation in Parse(log, Shape.Built).Where(operation => operation.ElementType is "SqlTable" && !applied.Contains(Guid.Parse(operation.Key))))
         {
-            if (names.Remove(SqlModelName.Format(ParseName(operation.ElementName, "ElementName")), out var name))
+            if (names.Remove(SqlModelName.Format(operation.Before), out var name))
             {
-                names[SqlModelName.Format(NameAfter(operation))] = name;
+                names[SqlModelName.Format(operation.After)] = name;
             }
         }
 
@@ -368,7 +414,7 @@ internal static class RefactorLogs
 
     // What an operation does, whichever way its names are written.
     private static string Describe(RefactorLogOperation operation) =>
-        $"{operation.Name} {operation.Key} of {operation.ElementType} {SqlModelName.Format(ParseName(operation.ElementName, "ElementName"))} to {SqlModelName.Format(NameAfter(operation))}";
+        $"{operation.Name} {operation.Key} of {operation.ElementType} {SqlModelName.Format(operation.Before)} to {SqlModelName.Format(operation.After)}";
 
     // The *.refactorlog files beneath a project directory, project-relative, outside its build output.
     private static List<string> FindFiles(string projectDirectory)
@@ -472,14 +518,18 @@ internal static class RefactorLogs
                 throw new FormatException($"operation {position} ({name}) has IsNewSchemaExternal='{external}', which is not True or False.");
             }
 
-            // Replaying the operation needs the name it gives, so it must be one identifier.
-            var newName = properties.GetValueOrDefault("NewName");
-            var newSchema = properties.GetValueOrDefault("NewSchema");
-            _ = name is Rename
-                ? ParseSingleName(newName!, $"operation {position} ({name}) has NewName")
-                : ParseSingleName(newSchema!, $"operation {position} ({name}) has NewSchema");
+            // Keep both names so replaying the history in either direction needs no more parsing.
+            string[] after = [.. elementParts];
+            if (name is Rename)
+            {
+                after[^1] = ParseSingleName(properties["NewName"], $"operation {position} ({name}) has NewName");
+            }
+            else
+            {
+                after[0] = ParseSingleName(properties["NewSchema"], $"operation {position} ({name}) has NewSchema");
+            }
 
-            operations.Add(new RefactorLogOperation(name, key, elementName, properties["ElementType"], newName, newSchema));
+            operations.Add(new RefactorLogOperation(name, key, elementName, properties["ElementType"], elementParts, after));
         }
 
         return operations;
@@ -532,35 +582,19 @@ internal static class RefactorLogs
     {
         for (var index = 0; index < operations.Count; index++)
         {
-            var parts = NameAfter(operations[index]);
+            var operation = operations[index];
+            string[] parts = [.. operation.After];
             foreach (var later in operations.Skip(index + 1))
             {
-                var before = ParseName(later.ElementName, "ElementName");
-                if (IsWithin(parts, before))
+                if (IsWithin(parts, operation.ElementType, later.Before, later.ElementType))
                 {
-                    NameAfter(later).CopyTo(parts, 0);
+                    later.After.CopyTo(parts, 0);
                 }
             }
 
             var finalName = SqlModelName.Format(parts);
-            yield return (operations[index], finalName, elements.Contains((operations[index].ElementType, finalName)));
+            yield return (operation, finalName, elements.Contains((operation.ElementType, finalName)));
         }
-    }
-
-    // The operation's element name once the operation has been applied.
-    private static string[] NameAfter(RefactorLogOperation operation)
-    {
-        var parts = ParseName(operation.ElementName, "ElementName");
-        if (operation.Name is Rename)
-        {
-            parts[^1] = ParseSingleName(operation.NewName!, "NewName");
-        }
-        else
-        {
-            parts[0] = ParseSingleName(operation.NewSchema!, "NewSchema");
-        }
-
-        return parts;
     }
 
     /// <summary>

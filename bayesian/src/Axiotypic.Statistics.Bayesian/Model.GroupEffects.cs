@@ -14,7 +14,59 @@ public sealed partial class Model
     /// the deviation for group j is s times a standard normal value zⱼ. Learning s from all groups lets groups
     /// with little data borrow information from the others.
     /// </remarks>
-    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior)
+    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior) =>
+        DeclareGroupEffects(name, block, prior, null);
+
+    /// <summary>Lets the coefficients of one regression block vary by group, and chooses what the sampler moves.</summary>
+    /// <param name="name">The name of the block. It starts the names of the scales and effects.</param>
+    /// <param name="block">The varying block of the regression.</param>
+    /// <param name="prior">The prior for each scale, and for the correlations if the block has them.</param>
+    /// <param name="coefficients">
+    /// The population coefficients of the same regression. A varying column uses the coefficient of the population column
+    /// with the same name. If there is none, its population value is zero.
+    /// </param>
+    /// <param name="coordinates">The values that the sampler moves. One choice covers every column of the block.</param>
+    /// <returns>The deviations of the groups from the population coefficients, in either form.</returns>
+    /// <remarks>
+    /// Both forms describe the same model. Take a varying intercept with population value β and scale s.
+    /// <see cref="GroupCoordinates.StandardNormal"/> samples zⱼ from a standard normal distribution for group j, and the
+    /// deviation is s zⱼ. <see cref="GroupCoordinates.GroupMeans"/> samples the intercept θⱼ of the group from a normal
+    /// distribution with mean β and standard deviation s, and the deviation is θⱼ − β.
+    /// <para>
+    /// With many rows per group, the data fix each θⱼ closely, but not how it splits into β and a deviation. The sampler
+    /// then moves faster along θⱼ. With few rows per group, the scale s decides how far the θⱼ can spread, and the
+    /// standard normal values are easier to sample.
+    /// </para>
+    /// <para>
+    /// A summary then has a value such as <c>school.intercept.mean</c> for each group instead of
+    /// <c>school.intercept.z</c>. The names of the scales and effects stay the same.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, the prior does not match the block, a value of the design is missing, or the
+    /// coefficients belong to another model.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    public GroupEffect GroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior, CoefficientExpr coefficients,
+        GroupCoordinates coordinates)
+    {
+        ArgumentNullException.ThrowIfNull(coefficients);
+        if (coefficients.Values.Owner != _owner)
+        {
+            throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
+        }
+
+        if (!Enum.IsDefined(coordinates))
+        {
+            throw new ArgumentOutOfRangeException(nameof(coordinates), coordinates, "Choose one of the defined coordinates.");
+        }
+
+        return DeclareGroupEffects(name, block, prior, coordinates == GroupCoordinates.GroupMeans ? coefficients : null);
+    }
+
+    // The group means need the population coefficients. Without them, the sampler moves standard normal values.
+    private GroupEffect DeclareGroupEffects(string name, VaryingBlock block, GaussianGroupPrior prior,
+        CoefficientExpr? population)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(block);
@@ -44,7 +96,7 @@ public sealed partial class Model
             var label = i < firstSlope ? "intercept" : q - firstSlope == 1 ? "slope" : $"slope{i - firstSlope + 1}";
             paths[i] = $"{name}.{label}";
             CheckAvailable($"{paths[i]}.scale");
-            CheckAvailable($"{paths[i]}.z");
+            CheckAvailable($"{paths[i]}.{(population is null ? "z" : "mean")}");
             CheckAvailable($"{paths[i]}.effect");
         }
 
@@ -64,17 +116,68 @@ public sealed partial class Model
             omega = CorrelationMatrix($"{name}.correlation", q, correlation);
         }
 
-        // u_g = diag(scale) L z_g. Each vector below spans groups, including unused keys.
+        // u_g = diag(scale) L z_g. Each vector below spans groups, including unused keys. For the group means, column i of
+        // that equation gives θ_i a normal prior, conditional on the columns before it.
         for (var i = 0; i < q; i++)
         {
             scales[i] ??= Parameter($"{paths[i]}.scale", prior.Scales[i]);
-            standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), dimension);
-            var value = GroupEffect.Transform(i, standard, scales, omega?.Cholesky);
+            Expr value;
+            if (population is null)
+            {
+                standard[i] = Parameter($"{paths[i]}.z", new Normal(0, 1), dimension);
+                value = GroupEffect.Transform(i, standard, scales, omega?.Cholesky);
+            }
+            else
+            {
+                var center = PopulationValue(population, design.Schema.Columns[i]);
+                value = DeclareGroupMeans($"{paths[i]}.mean", center, i, standard, scales, omega?.Cholesky, dimension);
+            }
+
             effects[i] = Deterministic($"{paths[i]}.effect", value, dimension);
             _outputs[^1] = _outputs[^1] with { EffectColumn = design.Schema.Columns[i] };
         }
 
         return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), scales, omega?.Cholesky);
+    }
+
+    private Expr DeclareGroupMeans(string name, Expr? center, int i, Expr[] standard, Expr[] scales, CholeskyExpr? factor,
+        Dimension dimension)
+    {
+        var mean = center;
+        var deviation = scales[i];
+        if (factor is not null)
+        {
+            deviation *= factor[i, i];
+            for (var j = 0; j < i; j++)
+            {
+                var shift = scales[i] * factor[i, j] * standard[j];
+                mean = mean is null ? shift : mean + shift;
+            }
+        }
+
+        mean ??= Expr.Constant(0);
+        var values = Parameter(name, new Normal(mean, deviation), dimension);
+        if (factor is not null && i + 1 < factor.Order)
+        {
+            standard[i] = (values - mean) / deviation;
+        }
+
+        return center is null ? values : values - center;
+    }
+
+    private static Expr? PopulationValue(CoefficientExpr population, DesignColumn column)
+    {
+        foreach (var candidate in population.Schema.Columns)
+        {
+            // An intercept has no components, so a predictor that is named "Intercept" cannot take its place.
+            if (candidate.Components.Count == column.Components.Count
+                && string.Equals(candidate.DisplayName, column.DisplayName, StringComparison.Ordinal))
+            {
+                return population.Values[candidate.Index];
+            }
+        }
+
+        return null;
     }
 
     private void CheckAvailable(string name)

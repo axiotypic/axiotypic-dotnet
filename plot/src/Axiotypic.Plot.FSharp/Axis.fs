@@ -32,6 +32,11 @@ module Axis =
 
     let withTickLabels (values: 'T array) (labels: string array) (axis: Axis) : Axis = axis.WithTicks(values, labels)
 
+    let withUtcTicks (values: 'T array) (axis: Axis) : Axis = axis.WithUtcTicks values
+
+    let withUtcTickLabels (values: 'T array) (labels: string array) (axis: Axis) : Axis =
+        axis.WithUtcTicks(values, labels)
+
     let withAutomaticTicks (axis: Axis) : Axis = axis.WithAutomaticTicks()
 
     let category: Axis = Axis.Category()

@@ -83,6 +83,37 @@ namespace Axiotypic.MachineLearning.Bayesian;
 ///     System.Console.WriteLine($"{result.InputNames[i]} adds {result.Values[0, 0, 0, i]}");
 /// }
 /// </code>
+/// In F#, the tensor shape <c>[| 1n; 1n; 4n |]</c> describes one chain, one draw and four
+/// coefficients. The suffix <c>n</c> makes each dimension a native integer. Although the model
+/// has four coefficients, the output gives just two contributions, 3 for width and 2 for height.
+/// <code language="fsharp">
+/// open System
+/// open System.Numerics.Tensors
+/// open Axiotypic.DataFrames
+/// open Axiotypic.MachineLearning.Bayesian
+/// open Axiotypic.Statistics.Modeling
+///
+/// let panels =
+///     ReadOnlyDataFrame.Create(
+///         ReadOnlySeries.Create([| 1.; 3.; 1.; 3. |], name = "width"),
+///         ReadOnlySeries.Create([| 1.; 1.; 2.; 2. |], name = "height"),
+///         ReadOnlySeries.Create([| 1.; 3.; 2.; 6. |], name = "paint")
+///     )
+///
+/// let width = Formula.Continuous&lt;float&gt;("width")
+/// let height = Formula.Continuous&lt;float&gt;("height")
+/// let spec = Formula.Gaussian("paint").On(Formula.Intercept + width * height).Bind(panels)
+///
+/// // Intercept, width, height, then width times height.
+/// let beta = Tensor.Create([| 0.; 0.; 0.; 1. |], ReadOnlySpan [| 1n; 1n; 4n |])
+/// let reference = panels.SliceRows(0, 1)
+/// let query = panels.SliceRows(3, 1)
+/// let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean)
+///
+/// for i in 0 .. result.InputNames.Length - 1 do
+///     let change = result.SummarizeContribution(0, i)
+///     printfn "%s adds %g" result.InputNames[i] change.Mean
+/// </code>
 /// </example>
 public static class PosteriorShap
 {
@@ -181,6 +212,7 @@ public static class PosteriorShap
     /// let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 2.))
     /// model.Observe("hits", spec, beta)
     /// let posterior = model.Sample(NutsOptions(42UL, Chains = 4, Warmup = 500, Draws = 1000))
+    /// printfn "%O" (posterior.CheckSampling())
     ///
     /// let queries = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 12.; 12. |], name = "age"))
     /// let trials = [| 10; 20 |]
@@ -190,9 +222,11 @@ public static class PosteriorShap
     ///     )
     ///
     /// for row in 0 .. result.QueryCount - 1 do
+    ///     let baseline = result.SummarizeBaseValue(row)
     ///     let expected = result.SummarizePrediction(row)
     ///     let change = result.SummarizeContribution(row, 0)
-    ///     printfn "%d trials, %.2f expected successes, age adds %.2f" trials[row] expected.Mean change.Mean
+    ///     printfn "%d trials, reference %.2f, age 12 %.2f" trials[row] baseline.Mean expected.Mean
+    ///     printfn "Age adds %.2f successes (95%% interval %.2f to %.2f)" change.Mean change.Lower change.Upper
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -295,8 +329,9 @@ public static class PosteriorShap
     /// // effect.Lower is -2 and effect.Upper is 4.
     /// </code>
     /// In F#, pass the tensor dimensions as a <c>ReadOnlySpan&lt;nativeint&gt;</c>. The suffix <c>n</c>
-    /// makes <c>2n</c> a native integer. Use floating-point values for the coefficients and weights.
-    /// Only the second draw raises the prediction, and it carries three quarters of the weight.
+    /// makes <c>2n</c> a native integer. The first two dimensions of the coefficient tensor also
+    /// give the shape of the weights. Only the second draw raises the prediction. Its raw weight
+    /// of 3 becomes 3 / (1 + 3) = 0.75 after normalization.
     /// <code language="fsharp">
     /// open System
     /// open System.Numerics.Tensors
@@ -320,6 +355,9 @@ public static class PosteriorShap
     /// let result =
     ///     PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
     ///
+    /// // Select chain 0, draw 1. The same weight applies to every query in that draw.
+    /// let second = result.Weights[ReadOnlySpan [| 0n; 1n |]]
+    /// printfn "Second draw weight %g" second // 0.75
     /// let effect = result.SummarizeContribution(0, 0, level = 0.5)
     /// printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper // 2.5, [-2, 4]
     /// printfn "Probability of a positive contribution: %.0f%%" (100. * effect.ProbabilityPositive) // 75%

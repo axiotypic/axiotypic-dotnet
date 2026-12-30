@@ -3,11 +3,13 @@
 
 namespace Axiotypic.DataFrames;
 
-/// <summary>Which rows of the left frame to keep.</summary>
+/// <summary>Which rows to keep when joining two frames.</summary>
 public enum JoinKind
 {
     /// <summary>Keep only matching pairs.</summary>
     Inner,
     /// <summary>Also keep each unmatched left row once, with missing right values.</summary>
     Left,
+    /// <summary>Keep the left join rows, then each unmatched right row once in right input order.</summary>
+    Full,
 }

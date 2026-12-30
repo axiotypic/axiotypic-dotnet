@@ -18,10 +18,19 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
     private int _rows;
     private int _columns;
 
+    // Whether the command has written a line without its end. A drawing would go over it.
+    private bool _isLineOpen;
+
     public bool IsTerminal => terminal is not null;
 
     public void Show(ProgressStep[] steps, TimeSpan elapsed)
     {
+        if (_isLineOpen)
+        {
+            _steps = steps;
+            return;
+        }
+
         if (terminal is null)
         {
             foreach (var step in steps)
@@ -36,13 +45,29 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         Draw(elapsed);
     }
 
-    public void WriteLine(string message, TimeSpan elapsed)
+    public void WriteLine(string message, TimeSpan elapsed) => Write(Escape(message), endsLine: true, elapsed);
+
+    /// <summary>Clears the display, writes text as it is, and draws the display again once the line has ended.</summary>
+    public void Write(string? text, bool endsLine, TimeSpan elapsed)
     {
         var previous = _steps;
         Clear();
-        error.WriteLine(Escape(message));
+        if (endsLine)
+        {
+            error.WriteLine(text);
+            _isLineOpen = false;
+        }
+        else
+        {
+            error.Write(text);
+            _isLineOpen = string.IsNullOrEmpty(text) ? _isLineOpen : text[^1] is not '\n';
+        }
+
         _steps = previous;
-        Draw(elapsed);
+        if (!_isLineOpen && _steps.Length > 0)
+        {
+            Draw(elapsed);
+        }
     }
 
     private void Draw(TimeSpan elapsed)

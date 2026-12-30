@@ -5,7 +5,7 @@ using System.Collections.Immutable;
 
 namespace Axiotypic.Typography;
 
-/// <summary>A text as placed glyphs on one baseline. It is immutable, and it keeps its font in use.</summary>
+/// <summary>Immutable text and glyphs on one baseline. The line retains the faces used by its runs.</summary>
 /// <remarks>Lengths are in the units of the page, the same as the size of the style.</remarks>
 public sealed class TextLine
 {
@@ -33,10 +33,10 @@ public sealed class TextLine
     /// <summary>The distance from the start of the line to the next pen position. It includes trailing spaces.</summary>
     public double Advance { get; }
 
-    /// <summary>The height above the baseline that the font asks for, as a positive distance.</summary>
+    /// <summary>The greatest height above the baseline requested by the primary face or a fallback in use.</summary>
     public double Ascent { get; }
 
-    /// <summary>The depth below the baseline that the font asks for, as a positive distance.</summary>
+    /// <summary>The greatest depth below the baseline requested by the primary face or a fallback in use.</summary>
     public double Descent { get; }
 
     /// <summary>The edges of what the line paints, or no value for a line that paints nothing, such as one of spaces.</summary>

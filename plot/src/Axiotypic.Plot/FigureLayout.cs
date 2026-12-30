@@ -283,8 +283,9 @@ internal sealed partial class FigureLayout
             : Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(Localize);
 
     /// <summary>
-    /// Lays an axis out with fewer ticks each time until the labels fit. A numeric axis has at most three attempts, and a time axis
-    /// tries each of its choices. The last attempt has the ticks that need the least room.
+    /// Keeps every requested tick. For automatic ticks, tries fewer ticks each time until the labels fit.
+    /// A numeric axis has at most three attempts, and a time axis tries each of its choices.
+    /// The last attempt has the ticks that need the least room.
     /// </summary>
     /// <param name="scale">The scale, possibly without limits.</param>
     /// <param name="length">About how long the axis will be.</param>
@@ -303,7 +304,13 @@ internal sealed partial class FigureLayout
 
         if (scale.RequestedTicks is { } requested)
         {
-            return arrange(scale.LiteralTickLabels ? requested : Localize(requested));
+            if (scale.Kind == ScaleKind.Utc && !scale.LiteralTickLabels)
+            {
+                return arrange(UtcTicks.Label(requested, domain, _text.Culture));
+            }
+
+            var ticks = ImmutableArray.CreateRange(requested, tick => new Tick(tick.Value, tick.Fraction, tick.Label!));
+            return arrange(scale.LiteralTickLabels ? ticks : Localize(ticks));
         }
 
         if (!scale.Categories.IsEmpty)

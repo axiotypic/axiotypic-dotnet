@@ -467,6 +467,13 @@ Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the in
 in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
 and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
+Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants.
+For literal labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`.
+The [forecast example](../plot/samples/UtcAxis/) shows both languages. Check strict order in UTC and reject
+two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
+before clipping to the final limits. As with [numeric ticks](#numeric-ticks), an empty array hides ticks.
+Clear a request with `Axis.WithAutomaticTicks()` or `Axis.withAutomaticTicks`.
+
 ## Logarithmic and square-root axes
 
 Use `Axis.Log10()` for positive amounts or `Axis.SquareRoot()` for nonnegative amounts. The F# values are
