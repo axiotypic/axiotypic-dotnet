@@ -87,6 +87,7 @@ words:
   - backtesting
   - backtests
   - Bakirov
+  - Balakrishnan
   - barycenters
   - Bateman
   - baydin
@@ -135,6 +136,7 @@ words:
   - chisquare
   - chordality
   - chordless
+  - chunksize
   - chwirut
   - Cinelli
   - citeproc
@@ -262,6 +264,7 @@ words:
   - fval
   - gammainc
   - gammaln
+  - gammaprod
   - Garbow
   - gdef
   - gelman
@@ -377,6 +380,7 @@ words:
   - Kleene
   - Kleiber
   - Koehler
+  - Kotz
   - Kreiner
   - Kristensen
   - krmodcomp
@@ -514,6 +518,7 @@ words:
   - noncenter
   - noncentered
   - noncentering
+  - noncentrality
   - noncolor
   - nonconstant
   - nonconvergence

@@ -16,6 +16,15 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test rows for each split and repetition.</param>
+    /// <param name="scores">Measures to report, or null for root mean squared error.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
@@ -35,6 +44,15 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Training and test rows for each split and repetition.</param>
+    /// <param name="scores">Measures to report, or null for root mean squared error.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
@@ -53,6 +71,15 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test rows for each split and repetition.</param>
+    /// <param name="scores">Measures to report, or null for root mean squared error.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
@@ -72,6 +99,15 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Training and test rows for each split and repetition.</param>
+    /// <param name="scores">Measures to report, or null for root mean squared error.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
@@ -90,6 +126,15 @@ public static partial class Validation
     /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only. The default score is root mean squared error.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Training and test rows for each split and repetition.</param>
+    /// <param name="scores">Measures to report, or null for root mean squared error.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<FittedTextPipeline<TModel>> CrossValidateRepeated<TModel>(
         TextRegressionPipeline<TModel> plan, IReadOnlyList<string> documents, double[] targets,

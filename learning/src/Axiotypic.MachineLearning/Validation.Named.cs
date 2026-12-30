@@ -14,6 +14,15 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
@@ -31,6 +40,15 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Regressor or pipeline to fit separately on each training set.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
@@ -45,9 +63,18 @@ public static partial class Validation
     }
 
     /// <summary>Fits a dense classifier once per fold and scores its predictions with all requested measures.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
+    /// <remarks>The plan's rule defines the positive label for all measures. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
@@ -63,9 +90,18 @@ public static partial class Validation
     }
 
     /// <summary>Fits a sparse classifier once per fold and scores its predictions with all requested measures.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
+    /// <remarks>The plan's rule defines the positive label for all measures. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
@@ -84,6 +120,15 @@ public static partial class Validation
     /// <remarks>The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Candidate plans in order of preference for ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>
@@ -98,6 +143,15 @@ public static partial class Validation
     /// <remarks>The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Candidate plans in order of preference for ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>
@@ -109,9 +163,19 @@ public static partial class Validation
             .Select(split, options);
 
     /// <summary>Compares dense classifiers by the primary score and fits the winner to all rows.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
+    /// <remarks>The plan's rule defines the positive label for all measures. The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>
@@ -123,9 +187,19 @@ public static partial class Validation
             .Select(split, options);
 
     /// <summary>Compares sparse classifiers by the primary score and fits the winner to all rows.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
+    /// <remarks>The plan's rule defines the positive label for all measures. The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>
@@ -137,9 +211,20 @@ public static partial class Validation
             .Select(split, options);
 
     /// <summary>Tests the choice of dense regressors and reports every measure at both levels.</summary>
-    /// <remarks>The inner split uses the outer training row indices.
+    /// <remarks>The search uses only outer training rows.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Candidate plans in order of preference for ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
     /// failed search names the outer fold.</exception>
@@ -152,9 +237,20 @@ public static partial class Validation
             .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of sparse regressors and reports every measure at both levels.</summary>
-    /// <remarks>The inner split uses the outer training row indices.
+    /// <remarks>The search uses only outer training rows.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Candidate plans in order of preference for ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">One finite target per row, in source order.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
     /// failed search names the outer fold.</exception>
@@ -167,9 +263,21 @@ public static partial class Validation
             .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of dense classifiers and reports every measure at both levels.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
+    /// <remarks>The plan's rule defines the positive label for all measures. The search uses only outer training rows.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
     /// failed search names the outer fold.</exception>
@@ -182,9 +290,21 @@ public static partial class Validation
             .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of sparse classifiers and reports every measure at both levels.</summary>
-    /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
+    /// <remarks>The plan's rule defines the positive label for all measures. The search uses only outer training rows.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Classifiers with the same positive and negative labels, in order of preference for
+    /// ties.</param>
+    /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
+    /// <param name="targets">Original labels. Each training set needs both labels with positive fitting weight.</param>
+    /// <param name="outerSplit">Partitions that reserve test rows for evaluating each choice and refit.</param>
+    /// <param name="innerSplit">Builds the search split from the source indices of the outer training rows. Number rows
+    /// locally, starting at zero in that list.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">Requests cancellation of the run.</param>
+    /// <returns>Outer test results and the choices made within each outer training set.</returns>
     /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
     /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
     /// failed search names the outer fold.</exception>
