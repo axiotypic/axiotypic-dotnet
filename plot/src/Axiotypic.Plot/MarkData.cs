@@ -8,7 +8,14 @@ namespace Axiotypic.Plot;
 /// <summary>The inputs for a layer, including the samples of a function evaluated when the layer was created.</summary>
 internal abstract record MarkData
 {
-    public virtual bool SupportsLineWidth => false;
+    /// <summary>Gets whether the mark has a stroke with a width and dashes of its own.</summary>
+    public virtual bool SupportsStroke => false;
+
+    /// <summary>Gets whether the mark draws points, such as the outliers of a box plot.</summary>
+    public virtual bool SupportsMarker => false;
+
+    /// <summary>Gets whether the mark draws a pattern over its fill.</summary>
+    public virtual bool SupportsPattern => false;
 
     /// <summary>Gets whether the layer is a reference line across the panel.</summary>
     public virtual bool IsRule => false;
@@ -41,7 +48,11 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
     where TX : notnull
     where TY : notnull
 {
-    public override bool SupportsLineWidth => Kind == MarkKind.Line;
+    public override bool SupportsStroke => Kind == MarkKind.Line;
+
+    public override bool SupportsMarker => Kind == MarkKind.Points;
+
+    public override bool SupportsPattern => Kind == MarkKind.Bars;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
@@ -52,7 +63,7 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
 /// <summary>A straight line from an existing fit.</summary>
 internal sealed record FittedLineData(LinearRegressionResult Fit, Domain Domain) : MarkData
 {
-    public override bool SupportsLineWidth => true;
+    public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {
