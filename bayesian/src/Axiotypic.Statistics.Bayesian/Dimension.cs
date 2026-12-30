@@ -62,7 +62,7 @@ public sealed partial class Dimension
         (Name, Length, ElementNames) = (names.Name, names.Length, names.ElementNames);
         (HasTrainingRows, Basis, Kernel) = (origin.HasTrainingRows, origin.Basis, origin.Kernel);
         HoldsCoefficients = origin.HoldsCoefficients;
-        RowLength = names.RowLength;
+        (RowLength, CellNames) = (names.RowLength, names.CellNames);
     }
 
     /// <summary>Creates a named dimension tied to the exact lookup used by the supplied groups.</summary>
@@ -85,6 +85,9 @@ public sealed partial class Dimension
     // The number of values in each row, such as one count per category. The values of a row are side by side.
     internal int RowLength { get; init; } = 1;
 
+    // A name for each value of a row, such as the answer that a probability belongs to.
+    internal string[]? CellNames { get; init; }
+
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
     internal static Dimension? ForOtherValues(Dimension? chosen) =>
@@ -106,7 +109,13 @@ public sealed partial class Dimension
     {
         if (Groups is null)
         {
-            return RowLength == 1 ? ElementNames?[element] : $"{element / RowLength}, {element % RowLength}";
+            if (RowLength == 1)
+            {
+                return ElementNames?[element];
+            }
+
+            var (row, cell) = Math.DivRem(element, RowLength);
+            return CellNames is { } names ? $"{row}, {names[cell]}" : $"{row}, {cell}";
         }
 
         var texts = _keyTexts ??= KeyTexts(Groups);
@@ -114,7 +123,7 @@ public sealed partial class Dimension
     }
 
     /// <summary>Gets whether something other than a position identifies each element.</summary>
-    internal bool HasLabels => ElementNames is not null || Groups is not null;
+    internal bool HasLabels => ElementNames is not null || Groups is not null || CellNames is not null;
 
     private static string[] KeyTexts(GroupIndex groups)
     {

@@ -7,6 +7,7 @@
     <ProjectReference Include="../../src/Axiotypic.Statistics.Bayesian.Plot/Axiotypic.Statistics.Bayesian.Plot.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="shifted.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../plot/test/Axiotypic.Plot.Tests/AxisClearance.cs" Link="AxisClearance.cs" />
     <Compile Include="../../samples/Gallery/GalleryFigures.cs" Link="GalleryFigures.cs" />
     <Compile Include="../../samples/BatchPlots/BatchFigures.cs" Link="BatchFigures.cs" />
     <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"
